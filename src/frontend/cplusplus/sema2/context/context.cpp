@@ -17,6 +17,11 @@
 namespace cplusplus::sema2
 {
 
+void Context::mark_right_first(Expression e)
+{
+    storage.expressions[e.index()].right_first = true;
+}
+
 void Context::mark_lowering_nonconstant(Expression e)
 {
     storage.expressions[e.index()].lowering_nonconstant = true;
@@ -44,7 +49,7 @@ Type Context::type_of(Function function)
     for (Parameter parameter : parameters)
         types.append(parameter.type.unqualified());
     return Type::function_of(storage, function.return_type(), types.span(),
-                             parameters.variadic(), parameters.non_throwing());
+                             parameters.qualifiers());
 }
 
 void *Context::node_slot()
@@ -632,6 +637,7 @@ VariableRecordIndex Context::variable_record(Type type,
                                      .constexpr_ = specifics.constexpr_,
                                      .inline_ = specifics.inline_,
                                      .constinit_ = specifics.constinit_,
+                                     .thread_ = specifics.thread_,
                                      .duration = specifics.duration});
 }
 
@@ -670,8 +676,8 @@ Type Context::function_type(Type returns, FunctionParameters list)
     ScratchFrame<Type> types(scratch);
     for (Parameter parameter : parameter_list(list))
         types.append(parameter.type.unqualified());
-    return Type::function_of(storage, returns, types.span(), list.variadic,
-                             list.non_throwing);
+    return Type::function_of(storage, returns, types.span(),
+                             parameter_list(list).qualifiers());
 }
 
 Type Context::pointer_to_throwing(FunctionType function)
@@ -682,8 +688,7 @@ Type Context::pointer_to_throwing(FunctionType function)
 FunctionParameters Context::parameters_of(FunctionType type, Location at)
 {
     FunctionParameters list = parameters_start();
-    list.variadic = type.is_variadic();
-    list.non_throwing = type.is_noexcept();
+    list.set_qualifiers(type.qualifiers());
     for (Type parameter : type.parameter_types())
         add_parameter(list,
                       {.type = parameter, .where = at, .name = none_value});
@@ -733,6 +738,30 @@ void Context::define_variable(Variable variable, Location at, bool inline_)
     record.defined_at = at;
     record.inline_ = record.inline_ || inline_;
     storage.declarations[variable.index()].defined = true;
+}
+
+void Context::define_outside(Variable variable, bool initialized)
+{
+    auto &record = storage.variables[storage.declarations[variable.index()]
+                                         .detail.variable_record()];
+    record.defined_outside = true;
+    record.initialized_outside = initialized;
+}
+
+void Context::declare_inline(Variable variable, bool inline_)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .inline_ = inline_;
+}
+
+void Context::declare_constexpr(Variable variable)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .constexpr_ = true;
 }
 
 void Context::bind_variable(Variable variable, Expression lvalue)
@@ -1245,6 +1274,12 @@ void Context::add_base(Class derived, Class base, MemberAccess access,
     record.base_count++;
 }
 
+void Context::defined_with_key(Class defined, ClassKey key)
+{
+    storage.classes[storage.declarations[defined.index()].detail.class_record()]
+        .key = key;
+}
+
 void Context::define_class(Class defined)
 {
     storage.declarations[defined.index()].defined = true;
@@ -1308,10 +1343,67 @@ void Context::define_class(Class defined)
     }
 }
 
+bool Context::in_definition_of(Class c) const
+{
+    for (Optional<Scope> at = current; at; at = at->enclosing())
+        if (auto owner = at->owner(); owner && *owner == Declaration(c))
+            return true;
+    return false;
+}
+
+Scope Context::parameter_region()
+{
+    return {storage, region(none_value, ScopeKind::FunctionParameters)};
+}
+
+ExceptionSpecificationIndex
+Context::exception_specification(const ExceptionSpecification &known)
+{
+    return storage.exception_specifications.append(known);
+}
+
+void Context::set_exception_specification(ExceptionSpecificationIndex at,
+                                          const ExceptionSpecification &known)
+{
+    storage.exception_specifications[at] = known;
+}
+
+void Context::set_symbol_attributes(Declaration entity,
+                                    const SymbolAttributes &asked)
+{
+    const DeclarationDetail &detail = get_declaration(entity).detail;
+    if (entity.kind() == DeclarationKind::Function)
+        storage.functions[detail.function_record()].symbol =
+            storage.symbol_attributes.append(asked);
+    else if (entity.kind() == DeclarationKind::Variable ||
+             entity.kind() == DeclarationKind::DataMember)
+        storage.variables[detail.variable_record()].symbol =
+            storage.symbol_attributes.append(asked);
+    else if (entity.kind() == DeclarationKind::Class)
+        storage.classes[detail.class_record()].attributes =
+            storage.symbol_attributes.append(asked);
+}
+
 Optional<ObjectLayout> Context::layout(Type type) const
 {
     if (type.as_pointer() || type.as_reference())
         return pointer_layout();
+    /* [abi:member-pointers]: a pointer to data member is a ptrdiff_t; to
+       member function, "a pair" of a pointer or slot and an adjustment */
+    if (auto member = type.as_member_pointer()) {
+        ObjectLayout word = pointer_layout();
+        if (member->to_function())
+            word.size *= 2;
+        return word;
+    }
+    /* [ext:gnu_complex]: the real part, then the imaginary */
+    if (auto complex = type.as_complex()) {
+        auto part = fundamental_layout(complex->part().representation());
+        if (!part)
+            return none_value;
+        return ObjectLayout{.size = 2 * part->size,
+                            .alignment = part->alignment};
+    }
     if (auto array = type.as_array()) {
         if (!array->has_bound() || array->is_variable())
             return none_value;

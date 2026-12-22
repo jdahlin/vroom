@@ -14,6 +14,9 @@
  * instantiation is analysed in the template's own scope, not the
  * user's.
  */
+#include "../class/access.h"
+#include "../declaration/attributes.h"
+#include "../declaration/declarations.h"
 #include "port/stack-guard.h"
 #include "templates.h"
 #include "../declaration/declarations.h"
@@ -23,6 +26,8 @@
 #include "../declaration/declarations.h"
 #include "../initialization/initialization.h"
 
+#include <algorithm>
+
 namespace cplusplus::sema2
 {
 
@@ -31,35 +36,43 @@ namespace cplusplus::sema2
    sema1's and clang's 1024 */
 static constexpr uint32_t instantiation_limit = 1024;
 
+Checked TemplateRules::exception_needed(Function used)
+{
+    auto at = used.declared_parameters().exception;
+    if (!at ||
+        used.parameters().exception_state() != ExceptionState::Uninstantiated)
+        return done;
+    context.set_exception_specification(*at,
+                                        {.state = ExceptionState::Finding});
+    Checked made = instantiate_definition(used, Needed::ExceptionSpecification);
+    if (!made)
+        context.set_exception_specification(
+            *at, {.state = failed_exception(made.failure())});
+    return made;
+}
+
 Checked TemplateRules::define(Function used)
 {
+    if (Checked known = exception_needed(used); !known)
+        return known;
     if (used.body())
         return done;
     if (!used.specialization() && !used.instantiated_from())
         return done;
-    switch (used.instantiation()) {
-    /* (a recursive use while it is made: it is the one being made) */
-    case Instantiation::Defining:
-    case Instantiation::Defined:
-        return done;
-    /* (failed before, and reported then) */
-    case Instantiation::Diagnosed:
-        return Failed{Failure::Diagnosed};
-    case Instantiation::Unsupported:
-        return Failed{Failure::Unsupported};
-    case Instantiation::NotBegun:
-    case Instantiation::Used:
-        break;
-    }
+    Instantiation before = used.instantiation();
+    if (before != Instantiation::NotBegun && before != Instantiation::Used)
+        return instantiation_state(before);
     /* [temp.expl.spec]/1: an explicit specialization's definition is its
        own, never the template's */
     if (used.explicitly() == Explicitly::Specialized)
         return done;
     /* [temp.explicit]/11: after an explicit instantiation declaration a
        use instantiates nothing, the definition is another unit's; [impl.
-       clang]: a constexpr function's still is, for constant evaluation */
+       clang]: a constexpr function's still is, for constant evaluation;
+       and one's whose return type is deduced from it */
     if (used.explicitly() == Explicitly::InstantiatedElsewhere &&
-        used.constexpr_kind() == ConstexprKind::None)
+        used.constexpr_kind() == ConstexprKind::None &&
+        !used.has_undeduced_return())
         return done;
     Diagnostics::Reported outside_immediate_context(context);
     Specializations published(context);
@@ -67,17 +80,28 @@ Checked TemplateRules::define(Function used)
     /* (its body is evaluated whatever the use that needs it is part of) */
     Restore<uint32_t> evaluated(context.unevaluated, 0);
     Restore<bool> condition(context.constant_condition, false);
-    Checked made = instantiate_definition(used);
+    Checked made = instantiate_definition(used, Needed::Definition);
     Instantiation state = Instantiation::Defined;
     if (!made && made.failure().why == Failure::Diagnosed)
         state = Instantiation::Diagnosed;
     else if (!made)
         state = Instantiation::Unsupported;
-    /* (its template is not defined yet, or in another unit) */
-    else if (!used.body())
+    /* [temp.point]/7: its template may be defined later */
+    else if (!used.body() && !used.is_deleted())
         state = Instantiation::NotBegun;
     published.instantiation(used, state);
     return made;
+}
+
+Checked TemplateRules::instantiation_state(Instantiation state) const
+{
+    /* (failed before, and reported then) */
+    if (state == Instantiation::Diagnosed)
+        return Failed{Failure::Diagnosed};
+    if (state == Instantiation::Unsupported)
+        return Failed{Failure::Unsupported};
+    /* (a recursive use while it is made: it is the one being made) */
+    return done;
 }
 
 /* [temp.point]/7: "for any such specialization ..., in addition to the
@@ -87,7 +111,8 @@ Checked TemplateRules::define(Function used)
    function, whose definition a constant expression may need at once */
 Checked TemplateRules::use(Function used)
 {
-    if (used.constexpr_kind() != ConstexprKind::None)
+    if (used.constexpr_kind() != ConstexprKind::None ||
+        used.has_undeduced_return())
         if (Checked defined = define(used); !defined || used.body())
             return defined;
     if (context.unevaluated || used.body() ||
@@ -109,7 +134,7 @@ void TemplateRules::define_used()
         Restore<uint32_t> deeper(context.instantiation_depth, used.depth);
         Declaration entity = context.declaration(used.function);
         if (auto variable = entity.as_variable())
-            (void)define_specialization(*variable);
+            (void)define(*variable);
         else
             (void)define(*entity.as_function());
     }
@@ -136,9 +161,9 @@ TemplateRules::function_default_argument(Function used, Expression pattern)
 
 /* [temp.inst]/4: `used`'s definition, from its template's or its class
    template's member's */
-Checked TemplateRules::instantiate_definition(Function used)
+Checked TemplateRules::instantiate_definition(Function used, Needed needed)
 {
-    Restore<bool> checked_access(context.access_exempt, false);
+    ImmediateAccess immediate(context);
     Optional<Specialization> specialization = used.specialization();
     Optional<Declaration> member = used.instantiated_from();
     if (specialization) {
@@ -148,6 +173,11 @@ Checked TemplateRules::instantiate_definition(Function used)
             return done;
         of = of.definition();
         Function pattern = *of.pattern()->as_function();
+        if (needed == Needed::Definition)
+            if (Checked allowed =
+                    AccessRules(context).check_specialization(used, pattern);
+                !allowed)
+                return allowed;
         Substitution substitution(context, pattern.where(), of.depth(),
                                   *specialization);
         /* [temp.mem]/1: of a class template specialization's member
@@ -158,7 +188,7 @@ Checked TemplateRules::instantiate_definition(Function used)
             if (auto member_pattern = pattern.instantiated_from())
                 pattern = *member_pattern->as_function();
         }
-        return instantiate_body(substitution, used, pattern);
+        return instantiate_needed(substitution, used, pattern, needed);
     }
     /* [temp.inst]/4: a member function of a class template
        specialization, from the template's member */
@@ -177,7 +207,242 @@ Checked TemplateRules::instantiate_definition(Function used)
     if (!enclose(*in, substitution))
         return context.not_yet(used.where(), "temp.inst",
                                "this function's definition");
-    return instantiate_body(substitution, used, *member->as_function());
+    return instantiate_needed(substitution, used, *member->as_function(),
+                              needed);
+}
+
+Checked TemplateRules::define(Variable used)
+{
+    if (used.specialization())
+        return define_specialization(used);
+    Optional<Declaration> from = used.instantiated_from();
+    if (!from || used.is_defined() ||
+        used.explicitly() == Explicitly::Specialized ||
+        used.explicitly() == Explicitly::InstantiatedElsewhere)
+        return done;
+    Instantiation before = used.instantiation();
+    if (before != Instantiation::NotBegun && before != Instantiation::Used)
+        return instantiation_state(before);
+    Specializations published(context);
+    Variable pattern = *from->as_variable();
+    /* [temp.point]/7: it may be defined later */
+    if (!pattern.is_defined()) {
+        if (before == Instantiation::NotBegun)
+            context.used_instantiations.append(
+                {.function = used.index(),
+                 .depth = context.instantiation_depth});
+        published.instantiation(used, Instantiation::Used);
+        return done;
+    }
+    published.instantiation(used, Instantiation::Defining);
+    Checked made = instantiate_definition(used, pattern);
+    Instantiation state = Instantiation::Defined;
+    if (!made && made.failure().why == Failure::Diagnosed)
+        state = Instantiation::Diagnosed;
+    else if (!made)
+        state = Instantiation::Unsupported;
+    published.instantiation(used, state);
+    return made;
+}
+
+Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
+{
+    ImmediateAccess immediate(context);
+    Location at = pattern.where();
+    Optional<Declaration> owner = used.scope().owner();
+    Optional<Class> in;
+    if (owner)
+        in = owner->as_class();
+    if (context.instantiation_depth >= instantiation_limit)
+        return context.ill_formed(at, "temp.inst",
+                                  "recursive template instantiation "
+                                  "exceeded maximum depth of 1024");
+    Restore<uint32_t> deeper(context.instantiation_depth,
+                             context.instantiation_depth + 1);
+    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    Substitution substitution(context, at);
+    if (!in || !enclose(*in, substitution))
+        return context.not_yet(at, "temp.inst",
+                               "this static data member's definition");
+    /* (its bound may be the definition's alone, [dcl.array]/3) */
+    auto type_substituted = substitution.type(pattern.type());
+    if (!type_substituted)
+        return type_substituted.failure();
+    if (!*type_substituted)
+        return context.ill_formed(at, "temp.inst",
+                                  "a static data member's type invalid "
+                                  "with the template's arguments");
+    Type type = **type_substituted;
+    if (Checked made = complete(type); !made)
+        return made.failure();
+    Optional<Expression> initializer = pattern.initializer();
+    if (!type.is_complete() && !(initializer && type.as_array()))
+        return context.ill_formed(at, "basic.def",
+                                  "variable has incomplete type '{}'", type);
+    context.complete_variable_type(used, type);
+    context.define_variable(used, pattern.definition_where(), false);
+    /* (one initialized in its class has its value from there) */
+    if (used.initializer())
+        return done;
+    EnteredScope members(context, in->members());
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable, .place = at});
+    if (!initializer) {
+        Optional<Class> c = type.as_class();
+        if (!c)
+            return done;
+        auto made = initialization.default_initialize(SyntaxElement(), at, *c);
+        if (!made)
+            return made.failure();
+        if (*made)
+            context.initialize_variable(used, **made);
+        return done;
+    }
+    auto value = substitution.expression(*initializer);
+    if (!value)
+        return value.failure();
+    Expression initial = *value;
+    /* [dcl.array]/7, [dcl.init.aggr]/9: an array of unknown bound has the
+       bound its initializer gives it */
+    if (auto array = type.as_array();
+        array && !array->has_bound() && initial.type().as_array()) {
+        type = context.qualified(initial.type(), type.qualifiers());
+        context.complete_variable_type(used, type);
+    }
+    if (!(initial.type() == type)) {
+        auto converted = initialization.copy_initialize(type, initial);
+        if (!converted)
+            return converted.failure();
+        initial = *converted;
+    }
+    context.initialize_variable(used, initial);
+    return done;
+}
+
+Checked TemplateRules::variable_named(Variable named)
+{
+    if (!named.instantiated_from() || named.is_defined())
+        return done;
+    if (context.unevaluated && named.type().is_complete())
+        return done;
+    return define(named);
+}
+
+Checked TemplateRules::instantiate_needed(Substitution &substitution,
+                                          Function used, Function pattern,
+                                          Needed needed)
+{
+    if (needed == Needed::Definition)
+        return instantiate_body(substitution, used, pattern);
+    return instantiate_exception(substitution, used, pattern);
+}
+
+void TemplateRules::bind_parameters(Substitution &substitution,
+                                    ParameterList definition, Scope pattern,
+                                    const OwnedArray<uint32_t> &counts)
+{
+    /* (the named parameters, in order, in both scopes) */
+    auto from = pattern.begin();
+    auto to = context.scope().begin();
+    uint32_t i = 0;
+    for (Parameter written : definition) {
+        uint32_t count = counts[i++];
+        if (!written.name)
+            continue;
+        while (!(*from).as_variable())
+            ++from;
+        Declaration parameter = *from;
+        ++from;
+        if (!written.type.as_pack_expansion()) {
+            substitution.rename(parameter, *to);
+            ++to;
+            continue;
+        }
+        substitution.rename_pack(parameter);
+        for (uint32_t k = 0; k < count; k++) {
+            substitution.pack_element(*to);
+            ++to;
+        }
+    }
+}
+
+/* (named as the definition names them: [temp.over.link]/5, an earlier
+   declaration's names do not matter; the elements of a function parameter
+   pack each by its name) */
+FunctionParameters
+TemplateRules::named_parameters(Function used, ParameterList definition,
+                                const OwnedArray<uint32_t> &counts)
+{
+    FunctionParameters named = context.parameters_start();
+    named.qualify_as(used.declared_parameters());
+    auto made = used.parameters().begin();
+    uint32_t i = 0;
+    for (Parameter written : definition) {
+        uint32_t count = counts[i++];
+        for (uint32_t k = 0; k < count; k++) {
+            context.add_parameter(named, {.type = (*made).type,
+                                          .where = written.where,
+                                          .name = written.name});
+            ++made;
+        }
+    }
+    return named;
+}
+
+Checked TemplateRules::instantiate_exception(Substitution &substitution,
+                                             Function used, Function pattern)
+{
+    ExceptionSpecificationIndex at = *used.declared_parameters().exception;
+    ParameterList written = pattern.parameters();
+    ExceptionSpecification made;
+    switch (written.exception_state()) {
+    case ExceptionState::Known:
+        made = {.state = ExceptionState::Known,
+                .non_throwing = written.non_throwing()};
+        break;
+    /* (the class of the pattern is being defined: still not there) */
+    case ExceptionState::Unparsed:
+    case ExceptionState::Uninstantiated:
+        made = {.state = ExceptionState::Uninstantiated};
+        break;
+    case ExceptionState::Finding:
+    case ExceptionState::Diagnosed:
+    case ExceptionState::Unsupported:
+        return ExpressionRules(context).exception_unknown(used.where(),
+                                                          pattern);
+    case ExceptionState::Dependent: {
+        if (context.instantiation_depth >= instantiation_limit)
+            return context.ill_formed(pattern.where(), "temp.inst",
+                                      "recursive template instantiation "
+                                      "exceeded maximum depth of 1024");
+        Restore<uint32_t> deeper(context.instantiation_depth,
+                                 context.instantiation_depth + 1);
+        Restore<uint32_t> evaluated(context.unevaluated, 0);
+        EnteredScope template_scope(context, pattern.scope());
+        OwnedArray<uint32_t> counts;
+        if (Checked counted = substitution.parameter_counts(
+                written, used.declared_parameters().count, counts);
+            !counted)
+            return counted;
+        FunctionScope scope(
+            context, used.return_type(), used.parameters(), used,
+            context.parameter_list(named_parameters(used, written, counts)));
+        bind_parameters(substitution, written, *written.declarator_scope(),
+                        counts);
+        Expression argument = written.dependent_exception();
+        auto value = substitution.expression(argument);
+        if (!value)
+            return value.failure();
+        auto found = ExpressionRules(context).exception_specification(
+            argument.where(), *value);
+        if (!found)
+            return found.failure();
+        made = *found;
+        break;
+    }
+    }
+    context.set_exception_specification(at, made);
+    return done;
 }
 
 Checked TemplateRules::instantiate_body(Substitution &substitution,
@@ -203,55 +468,18 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
        specialization in its function parameter scope */
     EnteredScope template_scope(context, pattern.scope());
     substitution.definition = pattern.defined_before();
-    /* (named as the definition names them: [temp.over.link]/5, an
-       earlier declaration's names do not matter; the elements of a
-       function parameter pack each by its name) */
-    FunctionParameters declared = used.declared_parameters();
     ParameterList definition = pattern.definition_parameters();
-    FunctionParameters named = context.parameters_start();
-    named.variadic = declared.variadic;
-    named.non_throwing = declared.non_throwing;
-    named.object_cv = declared.object_cv;
-    {
-        auto written = definition.begin();
-        uint32_t of_pack = 0;
-        uint32_t extra = declared.count - (definition.size() - 1);
-        for (Parameter parameter : used.parameters()) {
-            /* (an empty pack gives none) */
-            while ((*written).type.as_pack_expansion() && of_pack == extra) {
-                ++written;
-                of_pack = 0;
-            }
-            Parameter from = *written;
-            context.add_parameter(named, {.type = parameter.type,
-                                          .where = from.where,
-                                          .name = from.name});
-            if (from.type.as_pack_expansion())
-                of_pack++;
-            else
-                ++written;
-        }
-    }
+    OwnedArray<uint32_t> counts;
+    if (Checked counted = substitution.parameter_counts(
+            definition, used.declared_parameters().count, counts);
+        !counted)
+        return counted;
+    FunctionParameters named = named_parameters(used, definition, counts);
     FunctionScope scope(context, used.return_type(), used.parameters(), used,
                         context.parameter_list(named));
     Scope parameter_scope = context.scope();
-    /* (the named parameters, in order, in both scopes) */
-    auto instance_parameters = parameter_scope.begin();
-    for (Declaration parameter : *pattern.parameter_scope()) {
-        auto variable = parameter.as_variable();
-        if (!variable)
-            continue;
-        if (!variable->type().as_pack_expansion()) {
-            substitution.rename(parameter, *instance_parameters);
-            ++instance_parameters;
-            continue;
-        }
-        substitution.rename_pack(parameter);
-        for (uint32_t i = definition.size() - 1; i < declared.count; i++) {
-            substitution.pack_element(*instance_parameters);
-            ++instance_parameters;
-        }
-    }
+    bind_parameters(substitution, definition, *pattern.parameter_scope(),
+                    counts);
     /* [class.base.init]: a constructor's mem-initializers, each
        substituted, of the specialization's bases and members */
     if (used.is_constructor()) {
@@ -557,7 +785,7 @@ Checked TemplateRules::complete(Class c)
     Diagnostics::Reported outside_immediate_context(context);
     /* (its members' names are no part of the operand or declaration that
        needs it) */
-    Restore<bool> checked_access(context.access_exempt, false);
+    ImmediateAccess immediate(context);
     uint32_t operand = context.unevaluated;
     Restore<uint32_t> evaluated(context.unevaluated, 0);
     Specializations published(context);
@@ -577,6 +805,9 @@ Checked TemplateRules::complete(Class c)
     if (auto destructor = Class(c).provided_destructor();
         destructor && operand == 0)
         return use(*destructor);
+    if (c.explicitly() == Explicitly::InstantiatedElsewhere)
+        for (Declaration member : c.members())
+            published.instantiated_elsewhere(member);
     return done;
 }
 
@@ -687,6 +918,7 @@ Checked TemplateRules::instantiate_base(Substitution &substitution,
 
 Checked TemplateRules::instantiate_class(Class pattern, Class made)
 {
+    ImmediateAccess immediate(context);
     if (port::stack_guard_low())
         return context.not_yet(pattern.where(), "temp.inst",
                                "an instantiation nested deeper than the "
@@ -742,6 +974,10 @@ Checked TemplateRules::instantiate_class(Class pattern, Class made)
         for (Class base : of_specifier)
             bases.append({.base = base, .access = access, .where = where});
     }
+    if (Checked aligned = instantiate_alignment(substitution, pattern, made,
+                                                Type::of_class(made));
+        !aligned)
+        return aligned.failure();
     for (MadeBase base : bases)
         context.add_base(made, base.base, base.access, base.where);
     {
@@ -758,7 +994,15 @@ Checked TemplateRules::instantiate_class(Class pattern, Class made)
                 return checked.failure();
     }
     /* [class.mem]/7: complete at its closing brace */
+    if (Checked laid_out = DeclarationRules(context).close_layout(made);
+        !laid_out)
+        return laid_out.failure();
     context.define_class(made);
+    if (Checked aligned =
+            strict_enough(context, made.where(), made.symbol_attributes(),
+                          Type::of_class(made));
+        !aligned)
+        return aligned.failure();
     /* [class.mem]/10: the default member initializers, substituted */
     for (Declaration member : made.members()) {
         auto data = member.as_data_member();
@@ -777,6 +1021,71 @@ Checked TemplateRules::instantiate_class(Class pattern, Class made)
             return value.failure();
         context.default_member_initializer(*data, *value);
     }
+    return done;
+}
+
+Checked TemplateRules::instantiate_explicit(Substitution &substitution,
+                                            Function pattern, Function made)
+{
+    if (pattern.is_explicit())
+        made.mark_explicit(context);
+    auto condition = pattern.explicit_condition();
+    if (!condition)
+        return done;
+    uint32_t errors = context.errors();
+    auto value = substitution.expression(*condition);
+    if (!value)
+        return value.failure();
+    /* (a function it calls was ill-formed when instantiated: clang's note
+       where the constructor is used is not made yet) */
+    if (context.errors() != errors)
+        return context.not_yet(value->where(), "dcl.fct.spec",
+                               "an explicit-specifier ill-formed with the "
+                               "template's arguments");
+    auto known = ExpressionRules(context).exception_specification(
+        value->where(), *value, "explicit specifier argument");
+    if (!known)
+        return known.failure();
+    if (known->state == ExceptionState::Dependent)
+        made.explicit_if(context, *value);
+    else if (known->non_throwing)
+        made.mark_explicit(context);
+    return done;
+}
+
+Checked TemplateRules::instantiate_alignment(Substitution &substitution,
+                                             Declaration pattern,
+                                             Declaration made, Type type)
+{
+    SymbolAttributes of_pattern = pattern.symbol_attributes();
+    if (!of_pattern.asks_alignment())
+        return done;
+    SymbolAttributes asked;
+    asked.alignas_ = of_pattern.alignas_;
+    asked.alignment = of_pattern.alignment;
+    asked.packed = of_pattern.packed;
+    asked.alignment_limit = of_pattern.alignment_limit;
+    if (of_pattern.dependent_alignment) {
+        auto value = substitution.expression(
+            context.expression(*of_pattern.dependent_alignment));
+        if (!value)
+            return value.failure();
+        /* (of a member template's class, for its own instantiation) */
+        if (value->is_type_dependent() || value->is_value_dependent()) {
+            asked.dependent_alignment = value->index();
+        } else {
+            auto bytes =
+                alignment_value(context, made.where(), *value, asked.alignas_);
+            if (!bytes)
+                return bytes.failure();
+            asked.alignment = std::max(asked.alignment, *bytes);
+        }
+    }
+    if (!made.as_class())
+        if (Checked checked = strict_enough(context, made.where(), asked, type);
+            !checked)
+            return checked;
+    made.add_symbol_attributes(context, asked);
     return done;
 }
 
@@ -846,7 +1155,7 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                                 member.access_written());
         context.data_member_accessed(made, member.member_access());
         context.instantiated_from(declared, member);
-        return done;
+        return instantiate_alignment(substitution, member, declared, *type);
     }
     if (auto function = member.as_function()) {
         if (function->is_virtual())
@@ -880,6 +1189,10 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             declared.mark_defaulted_in(context, made);
         if (function->is_deleted())
             declared.mark_deleted(context);
+        if (Checked explicit_ =
+                instantiate_explicit(substitution, *function, declared);
+            !explicit_)
+            return explicit_.failure();
         /* [temp.inst]/4: defined where it is used, as an inline function
            is */
         declared.mark_inline(context);
@@ -930,8 +1243,10 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             declared.mark_static_member(context);
         if (pattern.is_constructor())
             declared.mark_constructor_template_of(context, made);
-        if (pattern.is_explicit())
-            declared.mark_explicit(context);
+        if (Checked explicit_ =
+                instantiate_explicit(substitution, pattern, declared);
+            !explicit_)
+            return explicit_.failure();
         declared.mark_inline(context);
         context.instantiated_from(declared, pattern);
         Template made_template =
@@ -970,14 +1285,19 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             {.duration = StorageDuration::Static,
              .constexpr_ = variable->is_constexpr(),
              .internal = false,
-             .defined = variable->is_defined(),
+             .defined =
+                 variable->is_defined() && !variable->is_defined_outside(),
              .inline_ = variable->is_inline() || variable->is_constexpr(),
              .constinit_ = variable->is_constinit()});
         context.member_accessed(declared, member.member_access(),
                                 member.access_written());
         context.instantiated_from(declared, member);
+        if (Checked aligned =
+                instantiate_alignment(substitution, member, declared, *type);
+            !aligned)
+            return aligned.failure();
         Optional<Expression> initializer = variable->initializer();
-        if (!initializer)
+        if (!initializer || variable->is_initialized_outside())
             return done;
         /* [class.static.data]/4: "If a non-volatile non-inline const static
            data member is of integral or enumeration type, its declaration

@@ -129,7 +129,7 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(Location op,
        complete) */
     if (Checked made = TemplateRules(context).complete(type); !made)
         return made.failure();
-    if (!type.is_complete()) {
+    if (!type.is_complete() && !context.in_definition_of(*class_)) {
         Failed failed = context.ill_formed(
             op, "expr.ref", "member access into incomplete type '{}'",
             type.unqualified());
@@ -286,19 +286,25 @@ Expression ExpressionRules::to_member_class(Expression object,
    of the function-definition, member-declarator, or declarator." */
 Analysed<Expression> ExpressionRules::this_expression(Location at)
 {
-    Optional<Function> function = context.enclosing_function();
-    Optional<Class> class_ = context.enclosing_initializer_class();
-    if (function)
-        class_ = function->object_class();
-    if (!class_)
+    Optional<Type> object = this_object();
+    if (!object)
         return context.ill_formed(at, "expr.prim.this",
                                   "invalid use of 'this' outside of a "
                                   "non-static member function");
-    CvQualifiers cv;
-    if (function)
-        cv = function->object_qualifiers();
-    Type object = Type::of_class(*class_).qualified(cv);
-    return new (context) ThisPointer(at, context.pointer_to(object));
+    return new (context) ThisPointer(at, context.pointer_to(*object));
+}
+
+Optional<Type> ExpressionRules::this_object()
+{
+    if (auto function = context.enclosing_function()) {
+        auto in = function->object_class();
+        if (!in)
+            return none_value;
+        return Type::of_class(*in).qualified(function->object_qualifiers());
+    }
+    if (auto in = context.enclosing_initializer_class())
+        return Type::of_class(*in);
+    return context.declarator_object();
 }
 
 /* [class.mfct.non-static]/3: "When an id-expression ([expr.prim.id]) that
@@ -315,15 +321,18 @@ Analysed<Expression> ExpressionRules::this_expression(Location at)
 Analysed<Expression> ExpressionRules::implicit_object(Location at,
                                                       Declaration member)
 {
-    Optional<Function> function = context.enclosing_function();
-    Optional<Class> class_ = context.enclosing_initializer_class();
-    if (function)
-        class_ = function->object_class();
+    Optional<Class> class_;
+    if (auto object = this_object())
+        class_ = object->as_class();
     Declaration owner = *member.scope().owner();
     /* "if either ... C is X or a base class of X" */
     bool related = class_ && (Declaration(*class_) == owner ||
                               class_->derives_from(*owner.as_class()));
     if (!related) {
+        if (context.unevaluated && !member.as_function())
+            return context.not_yet(at, "expr.prim.id",
+                                   "a non-static data member named without "
+                                   "an object in an unevaluated operand");
         if (member.as_function())
             return context.ill_formed(at, "class.mfct.non-static",
                                       "call to non-static member function "

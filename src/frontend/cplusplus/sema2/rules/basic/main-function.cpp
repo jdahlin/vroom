@@ -23,4 +23,49 @@ Checked MainFunction::check_return_type(Location at, Type return_type)
                               "'main' must return 'int'");
 }
 
+/* char **, whatever its cv-qualifiers ([impl.clang]) */
+static bool pointer_to_strings(Type type)
+{
+    auto pointer = type.as_pointer();
+    if (!pointer)
+        return false;
+    auto string = pointer->pointee().as_pointer();
+    return string && string->pointee().unqualified() ==
+                         Type::fundamental(FundamentalType::Char);
+}
+
+Checked MainFunction::check_parameters(Location at, ParameterList parameters)
+{
+    uint32_t given = parameters.size();
+    if (parameters.variadic())
+        context.warning(at, "main",
+                        "'main' is not allowed to be declared variadic");
+    if (given > 3)
+        return context.ill_formed(at, "basic.start.main",
+                                  "too many parameters ({}) for 'main': must "
+                                  "be 0, 2, or 3",
+                                  common::Int128{given});
+    if (given == 1)
+        context.warning(at, "main", "only one parameter on 'main' declaration");
+    uint32_t i = 0;
+    for (Parameter parameter : parameters) {
+        Type type = parameter.type.unqualified();
+        if (i == 0 && !type.is_int())
+            return context.ill_formed(at, "basic.start.main",
+                                      "first parameter of 'main' (argument "
+                                      "count) must be of type 'int'");
+        if (i == 1 && !pointer_to_strings(type))
+            return context.ill_formed(at, "basic.start.main",
+                                      "second parameter of 'main' (argument "
+                                      "array) must be of type 'char **'");
+        if (i == 2 && !pointer_to_strings(type))
+            return context.ill_formed(at, "basic.start.main",
+                                      "third parameter of 'main' "
+                                      "(environment) must be of type 'char "
+                                      "**'");
+        i++;
+    }
+    return done;
+}
+
 } // namespace cplusplus::sema2

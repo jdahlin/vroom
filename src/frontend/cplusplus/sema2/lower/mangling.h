@@ -101,6 +101,8 @@ class Mangler
     void floating(Type of, uint64_t value);
     void entity_reference(Declaration named);
     bool requirement_parameter(Variable variable);
+    void function_parameter(Variable variable);
+    void parameter_number(uint32_t level, uint32_t position, Type type);
     void unresolved_scope(Type qualifier, WrittenQualifier before);
     void written_scope(Scope region, WrittenQualifier written);
     void qualifier_levels(Scope region, uint8_t levels);
@@ -116,6 +118,11 @@ class Mangler
     OwnedArray<Expression> requirements;
     /* a template-head's requires-clause, before the function's type */
     bool in_template_head = false;
+    /* the function template whose signature is written, whether one of its
+       parameters' types is, and the function types around */
+    Optional<Function> signature_of;
+    bool in_parameters = false;
+    uint32_t prototypes = 0;
     /* [abi:mangle.name] */
     /* (`dependent`: the template's dependent simple-template-id, of a
        function template's signature) */
@@ -142,6 +149,8 @@ class Mangler
     void compound_type(Type written);
     /* [abi:mangle.function-type]: F <return type> <bare-function-type> E */
     void function_type(FunctionType function);
+    void cv_qualifiers(CvQualifiers cv);
+    void ref_qualifier(RefQualifier ref);
     /* [abi:mangling-compression]: a type written before, as its
        <substitution>; false when it is not a candidate yet */
     bool substitution(Type written);
@@ -164,7 +173,8 @@ class Mangler
        and the other types but the builtin ones */
     struct Candidate {
         bool is_type = false;
-        DeclarationIndex declaration;
+        /* (none: a component that is no candidate for another) */
+        Optional<DeclarationIndex> declaration;
         StoredType type;
         /* a template template-parameter's name */
         Optional<TemplateParameterPosition> parameter;

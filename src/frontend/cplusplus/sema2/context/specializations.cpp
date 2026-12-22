@@ -119,6 +119,13 @@ void Specializations::instantiation(Class c, Instantiation state)
         .instantiation = state;
 }
 
+void Specializations::instantiation(Variable v, Instantiation state)
+{
+    Storage &storage = context.storage;
+    storage.variables[storage.declarations[v.index()].detail.variable_record()]
+        .instantiation = state;
+}
+
 void Specializations::explicitly(Function f, Explicitly declared)
 {
     Storage &storage = context.storage;
@@ -141,6 +148,18 @@ void Specializations::explicitly(Variable v, Explicitly declared)
         declared);
 }
 
+void Specializations::instantiated_elsewhere(Declaration member)
+{
+    auto from = member.instantiated_from();
+    auto f = member.as_function();
+    if (f && from && from->as_function() && from->as_function()->body() &&
+        f->explicitly() == Explicitly::No)
+        explicitly(*f, Explicitly::InstantiatedElsewhere);
+    auto v = member.as_variable();
+    if (v && from && v->explicitly() == Explicitly::No)
+        explicitly(*v, Explicitly::InstantiatedElsewhere);
+}
+
 void Specializations::declare_explicitly(Declaration of, Explicitly &kind,
                                          Explicitly declared)
 {
@@ -156,11 +175,14 @@ void Specializations::declare_explicitly(Declaration of, Explicitly &kind,
 void Specializations::explicitly(Class c, Explicitly declared)
 {
     Storage &storage = context.storage;
-    if (declared == Explicitly::Specialized &&
-        c.explicitly() != Explicitly::Specialized)
-        context.explicit_classes.append(c);
-    storage.classes[storage.declarations[c.index()].detail.class_record()]
-        .explicitly = declared;
+    Explicitly &kind =
+        storage.classes[storage.declarations[c.index()].detail.class_record()]
+            .explicitly;
+    /* (its members are ordinary ones, defined outside it perhaps:
+       [temp.expl.spec]/5) */
+    if (declared == Explicitly::Specialized && kind != declared)
+        context.explicit_instantiations.append(c.index());
+    kind = declared;
 }
 
 } // namespace cplusplus::sema2

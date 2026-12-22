@@ -1,0 +1,15 @@
+_Z11replaceablev weak
+_Z4keptv weak comdat
+_Z5twiceIiET_S0_ weak comdat hidden
+_Z6hiddenv global hidden
+_ZL5firstv local
+_ZL6secondv local
+given_name global
+given_object global
+main global
+order global
+placed global
+replaceable_object weak
+short_object global
+started global
+startedlate global

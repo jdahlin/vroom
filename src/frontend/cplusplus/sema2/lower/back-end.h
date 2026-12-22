@@ -48,7 +48,15 @@ class Symbol
    that defines it ([abi:vague]) */
 /* (Vague: dropped when nothing here uses it; Instantiated: an explicit
    instantiation's, as weak but kept) */
-enum class ObjectLinkage : uint8_t { External, Internal, Vague, Instantiated };
+/* (InternalThread, VagueThread: an object for each thread) */
+enum class ObjectLinkage : uint8_t {
+    External,
+    Internal,
+    Vague,
+    Instantiated,
+    InternalThread,
+    VagueThread
+};
 
 class BackEnd
 {
@@ -59,6 +67,10 @@ class BackEnd
     vir::Target target() const;
     bool has_popcount(Symbol function);
     bool windows() const;
+    /* [basic.stc.thread]: the address of this thread's `object`, one
+       defined here */
+    codegen::gen::Value thread_address(Symbol object,
+                                       codegen::gen::FunctionBuilder &b) const;
     /* -frtti (clang's default): type_info objects, which the virtual
        tables point to ([abi:rtti]) */
     bool rtti() const;
@@ -114,6 +126,15 @@ class BackEnd
     /* a static local ([stmt.dcl]/3): kept even if nothing reads it, as its
        function is */
     void keep(Symbol object);
+    /* [ext:gnu_attributes]: weak; a visibility other than default; the
+       section it is placed in; the instructions a function may use; run
+       before main (`first`), after it (`last`), of `priority` (0: the
+       default) */
+    void weak(Symbol symbol);
+    void visibility(Symbol symbol, const char *name);
+    void section(Symbol symbol, const char *name, size_t length);
+    void target_features(Symbol function, const char *features, size_t length);
+    void run_at(Symbol function, bool first, bool last, uint32_t priority);
     /* a variable of `size` bytes and `alignment` defined in another
        translation unit */
     Symbol declared_bytes(const char *name, size_t length, uint64_t size,
@@ -123,6 +144,8 @@ class BackEnd
        addresses stored in it (after its symbol: they may be its own) */
     Symbol object(const char *name, size_t length, uint64_t size,
                   uint32_t alignment, bool constant, ObjectLinkage linkage);
+    /* [dcl.align]: `object` aligned to `alignment` bytes */
+    void align(Symbol object, uint32_t alignment);
     void contents(Symbol object, const uint8_t *bytes, uint32_t size,
                   CheckedSpan<const cc::RawRelocation> relocations);
     /* read-only data of `size` bytes, `alignment`, with the addresses in
@@ -132,6 +155,13 @@ class BackEnd
                         uint32_t size, uint32_t alignment,
                         CheckedSpan<const cc::RawRelocation> relocations,
                         bool vague);
+    /* a variable of `size` bytes initialized with `bytes` and the addresses
+       in `relocations` */
+    Symbol defined_contents(const char *name, size_t length,
+                            const uint8_t *bytes, uint32_t size,
+                            uint32_t alignment,
+                            CheckedSpan<const cc::RawRelocation> relocations,
+                            bool constant, ObjectLinkage linkage);
     /* [lex.string]: a string-literal's object of `count` code units of
        `size` bytes each, the '\0' included, not named: one with the same
        bytes may be the same object (/13) */

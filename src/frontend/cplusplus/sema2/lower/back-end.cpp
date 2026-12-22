@@ -5,6 +5,8 @@
  */
 #include "back-end.h"
 
+#include <algorithm>
+
 #include <array>
 #include <bit>
 
@@ -53,8 +55,14 @@ static void linkage_flags_of(bool internal, int &storage, uint32_t &flags)
 
 static void object_linkage(ObjectLinkage linkage, int &storage, uint32_t &flags)
 {
-    linkage_flags_of(linkage == ObjectLinkage::Internal, storage, flags);
-    if (linkage == ObjectLinkage::Vague)
+    bool internal = linkage == ObjectLinkage::Internal ||
+                    linkage == ObjectLinkage::InternalThread;
+    linkage_flags_of(internal, storage, flags);
+    if (linkage == ObjectLinkage::InternalThread ||
+        linkage == ObjectLinkage::VagueThread)
+        flags |= cc::AstSymbolFlagThread;
+    if (linkage == ObjectLinkage::Vague ||
+        linkage == ObjectLinkage::VagueThread)
         flags |= cc::AstSymbolFlagLinkonce | cc::AstSymbolFlagWeak |
                  cc::AstSymbolFlagComdat;
     if (linkage == ObjectLinkage::Instantiated)
@@ -233,6 +241,40 @@ void BackEnd::keep(Symbol object)
     cc::ast_builder_symbol_keep(&unit, object.reference());
 }
 
+void BackEnd::weak(Symbol symbol)
+{
+    cc::ast_builder_symbol_flags_add(&unit, symbol.reference(),
+                                     cc::AstSymbolFlagWeak);
+}
+
+void BackEnd::visibility(Symbol symbol, const char *name)
+{
+    cc::ast_builder_symbol_visibility(&unit, symbol.reference(), name,
+                                      strlen(name));
+}
+
+void BackEnd::section(Symbol symbol, const char *name, size_t length)
+{
+    cc::ast_builder_symbol_section(&unit, symbol.reference(), name, length);
+}
+
+void BackEnd::target_features(Symbol function, const char *features,
+                              size_t length)
+{
+    cc::ast_builder_symbol_target(&unit, function.reference(), features,
+                                  length);
+}
+
+void BackEnd::run_at(Symbol function, bool first, bool last, uint32_t priority)
+{
+    if (first)
+        cc::ast_builder_symbol_constructor(&unit, function.reference());
+    if (last)
+        cc::ast_builder_symbol_destructor(&unit, function.reference());
+    if (priority)
+        cc::ast_builder_symbol_priority(&unit, function.reference(), priority);
+}
+
 Symbol BackEnd::declared_object(const char *name, size_t length,
                                 codegen::gen::Scalar scalar)
 {
@@ -297,6 +339,30 @@ Symbol BackEnd::object(const char *name, size_t length, uint64_t size,
     return Symbol(s);
 }
 
+codegen::gen::Value
+BackEnd::thread_address(Symbol object, codegen::gen::FunctionBuilder &b) const
+{
+    /* (the default model for the output, or -ftls-model= if stronger; of
+       FunctionBuilder::thread_address: 0 local-exec, 1 initial-exec, 2
+       general dynamic) */
+    const cc::Options *options = cc::ast_builder_options(&unit);
+    int model = cc::CcTlsLocalExec;
+    if (options->pic == 2)
+        model = cc::CcTlsGlobalDynamic;
+    model = std::max(options->tlsmodel, model);
+    int numbered = 2;
+    if (model == cc::CcTlsLocalExec)
+        numbered = 0;
+    else if (model == cc::CcTlsInitialExec)
+        numbered = 1;
+    return b.thread_address(object.reference(), numbered);
+}
+
+void BackEnd::align(Symbol object, uint32_t alignment)
+{
+    cc::ast_builder_symbol_align(&unit, object.reference(), alignment);
+}
+
 void BackEnd::contents(Symbol object, const uint8_t *bytes, uint32_t size,
                        CheckedSpan<const cc::RawRelocation> relocations)
 {
@@ -324,6 +390,28 @@ Symbol BackEnd::defined_data(const char *name, size_t length,
     uint32_t s =
         cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name, length, type,
                                cc::AstStorageNone, flags, 0);
+    cc::ast_builder_symbol_align(&unit, s, alignment);
+    cc::ast_builder_symbol_raw_data(&unit, s, bytes, size, relocations.data(),
+                                    relocations.size());
+    cc::ast_builder_toplevel(&unit, s);
+    return Symbol(s);
+}
+
+Symbol
+BackEnd::defined_contents(const char *name, size_t length, const uint8_t *bytes,
+                          uint32_t size, uint32_t alignment,
+                          CheckedSpan<const cc::RawRelocation> relocations,
+                          bool constant, ObjectLinkage linkage)
+{
+    int storage = 0;
+    uint32_t flags = 0;
+    object_linkage(linkage, storage, flags);
+    cc::AstQualifiedType type = bytes_type(unit, size);
+    if (constant)
+        type =
+            cc::ast_builder_type_qualified(&unit, type, cc::AstQualifierConst);
+    uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name,
+                                        length, type, storage, flags, 0);
     cc::ast_builder_symbol_align(&unit, s, alignment);
     cc::ast_builder_symbol_raw_data(&unit, s, bytes, size, relocations.data(),
                                     relocations.size());

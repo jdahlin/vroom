@@ -19,8 +19,8 @@ inline constexpr uint32_t unkept_unions = 1U << 30;
 /* the types of one object read as the other is no reinterpretation: the
    same but for cv, or both pointers ([conv.qual]/2: similar types) */
 bool same_object_type(Type a, Type b);
-/* a value held in 64 bits: arithmetic, enumeration, pointer or
-   std::nullptr_t */
+/* a value held in 64 bits: arithmetic, enumeration, pointer,
+   std::nullptr_t, or pointer to member (member-pointer-value.h) */
 bool is_scalar_value(Type type);
 /* [ext:gnu_int128]: __int128 or its unsigned type, whose value is two
    words (a variable's is kept as an object) */

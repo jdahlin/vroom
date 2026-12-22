@@ -54,6 +54,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::LabelAddress:
         break;
     case ExpressionKind::Name:
+    case ExpressionKind::MemberAddress:
         shape.declaration = p.name.declaration;
         break;
     case ExpressionKind::LvalueToRvalue:
@@ -107,6 +108,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
         break;
     case ExpressionKind::Logical:
     case ExpressionKind::Comma:
+    case ExpressionKind::MemberPointerAccess:
         shape.field(p.sequenced.left);
         shape.field(p.sequenced.right);
         break;

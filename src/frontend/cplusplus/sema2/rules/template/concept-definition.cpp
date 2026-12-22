@@ -224,34 +224,38 @@ DeclarationRules::head_constraints(syntax::TemplateHead written,
 
 /* [temp.constr.decl]/3: "the constraint-expression introduced by a
    trailing requires-clause ([dcl.decl]) of a function declaration
-   ([dcl.fct])", the
-   last; analysed in the template parameters' scope (one naming a
-   function parameter is refused) */
-Checked DeclarationRules::trailing_constraint(RequiresClause clause,
-                                              SyntaxElement declarator,
+   ([dcl.fct])", the last; analysed in the scope of the function's
+   parameters ([basic.scope.param]/1), which are dropped with a declaration
+   that fails */
+Checked DeclarationRules::trailing_constraint(SyntaxElement written,
+                                              const DeclaratorMeaning &meaning,
                                               TemplateConstraints &constraints)
 {
-    Optional<Expression> constraint;
-    {
-        ScratchFrame<syntax::ParameterDeclaration> parameters(context.scratch);
-        syntax::parameters_inside(declarator, &parameters);
-        ParameterNames in_scope(context);
-        for (syntax::ParameterDeclaration parameter : parameters)
-            if (SyntaxElement id = syntax::parameter_id(parameter))
-                in_scope.append(context.name(id));
-        Diagnostics::Trap trap(context);
-        auto analysed =
-            clause_expression(syntax::requires_clause_expression(clause));
-        if (!analysed && trap.sprung())
-            return context.not_yet(clause, "temp.constr.decl",
-                                   "a trailing requires-clause naming a "
-                                   "function parameter");
-        if (!analysed)
-            return analysed.failure();
-        constraint = *analysed;
+    if (!written)
+        return done;
+    RequiresClause clause(written);
+    /* [dcl.decl]/4: "The optional requires-clause ([temp.pre]) in an
+       init-declarator or member-declarator shall be present only if the
+       declarator declares a templated function ([dcl.fct])." */
+    if (!meaning.function)
+        return context.ill_formed(clause, "dcl.decl",
+                                  "trailing requires clause can only be used "
+                                  "when declaring a function");
+    auto analysed = [&] {
+        Scope region = context.scope();
+        if (auto declared =
+                context.parameter_list(meaning.parameters).declarator_scope())
+            region = *declared;
+        DeclaratorScope in(context, region,
+                           declarator_object(meaning.parameters));
+        return clause_expression(syntax::requires_clause_expression(clause));
+    }();
+    if (!analysed) {
+        context.drop_parameters(meaning.parameters);
+        return analysed.failure();
     }
-    constraints.trailing = *constraint;
-    return conjoin(constraints, *constraint);
+    constraints.trailing = *analysed;
+    return conjoin(constraints, *analysed);
 }
 
 } // namespace cplusplus::sema2

@@ -33,6 +33,39 @@ static Equivalence same_if(bool same)
     return Equivalence::Different;
 }
 
+/* [temp.over.link]/5: a function parameter's name does not matter, its
+   position does */
+static bool same_parameter(Declaration a, Declaration b)
+{
+    if (!a.as_variable() || !b.as_variable() ||
+        a.scope().kind() != ScopeKind::FunctionParameters ||
+        b.scope().kind() != ScopeKind::FunctionParameters)
+        return false;
+    auto other = b.scope().begin();
+    for (Declaration parameter : a.scope()) {
+        if (parameter == a)
+            return other != b.scope().end() && *other == b;
+        if (other == b.scope().end())
+            return false;
+        ++other;
+    }
+    return false;
+}
+
+/* the region around the parameters of the declaration `region` is in */
+static Scope outside_declaration(Scope region)
+{
+    Scope outside = region;
+    while (outside.is_template_parameters() ||
+           outside.kind() == ScopeKind::FunctionParameters) {
+        auto enclosing = outside.enclosing();
+        if (!enclosing)
+            return outside;
+        outside = *enclosing;
+    }
+    return outside;
+}
+
 static Equivalence equivalent_operands(const Context &context, Expression a,
                                        Expression b)
 {
@@ -74,7 +107,10 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
         return both(types, equivalent_positions(context, a.template_parameter(),
                                                 b.template_parameter()));
     case ExpressionKind::Name:
+        return both(types, same_if(a.declaration() == b.declaration() ||
+                                   same_parameter(a.named(), b.named())));
     case ExpressionKind::Enumerator:
+    case ExpressionKind::MemberAddress:
         return both(types, same_if(a.declaration() == b.declaration()));
     case ExpressionKind::Binary:
         if (a.binary_operator() != b.binary_operator())
@@ -137,16 +173,13 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
         return types;
     }
     /* [temp.over.link]/5: "looked up", an unresolved name is the same
-       where its scope is: the parameters' region of two declarations
+       where its scope is: the parameters' regions of two declarations
        differ, the one around them does not */
     case ExpressionKind::UnresolvedName: {
         if (!(a.unresolved_name() == b.unresolved_name()))
             return Equivalence::Different;
-        Scope sa = a.unresolved_scope();
-        Scope sb = b.unresolved_scope();
-        if (sa == sb ||
-            (sa.enclosing().has_value() && sb.enclosing().has_value() &&
-             *sa.enclosing() == *sb.enclosing()))
+        if (outside_declaration(a.unresolved_scope()) ==
+            outside_declaration(b.unresolved_scope()))
             return types;
         return both(types, Equivalence::Unknown);
     }
@@ -216,6 +249,13 @@ Equivalence equivalent(const Context &context, Type a, Type b)
             return Equivalence::Different;
         return equivalent(context, pa->pointee(), pb->pointee());
     }
+    if (auto ma = a.as_member_pointer()) {
+        auto mb = b.as_member_pointer();
+        if (!mb)
+            return Equivalence::Different;
+        return both(equivalent(context, ma->class_type(), mb->class_type()),
+                    equivalent(context, ma->member_type(), mb->member_type()));
+    }
     if (auto ra = a.as_reference()) {
         auto rb = b.as_reference();
         if (!rb || ra->is_lvalue() != rb->is_lvalue())
@@ -238,7 +278,7 @@ Equivalence equivalent(const Context &context, Type a, Type b)
     }
     if (auto fa = a.as_function_type()) {
         auto fb = b.as_function_type();
-        if (!fb || fa->is_variadic() != fb->is_variadic())
+        if (!fb || !(fa->qualifiers() == fb->qualifiers()))
             return Equivalence::Different;
         Equivalence result =
             equivalent(context, fa->return_type(), fb->return_type());
@@ -255,8 +295,8 @@ Equivalence equivalent(const Context &context, Type a, Type b)
         return result;
     }
     /* (b of a form a is not) */
-    if (b.as_pointer() || b.as_reference() || b.as_array() ||
-        b.as_function_type() || a.as_template_parameter() ||
+    if (b.as_pointer() || b.as_member_pointer() || b.as_reference() ||
+        b.as_array() || b.as_function_type() || a.as_template_parameter() ||
         b.as_template_parameter())
         return Equivalence::Different;
     /* [temp.dep.type]: typename Q::name, Q and the name */

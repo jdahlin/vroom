@@ -110,6 +110,26 @@ static const char *fundamental_name(FundamentalType type)
 static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
                   const DiagnosticText &decl);
 
+/* [dcl.fct]/1: "const volatile &&", what is written of it */
+static void append_object_qualifiers(DiagnosticText &out, FunctionQualifiers of)
+{
+    out.append(cv_spelling(of.cv));
+    if (of.ref == RefQualifier::None)
+        return;
+    if (of.cv.any())
+        out.append(" ");
+    if (of.ref == RefQualifier::Rvalue)
+        out.append("&&");
+    else
+        out.append("&");
+}
+
+void Diagnostics::append_argument(DiagnosticText &out,
+                                  FunctionQualifiers of) const
+{
+    append_object_qualifiers(out, of);
+}
+
 /* clang: a specialization's `i`th template argument, "int", "3" (a
    value-dependent argument as "<expr>") */
 static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
@@ -232,6 +252,13 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
 {
     CvQualifiers cv = type.qualifiers();
     Optional<Type> inner;
+    /* clang: "int C::*" */
+    DiagnosticText pointer_mark;
+    if (auto member = type.as_member_pointer()) {
+        inner = member->member_type();
+        spell(d, pointer_mark, member->class_type(), DiagnosticText());
+        pointer_mark.append("::*");
+    }
     const char *mark = "*";
     if (auto pointer = type.as_pointer())
         inner = pointer->pointee();
@@ -246,7 +273,9 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         DiagnosticText next;
         if (wrap)
             next.append("(");
-        next.append(mark);
+        if (pointer_mark.empty())
+            next.append(mark);
+        next.append(pointer_mark);
         append_qualifiers(next, cv);
         if (cv.any() && !decl.empty())
             next.append(" ");
@@ -282,6 +311,10 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         else if (function->is_variadic())
             next.append("...");
         next.append(")");
+        if (FunctionQualifiers of = function->qualifiers(); of.of_object()) {
+            next.append(" ");
+            append_object_qualifiers(next, of);
+        }
         if (function->is_noexcept())
             next.append(" noexcept");
         spell(d, out, function->return_type(), next);
@@ -291,7 +324,10 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         append_qualifiers(out, cv);
         out.append(" ");
     }
-    if (auto dependent = type.as_dependent_name()) {
+    if (auto complex = type.as_complex()) {
+        out.append("_Complex ");
+        out.append(fundamental_name(complex->part().fundamental_type()));
+    } else if (auto dependent = type.as_dependent_name()) {
         /* clang: "typename T::type" */
         out.append("typename ");
         spell(d, out, dependent->qualifier, DiagnosticText());

@@ -11,6 +11,7 @@
  */
 #include "templates.h"
 #include "constraint-order.h"
+#include "../class/access.h"
 #include <string.h>
 #include "../../context/specializations.h"
 
@@ -754,6 +755,14 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
             return false;
         return deduce_type(pointer->pointee(), a->pointee(), deduced);
     }
+    /* /8: T T::*, T(T::*)(), T (type::*)(T) and the others */
+    if (auto member = parameter.as_member_pointer()) {
+        auto a = argument.as_member_pointer();
+        if (!a)
+            return false;
+        return deduce_type(member->class_type(), a->class_type(), deduced) &&
+               deduce_type(member->member_type(), a->member_type(), deduced);
+    }
     if (auto reference = parameter.as_reference()) {
         auto a = argument.as_reference();
         if (!a || a->is_lvalue() != reference->is_lvalue())
@@ -782,10 +791,13 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         auto a = bare_argument.as_function_type();
         /* ([temp.deduct.call]/4.2: a call's argument may be noexcept
            where P is not, converted by [conv.fctptr]) */
-        if (!a || function->is_variadic() != a->is_variadic() ||
-            parameter.qualifiers() != argument.qualifiers() ||
-            (function->is_noexcept() != a->is_noexcept() &&
-             (ordering || function->is_noexcept())))
+        if (!a)
+            return false;
+        FunctionQualifiers expected = function->qualifiers();
+        FunctionQualifiers actual = a->qualifiers();
+        if (!ordering && !expected.non_throwing)
+            actual.non_throwing = false;
+        if (!(expected == actual))
             return false;
         if (!deduce_type(function->return_type(), a->return_type(), deduced))
             return false;
@@ -982,8 +994,16 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     if (auto made = published.find(of, kept))
         return made->declaration().as_function();
     Function pattern = *of.pattern()->as_function();
+    /* [class.access]/6: the types name members as the template does, a
+       friend template defined in a class as one of its members
+       ([class.friend]/2) */
+    ImmediateAccess immediate(context);
     Restore<Optional<Declaration>> used_by(context.access_as,
                                            Declaration(origin(of)));
+    Scope used_in = context.scope();
+    if (auto befriending = pattern.friend_of_instance())
+        used_in = befriending->members();
+    EnteredScope in(context, used_in);
     Substitution substitution(context, pattern.where(), of.depth(), kept);
     (void)enclose(of, substitution);
     auto returns_substituted = substitution.type(pattern.return_type());
@@ -1017,8 +1037,9 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
         made.mark_static_member(context);
     if (pattern.is_constructor())
         made.mark_constructor_specialization(context);
-    if (pattern.is_explicit())
-        made.mark_explicit(context);
+    if (Checked explicit_ = instantiate_explicit(substitution, pattern, made);
+        !explicit_)
+        return explicit_.failure();
     published.add(of, kept, made);
     if (own)
         published.explicitly(made, Explicitly::Specialized);

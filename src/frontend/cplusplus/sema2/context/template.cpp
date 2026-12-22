@@ -47,13 +47,37 @@ void Template::constrain(Context &context,
         record.trailing_requires_clause = head.trailing->index();
 }
 
+/* [temp.dep.type]/1, /7.1: whether `type`, itself not dependent in the
+   model, is made of a class of the current instantiation */
+static bool of_current_instantiation(Type type)
+{
+    if (auto pointer = type.as_pointer())
+        return of_current_instantiation(pointer->pointee());
+    if (auto reference = type.as_reference())
+        return of_current_instantiation(reference->referred());
+    if (auto array = type.as_array())
+        return of_current_instantiation(array->element());
+    if (auto pointer = type.as_member_pointer())
+        return of_current_instantiation(pointer->class_type()) ||
+               of_current_instantiation(pointer->member_type());
+    if (auto function = type.as_function_type()) {
+        bool found = of_current_instantiation(function->return_type());
+        for (Type parameter : function->parameter_types())
+            found = found || of_current_instantiation(parameter);
+        return found;
+    }
+    auto c = type.as_class();
+    return c && Declaration(*c).scope().is_templated();
+}
+
 bool Context::is_dependent(const TemplateArgument &argument) const
 {
     if (argument.expansion)
         return true;
     switch (argument.kind) {
     case TemplateArgumentKind::Type:
-        return bound_type(argument.type).is_dependent();
+        return bound_type(argument.type).is_dependent() ||
+               of_current_instantiation(bound_type(argument.type));
     case TemplateArgumentKind::Value:
         return false;
     case TemplateArgumentKind::Expression:

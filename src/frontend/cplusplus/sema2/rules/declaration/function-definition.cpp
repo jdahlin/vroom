@@ -25,12 +25,6 @@ Analysed<Function> DeclarationRules::function_definition(
     syntax::FunctionDefinition written,
     Optional<const ScratchFrame<TemplateParameter> &> head)
 {
-    /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a
-       function-definition appertains to the function" */
-    if (Checked checked = attributes(context, written.attribute_specifier_seq(),
-                                     AttributeSubject::Function);
-        !checked)
-        return checked.failure();
     if (written.virt_specifier_seq())
         return context.not_yet(written.virt_specifier_seq(), "class.mem",
                                "a virt-specifier-seq");
@@ -45,7 +39,7 @@ Analysed<Function> DeclarationRules::function_definition(
     Restore<Optional<Declaration>> member(context.nesting.member_defined,
                                           context.nesting.member_defined);
     if (head) {
-        auto named = qualifier(context, qualified_id.nested_name_specifier());
+        auto named = declarator_region(qualified_id);
         if (!named)
             return named.failure();
         Optional<Specialization> of;
@@ -54,6 +48,7 @@ Analysed<Function> DeclarationRules::function_definition(
         if (of)
             context.nesting.member_defined = of->of().pattern();
     }
+    DeferredAccessCheck access(context);
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written.decl_specifier_seq())
@@ -88,33 +83,34 @@ Analysed<Function> DeclarationRules::function_definition(
         if (!nominated)
             return nominated.failure();
         target = *nominated;
+        context.access_from = target;
     }
     EnteredScope entered(context, target);
     Restore<bool> qualified(qualified_declarator,
                             static_cast<bool>(qualified_id));
-    /* [temp.mem.func]/1: the template-head's names are the definition's,
-       which may differ from the class's; [temp.local]/7: a member of the
-       class hides one */
+    /* [temp.mem.func]/1: the template-head's names are the definition's */
     Scope named = target;
-    if (head) {
-        ScratchFrame<TemplateParameter> visible(context.scratch);
-        for (TemplateParameter parameter : *head) {
-            if (parameter.name && target.find(*parameter.name))
-                parameter.name = none_value;
-            visible.append(parameter);
-        }
-        named = context.template_parameter_scope(visible);
-    }
+    if (head)
+        named = head_scope(target, head->span());
     Restore<bool> constructor(constructor_declarator,
-                              !written.decl_specifier_seq());
+                              !written.decl_specifier_seq() ||
+                                  specifiers.typeless);
     Analysed<DeclaratorMeaning> meaning = [&] {
         EnteredScope in_head(context, named);
         return declarator(syntax::function_declarator(written), *return_type);
     }();
+    access.collected();
     if (!meaning)
         return meaning.failure();
     if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
         return checked.failure();
+    /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a
+       function-definition appertains to the function" */
+    meaning = entity_attributes(context, written.attribute_specifier_seq(),
+                                specifiers.effects, {}, *meaning,
+                                AttributeSubject::Function);
+    if (!meaning)
+        return meaning.failure();
     if (constructor_declarator && !names_constructor(*meaning))
         return context.not_yet(written, "class.ctor",
                                "a function definition without "
@@ -138,8 +134,10 @@ Analysed<Function> DeclarationRules::function_definition(
     auto function = function_declaration(*meaning, meaning->type, specifiers);
     if (!function)
         return function.failure();
+    context.access_as = *function;
     bool redeclared = context.scope().last() == last;
-    if (qualified_id && !redeclared)
+    /* (a hidden friend it defines was declared before too) */
+    if (qualified_id && function->where() == context.location(meaning->id))
         return no_previous_declaration(meaning->id, true, true);
     if (Checked checked =
             noreturn_declared(*meaning, written.attribute_specifier_seq(),

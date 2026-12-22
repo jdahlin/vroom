@@ -67,6 +67,11 @@ static void deducible(const Context &context, Type type, uint16_t depth,
         deducible(*position, depth, used);
         return;
     }
+    if (auto member = type.as_member_pointer()) {
+        deducible(context, member->class_type(), depth, used);
+        deducible(context, member->member_type(), depth, used);
+        return;
+    }
     if (auto pointer = type.as_pointer()) {
         deducible(context, pointer->pointee(), depth, used);
         return;

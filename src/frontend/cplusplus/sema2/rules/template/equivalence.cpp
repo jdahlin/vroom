@@ -77,11 +77,9 @@ Equivalence TemplateRules::equivalent(Template a, Template b)
         heads,
         equivalent(FunctionSignature{.returns = fa.declared_return_type(),
                                      .parameters = fa.parameters(),
-                                     .object = fa.object_qualifiers(),
                                      .constraints = origin(a).constraints()},
                    FunctionSignature{.returns = fb.declared_return_type(),
                                      .parameters = fb.parameters(),
-                                     .object = fb.object_qualifiers(),
                                      .constraints = origin(b).constraints()}));
 }
 
@@ -112,13 +110,16 @@ Equivalence TemplateRules::equivalent(const FunctionSignature &a,
 {
     if (a.parameters.size() != b.parameters.size() ||
         a.parameters.variadic() != b.parameters.variadic() ||
-        !(a.object == b.object))
+        !(a.parameters.object_qualifiers() == b.parameters.object_qualifiers()))
         return Equivalence::Different;
     Equivalence result = equivalent(a.returns, b.returns);
     result = both(result, equivalent(a.constraints, b.constraints));
     auto other = b.parameters.begin();
+    /* ([dcl.fct]/5: "any top-level cv-qualifiers modifying a parameter type
+       are deleted when forming the function type") */
     for (Parameter parameter : a.parameters) {
-        result = both(result, equivalent(parameter.type, (*other).type));
+        result = both(result, equivalent(parameter.type.unqualified(),
+                                         (*other).type.unqualified()));
         ++other;
     }
     return result;

@@ -288,13 +288,20 @@ InitializationRules::one_argument_constructor(Class c, Expression argument,
                 return made.failure();
             candidate = *made;
         }
-        if (!candidate || candidate->parameters().empty() ||
-            candidate->parameters().required() > 1 ||
+        if (!candidate || candidate->parameters().required() > 1 ||
             takes_itself_by_value(*candidate, c))
             continue;
-        Type parameter = (*candidate->parameters().begin()).type;
         if (which == OneArgument::Converting && candidate->is_explicit())
             continue;
+        /* [over.ics.ellipsis]/1: an argument that matches the ellipsis
+           alone */
+        bool ellipsis = candidate->parameters().empty();
+        if (ellipsis && (!candidate->parameters().variadic() ||
+                         which == OneArgument::InitializerList))
+            continue;
+        Type parameter = argument.type();
+        if (!ellipsis)
+            parameter = (*candidate->parameters().begin()).type;
         if (which == OneArgument::InitializerList) {
             Type taken = parameter;
             if (auto reference = parameter.as_reference())
@@ -302,7 +309,11 @@ InitializationRules::one_argument_constructor(Class c, Expression argument,
             if (!initializer_list_element(taken))
                 continue;
         }
-        auto sequence = ranking.implicit(argument, parameter);
+        ConversionSequence through_ellipsis;
+        through_ellipsis.form = ConversionSequence::Form::Ellipsis;
+        Analysed<ConversionSequence> sequence = through_ellipsis;
+        if (!ellipsis)
+            sequence = ranking.implicit(argument, parameter);
         if (!sequence)
             return sequence.failure();
         if (sequence->form == ConversionSequence::Form::Bad)

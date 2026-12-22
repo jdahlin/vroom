@@ -100,6 +100,13 @@ Evaluated Evaluator::pointer_difference(Expression at, Type pointer,
         static_cast<uint64_t>(bytes / static_cast<int64_t>(layout->size)));
 }
 
+bool Evaluator::of_weak(ConstantAddress address) const
+{
+    if (address.base() != Base::Variable && address.base() != Base::Function)
+        return false;
+    return context.declaration(address.declaration()).symbol_attributes().weak;
+}
+
 /* [expr.eq]/3, [expr.rel]/4 */
 Evaluated Evaluator::pointer_comparison(Expression at, BinaryOperator op,
                                         ConstantAddress left,
@@ -137,6 +144,9 @@ Evaluated Evaluator::pointer_comparison(Expression at, BinaryOperator op,
     }
     if (!equality)
         return stated(at, "comparison has unspecified value");
+    if (of_weak(left) || of_weak(right))
+        return stated(at, "comparison against address of weak declaration can "
+                          "only be performed at runtime");
     bool different = op == BinaryOperator::NotEqual;
     if (left.is_null() || right.is_null())
         return value(static_cast<uint64_t>(different));
@@ -187,6 +197,29 @@ Evaluated Evaluator::pointer_comparison(Expression at, BinaryOperator op,
                           "overlapping literals has unspecified value");
     }
     return value(static_cast<uint64_t>(different));
+}
+
+/* [expr.eq]/4: "Otherwise, if either is a pointer to a virtual member
+   function, the result is unspecified"; two members of one union are equal */
+Evaluated Evaluator::member_pointers_equal(Expression comparison, uint64_t left,
+                                           uint64_t right)
+{
+    bool equal = left == right;
+    if (left != 0 && right != 0) {
+        Declaration a = context.member_of_value(left);
+        Declaration b = context.member_of_value(right);
+        auto f = a.as_function();
+        auto g = b.as_function();
+        if ((f && f->is_virtual()) || (g && g->is_virtual()))
+            return violated(Violation::None, comparison);
+        auto c = a.scope().owner()->as_class();
+        if (!f && !g && a.scope() == b.scope() && c &&
+            c->key() == ClassKey::Union)
+            equal = true;
+    }
+    if (comparison.binary_operator() == BinaryOperator::NotEqual)
+        equal = !equal;
+    return value(static_cast<uint64_t>(equal));
 }
 
 Evaluated Evaluator::pointer_binary(Expression e, uint64_t left, uint64_t right)

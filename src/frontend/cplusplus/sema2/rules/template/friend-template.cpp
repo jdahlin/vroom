@@ -5,6 +5,7 @@
  * specializations.
  */
 #include "templates.h"
+#include "../basic/name-lookup.h"
 #include "../declaration/declarations.h"
 
 namespace cplusplus::sema2
@@ -69,13 +70,66 @@ void DeclarationRules::friend_class_template(
     context.befriend(befriending, *found);
 }
 
+/* [temp.friend]/1: a function template of the class or namespace it names
+   (of a class template's member, `friend void A<T>::f();`, not analysed
+   yet) */
+void DeclarationRules::qualified_friend_template(
+    const DeclaratorMeaning &meaning, Scope region,
+    const ScratchFrame<TemplateParameter> &parameters,
+    const TemplateConstraints &constraints, bool definition, bool of_template)
+{
+    Class befriending = *context.scope().enclosing()->owner()->as_class();
+    Name name = declared_name(meaning.id);
+    if (of_template) {
+        context.drop_parameters(meaning.parameters);
+        context.not_yet(meaning.id, "temp.friend",
+                        "a friend template naming a member in a class "
+                        "template");
+        return;
+    }
+    if (definition && region.owner()) {
+        context.drop_parameters(meaning.parameters);
+        context.ill_formed(meaning.id, "class.friend",
+                           "friend function definition cannot be "
+                           "qualified with '{}::'",
+                           *region.owner());
+        return;
+    }
+    auto found = NameLookup(context).in_scope(region, name, meaning.id);
+    if (!found)
+        return;
+    Optional<Template> matched;
+    for (Declaration d : *found) {
+        auto t = d.as_template();
+        if (!t || t->templated() != DeclarationKind::Function)
+            continue;
+        Equivalence same =
+            equivalent_function_template(*t, meaning, parameters, constraints);
+        if (same == Equivalence::Unknown) {
+            context.drop_parameters(meaning.parameters);
+            context.not_yet(meaning.id, "temp.over.link",
+                            "a friend template whose signature has this "
+                            "dependent expression");
+            return;
+        }
+        if (same == Equivalence::Same)
+            matched = t;
+    }
+    context.drop_parameters(meaning.parameters);
+    EnteredScope in(context, region);
+    if (matched)
+        context.befriend(befriending, *matched);
+    else
+        (void)unmatched_friend(meaning.id, name);
+}
+
 /* [temp.friend]/1: a friend function template: the template of the
    innermost enclosing namespace it declares again, or a new one there that
    only argument-dependent lookup finds ([namespace.memdef]/3); of a class
    template, one for each of its specializations (TemplateRules::
    instantiate_friend_template), recorded with the class template */
 Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
-    const DeclaratorMeaning &meaning,
+    const DeclaratorMeaning &meaning, Optional<Scope> region,
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints, const DeclSpecifiers &specifiers,
     bool definition)
@@ -84,15 +138,12 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
     Scope target = *context.scope().enclosing();
     while (target.kind() != ScopeKind::Namespace)
         target = *target.enclosing();
-    /* [temp.friend]/1: of a member (`friend void A<T>::f();`), not
-       analysed yet */
-    if (QualifiedId::accepts(meaning.id.kind())) {
-        context.drop_parameters(meaning.parameters);
-        context.not_yet(meaning.id, "temp.friend",
-                        "a friend template naming a member");
+    bool of_template = !parameters.empty() && parameters[0].position.depth != 0;
+    if (region) {
+        qualified_friend_template(meaning, *region, parameters, constraints,
+                                  definition, of_template);
         return none_value;
     }
-    bool of_template = !parameters.empty() && parameters[0].position.depth != 0;
     /* [temp.friend]/9: one whose constraint depends on the enclosing
        template's parameters is another template for each specialization,
        a member-like one: not told apart yet */

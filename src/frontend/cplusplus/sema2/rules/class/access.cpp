@@ -29,8 +29,59 @@ static Optional<Class> member_class(Declaration member)
     return none_value;
 }
 
+DeferredAccessCheck::DeferredAccessCheck(Context &context)
+    : context(context), deferring(context.defer_access),
+      first(context.deferred_access.size()), as(context.access_as),
+      from(context.access_from)
+{
+    if (context.head_access)
+        first = *context.head_access;
+    context.head_access = none_value;
+    context.defer_access = true;
+    context.access_as = none_value;
+    context.access_from = none_value;
+}
+
+void DeferredAccessCheck::collected()
+{
+    context.defer_access = deferring;
+}
+
+void DeferredAccessCheck::waived()
+{
+    collected();
+    context.deferred_access.resize(first);
+}
+
+DeferredAccessCheck::~DeferredAccessCheck()
+{
+    context.defer_access = deferring;
+    AccessRules(context).check_deferred(first);
+    context.access_as = as;
+    context.access_from = from;
+}
+
+void AccessRules::check_deferred(uint32_t first)
+{
+    OwnedArray<Context::DeferredAccess> kept;
+    for (uint32_t i = first; i < context.deferred_access.size(); i++)
+        kept.append(context.deferred_access[i]);
+    context.deferred_access.resize(first);
+    of_declared = true;
+    for (const Context::DeferredAccess &use : kept)
+        (void)accessible(use.at, use.member, use.naming);
+}
+
 AccessRules::Site AccessRules::here() const
 {
+    if (of_declared) {
+        Optional<Function> function;
+        if (context.access_as)
+            function = context.access_as->as_function();
+        return {.scope = context.access_from.value_or(context.scope()),
+                .function = function,
+                .template_ = context.access_as};
+    }
     return {.scope = context.scope(),
             .function = context.enclosing_function(),
             .template_ = context.access_as};
@@ -232,14 +283,45 @@ Checked AccessRules::accessible(Location at, Declaration member)
     return accessible(at, member, *owner);
 }
 
+/* [temp.friend]/1: `n` befriends a specialization of the function template
+   `f` is the pattern of */
+static bool specialization_befriended(const Context &context, Class n,
+                                      Function f)
+{
+    bool found = false;
+    for (Optional<FriendIndex> next = n.first_friend(); next;)
+        if (auto function = context.next_friend(next).as_function())
+            if (auto made = function->specialization())
+                if (auto pattern = made->of().pattern())
+                    found = found || *pattern == Declaration(f);
+    return found;
+}
+
+Checked AccessRules::check_specialization(Function made, Function pattern)
+{
+    Checked checked = done;
+    Site site{.scope = made.scope(), .function = made};
+    for (const Context::SpecializationAccess &kept :
+         context.specialization_access) {
+        const Context::DeferredAccess &use = kept.use;
+        if (kept.pattern != pattern.index() ||
+            named_accessible(site, use.member, use.naming, use.naming))
+            continue;
+        MemberAccess access = use.member.member_access();
+        checked = context.ill_formed(
+            use.at, "class.access", "'{}' is a {} member of '{}'",
+            use.member.name(), spelled(access), Declaration(use.naming));
+        declared_here(use.member, access);
+    }
+    return checked;
+}
+
 Checked AccessRules::accessible(Location at, Declaration member, Class naming)
 {
     MemberAccess declared = member.member_access();
     Class owner = *member_class(member);
     if (declared == MemberAccess::Public &&
         Declaration(naming) == Declaration(owner))
-        return done;
-    if (context.access_exempt)
         return done;
     /* [class.protected]/1: of a non-static member through its object */
     Optional<Class> object;
@@ -254,12 +336,19 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
             {.at = at, .member = member, .naming = naming});
         return done;
     }
+    if (auto f = context.enclosing_function();
+        f && specialization_befriended(context, naming, *f)) {
+        context.specialization_access.append(
+            {.pattern = f->index(),
+             .use = {.at = at, .member = member, .naming = naming}});
+        return done;
+    }
     auto access = as_member_of(naming, owner, declared);
     if (access && declared == MemberAccess::Protected &&
         *access == MemberAccess::Protected &&
         Declaration(naming) == Declaration(owner)) {
         /* (accessible from a derived class, but not through this object) */
-        for (Optional<Scope> s = context.scope(); s; s = s->enclosing()) {
+        for (Optional<Scope> s = here().scope; s; s = s->enclosing()) {
             auto p = scope_class(*s);
             if (!p || !p->derives_from(owner))
                 continue;
@@ -405,7 +494,7 @@ Checked AccessRules::accessible_found(Location at, const LookupResult &found)
     /* (a public member of the class it names) */
     Class named = *entry->target().as_class();
     if (!naming || Declaration(*naming) == Declaration(named) ||
-        context.access_exempt || is_base_accessible(here(), *naming, named))
+        is_base_accessible(here(), *naming, named))
         return done;
     auto access = as_member_of(*naming, named, MemberAccess::Public);
     Failed failed = context.ill_formed(

@@ -29,6 +29,32 @@ called_operator(Context &context, Location at, Expression call, Function f)
     return Optional<Expression>(*value);
 }
 
+/* [over.match.oper]/3.2: "However, if no operand has a class type, only
+   those non-member functions in the lookup set that have a first parameter
+   of type T1 or 'reference to cv T1', when T1 is an enumeration type, or
+   (if there is a right operand) a second parameter of type T2 or
+   'reference to cv T2', when T2 is an enumeration type, are candidate
+   functions" */
+static bool of_enumeration_operand(Function f,
+                                   const ScratchFrame<Expression> &operands)
+{
+    for (Expression operand : operands)
+        if (operand.type().as_class())
+            return true;
+    uint32_t i = 0;
+    for (Parameter parameter : f.parameters()) {
+        if (i == operands.size())
+            break;
+        Type operand = operands[i++].type().unqualified();
+        Type type = parameter.type;
+        if (auto reference = type.as_reference())
+            type = reference->referred();
+        if (operand.is_enumeration() && type.unqualified() == operand)
+            return true;
+    }
+    return false;
+}
+
 /* [over.match.oper]/3.2: a non-member candidate: a function, or
    ([temp.over]/1) a template's specialization of the operands */
 Checked
@@ -40,37 +66,19 @@ ExpressionRules::consider_operator(OverloadResolution &resolution,
         auto candidate = templates.call_candidate(*t, operands);
         if (!candidate)
             return candidate.failure();
-        if (*candidate)
+        if (*candidate && of_enumeration_operand(**candidate, operands))
             resolution.consider(**candidate);
         return done;
     }
-    resolution.consider(*d.as_function());
+    if (of_enumeration_operand(*d.as_function(), operands))
+        resolution.consider(*d.as_function());
     return done;
 }
 
-/* [over.match.oper]/3: "If T1 is a complete class type or a class
-   currently being defined, the set of member candidates is the result of
-   the qualified lookup of T1::operator@ ([over.call.func]); otherwise,
-   the set of member candidates is empty."  The non-member candidates are
-   "the result of the unqualified lookup of operator@ in the context of
-   the expression according to the usual rules for name lookup in
-   unqualified function calls ([basic.lookup.argdep]) except that all
-   member functions are ignored" (of simple assignment, none: [over.ass]/1
-   "A simple assignment operator function shall be a non-static member
-   function").  The built-in candidates ([over.built]) take no class
-   operand, and sema2 has no conversion function that could make one:
-   with no candidate the result is none, and the built-in operator's rules
-   say why the operands are invalid.  The rewritten candidates of the
-   comparisons (/3.4) are not here yet */
-Analysed<Optional<Expression>> ExpressionRules::overloaded_operator(
-    Location at, PreprocessingOpOrPunc op, Expression left,
-    Optional<Expression> right, Optional<DeclarationIndex> before)
+/* [expr.rel], [expr.eq], [expr.spaceship] */
+static bool is_comparison(PreprocessingOpOrPunc op)
 {
-    PreprocessingOpOrPunc primary = preprocessing_op_or_punc_primary(op);
-    bool class_operand =
-        left.type().as_class() || (right && right->type().as_class());
-    bool comparison = true;
-    switch (primary) {
+    switch (op) {
     case PreprocessingOpOrPunc::EqualEqual:
     case PreprocessingOpOrPunc::ExclamationEqual:
     case PreprocessingOpOrPunc::Less:
@@ -78,28 +86,110 @@ Analysed<Optional<Expression>> ExpressionRules::overloaded_operator(
     case PreprocessingOpOrPunc::LessEqual:
     case PreprocessingOpOrPunc::GreaterEqual:
     case PreprocessingOpOrPunc::Spaceship:
-        if (class_operand)
-            return context.not_yet(at, "over.match.oper",
-                                   "a comparison of an operand of class type");
-        break;
+        return true;
     default:
-        comparison = false;
-        break;
+        return false;
     }
-    Name name = Name::operator_of(primary);
-    ScratchFrame<Expression> operands(context.scratch);
-    operands.append(left);
-    if (right)
-        operands.append(*right);
-    LookupResult members;
-    if (auto c = left.type().as_class()) {
-        auto found = MemberLookupRules(context).lookup(*c, name, at);
-        if (!found)
-            return found.failure();
-        members = found->found;
+}
+
+/* [over.ass]: = and the compound assignment operators */
+static bool assigns(PreprocessingOpOrPunc op)
+{
+    if (op == PreprocessingOpOrPunc::Equal)
+        return true;
+    switch (op) {
+    case PreprocessingOpOrPunc::PlusEqual:
+    case PreprocessingOpOrPunc::MinusEqual:
+    case PreprocessingOpOrPunc::StarEqual:
+    case PreprocessingOpOrPunc::SlashEqual:
+    case PreprocessingOpOrPunc::PercentEqual:
+    case PreprocessingOpOrPunc::CaretEqual:
+    case PreprocessingOpOrPunc::AmpersandEqual:
+    case PreprocessingOpOrPunc::BarEqual:
+    case PreprocessingOpOrPunc::LessLessEqual:
+    case PreprocessingOpOrPunc::GreaterGreaterEqual:
+        return true;
+    default:
+        return false;
     }
+}
+
+/* the type a built-in candidate's parameter has for the operand, by the
+   integral promotions; void when none takes it (a scoped enumeration) */
+static Type built_in_operand(Context &context, Expression operand)
+{
+    Type type = operand.type().unqualified();
+    if (type.is_scoped_enumeration())
+        return Type::fundamental(FundamentalType::Void);
+    if (type.is_integral() || type.is_enumeration())
+        return Type::fundamental(ConversionRules(context).promoted(operand));
+    return type;
+}
+
+/* [over.built]: the parameter types of the built-in candidate that converts
+   the operands least, none of them of class type; void when none takes
+   them.  Arithmetic operands are promoted (/12 and after), two of one
+   enumeration type compared as they are (/18); no candidate assigns to an
+   enumeration but = (/21, /22, /24), whose operator functions are a
+   class's members */
+std::array<Type, 2>
+ExpressionRules::built_in_operands(PreprocessingOpOrPunc op, Expression left,
+                                   Optional<Expression> right)
+{
+    Type nothing = Type::fundamental(FundamentalType::Void);
+    std::array<Type, 2> types{nothing, nothing};
+    Type x = left.type().unqualified();
+    if (is_comparison(op) && right && x == right->type().unqualified())
+        return {x, x};
+    if (assigns(op) || op == PreprocessingOpOrPunc::PlusPlus ||
+        op == PreprocessingOpOrPunc::MinusMinus ||
+        op == PreprocessingOpOrPunc::Comma ||
+        (op == PreprocessingOpOrPunc::Ampersand && !right))
+        return types;
+    types[0] = built_in_operand(context, left);
+    if (!right)
+        return types;
+    types[1] = built_in_operand(context, *right);
+    if (types[1].is_void())
+        types[0] = nothing;
+    return types;
+}
+
+/* [over.match.oper]/3.4: the rewritten candidates of a comparison, those
+   of operator== and operator<=>, for
+   an operand of enumeration type and one of another type (of two of the
+   same type the built-in candidate, not rewritten, is as good) */
+Checked ExpressionRules::no_rewritten_candidate(
+    Location at, const ScratchFrame<Expression> &operands)
+{
+    for (PreprocessingOpOrPunc op : {PreprocessingOpOrPunc::EqualEqual,
+                                     PreprocessingOpOrPunc::Spaceship}) {
+        Name name = Name::operator_of(op);
+        auto unqualified = operator_lookup(at, name);
+        if (!unqualified)
+            return unqualified.failure();
+        ArgumentDependentLookup dependent(context, name, *unqualified, operands,
+                                          true);
+        OverloadResolution rewritten(context, at, name, operands);
+        if (Checked considered = consider_operators(rewritten, *unqualified,
+                                                    dependent, operands);
+            !considered)
+            return considered.failure();
+        if (rewritten.has_candidates())
+            return context.not_yet(at, "over.match.oper",
+                                   "a rewritten comparison of an operand of "
+                                   "enumeration type");
+    }
+    return done;
+}
+
+/* [over.match.oper]/3.2: the unqualified lookup of operator `name`,
+   member functions ignored */
+Analysed<LookupResult> ExpressionRules::operator_lookup(Location at, Name name)
+{
     LookupResult unqualified;
-    bool simple_assignment = primary == PreprocessingOpOrPunc::Equal;
+    bool simple_assignment =
+        name.operator_token() == PreprocessingOpOrPunc::Equal;
     if (!simple_assignment) {
         auto found = NameLookup(context).unqualified(name, at);
         if (!found)
@@ -122,18 +212,19 @@ Analysed<Optional<Expression>> ExpressionRules::overloaded_operator(
             return found.failure();
         unqualified = *found;
     }
-    if (before)
-        unqualified = unqualified.declared_before(*before);
-    ArgumentDependentLookup dependent(context, name, unqualified, operands,
-                                      !simple_assignment);
-    OverloadResolution resolution(context, at, name, operands);
-    resolution.operands();
-    for (Declaration d : members) {
-        if (!d.as_function())
-            return context.not_yet(at, "temp.over",
-                                   "an operator function template");
-        resolution.consider(*d.as_function());
-    }
+    if (definition)
+        unqualified = unqualified.declared_before(*definition);
+    return unqualified;
+}
+
+/* [over.match.oper]/3.2: the non-member candidates of an operator:
+   `unqualified` and those of argument-dependent lookup */
+Checked
+ExpressionRules::consider_operators(OverloadResolution &resolution,
+                                    const LookupResult &unqualified,
+                                    ArgumentDependentLookup &dependent,
+                                    const ScratchFrame<Expression> &operands)
+{
     TemplateRules templates(context);
     for (Declaration d : unqualified) {
         if (Checked considered =
@@ -147,47 +238,83 @@ Analysed<Optional<Expression>> ExpressionRules::overloaded_operator(
             !considered)
             return considered.failure();
     }
-    if (!resolution.has_candidates() && class_operand)
+    return done;
+}
+
+/* [over.match.oper]/3: "If T1 is a complete class type or a class
+   currently being defined, the set of member candidates is the result of
+   the qualified lookup of T1::operator@ ([over.call.func]); otherwise,
+   the set of member candidates is empty."  The non-member candidates are
+   "the result of the unqualified lookup of operator@ in the context of
+   the expression according to the usual rules for name lookup in
+   unqualified function calls ([basic.lookup.argdep]) except that all
+   member functions are ignored" (of simple assignment, none: [over.ass]/1
+   "A simple assignment operator function shall be a non-static member
+   function").  The built-in candidates ([over.built]) take no class
+   operand, and sema2 has no conversion function that could make one:
+   with no candidate the result is none, and the built-in operator's rules
+   say why the operands are invalid.  Of operands of enumeration type the
+   built-in candidates compete (built_in_operands).  The rewritten
+   candidates of the comparisons (/3.4) are not here yet */
+Analysed<Optional<Expression>>
+ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
+                                     Expression left,
+                                     Optional<Expression> right)
+{
+    PreprocessingOpOrPunc primary = preprocessing_op_or_punc_primary(op);
+    bool of_class =
+        left.type().as_class() || (right && right->type().as_class());
+    if (of_class && is_comparison(primary))
+        return context.not_yet(at, "over.match.oper",
+                               "a comparison of an operand of class type");
+    Name name = Name::operator_of(primary);
+    ScratchFrame<Expression> operands(context.scratch);
+    operands.append(left);
+    if (right)
+        operands.append(*right);
+    LookupResult members;
+    if (auto c = left.type().as_class()) {
+        auto found = MemberLookupRules(context).lookup(*c, name, at);
+        if (!found)
+            return found.failure();
+        members = found->found;
+    }
+    auto unqualified = operator_lookup(at, name);
+    if (!unqualified)
+        return unqualified.failure();
+    ArgumentDependentLookup dependent(context, name, *unqualified, operands,
+                                      primary != PreprocessingOpOrPunc::Equal);
+    OverloadResolution resolution(context, at, name, operands);
+    resolution.operands();
+    for (Declaration d : members) {
+        if (!d.as_function())
+            return context.not_yet(at, "temp.over",
+                                   "an operator function template");
+        resolution.consider(*d.as_function());
+    }
+    if (Checked considered =
+            consider_operators(resolution, *unqualified, dependent, operands);
+        !considered)
+        return considered.failure();
+    if (!of_class && is_comparison(primary) && right &&
+        !(left.type().unqualified() == right->type().unqualified()))
+        if (Checked none = no_rewritten_candidate(at, operands); !none)
+            return none.failure();
+    if (!resolution.has_candidates())
         return Optional<Expression>();
-    /* [over.built]: of enumerations, the built-in candidates take the
-       operands too, promoted; a function that takes both as they are is
-       better than any of them */
-    if (!class_operand) {
-        auto taken = resolution.operands_taken();
-        if (!taken)
-            return taken.failure();
-        /* (a scoped enumeration is no built-in operator's but a
-           comparison's, [over.built]) */
-        bool scoped =
-            left.type().unqualified().is_scoped_enumeration() ||
-            (right && right->type().unqualified().is_scoped_enumeration());
-        if (*taken == OverloadResolution::Taken::Converted &&
-            (comparison || !scoped))
-            return context.not_yet(at, "over.match.oper",
-                                   "an operator function that converts its "
-                                   "enumeration operands");
-        if (*taken == OverloadResolution::Taken::Not) {
-            if (!comparison)
-                return Optional<Expression>();
-            if (Checked checked =
-                    no_rewritten_comparison(at, primary, left, *right, before);
-                !checked)
-                return checked.failure();
-            return Optional<Expression>();
-        }
-    }
-    /* /9: with no viable candidate, a unary & is the built-in one of any operand */
-    if (primary == PreprocessingOpOrPunc::Ampersand && !right) {
-        auto viable = resolution.any_viable();
-        if (!viable)
-            return viable.failure();
-        if (!*viable)
-            return Optional<Expression>();
-    }
+    /* (12: "If the operator is the operator ,, the unary operator &, or
+       the operator ->, and there are no viable functions, then the
+       operator is assumed to be the built-in operator") */
+    if (!of_class || primary == PreprocessingOpOrPunc::Comma ||
+        (primary == PreprocessingOpOrPunc::Ampersand && !right))
+        resolution.built_in(built_in_operands(primary, left, right));
     ScratchFrame<ConversionSequence> sequences(context.scratch);
-    auto best = resolution.best_viable_function(sequences);
+    auto chosen = resolution.best_operator(sequences);
+    if (!chosen)
+        return chosen.failure();
+    Optional<Function> best = *chosen;
     if (!best)
-        return best.failure();
+        return Optional<Expression>();
     if (best->constexpr_kind() == ConstexprKind::Consteval)
         return context.not_yet(at, "expr.const", "an immediate invocation");
     ScratchFrame<Type> parameters(context.scratch);
@@ -231,105 +358,6 @@ Analysed<Optional<Expression>> ExpressionRules::overloaded_operator(
         return passed.failure();
     return called_operator(
         context, at, new (context) CallExpression(at, *best, converted), *best);
-}
-
-/* [over.match.oper]/3.4: "The rewritten candidate set" of a comparison of
-   enumerations no function takes as written: x == y as y == x, x != y by
-   an operator==, a relational operator by an operator<=>; one that is
-   there is refused */
-Checked
-ExpressionRules::no_rewritten_comparison(Location at, PreprocessingOpOrPunc op,
-                                         Expression left, Expression right,
-                                         Optional<DeclarationIndex> before)
-{
-    if (op == PreprocessingOpOrPunc::Spaceship || reversed_comparison)
-        return done;
-    PreprocessingOpOrPunc by = PreprocessingOpOrPunc::Spaceship;
-    if (op == PreprocessingOpOrPunc::EqualEqual ||
-        op == PreprocessingOpOrPunc::ExclamationEqual)
-        by = PreprocessingOpOrPunc::EqualEqual;
-    Analysed<Optional<Expression>> found = Optional<Expression>();
-    if (op != PreprocessingOpOrPunc::EqualEqual)
-        found = overloaded_operator(at, by, left, right, before);
-    if (!found)
-        return found.failure();
-    if (!*found && !(left.type().unqualified() == right.type().unqualified())) {
-        Restore<bool> once(reversed_comparison, true);
-        found = overloaded_operator(at, by, right, left, before);
-        if (!found)
-            return found.failure();
-    }
-    if (*found)
-        return context.not_yet(at, "over.match.oper",
-                               "a rewritten comparison of enumerations");
-    return done;
-}
-
-/* [over.inc]/1: "The user-defined function called operator++ implements
-   the prefix and postfix ++ operator. ... When the postfix increment is
-   called as a result of using the ++ operator, the int argument will have
-   value zero." (`how`: DependentForm::Increment's bits) */
-Analysed<Optional<Expression>>
-ExpressionRules::increment_operator(Location at, uint8_t how,
-                                    Expression operand,
-                                    Optional<DeclarationIndex> before)
-{
-    PreprocessingOpOrPunc op = PreprocessingOpOrPunc::MinusMinus;
-    if ((how & 1) == 0)
-        op = PreprocessingOpOrPunc::PlusPlus;
-    Optional<Expression> zero;
-    if (how & 2)
-        zero = Expression(new (context) LiteralExpression(
-            at, Type::fundamental(FundamentalType::Int), 0,
-            LiteralCategory::Integer));
-    return overloaded_operator(at, op, operand, zero, before);
-}
-
-/* [over.match.oper]/2: "If either operand has a type that is a class or
-   an enumeration, a user-defined operator function might be declared that
-   implements this operator" */
-bool ExpressionRules::may_overload(Expression operand)
-{
-    return operand.type().as_class() || operand.type().as_enumeration();
-}
-
-Analysed<Optional<Expression>> ExpressionRules::instantiated_operator(
-    Location at, DependentForm form, uint8_t op,
-    const ScratchFrame<Expression> &operands, Optional<DeclarationIndex> before)
-{
-    PreprocessingOpOrPunc token = PreprocessingOpOrPunc::Comma;
-    switch (form) {
-    case DependentForm::Binary:
-        token = binary_token(static_cast<BinaryOperator>(op));
-        break;
-    case DependentForm::Unary:
-        token = unary_token(static_cast<UnaryOperator>(op));
-        break;
-    case DependentForm::Assignment:
-        token = assignment_token(op);
-        break;
-    case DependentForm::Logical:
-        token = PreprocessingOpOrPunc::BarBar;
-        if (op != 0)
-            token = PreprocessingOpOrPunc::AmpersandAmpersand;
-        break;
-    case DependentForm::AddressOf:
-        token = PreprocessingOpOrPunc::Ampersand;
-        break;
-    case DependentForm::Indirection:
-        token = PreprocessingOpOrPunc::Star;
-        break;
-    case DependentForm::Comma:
-        break;
-    case DependentForm::Increment:
-        return increment_operator(at, op, operands[0], before);
-    default:
-        return Optional<Expression>();
-    }
-    Optional<Expression> right;
-    if (operands.size() == 2)
-        right = operands[1];
-    return overloaded_operator(at, token, operands[0], right, before);
 }
 
 } // namespace cplusplus::sema2

@@ -59,6 +59,8 @@ constexpr ConversionRank conversion_rank(ConversionKind kind)
     case ConversionKind::FloatingIntegral:
     case ConversionKind::ToVoid:
     case ConversionKind::DerivedToBase:
+    case ConversionKind::MemberOfBase:
+    case ConversionKind::MemberOfDerived:
         return ConversionRank::Conversion;
     }
     return ConversionRank::Conversion;
@@ -76,7 +78,8 @@ struct StandardConversion {
     /* [conv.ptr]/2's conversion to cv void* with cv-qualifiers added
        after it ([over.ics.rank]/3.2.1) */
     bool qualification_after = false;
-    /* [conv.bool] of a pointer ([over.ics.rank]/4.1) */
+    /* [conv.bool] of a pointer or a pointer to member
+       ([over.ics.rank]/4.1) */
     bool pointer_to_bool = false;
 };
 
@@ -110,6 +113,10 @@ class ConversionRules
        conversion converts it */
     Analysed<Optional<StandardConversion>>
     classify_pointer(Expression value, Type source, Type destination);
+    /* [conv.mem], [conv.qual], [conv.fctptr]: the same to the
+       pointer-to-member type `destination` */
+    Analysed<Optional<StandardConversion>>
+    classify_member_pointer(Expression value, Type source, Type destination);
     Analysed<Optional<Expression>> arithmetic(Expression value,
                                               Type destination);
     /* [over.ics.scs]/1, [conv]/1: the standard conversion sequence that

@@ -41,6 +41,9 @@ Substitution::expansion(const OwnedArray<UnexpandedPack> &named)
     for (const UnexpandedPack &pack : named) {
         uint32_t mine = 0;
         if (pack.variable) {
+            if (Checked bound = bind_declared_parameters(*pack.variable);
+                !bound)
+                return bound.failure();
             auto variables = variables_of(*pack.variable);
             if (!variables) {
                 kept = true;
@@ -187,6 +190,71 @@ Analysed<bool> Substitution::expand_parameter(Type written,
 }
 
 /* an expansion in a list of expressions, `written` its node */
+Checked Substitution::parameter_counts(ParameterList pattern, uint32_t total,
+                                       OwnedArray<uint32_t> &counts)
+{
+    uint32_t packs_written = 0;
+    for (Parameter parameter : pattern)
+        packs_written += static_cast<uint32_t>(
+            parameter.type.as_pack_expansion().has_value());
+    for (Parameter parameter : pattern) {
+        if (!parameter.type.as_pack_expansion()) {
+            counts.append(1);
+            continue;
+        }
+        if (packs_written == 1) {
+            counts.append(total - (pattern.size() - 1));
+            continue;
+        }
+        ScratchFrame<Type> made(context.scratch);
+        auto valid = expand_parameter(parameter.type, made);
+        if (!valid)
+            return valid.failure();
+        counts.append(made.size());
+    }
+    return done;
+}
+
+Checked Substitution::bind_declared_parameters(Declaration named)
+{
+    auto variable = named.as_variable();
+    if (!variable || named.scope().kind() != ScopeKind::FunctionParameters ||
+        !variable->type().is_dependent() || renamed(named) ||
+        variables_of(named))
+        return done;
+    Restore<Optional<uint32_t>> outside(element, none_value);
+    EnteredScope in(context, context.parameter_region());
+    for (Declaration parameter : named.scope()) {
+        auto written = parameter.as_variable();
+        if (!written)
+            continue;
+        ScratchFrame<Type> types(context.scratch);
+        auto valid = expand_parameter(written->type(), types);
+        if (!valid)
+            return valid.failure();
+        if (!*valid)
+            return context.ill_formed(point, "temp.deduct",
+                                      "a parameter's type invalid with the "
+                                      "template's arguments");
+        bool pack = written->type().as_pack_expansion().has_value();
+        if (pack)
+            rename_pack(parameter);
+        for (Type type : types) {
+            Variable made = context.declare_variable(
+                parameter.where(), parameter.name(), type,
+                {.duration = StorageDuration::Automatic,
+                 .constexpr_ = false,
+                 .internal = false,
+                 .defined = true});
+            if (pack)
+                pack_element(made);
+            else
+                rename(parameter, made);
+        }
+    }
+    return done;
+}
+
 Checked Substitution::expand(Expression written, ScratchFrame<Expression> &made)
 {
     Expression pattern = written.operand(0);

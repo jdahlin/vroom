@@ -413,6 +413,14 @@ inline SyntaxElement attribute_only_argument(SyntaxElement arguments)
         return {};
     return arguments[open + 1];
 }
+/* [dcl.align]: the type-id or constant-expression of alignas ( ... ), {}
+   for a pack expansion's */
+inline SyntaxElement alignment_operand(AlignmentSpecifier a)
+{
+    if (a.size() != 4)
+        return {};
+    return a[2];
+}
 /* [stmt.pre]/1: attribute-specifier-seq_opt statement: the
    attribute-specifier-seq (or its one attribute-specifier) and the
    statement */
@@ -544,16 +552,18 @@ inline SyntaxElement return_operand(Jump jump)
 /* [dcl.decl]/4:
  *     ptr-operator:
  *         * attribute-specifier-seq_opt cv-qualifier-seq_opt
+ *         nested-name-specifier * attribute-specifier-seq_opt cv-qualifier-seq_opt
  * the tokens after the `*`, in order: the parse keeps one qualifier as a
  * token of the ptr-operator and several in a cv-qualifier-seq node, and
  * takes an extension's qualifiers (__restrict, _Nonnull, ...) among them;
  * the attribute-specifier-seq, a node of its own, is not among them */
 template <typename Out> void ptr_operator_qualifiers(PtrOperator op, Out *out)
 {
-    bool star = true;
+    /* (`&` and `&&` have no qualifiers) */
+    bool star = false;
     for (SyntaxElement e : op.elements()) {
-        if (star) {
-            star = false;
+        if (!star) {
+            star = e.is(PreprocessingOpOrPunc::Star);
             continue;
         }
         if (e.is_token())
@@ -600,11 +610,20 @@ inline SyntaxElement abstract_parenthesized(NoptrAbstractDeclarator d)
     return d[1];
 }
 
+/* [dcl.decl]/5: `declarator-id: ..._opt id-expression`: whether the parse
+ * keeps the ellipsis of a pack's in the noptr-declarator itself */
+inline bool declares_pack(SuffixedDeclarator d)
+{
+    return d[0].is(PreprocessingOpOrPunc::Ellipsis);
+}
+
 /* [dcl.decl]/4: the position of a noptr-declarator's first suffix
  * (parameters-and-qualifiers or `[`): after its noptr-declarator, which
  * the parse keeps as three elements when parenthesized */
 inline uint32_t first_declarator_suffix(SuffixedDeclarator d)
 {
+    if (declares_pack(d))
+        return 2;
     if (d[0].is(PreprocessingOpOrPunc::LeftParenthesis))
         return 3;
     return 1;
@@ -618,7 +637,7 @@ inline uint32_t first_declarator_suffix(SuffixedDeclarator d)
  * [dcl.meaning]/6 gives the meaning of the declarator they enclose */
 inline SyntaxElement declarator_before_parameters(SuffixedDeclarator d)
 {
-    if (d[0].is(PreprocessingOpOrPunc::LeftParenthesis))
+    if (d[0].is(PreprocessingOpOrPunc::LeftParenthesis) || declares_pack(d))
         return d[1];
     return d[0];
 }
@@ -650,9 +669,59 @@ inline SyntaxElement declarator_id(SyntaxElement d)
     return d;
 }
 
-/* [over.oper]/1: a declarator-id that is an operator-function-id */
+/* [ext:gnu_asm_labels], [ext:gnu_attributes]: `declarator gnu-asm-label_opt
+   gnu-attribute-specifier-seq_opt`: the declarator alone, a declarator that
+   is not one as it is */
+inline SyntaxElement declarator_of_gnu(SyntaxElement d)
+{
+    if (d && !d.is_token() && d.is(SyntaxKind::GnuDeclarator))
+        return d[0];
+    return d;
+}
+/* ... the gnu-declarator, {} for another declarator */
+inline SyntaxElement gnu_declarator(SyntaxElement d)
+{
+    if (d && !d.is_token() && d.is(SyntaxKind::GnuDeclarator))
+        return d;
+    return {};
+}
+/* its gnu-attribute-specifiers (or a trailing-return-type declarator's) */
+template <typename Out>
+void gnu_attribute_specifiers(SyntaxElement gnu, Out *out)
+{
+    for (SyntaxElement e : SyntaxRef(gnu).elements())
+        if (!e.is_token() && e.is(SyntaxKind::GnuAttributeSpecifier))
+            out->append(e);
+}
+/* the one gnu-declarator of a declaration, {} without one (the parse keeps
+   a list's in the list) */
+inline SyntaxElement declared_gnu_declarator(SyntaxRef declaration)
+{
+    for (SyntaxElement e : declaration.elements())
+        if (SyntaxElement gnu = gnu_declarator(e))
+            return gnu;
+    return {};
+}
+/* its gnu-asm-label, `__asm__ ( string-literal )`, {} without one, and the
+   label's string-literal */
+inline SyntaxElement gnu_asm_label(SyntaxElement gnu)
+{
+    for (SyntaxElement e : SyntaxRef(gnu).elements())
+        if (!e.is_token() && e.is(SyntaxKind::GnuAsmLabel))
+            return e;
+    return {};
+}
+inline SyntaxElement asm_label_name(SyntaxElement label)
+{
+    return label[2];
+}
+
+/* [over.oper]/1: a declarator-id that is an operator-function-id, alone or
+   after a nested-name-specifier */
 inline OperatorFunctionId operator_declarator_id(SyntaxElement id)
 {
+    if (id && !id.is_token() && QualifiedId::accepts(id.kind()))
+        id = QualifiedId(id).unqualified_id();
     if (!id || id.is_token() || !OperatorFunctionId::accepts(id.kind()))
         return {};
     return {id};
@@ -689,14 +758,34 @@ inline DestructorTypeId destructor_declarator_id(SyntaxElement id)
     return {id};
 }
 
+/* [temp.names]/1: a qualified declarator-id's simple-template-id ({} for
+   another) */
+inline SimpleTemplateId template_declarator_id(QualifiedId id)
+{
+    SyntaxElement last = id.unqualified_id();
+    if (!last || last.is_token() || !SimpleTemplateId::accepts(last.kind()))
+        return {};
+    return {last};
+}
+
+/* [dcl.decl]/4: the noptr-declarator before a trailing-return-type */
+inline SyntaxElement
+declarator_before_trailing_return(TrailingReturnDeclarator d)
+{
+    return SyntaxElement(d)[0];
+}
+
 /* [dcl.meaning]/1: a declarator's declarator-id when it is a qualified-id
-   ({} for another declarator-id) */
-inline QualifiedId qualified_declarator_id(SyntaxElement d)
+   or a template-id ({} for another declarator-id) */
+inline SyntaxElement qualified_or_template_declarator_id(SyntaxElement d)
 {
     while (d && !d.is_token()) {
-        if (QualifiedId::accepts(d.kind()))
-            return {d};
-        if (SuffixedDeclarator::accepts(d.kind())) {
+        if (QualifiedId::accepts(d.kind()) ||
+            SimpleTemplateId::accepts(d.kind()))
+            return d;
+        if (TrailingReturnDeclarator::accepts(d.kind()))
+            d = declarator_before_trailing_return(TrailingReturnDeclarator(d));
+        else if (SuffixedDeclarator::accepts(d.kind())) {
             SuffixedDeclarator suffixed(d);
             SyntaxElement inner = parenthesized_declarator(suffixed);
             if (!inner)
@@ -709,6 +798,14 @@ inline QualifiedId qualified_declarator_id(SyntaxElement d)
         }
     }
     return {};
+}
+/* ... a qualified-id alone */
+inline QualifiedId qualified_declarator_id(SyntaxElement d)
+{
+    SyntaxElement id = qualified_or_template_declarator_id(d);
+    if (!id || !QualifiedId::accepts(id.kind()))
+        return {};
+    return {id};
 }
 
 /*
@@ -778,12 +875,26 @@ inline SyntaxElement simple_declaration_requires_clause(SimpleDeclaration d)
             return e;
     return {};
 }
+/* the same of a member-declaration's one member-declarator */
+inline SyntaxElement member_requires_clause(MemberSimpleDeclaration d)
+{
+    for (SyntaxElement e : d.elements())
+        if (!e.is_token() && e.kind() == SyntaxKind::RequiresClause)
+            return e;
+    if (SyntaxElement one = d.member_declarator_list();
+        one && !one.is_token() &&
+        MemberDeclaratorWithParts::accepts(one.kind()))
+        return MemberDeclaratorWithParts(one).requires_clause();
+    return {};
+}
 inline SyntaxElement init_declarator_list(SimpleDeclaration d)
 {
     /* (a declarator that is an identifier alone is a token of the
        declaration) */
     if (InitDeclaratorList list = d.init_declarator_list())
         return list;
+    if (SyntaxElement gnu = declared_gnu_declarator(d))
+        return gnu;
     return d.identifier();
 }
 
@@ -871,18 +982,6 @@ parameter_declaration_parts(ParameterDeclaration d)
         }
     }
     return parts;
-}
-
-/* the parameter-declarations written inside a declarator, each function's */
-template <typename Out>
-inline void parameters_inside(SyntaxElement declarator, Out *out)
-{
-    if (!declarator || declarator.is_token())
-        return;
-    if (ParameterDeclaration::accepts(declarator.kind()))
-        out->append(ParameterDeclaration(declarator));
-    for (SyntaxElement e : declarator.elements())
-        parameters_inside(e, out);
 }
 
 /* a parameter-declaration's identifier ({} for an unnamed one) */
@@ -992,7 +1091,7 @@ template <typename Out> void list_items(SyntaxRef list, Out *out)
  */
 template <typename Out> void init_declarators(SyntaxElement list, Out *out)
 {
-    if (list.is_token()) {
+    if (list.is_token() || gnu_declarator(list)) {
         out->append(list);
         return;
     }
@@ -1323,6 +1422,12 @@ templated_member_declaration(TemplateDeclaration written)
     return {};
 }
 
+/* [dcl.fct.spec]/1: explicit ( constant-expression ) */
+inline SyntaxElement explicit_condition(ExplicitSpecifier e)
+{
+    return e[2];
+}
+
 /* [ext:gnu_extension_keyword]: what follows __extension__ */
 inline SyntaxElement extended(SyntaxElement written)
 {
@@ -1378,12 +1483,16 @@ inline bool explicit_instantiation_declaration(ExplicitInstantiation written)
  */
 struct InitDeclaratorParts {
     SyntaxElement declarator, initializer, requires_clause;
+    /* the gnu-declarator the declarator is in */
+    SyntaxElement gnu;
 };
 inline InitDeclaratorParts init_declarator_parts(SyntaxElement d)
 {
-    InitDeclaratorParts parts{
-        .declarator = d, .initializer = {}, .requires_clause = {}};
-    if (d.is_token())
+    InitDeclaratorParts parts{.declarator = declarator_of_gnu(d),
+                              .initializer = {},
+                              .requires_clause = {},
+                              .gnu = gnu_declarator(d)};
+    if (d.is_token() || parts.gnu)
         return parts;
     InitDeclarator(d).visit(Overloaded{
         [&](InitDeclarator) {},
@@ -1392,6 +1501,10 @@ inline InitDeclaratorParts init_declarator_parts(SyntaxElement d)
             parts.declarator = with.identifier();
             if (Declarator declarator = with.declarator())
                 parts.declarator = declarator;
+            else if (gnu_declarator(with[0])) {
+                parts.gnu = with[0];
+                parts.declarator = declarator_of_gnu(with[0]);
+            }
             parts.initializer = with.initializer();
             parts.requires_clause = with.requires_clause();
         },
@@ -1718,13 +1831,6 @@ inline SyntaxElement class_key(ElaboratedClassSpecifier written)
 inline SyntaxElements member_specification_items(MemberSpecification written)
 {
     return written.elements();
-}
-
-/* [dcl.decl]/4: the noptr-declarator before a trailing-return-type */
-inline SyntaxElement
-declarator_before_trailing_return(TrailingReturnDeclarator d)
-{
-    return SyntaxElement(d)[0];
 }
 
 /*

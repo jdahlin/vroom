@@ -78,7 +78,7 @@ Analysed<Statement> StatementRules::assume(Location at, Expression operand,
                                   "value of type '{}' is not contextually "
                                   "convertible to 'bool'",
                                   operand.type());
-    if (!ExpressionRules::may_have_side_effects(**converted))
+    if (!ExpressionRules::may_have_side_effects(context, **converted))
         return new (context) AssumeNode(at, **converted);
     if (!gnu)
         context.warning(operand.where(), "assume",
@@ -200,6 +200,10 @@ Checked StatementRules::fallthrough_precedes_label(Statement block, bool last)
 {
     Optional<Statement> pending;
     for (Statement s : block.statements()) {
+        /* (a static_assert executes nothing: a declaration of no variable) */
+        if (s.kind() == StatementKind::StaticAssert ||
+            (s.kind() == StatementKind::Declaration && s.variables().empty()))
+            continue;
         Statement next = s;
         while (next.kind() == StatementKind::Label)
             next = next.labeled();

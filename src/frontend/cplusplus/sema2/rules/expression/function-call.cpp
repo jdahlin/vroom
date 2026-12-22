@@ -185,6 +185,10 @@ Analysed<Expression> ExpressionRules::template_id_call(
     for (Declaration d : found)
         if (!first)
             first = d.as_template();
+    /* [lex.name]/3: the implementation's (clang's builtin templates) */
+    if (!first && found.empty() && context.is_reserved(name))
+        return context.not_yet(id, "lex.name",
+                               "a builtin template of the implementation");
     if (!first)
         return context.ill_formed(id, "temp.names",
                                   "'{}' does not name a template", name);
@@ -552,6 +556,9 @@ Checked ExpressionRules::explicit_arguments(
     if (!specified)
         return done;
     uint32_t templates_given = 0;
+    uint32_t overloads = 0;
+    for (Declaration d : found)
+        overloads += static_cast<uint32_t>(static_cast<bool>(d.as_template()));
     for (Declaration d : found) {
         auto t = d.as_template();
         if (!t)
@@ -560,13 +567,29 @@ Checked ExpressionRules::explicit_arguments(
             return context.not_yet(place, "temp.arg.explicit",
                                    "explicit arguments of this many "
                                    "templates");
+        /* [temp.deduct]/2: arguments of too many or of another kind than
+           the template's fail its deduction alone (of the only template
+           they are errors) */
         OwnedArray<TemplateArgument> made;
         {
             ScratchFrame<TemplateArgument> its(context.scratch);
-            if (Checked checked = DeclarationRules(context).template_arguments(
-                    *t, items, *specified, &its, true);
-                !checked)
-                return checked.failure();
+            DeclarationRules rules(context);
+            if (overloads == 1) {
+                if (Checked checked = rules.template_arguments(
+                        *t, items, *specified, &its, true);
+                    !checked)
+                    return checked.failure();
+            } else {
+                Diagnostics::Trap trap(context);
+                Checked checked =
+                    rules.template_arguments(*t, items, *specified, &its, true);
+                if (!checked && checked.failure().why == Failure::Unsupported)
+                    return checked.failure();
+                if (!checked) {
+                    ends[templates_given++] = invalid_arguments | given.size();
+                    continue;
+                }
+            }
             for (TemplateArgument argument : its)
                 made.append(argument);
         }
@@ -584,8 +607,8 @@ ExpressionRules::explicit_of(CheckedSpan<const TemplateArgument> given,
 {
     uint32_t start = 0;
     if (i > 0)
-        start = ends[i - 1];
-    return {given.data() + start, ends[i] - start};
+        start = ends[i - 1] & ~invalid_arguments;
+    return {given.data() + start, (ends[i] & ~invalid_arguments) - start};
 }
 
 /* [over.match.funcs]/7, [temp.over]/1: the candidates of `found`: each
@@ -614,6 +637,11 @@ Checked ExpressionRules::consider_found(
     for (Declaration d : found) {
         if (auto t = d.as_template()) {
             CheckedSpan<const TemplateArgument> mine;
+            if (specified &&
+                (specified->ends[next_given] & invalid_arguments)) {
+                next_given++;
+                continue;
+            }
             if (substituted)
                 mine = {written.data(), written.size()};
             if (specified)
@@ -790,16 +818,6 @@ Analysed<Expression> ExpressionRules::member_function_call(
     return ConstantExpressionRules(context).immediate(place, call, *best);
 }
 
-/* the function type a value of `target`'s type calls (none: a class or no
-   callable type) */
-static Optional<FunctionType> function_called(Expression target)
-{
-    Type type = target.type();
-    if (auto pointer = type.as_pointer())
-        type = pointer->pointee();
-    return type.as_function_type();
-}
-
 /* [expr.call]/1: "For a call to a non-member function or to a static
    member function, the postfix expression shall be either an lvalue that
    refers to a function (in which case the function-to-pointer standard
@@ -818,73 +836,71 @@ ExpressionRules::call_through(PostfixOperationCall call,
             return target.failure();
         return call_through(call, *target, arguments, written);
     }
-    Expression target = *analysed;
-    /* [temp.dep.expr]/1: of a type the instantiation knows */
-    if (target.is_type_dependent())
-        return dependent_call(call.node, target, arguments);
-    /* [over.match.viable]/2 of its one function: "enough parameters to
-       agree in number with the arguments in the list" */
-    auto called = function_called(target);
-    if (called) {
-        uint32_t count = 0;
-        for ([[maybe_unused]] Type parameter : called->parameter_types())
-            count++;
-        if (Checked counted = OverloadResolution::count_matches(
-                context, context.last_location(call.node), written, count,
-                count, called->is_variadic(), none_value);
-            !counted)
-            return counted.failure();
-    }
-    return call_value(callee, context.location(call.parenthesis()), target,
-                      arguments, written);
+    /* [temp.dep.expr]/1: made at instantiation; [temp.variadic]/7: so is
+       one of as many arguments as a pack has elements */
+    bool dependent = analysed->is_type_dependent();
+    for (Expression argument : arguments)
+        dependent = dependent ||
+                    (argument.kind() == ExpressionKind::Dependent &&
+                     argument.dependent_form() == DependentForm::Expansion);
+    if (dependent)
+        return dependent_call(callee, *analysed, arguments);
+    return call_of(
+        callee, context.location(callee), context.location(call.parenthesis()),
+        context.last_location(call.node), *analysed, arguments, written);
 }
 
-/* [expr.call]/1: a call through the value `target` (its arguments not
-   counted yet in an instantiation, which has no `written` ones) */
 Analysed<Expression>
-ExpressionRules::call_value(SyntaxElement callee, Location place,
-                            Expression target,
-                            const ScratchFrame<Expression> &arguments,
-                            const ScratchFrame<SyntaxElement> &written)
+ExpressionRules::call_of(SyntaxElement callee, Location place,
+                         Location parenthesis, Location end, Expression target,
+                         const ScratchFrame<Expression> &arguments,
+                         const ScratchFrame<SyntaxElement> &written)
 {
     Type type = target.type();
+    /* [temp.dep.expr]/1: called at instantiation */
+    if (target.is_type_dependent())
+        return dependent_call(callee, target, arguments);
     /* [over.call.object]: an object of class type is called by its
        operator() or a surrogate call function */
     if (type.as_class())
-        return context.not_yet(target.where(), "over.call.object",
+        return context.not_yet(place, "over.call.object",
                                "a call of an object of class type");
-    auto pointer = InitializationRules(context).pointer_value(target);
-    if (!pointer)
-        return pointer.failure();
-    auto to = pointer->type().as_pointer();
+    /* [expr.mptr.oper]/6: "If the result of .* or ->* is a function, then
+       that result can be used only as the operand for the function call
+       operator ()." */
     Optional<FunctionType> function;
-    if (to)
-        function = to->pointee().as_function_type();
+    if (target.kind() == ExpressionKind::MemberPointerAccess)
+        function = type.as_function_type();
+    if (!function) {
+        auto pointer = InitializationRules(context).pointer_value(target);
+        if (!pointer)
+            return pointer.failure();
+        target = *pointer;
+        if (auto to = target.type().as_pointer())
+            function = to->pointee().as_function_type();
+    }
     if (!function)
         return context.ill_formed(
-            place, "expr.call",
+            parenthesis, "expr.call",
             "called object type '{}' is not a function or function pointer",
             type);
     ScratchFrame<Type> parameters(context.scratch);
     for (Type parameter : function->parameter_types())
         parameters.append(parameter);
-    if (arguments.size() < parameters.size() ||
-        (arguments.size() > parameters.size() && !function->is_variadic()))
-        return context.ill_formed(place, "expr.call",
-                                  "a call with another number of arguments "
-                                  "than the function's parameters");
+    if (Checked counted = OverloadResolution::count_matches(
+            context, end, arguments.size(), written, parameters.size(),
+            parameters.size(), function->is_variadic(), none_value);
+        !counted)
+        return counted.failure();
     /* (no overload resolution: each argument is classified as it is
        initialized) */
     ScratchFrame<ConversionSequence> unranked(context.scratch);
     ScratchFrame<Expression> converted(context.scratch);
-    Location at = target.where();
-    if (callee)
-        at = context.location(callee);
-    auto passed = pass_arguments(callee, at, parameters, arguments, written,
+    auto passed = pass_arguments(callee, place, parameters, arguments, written,
                                  unranked, 0, &converted);
     if (!passed)
         return passed.failure();
-    return new (context) IndirectCall(at, *pointer, converted);
+    return new (context) IndirectCall(place, target, converted);
 }
 
 /* [expr.call]/7: "When a function is called, each parameter ([dcl.fct])

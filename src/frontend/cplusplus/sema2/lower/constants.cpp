@@ -123,6 +123,12 @@ void Lowering::contents(Symbol symbol, ConstantView kept, Location at)
     copied.bytes = bytes.data();
     copied.active = active.data();
     auto visit = [&](const ValuePlace &place) {
+        if (place.kind == ValuePlace::Kind::Scalar &&
+            place.type.as_member_pointer()) {
+            member_pointer_bytes(place.type, bytes.data(), place.offset,
+                                 relocations);
+            return true;
+        }
         bool address =
             place.kind == ValuePlace::Kind::Reference ||
             place.kind == ValuePlace::Kind::VirtualTablePointer ||
@@ -215,13 +221,14 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
             symbols[v.index()] =
                 back_end.object(name.data(), name.size(), layout.size,
                                 layout.alignment, false, linkage);
+            zero_contents(*symbols[v.index()], type);
             return StaticInitialization::Dynamic;
         }
     }
     if (scalar && *scalar != Scalar::Ptr) {
-        int64_t value = 0;
+        int64_t value = zero_value(type);
         if (initializer)
-            value = static_cast<int64_t>(v.constant_value());
+            value = held_value(type, v.constant_value());
         symbols[v.index()] = back_end.defined_object(name.data(), name.size(),
                                                      *scalar, value, linkage);
         return StaticInitialization::Constant;
@@ -233,8 +240,21 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
                                 trivially_destructible(type)),
         linkage);
     symbols[v.index()] = symbol;
-    if (!initializer)
+    if (!initializer) {
+        zero_contents(symbol, type);
         return StaticInitialization::Constant;
+    }
+    if (type.as_member_pointer()) {
+        std::array<uint8_t, 16> bytes{};
+        OwnedArray<cc::RawRelocation> relocations;
+        uint64_t member = v.constant_value();
+        memcpy(bytes.data(), &member, sizeof member);
+        member_pointer_bytes(type, bytes.data(), 0, relocations);
+        back_end.contents(symbol, bytes.data(), bytes.size(),
+                          CheckedSpan<const cc::RawRelocation>(
+                              relocations.data(), relocations.size()));
+        return StaticInitialization::Constant;
+    }
     Restore<Optional<const OwnedBuffer &>> named(naming);
     Restore<uint32_t> counted(naming_count, 0);
     naming = name;
@@ -292,7 +312,9 @@ void Lowering::copy_constant(uint32_t block, Value to, Location at,
         return;
     uint32_t alignment = context.layout(type)->alignment;
     uint32_t size = kept.size;
-    bool zero = true;
+    OwnedArray<uint64_t> null_members;
+    null_data_members(type, 0, null_members);
+    bool zero = null_members.empty();
     for (uint32_t i = 0; i < size; i++)
         zero = zero && kept.bytes[i] == 0;
     if (zero) {

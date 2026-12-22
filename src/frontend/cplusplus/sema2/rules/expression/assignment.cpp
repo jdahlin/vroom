@@ -12,7 +12,12 @@
 namespace cplusplus::sema2
 {
 
-/* the compound assignment operators and their op */
+/* [expr.ass]/1: "The assignment operator (=) and the compound assignment
+   operators all group right-to-left"; of E1 op= E2, the op */
+struct AssignmentOperator {
+    bool known = false;
+    Optional<BinaryOperator> compound;
+};
 struct CompoundSpelling {
     PreprocessingOpOrPunc punctuator;
     BinaryOperator op;
@@ -40,29 +45,24 @@ static constexpr std::array compound_spellings = {
                      .op = BinaryOperator::BitOr},
 };
 
-/* [expr.ass]/1: "The assignment operator (=) and the compound assignment
-   operators all group right-to-left"; of E1 op= E2, the op */
-struct AssignmentOperator {
-    bool known = false;
-    Optional<BinaryOperator> compound;
-    PreprocessingOpOrPunc token = PreprocessingOpOrPunc::Equal;
-};
+/* the operator's token: = or one of the compound ones */
+static PreprocessingOpOrPunc assignment_token(Optional<BinaryOperator> compound)
+{
+    if (compound)
+        for (const CompoundSpelling &s : compound_spellings)
+            if (s.op == *compound)
+                return s.punctuator;
+    return PreprocessingOpOrPunc::Equal;
+}
+
 static AssignmentOperator assignment_operator(SyntaxElement op)
 {
     if (op.is(PreprocessingOpOrPunc::Equal))
         return {.known = true, .compound = none_value};
     for (const CompoundSpelling &s : compound_spellings)
         if (op.is(s.punctuator))
-            return {.known = true, .compound = s.op, .token = s.punctuator};
+            return {.known = true, .compound = s.op};
     return {};
-}
-
-PreprocessingOpOrPunc ExpressionRules::assignment_token(uint8_t op)
-{
-    for (const CompoundSpelling &s : compound_spellings)
-        if (static_cast<uint8_t>(s.op) + 1 == op)
-            return s.punctuator;
-    return PreprocessingOpOrPunc::Equal;
 }
 
 /* [expr.prim.fold]/1: an assignment operator as a fold-operator */
@@ -149,61 +149,56 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
     if (auto dependent = dependent_operation(
             parts.op, DependentForm::Assignment, compound, *left, *right))
         return *dependent;
+    return assignment_values(context.location(parts.op), op.compound, *left,
+                             *right);
+}
+
+/* [expr.ass]/2-/6 of analysed operands */
+Analysed<Expression>
+ExpressionRules::assignment_values(Location at,
+                                   Optional<BinaryOperator> compound,
+                                   Expression left, Expression right)
+{
     /* [over.match.oper]/2: an operand of class type may find an operator
        function; of a class, a simple assignment its copy assignment
        operator when the class declares none that could be chosen
        instead */
-    if (left->type().as_class() || right->type().as_class()) {
+    if (overloadable(left) || (compound && overloadable(right)) ||
+        right.type().as_class()) {
         DeclaredAssignments declared;
-        if (auto c = left->type().as_class())
+        if (auto c = left.type().as_class())
             declared = SpecialMemberRules::declared_assignments(*c);
         /* (/8: a braced-init-list initializes the operator's parameter) */
-        bool of_class = right->kind() == ExpressionKind::BracedList ||
-                        context.unqualified(left->type()) ==
-                            context.unqualified(right->type());
-        bool implicit = !op.compound && left->type().as_class() && of_class &&
+        bool of_class = right.kind() == ExpressionKind::BracedList ||
+                        context.unqualified(left.type()) ==
+                            context.unqualified(right.type());
+        bool implicit = !compound && left.type().as_class() && of_class &&
                         !declared.copy && !declared.move && !declared.defaulted;
         if (implicit)
-            return class_assignment(context.location(parts.op), *left, *right);
-        if (!op.compound && left->type().as_class() && !declared.any &&
+            return class_assignment(at, left, right);
+        if (!compound && left.type().as_class() && !declared.any &&
             !declared.defaulted)
-            return context.not_yet(parts.op, "over.match.oper",
+            return context.not_yet(at, "over.match.oper",
                                    "an assignment of an operand of class "
                                    "type");
-        auto called = overloaded_operator(parts.op, op.token, *left, *right);
+        auto called =
+            overloaded_operator(at, assignment_token(compound), left, right);
         if (!called)
             return called.failure();
         /* [class.copy.assign]/12: a defaulted operator chosen (viable
            and accessible) assigns as the implicit one does */
         if (*called && (*called)->kind() == ExpressionKind::MemberCall &&
             (*called)->called().is_defaulted())
-            return class_assignment(context.location(parts.op), *left, *right);
-        if (*called)
+            return class_assignment(at, left, right);
+        if (*called) {
+            context.mark_right_first(**called);
             return **called;
-        return context.not_yet(parts.op, "over.match.oper",
-                               "an assignment of an operand of class type");
+        }
+        if (left.type().as_class() || right.type().as_class())
+            return context.not_yet(at, "over.match.oper",
+                                   "an assignment of an operand of class "
+                                   "type");
     }
-    if (op.compound && (may_overload(*left) || may_overload(*right))) {
-        auto called = overloaded_operator(parts.op, op.token, *left, *right);
-        if (!called)
-            return called.failure();
-        if (*called)
-            return **called;
-    }
-    return assignment_values(context.location(parts.op), op.compound, *left,
-                             *right);
-}
-
-/* [expr.ass]/2-/6 of analysed operands, not of class type */
-Analysed<Expression>
-ExpressionRules::assignment_values(Location at,
-                                   Optional<BinaryOperator> compound,
-                                   Expression left, Expression right)
-{
-    if (left.type().as_class() || right.type().as_class())
-        return context.not_yet(at, "over.match.oper",
-                               "an assignment of a class operand in an "
-                               "instantiation");
     Type type = left.type();
     if (!left.is_lvalue() || type.is_const() || type.as_array() ||
         type.as_function_type())
@@ -244,7 +239,7 @@ ExpressionRules::assignment_values(Location at,
        or be a pointer to a possibly cv-qualified completely-defined object
        type.  In all other cases, E1 shall have arithmetic type." */
     Expression old = new (context) AssignedValue(at, target);
-    auto computed = binary_values(at, *compound, old, *operand);
+    auto computed = built_in_binary(at, *compound, old, *operand);
     if (!computed)
         return computed.failure();
     auto value = initialization.copy_initialize(target, *computed);
@@ -338,14 +333,6 @@ Analysed<Expression> ExpressionRules::increment(SyntaxElement op,
     if (auto dependent =
             dependent_operation(op, DependentForm::Increment, how, *operand))
         return *dependent;
-    if (may_overload(*operand)) {
-        auto called =
-            increment_operator(context.location(op), how, *operand, none_value);
-        if (!called)
-            return called.failure();
-        if (*called)
-            return **called;
-    }
     return increment_values(context.location(op), how, *operand);
 }
 
@@ -357,9 +344,34 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
     bool adds = (how & 1) == 0;
     bool postfix = (how & 2) != 0;
     Type type = operand.type();
-    if (type.as_class())
-        return context.not_yet(at, "over.match.oper",
-                               "++ or -- of an operand of class type");
+    /* [over.inc]/1: "When the postfix increment is called as a result of
+       using the ++ operator, the int argument will have value zero." */
+    if (overloadable(operand)) {
+        PreprocessingOpOrPunc token = PreprocessingOpOrPunc::MinusMinus;
+        if (adds)
+            token = PreprocessingOpOrPunc::PlusPlus;
+        Optional<Expression> zero;
+        if (postfix)
+            zero = Expression(new (context) LiteralExpression(
+                at, Type::fundamental(FundamentalType::Int), 0,
+                LiteralCategory::Integer));
+        auto called = overloaded_operator(at, token, operand, zero);
+        if (!called)
+            return called.failure();
+        if (*called)
+            return **called;
+        /* [expr.pre.incr]/1: no enumeration is incremented by the built-in
+           operator (clang's words) */
+        const char *what = "decrement";
+        if (adds)
+            what = "increment";
+        if (type.is_enumeration())
+            return context.ill_formed(at, "expr.pre.incr",
+                                      "cannot {} expression of enum type '{}'",
+                                      what, type);
+        return context.ill_formed(at, "expr.pre.incr",
+                                  "cannot {} value of type '{}'", what, type);
+    }
     if (type.unqualified() == Type::fundamental(FundamentalType::Bool))
         return context.not_yet(at, "expr.pre.incr", "++ or -- of a bool");
     if (!operand.is_lvalue() || type.is_const() || type.as_array() ||
@@ -376,7 +388,7 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
         LiteralExpression(at, Type::fundamental(FundamentalType::Int), 1,
                           LiteralCategory::Integer);
     Expression old = new (context) AssignedValue(at, target);
-    auto computed = binary_values(at, binary, old, one);
+    auto computed = built_in_binary(at, binary, old, one);
     if (!computed)
         return computed.failure();
     auto value =

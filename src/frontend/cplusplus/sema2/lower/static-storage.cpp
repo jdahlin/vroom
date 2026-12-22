@@ -75,6 +75,8 @@ Value Lowering::static_temporary(Expression materialized, FunctionBuilder &b)
 
 ObjectLinkage Lowering::object_linkage(Variable v) const
 {
+    if (v.is_thread_local())
+        return ObjectLinkage::InternalThread;
     if (unit_local(context, v))
         return ObjectLinkage::Internal;
     /* [temp.explicit]/2 */
@@ -98,10 +100,16 @@ ObjectLinkage Lowering::object_linkage(Variable v) const
    defined here */
 void Lowering::variable(Variable v)
 {
-    /* [dcl.constexpr]/10: a constexpr variable's uses are its value: its
-       object is made where one is needed (variable_symbol) */
-    if (v.is_constexpr() && !v.specialization() &&
-        object_linkage(v) != ObjectLinkage::External)
+    /* an object whose initialization and destruction are nothing's at run
+       time, inline or implicitly instantiated: made where one is needed
+       (variable_symbol); one of internal linkage is dropped by the back
+       end when nothing names it */
+    bool constant =
+        v.is_constexpr() || (v.constant_state() == ConstantState::Constant &&
+                             trivially_destructible(v.type()));
+    ObjectLinkage linkage = object_linkage(v);
+    if (constant && !v.symbol_attributes().used &&
+        linkage == ObjectLinkage::Vague)
         return;
     /* [dcl.pre]/11: an extern declaration defines nothing (its symbol is
        made when it is read) */
@@ -114,15 +122,29 @@ void Lowering::variable(Variable v)
    that runs before main when it has one */
 void Lowering::namespace_object(Variable v)
 {
+    /* (its wrapper function is exported, too: not made yet) */
+    if (v.is_thread_local() && !v.has_internal_linkage()) {
+        context.not_yet(v.where(), "basic.stc.thread",
+                        "lowering a thread_local variable with external "
+                        "linkage");
+        return;
+    }
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(v);
     ObjectLinkage linkage = object_linkage(v);
     StaticInitialization made = static_object(v, name, linkage);
     if (made == StaticInitialization::Refused)
         return;
+    symbol_attributes(v, *symbols[v.index()]);
     bool dynamic = made == StaticInitialization::Dynamic;
     if (!dynamic && (trivially_destructible(v.type()) || v.is_constexpr()))
         return;
+    if (v.is_thread_local()) {
+        context.not_yet(v.where(), "basic.stc.thread",
+                        "lowering a thread_local variable initialized or "
+                        "destroyed by code");
+        return;
+    }
     dynamic_initializers.append({.of = v,
                                  .object = *symbols[v.index()],
                                  .initialize = dynamic,
@@ -379,10 +401,17 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
     OwnedBuffer name;
     if (lowered)
         Mangler(context, name.get()).local_symbol(*lowered, v, earlier);
-    /* ([abi:vague]: an inline function's is one object in the program) */
+    /* ([abi:vague]: an inline function's or a specialization's is one
+       object in the program) */
+    bool shared = lowered && !lowered->has_internal_linkage() &&
+                  (made_where_used(*lowered) ||
+                   lowered->explicitly() == Explicitly::Instantiated);
     ObjectLinkage linkage = ObjectLinkage::Internal;
-    if (lowered && made_where_used(*lowered) &&
-        !lowered->has_internal_linkage())
+    if (v.is_thread_local() && shared)
+        linkage = ObjectLinkage::VagueThread;
+    else if (v.is_thread_local())
+        linkage = ObjectLinkage::InternalThread;
+    else if (shared)
         linkage = ObjectLinkage::Vague;
     /* (a constructor's body is lowered twice, C1 and C2: one object) */
     Optional<StaticLocal> earlier_body;
@@ -397,11 +426,18 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
             failed = true;
             return;
         }
+        symbol_attributes(v, *symbols[v.index()]);
         bool dynamic = made == StaticInitialization::Dynamic;
-        if (linkage == ObjectLinkage::Internal)
+        if (!shared)
             back_end.keep(*symbols[v.index()]);
         if (!dynamic && (trivially_destructible(v.type()) || v.is_constexpr()))
             return;
+        if (v.is_thread_local()) {
+            refuse(v.where(), "basic.stc.thread",
+                   "lowering a thread_local variable initialized or "
+                   "destroyed by code");
+            return;
+        }
         earlier_body = StaticLocal{.of = v,
                                    .guard = guard_variable(name, linkage),
                                    .initialize = dynamic};
@@ -462,6 +498,7 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
         Mangler(context, name.get()).symbol(v);
         symbols[v.index()] = back_end.declared_bytes(
             name.data(), name.size(), layout->size, layout->alignment);
+        symbol_attributes(v, *symbols[v.index()]);
         return symbols[v.index()];
     }
     /* (a block's: its declaration is lowered before its uses) */

@@ -218,7 +218,7 @@ Checked DeclarationRules::explicit_variable_specialization(
         ScratchFrame<SyntaxElement> items(context.scratch);
         template_argument_items(id.template_id().arguments(), &items);
         ScratchFrame<TemplateArgument> given(context.scratch);
-        if (Checked checked = template_arguments(*of, items, id, &given);
+        if (Checked checked = specialized_arguments(*of, items, id, &given);
             !checked)
             return checked;
         for (TemplateArgument argument : given)
@@ -311,7 +311,7 @@ Checked DeclarationRules::explicitly_instantiated_variable(
     ScratchFrame<SyntaxElement> items(context.scratch);
     template_argument_items(id.template_id().arguments(), &items);
     ScratchFrame<TemplateArgument> arguments(context.scratch);
-    if (Checked checked = template_arguments(*of, items, id, &arguments);
+    if (Checked checked = specialized_arguments(*of, items, id, &arguments);
         !checked)
         return checked;
     auto made = TemplateRules(context).variable_specialization(

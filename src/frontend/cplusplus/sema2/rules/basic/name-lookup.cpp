@@ -14,15 +14,18 @@ namespace cplusplus::sema2
    there), each with its inline namespace set */
 Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
 {
-    /* [basic.scope.param]/1: it hides what the scopes around declare */
-    bool parameter = false;
-    for (Name declared : context.parameter_names)
-        parameter = parameter || declared == name;
-    if (parameter)
-        return context.not_yet(at, "basic.scope.param",
-                               "a parameter's name before the body");
     for (Optional<Scope> region = context.scope(); region;
          region = region->enclosing()) {
+        /* /10: "a name used in the function declarator and not part
+           of a template-argument in the declarator-id is first looked up in the
+           scope of the member function's class" (clang: of a namespace's
+           function, in the namespace) */
+        if (context.friend_declarator &&
+            context.friend_declarator->granting == *region) {
+            auto first = in_scope(context.friend_declarator->region, name, at);
+            if (!first || !first->empty())
+                return first;
+        }
         auto found = in_scope(*region, name, at);
         if (!found)
             return found.failure();

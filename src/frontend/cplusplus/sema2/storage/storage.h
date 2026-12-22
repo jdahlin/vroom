@@ -192,7 +192,10 @@ struct Storage {
         /* how many parentheses it is written in ([expr.prim.paren]), which
            change nothing but how it is printed */
         uint8_t parentheses = 0;
-        bool lowering_nonconstant = false;
+        bool lowering_nonconstant : 1 = false;
+        /* [over.match.oper]/2: a call written as an assignment operator,
+           whose right operand is sequenced before the left ([expr.ass]/1) */
+        bool right_first : 1 = false;
         Location where;
         /* Literal: [lex.icon] an integer literal's value, in two halves
            (a uint64_t would make every record 8-aligned) */
@@ -547,16 +550,18 @@ struct Storage {
         ScopeIndex members;
         /* [temp.spec]/4: the specialization it is, if one */
         Optional<SpecializationIndex> specialization;
+        /* [dcl.align]: the alignment its class-head asks for, if any */
+        Optional<SymbolAttributesIndex> attributes;
         /* [temp.inst]/1: the class its definition was instantiated from */
         Optional<DeclarationIndex> instantiation_pattern;
         /* ... and of one from a partial specialization, the arguments
            deduced for its parameters, a list ([temp.class.spec.mfunc]/1) */
         Optional<SpecializationIndex> instantiation_arguments;
+        /* [class.friend]: its friends, a list through FriendRecord::next */
+        Optional<FriendIndex> friends;
         /* [temp.inst]/2: its definition, instantiated (a specialization's) */
         Instantiation instantiation{};
         Explicitly explicitly{};
-        /* [class.friend]: its friends, a list through FriendRecord::next */
-        Optional<FriendIndex> friends;
         /* a member-declaration was diagnosed or refused: a member may be
            missing */
         bool lost_members = false;
@@ -576,6 +581,11 @@ struct Storage {
            no parameters)") */
         uint32_t constructors = 0;
         Optional<DeclarationIndex> default_constructor;
+        Optional<DeclarationIndex> move_constructor;
+        /* [class.dtor]: its declared destructor; /8: its destructor is
+           not trivial (declared, or a base's or member's is not) */
+        Optional<DeclarationIndex> destructor;
+        bool nontrivial_destructor = false;
         /* [class.copy.ctor]/1: it declares a copy or move constructor;
            /11: its copy constructor is not trivial (declared, or a base's
            or member's is not) */
@@ -584,11 +594,6 @@ struct Storage {
         /* /2: a move constructor it declares; /6: with no copy constructor
            declared the implicit one is deleted */
         bool lvalue_copy_constructor = false;
-        Optional<DeclarationIndex> move_constructor;
-        /* [class.dtor]: its declared destructor; /8: its destructor is
-           not trivial (declared, or a base's or member's is not) */
-        Optional<DeclarationIndex> destructor;
-        bool nontrivial_destructor = false;
         /* [class.pre]/5: its class-virt-specifier final */
         bool final_ = false;
         /* [abi:class-types]: "POD for the purpose of layout" (C++03's
@@ -717,6 +722,8 @@ struct Storage {
         bool static_member = false;
         /* [dcl.fct.spec]/3: a constructor declared explicit */
         bool explicit_ = false;
+        /* ... /4: explicit ( constant-expression ), value-dependent */
+        Optional<ExpressionIndex> explicit_condition;
         /* [class.ctor]: a constructor; its ctor-initializer's
            mem-initializers ([class.base.init]): the base class or data
            member each initializes, and its initializer, in step */
@@ -752,6 +759,8 @@ struct Storage {
            or a class template specialization's member's */
         Instantiation instantiation{};
         Explicitly explicitly{};
+        /* [ext:gnu_attributes]: what is asked of its symbol, if anything */
+        Optional<SymbolAttributesIndex> symbol;
     };
     struct VariableRecord {
         StoredType type;
@@ -763,6 +772,7 @@ struct Storage {
         bool mutable_ = false;
         /* [dcl.constinit] */
         bool constinit_ = false;
+        bool thread_ = false;
         StorageDuration duration{};
         /* its initializer's constant value, once evaluated; of a
            non-static data member, its offset in bytes in its class
@@ -776,9 +786,17 @@ struct Storage {
         Optional<DeclarationIndex> instantiated_from;
         /* [temp.spec]/4: of a variable template's specialization */
         Optional<SpecializationIndex> specialization;
+        /* [temp.static]/1: of a class template: defined outside it, and
+           initialized there */
+        bool defined_outside = false;
+        bool initialized_outside = false;
+        /* [temp.inst]/3: such a member's definition, instantiated */
+        Instantiation instantiation{};
+        Explicitly explicitly{};
+        /* [ext:gnu_attributes]: what is asked of its symbol, if anything */
+        Optional<SymbolAttributesIndex> symbol;
         /* [temp.param]/8: a template parameter object's value */
         Optional<SpecializationIndex> parameter_object;
-        Explicitly explicitly{};
         uint64_t value = 0;
         /* [dcl.spec.auto]/1: the declared type of a templated variable that
            each instantiation deduces (`type` is dependent) */
@@ -789,6 +807,9 @@ struct Storage {
         /* [basic.def]: where it is defined, when declared before */
         Optional<Location> defined_at;
     };
+    Table<SymbolAttributesIndex, SymbolAttributes> symbol_attributes;
+    Table<ExceptionSpecificationIndex, ExceptionSpecification>
+        exception_specifications;
     Table<ExpressionIndex, ExpressionRecord> expressions;
     Table<StatementIndex, StatementRecord> statements;
     List<StatementIndex> statement_lists;

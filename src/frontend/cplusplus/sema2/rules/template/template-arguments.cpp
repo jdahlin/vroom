@@ -574,6 +574,13 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
                                       "'{}' invalid with these template "
                                       "arguments",
                                       of.name());
+        /* (the type itself: what expands it would find no pack) */
+        if (!has_unexpanded_pack(context, **aliased))
+            for (TemplateArgument argument : analysed)
+                if (has_unexpanded_pack(context, argument))
+                    return context.not_yet(written, "temp.alias",
+                                           "an alias template that does not "
+                                           "use an unexpanded pack");
         if (!(*aliased)->is_dependent())
             for (TemplateArgument argument : analysed)
                 context.alias_folded =

@@ -34,6 +34,8 @@ class ClassLayout
     bool place_bases();
     bool place_base(BaseClass base);
     bool place_members();
+    uint32_t limited(uint32_t wanted) const;
+    ObjectLayout member_layout(DataMember member, ObjectLayout natural) const;
     bool place_member(DataMember member);
     void place_bit_field(DataMember member, ObjectLayout layout);
     void finalize();

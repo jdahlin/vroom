@@ -40,6 +40,9 @@ bool encodable(const Context &context, Type type)
         return true;
     if (auto pointer = type.as_pointer())
         return encodable(context, pointer->pointee());
+    if (auto member = type.as_member_pointer())
+        return encodable(context, member->class_type()) &&
+               encodable(context, member->member_type());
     if (auto reference = type.as_reference())
         return encodable(context, reference->referred());
     if (auto array = type.as_array()) {
@@ -102,6 +105,7 @@ bool encodable(const Context &context, Expression e)
     case ExpressionKind::This:
     case ExpressionKind::Enumerator:
     case ExpressionKind::StringLiteral:
+    case ExpressionKind::MemberAddress:
         return true;
     case ExpressionKind::Literal:
         /* (a long double's value is not in the model) */

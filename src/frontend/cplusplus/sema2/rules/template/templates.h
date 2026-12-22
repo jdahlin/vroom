@@ -119,7 +119,6 @@ Checked atomic_constraints_bool(Context &context, Expression e);
 struct FunctionSignature {
     Type returns;
     ParameterList parameters;
-    CvQualifiers object;
     TemplateConstraints constraints;
 };
 
@@ -153,6 +152,17 @@ class TemplateRules
     /* ... or at the end of the translation unit (define_used) */
     Checked use(Function used);
     void define_used();
+    /* [temp.inst]/3: a static data member of a class template
+       specialization likewise: its initializer instantiated, and the
+       bound its type has from it */
+    Checked define(Variable used);
+    /* a variable's name in an expression: [temp.inst]/3, its definition is
+       instantiated when it is used so as to require it (odr-used, a
+       constant's, or for the bound of its type) */
+    Checked variable_named(Variable named);
+    /* [except.spec]/13, [temp.inst]/15: the exception specification of
+       `used` is needed: a specialization's is instantiated, once */
+    Checked exception_needed(Function used);
     /* [temp.spec]/4, [temp.inst]/2: the specialization of the class
        template `of` for `arguments`, its definition instantiated */
     Analysed<Class>
@@ -293,6 +303,14 @@ class TemplateRules
                             Location at);
     Analysed<bool> defaulted(Template of, ScratchFrame<TemplateArgument> &made);
     Analysed<bool> template_matches(Template p, Template a, Location at);
+    /* [dcl.fct.spec]/4: `made` is explicit as `pattern` is with the
+       arguments */
+    Checked instantiate_explicit(Substitution &substitution, Function pattern,
+                                 Function made);
+    /* [dcl.align]: `made`, an entity of `type`, aligned as `pattern` */
+    Checked instantiate_alignment(Substitution &substitution,
+                                  Declaration pattern, Declaration made,
+                                  Type type);
 
   private:
     /* [temp.deduct.type]/9: the arguments of the specialization `pattern`
@@ -329,7 +347,23 @@ class TemplateRules
     Checked member_parameters(Substitution &substitution, Template declared);
     Checked instantiate_member(Substitution &substitution, Class made,
                                Declaration member);
-    Checked instantiate_definition(Function used);
+    /* what of a specialization is needed, from its pattern */
+    enum class Needed : uint8_t { Definition, ExceptionSpecification };
+    Checked instantiate_definition(Function used, Needed needed);
+    Checked instantiate_definition(Variable used, Variable pattern);
+    Checked instantiation_state(Instantiation state) const;
+    Checked instantiate_needed(Substitution &substitution, Function used,
+                               Function pattern, Needed needed);
+    Checked instantiate_exception(Substitution &substitution, Function used,
+                                  Function pattern);
+    /* `used`'s parameters as `definition` names them (`counts`:
+       Substitution::parameter_counts) */
+    FunctionParameters named_parameters(Function used, ParameterList definition,
+                                        const OwnedArray<uint32_t> &counts);
+    /* the variables of the parameters of a `definition`, in `pattern`, are
+       now those of the current scope */
+    void bind_parameters(Substitution &substitution, ParameterList definition,
+                         Scope pattern, const OwnedArray<uint32_t> &counts);
     Checked initialize_instance(Variable made, Variable pattern,
                                 Substitution &substitution, Location at);
     Checked define_specialization(Variable used);
@@ -440,6 +474,10 @@ class Substitution
     /* [dcl.fct]/3: a function's parameters with their types substituted
        (none: one is invalid; nothing is kept) */
     Substituted<FunctionParameters> parameters(Function pattern);
+    /* [temp.variadic]/7: how many of a specialization's `total` parameters
+       each parameter of its `pattern` gave */
+    Checked parameter_counts(ParameterList pattern, uint32_t total,
+                             OwnedArray<uint32_t> &counts);
     /* [temp.deduct]/11: a parameter's type substituted and adjusted
        ([dcl.fct]/5); invalid when it is void */
     Substituted<Type> parameter_type(Type pattern);
@@ -587,6 +625,11 @@ class Substitution
     bool element_expands(const OwnedArray<UnexpandedPack> &named,
                          uint32_t i) const;
     Analysed<bool> expand_parameter(Type written, ScratchFrame<Type> &made);
+    /* [basic.scope.param]/1: `named`, when it is a parameter the
+       declaration being substituted names after its parameters and that is
+       not bound yet, and the others of its region: variables of the types
+       these arguments give them */
+    Checked bind_declared_parameters(Declaration named);
     Checked expand(Expression written, ScratchFrame<Expression> &made);
     Analysed<Expression> fold(Expression pattern);
     Analysed<Expression> folded(Location at, FoldOperator operation,
@@ -618,6 +661,8 @@ class Substitution
     Analysed<Expression> scoped_call(Expression callee, Location at,
                                      const ScratchFrame<Expression> &operands);
     Analysed<Expression> scoped_name(Expression pattern);
+    Analysed<Optional<Expression>> scoped_member_address(Location at,
+                                                         Expression named);
     Analysed<MemberLookup> dependent_member(Expression pattern);
     Analysed<bool> requirement(Expression pattern);
     /* a substituted expression (none: invalid with these arguments, its

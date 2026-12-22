@@ -142,10 +142,18 @@ Optional<bool> qualification_convertible(Type from, Type to)
     for (;;) {
         auto from_pointer = from.as_pointer();
         auto to_pointer = to.as_pointer();
-        if (!from_pointer || !to_pointer)
+        auto from_member = from.as_member_pointer();
+        auto to_member = to.as_member_pointer();
+        if (from_pointer && to_pointer) {
+            from = from_pointer->pointee();
+            to = to_pointer->pointee();
+        } else if (from_member && to_member &&
+                   from_member->class_type() == to_member->class_type()) {
+            from = from_member->member_type();
+            to = to_member->member_type();
+        } else {
             break;
-        from = from_pointer->pointee();
-        to = to_pointer->pointee();
+        }
         if (from.as_array() && to.as_array())
             return none_value;
         if (from.as_array() || to.as_array())
@@ -278,7 +286,7 @@ ConversionRules::arithmetic_kind(Expression value, Type destination)
                                unmodelled->conversion);
     if (to == FundamentalType::Bool &&
         (source.is_integral() || source.is_floating_point() ||
-         source.as_pointer()) &&
+         source.as_pointer() || source.as_member_pointer()) &&
         !(source == destination))
         return Optional<ConversionKind>(ConversionKind::Boolean);
     if (source.is_floating_point() &&
@@ -418,6 +426,73 @@ ConversionRules::classify_pointer(Expression value, Type source,
     return Optional<StandardConversion>(classified);
 }
 
+/* [conv.mem]/1: "A null pointer constant can be converted to a pointer to
+   member type; the result is the null member pointer value of that type";
+   /2: "A prvalue of type "pointer to member of B of type cv T", where B is
+   a class type, can be converted to a prvalue of type "pointer to member
+   of D of type cv T", where D is a complete class derived from B" (an
+   inaccessible, ambiguous or virtual base makes the program ill-formed
+   that needs it: InitializationRules::member_base_conversion) */
+Analysed<Optional<StandardConversion>>
+ConversionRules::classify_member_pointer(Expression value, Type source,
+                                         Type destination)
+{
+    destination = destination.unqualified();
+    source = source.unqualified();
+    StandardConversion classified;
+    if (value.is_null_pointer_constant()) {
+        classified.operation = ConversionKind::NullPointer;
+        classified.rank = conversion_rank(classified.operation);
+        return Optional<StandardConversion>(classified);
+    }
+    auto from = source.as_member_pointer();
+    auto to = destination.as_member_pointer();
+    if (!from || !to)
+        return Optional<StandardConversion>();
+    if (source == destination)
+        return Optional<StandardConversion>(classified);
+    /* (the class changed first, then what [conv.qual] and [conv.fctptr]
+       may adjust) */
+    ConversionKind kind = ConversionKind::Identity;
+    if (!(from->class_type() == to->class_type())) {
+        auto base = from->class_type().as_class();
+        auto derived = to->class_type().as_class();
+        if (!base || !derived || !derived->derives_from(*base))
+            return Optional<StandardConversion>();
+        kind = ConversionKind::MemberOfBase;
+        source =
+            context.member_pointer_to(to->class_type(), from->member_type());
+    }
+    bool adjusted = !(source == destination);
+    if (adjusted) {
+        Optional<bool> qualified =
+            qualification_convertible(source, destination);
+        if (!qualified)
+            return context.not_yet(value.where(), "conv.qual",
+                                   "a qualification conversion through an "
+                                   "array");
+        ConversionKind adjustment = ConversionKind::Qualification;
+        if (!*qualified) {
+            /* [conv.fctptr]/1: "A prvalue of type "pointer to member of
+               type noexcept function" can be converted to a prvalue of
+               type "pointer to member of type function"." */
+            auto function = from->member_type().as_function_type();
+            if (!function || !function->is_noexcept() ||
+                !(context.pointer_to_throwing(*function) ==
+                  context.pointer_to(to->member_type())))
+                return Optional<StandardConversion>();
+            adjustment = ConversionKind::FunctionPointer;
+        }
+        if (kind == ConversionKind::Identity)
+            kind = adjustment;
+    }
+    classified.operation = kind;
+    classified.rank = conversion_rank(kind);
+    classified.qualification_after =
+        adjusted && kind == ConversionKind::MemberOfBase;
+    return Optional<StandardConversion>(classified);
+}
+
 Analysed<Optional<Expression>> ConversionRules::arithmetic(Expression value,
                                                            Type destination)
 {
@@ -467,7 +542,7 @@ ConversionRules::sequence(Expression value, Type destination)
            pointer, or pointer-to-member type can be converted to a prvalue
            of type bool."  std::nullptr_t converts to bool only in a
            direct-initialization ([dcl.init]/17.8) */
-        if (!from.as_pointer())
+        if (!from.as_pointer() && !from.as_member_pointer())
             return Optional<StandardConversion>();
         return Optional<StandardConversion>(
             StandardConversion{.operation = ConversionKind::Boolean,
@@ -485,6 +560,8 @@ ConversionRules::sequence(Expression value, Type destination)
     }
     if (destination.as_pointer())
         return classify_pointer(value, from, destination);
+    if (destination.as_member_pointer())
+        return classify_member_pointer(value, from, destination);
     return Optional<StandardConversion>();
 }
 

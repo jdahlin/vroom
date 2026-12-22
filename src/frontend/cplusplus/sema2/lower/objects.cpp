@@ -9,6 +9,8 @@
 #include "lowering.h"
 #include "../model/class.h"
 
+#include <algorithm>
+
 namespace cplusplus::sema2
 {
 
@@ -26,6 +28,12 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
 {
     if (auto scalar = scalar_of(type)) {
         out.append({.offset = base, .scalar = *scalar});
+        return true;
+    }
+    /* [abi:member-pointers]: {ptr, adj} */
+    if (points_to_member_function(type) && held_in_memory(type)) {
+        out.append({.offset = base, .scalar = Scalar::I64});
+        out.append({.offset = base + 8, .scalar = Scalar::I64});
         return true;
     }
     if (auto array = type.as_array()) {
@@ -61,7 +69,7 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
         out = {.aggregate = false, .scalar = *scalar, .passing = {}};
         return true;
     }
-    if (!type.as_class())
+    if (!held_in_memory(type))
         return false;
     /* [abi:non-trivial-parameters]: a class non-trivial for the purposes of calls
        is passed by the address of an object of the caller's, its result
@@ -70,7 +78,7 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
     if (!layout)
         return false;
     out.aggregate = true;
-    if (type.as_class()->is_nontrivial_for_calls()) {
+    if (auto c = type.as_class(); c && c->is_nontrivial_for_calls()) {
         if (back_end.windows())
             return false;
         out.by_address = !result;
@@ -155,6 +163,13 @@ void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
     }
 }
 
+Value Lowering::object_slot(Variable v, FunctionBuilder &b)
+{
+    ObjectLayout layout = *context.layout(v.type());
+    return b.slot(layout.size,
+                  std::max(layout.alignment, v.symbol_attributes().alignment));
+}
+
 Value Lowering::temporary(Type type, FunctionBuilder &b)
 {
     ObjectLayout layout = *context.layout(type);
@@ -169,6 +184,10 @@ Value Lowering::temporary(Type type, FunctionBuilder &b)
 void Lowering::initialize_object(Expression initializer, Value at,
                                  bool extended, FunctionBuilder &b)
 {
+    if (points_to_member_function(initializer.type())) {
+        member_function_pointer(initializer, at, b);
+        return;
+    }
     Type type = initializer.type();
     ObjectLayout layout = *context.layout(type);
     if (initializer.is_call() ||
@@ -186,7 +205,7 @@ void Lowering::initialize_object(Expression initializer, Value at,
     /* [dcl.init]/8.2: zero-initialized ([dcl.init]/6.2: each member and
        base, padding as zero bits), then default-initialized */
     case ExpressionKind::ValueInitialize:
-        b.fill(at, layout.alignment, 0, layout.size);
+        zero_initialize(type, at, b);
         default_initialize(type, at, b);
         return;
     case ExpressionKind::BitCast:
@@ -206,7 +225,9 @@ void Lowering::initialize_object(Expression initializer, Value at,
             return;
         }
         Value from = address(initializer.operand(), b);
-        b.copy(at, layout.alignment, from, layout.alignment, layout.size);
+        b.copy(at, layout.alignment, from,
+               alignment_of(initializer.operand(), layout.alignment),
+               layout.size);
         /* [class.copy.ctor]/14: the subobjects are copied; the virtual
            table pointer is the new object's class's (a base subobject's
            copy, [class.cdtor]/4) */
