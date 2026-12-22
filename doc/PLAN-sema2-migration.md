@@ -162,11 +162,10 @@ current; it is where work resumes.
     specializations define or declare differently.
   - `rules/initialization/`: an enumeration's and a constructor argument's
     value-dependent narrowing.
-- **Next action**: `_Float16`/`__bf16` and `_BitInt` (F1, B1 of "Arithmetic
-  types" below), then the rest of `__int128` (I4, I6, I7, I8), then
-  `_Complex` (C1); long double, `__float128` and atomics (A1) are done.
-  After the feature: builtins, builtin templates, type traits, source
-  location.
+- **Next action**: `_BitInt` (B1 of "Arithmetic types" below), then
+  `_Complex` (C1); long double, `__float128`, `_Float16`/`__bf16`,
+  `__int128` and atomics (A1) are done.  After the feature: builtins,
+  builtin templates, type traits, source location.
 - **Left beside the conditional operator**: the `__builtin_common_type`
   builtin template (traits); `__builtin_constant_p` of an address as a
   number (builtins); `static_assert((&f) < (&f))` of functions after a
@@ -462,17 +461,26 @@ Mark: [x] implemented and probed against clang; [ ] not yet.
   `va_arg`, aggregates, arrays, exceptions, static data
 - [x] I3 `__int128`: narrowing checks, their messages and
   -Wconstant-conversion
-- [ ] I4 `__int128` under Microsoft's convention: written, not run
+- [x] I4 `__int128` under Microsoft's convention (clang-cl's and vcc's
+  objects mixed, run under Wine; `long double`, `_Float16`, `__bf16` and
+  classes of one too).  Refused there: vectors of `__int128`, which clang
+  splits into 64-bit registers.  sema2 has no Microsoft mangling yet, so the
+  mixes are `extern "C"`
 - [x] I5 an enum-base of 128 bits (enumerators, narrowing, increment,
   switch); a template argument of more than 64 bits ([temp.arg.nontype],
   symbols as clang's); a case label and a case range of more than 64 bits
   (compared in turn: `Lowering::wide_dispatch`)
-- [ ] I6 bit-fields of `__int128` (lowering refuses)
-- [ ] I7 the builtins on `__int128`: overflow, bit counts (`__atomic_*` and
-  `__sync_*` are done: "Atomics")
-- [ ] I8 vectors of `__int128` (lowering refuses); a user-defined literal
-  operator returning it (user-defined literals are not analysed at all:
-  [over.literal], not of this feature)
+- [x] I6 bit-fields of `__int128` (every width, straddling words, volatile,
+  constant evaluation, packed layouts)
+- [x] I7 the builtins on `__int128`: the overflow checks with operands and
+  result of any mix of types, the bit counts, swaps, stdbit functions,
+  rotations and alignments (`__atomic_*` and `__sync_*`: "Atomics")
+- [x] I8 vectors of `__int128`: operators, comparisons, lists, splats,
+  conversions, shuffles, constant evaluation, passing.  Refused: the
+  elementwise and reducing builtins of them; on arm64 a class holding one
+  (clang passes it as `i128`s, by none of the AAPCS64's rules).  A literal
+  operator takes no `__int128` parameter in clang; literal operators are not
+  analysed at all ([over.literal], not of this feature)
 - [x] I9 a failed static_assert comparing 128-bit values gives clang's
   operands' note and no second error.  An overflow's note does not give the
   value (clang's has more than 128 bits): "outside the range of
@@ -507,7 +515,7 @@ Mark: [x] implemented and probed against clang; [ ] not yet.
   - [ ] refused: `__builtin_fabsf16`, `__builtin_copysignf16` (they return
     `__fp16`, a type vcc lacks; sema1 has neither); the elementwise and
     reducing vector builtins of them; on arm64 a vector of 4 bytes
-  - Windows x64's passing of them: I4
+  - [x] Windows x64's passing of them (I4)
 - [ ] B1 `_BitInt(N)`
 - [ ] C1 `_Complex`, `_Imaginary` literals
 - [x] A1 `_Atomic(T)` and the atomic builtins: "Atomics (A1)" below

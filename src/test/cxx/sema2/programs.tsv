@@ -300,7 +300,7 @@ builtin-operator-new	not-yet	lex.name
 builtin-setjmp-longjmp	compiles
 builtin-source-location-type	not-yet	ext:clang_source_location
 builtin-source-location-values	not-yet	ext:clang_source_location
-builtin-stdc-bit-counts	not-yet	expr.call
+builtin-stdc-bit-counts	compiles
 builtin-stdc-bits-runtime	compiles
 builtin-template-conversion	not-yet	lex.name
 builtin-three-way-comparison	compiles
@@ -1492,7 +1492,7 @@ instantiated-member-unused-ill-formed	compiles
 instantiation-depth-1000	compiles
 int128-constant-arithmetic	compiles
 int128-constant-array-initializer	compiles
-int128-overflow	not-yet	expr.call
+int128-overflow	compiles
 int128-switch	compiles
 int128	compiles
 internal-const-pointer-folded	compiles
@@ -1878,8 +1878,8 @@ old-bases	compiles
 old-bitfield-const-ref	compiles
 old-braced-args	compiles
 old-braced-template-arguments	compiles
-old-builtin-bit-count	not-yet	expr.call
-old-builtin-bit-generic	not-yet	expr.call
+old-builtin-bit-count	compiles
+old-builtin-bit-generic	compiles
 old-builtin-common-type	not-yet	lex.name
 old-builtins-table	compiles
 old-builtins	not-yet	lex.name
@@ -1941,7 +1941,7 @@ old-implicit-assignment-requires	compiles
 old-implicit-virtual-dtor	compiles
 old-inherited-defaults	compiles
 old-initializer-list-local	compiles
-old-initializer-lists	not-yet	expr.call
+old-initializer-lists	compiles
 old-inline-ns-overloads	compiles
 old-inline-static-members	compiles
 old-instantiate-at-end	compiles
@@ -2442,7 +2442,12 @@ sema2-indirect-calls	compiles
 sema2-inline-assembly	compiles
 sema2-inline	compiles
 sema2-instrument-functions	compiles
+sema2-int128-bit-fields	compiles
+sema2-int128-bit-functions	compiles
 sema2-int128-constants	compiles
+sema2-int128-overflow	compiles
+sema2-int128-packed	compiles
+sema2-int128-vectors	compiles
 sema2-int128	compiles
 sema2-integer-widths	compiles
 sema2-integral-conversions	compiles
@@ -3243,7 +3248,7 @@ vir-direct-bit-field-odd-bytes	compiles
 vir-direct-bit-fields	compiles
 vir-direct-blendvb	compiles
 vir-direct-builtin-conversions	compiles
-vir-direct-builtin-leftovers	not-yet	expr.call
+vir-direct-builtin-leftovers	not-yet	lex.name
 vir-direct-builtin-values	not-yet	expr.const
 vir-direct-builtins	compiles
 vir-direct-by-callee-argument-throws	compiles
