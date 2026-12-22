@@ -866,7 +866,8 @@ Analysed<Expression> ExpressionRules::named_call(
             continue;
         resolution.consider(*d->as_function());
     }
-    return resolved_call(resolution, callee, place, arguments, written);
+    return resolved_call(resolution, callee, place, arguments, written,
+                         found.naming());
 }
 
 /* [over.match.call]/1: the callee is an overload set, or the address of
@@ -909,11 +910,10 @@ ExpressionRules::overload_set_call(SyntaxElement callee, Expression set,
     return resolved_call(resolution, callee, place, arguments, written);
 }
 
-Analysed<Expression>
-ExpressionRules::resolved_call(OverloadResolution &resolution,
-                               SyntaxElement callee, Location place,
-                               const ScratchFrame<Expression> &arguments,
-                               const ScratchFrame<SyntaxElement> &written)
+Analysed<Expression> ExpressionRules::resolved_call(
+    OverloadResolution &resolution, SyntaxElement callee, Location place,
+    const ScratchFrame<Expression> &arguments,
+    const ScratchFrame<SyntaxElement> &written, Optional<Class> naming)
 {
     ScratchFrame<ConversionSequence> sequences(context.scratch);
     auto best = resolution.best_viable_function(sequences);
@@ -928,6 +928,12 @@ ExpressionRules::resolved_call(OverloadResolution &resolution,
         return context.ill_formed(place, "class.mfct.non-static",
                                   "call to non-static member function "
                                   "without an object argument");
+    /* [class.access]/4: of the function chosen, as named in `naming` */
+    if (naming)
+        if (Checked checked =
+                AccessRules(context).accessible(place, *best, *naming);
+            !checked)
+            return checked.failure();
     ScratchFrame<Type> parameters(context.scratch);
     for (Parameter parameter : best->parameters())
         parameters.append(parameter.type);

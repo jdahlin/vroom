@@ -1418,6 +1418,10 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     Function made = context.declare_hidden_function(
         of.scope(), pattern.where(), pattern.name(), *returns, *parameters,
         declared.constexpr_kind);
+    /* [class.access]/1: a member template's specialization has its access */
+    if (of.scope().kind() == ScopeKind::Class)
+        context.member_accessed(made, Declaration(of).member_access(),
+                                Declaration(of).access_written());
     if (pattern.name().is_operator() && !pattern.object_class() &&
         !pattern.is_static_member())
         if (Checked allowed = operator_specialization(made); !allowed) {

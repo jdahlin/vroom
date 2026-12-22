@@ -792,7 +792,8 @@ class ExpressionRules
     Analysed<Expression>
     resolved_call(OverloadResolution &resolution, SyntaxElement callee,
                   Location place, const ScratchFrame<Expression> &arguments,
-                  const ScratchFrame<SyntaxElement> &written);
+                  const ScratchFrame<SyntaxElement> &written,
+                  Optional<Class> naming = none_value);
     /* [expr.call]/1: a call of a function lvalue or through a prvalue of
        function pointer type */
     /* (`analysed`: the callee, when the call's rule analysed it already:

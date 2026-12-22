@@ -122,7 +122,7 @@ CXX/drs/cwg672.cpp	agree
 CXX/drs/cwg6xx.cpp	not-parsed
 CXX/drs/cwg722.cpp	agree
 CXX/drs/cwg787.cpp	agree
-CXX/drs/cwg7xx.cpp	not-yet	temp.expl.spec
+CXX/drs/cwg7xx.cpp	not-yet	dcl.type.elab
 CXX/drs/cwg8xx.cpp	not-yet	module.interface
 CXX/drs/cwg98.cpp	agree
 CXX/drs/cwg9xx.cpp	not-yet	dcl.meaning
@@ -183,7 +183,7 @@ CXX/temp/temp.constr/temp.constr.constr/function-templates.cpp	agree
 CXX/temp/temp.constr/temp.constr.constr/non-function-templates.cpp	not-yet	temp.dep.constexpr
 CXX/temp/temp.constr/temp.constr.constr/partial-specializations.cpp	agree
 CXX/temp/temp.constr/temp.constr.decl/class-template-decl.cpp	not-yet	temp.over.link
-CXX/temp/temp.constr/temp.constr.decl/func-template-decl.cpp	not-yet	temp.mem
+CXX/temp/temp.constr/temp.constr.decl/func-template-decl.cpp	not-yet	temp.over.link
 CXX/temp/temp.constr/temp.constr.decl/p3.cpp	agree
 CXX/temp/temp.constr/temp.constr.decl/p4.cpp	not-yet	temp.expl.spec
 CXX/temp/temp.constr/temp.constr.decl/var-template-decl.cpp	agree
@@ -197,7 +197,7 @@ CXX/temp/temp.decls/temp.fct/temp.func.order/p6.cpp	agree
 CXX/temp/temp.decls/temp.friend/p5.cpp	not-yet	temp.friend
 CXX/temp/temp.decls/temp.mem/p1.cpp	not-yet	temp.names
 CXX/temp/temp.decls/temp.mem/p5.cpp	not-yet	class.conv.fct
-CXX/temp/temp.decls/temp.spec.partial/temp.spec.partial.member/p2.cpp	not-yet	dcl.meaning
+CXX/temp/temp.decls/temp.spec.partial/temp.spec.partial.member/p2.cpp	agree
 CXX/temp/temp.decls/temp.variadic/init-capture.cpp	not-yet	dcl.pre
 CXX/temp/temp.decls/temp.variadic/p4.cpp	not-parsed
 CXX/temp/temp.decls/temp.variadic/sizeofpack.cpp	not-yet	temp.inst
@@ -210,10 +210,10 @@ CXX/temp/temp.param/p7.cpp	not-yet	ext:gnu_complex
 CXX/temp/temp.param/p8-cxx20.cpp	agree
 CXX/temp/temp.pre/p6.cpp	not-yet	dcl.enum
 CXX/temp/temp.res/p4.cpp	not-parsed
-CXX/temp/temp.res/temp.local/p8.cpp	not-yet	temp.mem
+CXX/temp/temp.res/temp.local/p8.cpp	agree
 CXX/temp/temp.spec/temp.expl.spec/p14-23.cpp	agree
 CXX/temp/temp.spec/temp.expl.spec/p2-20.cpp	not-yet	dcl.stc
-CXX/temp/temp.spec/temp.expl.spec/p7.cpp	not-yet	dcl.meaning
+CXX/temp/temp.spec/temp.expl.spec/p7.cpp	not-yet	temp.expl.spec
 CXX/temp/temp.spec/temp.expl.spec/p8.cpp	not-yet	temp.expl.spec
 SemaCXX/GH156458.cpp	not-parsed
 SemaCXX/GH161671.cpp	not-yet	temp.arg.template
@@ -925,14 +925,14 @@ src/test/cxx/sema/gram/temp.class.spec.default-argument.cpp	agree
 src/test/cxx/sema/gram/temp.class.spec.member-template-outside.cpp	agree
 src/test/cxx/sema/gram/temp.class.spec.permuted.cpp	agree
 src/test/cxx/sema/gram/temp.class.spec.qualified-head.cpp	agree
-src/test/cxx/sema/gram/temp.class.spec.variable-declaration.cpp	not-yet	dcl.meaning
+src/test/cxx/sema/gram/temp.class.spec.variable-declaration.cpp	agree
 src/test/cxx/sema/gram/temp.constr.order-equivalent-template-arguments.cpp	agree
 src/test/cxx/sema/gram/temp.deduct-friend-access.cpp	agree
 src/test/cxx/sema/gram/temp.deduct.call-braced-init-list.cpp	agree
 src/test/cxx/sema/gram/temp.deduct.type-noexcept-multiple.cpp	not-yet	except.spec
 src/test/cxx/sema/gram/temp.dep.constexpr-argument-expression.cpp	agree
 src/test/cxx/sema/gram/temp.dep.constexpr-array-bound-expression.cpp	agree
-src/test/cxx/sema/gram/temp.expl.spec.in-class.cpp	not-yet	temp.expl.spec
+src/test/cxx/sema/gram/temp.expl.spec.in-class.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.inline-namespace.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.member-class-template-of-specialization.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.member-class.cpp	agree
@@ -962,7 +962,7 @@ src/test/cxx/sema/gram/temp.mem-allocation-function-template.cpp	agree
 src/test/cxx/sema/gram/temp.mem.class-outside-then-member.cpp	agree
 src/test/cxx/sema/gram/temp.mem.class-template-outside.cpp	agree
 src/test/cxx/sema/gram/temp.mem.func.inline-namespace.cpp	agree
-src/test/cxx/sema/gram/temp.mem.ill-formed.cpp	not-yet	temp.mem
+src/test/cxx/sema/gram/temp.mem.ill-formed.cpp	agree
 src/test/cxx/sema/gram/temp.over-unsatisfied-exact-and-this.cpp	not-yet	abi:closure-types
 src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	agree
 src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept-operator.cpp	not-yet	temp.over.link

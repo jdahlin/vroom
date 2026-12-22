@@ -135,30 +135,24 @@ what to implement, not the list of failing programs.  This section is kept
 current; it is where work resumes.
 
 - **Package**: templates, part 1 of 3 (declaring, specializing,
-  instantiating); not finished: two refusals and the manifest.
+  instantiating).  Stopped by decision: the work continues by whole language
+  features, not by comparing sema1 file by file.
 - **Groups done**: verification.  Templates groups 1-3 (member declarations
   at class instantiation, members defined outside their templates, function
-  and variable template declarations).  Then: static data member
-  initializers and scoped member enumerations wait for their use; explicit
-  specialization of members (member templates with their own head, a member
-  enumeration, a conversion function, a constexpr member, in a non-template
-  class) and the count of 'template<>'; explicit instantiation of member
-  classes, constructors, destructors and conversion functions, and with
-  attributes (visibility); the depth limit of variable templates; friends of
-  class templates (dependent, qualified, constrained definitions); a member
-  template's partial specializations for one specialization of its class
-  template; `extern` with an explicit variable specialization; narrowing
-  that a template argument decides.
-- **Left in part 1** (each refuses):
+  and variable template declarations); explicit specialization and
+  instantiation; compared with the manifest's rows judged:
+  `sema/instantiation.cpp`, `sema/template/specializations.cpp`,
+  `sema/template/member-definition.cpp`.  The other files of
+  `sema/template/` are not compared.
+- **Known missing in templates** (each refuses):
   - `rules/class/class-specifier.cpp`: an explicit specialization written in
     a class template.  It needs the specialization kept with the template and
-    looked for when the member template of a specialization is specialized
-    (classes, functions and variables each).
-  - `rules/template/explicit-specialization.cpp` `explicit_specialization`:
-    a member variable template's specialization in its class (the
-    member-declarator's parts have to reach
-    `explicit_variable_specialization`); a partial specialization of a member
-    variable template defined outside its class (`dcl.meaning`).
+    looked for when the member template of a specialization is specialized.
+  - a member enumeration (any enumeration with a qualified enum-head-name)
+    defined outside its class (`rules/declaration/enum-specifier.cpp`).
+  - a constrained member function template specialized for one
+    specialization of its class: refused because clang rejects it, though
+    [temp.expl.spec] seems to allow it.
   - friends: `friend void A<T>::f();` with a head of its own
     (`dependent_member_friend`), a friend member of a dependent class, an
     access in a class template one of whose specializations is a friend
@@ -167,11 +161,8 @@ current; it is where work resumes.
     specializations define or declare differently.
   - `rules/initialization/`: an enumeration's and a constructor argument's
     value-dependent narrowing.
-- **Next**: the two specialization refusals above, then the manifest: the
-  large rows are unclassified (`sema2-port.py report --package templates`),
-  first `explicit_specialization`, `instantiate_class`,
-  `member_definition_of_template`, `function_template_definition` and
-  `named_specialization`, none compared yet.  Then templates part 2.
+- **Next**: dependent names (dependent qualifiers, template-ids of dependent
+  names, `.template`, dependent qualified expressions).
 - **Open dependencies**:
   - templates, part 3: `*this` in a template's member is not
     type-dependent, so `int x = *this;` with a dependent conversion
@@ -193,8 +184,8 @@ current; it is where work resumes.
     the program accepted: two were found and fixed, then every trap in
     sema2 was read (2026-12-22) and none is left; there is no check, so a
     new trap ends before its rule reports anything.
-- **Results**: `vtest sema2` 516 agree, 0 wrong; 2,833 of 3,369 programs
-  compile, 535 not yet, 1 rejected; `sema2-run -O2` all pass (also with
+- **Results**: `vtest sema2` 521 agree, 0 wrong; 2,842 of 3,372 programs
+  compile, 529 not yet, 1 rejected; `sema2-run -O2` all pass (also with
   VIR's verifiers), `-O0` 31 differ in symbols; `sema2-claims` 1 file
   differs, 22 lookup places partial; `diag` and `cxx-run` pass at -O0 and
   -O2; `--check all`, spec-refs, spec-anchors and g++-14 clean.

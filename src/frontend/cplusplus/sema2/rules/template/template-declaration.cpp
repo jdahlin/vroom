@@ -434,6 +434,12 @@ DeclarationRules::member_function_template_declared(
                            "templates");
         return none_value;
     }
+    /* [temp.mem]/2: "A destructor shall not be a member template." */
+    if (meaning->function && context.name(meaning->id).is_destructor()) {
+        context.ill_formed(meaning->id, "temp.mem",
+                           "a destructor shall not be a member template");
+        return none_value;
+    }
     /* [class.conv.fct] */
     bool conversion =
         meaning->function && context.name(meaning->id).is_conversion();
@@ -467,6 +473,8 @@ DeclarationRules::member_function_template_declared(
         return none_value;
     }
     if (!function_template_alone(*meaning, constraints))
+        return none_value;
+    if (!static_overload_allowed(*meaning, parameters, static_))
         return none_value;
     auto declared =
         function_template_named(*meaning, parameters, constraints, definition);
@@ -1656,6 +1664,18 @@ void DeclarationRules::templated_function_definition(
                 return;
             context.access_from = *nominated;
             access.collected();
+            /* [temp.expl.spec]/16: a member template of an implicit
+               specialization, specialized ([impl.clang] rejects a
+               constrained one) */
+            if (auto owner = nominated->owner();
+                owner && owner->as_class() &&
+                owner->as_class()->specialization() &&
+                (constraints.requires_clause || constraints.trailing)) {
+                context.not_yet(qualified_id, "temp.expl.spec",
+                                "a constrained member template specialized "
+                                "for one specialization of its class");
+                return;
+            }
             Restore<bool> qualified(qualified_declarator, true);
             EnteredScope in_head(context, head_scope(*nominated));
             function_template_definition(written, parameters, constraints);
@@ -1794,6 +1814,19 @@ Function DeclarationRules::function_pattern(Template declared,
         constexpr_kind);
     declared.set_pattern(context, pattern);
     return pattern;
+}
+
+static bool same_parameter_types(ParameterList here, ParameterList there)
+{
+    if (here.size() != there.size())
+        return false;
+    auto other = there.begin();
+    for (Parameter parameter : here) {
+        if (parameter.type != (*other).type)
+            return false;
+        ++other;
+    }
+    return true;
 }
 
 /* [temp.over.link]/1: "It is possible to overload function templates so
@@ -2077,6 +2110,32 @@ Analysed<Template> DeclarationRules::function_template_named(
     return *earlier;
 }
 
+/* [over.load]/2.2: "member function template declarations with the same
+   name, parameter-type-list, and template-head, cannot be overloaded if
+   any of them is a static member function" */
+Checked DeclarationRules::static_overload_allowed(
+    const DeclaratorMeaning &meaning,
+    const ScratchFrame<TemplateParameter> &parameters, bool is_static)
+{
+    Scope around = *context.scope().enclosing();
+    for (Declaration d : context.lookup_in(around, declared_name(meaning.id))) {
+        auto t = d.as_template();
+        if (!t || t->templated() != DeclarationKind::Function || !t->pattern())
+            continue;
+        Function other = *t->pattern()->as_function();
+        if (other.is_static_member() == is_static ||
+            same_template_head(*t, parameters) != Equivalence::Same ||
+            !same_parameter_types(context.parameter_list(meaning.parameters),
+                                  other.parameters()))
+            continue;
+        return context.ill_formed(meaning.id, "over.load",
+                                  "static and non-static member functions "
+                                  "with the same parameter types cannot be "
+                                  "overloaded");
+    }
+    return done;
+}
+
 /* [over.load]/2.3: ... and member function templates of one template head
    and parameter-type-list all have a ref-qualifier or none has */
 Checked DeclarationRules::template_overloads_by_object(
@@ -2091,15 +2150,9 @@ Checked DeclarationRules::template_overloads_by_object(
     ParameterList there = function.parameters();
     if ((here.object_qualifiers().ref == RefQualifier::None) ==
             (there.object_qualifiers().ref == RefQualifier::None) ||
-        here.size() != there.size() ||
+        !same_parameter_types(here, there) ||
         same_template_head(earlier, parameters) != Equivalence::Same)
         return done;
-    auto other = there.begin();
-    for (Parameter parameter : here) {
-        if (parameter.type != (*other).type)
-            return done;
-        ++other;
-    }
     return overloads_by_object(id, function, here, false);
 }
 

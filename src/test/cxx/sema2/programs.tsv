@@ -1719,8 +1719,8 @@ member-template-trailing-decltype	compiles
 member-template-trailing-requires	compiles
 member-variable-partial-pointer	compiles
 member-variable-template-braced	compiles
-member-variable-template-explicit-instantiation	not-yet	dcl.meaning
-member-variable-template-partial-declared	not-yet	dcl.meaning
+member-variable-template-explicit-instantiation	compiles
+member-variable-template-partial-declared	compiles
 member-variable-template-partial	compiles
 member_pointer_on_aggregate_temporary	compiles
 member_template_call_on_temporary_destructor	compiles
@@ -2781,7 +2781,7 @@ temp.class.order-trailing-packs	compiles
 temp.class.order.function-parameter-pack	compiles
 temp.class.spec-constraint-judged-early	compiles
 temp.class.spec-integral-parameter-of-another-type	compiles
-temp.class.spec-member-variable-template	not-yet	dcl.meaning
+temp.class.spec-member-variable-template	compiles
 temp.class.spec-nested-argument	compiles
 temp.class.spec-nested-template-id-argument	compiles
 temp.class.spec.match-defaulted-enumerator-argument	compiles
@@ -2857,7 +2857,7 @@ temp.expl.spec-member-of-member-class	not-yet	dcl.spec.auto
 temp.expl.spec-member-operator-template	not-yet	dcl.meaning
 temp.expl.spec-member-operator	compiles
 temp.expl.spec-member-trailing-return	compiles
-temp.expl.spec-member-variable-partial	not-yet	dcl.meaning
+temp.expl.spec-member-variable-partial	compiles
 temp.expl.spec-members-of-each-kind	compiles
 temp.expl.spec-members-out-of-class	compiles
 temp.expl.spec-namespace-qualified-function	compiles
@@ -2981,7 +2981,7 @@ temp.res-no-implicit-typename-in-member-body	compiles
 temp.res-typedef-typename-members	compiles
 temp.res.undeclared-call-statement	compiles
 temp.spec.partial-in-enclosing-namespace	compiles
-temp.spec.partial-member-variable-defined-outside	not-yet	dcl.meaning
+temp.spec.partial-member-variable-defined-outside	compiles
 temp.static-array-member-definition	compiles
 temp.static-member-class-variable	compiles
 temp.static-pointer-declarator	compiles
@@ -3023,7 +3023,9 @@ template-explicit-attributes	compiles
 template-explicit	compiles
 template-function-attribute-list	not-yet	ext:gnu_attributes
 template-id-bases	compiles
+template-incomplete-member	compiles
 template-incomplete-unused-members	compiles
+template-member-outside	compiles
 template-member-overload-lazy	compiles
 template-members-out-of-class	compiles
 template-names	compiles
@@ -3033,6 +3035,7 @@ template-parameter-dependent-array-bound	compiles
 template-parameters	compiles
 template-redeclared-without-defaults	compiles
 template-sfinae	compiles
+template-specialization-in-class	compiles
 template-specializations	compiles
 template-static-member-attribute	compiles
 template-template-alias-argument	compiles
@@ -3167,7 +3170,7 @@ variable-template-closure-in-nested-instantiation	compiles
 variable-template-function-object-call	compiles
 variable-template-packs	compiles
 variable-template-partial	compiles
-variable-template-qualified-partial	not-yet	dcl.meaning
+variable-template-qualified-partial	compiles
 variable-template-specialization-auto	not-yet	expr.sizeof
 variable-template-specializations	compiles
 variable-template-type-constraint-pack	compiles

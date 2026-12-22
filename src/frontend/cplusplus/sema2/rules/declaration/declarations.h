@@ -1104,6 +1104,10 @@ class DeclarationRules
         bool definition, SyntaxElement initializer = SyntaxElement());
     void member_function_definition(syntax::FunctionDefinition written,
                                     ScratchFrame<MemberFunctionBody> *bodies);
+    Checked
+    static_overload_allowed(const DeclaratorMeaning &meaning,
+                            const ScratchFrame<TemplateParameter> &parameters,
+                            bool is_static);
     Checked function_template_alone(const DeclaratorMeaning &meaning,
                                     const TemplateConstraints &constraints);
     void constructor_declaration(syntax::MemberSimpleDeclaration written);

@@ -209,7 +209,8 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
         return made.failure();
     /* [temp.dep.type]/9: a member class of a template's definition that
        is defined later, as each specialization has it */
-    if (!type.is_complete() && type.is_instantiation_dependent())
+    if (!type.is_complete() && !context.in_definition_of(*class_) &&
+        type.is_instantiation_dependent())
         return dependent;
     if (!type.is_complete() && !context.in_definition_of(*class_)) {
         Failed failed = context.ill_formed(
