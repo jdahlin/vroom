@@ -171,6 +171,7 @@ atomic-min-max	compiles
 atomic-minmax-narrow	compiles
 atomic-objects	compiles
 atomic-of-uninstantiated-specialization	compiles
+atomic-operations	compiles
 atomic-pointer-arithmetic	compiles
 atomic-reference-arguments	compiles
 atomic-signal-fence	compiles

@@ -86,6 +86,13 @@ void Evaluator::seal(ConstantAddress object, Type type)
 bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
                            bool extend, Optional<DataMember> bit_field)
 {
+    /* [impl.clang]: an _Atomic object is made as its value is */
+    if (type.as_atomic()) {
+        type = type.atomic_value().qualified(type.qualifiers());
+        while (init.kind() == ExpressionKind::Conversion &&
+               init.conversion() == ConversionKind::ToAtomic)
+            init = init.operand();
+    }
     if (type.as_reference()) {
         Evaluated bound = locate(init, extend);
         return bound && store(init, place, type, bound.value);
