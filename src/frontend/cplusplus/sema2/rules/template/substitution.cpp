@@ -232,7 +232,13 @@ Substitution::substituted_arguments(SpecializationIndex written,
             made.append(TemplateArgument::of_type(**substituted));
             continue;
         }
+        /* [temp.deduct]/8: an expression of a type, "If a substitution
+           results in an invalid type or expression, type deduction
+           fails" */
+        Diagnostics::Trap trap(context);
         auto value = expression(context.expression(*argument.dependent));
+        if (trap.sprung())
+            return false;
         if (!value)
             return value.failure();
         if (value->is_type_dependent() || value->is_value_dependent() ||
@@ -243,6 +249,8 @@ Substitution::substituted_arguments(SpecializationIndex written,
         }
         auto constant = InitializationRules(context).converted_constant(
             **substituted, *value, "non-type template argument");
+        if (trap.sprung())
+            return false;
         if (!constant)
             return constant.failure();
         if (!*constant)
@@ -806,20 +814,31 @@ Substitution::dependent(Expression pattern,
             ScratchFrame<SyntaxElement> written(context.scratch);
             bool functions = !member->found.empty();
             for (Declaration d : member->found)
-                functions = functions && d.as_function();
-            if (!functions)
-                return context.not_yet(at, "temp.dep.expr",
-                                       "a dependent call of a member other "
-                                       "than a function");
+                functions = functions && (d.as_function() || d.as_template());
+            if (!functions) {
+                auto target = expressions.member_expression(*member);
+                if (!target)
+                    return target.failure();
+                return expressions.called_value(
+                    {.callee = {}, .at = at, .parenthesis = at, .closing = at},
+                    *target, call_arguments, written);
+            }
             return expressions.member_function_call(
                 SyntaxElement(), at, member->name, member->object,
                 member->found, call_arguments, written, at);
         }
         if (callee.kind() == ExpressionKind::DependentScopeName)
             return scoped_call(callee, at, operands);
-        if (callee.kind() != ExpressionKind::UnresolvedName)
-            return context.not_yet(at, "temp.dep.expr",
-                                   "a call of a dependent callee");
+        /* (a callee of any other form is substituted already) */
+        if (callee.kind() != ExpressionKind::UnresolvedName) {
+            ScratchFrame<Expression> call_arguments(context.scratch);
+            for (uint32_t i = 1; i < operands.size(); i++)
+                call_arguments.append(operands[i]);
+            ScratchFrame<SyntaxElement> written(context.scratch);
+            return expressions.called_value(
+                {.callee = {}, .at = at, .parenthesis = at, .closing = at},
+                callee, call_arguments, written);
+        }
         Name name = callee.unresolved_name();
         LookupResult found;
         {

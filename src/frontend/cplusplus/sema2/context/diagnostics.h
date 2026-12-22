@@ -125,6 +125,11 @@ class Diagnostics : public SourceReader
     }
     /* [temp.constr.atomic]/3, [temp.deduct]/8: while one lives, an error
        is not reported but counted (trapped()); a refusal still is */
+    /* (a Trap is open: what is reported now is a substitution's) */
+    bool is_trapping() const
+    {
+        return trapping != 0;
+    }
     class Trap
     {
       public:

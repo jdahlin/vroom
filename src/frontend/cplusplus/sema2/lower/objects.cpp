@@ -41,6 +41,9 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
     auto class_ = type.as_class();
     if (!class_)
         return false;
+    for (BaseClass direct : class_->bases())
+        if (!fields_of(Type::of_class(direct.base), base + direct.offset, out))
+            return false;
     for (Declaration d : class_->members()) {
         auto member = d.as_data_member();
         if (member && !fields_of(member->type(), base + member->offset(), out))

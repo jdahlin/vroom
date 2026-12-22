@@ -14,6 +14,8 @@ namespace cplusplus::sema2
 
 class ArgumentDependentLookup;
 class OverloadResolution;
+struct Candidate;
+struct ConversionSequence;
 class TemplateRules;
 struct ConversionSequence;
 
@@ -183,9 +185,47 @@ class ExpressionRules
                                          BinaryOperands parts);
     /* [expr.cond] */
     Analysed<Expression> conditional_operation(ConditionalOperation written);
+    /* [over.match.oper]/3: which functions are candidates, and how: named
+       operator `name`, as rewritten candidates (/3.4), of the operands
+       reversed; members of class `of` or none */
+    struct OperatorForm {
+        PreprocessingOpOrPunc name = PreprocessingOpOrPunc::Equal;
+        bool rewritten = false;
+        bool reversed = false;
+        Optional<Class> of;
+    };
+    /* the operands in the order of a candidate's parameters, and those
+       after the object of a member's */
+    struct OperandOrder {
+        const ScratchFrame<Expression> &all;
+        const ScratchFrame<Expression> &after_object;
+        const ScratchFrame<Expression> &arguments(bool member) const
+        {
+            if (member)
+                return after_object;
+            return all;
+        }
+    };
     Checked consider_operator(OverloadResolution &resolution,
                               TemplateRules &templates, Declaration d,
-                              const ScratchFrame<Expression> &operands);
+                              OperatorForm form, const OperandOrder &operands);
+    Checked consider_member_operators(OverloadResolution &resolution,
+                                      OperatorForm form,
+                                      const OperandOrder &operands);
+    Analysed<Expression>
+    operator_call(Location at, Function f,
+                  const ScratchFrame<Expression> &operands,
+                  const ScratchFrame<ConversionSequence> &sequences);
+    Analysed<Expression> rewritten_comparison(Location at,
+                                              PreprocessingOpOrPunc op,
+                                              Candidate chosen,
+                                              Expression called);
+    Optional<std::array<Type, 2>>
+    implicit_assignment(PreprocessingOpOrPunc op, Expression left,
+                        Optional<Expression> right);
+    /* the binary operator a punctuator spells */
+    static Optional<BinaryOperator>
+    binary_operator_of(PreprocessingOpOrPunc op);
     /* [over.match.oper]: the operator `op` written at `at`, of an operand
        of class type, as the call of the operator function overload
        or enumeration type, as the call of the operator function overload
@@ -210,11 +250,11 @@ class ExpressionRules
     }
     Analysed<LookupResult> operator_lookup(Location at, Name name);
     Checked consider_operators(OverloadResolution &resolution,
+                               OperatorForm form, bool reversed,
                                const LookupResult &unqualified,
                                ArgumentDependentLookup &dependent,
-                               const ScratchFrame<Expression> &operands);
-    Checked no_rewritten_candidate(Location at,
-                                   const ScratchFrame<Expression> &operands);
+                               const OperandOrder &forwards,
+                               const OperandOrder &backwards);
     std::array<Type, 2> built_in_operands(PreprocessingOpOrPunc op,
                                           Expression left,
                                           Optional<Expression> right);
@@ -436,6 +476,28 @@ class ExpressionRules
        function pointer type */
     /* (`analysed`: the callee, when the call's rule analysed it already:
        each expression is analysed once) */
+    /* where a call is written (no syntax of an instantiation's) */
+    struct CallPlace {
+        SyntaxElement callee;
+        Location at;
+        Location parenthesis;
+        Location closing;
+    };
+    /* a call through the value or object `target` */
+    Analysed<Expression>
+    called_value(const CallPlace &place, Expression target,
+                 const ScratchFrame<Expression> &arguments,
+                 const ScratchFrame<SyntaxElement> &written);
+    /* [over.call], [over.sub], [over.ref]: object-operators.cpp */
+    Analysed<LookupResult> member_operators(Location at, Name name,
+                                            Expression object);
+    Analysed<Expression>
+    object_call(const CallPlace &place, Expression object,
+                const ScratchFrame<Expression> &arguments,
+                const ScratchFrame<SyntaxElement> &written);
+    Analysed<Expression> object_subscript(Location at, Expression object,
+                                          Expression index);
+    Analysed<Expression> arrow_operand(Location op, Expression object);
     Analysed<Expression>
     call_through(PostfixOperationCall call, Optional<Expression> analysed,
                  const ScratchFrame<Expression> &arguments,

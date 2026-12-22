@@ -91,7 +91,12 @@ TemplateRules::deduced_specialization(Template of,
             found.append(d.argument);
             continue;
         }
+        /* [temp.deduct]/8: one the deduced arguments make invalid */
+        Diagnostics::Trap trap(context);
         auto given = default_argument(of, k, found.span());
+        if (!given && given.failure().why == Failure::Diagnosed &&
+            trap.sprung())
+            return Optional<Function>();
         if (!given)
             return given.failure();
         if (!*given)
@@ -489,25 +494,30 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
  * removed from both P and A first.
  */
 bool TemplateRules::at_least_as_specialized(Template a, Template b,
-                                            uint32_t count)
+                                            uint32_t count, bool reversed)
 {
     Optional<Declaration> pa = a.pattern();
     Optional<Declaration> pb = b.pattern();
     if (!pa || !pb || !pa->as_function() || !pb->as_function())
         return false;
-    ParameterList as = pa->as_function()->parameters();
-    ParameterList bs = pb->as_function()->parameters();
+    /* /3: "If only one of the function templates M is a non-static member
+       function of some class A, M is considered to have a new first
+       parameter inserted in its function parameter list"; [impl.clang]:
+       and both when one is reversed */
+    bool with_object = reversed || !pa->as_function()->object_class() ||
+                       !pb->as_function()->object_class();
+    ScratchFrame<Type> as(context.scratch);
+    ordered_parameters(a, with_object, false, as);
+    ScratchFrame<Type> bs(context.scratch);
+    ordered_parameters(b, with_object, reversed, bs);
     ScratchFrame<Deduced> deduced(context.scratch);
     for (uint32_t i = 0; i < b.parameter_count(); i++)
         deduced.append({});
     Restore<uint16_t> deducing(depth, b.depth());
     Restore<bool> partial(ordering, true);
-    auto ai = as.begin();
-    auto bi = bs.begin();
-    for (uint32_t i = 0; i < count && ai != as.end() && bi != bs.end();
-         i++, ++ai, ++bi) {
-        Type p = (*bi).type;
-        Type argument = (*ai).type;
+    for (uint32_t i = 0; i < count && i < as.size() && i < bs.size(); i++) {
+        Type p = bs[i];
+        Type argument = as[i];
         auto p_reference = p.as_reference();
         auto a_reference = argument.as_reference();
         if (p_reference)
@@ -538,15 +548,34 @@ bool TemplateRules::at_least_as_specialized(Template a, Template b,
     return true;
 }
 
+void TemplateRules::ordered_parameters(Template of, bool with_object,
+                                       bool reversed, ScratchFrame<Type> &types)
+{
+    Function f = *of.pattern()->as_function();
+    auto c = f.object_class();
+    if (c && with_object)
+        types.append(context.reference_to(
+            context.qualified(Type::of_class(*c), f.object_qualifiers()),
+            true));
+    for (Parameter parameter : f.parameters())
+        types.append(parameter.type);
+    if (!reversed || types.size() != 2)
+        return;
+    Type first = types[0];
+    types.set(0, types[1]);
+    types.set(1, first);
+}
+
 /* [temp.func.order]/2: "If both deductions succeed, the partial ordering
    selects the more constrained template (if one exists)", of two whose
    template parameters and function parameter types correspond
    ([over.match.best]/2.5's templates "with the same template parameter
    lists and function parameter types", as clang) */
-bool TemplateRules::more_specialized(Template a, Template b, uint32_t count)
+bool TemplateRules::more_specialized(Template a, Template b, uint32_t count,
+                                     bool reversed)
 {
-    bool as_a = at_least_as_specialized(a, b, count);
-    bool as_b = at_least_as_specialized(b, a, count);
+    bool as_a = at_least_as_specialized(a, b, count, reversed);
+    bool as_b = at_least_as_specialized(b, a, count, reversed);
     if (as_a != as_b)
         return as_a;
     if (!as_a || !equivalent_parameters(a, b))

@@ -221,6 +221,15 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
         object = naming;
     if (named_accessible(here(), member, naming, object))
         return done;
+    /* [class.friend]: a specialization of the template whose pattern this is
+       may be a friend, which its instantiation would find: the pattern's
+       names are checked once, here */
+    for (Optional<Scope> s = context.scope(); s; s = s->enclosing())
+        if (auto c = scope_class(*s);
+            c && owner.befriends_specialization_of(*c))
+            return context.not_yet(at, "temp.friend",
+                                   "an access in a class template one of "
+                                   "whose specializations is a friend");
     auto access = as_member_of(naming, owner, declared);
     if (access && declared == MemberAccess::Protected &&
         *access == MemberAccess::Protected &&

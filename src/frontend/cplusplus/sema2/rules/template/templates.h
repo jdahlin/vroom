@@ -176,7 +176,12 @@ class TemplateRules
                        CheckedSpan<const TemplateArgument> arguments) const;
     /* [temp.func.order]: `a` at least as specialized as `b`, for a call
        of `count` arguments */
-    bool at_least_as_specialized(Template a, Template b, uint32_t count);
+    bool at_least_as_specialized(Template a, Template b, uint32_t count,
+                                 bool reversed = false);
+    /* [temp.func.order]/3: the types ordering compares, a member's object
+       parameter first when `with_object` */
+    void ordered_parameters(Template of, bool with_object, bool reversed,
+                            ScratchFrame<Type> &types);
     /* [temp.over.link]/5 (equivalence.cpp) */
     Equivalence equivalent(Type a, Type b);
     Equivalence equivalent(Expression a, Expression b);
@@ -195,7 +200,10 @@ class TemplateRules
     /* [temp.func.order]/2: whether the function template `a` is more
        specialized than `b` for a call of `count` arguments: by its types,
        then by its constraints */
-    bool more_specialized(Template a, Template b, uint32_t count);
+    /* (`reversed`: one of the two is a synthesized candidate with reversed
+       order of parameters, [over.match.oper]/3.4) */
+    bool more_specialized(Template a, Template b, uint32_t count,
+                          bool reversed = false);
 
     /* [temp.mem]/1: `of` a member template of a class template's
        specialization: the class's arguments added to `substitution`

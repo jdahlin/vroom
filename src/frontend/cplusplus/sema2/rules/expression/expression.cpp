@@ -89,9 +89,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         },
         [&](AdditiveOperation e) -> Result { return binary_operation(e); },
         [&](ShiftOperation e) -> Result { return binary_operation(e); },
-        [&](ThreeWayComparison e) -> Result {
-            return context.not_yet(e, "expr.spaceship", "<=>");
-        },
+        [&](ThreeWayComparison e) -> Result { return binary_operation(e); },
         [&](RelationalOperation e) -> Result { return binary_operation(e); },
         [&](EqualityOperation e) -> Result { return binary_operation(e); },
         [&](AndOperation e) -> Result { return binary_operation(e); },

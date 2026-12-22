@@ -7,6 +7,7 @@
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../class/special-members.h"
+#include "../overload/implicit-conversion-sequence.h"
 #include "../initialization/initialization.h"
 
 namespace cplusplus::sema2
@@ -156,10 +157,11 @@ ExpressionRules::assignment_values(Location at,
         if (auto c = left.type().as_class())
             declared = SpecialMemberRules::declared_assignments(*c);
         bool implicit =
-            !compound && left.type().as_class() &&
-            left.type().unqualified() == right.type().unqualified() &&
-            !declared.copy && !declared.move && !declared.defaulted;
-        if (implicit)
+            !compound && left.type().as_class() && !declared.copy &&
+            !declared.move && !declared.defaulted &&
+            (left.type().unqualified() == right.type().unqualified() ||
+             derived_to_base(right.type(), left.type()));
+        if (implicit && !declared.any)
             return class_assignment(at, left, right);
         if (!compound && left.type().as_class() && !declared.any &&
             !declared.defaulted)
@@ -177,6 +179,8 @@ ExpressionRules::assignment_values(Location at,
             return class_assignment(at, left, right);
         if (*called)
             return **called;
+        if (implicit)
+            return class_assignment(at, left, right);
         if (left.type().as_class() || right.type().as_class())
             return context.not_yet(at, "over.match.oper",
                                    "an assignment of an operand of class "

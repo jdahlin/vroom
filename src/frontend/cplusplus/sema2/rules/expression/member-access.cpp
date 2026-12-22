@@ -74,6 +74,7 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(Location op,
                                                       Name name, bool arrow)
 {
     Type type = object.type();
+    Expression written_object = object;
     /* [temp.dep.expr]/5: "A class member access expression is
        type-dependent if ... the type of the object expression is
        dependent" */
@@ -89,14 +90,12 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(Location op,
         /* (clang: "member reference type 'S' is not a pointer; did you
            mean to use '.'?", of a class; of another type,
            "... is not a structure or union") */
-        /* [over.ref]: a class's operator-> (its own or a base's) is not
-           analysed yet */
-        if (auto c = type.as_class()) {
-            bool overloaded = c->bases().begin() != c->bases().end();
-            for (Declaration d : c->members())
-                overloaded = overloaded || d.name().is_operator();
-            if (overloaded)
-                return context.not_yet(op, "over.ref", "operator-> of a class");
+        if (type.as_class()) {
+            auto pointed = arrow_operand(op, object);
+            if (!pointed)
+                return pointed.failure();
+            object = *pointed;
+            type = object.type();
         }
         if (type.as_class())
             return context.ill_formed(
@@ -150,7 +149,7 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(Location op,
     /* [temp.dep.type]/7: "a member of an unknown specialization": of a
        dependent base class, looked up at instantiation */
     if (found.empty() && class_->dependent_base_count())
-        return MemberLookup{.object = object,
+        return MemberLookup{.object = written_object,
                             .member = written,
                             .place = member,
                             .name = name,
@@ -258,6 +257,15 @@ Analysed<Expression> ExpressionRules::this_expression(Location at)
     Optional<Class> class_ = context.enclosing_initializer_class();
     if (function)
         class_ = function->object_class();
+    /* [expr.prim.this]/2: `this` "between the optional cv-qualifier-seq
+       and the end of the function-definition": in a trailing-return-type
+       or noexcept-specifier, before the function is declared */
+    bool declared_in_class = false;
+    for (Optional<Scope> s = context.scope(); s; s = s->enclosing())
+        declared_in_class = declared_in_class || s->kind() == ScopeKind::Class;
+    if (!function && !class_ && declared_in_class)
+        return context.not_yet(at, "expr.prim.this",
+                               "'this' in a function's declarator");
     if (!class_)
         return context.ill_formed(at, "expr.prim.this",
                                   "invalid use of 'this' outside of a "

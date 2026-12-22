@@ -43,6 +43,8 @@ constexpr std::array binary_spellings{
         .op = BinaryOperator::NotEqual, .text = "!=", .precedence = 9},
     BinarySpelling{.op = BinaryOperator::BitAnd, .text = "&", .precedence = 10},
     BinarySpelling{.op = BinaryOperator::BitXor, .text = "^", .precedence = 11},
+    BinarySpelling{
+        .op = BinaryOperator::ThreeWay, .text = "<=>", .precedence = 7},
     BinarySpelling{.op = BinaryOperator::BitOr, .text = "|", .precedence = 12},
 };
 

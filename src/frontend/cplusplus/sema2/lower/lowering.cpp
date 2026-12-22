@@ -1728,16 +1728,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
             if (variable && variable->is_constexpr())
                 return expression(*variable->initializer(), b);
         }
-        if (auto field = designated_bit_field(e.operand()))
-            return bit_field_value(*field, address(e.operand(), b),
-                                   e.operand().type().is_volatile(), b);
-        /* [intro.execution]/7: a volatile object's read is a side
-           effect, kept as written */
-        Value at = address(e.operand(), b);
-        return b.load({.address = at,
-                       .scalar = *scalar,
-                       .align = scalar_bytes(*scalar),
-                       .is_volatile = e.operand().type().is_volatile()});
+        return read(e.operand(), *scalar, b);
     }
     case ExpressionKind::Conversion:
         switch (e.conversion()) {
@@ -1804,7 +1795,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         (void)assign(e.operand(), b);
         return last_old_left.value_or(Value{});
     case ExpressionKind::Conditional:
-        return conditional(e, false, b);
+        return conditional(e, Chosen::Value, b);
     case ExpressionKind::Comma:
         discarded(e.left(), b);
         return expression(e.right(), b);
@@ -1875,11 +1866,29 @@ Value Lowering::logical(Expression e, FunctionBuilder &b)
     return b.load(result);
 }
 
-Value Lowering::conditional(Expression e, bool glvalue, FunctionBuilder &b)
+Value Lowering::read(Expression glvalue, Scalar scalar, FunctionBuilder &b)
+{
+    if (auto field = designated_bit_field(glvalue))
+        return bit_field_value(*field, address(glvalue, b),
+                               glvalue.type().is_volatile(), b);
+    /* [expr.cond]/4: a glvalue that designates a bit-field when the chosen
+       operand does: each read on its own path */
+    if (glvalue.kind() == ExpressionKind::Conditional)
+        return conditional(glvalue, Chosen::Read, b);
+    /* [intro.execution]/7: a volatile object's read is a side effect, kept
+       as written */
+    Value at = address(glvalue, b);
+    return b.load({.address = at,
+                   .scalar = scalar,
+                   .align = scalar_bytes(scalar),
+                   .is_volatile = glvalue.type().is_volatile()});
+}
+
+Value Lowering::conditional(Expression e, Chosen what, FunctionBuilder &b)
 {
     using codegen::gen::Label;
     Optional<Scalar> scalar = Scalar::Ptr;
-    if (!glvalue)
+    if (what != Chosen::Address)
         scalar = scalar_of(e.type());
     if (!scalar) {
         refuse(e.where(), "expr.cond", "lowering a conditional of this type");
@@ -1904,8 +1913,10 @@ Value Lowering::conditional(Expression e, bool glvalue, FunctionBuilder &b)
             b.place(if_false);
         uint32_t mark = live.size();
         Value value;
-        if (glvalue)
+        if (what == Chosen::Address)
             value = address(operand, b);
+        else if (what == Chosen::Read)
+            value = read(operand, *scalar, b);
         else
             value = expression(operand, b);
         evaluated_on_one_path(mark, operand.where());
@@ -2262,7 +2273,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
         discarded(e.left(), b);
         return address(e.right(), b);
     case ExpressionKind::Conditional:
-        return conditional(e, true, b);
+        return conditional(e, Chosen::Address, b);
     }
     refuse(e.where(), "basic.lval", "lowering this glvalue");
     return b.integer(vir::Type::Ptr, 0);
@@ -2288,12 +2299,20 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
         Value left = address(object, b);
         /* [class.copy.assign]/12: the subobjects, not the virtual table
            pointer: the left object's dynamic type stays */
-        if (object.type().as_class()->is_polymorphic()) {
-            b.copy(b.offset(left, 8), 8, b.offset(right, 8), 8,
-                   layout.size - 8);
+        Class assigned = *object.type().as_class();
+        /* [abi:class-types]: a derived class's members may lie in the tail
+           padding of its base, which the left object can be: only dsize is
+           the class's own (of a POD, sizeof) */
+        uint64_t size = layout.size;
+        if (!assigned.is_pod_for_layout())
+            size = assigned.data_size();
+        if (assigned.is_polymorphic()) {
+            if (size > 8)
+                b.copy(b.offset(left, 8), 8, b.offset(right, 8), 8, size - 8);
             return left;
         }
-        b.copy(left, layout.alignment, right, layout.alignment, layout.size);
+        if (size && !assigned.is_empty())
+            b.copy(left, layout.alignment, right, layout.alignment, size);
         return left;
     }
     Optional<Scalar> scalar = scalar_of(object.type());

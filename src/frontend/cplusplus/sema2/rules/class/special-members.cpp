@@ -264,6 +264,10 @@ DeclaredAssignments SpecialMemberRules::declared_assignments(Class c)
     DeclaredAssignments counted;
     Name name = Name::operator_of(PreprocessingOpOrPunc::Equal);
     for (Declaration d : c.members()) {
+        /* ([class.copy.assign]/1, footnote: a template is never the copy
+           assignment operator, but competes with it) */
+        if (d.as_template() && d.name() == name)
+            counted.any++;
         auto f = d.as_function();
         if (!f || !(f->name() == name))
             continue;

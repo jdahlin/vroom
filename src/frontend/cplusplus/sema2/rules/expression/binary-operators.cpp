@@ -53,6 +53,8 @@ static constexpr std::array binary_spellings = {
              .op = BinaryOperator::BitXor},
     Spelling{.punctuator = PreprocessingOpOrPunc::Bar,
              .op = BinaryOperator::BitOr},
+    Spelling{.punctuator = PreprocessingOpOrPunc::Spaceship,
+             .op = BinaryOperator::ThreeWay},
 };
 
 /* the operator a punctuator spells, of the expression's form */
@@ -60,6 +62,15 @@ static Optional<BinaryOperator> binary_operator(SyntaxElement op)
 {
     for (const Spelling &s : binary_spellings)
         if (op.is(s.punctuator))
+            return s.op;
+    return none_value;
+}
+
+Optional<BinaryOperator>
+ExpressionRules::binary_operator_of(PreprocessingOpOrPunc op)
+{
+    for (const Spelling &s : binary_spellings)
+        if (s.punctuator == op)
             return s.op;
     return none_value;
 }
@@ -139,6 +150,8 @@ Analysed<Expression> ExpressionRules::built_in_binary(Location at,
                                                       Expression left,
                                                       Expression right)
 {
+    if (op == BinaryOperator::ThreeWay)
+        return context.not_yet(at, "expr.spaceship", "the built-in <=>");
     InitializationRules initialization(context);
     auto a = initialization.pointer_value(left);
     if (!a)
@@ -341,9 +354,13 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
                                                        Expression left,
                                                        Expression right)
 {
-    if (left.type().as_class() || right.type().as_class())
-        return context.not_yet(at, "over.sub",
-                               "a subscript of an operand of class type");
+    /* (an index of class type needs a conversion function to a built-in
+       candidate's type, [over.built]/14) */
+    if (left.type().as_class())
+        return object_subscript(at, left, right);
+    if (right.type().as_class())
+        return context.ill_formed(at, "expr.sub",
+                                  "array subscript is not an integer");
     InitializationRules initialization(context);
     auto a = initialization.pointer_value(left);
     if (!a)

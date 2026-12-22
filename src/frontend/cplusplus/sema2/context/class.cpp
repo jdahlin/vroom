@@ -34,6 +34,13 @@ void Class::instantiate_from(Context &context, Class pattern)
 {
     auto &record = mutable_record(context);
     record.instantiation_pattern = pattern.index();
+    /* (its template perhaps only declared when it was named) */
+    record.key = pattern.key();
+}
+
+void Class::defined_with(Context &context, ClassKey key)
+{
+    mutable_record(context).key = key;
 }
 
 void Class::add_dependent_bases(

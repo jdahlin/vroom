@@ -1361,6 +1361,24 @@ bool Class::is_friend(Declaration d) const
     return false;
 }
 
+bool Class::befriends_specialization_of(Class c) const
+{
+    bool found = false;
+    for (Optional<FriendIndex> f = first_friend(); f;
+         f = home->friends[*f].next) {
+        auto friend_ = Declaration(*home, home->friends[*f].friend_).as_class();
+        if (!friend_ || !friend_->specialization())
+            continue;
+        /* (the template's pattern may be the class being defined, not its
+           pattern yet) */
+        Template of = friend_->specialization()->of();
+        auto around = c.scope().enclosing();
+        found = found || (c.scope().is_template_parameters() &&
+                          of.name() == c.name() && of.scope() == *around);
+    }
+    return found;
+}
+
 bool Declaration::is_hidden() const
 {
     return home->declarations[index()].hidden;

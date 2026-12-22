@@ -114,7 +114,12 @@ class Lowering
     codegen::gen::Value logical(Expression e, codegen::gen::FunctionBuilder &b);
     /* [expr.cond]/1: the chosen operand's value, or of a glvalue its
        address; discarded: evaluated for its effects alone */
-    codegen::gen::Value conditional(Expression e, bool glvalue,
+    /* [conv.lval]/3.4: the object `glvalue` designates, read */
+    codegen::gen::Value read(Expression glvalue, codegen::gen::Scalar scalar,
+                             codegen::gen::FunctionBuilder &b);
+    /* what is computed of a conditional's chosen operand */
+    enum class Chosen : uint8_t { Value, Address, Read };
+    codegen::gen::Value conditional(Expression e, Chosen what,
                                     codegen::gen::FunctionBuilder &b);
     void discarded_conditional(Expression e, codegen::gen::FunctionBuilder &b);
     /* (an operand evaluated on one path only: a temporary it makes would

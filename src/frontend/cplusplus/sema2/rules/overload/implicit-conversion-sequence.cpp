@@ -18,6 +18,7 @@
  * list-initialization sequences yet.
  */
 #include "implicit-conversion-sequence.h"
+#include "../../context/restore.h"
 #include "../template/templates.h"
 #include "../conversion/standard-conversions.h"
 
@@ -53,6 +54,8 @@ int form_order(Sequence::Form form)
 {
     if (form == Sequence::Form::Standard)
         return 0;
+    if (form == Sequence::Form::UserDefined)
+        return 1;
     return 2;
 }
 
@@ -139,11 +142,56 @@ Checked ConversionSequenceRules::complete_inspected(Type from, Type to)
 Analysed<Sequence> ConversionSequenceRules::implicit(Expression argument,
                                                      Type parameter)
 {
+    /* [over.ics.ref]/3: no non-const lvalue reference binds the temporary a
+       conversion to a class makes, whose definition is not needed then */
+    if (auto referred = parameter.as_reference();
+        referred && referred->is_lvalue() && referred->referred().as_class() &&
+        !referred->referred().is_const() && !argument.type().as_class())
+        return bad();
     if (Checked made = complete_inspected(argument.type(), parameter); !made)
         return made.failure();
     if (auto referred = parameter.as_reference())
         return reference(argument, *referred);
     return standard(argument, parameter);
+}
+
+/* [over.ics.user]: `argument` converted to class `to` by a converting
+   constructor ([class.conv.ctor]): none when no constructor of one
+   argument takes it by a standard conversion sequence ([over.best.ics]/4) */
+Analysed<Sequence> ConversionSequenceRules::to_class(Expression argument,
+                                                     Type to)
+{
+    if (by_constructor)
+        return bad();
+    Restore<bool> nested(by_constructor, true);
+    Class c = *to.as_class();
+    bool possible = false;
+    for (Declaration d : c.members()) {
+        Optional<Function> f = d.as_function();
+        if (auto t = d.as_template())
+            if (auto pattern = t->pattern())
+                f = pattern->as_function();
+        if (!f || !f->is_constructor() || f->is_explicit() ||
+            f->parameters().required() > 1)
+            continue;
+        ParameterList parameters = f->parameters();
+        if (d.as_template() || parameters.variadic()) {
+            possible = true;
+            continue;
+        }
+        if (parameters.empty())
+            continue;
+        auto sequence = implicit(argument, (*parameters.begin()).type);
+        if (!sequence)
+            return sequence;
+        possible = possible || sequence->form != Sequence::Form::Bad;
+    }
+    if (!possible)
+        return bad();
+    Sequence s;
+    s.form = Sequence::Form::UserDefined;
+    s.target = to;
+    return s;
 }
 
 /* [over.best.ics]/6: "When the parameter has a class type and the
@@ -174,9 +222,8 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
             s.conversion.rank = ConversionRank::Conversion;
             return s;
         }
-        if (to.as_class() && to.as_class()->has_constructors())
-            return context.not_yet(argument.where(), "over.ics.user",
-                                   "ranking a user-defined conversion");
+        if (to.as_class())
+            return to_class(argument, to);
         return bad();
     }
     if (writable_string(argument, to))
@@ -252,8 +299,14 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
         /* [dcl.init.ref]/5.4.1: a class's temporary would be made by a
            user-defined conversion, which the model's classes have none
            of */
-        if (!binds_rvalues || t1.as_function_type() || t1.as_class() ||
-            t2.as_class())
+        if (!binds_rvalues || t1.as_function_type())
+            return bad();
+        /* (/5.4.4: of a reference-related type, nothing is converted) */
+        if (t1.as_class() && !related)
+            return to_class(argument, t1);
+        if (t1.as_class())
+            return bad();
+        if (t2.as_class())
             return bad();
         if (related && (!within(cv2, cv1) || (rvalue_reference && lvalue)))
             return bad();
@@ -464,6 +517,13 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
         Type pb = tb.as_pointer()->pointee().unqualified();
         return prefer(derived_to_base(pa, pb), derived_to_base(pb, pa));
     }
+    /* /4.4.2: "binding of an expression of type C to a reference to type B
+       is better than binding an expression of type C to a reference to type
+       A"; /4.4.5: "conversion of C to B is better than conversion of C to
+       A" */
+    if (ka == ConversionKind::DerivedToBase && ka == kb && ta.as_class() &&
+        tb.as_class() && !(ta == tb))
+        return prefer(derived_to_base(ta, tb), derived_to_base(tb, ta));
     return 0;
 }
 

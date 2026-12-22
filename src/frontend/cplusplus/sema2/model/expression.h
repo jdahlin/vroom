@@ -207,6 +207,7 @@ enum class BinaryOperator : uint8_t {
     BitAnd,
     BitXor,
     BitOr,
+    ThreeWay, /* [expr.spaceship] */
 };
 
 /* how a conversion was written: none (implicit), or the cast that wrote
