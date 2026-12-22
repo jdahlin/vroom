@@ -2279,7 +2279,9 @@ bool Context::name_refused(SyntaxElement d)
     if (!d)
         return false;
     if (d.is_identifier()) {
-        refused_names.append({.scope = current.index(), .name = name(d)});
+        refused_names.append({.scope = current.index(),
+                              .name = name(d),
+                              .origin = last_refusal()});
         return true;
     }
     if (d.is_token() || AttributeSpecifierSeq::accepts(d.kind()) ||
@@ -2403,28 +2405,42 @@ void Context::names_refused(SyntaxElement e)
         names_refused(child);
 }
 
-void Context::definition_refused(Class c)
+void Context::names_lost_in(Scope members)
 {
-    refused_names.append({.scope = c.scope().index(), .name = c.name()});
+    /* (by index: appending may move them) */
+    uint32_t count = refused_names.size();
+    for (uint32_t i = 0; i < count; i++) {
+        RefusedName r = refused_names[i];
+        if (r.scope == members.index())
+            refused_names.append(
+                {.scope = current.index(), .name = r.name, .origin = r.origin});
+    }
 }
 
-bool Context::refused(Scope region, Name name) const
+void Context::definition_refused(Class c)
+{
+    refused_names.append({.scope = c.scope().index(),
+                          .name = c.name(),
+                          .origin = last_refusal()});
+}
+
+Optional<uint32_t> Context::refused(Scope region, Name name) const
 {
     for (RefusedName r : refused_names)
         if (r.name == name && r.scope == region.index())
-            return true;
+            return r.origin;
     /* (an instantiation's members are made from those of the pattern it
        was instantiated from, the primary's or a partial
        specialization's) */
     auto owner = region.owner();
     if (!owner)
-        return false;
+        return none_value;
     auto class_ = owner->as_class();
     if (!class_)
-        return false;
+        return none_value;
     auto pattern = class_->instantiation_pattern();
     if (!pattern)
-        return false;
+        return none_value;
     return refused(pattern->members(), name);
 }
 

@@ -476,13 +476,23 @@ Analysed<Type> DeclarationRules::array_suffixes(
     SyntaxElement declared, Type element)
 {
     Type type = element;
+    Failures failures;
     for (uint32_t i = suffixes.size(); i-- > 0;) {
         syntax::DeclaratorSuffix suffix = suffixes[i];
+        /* (no type after a failed suffix: the bounds are written all the
+           same) */
+        if (failures) {
+            if (suffix.bound)
+                failures.add(ExpressionRules(context).expression(suffix.bound));
+            continue;
+        }
         auto array = array_suffix(suffix.start, suffix.bound, type, declared);
-        if (!array)
-            return array.failure();
-        type = *array;
+        failures.add(array);
+        if (array)
+            type = *array;
     }
+    if (failures)
+        return failures.failed();
     return type;
 }
 

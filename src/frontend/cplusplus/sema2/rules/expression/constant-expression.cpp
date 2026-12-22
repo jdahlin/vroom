@@ -32,6 +32,16 @@ Analysed<Optional<ConstantValue>> ConstantExpressionRules::result(Expression e,
     return answered(e, evaluator.evaluate_result(e), report);
 }
 
+/* [impl.sema2] the refusal that lost the initializer of the variable
+   `result` could not read: nothing about its value is reported again */
+Optional<uint32_t>
+ConstantExpressionRules::lost_initializer(const EvaluationResult &result) const
+{
+    if (result.status == EvaluationStatus::Value || !result.variable)
+        return none_value;
+    return context.refused(result.variable->scope(), result.variable->name());
+}
+
 Analysed<Optional<ConstantValue>>
 ConstantExpressionRules::answered(Expression e, const EvaluationResult &result,
                                   Report report)
@@ -44,6 +54,8 @@ ConstantExpressionRules::answered(Expression e, const EvaluationResult &result,
                                    result.subclause, result.what);
         refused = true;
     }
+    if (auto origin = lost_initializer(result))
+        return context.refused_quietly(*origin);
     failed = e;
     failure = result;
     if (report == Report::Notes)
@@ -551,6 +563,8 @@ Analysed<bool> ConstantExpressionRules::variable(Variable variable,
     if (result.status == EvaluationStatus::Unsupported)
         return context.not_yet(result.unsupported_at.value_or(init.where()),
                                result.subclause, result.what);
+    if (auto origin = lost_initializer(result))
+        return context.refused_quietly(*origin);
     failed = init;
     failure = result;
     return false;

@@ -56,13 +56,15 @@ Checked DeclarationRules::anonymous_object(Type type,
     if (!c.bases().empty() || c.dependent_base_count())
         return context.not_yet(at, "class.union.anon",
                                "an anonymous struct with a base class");
-    /* (a member that was refused may be one of these) */
+    /* (a refused member's name is refused here too, the others bound) */
     if (c.has_lost_members())
-        return context.refused_quietly();
+        context.names_lost_in(c.members());
     /* (each member's errors are its own, and the others are bound) */
     Failures failed;
     for (Declaration d : c.members())
         failed.add(anonymous_member(d, what));
+    if (c.has_lost_members())
+        failed.add(context.refused_quietly(context.last_refusal()));
     if (!member) {
         failed.add(anonymous_variable(c, type, specifiers));
         if (failed)

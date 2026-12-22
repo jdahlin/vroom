@@ -989,6 +989,20 @@ Acceptance:
 - Both unsupported and diagnosed failures use the same infrastructure.
 - Successful analysis incurs no unnecessary allocations.
 
+Status (2026-12-22): done, but for the inventory's columns.
+
+- `Failed` is the kind and a 32-bit origin, the index of a
+  `FailureRecord` (place, subclause, kind, trapped) that `not_yet` and a
+  reported `ill_formed` append.  A diagnosed error under a `Trap` has no
+  record: it is substitution, and costs none.
+- `Failures` keeps the origin of the first failure of the worst kind;
+  refused names keep the origin that lost them, and a quiet refusal passes
+  it on without a record.  The refusal count still counts both, for "was
+  anything refused inside".
+- Nothing outside sema2 reads the records yet: `vtest ... --inventory`
+  reads the text, so it has no kind, identity or trap mark, and no test
+  asserts an origin.
+
 ### SR3. Complete refusal inventory
 
 Status: done for what SR3 can do without SR2 (`vtest sema2 --inventory DIR`
@@ -1052,6 +1066,16 @@ Acceptance:
 - Known types remain usable where permitted.
 - Unavailable types cannot participate in ordinary semantic decisions.
 - Independent declarations continue to be analysed.
+
+Status (2026-12-22): the cascades seen are closed.
+
+- A read of a variable whose initializer was refused is refused quietly,
+  and so is what is computed from it.
+- `sizeof` of a class that lost a member's layout is quiet.
+- An anonymous union binds its members beside a refused one, and the lost
+  names are refused where it is.
+- Not done: unavailable types as a representation (`refused_names` still
+  stands for a lost declaration, and matches by scope and name).
 
 ### SR5. Expression and initialization recovery
 
@@ -1230,18 +1254,9 @@ overhead introduced by the recovery infrastructure itself.
 
 ## Priorities
 
-The initial milestone is SR0 through SR3.
-
-This should provide an immediately useful inventory of remaining
-implementation gaps with relatively limited changes to semantic
-analysis.
-
-Proceed with SR4 through SR7 according to the implementation gaps that
-remain hidden in real programs and conformance tests.
-
-Continue implementing the specification alongside recovery work.
-Recovery should accelerate specification coverage rather than become
-a prerequisite for completing it.
+SR0 to SR4 are done (2026-12-22).  **Specification implementation is the
+primary focus again.**  SR5 to SR7 are picked up only when a gap being
+implemented, or a real program, hides refusals behind it.
 
 The objective is to discover every independently reachable unsupported
 construct while preserving enough information to build excellent

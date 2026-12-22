@@ -21,6 +21,15 @@
 namespace cplusplus::sema2
 {
 
+/* [impl.sema2] one failure as it was reported (doc/PLAN-sema2-recovery.md,
+   SR2); `trapped`: a Trap was open, the path speculative */
+struct FailureRecord {
+    Location at;
+    const char *subclause;
+    Failure why;
+    bool trapped;
+};
+
 /* clang: a data member by its name, an anonymous union or struct by its
    class: "(anonymous struct at FILE:LINE:COL)" */
 struct FieldName {
@@ -135,10 +144,21 @@ class Diagnostics : public SourceReader
     }
     /* [impl.sema2] a refusal that follows from an earlier one (a name
        whose declaration was refused): counted, not reported again */
-    Failed refused_quietly()
+    Failed refused_quietly(uint32_t origin = 0)
     {
         refusal_count++;
-        return {Failure::Unsupported};
+        return {Failure::Unsupported, origin};
+    }
+    /* the origin of the refusal reported last, 0 before one */
+    uint32_t last_refusal() const
+    {
+        return refusal_origin;
+    }
+    /* the report `origin` names (not 0) */
+    const FailureRecord &failure_record(uint32_t origin) const
+    {
+        VCHECK(origin != 0 && origin <= records.size());
+        return records[origin - 1];
     }
     /* an error now is a Trap's */
     bool errors_trapped() const
@@ -176,7 +196,7 @@ class Diagnostics : public SourceReader
     Failed doomed_failure() const
     {
         if (refusal_count != innermost_refused)
-            return {Failure::Unsupported};
+            return {Failure::Unsupported, refusal_origin};
         return {Failure::Diagnosed};
     }
     /* [temp.constr.atomic]/3, [temp.deduct]/8: while one lives, an error
@@ -338,7 +358,20 @@ class Diagnostics : public SourceReader
        (the nesting is at most include_nesting_limit) */
     void include_stack(Location at);
     void include_stack_from(SourceLocation from);
+    Failed record(Location at, const char *subclause, Failure why)
+    {
+        records.append({.at = at,
+                        .subclause = subclause,
+                        .why = why,
+                        .trapped = trapping != 0});
+        uint32_t origin = records.size();
+        if (why == Failure::Unsupported)
+            refusal_origin = origin;
+        return {why, origin};
+    }
     int errfd;
+    OwnedArray<FailureRecord> records;
+    uint32_t refusal_origin = 0;
     uint32_t trapping = 0;
     /* the counts when the innermost Trap opened */
     uint32_t innermost_trapped = 0;

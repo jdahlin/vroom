@@ -9,6 +9,11 @@
 namespace cplusplus::sema2
 {
 
+bool Context::member_was_refused(Class c)
+{
+    return get_record(c).member_refused;
+}
+
 void Context::member_refused(Class c)
 {
     get_record(c).member_refused = true;

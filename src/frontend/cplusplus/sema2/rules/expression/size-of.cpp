@@ -104,6 +104,13 @@ Analysed<Expression> ExpressionRules::measure(Location at, Location written,
     if (!type.is_complete())
         return incomplete_operand(at, label, spelled, type);
     auto layout = context.layout(type);
+    Type element = type;
+    while (auto array = element.as_array())
+        element = array->element();
+    /* [impl.sema2]: a refused member left the class without a layout */
+    if (auto c = element.as_class();
+        !layout && c && context.member_was_refused(*c))
+        return context.refused_quietly(context.last_refusal());
     if (!layout)
         return context.not_yet(at, label, "the size of an object of this type");
     uint64_t value = layout->size;

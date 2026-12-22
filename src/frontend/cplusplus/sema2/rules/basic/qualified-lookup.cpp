@@ -48,8 +48,9 @@ Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
             return made.failure();
         auto found = names.in_scope(region.members(), name, at);
         /* [impl.sema2]: a member whose declaration was refused */
-        if (found && found->empty() && context.refused(region.members(), name))
-            return context.refused_quietly();
+        if (found && found->empty())
+            if (auto origin = context.refused(region.members(), name))
+                return context.refused_quietly(*origin);
         return found;
     }
     if (region.kind() == QualifiedRegion::Kind::Enumeration) {

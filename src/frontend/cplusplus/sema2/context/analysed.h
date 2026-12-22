@@ -23,9 +23,17 @@ namespace cplusplus::sema2
 
 enum class Failure : uint8_t { Diagnosed, Unsupported };
 
-/* a failure, reported; it makes an Analysed of any type */
+/* [impl.sema2] a failure, reported; it makes an Analysed of any type.
+   `origin` names the report it stems from (Diagnostics::record), 0 for one
+   without: passing a Failed on keeps it */
 struct Failed {
+    // NOLINTNEXTLINE(google-explicit-constructor): a kind alone is a failure
+    constexpr Failed(Failure why = Failure::Diagnosed, uint32_t origin = 0)
+        : why(why), origin(origin)
+    {
+    }
     Failure why;
+    uint32_t origin;
 };
 
 template <class T> class [[nodiscard]] Analysed
@@ -43,7 +51,7 @@ template <class T> class [[nodiscard]] Analysed
     Analysed(Node *made) : result(T(made))
     {
     }
-    constexpr Analysed(Failed failed) : why(failed.why)
+    constexpr Analysed(Failed failed) : how(failed)
     {
     }
     explicit constexpr operator bool() const
@@ -68,20 +76,20 @@ template <class T> class [[nodiscard]] Analysed
     constexpr Failed failure() const
     {
         VCHECK(!result);
-        return {why};
+        return how;
     }
     constexpr bool diagnosed() const
     {
-        return !result && why == Failure::Diagnosed;
+        return !result && how.why == Failure::Diagnosed;
     }
     constexpr bool unsupported() const
     {
-        return !result && why == Failure::Unsupported;
+        return !result && how.why == Failure::Unsupported;
     }
 
   private:
     Optional<T> result;
-    Failure why = Failure::Diagnosed;
+    Failed how{Failure::Diagnosed};
 };
 
 /* the failures of parts analysed independently of each other
@@ -94,8 +102,10 @@ class Failures
   public:
     void add(Failed failed)
     {
-        if (!any || failed.why == Failure::Unsupported)
-            why = failed.why;
+        /* (the first of the worst kind: its origin stands for all) */
+        if (!any || (failed.why == Failure::Unsupported &&
+                     how.why != Failure::Unsupported))
+            how = failed;
         any = true;
     }
     /* a part's result, failed or not */
@@ -111,12 +121,12 @@ class Failures
     Failed failed() const
     {
         VCHECK(any);
-        return {why};
+        return how;
     }
 
   private:
     bool any = false;
-    Failure why = Failure::Diagnosed;
+    Failed how{Failure::Diagnosed};
 };
 
 /* an earlier failure and a part analysed after it, merged */

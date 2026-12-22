@@ -154,7 +154,10 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
             syntax::parenthesized_items(syntax_parts.placement, &rest);
         if (syntax_parts.parenthesized)
             syntax::parenthesized_items(syntax_parts.parenthesized, &rest);
-        return also_each(named.failure(), rest);
+        Failed failed = also_each(named.failure(), rest);
+        if (syntax_parts.braced)
+            return also(failed, syntax_parts.braced);
+        return failed;
     }
     NewParts parts{.written = written,
                    .at = context.location(SyntaxElement(written)),

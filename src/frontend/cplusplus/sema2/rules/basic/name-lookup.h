@@ -109,7 +109,7 @@ class NameLookup
     bool considers(Declaration target) const;
     /* [impl.sema2]: a declaration of the name in `region` or its inline
        namespace set was refused */
-    bool refused(Scope region, Name name) const;
+    Optional<uint32_t> refused(Scope region, Name name) const;
     Context &context;
     LookupFor which;
     Optional<Scope> outermost;
