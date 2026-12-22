@@ -79,6 +79,7 @@ Equivalence TemplateRules::equivalent(Expression a, Expression b)
         return both(types, same_if(a.declaration() == b.declaration() ||
                                    same_parameter(a.named(), b.named())));
     case ExpressionKind::Enumerator:
+    case ExpressionKind::MemberAddress:
         return both(types, same_if(a.declaration() == b.declaration()));
     case ExpressionKind::Binary:
         if (a.binary_operator() != b.binary_operator())

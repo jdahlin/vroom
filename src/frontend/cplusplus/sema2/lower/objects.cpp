@@ -28,6 +28,12 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         out.append({.offset = base, .scalar = *scalar});
         return true;
     }
+    /* [abi:member-pointers]: {ptr, adj} */
+    if (points_to_member_function(type) && held_in_memory(type)) {
+        out.append({.offset = base, .scalar = Scalar::I64});
+        out.append({.offset = base + 8, .scalar = Scalar::I64});
+        return true;
+    }
     if (auto array = type.as_array()) {
         auto element = context.layout(array->element());
         auto whole = context.layout(type);
@@ -55,11 +61,11 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
         out = {.aggregate = false, .scalar = *scalar, .passing = {}};
         return true;
     }
-    if (!type.as_class())
+    if (!held_in_memory(type))
         return false;
     /* [abi:non-trivial-parameters]: a class non-trivial for the purposes of calls
        is passed and returned through memory, not lowered yet */
-    if (type.as_class()->is_nontrivial_for_calls())
+    if (auto c = type.as_class(); c && c->is_nontrivial_for_calls())
         return false;
     auto layout = context.layout(type);
     if (!layout)
@@ -151,6 +157,10 @@ Value Lowering::temporary(Type type, FunctionBuilder &b)
 void Lowering::initialize_object(Expression initializer, Value at,
                                  FunctionBuilder &b)
 {
+    if (points_to_member_function(initializer.type())) {
+        member_function_pointer(initializer, at, b);
+        return;
+    }
     ObjectLayout layout = *context.layout(initializer.type());
     if (initializer.is_call() ||
         initializer.kind() == ExpressionKind::Construct) {
@@ -164,7 +174,7 @@ void Lowering::initialize_object(Expression initializer, Value at,
     /* [dcl.init]/8.2: zero-initialized ([dcl.init]/6.2: each member and
        base, padding as zero bits), then default-initialized */
     case ExpressionKind::ValueInitialize: {
-        b.fill(at, layout.alignment, 0, layout.size);
+        zero_initialize(initializer.type(), at, b);
         default_initialize(*initializer.type().as_class(), at, b);
         return;
     }

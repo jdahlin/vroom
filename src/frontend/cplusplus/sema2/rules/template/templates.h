@@ -392,6 +392,8 @@ class Substitution
     Analysed<Expression> scoped_call(Expression callee, Location at,
                                      const ScratchFrame<Expression> &operands);
     Analysed<Expression> scoped_name(Expression pattern);
+    Analysed<Optional<Expression>> scoped_member_address(Location at,
+                                                         Expression named);
     /* [temp.dep.type]/9.6: a dependent specialization's arguments,
        substituted (false: one invalid, [temp.deduct]/8) */
     Analysed<bool> substituted_arguments(SpecializationIndex written,

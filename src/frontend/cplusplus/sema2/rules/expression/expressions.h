@@ -66,6 +66,9 @@ class ExpressionRules
        for a primary-expression) */
     Analysed<Expression> expression(SyntaxElement written);
 
+    /* [expr.mptr.oper]/6: `e` is no function that .* or ->* results in,
+       whose one use is a call */
+    Checked not_member_function(Expression e);
     /* [conv]/5: `e` contextually converted to bool; none when it is not */
     Analysed<Optional<Expression>> contextually_converted(Location at,
                                                           Expression e);
@@ -131,6 +134,32 @@ class ExpressionRules
     Checked not_being_deduced(SyntaxElement identifier, Name name,
                               Optional<Declaration> found);
     Analysed<Expression> unary_operation(UnaryOperation written);
+    /* [expr.unary.op]/3, /4: &C::m (pointer-to-member.cpp) */
+    Analysed<Optional<Expression>> address_of_member(UnaryOperation written);
+    /* (`at` the &, `name` the member's name, `naming` the class the
+       qualifier names) */
+    Analysed<Optional<Expression>> member_address(Location at, Location name,
+                                                  const LookupResult &found,
+                                                  Class naming);
+    Expression pointer_to(Location at, Declaration member);
+    /* [expr.mptr.oper] */
+    Analysed<Expression>
+    pointer_to_member_operation(PointerToMemberOperation written);
+    Analysed<Expression> member_pointer_values(Location at, bool arrow,
+                                               Expression left,
+                                               Expression right);
+    Failed incompatible_object(Location at, const char *spelling, bool arrow,
+                               Type pointer, Type object);
+    Analysed<Optional<Type>>
+    composite_member_pointer(Location at, Expression &left, Expression &right);
+    Optional<Type> common_class(Type a, Type b);
+    Analysed<Expression> member_pointer_comparison(Location at,
+                                                   BinaryOperator op,
+                                                   Expression left,
+                                                   Expression right);
+    Analysed<Expression> member_pointer_cast(Location at, Type result,
+                                             Expression value,
+                                             WrittenCast kinds);
     /* [expr.sizeof], [expr.alignof] */
     Analysed<Expression> size_or_alignment(UnaryOperation written);
     Analysed<Expression> measure(Location at, Location written, bool alignof_,

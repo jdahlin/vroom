@@ -112,6 +112,13 @@ class BackEnd
                         uint32_t size, uint32_t alignment,
                         CheckedSpan<const cc::RawRelocation> relocations,
                         bool vague);
+    /* a variable of `size` bytes initialized with `bytes` and the addresses
+       in `relocations` */
+    Symbol defined_contents(const char *name, size_t length,
+                            const uint8_t *bytes, uint32_t size,
+                            uint32_t alignment,
+                            CheckedSpan<const cc::RawRelocation> relocations,
+                            bool constant, ObjectLinkage linkage);
     /* [lex.string]: a string-literal's object of `count` code units of
        `size` bytes each, the '\0' included, not named: one with the same
        bytes may be the same object (/13) */

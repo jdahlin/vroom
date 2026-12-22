@@ -400,11 +400,11 @@ struct IndirectCall : ExpressionNode {
                          ExpressionKind::IndirectCall,
                          {.call_through = {.callee = callee.index()}})
     {
-        returns(callee.type()
-                    .as_pointer()
-                    ->pointee()
-                    .as_function_type()
-                    ->return_type());
+        /* (a function pointer's, or the function E1.*E2 designates) */
+        Type function = callee.type();
+        if (auto pointer = function.as_pointer())
+            function = pointer->pointee();
+        returns(function.as_function_type()->return_type());
         record.payload.call_through.arguments =
             made_in().listed(arguments.span());
     }
@@ -440,6 +440,30 @@ struct DataMemberAccess : ExpressionNode {
                          {.member = {.object = object.index(),
                                      .member = member.index(),
                                      .arrow = arrow}})
+    {
+    }
+};
+
+/* [expr.unary.op]/3: &C::member, of the pointer-to-member type
+   `pointer` */
+struct MemberAddress : ExpressionNode {
+    template <class At>
+    MemberAddress(At at, Declaration member, Type pointer)
+        : ExpressionNode(at, pointer, ValueCategory::Prvalue,
+                         ExpressionKind::MemberAddress,
+                         {.name = {.declaration = member.index()}})
+    {
+    }
+};
+
+/* [expr.mptr.oper]/2: `object`.*`pointer`, of `result` and `category` */
+struct MemberPointerAccess : ExpressionNode {
+    template <class At>
+    MemberPointerAccess(At at, Expression object, Expression pointer,
+                        Type result, ValueCategory category)
+        : ExpressionNode(
+              at, result, category, ExpressionKind::MemberPointerAccess,
+              {.sequenced = {.left = object.index(), .right = pointer.index()}})
     {
     }
 };

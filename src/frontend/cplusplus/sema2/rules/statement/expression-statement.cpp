@@ -28,6 +28,8 @@ StatementRules::expression_statement(ExpressionStatement written)
     auto value = expressions.expression(operand);
     if (!value)
         return value.failure();
+    if (Checked used = expressions.not_member_function(*value); !used)
+        return used.failure();
     if (context.binary_count() != binaries) {
         InitializationRules(context).check_full_expression(*value);
         unused_result(*value);

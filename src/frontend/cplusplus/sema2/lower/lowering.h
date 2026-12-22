@@ -12,6 +12,9 @@
 namespace cplusplus::sema2
 {
 
+/* a pointer to member function's type: an object of two words */
+bool points_to_member_function(Type type);
+
 class Lowering
 {
   public:
@@ -31,7 +34,46 @@ class Lowering
        order */
     void translation_unit();
 
+    /* an object of `type` is handled by its address: of class type, or a
+       pointer to member function (two words) */
+    bool held_in_memory(Type type) const;
+
   private:
+    /* [abi:member-pointers] (member-pointers.cpp) */
+    struct MemberFunctionWords {
+        /* ptr: a function's address, or this value */
+        Optional<Symbol> function;
+        int64_t pointer = 0;
+        int64_t adjustment = 0;
+    };
+    bool marks_adjustment() const;
+    int64_t member_adjustment(Type pointer, Class owner);
+    int64_t data_member_offset(Type pointer, uint64_t value);
+    MemberFunctionWords member_function_words(Type pointer, uint64_t value);
+    Optional<uint64_t> member_value(Expression e);
+    void member_function_pointer(Expression e, codegen::gen::Value at,
+                                 codegen::gen::FunctionBuilder &b);
+    void store_member_function(const MemberFunctionWords &words,
+                               codegen::gen::Value at,
+                               codegen::gen::FunctionBuilder &b);
+    int64_t conversion_adjustment(Expression e);
+    codegen::gen::Value converted_data_member(Expression e,
+                                              codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value member_pointer_test(Expression pointer,
+                                            codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value
+    member_pointers_compared(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value
+    member_through_pointer(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value
+    member_function_callee(Expression access, codegen::gen::Value &object,
+                           codegen::gen::FunctionBuilder &b);
+    void null_data_members(Type type, uint64_t base,
+                           OwnedArray<uint64_t> &out) const;
+    void zero_initialize(Type type, codegen::gen::Value at,
+                         codegen::gen::FunctionBuilder &b);
+    Optional<Symbol> static_bytes(Variable v, const OwnedBuffer &name,
+                                  ObjectLinkage linkage);
     /* [abi:calls]: how an argument or a result of a type is passed: a
        scalar, or an object of class type as the target classifies it */
     struct Passed {
@@ -101,6 +143,8 @@ class Lowering
     codegen::gen::Value initial_value(Type type, Expression initializer,
                                       codegen::gen::FunctionBuilder &b);
     Optional<int64_t> constant(Expression e);
+    Optional<int64_t> modelled_value(Expression e,
+                                     const EvaluationResult &result);
     /* a static initializer's value: the fold, or a constant expression's */
     Optional<int64_t> static_value(Expression e);
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);

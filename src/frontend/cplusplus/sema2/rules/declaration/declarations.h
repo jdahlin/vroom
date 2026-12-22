@@ -326,6 +326,8 @@ class DeclarationRules
     declarator(SyntaxElement written, Type specified, bool composed = false);
     Analysed<Type> ptr_operator(syntax::PtrOperator written, Type operand,
                                 bool composed);
+    Analysed<Type> member_pointer(syntax::PtrOperator written,
+                                  NestedNameSpecifier of_class, Type member);
     /* [dcl.array]: a noptr-declarator's `[ ]` suffixes, from `first` */
     Checked
     declarator_suffixes(ScratchFrame<syntax::DeclaratorSuffix> &suffixes,

@@ -128,6 +128,8 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     if (to.is_void()) {
         if (!by_static)
             return no_cast(at, kinds, operand, to);
+        if (Checked used = not_member_function(operand); !used)
+            return used.failure();
         return new (context) ConversionExpression(
             at, operand, to.unqualified(), ConversionKind::ToVoid, kinds);
     }
@@ -166,7 +168,7 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
        arithmetic types, and a pointer to bool ([conv.bool]) */
     if (result.is_arithmetic() &&
         (from.is_arithmetic() ||
-         (from.as_pointer() &&
+         ((from.as_pointer() || from.as_member_pointer()) &&
           result.fundamental_type() == FundamentalType::Bool))) {
         if (!by_static)
             return no_cast(at, kinds, *value, to);
@@ -179,6 +181,10 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
         return new (context) ConversionExpression(
             at, *value, result, (*classified)->operation, kinds);
     }
+    if (result.as_member_pointer())
+        return member_pointer_cast(at, result, *value, kinds);
+    if (from.as_member_pointer())
+        return no_cast(at, kinds, *value, to);
     /* [expr.static.cast]/4: a null pointer constant converts implicitly
        to a pointer ([conv.ptr]/1) */
     if (result.as_pointer() && by_static && value->is_null_pointer_constant())

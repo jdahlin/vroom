@@ -18,6 +18,7 @@
 #include "../storage/storage.h"
 #include "analysed.h"
 #include "diagnostics.h"
+#include "evaluation/member-pointer-value.h"
 #include "measurement.h"
 #include "restore.h"
 #include "source.h"
@@ -168,6 +169,12 @@ class Context : public Diagnostics
     Expression expression(ExpressionIndex index) const
     {
         return {storage, index};
+    }
+    /* the member that a pointer to member's constant value (not null)
+       designates */
+    Declaration member_of_value(uint64_t value) const
+    {
+        return MemberPointerValue::member(storage, value);
     }
     /* [ext:clang_vla] an array of `element` whose bound is `bound`'s
        value */

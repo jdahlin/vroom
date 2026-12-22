@@ -149,6 +149,8 @@ Analysed<Expression> ExpressionRules::built_in_binary(Location at,
     Type x = a->type().unqualified();
     Type y = b->type().unqualified();
     Type null = Type::fundamental(FundamentalType::StdNullptrT);
+    if (x.as_member_pointer() || y.as_member_pointer())
+        return member_pointer_comparison(at, op, *a, *b);
     bool pointers = x.as_pointer() || y.as_pointer() || x == null || y == null;
     if (pointers && (compares(op) || op == BinaryOperator::Add ||
                      op == BinaryOperator::Subtract))

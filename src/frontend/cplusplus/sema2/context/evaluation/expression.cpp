@@ -78,6 +78,32 @@ EvaluationResult Evaluator::evaluate(Expression prvalue)
     return result;
 }
 
+/* [expr.eq]/4: the same member compares equal, two members of the same
+   union too ("If both refer to (possibly different) members of the same
+   union"), two others unequal */
+EvaluationResult Evaluator::member_pointers_equal(Expression comparison,
+                                                  uint64_t left, uint64_t right)
+{
+    bool equal = left == right;
+    if (left != 0 && right != 0) {
+        Declaration a = context.member_of_value(left);
+        Declaration b = context.member_of_value(right);
+        auto f = a.as_function();
+        auto g = b.as_function();
+        /* "If either is a pointer to a virtual member function, the
+           result is unspecified." */
+        if ((f && f->is_virtual()) || (g && g->is_virtual()))
+            return violated(Violation::None, comparison);
+        auto c = a.scope().owner()->as_class();
+        if (!f && !g && a.scope() == b.scope() && c &&
+            c->key() == ClassKey::Union)
+            equal = true;
+    }
+    if (comparison.binary_operator() == BinaryOperator::NotEqual)
+        equal = !equal;
+    return value_of(static_cast<uint64_t>(equal));
+}
+
 /* [conv.lval]: the value of the object a glvalue designates */
 EvaluationResult Evaluator::read(Expression prvalue)
 {
@@ -89,6 +115,7 @@ EvaluationResult Evaluator::read(Expression prvalue)
         if (glvalue.is_call() ||
             glvalue.kind() == ExpressionKind::Indirection ||
             glvalue.kind() == ExpressionKind::Member ||
+            glvalue.kind() == ExpressionKind::MemberPointerAccess ||
             (depth && (glvalue.kind() == ExpressionKind::Assignment ||
                        glvalue.kind() == ExpressionKind::Comma ||
                        glvalue.kind() == ExpressionKind::Conditional)))
@@ -213,6 +240,17 @@ EvaluationResult Evaluator::conversion(Expression prvalue)
     /* /5.15: "a reinterpret_cast" is not a core constant expression */
     if (!folding() && prvalue.written_cast() == WrittenCast::Reinterpret)
         return violated(Violation::ReinterpretCast, prvalue);
+    if (prvalue.operand().type().as_member_pointer()) {
+        /* (the member it designates is known by its declaration: a
+           reinterpret_cast changes the class it is a member of) */
+        if (prvalue.written_cast() == WrittenCast::Reinterpret)
+            return not_constant();
+        EvaluationResult member = evaluate(prvalue.operand());
+        if (has_value(member) &&
+            prvalue.conversion() == ConversionKind::Boolean)
+            member.value = static_cast<uint64_t>(member.value != 0);
+        return member;
+    }
     switch (prvalue.conversion()) {
     case ConversionKind::ArrayToPointer:
     case ConversionKind::FunctionToPointer:
@@ -272,6 +310,9 @@ EvaluationResult Evaluator::conversion(Expression prvalue)
     case ConversionKind::Qualification:
     case ConversionKind::Identity:
     case ConversionKind::FunctionPointer:
+    /* (of a member pointer: above) */
+    case ConversionKind::MemberOfBase:
+    case ConversionKind::MemberOfDerived:
         break;
     }
     return evaluate(prvalue.operand());
@@ -382,7 +423,11 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
     /* (a glvalue, never a prvalue) */
     case ExpressionKind::Indirection:
     case ExpressionKind::Member:
+    case ExpressionKind::MemberPointerAccess:
         return not_constant();
+    /* [expr.unary.op]/3: member-pointer-value.h's form */
+    case ExpressionKind::MemberAddress:
+        return value_of(MemberPointerValue::of(*prvalue.declaration()));
     case ExpressionKind::Unary: {
         EvaluationResult operand = evaluate(prvalue.operand());
         if (!has_value(operand))
@@ -407,6 +452,8 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
         EvaluationResult right = evaluate(prvalue.right());
         if (!has_value(right))
             return right;
+        if (prvalue.left().type().as_member_pointer())
+            return member_pointers_equal(prvalue, left.value, right.value);
         /* [expr.eq]: two pointers are equal when they designate the same
            object (other operations wait for arrays) */
         if (pointers) {

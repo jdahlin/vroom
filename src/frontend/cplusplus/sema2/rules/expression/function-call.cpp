@@ -741,13 +741,20 @@ ExpressionRules::call_of(SyntaxElement callee, Location place,
     if (type.as_class())
         return context.not_yet(place, "over.call.object",
                                "a call of an object of class type");
-    auto pointer = InitializationRules(context).pointer_value(target);
-    if (!pointer)
-        return pointer.failure();
-    auto to = pointer->type().as_pointer();
+    /* [expr.mptr.oper]/6: "If the result of .* or ->* is a function, then
+       that result can be used only as the operand for the function call
+       operator ()." */
     Optional<FunctionType> function;
-    if (to)
-        function = to->pointee().as_function_type();
+    if (target.kind() == ExpressionKind::MemberPointerAccess)
+        function = type.as_function_type();
+    if (!function) {
+        auto pointer = InitializationRules(context).pointer_value(target);
+        if (!pointer)
+            return pointer.failure();
+        target = *pointer;
+        if (auto to = target.type().as_pointer())
+            function = to->pointee().as_function_type();
+    }
     if (!function)
         return context.ill_formed(
             parenthesis, "expr.call",
@@ -771,7 +778,7 @@ ExpressionRules::call_of(SyntaxElement callee, Location place,
                                  unranked, 0, &converted);
     if (!passed)
         return passed.failure();
-    return new (context) IndirectCall(place, *pointer, converted);
+    return new (context) IndirectCall(place, target, converted);
 }
 
 /* [expr.call]/7: "When a function is called, each parameter ([dcl.fct])

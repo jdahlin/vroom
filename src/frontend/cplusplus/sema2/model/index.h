@@ -60,6 +60,7 @@ template <typename Tag> class Index
     friend class NameIndex;
     friend class TypeInterner;
     friend class SpecializationKeys;
+    friend struct MemberPointerValue;
     template <typename T> friend class cplusplus::Optional;
     /* the record at position of its table; the last position is none's
        (the number would wrap to 0) */

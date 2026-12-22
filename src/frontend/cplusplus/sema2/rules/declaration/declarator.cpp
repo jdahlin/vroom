@@ -550,8 +550,6 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
 Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
                                               Type operand, bool composed)
 {
-    if (written.nested_name_specifier())
-        return context.not_yet(written, "dcl.mptr", "a pointer to member");
     /* [dcl.ptr]/1, [dcl.ref]/1: "The optional attribute-specifier-seq
        appertains to the pointer and not to the object pointed to" */
     if (Checked checked = attributes(context, written.attribute_specifier_seq(),
@@ -561,8 +559,9 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
     /* [dcl.ref]/5: "There shall be no references to references, ... and
        no pointers to references" (/6: but a reference a typedef-name
        denotes collapses) */
-    bool reference =
-        !syntax::ptr_operator_token(written).is(PreprocessingOpOrPunc::Star);
+    NestedNameSpecifier of_class = written.nested_name_specifier();
+    bool reference = !of_class && !syntax::ptr_operator_token(written).is(
+                                      PreprocessingOpOrPunc::Star);
     if (operand.as_reference()) {
         if (!reference)
             return context.ill_formed(written, "dcl.ref",
@@ -574,13 +573,23 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
                                    "a reference to a reference written "
                                    "around parentheses");
     }
+    /* [dcl.fct]/6: "the function type to which a pointer to member
+       refers" may have a cv-qualifier-seq or a ref-qualifier */
+    Optional<Type> pointer;
+    if (of_class) {
+        auto made = member_pointer(written, of_class, operand);
+        if (!made)
+            return made.failure();
+        pointer = *made;
+    }
     const char *what = "pointer to function type";
     if (reference)
         what = "reference to function type";
-    if (Checked checked =
-            unqualified_function(SyntaxElement(written), operand, what);
-        !checked)
-        return checked.failure();
+    if (!of_class)
+        if (Checked checked =
+                unqualified_function(SyntaxElement(written), operand, what);
+            !checked)
+            return checked.failure();
     if (reference) {
         /* [dcl.ref]/1: "A declarator that specifies the type 'reference
            to cv void' is ill-formed." */
@@ -591,7 +600,8 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
                                     syntax::ptr_operator_token(written).is(
                                         PreprocessingOpOrPunc::Ampersand));
     }
-    Type pointee = operand;
+    if (!of_class)
+        pointer = context.pointer_to(operand);
     ScratchFrame<SyntaxElement> qualifiers(context.scratch);
     syntax::ptr_operator_qualifiers(written, &qualifiers);
     CvQualifiers cv;
@@ -614,7 +624,45 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
                                    "a qualifier of a pointer other than "
                                    "const and volatile");
     }
-    return context.pointer_to(pointee).qualified(cv);
+    return pointer->qualified(cv);
+}
+
+/* [dcl.mptr]/1: "pointer to member of class nested-name-specifier of type
+   T", its cv-qualifiers apart */
+Analysed<Type> DeclarationRules::member_pointer(syntax::PtrOperator written,
+                                                NestedNameSpecifier of_class,
+                                                Type member)
+{
+    /* (GNU's placement for the pointer's class is a syntax error clang
+       reports: "'N' does not point into a class") */
+    auto named = qualifier(context, of_class);
+    if (!named)
+        return named.failure();
+    Optional<Type> class_ = named->dependent;
+    if (class_) {
+        class_ = class_->unqualified();
+    } else {
+        Optional<Class> c;
+        if (auto owner = named->region->owner())
+            c = owner->as_class();
+        if (!c)
+            return context.ill_formed(written, "dcl.mptr",
+                                      "the nested-name-specifier of a pointer "
+                                      "to member does not name a class");
+        class_ = Type::of_class(*c);
+    }
+    /* /3: "A pointer to member shall not point to a static member of a
+       class ([class.static]), a member with reference type, or “cv
+       void”." */
+    if (member.as_reference())
+        return context.ill_formed(written, "dcl.mptr",
+                                  "a pointer to member of reference type "
+                                  "'{}'",
+                                  member);
+    if (member.is_void())
+        return context.ill_formed(written, "dcl.mptr",
+                                  "a pointer to member of type void");
+    return context.member_pointer_to(*class_, member);
 }
 
 /* [dcl.fct]/6: "A function type with a cv-qualifier-seq or a ref-qualifier
@@ -778,6 +826,15 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
         context.drop_parameters(*parameters);
         return returns.failure();
     }
+    if (returns->as_array() || returns->as_function_type()) {
+        context.drop_parameters(*parameters);
+        /* [dcl.fct]/11 */
+        if (returns->as_array())
+            return context.ill_formed(written.trailing_return_type(), "dcl.fct",
+                                      "a function returning an array");
+        return context.ill_formed(written.trailing_return_type(), "dcl.fct",
+                                  "a function returning a function");
+    }
     auto meaning =
         declared_function(written, d1, function.parameters_and_qualifiers(),
                           *returns, *parameters);
@@ -902,6 +959,15 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
             context.drop_parameters(list);
             return checked.failure();
         }
+    }
+    /* [dcl.fct]/22: `T...`, where T names a pack, declares an unnamed
+       parameter pack rather than a variadic function */
+    if (SyntaxElement ellipsis = syntax::ellipsis_without_comma(written);
+        ellipsis && names.empty() && list.count &&
+        (*--context.parameter_list(list).end()).type.is_dependent()) {
+        context.drop_parameters(list);
+        return context.not_yet(ellipsis, "temp.variadic",
+                               "a function parameter pack");
     }
     /* [dcl.fct]/4: "A parameter list consisting of a single unnamed
        parameter of non-dependent type void is equivalent to an empty

@@ -81,8 +81,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         },
         [&](CastNotation e) -> Result { return cast_notation(e); },
         [&](PointerToMemberOperation e) -> Result {
-            return context.not_yet(e, "expr.mptr.oper",
-                                   "a pointer-to-member operator");
+            return pointer_to_member_operation(e);
         },
         [&](MultiplicativeOperation e) -> Result {
             return binary_operation(e);
@@ -475,6 +474,13 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
         return increment(op, syntax::unary_operand(written), false);
     if (!star && !op.is(PreprocessingOpOrPunc::Ampersand))
         return context.not_yet(written, "expr.unary", "a unary-expression");
+    if (!star) {
+        auto member = address_of_member(written);
+        if (!member)
+            return member.failure();
+        if (*member)
+            return **member;
+    }
     auto operand = expression(syntax::unary_operand(written));
     if (!operand)
         return operand.failure();

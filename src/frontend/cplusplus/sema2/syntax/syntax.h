@@ -438,16 +438,18 @@ inline SyntaxElement return_operand(Jump jump)
 /* [dcl.decl]/4:
  *     ptr-operator:
  *         * attribute-specifier-seq_opt cv-qualifier-seq_opt
+ *         nested-name-specifier * attribute-specifier-seq_opt cv-qualifier-seq_opt
  * the tokens after the `*`, in order: the parse keeps one qualifier as a
  * token of the ptr-operator and several in a cv-qualifier-seq node, and
  * takes an extension's qualifiers (__restrict, _Nonnull, ...) among them;
  * the attribute-specifier-seq, a node of its own, is not among them */
 template <typename Out> void ptr_operator_qualifiers(PtrOperator op, Out *out)
 {
-    bool star = true;
+    /* (`&` and `&&` have no qualifiers) */
+    bool star = false;
     for (SyntaxElement e : op.elements()) {
-        if (star) {
-            star = false;
+        if (!star) {
+            star = e.is(PreprocessingOpOrPunc::Star);
             continue;
         }
         if (e.is_token())
@@ -725,6 +727,23 @@ inline bool parameter_declarations(SyntaxRef clause, Out *out)
         });
     }
     return variadic;
+}
+
+/* the ellipsis of such a clause with no comma before it: a variadic
+ * function's, or a parameter pack's ([dcl.fct]/22) */
+inline SyntaxElement ellipsis_without_comma(SyntaxRef clause)
+{
+    bool after_parameter = false;
+    for (SyntaxElement e : clause.elements()) {
+        if (e.is(PreprocessingOpOrPunc::Ellipsis) && after_parameter)
+            return e;
+        after_parameter = !e.is_token();
+        if (!after_parameter || ParameterDeclaration::accepts(e.kind()))
+            continue;
+        if (SyntaxElement inner = ellipsis_without_comma(SyntaxRef(e)))
+            return inner;
+    }
+    return {};
 }
 
 /*

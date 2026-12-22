@@ -70,7 +70,8 @@ BinaryOperator Expression::binary_operator() const
 Expression Expression::left() const
 {
     const Storage::ExpressionRecord &e = home->expressions[slot];
-    if (e.kind == ExpressionKind::Logical || e.kind == ExpressionKind::Comma)
+    if (e.kind == ExpressionKind::Logical || e.kind == ExpressionKind::Comma ||
+        e.kind == ExpressionKind::MemberPointerAccess)
         return {*home, e.payload.sequenced.left};
     return {*home, e.of(ExpressionKind::Binary).binary.left};
 }
@@ -78,7 +79,8 @@ Expression Expression::left() const
 Expression Expression::right() const
 {
     const Storage::ExpressionRecord &e = home->expressions[slot];
-    if (e.kind == ExpressionKind::Logical || e.kind == ExpressionKind::Comma)
+    if (e.kind == ExpressionKind::Logical || e.kind == ExpressionKind::Comma ||
+        e.kind == ExpressionKind::MemberPointerAccess)
         return {*home, e.payload.sequenced.right};
     return {*home, e.of(ExpressionKind::Binary).binary.right};
 }
@@ -171,7 +173,11 @@ Expression Expression::callee() const
 
 FunctionType Expression::callee_type() const
 {
-    return *callee().type().as_pointer()->pointee().as_function_type();
+    /* ([expr.mptr.oper]/6: a member function through a pointer to member) */
+    Type type = callee().type();
+    if (auto pointer = type.as_pointer())
+        type = pointer->pointee();
+    return *type.as_function_type();
 }
 
 /* a Call's or an IndirectCall's arguments */

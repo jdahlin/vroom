@@ -104,6 +104,7 @@ static OperandEffects effects(Context &context, Expression e)
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
+    case ExpressionKind::MemberAddress:
     case ExpressionKind::SizeOf:
     /* (a dependent operand is decided at instantiation: the
        noexcept-expression is value-dependent then) */
@@ -156,6 +157,7 @@ static OperandEffects effects(Context &context, Expression e)
     case ExpressionKind::Binary:
     case ExpressionKind::Logical:
     case ExpressionKind::Comma:
+    case ExpressionKind::MemberPointerAccess:
         found = effects(context, e.left());
         found.add(effects(context, e.right()));
         return found;

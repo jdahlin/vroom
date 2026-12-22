@@ -14,8 +14,8 @@
  *
  * Of the model's types: a class converts only to itself (it has no bases,
  * converting constructors or conversion functions yet, which are refused
- * where they are declared), and there are no member pointers or
- * list-initialization sequences yet.
+ * where they are declared), and there are no list-initialization
+ * sequences yet.
  */
 #include "implicit-conversion-sequence.h"
 #include "../template/templates.h"
@@ -377,7 +377,8 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
     Type kept = tb;
     if (a.identity())
         kept = ta;
-    if (a.identity() != b.identity() && (ta == tb || !kept.as_pointer()))
+    if (a.identity() != b.identity() &&
+        (ta == tb || (!kept.as_pointer() && !kept.as_member_pointer())))
         return prefer(a.identity(), b.identity());
     /* (two pointer conversions to the same cv void*, one with a
        qualification adjustment after it and one without) */
@@ -424,7 +425,8 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
        ([conv.qual]) and yield similar types T1 and T2, respectively, where
        T1 can be converted to T2 by a qualification conversion" (types
        that are not similar convert neither way) */
-    if (!(ta == tb) && ta.as_pointer() && differ_in_qualification(a, b)) {
+    if (!(ta == tb) && (ta.as_pointer() || ta.as_member_pointer()) &&
+        differ_in_qualification(a, b)) {
         int c = prefer(qualification_converts(ta, tb),
                        qualification_converts(tb, ta));
         if (c)
@@ -476,6 +478,14 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
         Type pb = tb.as_pointer()->pointee().unqualified();
         return prefer(derived_to_base(pa, pb), derived_to_base(pb, pa));
     }
+    /* /4.4.3: "conversion of A::* to B::* is better than conversion of
+       A::* to C::*" (C derived from B) */
+    auto ma = ta.as_member_pointer();
+    auto mb = tb.as_member_pointer();
+    if (ka == ConversionKind::MemberOfBase &&
+        kb == ConversionKind::MemberOfBase && ma && mb)
+        return prefer(derived_to_base(mb->class_type(), ma->class_type()),
+                      derived_to_base(ma->class_type(), mb->class_type()));
     return 0;
 }
 

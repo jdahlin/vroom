@@ -189,6 +189,9 @@ class Evaluator
     void push_object(uint32_t count, DeclarationIndex variable, bool constant);
     EvaluationResult initialize(uint32_t slot, Type type, Expression init);
     Located locate_member(Expression glvalue);
+    Located locate_through_pointer(Expression glvalue);
+    EvaluationResult member_pointers_equal(Expression comparison, uint64_t left,
+                                           uint64_t right);
     /* a constexpr object of static storage duration, for its members */
     Optional<Located> constant_object(Expression glvalue, Variable variable);
     /* a pointer's or a reference's value: the slot and which object of it

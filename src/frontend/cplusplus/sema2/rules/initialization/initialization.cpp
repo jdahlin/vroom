@@ -196,7 +196,7 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
     if (Checked made = TemplateRules(context).complete(destination); !made)
         return made.failure();
     Type type = destination.unqualified();
-    if (type.as_pointer()) {
+    if (type.as_pointer() || type.as_member_pointer()) {
         Expression zero = new (context)
             LiteralExpression(at, Type::fundamental(FundamentalType::Int), 0,
                               LiteralCategory::Integer);
@@ -453,6 +453,8 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     if (!(source.unqualified() == destination.unqualified())) {
         if (auto pointer = destination.as_pointer())
             return pointer_conversion(destination, *pointer, initializer);
+        if (destination.as_member_pointer())
+            return member_pointer_conversion(destination, initializer);
         return converted_value(destination, initializer);
     }
     if (initializer.is_prvalue())
@@ -827,6 +829,8 @@ Analysed<Expression> InitializationRules::pointer_value(Expression e)
         return new (context)
             ConversionExpression(e, context.pointer_to(array->element()),
                                  ConversionKind::ArrayToPointer);
+    if (Checked used = ExpressionRules(context).not_member_function(e); !used)
+        return used.failure();
     if (e.type().as_function_type())
         return new (context) ConversionExpression(
             e, context.pointer_to(e.type()), ConversionKind::FunctionToPointer);
@@ -923,6 +927,44 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
         return checked.failure();
     return new (context)
         ConversionExpression(*value, destination, (*classified)->operation);
+}
+
+/* [conv.mem], [conv.qual], [conv.fctptr]: a pointer to member initialized
+   by a standard conversion sequence */
+Analysed<Expression>
+InitializationRules::member_pointer_conversion(Type declared,
+                                               Expression initializer)
+{
+    Type destination = declared.unqualified();
+    if (initializer.type().as_class())
+        return context.not_yet(initializer.where(), "conv",
+                               "a class converted to a pointer to member");
+    auto value = prvalue(initializer);
+    if (!value)
+        return value.failure();
+    auto classified = ConversionRules(context).classify_member_pointer(
+        *value, value->type(), destination);
+    if (!classified)
+        return classified.failure();
+    if (!*classified)
+        return no_conversion(declared, initializer);
+    ConversionKind kind = (*classified)->operation;
+    if (kind == ConversionKind::Identity)
+        return *value;
+    /* [conv.mem]/2: "If B is an inaccessible ([class.access]), ambiguous
+       ([class.member.lookup]), or virtual ([class.mi]) base class of D, or
+       a base class of a virtual base class of D, a program that
+       necessitates this conversion is ill-formed." (the model has no
+       virtual base class) */
+    if (kind == ConversionKind::MemberOfBase) {
+        auto base = value->type().as_member_pointer()->class_type().as_class();
+        auto derived = destination.as_member_pointer()->class_type().as_class();
+        if (Checked checked =
+                base_conversion(initializer.where(), *derived, *base);
+            !checked)
+            return checked.failure();
+    }
+    return new (context) ConversionExpression(*value, destination, kind);
 }
 
 /* [dcl.init.ref]/5: "A reference to type 'cv1 T1' is initialized by an
@@ -1260,6 +1302,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
         (void)warn_operations(e.object());
         return none_value;
     case ExpressionKind::Name:
+    case ExpressionKind::MemberAddress:
     case ExpressionKind::ValueInitialize:
     case ExpressionKind::This:
     case ExpressionKind::Assigned:
@@ -1306,6 +1349,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     }
     case ExpressionKind::Logical:
     case ExpressionKind::Comma:
+    case ExpressionKind::MemberPointerAccess:
         (void)warn_operations(e.left());
         (void)warn_operations(e.right());
         return none_value;

@@ -139,6 +139,9 @@ class InitializationRules
     /* [conv.array], [conv.func], [conv.lval]: `e` as a prvalue, an array
        or a function as a pointer */
     Analysed<Expression> pointer_value(Expression e);
+    /* [conv.ptr]/3: `base` an unambiguous and accessible base class of
+       `derived`, for the conversion at `at` */
+    Checked base_conversion(Location at, Class derived, Class base);
     /* [expr.const]: the notes that say why `prvalue`, the initializer of
        a variable of type `declared`, found not to be a constant
        expression, is not one */
@@ -200,8 +203,10 @@ class InitializationRules
                                          Expression initializer);
     /* [conv.ptr]/3, [dcl.init.ref]/4: a conversion from `derived` to its
        base class `base` a program necessitates, at `at` */
-    Checked base_conversion(Location at, Class derived, Class base);
     Checked pointer_base_conversion(Expression value, Type destination);
+    /* [dcl.init]/17.9 of a pointer to member ([conv.mem]) */
+    Analysed<Expression> member_pointer_conversion(Type declared,
+                                                   Expression initializer);
     Analysed<Expression> pointer_conversion(Type declared, PointerType pointer,
                                             Expression initializer);
     /* [dcl.init]/17.9: no standard conversion sequence converts the

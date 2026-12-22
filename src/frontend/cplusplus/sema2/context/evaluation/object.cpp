@@ -31,6 +31,28 @@ void Evaluator::push_object(uint32_t count, DeclarationIndex variable,
         push({.constant = constant});
 }
 
+/* [expr.mptr.oper]/2: the member the pointer designates, of the object */
+Evaluator::Located Evaluator::locate_through_pointer(Expression glvalue)
+{
+    Located object = locate(glvalue.left());
+    if (!object.slot)
+        return object;
+    EvaluationResult pointer = evaluate(glvalue.right());
+    if (pointer.status != EvaluationStatus::Value)
+        return {.failure = pointer};
+    /* /6: "If the second operand is the null member pointer value, the
+       behavior is undefined." */
+    if (!pointer.value)
+        return {.failure = violation_of(Violation::NullDereference, glvalue)};
+    if (auto c = glvalue.left().type().as_class())
+        if (auto offset =
+                member_slot(*c, context.member_of_value(pointer.value)))
+            return {.slot = *object.slot + *offset};
+    /* (a member of a class derived from the object's type) */
+    return {.failure =
+                unsupported_object(glvalue.where(), "a member of this class")};
+}
+
 /* [expr.ref]: the member's slots within its object's */
 Evaluator::Located Evaluator::locate_member(Expression glvalue)
 {
@@ -220,6 +242,8 @@ Evaluator::Located Evaluator::locate(Expression glvalue)
     }
     case ExpressionKind::Member:
         return locate_member(glvalue);
+    case ExpressionKind::MemberPointerAccess:
+        return locate_through_pointer(glvalue);
     case ExpressionKind::Indirection: {
         EvaluationResult pointer = evaluate(glvalue.operand());
         if (pointer.status != EvaluationStatus::Value)

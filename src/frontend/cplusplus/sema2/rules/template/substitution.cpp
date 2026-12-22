@@ -406,6 +406,21 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     }
     case ExpressionKind::DependentScopeName:
         return scoped_name(pattern);
+    /* [expr.unary.op]/3: &T::m, a pointer to member when T has a
+       non-static m (/4: not in parentheses) */
+    case ExpressionKind::Dependent:
+        if (pattern.dependent_form() == DependentForm::AddressOf) {
+            Expression named = pattern.operand(0);
+            if (named.kind() == ExpressionKind::DependentScopeName &&
+                named.parentheses() == 0) {
+                auto member = scoped_member_address(at, named);
+                if (!member)
+                    return member.failure();
+                if (*member)
+                    return **member;
+            }
+        }
+        break;
     /* [expr.prim.req]/6: its value, the requirements substituted */
     case ExpressionKind::Requires: {
         auto held = requirements(pattern);
@@ -663,6 +678,28 @@ Analysed<Expression> Substitution::scoped_name(Expression pattern)
                            "static data member or enumerator");
 }
 
+Analysed<Optional<Expression>>
+Substitution::scoped_member_address(Location at, Expression named)
+{
+    auto enclosing = type(named.scoped_qualifier());
+    if (!enclosing)
+        return enclosing.failure();
+    if (!*enclosing || (*enclosing)->is_dependent())
+        return Optional<Expression>();
+    auto c = (*enclosing)->as_class();
+    if (!c)
+        return Optional<Expression>();
+    if (Checked complete = TemplateRules(context).complete(*c); !complete)
+        return complete.failure();
+    auto found = QualifiedNameRules(context).lookup(
+        QualifiedRegion::of_class(*c), named.unresolved_name(),
+        SyntaxElement());
+    if (!found)
+        return found.failure();
+    return ExpressionRules(context).member_address(at, named.where(), *found,
+                                                   *c);
+}
+
 Optional<Declaration> Substitution::renamed(Declaration from) const
 {
     for (uint32_t i = bindings.size(); i > 0; i--)
@@ -730,6 +767,9 @@ Substitution::dependent(Expression pattern,
     case DependentForm::Logical:
         return expressions.logical_values(at, op != 0, operands[0],
                                           operands[1]);
+    case DependentForm::MemberPointer:
+        return expressions.member_pointer_values(at, op != 0, operands[0],
+                                                 operands[1]);
     case DependentForm::Subscript:
         return expressions.subscript_values(at, operands[0], operands[1]);
     case DependentForm::AddressOf:
