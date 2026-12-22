@@ -192,6 +192,60 @@ Evaluated Evaluator::copied_bytes(Expression call, bool overlapping)
     return to;
 }
 
+/* the number `v` of `call`'s operand `a`, extended to 128 bits */
+static common::UInt128 extended(const Context &context, Expression a,
+                                uint64_t v, uint64_t high)
+{
+    if (a.type().is_int128())
+        return static_cast<common::UInt128>(high) << 64 | v;
+    if (context.is_signed(a.type().representation()))
+        return static_cast<common::UInt128>(
+            common::Int128{static_cast<int64_t>(v)});
+    return v;
+}
+
+/* a number as sign and magnitude; carried: its magnitude has more than 128
+   bits, of which the low ones are kept */
+struct Exact {
+    bool negative = false;
+    bool carried = false;
+    common::UInt128 magnitude = 0;
+};
+
+static Exact signed_number(common::UInt128 bits, bool is_signed)
+{
+    if (is_signed && bits >> 127)
+        return {.negative = true, .magnitude = 0 - bits};
+    return {.magnitude = bits};
+}
+
+static Exact combined(BuiltinId id, Exact x, Exact y)
+{
+    Exact made;
+    if (id == BuiltinId::MulOverflow) {
+        made.negative = x.negative != y.negative;
+        made.carried =
+            x.magnitude && y.magnitude > ~common::UInt128{0} / x.magnitude;
+        made.magnitude = x.magnitude * y.magnitude;
+    } else {
+        bool other = y.negative != (id == BuiltinId::SubOverflow);
+        if (x.negative == other) {
+            made.negative = other;
+            made.magnitude = x.magnitude + y.magnitude;
+            made.carried = made.magnitude < x.magnitude;
+        } else if (x.magnitude >= y.magnitude) {
+            made.negative = x.negative;
+            made.magnitude = x.magnitude - y.magnitude;
+        } else {
+            made.negative = other;
+            made.magnitude = y.magnitude - x.magnitude;
+        }
+    }
+    if (!made.carried && !made.magnitude)
+        made.negative = false;
+    return made;
+}
+
 /* whether the sum, difference or product, of infinite precision, is none
    of the result's type, which gets it wrapped */
 Evaluated Evaluator::overflowing(Expression call, BuiltinId id)
@@ -204,43 +258,20 @@ Evaluated Evaluator::overflowing(Expression call, BuiltinId id)
     Evaluated left = prvalue(a);
     if (!left)
         return left;
+    Exact x = signed_number(extended(context, a, left.value, high_half),
+                            context.is_signed(a.type().representation()));
     Evaluated right = prvalue(b);
     if (!right)
         return right;
+    Exact y = signed_number(extended(context, b, right.value, high_half),
+                            context.is_signed(b.type().representation()));
     Evaluated to = prvalue(result);
     if (!to)
         return to;
+    Exact exact = combined(id, x, y);
     Type type = result.type().as_pointer()->pointee();
-    if (is_wide(a.type()) || is_wide(b.type()) || is_wide(type))
-        return unsupported(call, "this builtin on 128-bit integers");
-    /* (as sign and magnitude: a product of two of 64 bits has 128) */
-    bool negative = false;
-    common::UInt128 product = 1;
-    for (auto [operand, bits] :
-         {std::pair{a, left.value}, std::pair{b, right.value}}) {
-        uint64_t magnitude = bits;
-        if (context.is_signed(operand.type().representation()) && bits >> 63) {
-            magnitude = 0 - bits;
-            negative = !negative;
-        }
-        product *= magnitude;
-    }
-    if (id != BuiltinId::MulOverflow) {
-        auto wide = [&](Expression operand, uint64_t bits) {
-            if (context.is_signed(operand.type().representation()))
-                return common::Int128{static_cast<int64_t>(bits)};
-            return common::Int128{bits};
-        };
-        common::Int128 sum = wide(a, left.value);
-        if (id == BuiltinId::AddOverflow)
-            sum += wide(b, right.value);
-        else
-            sum -= wide(b, right.value);
-        negative = sum < 0;
-        product = static_cast<common::UInt128>(sum);
-        if (negative)
-            product = 0 - product;
-    }
+    bool negative = exact.negative;
+    common::UInt128 product = exact.magnitude;
     FundamentalType which = type.representation();
     unsigned width = context.width(which);
     common::UInt128 limit = 0;
@@ -249,15 +280,20 @@ Evaluated Evaluator::overflowing(Expression call, BuiltinId id)
         if (negative)
             limit++;
     } else if (!negative) {
-        limit = (static_cast<common::UInt128>(1) << width) - 1;
+        limit = ~common::UInt128{0} >> (128 - width);
     }
-    bool overflows = product > limit;
-    auto wrapped = static_cast<uint64_t>(product);
+    bool overflows = exact.carried || product > limit;
+    common::UInt128 stored = product;
     if (negative)
-        wrapped = 0 - wrapped;
-    if (!modifiable(call, to.address()) ||
-        !store(call, to.address(), type,
-               context.integral_value(wrapped, which)))
+        stored = 0 - stored;
+    if (!modifiable(call, to.address()))
+        return {};
+    auto wrapped = static_cast<uint64_t>(stored);
+    if (type.is_int128())
+        high_half = static_cast<uint64_t>(stored >> 64);
+    else
+        wrapped = context.integral_value(wrapped, which);
+    if (!store(call, to.address(), type, wrapped))
         return {};
     return value(static_cast<uint64_t>(overflows));
 }
@@ -318,14 +354,14 @@ Evaluated Evaluator::signed_magnitude(Expression call, BuiltinId id)
 /* a builtin of numbers alone: its operands' values, then its own */
 Evaluated Evaluator::arithmetic(Expression call, BuiltinId id)
 {
-    std::array<uint64_t, 6> operands = {};
+    std::array<common::UInt128, 6> operands = {};
     /* (the floating operands, in binary128's form) */
     std::array<common::UInt128, 6> floats = {};
     uint32_t count = 0;
     for (Expression argument : call.arguments()) {
         /* (the value of an address is not known) */
-        if (is_wide(argument.type()) || argument.type().as_pointer() ||
-            count == operands.size())
+        if ((is_wide(argument.type()) && !argument.type().is_int128()) ||
+            argument.type().as_pointer() || count == operands.size())
             return unsupported(call, "the constant evaluation of this "
                                      "builtin");
         Evaluated operand = prvalue(argument);
@@ -335,17 +371,25 @@ Evaluated Evaluator::arithmetic(Expression call, BuiltinId id)
         if (type.is_floating_point())
             floats[count] = context.binary128_of(held(operand, type),
                                                  type.representation());
-        operands[count++] = operand.value;
+        common::UInt128 number = operand.value;
+        if (type.is_int128())
+            number |= static_cast<common::UInt128>(high_half) << 64;
+        else if (!type.is_floating_point() &&
+                 context.is_signed(type.representation()))
+            number = static_cast<common::UInt128>(
+                common::Int128{static_cast<int64_t>(operand.value)});
+        operands[count++] = number;
     }
     /* (the infinity of a long double) */
     if (!count)
         return unsupported(call, "the value of this builtin");
     auto made = arithmetic_builtin(
-        call, id, CheckedSpan<const uint64_t>(operands.data(), count),
+        call, id, CheckedSpan<const common::UInt128>(operands.data(), count),
         CheckedSpan<const common::UInt128>(floats.data(), count));
     if (!made)
         return violated(Violation::None, call);
-    return value(*made);
+    high_half = static_cast<uint64_t>(*made >> 64);
+    return value(static_cast<uint64_t>(*made));
 }
 
 Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)

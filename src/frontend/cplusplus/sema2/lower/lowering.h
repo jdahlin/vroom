@@ -174,6 +174,12 @@ class Lowering
        instruction, emitted here */
     Optional<codegen::gen::Value>
     header_instruction(Expression e, codegen::gen::FunctionBuilder &b);
+    /* an integer builtin with an operand or result of __int128, and its
+       lowering (wide-builtins.cpp) */
+    bool computes_in_two_words(Expression e);
+    codegen::gen::Value two_word_builtin(Expression e,
+                                         codegen::gen::FunctionBuilder &b,
+                                         Optional<codegen::gen::Value> into);
     /* [impl.clang] trivial_abi: a parameter of class `type` with a
        destructor, passed by its bytes: the function called destroys it */
     bool destroyed_by_callee(Type type) const;

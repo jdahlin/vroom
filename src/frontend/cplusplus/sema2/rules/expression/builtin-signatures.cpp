@@ -11,13 +11,6 @@
 namespace cplusplus::sema2
 {
 
-static bool is_int128(Type type)
-{
-    return type.is_integral() &&
-           (type.representation() == FundamentalType::Int128 ||
-            type.representation() == FundamentalType::UnsignedInt128);
-}
-
 static bool is_bool(Type type)
 {
     return type.is_integral() &&
@@ -63,8 +56,6 @@ Analysed<Type> BuiltinSignatures::integer(uint32_t i, bool is_unsigned)
         return wrong(i, "an integer");
     if (is_unsigned && context.is_signed(type.representation()))
         return wrong(i, "an unsigned integer");
-    if (is_int128(type))
-        return not_yet("this builtin of an __int128");
     return type;
 }
 
@@ -111,7 +102,7 @@ Analysed<Type> BuiltinSignatures::overflow()
         enumeration = !e->is_scoped();
     if (!(result->is_integral() || enumeration) || result->is_const())
         return wrong(2, wanted);
-    if (is_int128(*result) || is_bool(*result))
+    if (is_bool(*result))
         return not_yet("an overflow builtin into this type");
     parameters.append(context.pointer_to(*result));
     return Type::fundamental(FundamentalType::Bool);
@@ -238,14 +229,10 @@ Analysed<Type> BuiltinSignatures::alignment()
     } else {
         if (!of.is_integral() || is_bool(of))
             return wrong(0, "an integer or a pointer to an object");
-        if (is_int128(of))
-            return not_yet("this builtin of an __int128");
     }
     Type alignment = passed(1);
     if (!alignment.is_integral() || is_bool(alignment))
         return wrong(1, "an integer");
-    if (is_int128(alignment))
-        return not_yet("an alignment of type __int128");
     Expression written = arguments[1];
     if (!written.is_prvalue())
         written = new (context) LvalueToRvalue{written};

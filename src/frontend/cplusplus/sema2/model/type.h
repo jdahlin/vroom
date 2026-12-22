@@ -518,6 +518,13 @@ class Type
     /* [basic.fundamental]/12: a floating-point type, extended ones
        ([basic.extended.fp]) included */
     constexpr bool is_floating_point() const;
+    /* [ext:gnu_int128] __int128 or unsigned __int128 */
+    constexpr bool is_int128() const
+    {
+        return is_integral() &&
+               (representation() == FundamentalType::Int128 ||
+                representation() == FundamentalType::UnsignedInt128);
+    }
     /* [basic.fundamental]/12: "Integral and floating-point types are
        collectively termed arithmetic types" */
     constexpr bool is_arithmetic() const

@@ -753,6 +753,8 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
     /* (what is not known to be lock-free libatomic says) */
     if (id == BuiltinId::AlwaysLockFree || id == BuiltinId::IsLockFree)
         return lock_free_query(e, b);
+    if (computes_in_two_words(e))
+        return two_word_builtin(e, b, into);
     if (id == BuiltinId::Powi)
         return power_of_integer(e, b, into);
     if (auto made = float_builtin(e, b, into))

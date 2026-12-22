@@ -482,9 +482,9 @@ class Evaluator
     Evaluated lock_free_query(Expression call, BuiltinId id);
     Evaluated unknown_size(Expression call, Expression pointer, uint64_t kind);
     /* (builtin-arithmetic.cpp) */
-    Optional<uint64_t>
+    Optional<common::UInt128>
     arithmetic_builtin(Expression call, BuiltinId id,
-                       CheckedSpan<const uint64_t> operands,
+                       CheckedSpan<const common::UInt128> operands,
                        CheckedSpan<const common::UInt128> floats) const;
     Evaluated signed_magnitude(Expression call, BuiltinId id);
     /* a call of `f` for the object `object`, with the arguments of

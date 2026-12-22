@@ -11,15 +11,48 @@
 namespace cplusplus::sema2
 {
 
-static uint64_t reversed(uint64_t x, unsigned width)
+/* (an unsigned number of up to 128 bits: <bit>'s functions of its words) */
+static unsigned leading_zeros(common::UInt128 x)
 {
-    uint64_t made = 0;
+    if (auto high = static_cast<uint64_t>(x >> 64))
+        return static_cast<unsigned>(std::countl_zero(high));
+    return 64 +
+           static_cast<unsigned>(std::countl_zero(static_cast<uint64_t>(x)));
+}
+
+static unsigned trailing_zeros(common::UInt128 x)
+{
+    if (auto low = static_cast<uint64_t>(x))
+        return static_cast<unsigned>(std::countr_zero(low));
+    return 64 + static_cast<unsigned>(
+                    std::countr_zero(static_cast<uint64_t>(x >> 64)));
+}
+
+static unsigned ones_of(common::UInt128 x)
+{
+    return static_cast<unsigned>(std::popcount(static_cast<uint64_t>(x)) +
+                                 std::popcount(static_cast<uint64_t>(x >> 64)));
+}
+
+static common::UInt128 reversed(common::UInt128 x, unsigned width)
+{
+    common::UInt128 made = 0;
     for (unsigned i = 0; i < width; i++)
         made |= (x >> i & 1) << (width - 1 - i);
     return made;
 }
 
-static uint64_t rotated(uint64_t x, uint64_t count, unsigned width, bool right)
+static common::UInt128 byte_swapped(common::UInt128 x, unsigned width)
+{
+    auto low = static_cast<uint64_t>(x);
+    if (width <= 64)
+        return std::byteswap(low) >> (64 - width);
+    return static_cast<common::UInt128>(std::byteswap(low)) << 64 |
+           std::byteswap(static_cast<uint64_t>(x >> 64));
+}
+
+static common::UInt128 rotated(common::UInt128 x, uint64_t count,
+                               unsigned width, bool right)
 {
     auto by = static_cast<unsigned>(count & (width - 1));
     if (right)
@@ -31,16 +64,17 @@ static uint64_t rotated(uint64_t x, uint64_t count, unsigned width, bool right)
 
 /* the bit operations of `x`, an unsigned number of `width` bits; none: one
    that has no value (the zeros of zero), or no such builtin */
-static Optional<uint64_t> bit_value(BuiltinId id, uint64_t x, unsigned width)
+static Optional<common::UInt128> bit_value(BuiltinId id, common::UInt128 x,
+                                           unsigned width)
 {
-    uint64_t inverted = ~x & (~uint64_t{0} >> (64 - width));
-    auto leading = [&](uint64_t y) {
-        return static_cast<uint64_t>(std::countl_zero(y)) - (64 - width);
+    common::UInt128 inverted = ~x & (~common::UInt128{0} >> (128 - width));
+    auto leading = [&](common::UInt128 y) {
+        return common::UInt128{leading_zeros(y) - (128 - width)};
     };
-    auto trailing = [&](uint64_t y) {
-        return uint64_t{std::min<unsigned>(
-            static_cast<unsigned>(std::countr_zero(y)), width)};
+    auto trailing = [&](common::UInt128 y) {
+        return common::UInt128{std::min(trailing_zeros(y), width)};
     };
+    common::UInt128 none = 0;
     switch (id) {
     case BuiltinId::Clz:
     case BuiltinId::Clzg:
@@ -63,48 +97,50 @@ static Optional<uint64_t> bit_value(BuiltinId id, uint64_t x, unsigned width)
     case BuiltinId::Popcount:
     case BuiltinId::Popcountg:
     case BuiltinId::StdcCountOnes:
-        return static_cast<uint64_t>(std::popcount(x));
+        return common::UInt128{ones_of(x)};
     case BuiltinId::StdcCountZeros:
-        return static_cast<uint64_t>(std::popcount(inverted));
+        return common::UInt128{ones_of(inverted)};
     case BuiltinId::Parity:
-        return static_cast<uint64_t>(std::popcount(x) & 1);
+        return common::UInt128{ones_of(x) & 1};
     case BuiltinId::StdcHasSingleBit:
-        return static_cast<uint64_t>(std::has_single_bit(x));
+        return common::UInt128{ones_of(x) == 1};
     case BuiltinId::Ffs:
     case BuiltinId::StdcFirstTrailingOne:
         if (x == 0)
-            return uint64_t{0};
+            return none;
         return trailing(x) + 1;
     case BuiltinId::StdcFirstTrailingZero:
         if (inverted == 0)
-            return uint64_t{0};
+            return none;
         return trailing(inverted) + 1;
     case BuiltinId::StdcFirstLeadingOne:
         if (x == 0)
-            return uint64_t{0};
+            return none;
         return leading(x) + 1;
     case BuiltinId::StdcFirstLeadingZero:
         if (inverted == 0)
-            return uint64_t{0};
+            return none;
         return leading(inverted) + 1;
     case BuiltinId::StdcBitWidth:
         return width - leading(x);
     case BuiltinId::StdcBitFloor:
-        return std::bit_floor(x);
+        if (x == 0)
+            return none;
+        return common::UInt128{1} << (127 - leading_zeros(x));
     case BuiltinId::StdcBitCeil:
         if (x <= 1)
-            return uint64_t{1};
+            return common::UInt128{1};
         /* (past the width it is 0) */
-        return uint64_t{2} << (63 - std::countl_zero(x - 1));
+        return common::UInt128{2} << (127 - leading_zeros(x - 1));
     case BuiltinId::Clrsb: {
-        uint64_t folded = x;
+        common::UInt128 folded = x;
         if (x >> (width - 1) & 1)
             folded = inverted;
         return leading(folded) - 1;
     }
     case BuiltinId::Bswap:
     case BuiltinId::Bswapg:
-        return std::byteswap(x) >> (64 - width);
+        return byte_swapped(x, width);
     case BuiltinId::Bitreverse:
     case BuiltinId::Bitreverseg:
         return reversed(x, width);
@@ -140,6 +176,13 @@ static uint32_t floating_class(common::UInt128 bits, uint32_t least)
     if (bits >> 127 & 1)
         return negative;
     return positive;
+}
+
+static Optional<common::UInt128> widened(Optional<uint64_t> value)
+{
+    if (!value)
+        return none_value;
+    return common::UInt128{*value};
 }
 
 static Optional<uint64_t> classified(BuiltinId id, common::UInt128 bits,
@@ -221,22 +264,23 @@ static uint32_t least_exponent(const Context &context, FundamentalType type)
     }
 }
 
-/* the value of a call whose arguments all are numbers of at most 64 bits;
-   none: the call has no value, or is no such builtin's */
-Optional<uint64_t>
+/* the value of a call whose arguments all are numbers, an integer's extended
+   to 128 bits as its type's signedness says; none: the call has no value, or
+   is no such builtin's */
+Optional<common::UInt128>
 Evaluator::arithmetic_builtin(Expression call, BuiltinId id,
-                              CheckedSpan<const uint64_t> operands,
+                              CheckedSpan<const common::UInt128> operands,
                               CheckedSpan<const common::UInt128> floats) const
 {
     Type first = (*call.arguments().begin()).type();
     if (first.is_floating_point()) {
         uint32_t least = least_exponent(context, first.representation());
         if (operands.size() == 1)
-            return classified(id, floats[0], least);
+            return widened(classified(id, floats[0], least));
         if (id == BuiltinId::IsFpClass)
-            return static_cast<uint64_t>(
-                (floating_class(floats[0], least) & operands[1]) != 0);
-        return compared(id, floats[0], floats[1]);
+            return common::UInt128{
+                (floating_class(floats[0], least) & operands[1]) != 0};
+        return widened(compared(id, floats[0], floats[1]));
     }
     if (id == BuiltinId::FpClassify) {
         Type of = first;
@@ -263,17 +307,19 @@ Evaluator::arithmetic_builtin(Expression call, BuiltinId id,
     if (!first.is_integral() && !first.is_enumeration())
         return none_value;
     unsigned width = context.width(first.representation());
-    uint64_t mask = ~uint64_t{0} >> (64 - width);
-    uint64_t x = operands[0] & mask;
-    Optional<uint64_t> made;
+    common::UInt128 mask = ~common::UInt128{0} >> (128 - width);
+    common::UInt128 x = operands[0] & mask;
+    Optional<common::UInt128> made;
     switch (id) {
     case BuiltinId::RotateLeft:
     case BuiltinId::StdcRotateLeft:
-        made = rotated(x, operands[1], width, false) & mask;
+        made =
+            rotated(x, static_cast<uint64_t>(operands[1]), width, false) & mask;
         break;
     case BuiltinId::RotateRight:
     case BuiltinId::StdcRotateRight:
-        made = rotated(x, operands[1], width, true) & mask;
+        made =
+            rotated(x, static_cast<uint64_t>(operands[1]), width, true) & mask;
         break;
     case BuiltinId::AlignUp:
         made = (operands[0] + operands[1] - 1) & ~(operands[1] - 1);
@@ -282,7 +328,7 @@ Evaluator::arithmetic_builtin(Expression call, BuiltinId id,
         made = operands[0] & ~(operands[1] - 1);
         break;
     case BuiltinId::IsAligned:
-        return static_cast<uint64_t>((operands[0] & (operands[1] - 1)) == 0);
+        return common::UInt128{(operands[0] & (operands[1] - 1)) == 0};
     default:
         made = bit_value(id, x, width);
         /* (__builtin_clzg's and __builtin_ctzg's second operand is the
@@ -293,7 +339,10 @@ Evaluator::arithmetic_builtin(Expression call, BuiltinId id,
     }
     if (!made)
         return none_value;
-    return context.integral_value(*made, call.type().representation());
+    if (call.type().is_int128())
+        return made;
+    return common::UInt128{context.integral_value(
+        static_cast<uint64_t>(*made), call.type().representation())};
 }
 
 } // namespace cplusplus::sema2
