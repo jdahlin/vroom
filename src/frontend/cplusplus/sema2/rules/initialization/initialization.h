@@ -29,7 +29,9 @@ struct InitializedEntity {
         /* [dcl.fct.default]/5: a parameter, of its default argument */
         Parameter,
         /* [expr.type.conv]/2: the result object of T(expression-list) */
-        Temporary
+        Temporary,
+        /* [class.base.init]: a base class subobject, of a mem-initializer */
+        Base
     };
     Kind kind;
     SyntaxElement written;

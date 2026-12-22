@@ -130,9 +130,14 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     auto best = resolution.best_viable_function(sequences);
     if (!best)
         return best.failure();
-    /* [class.access]/4: "access control is applied to it" */
-    if (Checked checked = AccessRules(context).accessible(at, *best); !checked)
-        return checked.failure();
+    /* [class.access]/4: "access control is applied to it";
+       [class.protected]/1: a protected constructor of a base is called for
+       the base subobject of the derived class's constructor */
+    if (entity.kind != InitializedEntity::Kind::Base ||
+        best->member_access() != MemberAccess::Protected)
+        if (Checked checked = AccessRules(context).accessible(at, *best);
+            !checked)
+            return checked.failure();
     /* [class.copy.ctor]/14: a defaulted copy or move constructor (the
        default constructor's is handled above) copies as the implicit one:
        a trivial one, the object's bytes */

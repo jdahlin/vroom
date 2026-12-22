@@ -667,7 +667,8 @@ class DeclarationRules
                             OwnedArray<Declaration> &initialized,
                             OwnedArray<Expression> &initializers);
     Analysed<Expression>
-    subobject_initializer(Type type, const syntax::MemInitializerParts &parts);
+    subobject_initializer(Type type, const syntax::MemInitializerParts &parts,
+                          bool base);
     /* the variable being analysed is a static data member declared in its
        class ([class.static.data]/3) */
     bool static_member_declaration = false;

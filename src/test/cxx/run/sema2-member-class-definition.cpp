@@ -25,12 +25,25 @@ class Locale::Id : public Locale::Facet {
   public:
     int twice() const { return get() * 2; }
 };
+/* [class.protected]/1: a protected constructor of a base, called for the
+   derived class's base subobject */
+class Guarded {
+  protected:
+    Guarded(int v) : value(v) {}
+
+  public:
+    int value;
+};
+struct Open : Guarded {
+    Open() : Guarded(7) {}
+};
 }
 int main() {
     n::Locale::Id id;
     n::Locale::Facet f;
+    n::Open open;
     n::Locale::Impl impl{1, &f};
-    return id.twice() == 6 && impl.first == 1 && impl.facet->get() == 3 &&
+    return open.value == 7 && id.twice() == 6 && impl.first == 1 && impl.facet->get() == 3 &&
                    sizeof(id) == sizeof(int)
                ? 0
                : 1;
