@@ -236,7 +236,16 @@ class Lowering
                             Optional<Function> constructor,
                             codegen::gen::FunctionBuilder &b);
     bool constant_object(Variable v);
-    Optional<uint64_t> numbered_address(Expression e);
+    /* (constants.cpp) */
+    struct StaticBytes {
+        OwnedArray<uint8_t> bytes;
+        OwnedArray<cc::RawRelocation> relocations;
+    };
+    Optional<int64_t> folded_number(Expression e);
+    Optional<int64_t> folded_place(Expression e);
+    Optional<int64_t> folded_arithmetic(Expression e);
+    bool fold_static(Expression e, Type type, uint64_t offset,
+                     StaticBytes &made);
     void initialize_base(Class base, codegen::gen::Value at,
                          const BaseSubobject &subobject,
                          Optional<Function> constructor,
