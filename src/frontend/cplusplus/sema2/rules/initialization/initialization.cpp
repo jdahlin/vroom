@@ -9,7 +9,8 @@
 #include "../class/access.h"
 #include "../conversion/standard-conversions.h"
 #include "../expression/expressions.h"
-#include "../overload/implicit-conversion-sequence.h"
+#include "../../context/restore.h"
+#include "../overload/user-conversion.h"
 
 #include <array>
 #include <bit>
@@ -94,7 +95,12 @@ InitializationRules::direct_initialize(Type destination, Location at,
     auto form = DependentConstruct::Parenthesized;
     if (entity.kind == InitializedEntity::Kind::Base)
         form = DependentConstruct::Subobject;
-    if (destination.is_dependent())
+    /* (so the constructor of a class for a type-dependent argument) */
+    bool dependent = destination.is_dependent();
+    if (destination.as_class())
+        for (Expression value : values)
+            dependent = dependent || value.is_type_dependent();
+    if (dependent)
         return ExpressionRules(context).made_dependent(
             at, DependentForm::Construct, static_cast<uint8_t>(form),
             values.span(), destination);
@@ -119,6 +125,7 @@ InitializationRules::direct_initialize(Type destination, Location at,
         return context.not_yet(at, "dcl.init",
                                "a parenthesized braced-init-list for a "
                                "scalar");
+    Restore<bool> directly(direct, true);
     return copy_initialize(destination, values[0]);
 }
 
@@ -606,6 +613,8 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     if (auto c = destination.as_class();
         c && !(source.unqualified() == destination.unqualified()))
         return user_converted(*c, destination, initializer);
+    if (source.as_class() && !destination.as_class())
+        return converted_by_function(destination, initializer);
     if (!(source.unqualified() == destination.unqualified())) {
         if (auto pointer = destination.as_pointer())
             return pointer_conversion(destination, *pointer, initializer);
@@ -705,9 +714,6 @@ Analysed<Expression> InitializationRules::returned_value(Type returns,
 Analysed<Expression>
 InitializationRules::converted_value(Type destination, Expression initializer)
 {
-    /* (sema2 refuses each conversion function where it is declared) */
-    if (initializer.type().as_class())
-        return no_conversion(destination, initializer);
     if (destination.as_class())
         return context.not_yet(initializer.where(), "dcl.init",
                                "a conversion to or from a class type");
@@ -764,6 +770,17 @@ Failed InitializationRules::no_conversion(Type destination,
     if (entity.kind == InitializedEntity::Kind::Parameter)
         object = "a parameter";
     if (destination.as_class())
+        return context.ill_formed(at, "dcl.init",
+                                  "no viable conversion from '{}' to '{}'",
+                                  initializer.type(), destination);
+    /* [dcl.init]/17.7 */
+    if (initializer.type().as_class() &&
+        entity.kind == InitializedEntity::Kind::Return)
+        return context.ill_formed(at, "dcl.init",
+                                  "no viable conversion from returned value of "
+                                  "type '{}' to function return type '{}'",
+                                  initializer.type(), destination);
+    if (initializer.type().as_class())
         return context.ill_formed(at, "dcl.init",
                                   "no viable conversion from '{}' to '{}'",
                                   initializer.type(), destination);
@@ -1095,10 +1112,6 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
     }
     auto from = source.as_pointer();
     if (!from) {
-        /* (a class's conversion function, [class.conv.fct]) */
-        if (source.as_class())
-            return context.not_yet(initializer.where(), "conv",
-                                   "this conversion to a pointer");
         /* [conv]/1: no standard conversion makes a pointer of an integer
            other than a null pointer constant, of a floating-point type, of
            bool or of std::nullptr_t's other prvalues */
@@ -1133,9 +1146,6 @@ InitializationRules::member_pointer_conversion(Type declared,
                                                Expression initializer)
 {
     Type destination = declared.unqualified();
-    if (initializer.type().as_class())
-        return context.not_yet(initializer.where(), "conv",
-                               "a class converted to a pointer to member");
     auto value = prvalue(initializer);
     if (!value)
         return value.failure();
@@ -1229,6 +1239,19 @@ InitializationRules::bind_reference(ReferenceType reference,
        function too */
     if (!reference.is_lvalue() && t2.as_function_type() && compatible)
         return initializer;
+    /* 5.1.2, 5.3.2: "has a class type (i.e., T2 is a class type), where T1 is
+       not reference-related to T2, and can be converted to an lvalue" (or
+       "to an rvalue or function lvalue") "of type "cv3 T3", where "cv1 T1"
+       is reference-compatible with "cv3 T3"": bound to the result of the
+       conversion */
+    if (!related && t2.as_class()) {
+        auto chosen = UserConversionRules(context, direct)
+                          .to_reference(initializer, reference);
+        if (!chosen)
+            return chosen.failure();
+        if (chosen->function)
+            return conversion_called(reference.type(), initializer, *chosen);
+    }
     /* 5.2: "Otherwise, if the reference is an lvalue reference to a type
        that is not const-qualified or is volatile-qualified, the program is
        ill-formed" */
@@ -1387,6 +1410,14 @@ Analysed<Optional<uint64_t>>
 InitializationRules::converted_constant(Type destination, Expression value,
                                         const char *what)
 {
+    /* /10: "user-defined conversions", the standard conversion after one of
+       the same kinds */
+    if (value.type().as_class() && !destination.as_class()) {
+        auto called = conversion_result(destination, value);
+        if (!called)
+            return called.failure();
+        value = *called;
+    }
     Type from = value.type().unqualified();
     Type to = destination.unqualified();
     if (from.is_floating_point() && to.is_integral())

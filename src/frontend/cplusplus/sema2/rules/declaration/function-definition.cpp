@@ -114,7 +114,7 @@ Analysed<Function> DeclarationRules::function_definition(
                                 AttributeSubject::Function);
     if (!meaning)
         return meaning.failure();
-    if (constructor_declarator && !names_constructor(*meaning))
+    if (!names_typeless(*meaning))
         return context.not_yet(written, "class.ctor",
                                "a function definition without "
                                "decl-specifiers that declares no "

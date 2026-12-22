@@ -413,6 +413,7 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     if (!type && specifiers && !cv.const_ && !cv.volatile_ &&
         (specifiers->virtual_ || specifiers->explicit_ || specifiers->inline_ ||
          specifiers->friend_ ||
+         specifiers->storage.kind == StorageClass::Static ||
          specifiers->constexpr_.kind != ConstexprKind::None)) {
         specifiers->typeless = true;
         return Type::fundamental(FundamentalType::Void);

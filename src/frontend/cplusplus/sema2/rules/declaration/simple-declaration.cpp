@@ -576,8 +576,11 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
             return context.ill_formed(id, "basic.scope.declarative",
                                       "redefinition as a different kind of "
                                       "entity");
-        /* [over.load]/1: another parameter-type-list, an overload */
-        if (!(function->parameters() == parameters))
+        /* [over.load]/1: another parameter-type-list, an overload;
+           [class.conv.fct]/1: another type, another conversion function */
+        if (!(function->parameters() == parameters) ||
+            (name.is_conversion() &&
+             !(function->declared_return_type() == returns)))
             continue;
         /* [over.load]/2.1: "Function declarations that differ only in the
            return type ... cannot be overloaded" */

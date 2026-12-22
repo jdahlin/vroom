@@ -276,6 +276,8 @@ class DeclarationRules
     Checked static_assert_declaration(StaticAssertDeclaration written);
     Analysed<Optional<Expression>>
     static_assert_kept(StaticAssertDeclaration written);
+    /* [class.conv.fct]/1: the type a conversion-function-id converts to */
+    Analysed<Type> conversion_type(ConversionFunctionId written);
     Checked static_assert_holds(StaticAssertDeclaration written,
                                 Expression analysed);
     /* [dcl.link]: a linkage-specification */
@@ -699,7 +701,8 @@ class DeclarationRules
     /* the members `name` of `base`, a base class of the class whose scope is
        current, introduced in it */
     Checked introduce_members(Location at, Class base, Name name,
-                              bool typename_, MemberAccessGiven access);
+                              bool typename_, MemberAccessGiven access,
+                              Optional<Type> conversion = none_value);
     /* (none: it was there already) */
     Analysed<Optional<Declaration>> introduce(Location id, Declaration target);
     Analysed<Type> base_class_type(const syntax::BaseSpecifierParts &parts);
@@ -929,6 +932,16 @@ class DeclarationRules
        qualified-id whose last name is): the declarator `meaning` declared
        in the current scope declares a constructor */
     bool names_constructor(const DeclaratorMeaning &meaning);
+    /* [class.ctor]/1, [class.conv.fct]/1: a declarator without a
+       type-specifier declares a constructor, a destructor or a conversion
+       function (which constructor_declarator is no longer set for); false:
+       this one declares none of them */
+    bool names_typeless(const DeclaratorMeaning &meaning);
+    /* a declaration of the conversion function to `type`: that type */
+    Analysed<Type> conversion_function(ConversionFunctionId written, Type type,
+                                       FunctionParameters parameters);
+    Checked conversion_specifiers(const DeclSpecifiers &specifiers,
+                                  SyntaxElement id);
     Analysed<Function>
     defaulted_after_declaration(syntax::FunctionBody written, Function function,
                                 FunctionParameters parameters);

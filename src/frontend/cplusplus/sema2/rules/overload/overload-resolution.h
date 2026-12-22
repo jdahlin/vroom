@@ -90,6 +90,9 @@ class OverloadResolution
     Analysed<Optional<Function>>
     best_operator(ScratchFrame<ConversionSequence> &sequences);
 
+    /* the function template `f` is a specialization of, if it is one */
+    static Optional<Template> template_of(Function f);
+
   private:
     Analysed<Optional<Function>>
     choose(ScratchFrame<ConversionSequence> &sequences);
@@ -111,7 +114,6 @@ class OverloadResolution
     Function viable(uint32_t row) const;
     /* [over.match.best]/2: the viable function of row `f1` of
        `sequences` is better than that of row `f2` */
-    static Optional<Template> template_of(Function f);
     void candidate_note(Function f);
     bool better(const ScratchFrame<ConversionSequence> &sequences, uint32_t f1,
                 uint32_t f2);

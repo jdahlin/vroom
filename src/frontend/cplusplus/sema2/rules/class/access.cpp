@@ -292,6 +292,19 @@ Declaration AccessRules::introduced(Class naming, Declaration member)
     if (auto f = member.as_function())
         if (auto made = f->specialization())
             target = made->of();
+    /* ([class.member.lookup]/4: a class's conversion functions of other types
+       are other names, found in several base classes) */
+    if (member.name().is_conversion()) {
+        LookupResult own = context.lookup_in(naming.members(), member.name());
+        for (auto it = own.begin(); it != own.end(); ++it)
+            if (it.entry().is_using() && *it == target)
+                return it.entry().introduction();
+        for (BaseClass base : naming.bases())
+            if (Declaration one = introduced(base.base, member);
+                !(one == member))
+                return one;
+        return member;
+    }
     auto looked_up = MemberLookupRules(context).lookup(naming, member.name(),
                                                        member.where());
     if (!looked_up)
@@ -411,7 +424,7 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
     else
         reported = context.ill_formed(
             at, "class.access", "'{}' is a {} member of '{}'",
-            declaration.name(), spelled(effective), Declaration(owner));
+            MemberName{declaration}, spelled(effective), Declaration(owner));
     Failed failed = *reported;
     /* (clang's note: the member's own access when it is private in its
        class, else the inheritance that constrains it) */

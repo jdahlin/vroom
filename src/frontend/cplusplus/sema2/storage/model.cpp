@@ -1515,6 +1515,14 @@ LookupResult LookupResult::injected_class_name(Class c)
     return itself;
 }
 
+LookupResult LookupResult::conversion_function(Declaration f)
+{
+    LookupResult itself{Optional<Declaration>(f)};
+    /* (the others of the shared name are of other types) */
+    itself.bound = f.index();
+    return itself;
+}
+
 Optional<Class> LookupResult::naming() const
 {
     if (!naming_)

@@ -1,4 +1,4 @@
 sema2-operators-not-yet.cpp:6:21: error: -fsema2 does not analyse a conversion of long double yet [conv.double]
 sema2-operators-not-yet.cpp:7:17: error: -fsema2 does not analyse an operator on a long double operand yet [expr.unary.op]
-sema2-operators-not-yet.cpp:11:12: error: -fsema2 does not analyse a comparison of an operand of class type yet [over.match.oper]
-sema2-operators-not-yet.cpp:12:12: error: -fsema2 does not analyse a comparison of an operand of class type yet [over.match.oper]
+sema2-operators-not-yet.cpp:11:12: error: invalid operands to binary expression ('S' and 'S') [expr.compound]
+sema2-operators-not-yet.cpp:12:12: error: invalid operands to binary expression ('S' and 'S') [expr.compound]

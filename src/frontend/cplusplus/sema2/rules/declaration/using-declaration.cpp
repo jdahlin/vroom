@@ -144,6 +144,11 @@ Analysed<Optional<Declaration>> DeclarationRules::introduce(Location id,
         if (function && other &&
             !(function->parameters() == other->parameters()))
             continue;
+        /* ([class.conv.fct]/1: conversion functions of other types) */
+        if (function && other && target.name().is_conversion() &&
+            !(function->declared_return_type() ==
+              other->declared_return_type()))
+            continue;
         /* [temp.over.link]/1: a function and a function template are
            never one; two function templates are one when equivalent
            ([temp.over.link]/7) */

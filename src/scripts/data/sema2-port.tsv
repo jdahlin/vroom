@@ -1540,27 +1540,27 @@ sema/class/constructor.cpp:SemanticAnalysis::zero_initialized	9	classes	ported	r
 sema/class/constructor.cpp:class_prvalue	11	classes	obsolete		it built sema1's nodes or its chain of constructors
 sema/class/constructor.cpp:sema::Function::first_parameter_rvalue_reference	13	classes	ported	rules/class/implicit-members.cpp
 sema/class/constructor.cpp:sema::Function::trailing_default_arguments	20	classes	replaced	rules/class/class-specifier.cpp	the parameters say which have a default argument
-sema/class/conversion-function.cpp:SemanticAnalysis::base_has_conversion_functions	10	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::call_conversion_function	135	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_call	34	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_declared_by	9	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_for	14	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_id_of	7	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_member	82	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_name	8	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_result	21	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_ignores_value_category	13	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_template_explicit	15	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::conversion_type	67	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::deduce_conversion_templates	167	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::has_conversion_functions	5	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::implicit_conversion_template	9	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::own_conversion_functions	5	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::qualification_deduced_argument	40	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::qualified_conversion_type	16	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::repeated_base_class	18	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::result_destructible	10	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
-sema/class/conversion-function.cpp:SemanticAnalysis::visible_conversion_functions	95	conversions-overload	missing		a conversion function is refused where it is declared and named ([class.conv.fct])
+sema/class/conversion-function.cpp:SemanticAnalysis::base_has_conversion_functions	10	conversions-overload	replaced	rules/expression/overloaded-operators.cpp	has_conversions, over the visible conversion functions of the class
+sema/class/conversion-function.cpp:SemanticAnalysis::call_conversion_function	135	conversions-overload	ported	rules/overload/user-conversion.cpp	UserConversionRules::converted
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_call	34	conversions-overload	ported	rules/overload/user-conversion.cpp	UserConversionRules::converted
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_declared_by	9	conversions-overload	replaced	syntax/syntax.h	syntax::conversion_declarator_id and one Name of all conversion functions
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_for	14	conversions-overload	ported	rules/expression/member-access.cpp	conversion_lookup
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_id_of	7	conversions-overload	replaced	syntax/syntax.h	syntax::conversion_declarator_id and one Name of all conversion functions
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_member	82	conversions-overload	ported	rules/expression/member-access.cpp	conversion_lookup
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_name	8	conversions-overload	replaced	syntax/syntax.h	syntax::conversion_declarator_id and one Name of all conversion functions
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_function_result	21	conversions-overload	ported	rules/overload/user-conversion.cpp	UserConversionRules::result, to_reference
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_ignores_value_category	13	conversions-overload	ported	rules/overload/user-conversion.cpp	UserConversionRules::result, to_reference
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_template_explicit	15	conversions-overload	replaced	rules/overload/user-conversion.cpp	the function of the template and its specialization have the explicit-specifier
+sema/class/conversion-function.cpp:SemanticAnalysis::conversion_type	67	conversions-overload	ported	rules/class/conversion-functions.cpp
+sema/class/conversion-function.cpp:SemanticAnalysis::deduce_conversion_templates	167	conversions-overload	ported	rules/template/argument-deduction.cpp	conversion_candidate, more_specialized_conversion
+sema/class/conversion-function.cpp:SemanticAnalysis::has_conversion_functions	5	conversions-overload	replaced	rules/expression/overloaded-operators.cpp	has_conversions, over the visible conversion functions of the class
+sema/class/conversion-function.cpp:SemanticAnalysis::implicit_conversion_template	9	conversions-overload	replaced	rules/overload/user-conversion.cpp	the function of the template and its specialization have the explicit-specifier
+sema/class/conversion-function.cpp:SemanticAnalysis::own_conversion_functions	5	conversions-overload	replaced	rules/expression/overloaded-operators.cpp	has_conversions, over the visible conversion functions of the class
+sema/class/conversion-function.cpp:SemanticAnalysis::qualification_deduced_argument	40	conversions-overload	ported	rules/template/argument-deduction.cpp	conversion_candidate, more_specialized_conversion
+sema/class/conversion-function.cpp:SemanticAnalysis::qualified_conversion_type	16	conversions-overload	ported	rules/template/argument-deduction.cpp	conversion_candidate, more_specialized_conversion
+sema/class/conversion-function.cpp:SemanticAnalysis::repeated_base_class	18	conversions-overload	replaced	rules/class/member-lookup.cpp	the conversion of the implied object to an ambiguous base
+sema/class/conversion-function.cpp:SemanticAnalysis::result_destructible	10	conversions-overload	replaced	rules/initialization/constructor-call.cpp	the temporary the call makes checks its destructor
+sema/class/conversion-function.cpp:SemanticAnalysis::visible_conversion_functions	95	conversions-overload	ported	rules/overload/user-conversion.cpp	UserConversionRules::visible
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::calls_non_constexpr	50	comparisons	unclassified
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::cannot_throw_comparison	24	comparisons	unclassified
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::category_value	32	comparisons	unclassified
@@ -2107,7 +2107,7 @@ sema/expression/cast-expression.cpp:SemanticAnalysis::explicit_conversion	414	ex
 sema/expression/cast-expression.cpp:SemanticAnalysis::member_pointer_cast	87	expressions	unclassified
 sema/expression/cast-expression.cpp:SemanticAnalysis::no_cast	11	expressions	unclassified
 sema/expression/cast-expression.cpp:SemanticAnalysis::pointer_conversion	98	expressions	unclassified
-sema/expression/cast-expression.cpp:SemanticAnalysis::reference_by_conversion_function	37	expressions	unclassified
+sema/expression/cast-expression.cpp:SemanticAnalysis::reference_by_conversion_function	37	expressions	ported	rules/overload/user-conversion.cpp	UserConversionRules::to_reference
 sema/expression/cast-expression.cpp:SemanticAnalysis::reference_cast	279	expressions	unclassified
 sema/expression/cast-expression.cpp:cast_rule_of	21	expressions	unclassified
 sema/expression/closure-type.cpp:SemanticAnalysis::closure_class	39	lambdas	unclassified
@@ -2327,7 +2327,7 @@ sema/expression/expression.cpp:SemanticAnalysis::binary128_conversion	24	express
 sema/expression/expression.cpp:SemanticAnalysis::binary128_or_complex	7	expressions	unclassified
 sema/expression/expression.cpp:SemanticAnalysis::expression	123	expressions	unclassified
 sema/expression/expression.cpp:SemanticAnalysis::expression_kind	137	expressions	unclassified
-sema/expression/expression.cpp:SemanticAnalysis::implicit_conversion_function	53	expressions	unclassified
+sema/expression/expression.cpp:SemanticAnalysis::implicit_conversion_function	53	expressions	ported	rules/overload/user-conversion.cpp	UserConversionRules::to_integral
 sema/expression/expression.cpp:SemanticAnalysis::passed_expression	10	expressions	unclassified
 sema/expression/expression.cpp:SemanticAnalysis::passed_target_expression	11	expressions	unclassified
 sema/expression/folding.cpp:SemanticAnalysis::floating_pragma_here	8	constant-evaluation	missing		a pragma's rounding mode is refused
@@ -2350,7 +2350,7 @@ sema/expression/id-expression.cpp:SemanticAnalysis::may_name_unbound_declaration
 sema/expression/id-expression.cpp:SemanticAnalysis::member_template_specialization	139	expressions	unclassified
 sema/expression/id-expression.cpp:SemanticAnalysis::named_entity	326	expressions	unclassified
 sema/expression/id-expression.cpp:SemanticAnalysis::nonstatic_overload_set_alone	23	expressions	unclassified
-sema/expression/id-expression.cpp:SemanticAnalysis::qualified_conversion_function	36	expressions	unclassified
+sema/expression/id-expression.cpp:SemanticAnalysis::qualified_conversion_function	36	expressions	partial	rules/expression/member-access.cpp	E.B::operator T is refused
 sema/expression/id-expression.cpp:SemanticAnalysis::qualified_id	243	expressions	unclassified
 sema/expression/id-expression.cpp:SemanticAnalysis::qualified_template_id	81	expressions	unclassified
 sema/expression/id-expression.cpp:SemanticAnalysis::using_naming_class	7	expressions	unclassified
@@ -2925,20 +2925,20 @@ sema/intro/diagnostics.cpp:diagnostic_text	5	diagnostics	unclassified
 sema/intro/diagnostics.cpp:find_group	8	diagnostics	unclassified
 sema/intro/diagnostics.cpp:format_into	64	diagnostics	unclassified
 sema/intro/diagnostics.cpp:group_reaches	25	diagnostics	unclassified
-sema/overload/builtin-candidates.cpp:SemanticAnalysis::add_builtin_candidate	17	conversions-overload	unclassified
-sema/overload/builtin-candidates.cpp:SemanticAnalysis::add_builtin_types	37	conversions-overload	unclassified
-sema/overload/builtin-candidates.cpp:SemanticAnalysis::binary_builtin_candidates	88	conversions-overload	unclassified
-sema/overload/builtin-candidates.cpp:SemanticAnalysis::builtin_candidates	20	conversions-overload	unclassified
-sema/overload/builtin-candidates.cpp:SemanticAnalysis::builtin_operand	30	conversions-overload	unclassified
-sema/overload/builtin-candidates.cpp:SemanticAnalysis::builtin_pointer_types	23	conversions-overload	unclassified
-sema/overload/builtin-candidates.cpp:SemanticAnalysis::convert_for_builtin	28	conversions-overload	unclassified
-sema/overload/builtin-candidates.cpp:SemanticAnalysis::same_type_builtin_candidates	34	conversions-overload	unclassified
-sema/overload/builtin-candidates.cpp:SemanticAnalysis::surrogate_candidates	40	conversions-overload	unclassified
-sema/overload/builtin-candidates.cpp:SemanticAnalysis::unary_builtin_candidates	29	conversions-overload	unclassified
-sema/overload/builtin-candidates.cpp:add_once	7	conversions-overload	unclassified
-sema/overload/builtin-candidates.cpp:fundamental	4	conversions-overload	unclassified
-sema/overload/builtin-candidates.cpp:is_comparison	15	conversions-overload	unclassified
-sema/overload/builtin-candidates.cpp:of_both	10	conversions-overload	unclassified
+sema/overload/builtin-candidates.cpp:SemanticAnalysis::add_builtin_candidate	17	conversions-overload	partial	rules/overload/built-in-candidates.cpp	long double, whose conversions are refused, is no candidate type
+sema/overload/builtin-candidates.cpp:SemanticAnalysis::add_builtin_types	37	conversions-overload	partial	rules/overload/built-in-candidates.cpp	long double, whose conversions are refused, is no candidate type
+sema/overload/builtin-candidates.cpp:SemanticAnalysis::binary_builtin_candidates	88	conversions-overload	partial	rules/overload/built-in-candidates.cpp	long double, whose conversions are refused, is no candidate type
+sema/overload/builtin-candidates.cpp:SemanticAnalysis::builtin_candidates	20	conversions-overload	partial	rules/overload/built-in-candidates.cpp	long double, whose conversions are refused, is no candidate type
+sema/overload/builtin-candidates.cpp:SemanticAnalysis::builtin_operand	30	conversions-overload	partial	rules/overload/built-in-candidates.cpp	long double, whose conversions are refused, is no candidate type
+sema/overload/builtin-candidates.cpp:SemanticAnalysis::builtin_pointer_types	23	conversions-overload	partial	rules/overload/built-in-candidates.cpp	long double, whose conversions are refused, is no candidate type
+sema/overload/builtin-candidates.cpp:SemanticAnalysis::convert_for_builtin	28	conversions-overload	ported	rules/overload/built-in-candidates.cpp	BuiltInCandidates::converted
+sema/overload/builtin-candidates.cpp:SemanticAnalysis::same_type_builtin_candidates	34	conversions-overload	partial	rules/overload/built-in-candidates.cpp	long double, whose conversions are refused, is no candidate type
+sema/overload/builtin-candidates.cpp:SemanticAnalysis::surrogate_candidates	40	conversions-overload	partial	rules/overload/user-conversion.cpp	UserConversionRules::to_function: the one conversion to a function type, of a class without operator()
+sema/overload/builtin-candidates.cpp:SemanticAnalysis::unary_builtin_candidates	29	conversions-overload	partial	rules/overload/built-in-candidates.cpp	long double, whose conversions are refused, is no candidate type
+sema/overload/builtin-candidates.cpp:add_once	7	conversions-overload	replaced	rules/overload/built-in-candidates.cpp	the candidate type set and the table of the operators
+sema/overload/builtin-candidates.cpp:fundamental	4	conversions-overload	replaced	rules/overload/built-in-candidates.cpp	the candidate type set and the table of the operators
+sema/overload/builtin-candidates.cpp:is_comparison	15	conversions-overload	replaced	rules/overload/built-in-candidates.cpp	the candidate type set and the table of the operators
+sema/overload/builtin-candidates.cpp:of_both	10	conversions-overload	replaced	rules/overload/built-in-candidates.cpp	the candidate type set and the table of the operators
 sema/overload/call-candidates.cpp:SemanticAnalysis::callee_name	71	conversions-overload	unclassified
 sema/overload/call-candidates.cpp:SemanticAnalysis::function_candidates	17	conversions-overload	unclassified
 sema/overload/call-candidates.cpp:SemanticAnalysis::resolve_call	236	conversions-overload	unclassified
@@ -2964,7 +2964,7 @@ sema/overload/function-address.cpp:SemanticAnalysis::template_id_for_target	104	
 sema/overload/function-address.cpp:without_parentheses	8	conversions-overload	unclassified
 sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::class_sequence	36	conversions-overload	unclassified
 sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::converting_specializations	32	conversions-overload	unclassified
-sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::has_implicit_conversion_functions	10	conversions-overload	unclassified
+sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::has_implicit_conversion_functions	10	conversions-overload	replaced	rules/overload/user-conversion.cpp	UserConversionRules::visible
 sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::implicit_conversion_sequence	98	conversions-overload	unclassified
 sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::object_sequence	69	conversions-overload	unclassified
 sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::reference_sequence	112	conversions-overload	unclassified
@@ -3015,11 +3015,11 @@ sema/overload/overload-resolution.cpp:SemanticAnalysis::overrides_element	58	con
 sema/overload/overload-resolution.cpp:SemanticAnalysis::ranked_function	946	conversions-overload	unclassified
 sema/overload/overload-resolution.cpp:designated_list	11	conversions-overload	unclassified
 sema/overload/overload-resolution.cpp:uses_decltype	12	conversions-overload	unclassified
-sema/overload/user-defined-conversion.cpp:SemanticAnalysis::chosen_conversion	44	conversions-overload	unclassified
-sema/overload/user-defined-conversion.cpp:SemanticAnalysis::conversion_function_candidates	47	conversions-overload	unclassified
-sema/overload/user-defined-conversion.cpp:SemanticAnalysis::converting_constructor_candidates	23	conversions-overload	unclassified
-sema/overload/user-defined-conversion.cpp:SemanticAnalysis::user_defined_conversion	29	conversions-overload	unclassified
-sema/overload/user-defined-conversion.cpp:undecided	7	conversions-overload	unclassified
+sema/overload/user-defined-conversion.cpp:SemanticAnalysis::chosen_conversion	44	conversions-overload	ported	rules/overload/user-conversion.cpp	UserConversionRules::to_class, to_value, to_reference
+sema/overload/user-defined-conversion.cpp:SemanticAnalysis::conversion_function_candidates	47	conversions-overload	ported	rules/overload/user-conversion.cpp	UserConversionRules::to_class, to_value, to_reference
+sema/overload/user-defined-conversion.cpp:SemanticAnalysis::converting_constructor_candidates	23	conversions-overload	ported	rules/overload/user-conversion.cpp	UserConversionRules::to_class, to_value, to_reference
+sema/overload/user-defined-conversion.cpp:SemanticAnalysis::user_defined_conversion	29	conversions-overload	ported	rules/overload/user-conversion.cpp	UserConversionRules::to_class, to_value, to_reference
+sema/overload/user-defined-conversion.cpp:undecided	7	conversions-overload	ported	rules/overload/user-conversion.cpp	UserConversionRules::to_class, to_value, to_reference
 sema/semantic-analysis.cpp:SemanticAnalysis::SemanticAnalysis	8	model	unclassified
 sema/semantic-analysis.cpp:SemanticAnalysis::access_error(SyntaxRef, const char *, const char *)	5	model	unclassified
 sema/semantic-analysis.cpp:SemanticAnalysis::access_error(TokenIndex, const char *, const char *)	7	model	unclassified

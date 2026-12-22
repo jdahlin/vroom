@@ -18,6 +18,8 @@
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 #include "../overload/overload-resolution.h"
+#include "../overload/user-conversion.h"
+#include "../class/member-lookup.h"
 
 namespace cplusplus::sema2
 {
@@ -387,6 +389,11 @@ ExpressionRules::function_call(PostfixOperationCall written)
                                    context.next_declaration());
             return dependent_call(written.node, unresolved, arguments);
         }
+        if (dependent_arguments && parenthesized && !found.empty() &&
+            (found.first()->as_function() || found.first()->as_template()))
+            return context.not_yet(name_written, "temp.dep",
+                                   "a name in parentheses called with a "
+                                   "type-dependent argument");
         /* [basic.lookup.argdep]/3: "The set of declarations found by the
            lookup of the name is the union of X and Y": Y alone when X is
            empty */
@@ -888,9 +895,22 @@ ExpressionRules::call_of(SyntaxElement callee, Location place,
         return dependent_call(callee, target, arguments);
     /* [over.call.object]: an object of class type is called by its
        operator() or a surrogate call function */
-    if (type.as_class())
-        return context.not_yet(place, "over.call.object",
-                               "a call of an object of class type");
+    if (auto c = type.as_class()) {
+        auto surrogate =
+            UserConversionRules(context, false).to_function(target);
+        if (!surrogate)
+            return surrogate.failure();
+        auto operators = MemberLookupRules(context).lookup(
+            *c, Name::operator_of(PreprocessingOpOrPunc::LeftParenthesis),
+            place);
+        if (!operators)
+            return operators.failure();
+        if (!*surrogate || !operators->found.empty())
+            return context.not_yet(place, "over.call.object",
+                                   "a call of an object of class type");
+        target = **surrogate;
+        type = target.type();
+    }
     /* [expr.mptr.oper]/6: "If the result of .* or ->* is a function, then
        that result can be used only as the operand for the function call
        operator ()." */

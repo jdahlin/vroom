@@ -234,7 +234,7 @@ DeclarationRules::member_function_template_declared(
        type-specifier declares a constructor */
     Restore<bool> constructor(constructor_declarator,
                               !written_specifiers || specifiers.typeless);
-    if (constructor_declarator && !names_constructor(*meaning)) {
+    if (!names_typeless(*meaning)) {
         context.not_yet(declarator_written, "temp.mem",
                         "this member function template");
         return none_value;
@@ -246,6 +246,14 @@ DeclarationRules::member_function_template_declared(
                            "templates");
         return none_value;
     }
+    /* [class.conv.fct] */
+    bool conversion =
+        meaning->function && context.name(meaning->id).is_conversion();
+    if (!written_specifiers)
+        specifiers.typeless = true;
+    if (conversion && !specifiers.friend_ &&
+        !conversion_specifiers(specifiers, meaning->id))
+        return none_value;
     /* [class.static.mfct]: static, of its specializations */
     bool static_ = specifiers.storage.kind == StorageClass::Static;
     if (specifiers.friend_ && !specifiers.typedef_ &&
@@ -255,7 +263,7 @@ DeclarationRules::member_function_template_declared(
                                         constraints, specifiers, definition);
     if (specifiers.typedef_ || specifiers.friend_ ||
         (specifiers.storage.kind != StorageClass::None && !static_) ||
-        (specifiers.explicit_ && !constructor_declarator) ||
+        (specifiers.explicit_ && !constructor_declarator && !conversion) ||
         !meaning->function) {
         context.not_yet(declarator_written, "temp.mem",
                         "this member function template");
@@ -1256,7 +1264,7 @@ void DeclarationRules::function_template_definition(
                            "definition");
         return;
     }
-    if (constructor_declarator && !names_constructor(*meaning)) {
+    if (!names_typeless(*meaning)) {
         context.not_yet(written, "temp.mem", "a constructor template");
         return;
     }

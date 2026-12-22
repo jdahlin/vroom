@@ -11,9 +11,6 @@
  * conversions are required to match an argument to a parameter type, the
  * implicit conversion sequence is the standard conversion sequence
  * consisting of the identity conversion".
- *
- * Conversion functions are refused where they are declared: a class
- * converts to itself, its bases and by the target's constructors.
  */
 #include "implicit-conversion-sequence.h"
 #include "../class/special-members.h"
@@ -163,9 +160,8 @@ Analysed<Sequence> ConversionSequenceRules::implicit(Expression argument,
    argument expression has a derived class type, the implicit conversion
    sequence is a derived-to-base conversion from the derived class to the
    base class" ([over.ics.scs]/3: of Conversion rank); of another type, a sequence that converts
-   to a class is user-defined ([over.ics.user]: by a converting
-   constructor; sema2 declares no conversion function, so none converts
-   from one).  Otherwise it is the standard conversion
+   to or from a class is user-defined ([over.ics.user]: by a converting
+   constructor or a conversion function).  Otherwise it is the standard conversion
    sequence the conversion rules classify ([over.ics.scs]) */
 Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
                                                      Type to)
@@ -194,7 +190,7 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
             s.conversion.rank = ConversionRank::Conversion;
             return s;
         }
-        if (to.as_class() && to.as_class()->has_constructors() && user_defined)
+        if (user_defined)
             return user(argument, to);
         return bad();
     }
@@ -266,6 +262,14 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
                 (context.unqualified(t1) == context.unqualified(one.type()) ||
                  derived_to_base(one.type(), t1)))
                 return this->reference(one, reference);
+        }
+        /* /1: "or, if the conversion function returns an entity of a type
+           that is a derived class of the parameter type, a derived-to-base
+           conversion"; [dcl.init.ref]/5.1.2, /5.3.2 */
+        if (!related && !from_list && user_defined && t2.as_class()) {
+            auto direct = user(argument, reference.type());
+            if (!direct || direct->form != Sequence::Form::Bad)
+                return direct;
         }
         if (!binds_rvalues || t1.as_function_type() ||
             (t1.as_array() && !from_list))
@@ -389,7 +393,9 @@ int ConversionSequenceRules::compare(const Sequence &a, const Sequence &b)
        either case the second standard conversion sequence of U1 is better
        than the second standard conversion sequence of U2." */
     if (a.form != Sequence::Form::User || a.ambiguous || b.ambiguous ||
-        !(a.by == b.by) ||
+        !(a.by == b.by))
+        return 0;
+    if (!a.by &&
         !(context.unqualified(a.target) == context.unqualified(b.target)))
         return 0;
     return compare_standard(a, b);

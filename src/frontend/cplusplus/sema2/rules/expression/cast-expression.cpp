@@ -138,9 +138,28 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     if (to.as_array() || to.as_function_type())
         return context.not_yet(at, "expr.static.cast",
                                "a cast to an array or function type");
-    if (to.as_class() || operand.type().as_class())
+    if (to.as_class())
         return context.not_yet(at, "expr.static.cast",
-                               "a cast to or from a class type");
+                               "a cast to a class type");
+    /* [expr.static.cast]/4: by a conversion function ([class.conv.fct]) */
+    if (operand.type().as_class()) {
+        if (!by_static)
+            return no_cast(at, kinds, operand, to);
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Temporary,
+                      .written = {},
+                      .place = at});
+        initialization.direct = true;
+        auto converted = initialization.converted_if_viable(to, operand);
+        if (!converted)
+            return converted.failure();
+        if (!*converted)
+            return context.ill_formed(at, "expr.static.cast",
+                                      "cannot convert '{}' to '{}' without a "
+                                      "conversion operator",
+                                      operand.type(), to);
+        return **converted;
+    }
     InitializationRules initialization(context);
     auto value = initialization.pointer_value(operand);
     if (!value)

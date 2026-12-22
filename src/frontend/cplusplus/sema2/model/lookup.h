@@ -113,6 +113,9 @@ class LookupResult
     /* [class.pre]/2: `c` by its injected-class-name, a public member of
        itself */
     static LookupResult injected_class_name(Class c);
+    /* [class.member.lookup]/4: the conversion function `f`, of the type a
+       conversion-function-id names */
+    static LookupResult conversion_function(Declaration f);
     [[nodiscard]] bool is_injected() const
     {
         return injected;

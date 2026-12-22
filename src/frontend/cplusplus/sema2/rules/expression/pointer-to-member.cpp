@@ -174,6 +174,10 @@ Analysed<Expression> ExpressionRules::member_pointer_values(Location at,
             return called.failure();
         if (*called)
             return **called;
+        if (Checked converted = built_in_converted(
+                at, PreprocessingOpOrPunc::ArrowStar, left, right);
+            !converted)
+            return converted.failure();
     }
     InitializationRules initialization(context);
     if (right.type().as_class())

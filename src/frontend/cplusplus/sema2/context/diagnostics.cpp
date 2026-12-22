@@ -350,6 +350,17 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
     size_t length = 0;
     const char *name = spelling(d.name(), &length);
     out.append(name, length);
+    append_conversion_type(out, d);
+}
+
+void Diagnostics::append_conversion_type(DiagnosticText &out,
+                                         Declaration d) const
+{
+    auto conversion = d.as_function();
+    if (!conversion || !d.name().is_conversion())
+        return;
+    out.append(" ");
+    append_type(out, conversion->declared_return_type());
 }
 
 void Diagnostics::append_type(DiagnosticText &out, Type type) const

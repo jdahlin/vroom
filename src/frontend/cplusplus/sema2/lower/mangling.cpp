@@ -237,9 +237,10 @@ void Mangler::specialization_encoding(Specialization specialization)
     template_args(specialization, of);
     if (nested)
         writer.write(itanium::Terminal::EEnd);
-    /* [abi:mangling-type]: a constructor template's specialization
-       encodes no return type */
-    if (!pattern.is_constructor())
+    /* [abi:mangle.function-type]: "The exceptions mentioned in (1) and (2)
+       above, for which the return type is never included, are":
+       "Constructors.", conversion operator functions */
+    if (!pattern.is_constructor() && !pattern.name().is_conversion())
         type(pattern.declared_return_type());
     bare_function_type(pattern);
     /* [impl.clang]: a trailing requires-clause, Q <expression> after the
@@ -729,6 +730,12 @@ void Mangler::unqualified_name(Declaration entity)
        name, by its operator and (of + - * &) whether it is unary */
     if (entity.name().is_operator()) {
         writer.write(operator_name(*entity.as_function()));
+        return;
+    }
+    /* "::= cv <type>  # (cast)", the type converted to */
+    if (entity.name().is_conversion()) {
+        writer.write(itanium::Terminal::CvCast);
+        type(entity.as_function()->declared_return_type());
         return;
     }
     /* [abi:mangle.name]: "<unqualified-name> ::= DC <source-name>+ E", the

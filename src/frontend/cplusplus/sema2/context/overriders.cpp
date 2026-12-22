@@ -36,6 +36,7 @@ void virtual_members(const SubobjectPlace &at, OwnedArray<VirtualMember> &out)
                     .at = at});
 }
 
+/* ([class.conv.fct]/1: a conversion function's name is its type too) */
 bool same_virtual_signature(Function a, Function b)
 {
     if (a.name().is_destructor() || b.name().is_destructor())
@@ -43,7 +44,8 @@ bool same_virtual_signature(Function a, Function b)
     CvQualifiers ca = a.object_qualifiers();
     CvQualifiers cb = b.object_qualifiers();
     return a.name() == b.name() && a.parameters() == b.parameters() &&
-           ca.const_ == cb.const_ && ca.volatile_ == cb.volatile_;
+           ca.const_ == cb.const_ && ca.volatile_ == cb.volatile_ &&
+           (!a.name().is_conversion() || a.return_type() == b.return_type());
 }
 
 /* the class a return type points or refers to */

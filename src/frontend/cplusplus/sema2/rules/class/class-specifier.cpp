@@ -159,20 +159,28 @@ DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
     if (!id || !id.is_identifier())
         return context.not_yet(written.class_head(), "class.pre",
                                "this class-head-name");
-    auto region =
-        nested_name_specifier(context, qualified.nested_name_specifier);
-    if (!region)
-        return region.failure();
-    if (region->kind() == QualifiedRegion::Kind::Enumeration)
-        return context.not_yet(written.class_head(), "class.pre",
-                               "this class-head-name");
     Name name = context.name(id);
-    auto found = QualifiedNameRules(context).lookup(*region, name, id);
-    if (!found)
-        return found.failure();
     Optional<Class> declared;
-    if (auto first = found->first())
-        declared = first->as_class();
+    {
+        /* [class.access]/6: the names of the nested-name-specifier are used
+           as from the member declared */
+        DeferredAccessCheck access(context);
+        auto region =
+            nested_name_specifier(context, qualified.nested_name_specifier);
+        if (!region)
+            return region.failure();
+        if (region->kind() == QualifiedRegion::Kind::Enumeration)
+            return context.not_yet(written.class_head(), "class.pre",
+                                   "this class-head-name");
+        auto found = QualifiedNameRules(context).lookup(*region, name, id);
+        if (!found)
+            return found.failure();
+        access.collected();
+        if (auto first = found->first())
+            declared = first->as_class();
+        if (declared)
+            context.access_from = declared->scope();
+    }
     if (!declared)
         return context.ill_formed(
             id, "class.pre", "no class named '{}' is declared there", name);
@@ -1095,7 +1103,9 @@ void DeclarationRules::member_function_definition(
     Restore<bool> constructor(constructor_declarator,
                               !written.decl_specifier_seq() ||
                                   specifiers.typeless);
-    if (constructor_declarator && !names_constructor(*meaning)) {
+    if (!written.decl_specifier_seq())
+        specifiers.typeless = true;
+    if (!names_typeless(*meaning)) {
         context.not_yet(written, "class.ctor",
                         "a function definition without decl-specifiers "
                         "that declares no constructor");
@@ -1271,6 +1281,10 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
     for (auto it = here.begin(); it != here.end(); ++it) {
         Declaration previous = *it;
         auto function = previous.as_function();
+        /* [class.conv.fct]/1: one of another type is another function */
+        if (function && name.is_conversion() &&
+            !(function->declared_return_type() == returns))
+            continue;
         /* ([namespace.udecl]/14: a base's function is hidden, not declared
            twice) */
         if ((function && it.entry().is_using()) || previous.as_base_using())
@@ -1291,6 +1305,10 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
             t && t->templated() == DeclarationKind::Function)
             continue;
         context.drop_parameters(meaning.parameters);
+        if (name.is_conversion())
+            return context.ill_formed(id, "class.mem",
+                                      "conversion function cannot be "
+                                      "redeclared");
         return context.ill_formed(id, "class.mem", "a member declared twice");
     }
     Function declared = context.declare_function(context.location(id), name,
@@ -1391,6 +1409,7 @@ void DeclarationRules::constructor_declaration(
     Restore<bool> constructor(constructor_declarator, true);
     Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::NonStaticMember);
     for (SyntaxElement member : declarators) {
+        constructor_declarator = true;
         /* (a destructor's virt-specifiers: ~C() override) */
         VirtualSpecifiers virtuals;
         SyntaxElement gnu = syntax::gnu_declarator(member);
@@ -1418,7 +1437,7 @@ void DeclarationRules::constructor_declaration(
                                   Type::fundamental(FundamentalType::Void));
         if (!meaning)
             continue;
-        if (!names_constructor(*meaning)) {
+        if (!names_typeless(*meaning)) {
             context.not_yet(member, "class.mem",
                             "a member-declaration without decl-specifiers "
                             "that declares no constructor");
@@ -1486,6 +1505,13 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
                                        mutable_);
 }
 
+bool DeclarationRules::names_typeless(const DeclaratorMeaning &meaning)
+{
+    if (meaning.function && context.name(meaning.id).is_conversion())
+        constructor_declarator = false;
+    return !constructor_declarator || names_constructor(meaning);
+}
+
 /* [dcl.fct.spec]/3: explicit is a constructor's or conversion function's
    alone (clang's words); [dcl.type]/3: a declaration that declares no
    constructor or destructor has a type-specifier */
@@ -1495,6 +1521,20 @@ DeclarationRules::constructor_specifiers(const DeclSpecifiers &specifiers,
 {
     bool constructor = constructor_declarator && meaning.function &&
                        names_constructor(meaning);
+    bool conversion =
+        meaning.function && context.name(meaning.id).is_conversion();
+    bool static_ = specifiers.storage.kind == StorageClass::Static;
+    if (conversion) {
+        constructor_declarator = false;
+        return conversion_specifiers(specifiers, meaning.id);
+    }
+    if (constructor && static_) {
+        const char *what = "constructor";
+        if (context.name(meaning.id).is_destructor())
+            what = "destructor";
+        return context.ill_formed(specifiers.storage.at, "class.ctor",
+                                  "{} cannot be declared 'static'", what);
+    }
     if (specifiers.explicit_ &&
         (!constructor || context.name(meaning.id).is_destructor()))
         return context.ill_formed(specifiers.explicit_, "dcl.fct.spec",
