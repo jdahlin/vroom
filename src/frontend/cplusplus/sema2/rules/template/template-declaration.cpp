@@ -1001,7 +1001,7 @@ DeclarationRules::default_arguments(TemplateParameterList written,
                                     ScratchFrame<TemplateParameter> *parameters)
 {
     uint32_t i = 0;
-    Optional<Failed> failed;
+    Failures failed;
     for (syntax::TemplateParameter p : written.template_parameters()) {
         TemplateParameter parameter = (*parameters)[i];
         uint32_t obliged = context.obligations.size();
@@ -1061,8 +1061,7 @@ DeclarationRules::default_arguments(TemplateParameterList written,
         });
         /* (the other default arguments all the same) */
         if (!analysed) {
-            if (!failed || analysed.unsupported())
-                failed = analysed.failure();
+            failed.add(analysed);
             i++;
             continue;
         }
@@ -1072,7 +1071,7 @@ DeclarationRules::default_arguments(TemplateParameterList written,
         i++;
     }
     if (failed)
-        return *failed;
+        return failed.failed();
     return done;
 }
 
