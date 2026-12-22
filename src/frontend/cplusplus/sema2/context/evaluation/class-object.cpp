@@ -278,10 +278,10 @@ bool Evaluator::string_elements(ConstantAddress place, ArrayType array,
     uint8_t *to = in->bytes + place.offset();
     memset(to, 0, size_t{size} * array.bound());
     memset(in->mask + place.offset(), 0xff, size_t{size} * array.bound());
-    for (uint32_t i = 0; i < units.count && i < array.bound(); i++) {
-        uint32_t unit = context.code_unit(units, i);
-        memcpy(to + size_t{i} * size, &unit, size);
-    }
+    context.write_units(
+        units,
+        static_cast<uint32_t>(std::min<uint64_t>(units.count, array.bound())),
+        size, to);
     return true;
 }
 

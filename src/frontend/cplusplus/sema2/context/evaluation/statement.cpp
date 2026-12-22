@@ -2,6 +2,7 @@
  * statement.cpp: the execution of a constexpr function's statements
  * (evaluator.h).
  */
+#include "../case-match.h"
 #include "evaluator.h"
 
 namespace cplusplus::sema2
@@ -138,29 +139,15 @@ Evaluator::Flow Evaluator::switched(Statement s)
             flow = failed();
         } else {
             FundamentalType type = s.loop_condition()->type().representation();
-            common::Int128 known = context.integer_of(
-                held(condition, s.loop_condition()->type()), type);
-            bool is_signed = context.is_signed(type);
-            Optional<Statement> matched;
-            Optional<Statement> otherwise;
-            auto visit = [&](Statement label) {
-                if (label.is_default()) {
-                    otherwise = label;
-                    return;
-                }
-                ConstantValue low = *label.case_value();
-                ConstantValue high = label.case_last().value_or(low);
-                if (common::integer_compare(
-                        common::Comparison::LessEqual, is_signed,
-                        context.integer_of(low, type), known) &&
-                    common::integer_compare(common::Comparison::LessEqual,
-                                            is_signed, known,
-                                            context.integer_of(high, type)))
-                    matched = label;
-            };
-            each_case(s.body(), visit);
-            if (!matched)
-                matched = otherwise;
+            CaseMatch match{
+                .context = context,
+                .type = type,
+                .known = context.integer_of(
+                    held(condition, s.loop_condition()->type()), type),
+                .matched = none_value,
+                .fallback = none_value};
+            each_case(s.body(), match);
+            Optional<Statement> matched = match.target();
             if (matched) {
                 Restore<Optional<Statement>> outer(frame.seeking);
                 frame.seeking = matched;

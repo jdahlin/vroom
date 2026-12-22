@@ -75,11 +75,7 @@ bool Evaluator::fold_part(Expression e, Type type, uint64_t offset,
         EvaluationResult bits = fold_leaf(element);
         if (bits.status != EvaluationStatus::Value)
             return false;
-        for (uint32_t k = 0; k < member->bit_width(); k++) {
-            uint64_t bit = member->bit_shift() + uint64_t{k};
-            made.bytes[at + bit / 8] |=
-                static_cast<uint8_t>((bits.value.bits() >> k & 1) << bit % 8);
-        }
+        set_bit_field_bits(made.bytes.data() + at, *member, bits.value.bits());
     }
     return true;
 }

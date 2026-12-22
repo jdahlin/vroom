@@ -2686,13 +2686,7 @@ Symbol Lowering::string_symbol(Expression literal)
         context.layout(literal.type().as_array()->element())->size);
     OwnedArray<uint8_t> bytes;
     bytes.resize((static_cast<size_t>(units.count) + 1) * size);
-    for (uint32_t i = 0; i < units.count; i++) {
-        uint32_t unit = context.code_unit(units, i);
-        /* little-endian, as the targets are */
-        for (uint8_t b = 0; b < size; b++)
-            bytes[static_cast<size_t>(i) * size + b] =
-                static_cast<uint8_t>(unit >> (8 * b));
-    }
+    context.write_units(units, units.count, size, bytes.data());
     /* [lex.string]/12: "is appended to every string-literal" (resize()
        leaves what the memory held) */
     memset(bytes.data() + static_cast<size_t>(units.count) * size, 0, size);

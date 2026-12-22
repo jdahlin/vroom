@@ -96,7 +96,7 @@ bool Evaluator::active(const ConstantView &in, ConstantAddress place,
 
 /* [class.bit]: the bits of `member` in `bytes`, which begin with its first
    one's byte: up to nine of a packed one's */
-static uint32_t bit_field_bytes(DataMember member)
+uint32_t bit_field_bytes(DataMember member)
 {
     return (uint32_t{member.bit_shift()} + member.bit_width() + 7) / 8;
 }
@@ -119,8 +119,7 @@ static common::UInt128 bit_field_bits(const uint8_t *bytes, DataMember member)
     return bits & low_wide_bits(member.bit_width());
 }
 
-static void set_bit_field_bits(uint8_t *bytes, DataMember member,
-                               common::UInt128 bits)
+void set_bit_field_bits(uint8_t *bytes, DataMember member, common::UInt128 bits)
 {
     common::UInt128 ones = low_wide_bits(member.bit_width());
     for (uint32_t i = 0; i < bit_field_bytes(member); i++) {
