@@ -226,10 +226,103 @@ Analysed<Optional<Function>> TemplateRules::declared_specialization(
     return made;
 }
 
+bool TemplateRules::deduce_from_overloads(Type parameter, Expression set,
+                                          ScratchFrame<Deduced> &deduced)
+{
+    for (uint32_t i = 0; i < set.overload_count(); i++)
+        if (set.overload(i).as_template())
+            return true;
+    Type p = parameter;
+    if (auto reference = p.as_reference())
+        p = reference->referred();
+    else if (!p.as_array())
+        p = p.unqualified();
+    bool to_function = static_cast<bool>(p.as_function_type());
+    OwnedArray<Deduced> before;
+    for (Deduced d : deduced)
+        before.append(d);
+    OwnedArray<Deduced> only;
+    uint32_t matches = 0;
+    for (uint32_t i = 0; i < set.overload_count(); i++) {
+        Type a = context.type_of(*set.overload(i).as_function());
+        if (!to_function)
+            a = context.pointer_to(a);
+        for (uint32_t k = 0; k < before.size(); k++)
+            deduced.set(k, before[k]);
+        if (!deduce_type(p, a, deduced))
+            continue;
+        if (matches++ == 0)
+            for (Deduced d : deduced)
+                only.append(d);
+    }
+    for (uint32_t k = 0; k < before.size(); k++) {
+        if (matches == 1)
+            deduced.set(k, only[k]);
+        else
+            deduced.set(k, before[k]);
+    }
+    return matches != 0;
+}
+
+Analysed<Optional<Function>> TemplateRules::addressed_specialization(
+    Template of, Optional<FunctionType> target,
+    CheckedSpan<const TemplateArgument> specified)
+{
+    Optional<Declaration> pattern = of.pattern();
+    if (!pattern || !pattern->as_function() ||
+        specified.size() > of.parameter_count())
+        return Optional<Function>();
+    /* (`specified` may lie in a scratch frame below) */
+    OwnedArray<TemplateArgument> given;
+    for (TemplateArgument argument : specified)
+        given.append(argument);
+    ScratchFrame<Deduced> deduced(context.scratch);
+    for (uint32_t i = 0; i < of.parameter_count(); i++) {
+        if (i < given.size())
+            deduced.append(
+                {.argument = given[i], .found = true, .explicit_ = true});
+        else
+            deduced.append({});
+    }
+    depth = of.depth();
+    if (target) {
+        Function function = *pattern->as_function();
+        ParameterList parameters = function.parameters();
+        if (parameters.variadic() != target->is_variadic())
+            return Optional<Function>();
+        auto given_type = target->parameter_types().begin();
+        auto end = target->parameter_types().end();
+        for (Parameter parameter : parameters) {
+            Type p = parameter.type;
+            if (!p.as_array())
+                p = p.unqualified();
+            if (given_type == end || !deduce_type(p, *given_type, deduced))
+                return Optional<Function>();
+            ++given_type;
+        }
+        if (!(given_type == end) ||
+            !deduce_type(function.return_type(), target->return_type(),
+                         deduced))
+            return Optional<Function>();
+    }
+    return deduced_specialization(of, deduced);
+}
+
 /* [temp.deduct.call]/2-/4: P and A adjusted, then matched */
 bool TemplateRules::deduce_from_argument(Type parameter, Expression argument,
                                          ScratchFrame<Deduced> &deduced)
 {
+    /* [temp.deduct.call]/6: "If the argument is an overload set containing
+       one or more function templates, the parameter is treated as a
+       non-deduced context.  If the argument is an overload set (not
+       containing function templates), trial argument deduction is
+       attempted using each of the members of the set.  If deduction
+       succeeds for only one of the overload set members, that member is
+       used as the argument value for the deduction.  If deduction succeeds
+       for more than one member of the overload set the parameter is
+       treated as a non-deduced context." */
+    if (argument.kind() == ExpressionKind::OverloadSet)
+        return deduce_from_overloads(parameter, argument, deduced);
     Type p = parameter;
     Type a = argument.type();
     if (auto reference = p.as_reference()) {
@@ -476,6 +569,10 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         for (Type p : function->parameter_types()) {
             if (given == end || !deduce_type(p, *given, deduced))
                 return false;
+            /* (no conversion makes one function type's parameter another's:
+               a P without template parameters matches its A alone) */
+            if (!p.is_dependent() && !(p == *given))
+                return false;
             ++given;
         }
         return given == end;
@@ -508,8 +605,12 @@ bool TemplateRules::at_least_as_specialized(Template a, Template b,
                        !pb->as_function()->object_class();
     ScratchFrame<Type> as(context.scratch);
     ordered_parameters(a, with_object, false, as);
+    if (count == whole_type)
+        as.append(pa->as_function()->return_type());
     ScratchFrame<Type> bs(context.scratch);
     ordered_parameters(b, with_object, reversed, bs);
+    if (count == whole_type)
+        bs.append(pb->as_function()->return_type());
     ScratchFrame<Deduced> deduced(context.scratch);
     for (uint32_t i = 0; i < b.parameter_count(); i++)
         deduced.append({});

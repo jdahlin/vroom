@@ -162,6 +162,12 @@ Run<DeclarationIndex> Context::listed(CheckedSpan<const Variable> variables)
     return list(storage.variable_lists, variables);
 }
 
+Run<DeclarationIndex>
+Context::listed(CheckedSpan<const Declaration> declarations)
+{
+    return list(storage.variable_lists, declarations);
+}
+
 void Context::initialize_variable(Variable variable, Expression initializer)
 {
     Storage::DeclarationRecord &d = storage.declarations[variable.index()];

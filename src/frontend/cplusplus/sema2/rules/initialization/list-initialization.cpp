@@ -40,7 +40,7 @@ Analysed<Expression> InitializationRules::class_list_initialize(
            direct-initialization for direct-list-initialization)." */
         Optional<Expression> first;
         if (items.size() == 1 && !braced(items[0])) {
-            auto value = ExpressionRules(context).expression(items[0]);
+            auto value = ExpressionRules(context).operand_of_target(items[0]);
             if (!value)
                 return value.failure();
             Type source = value->type();
@@ -70,7 +70,7 @@ Analysed<Expression> InitializationRules::class_list_initialize(
             return context.not_yet(item, "over.match.list",
                                    "a braced-init-list as a constructor's "
                                    "argument");
-        auto value = ExpressionRules(context).expression(item);
+        auto value = ExpressionRules(context).operand_of_target(item);
         if (!value)
             return value.failure();
         arguments.append(*value);
@@ -223,7 +223,7 @@ InitializationRules::aggregate_element(DataMember member, SyntaxElement item,
     if (braced(item))
         return list_initialize(type, BracedInitList(item), true);
     if (!analysed) {
-        auto value = ExpressionRules(context).expression(item);
+        auto value = ExpressionRules(context).operand_of_target(item);
         if (!value)
             return value.failure();
         analysed = *value;

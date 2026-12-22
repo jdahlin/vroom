@@ -8,6 +8,7 @@
 #include "../conversion/standard-conversions.h"
 #include "../expression/expressions.h"
 #include "../overload/implicit-conversion-sequence.h"
+#include "../overload/overloaded-address.h"
 
 #include <array>
 #include <bit>
@@ -41,7 +42,7 @@ InitializationRules::initialize(Type destination, const SyntaxElement &written)
                                        true);
             /* [dcl.init]/15: the = form is copy-initialization */
             ExpressionRules expressions(context);
-            auto value = expressions.expression(clause);
+            auto value = expressions.operand_of_target(clause);
             if (!value)
                 return value.failure();
             return copy_initialize(destination, *value);
@@ -98,7 +99,7 @@ InitializationRules::direct_initialize(Type destination,
     if (items.size() != 1)
         return excess_elements();
     ExpressionRules expressions(context);
-    auto value = expressions.expression(items[0]);
+    auto value = expressions.operand_of_target(items[0]);
     if (!value)
         return value.failure();
     return copy_initialize(destination, *value);
@@ -153,7 +154,7 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
                                "a braced-init-list or pack expansion in "
                                "a braced-init-list");
     ExpressionRules expressions(context);
-    auto value = expressions.expression(element);
+    auto value = expressions.operand_of_target(element);
     if (!value)
         return value.failure();
     /* /3.9: "Otherwise, if the initializer list has a single element of
@@ -400,6 +401,15 @@ Checked InitializationRules::check_narrowing(Type destination,
 Analysed<Expression>
 InitializationRules::copy_initialize(Type destination, Expression initializer)
 {
+    /* [over.over]/1: the target "can be: an object or reference being
+       initialized" */
+    if (OverloadedAddress::to_resolve(initializer, destination)) {
+        auto chosen =
+            OverloadedAddress(context).resolved(initializer, destination);
+        if (!chosen)
+            return chosen.failure();
+        initializer = *chosen;
+    }
     /* [temp.inst]/2: the classes the conversion inspects */
     if (Checked made = ConversionSequenceRules(context).complete_inspected(
             initializer.type(), destination);
@@ -977,6 +987,9 @@ InitializationRules::bind_reference(ReferenceType reference,
     related = related || to_base;
     bool compatible = related && (!cv2.const_ || cv1.const_) &&
                       (!cv2.volatile_ || cv1.volatile_);
+    /* (a function that does not throw is one that may) */
+    if (!related && t1.as_function_type() && t2.as_function_type())
+        compatible = OverloadedAddress(context).compatible(t2, t1);
     if (t1.as_class() && !related)
         return context.not_yet(initializer.where(), "dcl.init.ref",
                                "binding a reference to another class type");
@@ -1079,6 +1092,12 @@ Analysed<Expression>
 InitializationRules::convert_argument(Type parameter, Expression argument,
                                       const ConversionSequence &sequence)
 {
+    if (OverloadedAddress::to_resolve(argument, parameter)) {
+        auto chosen = OverloadedAddress(context).resolved(argument, parameter);
+        if (!chosen)
+            return chosen.failure();
+        argument = *chosen;
+    }
     if (sequence.reference &&
         sequence.conversion.operation == ConversionKind::DerivedToBase)
         return bind_to_base(*parameter.as_reference(), argument);
@@ -1252,6 +1271,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::OverloadSet:
     case ExpressionKind::Requires:
     case ExpressionKind::Requirement:
     case ExpressionKind::StringLiteral:

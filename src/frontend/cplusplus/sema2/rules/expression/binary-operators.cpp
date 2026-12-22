@@ -6,6 +6,7 @@
  * check_full_expression).
  */
 #include "expressions.h"
+#include "../overload/overloaded-address.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../conversion/standard-conversions.h"
@@ -112,10 +113,10 @@ Analysed<Expression> ExpressionRules::binary_operation(SyntaxElement written,
     auto op = binary_operator(parts.op);
     if (!op)
         return context.not_yet(written, "expr.compound", "this operator");
-    auto left = expression(parts.left);
+    auto left = operand_of_target(parts.left);
     if (!left)
         return left.failure();
-    auto right = expression(parts.right);
+    auto right = operand_of_target(parts.right);
     if (!right)
         return right.failure();
     if (auto dependent =
@@ -142,6 +143,10 @@ Analysed<Expression> ExpressionRules::binary_values(Location at,
         if (left.type().as_class() || right.type().as_class())
             return invalid_operands(at, left, right);
     }
+    /* (no built-in operator's operand is a target of [over.over]/1) */
+    for (Expression operand : {left, right})
+        if (operand.kind() == ExpressionKind::OverloadSet)
+            return OverloadedAddress(context).unresolved(operand);
     return built_in_binary(at, op, left, right);
 }
 

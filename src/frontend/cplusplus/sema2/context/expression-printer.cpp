@@ -547,6 +547,11 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     case ExpressionKind::Requirement:
         out.append("<dependent>");
         return;
+    case ExpressionKind::OverloadSet:
+        if (e.overload_address())
+            out.append("&");
+        context.format(out, "{}", e.unresolved_name());
+        return;
     /* clang: the template-id as written */
     case ExpressionKind::VariableTemplateId:
         context.append_type(out, e.written_variable_type());

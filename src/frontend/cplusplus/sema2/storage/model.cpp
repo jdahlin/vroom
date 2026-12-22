@@ -316,7 +316,40 @@ Name Expression::unresolved_name() const
         return record.payload.unresolved.name;
     if (record.kind == ExpressionKind::DependentScopeName)
         return record.payload.scoped.name;
+    if (record.kind == ExpressionKind::OverloadSet)
+        return overload(0).name();
     return record.of(ExpressionKind::UnresolvedName).unresolved.name;
+}
+
+uint32_t Expression::overload_count() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::OverloadSet)
+        .overloads.candidates.count;
+}
+
+Declaration Expression::overload(uint32_t i) const
+{
+    const auto &overloads =
+        home->expressions[slot].of(ExpressionKind::OverloadSet).overloads;
+    return {*home, home->variable_lists[overloads.candidates.first.after(i)]};
+}
+
+Optional<SpecializationIndex> Expression::overload_arguments() const
+{
+    const auto &overloads =
+        home->expressions[slot].of(ExpressionKind::OverloadSet).overloads;
+    if (!overloads.has_arguments)
+        return none_value;
+    return Type::bound(*home, overloads.arguments)
+        .as_dependent_specialization();
+}
+
+bool Expression::overload_address() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::OverloadSet)
+        .overloads.address;
 }
 
 Scope Expression::unresolved_scope() const

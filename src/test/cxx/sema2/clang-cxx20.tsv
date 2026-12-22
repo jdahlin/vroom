@@ -252,7 +252,7 @@ SemaCXX/builtin-assume-separate-storage.cpp	not-yet	expr.const
 SemaCXX/builtin-bit-cast.cpp	not-yet	dcl.init
 SemaCXX/builtin-constant-p.cpp	not-yet	expr.cond
 SemaCXX/builtin-dump-struct.cpp	not-yet	class.base.init
-SemaCXX/builtin-get-vtable-pointer.cpp	not-yet	expr.prim.id.unqual
+SemaCXX/builtin-get-vtable-pointer.cpp	not-yet	class.virtual
 SemaCXX/builtin-is-constant-evaluated.cpp	not-yet	temp.res
 SemaCXX/builtin-is-within-lifetime.cpp	not-yet	over.oper
 SemaCXX/builtin-object-size-cxx14.cpp	not-yet	dcl.init.aggr
@@ -343,7 +343,7 @@ SemaCXX/crash-GH78388.cpp	not-parsed
 SemaCXX/ctad-copy-init-list-narrowing.cpp	not-yet	temp.dep.type
 SemaCXX/ctad.cpp	not-yet	temp.names
 SemaCXX/cxx-deprecated.cpp	not-yet	dcl.pre
-SemaCXX/cxx0x-noexcept-expression.cpp	not-yet	expr.prim.id.unqual
+SemaCXX/cxx0x-noexcept-expression.cpp	not-yet	expr.ref
 SemaCXX/cxx11-attributes-on-using-declaration.cpp	not-yet	dcl.pre
 SemaCXX/cxx11-default-member-initializers.cpp	not-yet	dcl.init
 SemaCXX/cxx17-compat.cpp	not-yet	class.mfct.non-static
@@ -395,7 +395,7 @@ SemaCXX/cxx2a-template-lambdas.cpp	not-yet	temp.names
 SemaCXX/cxx2a-three-way-comparison.cpp	not-yet	dcl.init
 SemaCXX/cxx2a-user-defined-literals.cpp	not-yet	over.literal
 SemaCXX/cxx2a-virtual-base-used.cpp	not-yet	class.mi
-SemaCXX/cxx2b-consteval-propagate.cpp	not-yet	temp.names
+SemaCXX/cxx2b-consteval-propagate.cpp	not-yet	dcl.init
 SemaCXX/cxx2b-deducing-this-compat.cpp	not-yet	dcl.spec.auto
 SemaCXX/cxx2b-p2266-disable-with-msvc-compat.cpp	not-yet	class.copy.elision
 SemaCXX/cxx2d-defaulted-postfix-operators.cpp	not-parsed
@@ -911,7 +911,7 @@ src/test/cxx/sema/gram/over.match.class.deduct-copy-init.cpp	not-yet	temp.deduct
 src/test/cxx/sema/gram/over.match.class.deduct-incomplete-derived.cpp	not-yet	temp.deduct.guide
 src/test/cxx/sema/gram/over.match.oper-assignment-conversion.cpp	not-yet	dcl.fct
 src/test/cxx/sema/gram/over.match.viable.constraints.cpp	agree
-src/test/cxx/sema/gram/over.over.template-id-target.cpp	not-yet	temp.names
+src/test/cxx/sema/gram/over.over.template-id-target.cpp	agree
 src/test/cxx/sema/gram/placeholder-member.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/static-member-no-init.cpp	not-yet	dcl.meaning
 src/test/cxx/sema/gram/stmt.ill-formed.cpp	not-yet	dcl.init.list

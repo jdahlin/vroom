@@ -61,7 +61,7 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
 
     ExpressionRules expressions(context);
     uint32_t binaries = context.binary_count();
-    auto value = expressions.expression(operand);
+    auto value = expressions.operand_of_target(operand);
     if (!value)
         return value.failure();
     /* "A return statement with an operand of type void shall be used only

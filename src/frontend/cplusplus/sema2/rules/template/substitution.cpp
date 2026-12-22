@@ -22,6 +22,7 @@
 #include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../overload/overloaded-address.h"
 #include "../statement/statements.h"
 
 namespace cplusplus::sema2
@@ -395,6 +396,41 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     }
     case ExpressionKind::Requirement:
         VBUG("a requirement substituted apart from its requires-expression");
+    /* [over.over]: the functions are as they were named; the explicit
+       arguments substituted, a template-id may name one function now */
+    case ExpressionKind::OverloadSet: {
+        if (currents)
+            for (uint32_t i = 0; i < pattern.overload_count(); i++)
+                if (pattern.overload(i).scope().kind() == ScopeKind::Class)
+                    return context.not_yet(at, "over.over",
+                                           "an overload set of the current "
+                                           "instantiation's members");
+        auto written = pattern.overload_arguments();
+        if (!written || !pattern.is_type_dependent())
+            return pattern;
+        ScratchFrame<Declaration> candidates(context.scratch);
+        for (uint32_t i = 0; i < pattern.overload_count(); i++)
+            candidates.append(pattern.overload(i));
+        ScratchFrame<TemplateArgument> made(context.scratch);
+        auto valid = substituted_arguments(*written, made);
+        if (!valid)
+            return valid.failure();
+        if (!*valid)
+            return context.ill_formed(at, "temp.deduct",
+                                      "an explicit template argument invalid "
+                                      "with the template's arguments");
+        bool dependent = false;
+        for (TemplateArgument argument : made)
+            dependent = dependent || context.is_dependent(argument);
+        Expression set = new (context) OverloadSetNode(
+            at, candidates.span(),
+            Specializations(context).written(
+                context.specialization(*written).of(), made.span()),
+            pattern.overload_address(), dependent);
+        if (dependent)
+            return set;
+        return OverloadedAddress(context).alone(set);
+    }
     /* [temp.inst]/7: the specialization of the substituted arguments */
     case ExpressionKind::VariableTemplateId: {
         ScratchFrame<TemplateArgument> made(context.scratch);

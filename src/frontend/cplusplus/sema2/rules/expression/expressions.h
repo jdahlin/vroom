@@ -68,6 +68,10 @@ class ExpressionRules
     /* [expr.pre]: an expression as written (a node, or a token that stands
        for a primary-expression) */
     Analysed<Expression> expression(SyntaxElement written);
+    /* [over.over]/1: the same where a target type may choose of an
+       overload set: an operand of an initialization, an assignment, a
+       call, a return, an explicit conversion or a template argument */
+    Analysed<Expression> operand_of_target(SyntaxElement written);
 
     /* [conv]/5: `e` contextually converted to bool; none when it is not */
     Analysed<Optional<Expression>> contextually_converted(Location at,
@@ -114,6 +118,10 @@ class ExpressionRules
                                       LookupResult found,
                                       bool unqualified = false);
     Analysed<Expression> id_expression(SyntaxElement identifier);
+    /* [over.over]: the function templates and functions `found` as a
+       template-id `written` names them, or a name with no arguments */
+    Analysed<Expression> overload_set(SyntaxElement at, LookupResult found,
+                                      Optional<SimpleTemplateId> written);
     Checked not_being_deduced(SyntaxElement identifier, Name name,
                               Optional<Declaration> found);
     Analysed<Expression> unary_operation(UnaryOperation written);

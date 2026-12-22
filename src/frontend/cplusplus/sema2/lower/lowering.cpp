@@ -1277,6 +1277,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::OverloadSet:
     case ExpressionKind::Requires:
     case ExpressionKind::Requirement:
         VBUG("a template's dependent expression lowered");
@@ -1661,6 +1662,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::OverloadSet:
     case ExpressionKind::Requires:
     case ExpressionKind::Requirement:
         VBUG("a template's dependent expression lowered");
@@ -2146,6 +2148,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::OverloadSet:
     case ExpressionKind::Requires:
     case ExpressionKind::Requirement:
         VBUG("a template's dependent expression lowered");

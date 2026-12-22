@@ -5,6 +5,7 @@
  * a class's assignment operator is overload resolution's, not yet here).
  */
 #include "expressions.h"
+#include "../overload/overloaded-address.h"
 #include "../../context/expression-nodes.h"
 #include "../class/special-members.h"
 #include "../overload/implicit-conversion-sequence.h"
@@ -128,7 +129,7 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
     auto left = expression(parts.left);
     if (!left)
         return left.failure();
-    auto right = expression(parts.right);
+    auto right = operand_of_target(parts.right);
     if (!right)
         return right.failure();
     uint8_t compound = 0;
@@ -147,6 +148,13 @@ ExpressionRules::assignment_values(Location at,
                                    Optional<BinaryOperator> compound,
                                    Expression left, Expression right)
 {
+    /* [over.over]/1: the target can be "the left side of an assignment" */
+    if (!compound && OverloadedAddress::to_resolve(right, left.type())) {
+        auto chosen = OverloadedAddress(context).resolved(right, left.type());
+        if (!chosen)
+            return chosen.failure();
+        right = *chosen;
+    }
     /* [over.match.oper]/2: an operand of class type may find an operator
        function; of a class, a simple assignment its copy assignment
        operator when the class declares none that could be chosen

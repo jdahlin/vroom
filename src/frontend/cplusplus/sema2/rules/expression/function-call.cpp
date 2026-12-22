@@ -7,6 +7,7 @@
 #include "../template/templates.h"
 #include "../../context/specializations.h"
 #include "expressions.h"
+#include "../overload/overloaded-address.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/argument-dependent-lookup.h"
 #include "../basic/name-lookup.h"
@@ -475,7 +476,7 @@ Checked ExpressionRules::call_arguments(
         if (argument.is(PreprocessingOpOrPunc::Ellipsis))
             return context.not_yet(argument, "temp.variadic",
                                    "a pack expansion");
-        auto analysed = expression(argument);
+        auto analysed = operand_of_target(argument);
         if (!analysed)
             return analysed.failure();
         out->append(*analysed);
@@ -922,6 +923,8 @@ Analysed<bool> ExpressionRules::pass_arguments(
     for (; at < arguments.size(); at++) {
         Expression argument = arguments[at];
         Type type = argument.type();
+        if (argument.kind() == ExpressionKind::OverloadSet)
+            return OverloadedAddress(context).unresolved(argument);
         /* [expr.call]/12: an object of class type as a parameter of its
            type is; one that copies or destroys itself is conditionally
            supported */

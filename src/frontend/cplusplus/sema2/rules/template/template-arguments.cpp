@@ -120,7 +120,7 @@ Checked DeclarationRules::template_arguments(
             break;
         }
         case TemplateParameterKind::NonType: {
-            auto value = ExpressionRules(context).expression(argument);
+            auto value = ExpressionRules(context).operand_of_target(argument);
             if (!value)
                 return value.failure();
             Type type = context.bound_type(parameter.type);

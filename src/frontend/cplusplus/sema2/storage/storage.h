@@ -314,6 +314,14 @@ struct Storage {
                ones its ordinary lookup may find) end before this one */
             DeclarationIndex before;
         };
+        /* OverloadSet: the functions and templates; the template-id's
+           explicit arguments, a written specialization's type */
+        struct Overloads {
+            Run<DeclarationIndex> candidates;
+            StoredType arguments;
+            bool has_arguments;
+            bool address;
+        };
         /* DependentScopeName: the name and its qualifier's type */
         struct ScopedName {
             Name name;
@@ -348,6 +356,7 @@ struct Storage {
             DependentOperation dependent;
             Unresolved unresolved;
             ScopedName scoped;
+            Overloads overloads;
             ParameterValue parameter;
             Requirements requires_;
             Required requirement;

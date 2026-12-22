@@ -11,6 +11,7 @@
  *         ( type-id ) cast-expression
  */
 #include "expressions.h"
+#include "../overload/overloaded-address.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../conversion/standard-conversions.h"
@@ -121,6 +122,13 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
         return made_dependent(at, DependentForm::Cast,
                               static_cast<uint8_t>(kinds),
                               CheckedSpan<const Expression>(&operand, 1), to);
+    }
+    /* [over.over]/1: the target can be "an explicit type conversion" */
+    if (OverloadedAddress::to_resolve(operand, to)) {
+        auto chosen = OverloadedAddress(context).resolved(operand, to);
+        if (!chosen)
+            return chosen.failure();
+        operand = *chosen;
     }
     bool by_static = cast_by_static(kinds);
     if (auto reference = to.as_reference())
@@ -297,7 +305,7 @@ Analysed<Expression> ExpressionRules::cast_notation(CastNotation written)
     auto to = DeclarationRules(context).type_id(cast.type());
     if (!to)
         return to.failure();
-    auto operand = expression(cast.operand());
+    auto operand = operand_of_target(cast.operand());
     if (!operand)
         return operand.failure();
     return explicit_conversion(written, *to, *operand, WrittenCast::Notation);
@@ -321,7 +329,7 @@ ExpressionRules::named_cast(PostfixOperation at,
     auto to = DeclarationRules(context).type_id(written.type_id());
     if (!to)
         return to.failure();
-    auto operand = expression(written.operand());
+    auto operand = operand_of_target(written.operand());
     if (!operand)
         return operand.failure();
     return explicit_conversion(at, *to, *operand, kinds);
@@ -428,7 +436,7 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
         return context.not_yet(at, "expr.type.conv",
                                "a type conversion of other than one "
                                "expression");
-    auto operand = expression(arguments[0]);
+    auto operand = operand_of_target(arguments[0]);
     if (!operand)
         return operand.failure();
     return explicit_conversion(at, *to, *operand, WrittenCast::Functional);

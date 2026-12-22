@@ -112,6 +112,13 @@ class TemplateRules
     declared_specialization(Template of, Type returns, ParameterList declared,
                             CheckedSpan<const TemplateArgument> specified,
                             Optional<SpecializationDeclared> own = {});
+    /* [temp.deduct.funcaddr]/1: the specialization of `of` whose type is
+       `target`'s, "using the function template's type as P and the
+       specified type as A" (no target: of the arguments specified alone,
+       [over.over]) */
+    Analysed<Optional<Function>>
+    addressed_specialization(Template of, Optional<FunctionType> target,
+                             CheckedSpan<const TemplateArgument> specified);
     /* [temp.inst]/4: a specialization of a function template is defined
        when it is used (odr-used, or needed for a constant): its body
        instantiated, once */
@@ -200,6 +207,10 @@ class TemplateRules
     /* [temp.func.order]/2: whether the function template `a` is more
        specialized than `b` for a call of `count` arguments: by its types,
        then by its constraints */
+    /* (whole_type: for no call; [temp.deduct.partial]/3.3: "In other
+       contexts the function template's function type is used", the return
+       types compared too) */
+    static constexpr uint32_t whole_type = UINT32_MAX;
     /* (`reversed`: one of the two is a synthesized candidate with reversed
        order of parameters, [over.match.oper]/3.4) */
     bool more_specialized(Template a, Template b, uint32_t count,
@@ -263,6 +274,8 @@ class TemplateRules
     /* [temp.deduct.call]/2-/4: P against A, of a call's argument */
     bool deduce_from_argument(Type parameter, Expression argument,
                               ScratchFrame<Deduced> &deduced);
+    bool deduce_from_overloads(Type parameter, Expression set,
+                               ScratchFrame<Deduced> &deduced);
     /* [temp.deduct.type]/8: P against A, their forms matched */
     bool deduce_argument(TemplateArgument p, TemplateArgument a,
                          ScratchFrame<Deduced> &deduced);

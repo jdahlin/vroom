@@ -111,6 +111,7 @@ class Context : public Diagnostics
     Statement append(const Storage::StatementRecord &record);
     Run<StatementIndex> listed(CheckedSpan<const Statement> statements);
     Run<DeclarationIndex> listed(CheckedSpan<const Variable> variables);
+    Run<DeclarationIndex> listed(CheckedSpan<const Declaration> declarations);
     TypeTraitIndex asked(TypeTraitKind trait,
                          CheckedSpan<const Type> arguments);
     /* [dcl.ptr]/1: "pointer to" `pointee`, interned once in the

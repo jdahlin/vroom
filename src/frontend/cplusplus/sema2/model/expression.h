@@ -132,6 +132,12 @@ enum class ExpressionKind : uint8_t {
     DependentScopeName,     /* [temp.dep.expr]/3: Q::name, the
                                nested-name-specifier's type Q dependent
                                (unresolved_name(), scoped_qualifier()) */
+    OverloadSet,            /* [over.over]: an id-expression naming several
+                               functions or function templates (or a
+                               template-id of these), & before it or not:
+                               one is chosen by the target type; it is an
+                               operand of a conversion alone (overloads(),
+                               overload_arguments(), overload_address()) */
     VariableTemplateId,     /* [temp.names]: a variable template's
                                template-id with a dependent argument
                                (written_variable(): the written
@@ -399,6 +405,13 @@ class Expression : public Handle<ExpressionIndex>
        template's definition */
     DeclarationIndex unresolved_before() const;
     Expression dependent_object() const;
+    /* an OverloadSet's functions and function templates, the explicit
+       template arguments (the first template's written specialization),
+       and whether & was written */
+    uint32_t overload_count() const;
+    Declaration overload(uint32_t i) const;
+    Optional<SpecializationIndex> overload_arguments() const;
+    bool overload_address() const;
     /* a DependentScopeName's nested-name-specifier's type */
     Type scoped_qualifier() const;
     /* a VariableTemplateId's template and arguments, as written */

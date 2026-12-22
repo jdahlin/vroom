@@ -30,8 +30,25 @@ ArgumentDependentLookup::ArgumentDependentLookup(
     for (auto entry = unqualified.begin(); entry != unqualified.end(); ++entry)
         if (entry.entry().is_block_declaration())
             return;
-    for (Expression argument : arguments)
-        associate(argument.type());
+    /* /2: "if the argument is the name or address of a set of overloaded
+       functions and/or function templates, its associated entities and
+       namespaces are the union of those associated with each of the
+       members of the set" */
+    for (Expression argument : arguments) {
+        if (argument.kind() != ExpressionKind::OverloadSet) {
+            associate(argument.type());
+            continue;
+        }
+        for (uint32_t i = 0; i < argument.overload_count(); i++) {
+            Declaration member = argument.overload(i);
+            auto function = member.as_function();
+            if (auto t = member.as_template())
+                if (auto pattern = t->pattern())
+                    function = pattern->as_function();
+            if (function)
+                associate(context.type_of(*function));
+        }
+    }
 }
 
 /* [basic.lookup.argdep]/2: "If T is a class type (including unions), its

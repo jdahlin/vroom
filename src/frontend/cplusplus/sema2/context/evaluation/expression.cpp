@@ -363,6 +363,7 @@ Evaluated Evaluator::node(Expression e)
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::OverloadSet:
     case ExpressionKind::Requires:
     case ExpressionKind::Requirement:
         return unsupported(e.where(), "temp.dep.constexpr",
