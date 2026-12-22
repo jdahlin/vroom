@@ -126,5 +126,20 @@ int main()
     for (int i = 0; i < 4; i++)
         n += v28[i] != __builtin_fminf(x[i], y[i]);
     n += __builtin_elementwise_minnum(a, b) != __builtin_fmin(a, b);
+    /* IEEE 754-2019's maximum and minimum: a NaN gives a NaN, and -0 is
+       below +0 */
+    static double volatile zero = 0.0;
+    double positive = zero, negative = -positive;
+    double nan = __builtin_nan("");
+    n += __builtin_signbit(__builtin_elementwise_maximum(negative, positive));
+    n += !__builtin_signbit(__builtin_elementwise_minimum(positive, negative));
+    n += !__builtin_isnan(__builtin_elementwise_maximum(nan, a));
+    n += !__builtin_isnan(__builtin_elementwise_minimum(a, nan));
+    float4 v29 = __builtin_elementwise_maximum(x, y);
+    float4 v30 = __builtin_elementwise_minimum(x, y);
+    for (int i = 0; i < 4; i++) {
+        n += v29[i] != __builtin_fmaxf(x[i], y[i]);
+        n += v30[i] != __builtin_fminf(x[i], y[i]);
+    }
     return n;
 }

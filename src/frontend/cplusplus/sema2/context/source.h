@@ -79,6 +79,11 @@ class SourceReader
        system header makes it less */
     bool is_error(DiagnosticId id, Location at) const;
     bool in_system_header(Location at) const;
+    /* [ext:clang_matrix_type]: -fenable-matrix */
+    bool matrix_enabled() const
+    {
+        return tokens.files.behavior.enable_matrix;
+    }
     void severities_from(DiagnosticConsumer &consumer)
     {
         severities = consumer;

@@ -313,7 +313,7 @@ SemaCXX/coroutine-alloc-2.cpp	agree
 SemaCXX/coroutine-alloc-3.cpp	agree
 SemaCXX/coroutine-alloc-4.cpp	agree
 SemaCXX/coroutine-allocs.cpp	agree
-SemaCXX/coroutine-builtins.cpp	not-yet	lex.name
+SemaCXX/coroutine-builtins.cpp	agree
 SemaCXX/coroutine-dealloc.cpp	agree
 SemaCXX/coroutine-final-suspend-noexcept.cpp	not-yet	dcl.fct.def.coroutine
 SemaCXX/coroutine-inherited-allocator.cpp	not-yet	namespace.udecl
@@ -998,14 +998,14 @@ SemaCXX/builtin-structured-binding-size.cpp	not-yet	ext:gnu_zero_length_array
 SemaCXX/builtin_objc_msgSend.cpp	agree
 SemaCXX/builtin_templates_invalid_parameters.cpp	agree
 SemaCXX/builtins-arm.cpp	agree
-SemaCXX/builtins-elementwise-math.cpp	not-yet	lex.name
+SemaCXX/builtins-elementwise-math.cpp	agree
 SemaCXX/builtins-overflow.cpp	not-yet	ext.clang
 SemaCXX/builtins-va_arg.cpp	agree
 SemaCXX/constexpr-builtin-stdc-bit-functions.cpp	not-yet	ext.clang
 SemaCXX/constexpr-builtin-stdc-rotate.cpp	not-yet	ext.clang
 SemaCXX/cxx23-builtin-subscript.cpp	not-parsed
 SemaCXX/deprecated-builtins.cpp	not-yet	ext:clang_type_traits
-SemaCXX/matrix-type-builtins-disabled.cpp	not-yet	lex.name
+SemaCXX/matrix-type-builtins-disabled.cpp	agree
 SemaCXX/matrix-type-builtins.cpp	not-yet	dcl.attr.grammar
 SemaCXX/no-implicit-builtin-decls.cpp	agree
 SemaCXX/overloaded-builtin-operators-0x.cpp	agree

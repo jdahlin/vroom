@@ -277,6 +277,10 @@ SEMA2_BUILTINS = (
      'void*(void*, _Constant int, _Constant bool)', {'NoThrow'}, None),
     ('CoroNoop', 'CoroutineNoop', '__builtin_coro_noop', 'void*()',
      {'NoThrow'}, None),
+    ('CoroId', 'CoroutineId', '__builtin_coro_id',
+     'void*(_Constant int, void*, void*, void*)', {'NoThrow'}, None),
+    ('CoroAlloc', 'CoroutineAlloc', '__builtin_coro_alloc', 'bool()',
+     {'NoThrow'}, None),
 )
 # the records that alias a library function, and its header
 SEMA2_ALIASES = {
@@ -441,7 +445,8 @@ SEMA2_FAMILIES |= {
 SEMA2_FAMILIES |= {f'Elementwise{op}': (f'Elementwise{op}', 1, 1)
                    for op in ('Abs', 'Bitreverse', 'Popcount', 'Sqrt')}
 SEMA2_FAMILIES |= {f'Elementwise{op}': (f'Elementwise{op}', 2, 2)
-                   for op in ('Max', 'Min', 'AddSat', 'SubSat')}
+                   for op in ('Max', 'Min', 'AddSat', 'SubSat', 'Maximum', 'Minimum')}
+SEMA2_FAMILIES |= {'ElementwiseCanonicalize': ('ElementwiseCanonicalize', 1, 1)}
 # (the C math library's function of each lane)
 SEMA2_FAMILIES |= {f'Elementwise{op}': (f'Elementwise{op}', n, n)
                    for op, n in (

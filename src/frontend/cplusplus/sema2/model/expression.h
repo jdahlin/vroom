@@ -416,6 +416,10 @@ enum class VectorOperator : uint8_t {
     CopySign,
     MaximumNumber,
     MinimumNumber,
+    /* (IEEE 754-2019's, a NaN operand making the result one) */
+    IeeeMaximum,
+    IeeeMinimum,
+    Canonicalize,
 };
 
 /* [lex.literal]: which kind of literal a Literal was written as (an

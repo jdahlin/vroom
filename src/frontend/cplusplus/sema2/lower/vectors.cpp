@@ -1265,11 +1265,12 @@ VectorLowering::Value VectorLowering::funnel(bool right, Scalar s, Value x,
 VectorLowering::Value VectorLowering::math_call(VectorOperator op, Scalar s,
                                                 Value x, Value y)
 {
-    static constexpr std::array<std::string_view, 28> functions{
-        "floor", "ceil", "trunc", "rint", "nearbyint", "round", "roundeven",
-        "sin",   "cos",  "tan",   "asin", "acos",      "atan",  "sinh",
-        "cosh",  "tanh", "exp",   "exp2", "exp10",     "log",   "log2",
-        "log10", "pow",  "atan2", "fmod", "copysign",  "fmax",  "fmin"};
+    static constexpr std::array<std::string_view, 30> functions{
+        "floor",     "ceil",     "trunc", "rint",  "nearbyint", "round",
+        "roundeven", "sin",      "cos",   "tan",   "asin",      "acos",
+        "atan",      "sinh",     "cosh",  "tanh",  "exp",       "exp2",
+        "exp10",     "log",      "log2",  "log10", "pow",       "atan2",
+        "fmod",      "copysign", "fmax",  "fmin",  "fmaximum",  "fminimum"};
     auto at =
         static_cast<size_t>(op) - static_cast<size_t>(VectorOperator::Floor);
     std::array<char, 16> name{};
@@ -1297,7 +1298,8 @@ Optional<VectorLowering::Value> VectorLowering::elementwise(Expression e,
 {
     bool is_signed = scalar_is_signed(s);
     if (scalar_is_float(s)) {
-        if (e.vector_operator() >= VectorOperator::Floor)
+        if (e.vector_operator() >= VectorOperator::Floor &&
+            e.vector_operator() < VectorOperator::Canonicalize)
             return math_call(e.vector_operator(), s, x, y);
         switch (e.vector_operator()) {
         case VectorOperator::Absolute:

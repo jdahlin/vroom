@@ -388,6 +388,8 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
     case BuiltinId::CoroutineDone:
     case BuiltinId::CoroutinePromise:
     case BuiltinId::CoroutineNoop:
+    case BuiltinId::CoroutineId:
+    case BuiltinId::CoroutineAlloc:
     case BuiltinId::MemSet:
         return violated(Violation::NonConstexprCall, call, call.called());
     /* __builtin_expect's value is its first argument, both evaluated */

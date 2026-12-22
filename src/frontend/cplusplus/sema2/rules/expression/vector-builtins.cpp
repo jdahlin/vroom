@@ -102,6 +102,12 @@ Optional<VectorOperator> ExpressionRules::builtin_vector_operator(BuiltinId id)
         return VectorOperator::MaximumNumber;
     case BuiltinId::ElementwiseMinNum:
         return VectorOperator::MinimumNumber;
+    case BuiltinId::ElementwiseMaximum:
+        return VectorOperator::IeeeMaximum;
+    case BuiltinId::ElementwiseMinimum:
+        return VectorOperator::IeeeMinimum;
+    case BuiltinId::ElementwiseCanonicalize:
+        return VectorOperator::Canonicalize;
     case BuiltinId::ReduceAdd:
         return VectorOperator::ReduceAdd;
     case BuiltinId::ReduceMul:
