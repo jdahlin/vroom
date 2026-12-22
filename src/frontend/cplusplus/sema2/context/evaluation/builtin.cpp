@@ -2,7 +2,6 @@
  * builtin.cpp: [impl.clang] the builtins clang evaluates in constant
  * expressions (evaluator.h).
  */
-#include "frontend/builtin-fold.h"
 #include "common/int128.h"
 #include <array>
 #include <bit>
@@ -406,9 +405,7 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
         /* (clang evaluates abs, though it is not marked, and those of the
            shared table that no case above does) */
         if (!call.called().builtin_descriptor()->constexpr_) {
-            size_t length = 0;
-            const char *name = context.spelling(call.called().name(), &length);
-            if (vfold_in_language(vfold_find(name, length), 1))
+            if (call.called().builtin_descriptor()->folded)
                 return unsupported(call, "the constant evaluation of this "
                                          "builtin");
             return violated(Violation::NonConstexprCall, call, call.called());

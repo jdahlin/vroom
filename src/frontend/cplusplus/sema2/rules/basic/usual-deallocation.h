@@ -1,12 +1,13 @@
 /*
  * usual-deallocation.h: [basic.stc.dynamic.deallocation] which deallocation
  * functions are usual ones, and which of them a delete-expression, a
- * new-expression's cleanup or a virtual destructor calls: a question of the
- * model alone, asked by the rules and by lowering's deleting destructors.
+ * new-expression's cleanup or a virtual destructor calls.  The rules record
+ * the answer in the model (DeleteForm, NewForm, Class::deallocation), where
+ * the lowering reads it.
  */
 #pragma once
 
-#include "context.h"
+#include "../../context/context.h"
 
 namespace cplusplus::sema2
 {
@@ -20,16 +21,7 @@ struct AllocationTypes {
 };
 AllocationTypes allocation_types(Context &context);
 
-/* [basic.stc.dynamic.deallocation]/3: the parameters after the first of a
-   usual deallocation function, "a parameter of type
-   std::destroying_delete_t", "std::size_t" and "std::align_val_t", each
-   optional and in that order */
-struct UsualParameters {
-    bool destroying = false;
-    bool sized = false;
-    bool aligned = false;
-};
-/* (none: `f` is no usual deallocation function) */
+/* none: `f` is no usual deallocation function */
 Optional<UsualParameters> usual_parameters(Function f,
                                            const AllocationTypes &types);
 

@@ -743,28 +743,19 @@ Value Lowering::variadic_argument(Expression e, FunctionBuilder &b,
     return object;
 }
 
-/* a function <immintrin.h> declares and defines nowhere: clang's builtin of
-   that name; none: `e` calls no such function */
+/* a function <immintrin.h> declares and defines nowhere, an instruction;
+   none: `e` calls no such function */
 Optional<Value> Lowering::header_instruction(Expression e, FunctionBuilder &b)
 {
-    Function f = e.called();
-    if (back_end.target() != vir::Target::X8664linux || f.body() ||
-        !Declaration(f).has_c_language_linkage())
+    X86Operation operation = e.called().header_instruction();
+    if (back_end.target() != vir::Target::X8664linux ||
+        operation == X86Operation::None)
         return none_value;
-    size_t length = 0;
-    const char *name = context.spelling(f.name(), &length);
-    std::string_view whole(name, length);
-    if (auto made = X86Builtins(*this, b).instruction(whole, e))
+    if (auto made = X86Builtins(*this, b).instruction(operation, e))
         return made;
-    static constexpr std::array<std::string_view, 3> others = {
-        "__cpuid", "__cpuidex", "_xgetbv"};
-    for (std::string_view known : others)
-        if (whole == known) {
-            refuse(e.where(), "expr.call",
-                   "a function of the x86 headers that is an instruction");
-            return b.integer(vir::Type::I32, 0);
-        }
-    return none_value;
+    refuse(e.where(), "expr.call",
+           "a function of the x86 headers that is an instruction");
+    return b.integer(vir::Type::I32, 0);
 }
 
 /* [impl.clang]: the operation of a builtin function's call */
@@ -989,13 +980,8 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
         b.fence();
         return none;
     default:
-        if (strncmp(e.called().builtin_descriptor()->spelling, "__atomic_",
-                    9) == 0 ||
-            strncmp(e.called().builtin_descriptor()->spelling, "__sync_", 7) ==
-                0) {
-            if (id != BuiltinId::IsLockFree && id != BuiltinId::AlwaysLockFree)
-                return atomic_call(e, values, code, b);
-        }
+        if (e.called().builtin_descriptor()->atomic)
+            return atomic_call(e, values, code, b);
         break;
     }
     refuse(e.where(), "expr.call", "lowering this builtin");

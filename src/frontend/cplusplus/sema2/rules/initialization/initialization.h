@@ -228,6 +228,9 @@ class InitializationRules
        there is a conversion: a narrowing one is one
        ([over.ics.list]) */
     bool tried = false;
+    /* a constructor's access was checked where it was chosen (a default one's
+       with the subobject it is for) */
+    bool access_checked = false;
     /* [dcl.init]/16: direct-initialization, which an explicit conversion
        function converts for too ([class.conv.fct]/2) */
     bool direct = false;

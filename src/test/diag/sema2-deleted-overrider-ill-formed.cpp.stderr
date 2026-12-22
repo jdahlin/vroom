@@ -1,0 +1,13 @@
+sema2-deleted-overrider-ill-formed.cpp:4:21: error: deleted function 'f' cannot override a non-deleted function [class.virtual]
+sema2-deleted-overrider-ill-formed.cpp:3:25: note: overridden virtual function is here
+sema2-deleted-overrider-ill-formed.cpp:5:21: error: non-deleted function 'g' cannot override a deleted function [class.virtual]
+sema2-deleted-overrider-ill-formed.cpp:3:43: note: overridden virtual function is here
+sema2-deleted-overrider-ill-formed.cpp:7:8: error: deleted function '~E' cannot override a non-deleted function [class.virtual]
+sema2-deleted-overrider-ill-formed.cpp:3:65: note: overridden virtual function is here
+sema2-deleted-overrider-ill-formed.cpp:7:8: note: virtual destructor requires an unambiguous, accessible 'operator delete'
+sema2-deleted-overrider-ill-formed.cpp:9:8: error: deleted function '~F' cannot override a non-deleted function [class.virtual]
+sema2-deleted-overrider-ill-formed.cpp:3:65: note: overridden virtual function is here
+sema2-deleted-overrider-ill-formed.cpp:9:18: note: destructor of 'F' is implicitly deleted because field 'p' has an inaccessible destructor
+sema2-deleted-overrider-ill-formed.cpp:11:27: error: deleted function '~H' cannot override a non-deleted function [class.virtual]
+sema2-deleted-overrider-ill-formed.cpp:3:65: note: overridden virtual function is here
+sema2-deleted-overrider-ill-formed.cpp:11:37: note: destructor of 'H' is implicitly deleted because field 't' has an inaccessible destructor

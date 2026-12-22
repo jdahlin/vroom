@@ -23,9 +23,8 @@ class X86Builtins
     /* a call of a BuiltinId::X86 function: its value, or the address of the
        vector it returns (`into`, or a temporary) */
     Value call(Expression e, Optional<Value> into);
-    /* `name`, an instruction on general registers with `arguments` operands;
-       none: it is not one */
-    Optional<Value> instruction(std::string_view name, Expression e);
+    /* `operation`, an instruction on general registers; none: it is not one */
+    Optional<Value> instruction(X86Operation operation, Expression e);
     /* the elementwise builtin `name` of e's operands as the back end's
        stencil; none: the back end has none */
     Optional<Value> generic(const char *name, Expression e,
@@ -37,7 +36,7 @@ class X86Builtins
     using Vector = VectorLowering::Vector;
 
     Value refuse(Expression e, const char *what);
-    Value checksum(std::string_view name, Expression e);
+    Value checksum(Expression e);
     Value add_carry(Expression e);
     Value destination(Expression e, Optional<Value> into);
     BackEnd::InstructionType type_of(Type type) const;
@@ -47,17 +46,15 @@ class X86Builtins
                            Optional<Value> into);
     bool blend_bytes(Expression e, Value to);
     /* the pcmpistr and pcmpestr functions */
-    Optional<Value> string_compare(std::string_view name, Expression e,
-                                   Optional<Value> into);
+    Value string_compare(const char *flag, Expression e, Optional<Value> into);
     /* the operations of lanes the code generator knows as no x86 builtin */
-    Optional<Value> lanes(std::string_view name, Expression e,
-                          Optional<Value> into);
-    bool shuffled(std::string_view name, Expression e, const Vector &out,
+    Value lanes(X86Operation operation, Expression e, Optional<Value> into);
+    bool shuffled(X86Operation operation, Expression e, const Vector &out,
                   const VectorLowering::Operands &from, uint64_t control);
-    bool shifted(std::string_view name, Expression e, const Vector &out,
+    bool shifted(X86Operation operation, Expression e, const Vector &out,
                  const Vector &x);
     void to_integers(const Vector &out, const Vector &x);
-    void compared(std::string_view name, const Vector &out, const Vector &x,
+    void compared(X86Operation operation, const Vector &out, const Vector &x,
                   const Vector &y);
 
     Lowering &lowering;

@@ -4,6 +4,8 @@
 #include "allocation-functions.h"
 #include "../class/access.h"
 #include "../class/member-lookup.h"
+#include "../class/special-members.h"
+#include "../expression/expressions.h"
 #include "../template/templates.h"
 
 namespace cplusplus::sema2
@@ -205,7 +207,7 @@ AllocationRules::lookup(Name name, Optional<Class> c, Location at)
                  .in_class = false};
 }
 
-Analysed<Function> AllocationRules::usual(Deallocated of, Location at)
+Analysed<Function> AllocationRules::selected(Deallocated of, Location at)
 {
     Name name = Name::allocation(true, of.array);
     auto found = lookup(name, of.of, at);
@@ -240,10 +242,97 @@ Analysed<Function> AllocationRules::usual(Deallocated of, Location at)
         if (Checked checked = AccessRules(context).accessible(at, *chosen);
             !checked)
             return checked.failure();
+    return *chosen;
+}
+
+Analysed<Function> AllocationRules::usual(Deallocated of, Location at)
+{
+    auto chosen = selected(of, at);
+    if (!chosen)
+        return chosen;
     /* [temp.inst]/4 */
     if (Checked defined = TemplateRules(context).define(*chosen); !defined)
         return defined.failure();
-    return *chosen;
+    return chosen;
+}
+
+/* [class.dtor]/16: "the non-array deallocation function is determined as if
+   for the expression delete this appearing in a non-virtual destructor of
+   the destructor’s class" */
+Analysed<DestructorDeallocation> AllocationRules::for_destructor(Class c,
+                                                                 Location at)
+{
+    bool aligned = new_extended(Type::of_class(c));
+    EnteredScope member(context, c.members());
+    auto chosen = selected(
+        {.of = c, .aligned = aligned, .sized = true, .destroying = true}, at);
+    if (!chosen)
+        return chosen.failure();
+    AllocationTypes types = allocation_types(context);
+    if (aligned && !types.align && chosen->scope().is_global())
+        return DestructorDeallocation{
+            .function = none_value,
+            .parameters = {.sized = true, .aligned = true}};
+    return DestructorDeallocation{
+        .function = *chosen, .parameters = *usual_parameters(*chosen, types)};
+}
+
+Checked AllocationRules::destructor_deallocation(Class c, Location at)
+{
+    if (!virtual_destructor(c) || Type::of_class(c).is_dependent())
+        return done;
+    auto chosen = for_destructor(c, at);
+    if (!chosen)
+        return chosen.failure();
+    context.set_deallocation(c, *chosen);
+    /* [temp.inst]/4 */
+    if (chosen->function)
+        return TemplateRules(context).define(*chosen->function);
+    return done;
+}
+
+void AllocationRules::defaulted_destructor_deallocation(Class c)
+{
+    if (!virtual_destructor(c) || Type::of_class(c).is_dependent())
+        return;
+    Diagnostics::Trap trap(context);
+    uint32_t refused = context.refusals();
+    auto chosen = for_destructor(c, Declaration(c).where());
+    bool failed = trap.sprung() && context.refusals() == refused;
+    trap.answered();
+    if (chosen)
+        context.set_deallocation(c, *chosen);
+    else if (failed)
+        context.mark_deallocation_missing(c);
+}
+
+void AllocationRules::completed_class_deallocation(Class c)
+{
+    /* (a deleted one is provided too: never called) */
+    if (c.provided_destructor())
+        return;
+    defaulted_destructor_deallocation(c);
+    /* [class.virtual]/17: a deleted destructor overrides a base's virtual
+       one, implicitly declared or not */
+    if (!c.has_restricted_destructor() || Type::of_class(c).is_dependent() ||
+        !destruction(context, c).subobject_deleted)
+        return;
+    for (BaseClass base : c.bases()) {
+        auto overridden = virtual_destructor(base.base);
+        if (!overridden || destruction(context, base.base).subobject_deleted)
+            continue;
+        Location at = Declaration(c).where();
+        if (auto declared = c.destructor())
+            at = declared->where();
+        (void)context.ill_formed(at, "class.virtual",
+                                 "deleted function '~{}' cannot override a "
+                                 "non-deleted function",
+                                 Declaration(c).name());
+        context.note(overridden->where(),
+                     "overridden virtual function is here");
+        SpecialMemberRules(context).deleted_destructor_because(c);
+        return;
+    }
 }
 
 bool AllocationRules::array_cookie(Type element)

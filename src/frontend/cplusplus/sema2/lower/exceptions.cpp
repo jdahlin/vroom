@@ -10,7 +10,6 @@
  * it, so a cleanup is written once however many calls unwind to it.
  */
 #include "../context/exception-specification.h"
-#include "../context/usual-deallocation.h"
 #include "../model/class.h"
 #include "lowering.h"
 

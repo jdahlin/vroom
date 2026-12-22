@@ -109,6 +109,7 @@ Destruction destruction(Context &context, Class c)
     };
     /* (a provided one is not deleted by them) */
     if (!c.provided_destructor()) {
+        found.subobject_deleted = c.lacks_deallocation();
         for (BaseClass base : c.bases())
             subobject(base.base, true);
         for (Declaration d : c.members())

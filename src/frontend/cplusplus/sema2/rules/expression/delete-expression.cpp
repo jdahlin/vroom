@@ -94,12 +94,12 @@ Analysed<Expression> ExpressionRules::delete_value(Location at, bool global,
     if (!function)
         return function.failure();
     auto usual = usual_parameters(*function, allocation_types(context));
-    form.destroying = usual && usual->destroying;
+    form.usual = *usual;
     /* /7: "the delete-expression will invoke the destructor (if any) for the
        object or the elements of the array"; [impl.clang]: a destroying
        operator delete does instead, unless the destructor is virtual, which
        finds the dynamic type's operator delete */
-    if (c && (!form.destroying || virtual_destructor(*c))) {
+    if (c && (!form.usual.destroying || virtual_destructor(*c))) {
         if (auto destructor = c->destructor();
             destructor && destructor->is_deleted()) {
             Failed failed = context.ill_formed(

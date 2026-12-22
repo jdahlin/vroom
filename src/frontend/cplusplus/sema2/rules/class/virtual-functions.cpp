@@ -202,6 +202,37 @@ Checked DeclarationRules::overrides(Context &context, Function f, Class of)
     return done;
 }
 
+/* [class.virtual]/17: "A function with a deleted definition
+   ([dcl.fct.def]) shall not override a function that does not have a deleted
+   definition. Likewise, a function that does not have a deleted definition
+   shall not override a function with a deleted definition."  (A destructor
+   that is not user-provided is AllocationRules'.) */
+void DeclarationRules::overriders_deleted_alike(Context &context, Class of)
+{
+    if (!of.is_polymorphic() || of.bases().empty())
+        return;
+    for (Declaration member : of.members()) {
+        auto f = member.as_function();
+        if (!f || !f->is_virtual() ||
+            (f->name().is_destructor() && !of.provided_destructor()))
+            continue;
+        OwnedArray<Function> overridden;
+        overridden_functions(*f, of, overridden);
+        for (const Function &each : overridden) {
+            if (f->is_deleted() == each.is_deleted())
+                continue;
+            const char *message =
+                "non-deleted function '{}' cannot override a deleted function";
+            if (f->is_deleted())
+                message = "deleted function '{}' cannot override a "
+                          "non-deleted function";
+            (void)context.ill_formed(f->where(), "class.virtual", message,
+                                     f->name());
+            overridden_here(context, each);
+        }
+    }
+}
+
 /* [except.spec]/4: "If a virtual function has a non-throwing exception
    specification, all declarations, including the definition, of any
    function that overrides that virtual function in any derived class shall

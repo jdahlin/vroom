@@ -151,18 +151,22 @@ result registers.  `VTEST_QEMU=1 vtest sema2-run` runs the programs as arm64.
 
 `STYLE-sema.md`, "Give each decision an owner": the evaluator and the
 lowering consume what the analysis decided.  `cxx-layering` keeps both from
-including `rules/`, but not from deciding again.  Found by reading
-(2026-12-22), to be moved into the rules and the model:
+including `rules/`, but not from deciding again.  A search on 2026-12-22 (not
+a line by line audit) found seven places; all are fixed:
 
-| where | what it decides again | seen effect |
+| decision | made by | recorded in |
 |---|---|---|
-| `lower/new-delete.cpp` `free_object` | the deallocation function of a virtual destructor ([class.dtor]/16): lookup and selection | a deleted or ambiguous `operator delete` is accepted; clang rejects both |
-| `lower/lowering.cpp` and `context/evaluation/class-object.cpp` `default_initialize` | which default constructor runs; only the lowering reads the recorded `default_construction()` | none found; `D` with an ambiguous `M()` is refused as [expr.const] where clang says the constructor is deleted |
-| `lower/new-delete.cpp` | whether the chosen deallocation function is a usual one | none found |
-| `lower/builtins.cpp` `header_instruction` | an x86 header's function by its spelling | none found |
-| `context/evaluation/builtin.cpp`, default case | a foldable builtin by its spelling | none found |
-| `lower/x86-builtins.cpp` | which x86 builtin, by comparing spellings of the descriptor | none found |
-| `lower/mangling.cpp` `is_std`, `lower/lowering.cpp` `__fundamental_type_info` | an entity by its name | none found |
+| a virtual destructor's deallocation function ([class.dtor]/16, /7) | `AllocationRules::destructor_deallocation` | `Class::deallocation`, `lacks_deallocation` |
+| how a deallocation function is called ([expr.delete]/10, [expr.new]/28) | `usual_parameters`, now under `rules/` | `DeleteForm`, `NewForm` |
+| a class's default constructor and its default arguments | `use_default_constructor` | `Class::default_construction` |
+| a function of the x86 headers | its declaration | `Function::header_instruction` |
+| which x86 operation, atomic or foldable builtin | the generated table | `BuiltinDescriptor` |
+| `std`, `__fundamental_type_info` | their declarations | `Namespace::is_std`, `Class::is_fundamental_type_info` |
+
+The first and third had accepted ill-formed programs: a deleted, ambiguous,
+inaccessible or unsuitable `operator delete` of a class with a virtual
+destructor, and a subobject with several default constructors.  Beside them,
+[class.virtual]/17 (deleted and non-deleted overriders) was not checked.
 
 ## Switching
 

@@ -3,6 +3,7 @@
  * is.
  */
 #include "context.h"
+#include "x86-header-functions.h"
 #include "class-layout.h"
 #include "evaluation/subobject.h"
 #include "overriders.h"
@@ -582,6 +583,12 @@ Function Context::declare_function(Location at, Name name, Type returns,
                 f && it.entry().is_using() &&
                 f->parameters() == parameter_list(parameters))
                 hide_using(it.entry().introduction());
+    }
+    if (c_language) {
+        size_t length = 0;
+        const char *spelled = spelling(name, &length);
+        storage.functions[record].header_instruction = x86_header_operation(
+            {spelled, length}, parameter_list(parameters).size());
     }
     return Function(storage,
                     declare(name, at,
@@ -1590,6 +1597,8 @@ void Context::define_class(Class defined)
         ClassLayout(*this, defined).run();
     if (defined.is_polymorphic())
         assign_vtable_slots(defined);
+    get_record(defined).fundamental_type_info =
+        Declaration(defined).name() == library_names().fundamental_type_info;
     /* [class.default.ctor]/3: "A default constructor is trivial if ... for
        all the non-static data members of its class that are of class type
        (or array thereof), each such class has a trivial default
@@ -1835,7 +1844,8 @@ Class Context::declare_va_list_class(Location at, VaListForm form)
                        global);
             storage.namespaces.append(
                 {.members = region(declared, ScopeKind::Namespace),
-                 .inline_ = false});
+                 .inline_ = false,
+                 .std_ = true});
             hide(declared);
             std_ = Namespace(storage, declared);
             implicit_std = std_;
@@ -1892,7 +1902,8 @@ Namespace Context::declare_namespace(Location at, Name name, bool inline_)
          .internal = false});
     storage.namespaces.append(
         {.members = region(declared, ScopeKind::Namespace),
-         .inline_ = inline_});
+         .inline_ = inline_,
+         .std_ = current.is_global() && name == library_names().std_});
     /* (last of its scope's inline namespaces) */
     if (inline_) {
         auto last = current.first_inline_namespace();

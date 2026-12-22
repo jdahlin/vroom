@@ -9,7 +9,7 @@
 #include "../declaration/declarations.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
-#include "../../context/usual-deallocation.h"
+#include "../basic/usual-deallocation.h"
 #include "expressions.h"
 
 namespace cplusplus::sema2

@@ -32,6 +32,16 @@ static void *allocate(size_t size, size_t alignment)
 }
 
 #define WEAK __attribute__((weak))
+#ifdef _WIN32 /* (size_t is unsigned long long there: y, not m, [abi:mangle.builtin-type]) */
+#define _Znwm _Znwy
+#define _Znam _Znay
+#define _ZnwmSt11align_val_t _ZnwySt11align_val_t
+#define _ZnamSt11align_val_t _ZnaySt11align_val_t
+#define _ZdlPvm _ZdlPvy
+#define _ZdaPvm _ZdaPvy
+#define _ZdlPvmSt11align_val_t _ZdlPvySt11align_val_t
+#define _ZdaPvmSt11align_val_t _ZdaPvySt11align_val_t
+#endif
 WEAK void *_Znwm(size_t n) { return allocate(n, 16); }
 WEAK void *_Znam(size_t n) { return allocate(n, 16); }
 WEAK void *_ZnwmSt11align_val_t(size_t n, size_t a) { return allocate(n, a); }

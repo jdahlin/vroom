@@ -5,7 +5,7 @@
  */
 #pragma once
 
-#include "../../context/usual-deallocation.h"
+#include "usual-deallocation.h"
 #include "../../syntax/syntax.h"
 
 namespace cplusplus::sema2
@@ -48,6 +48,14 @@ class AllocationRules
         bool destroying = false;
     };
     Analysed<Function> usual(Deallocated of, Location at);
+    /* [class.dtor]/16: chosen and recorded for the virtual destructor of
+       `c`: a user-provided one's, defined at `at`; a defaulted one's, or an
+       implicit one's, which a failure deletes (/7) */
+    Checked destructor_deallocation(Class c, Location at);
+    void defaulted_destructor_deallocation(Class c);
+    /* ... of a class that is complete now, unless its destructor is
+       user-provided */
+    void completed_class_deallocation(Class c);
     /* [expr.new]/15: "array allocation overhead", [abi:array-cookies]: the
        count is kept for an element class with a non-trivial destructor, or
        whose own usual operator delete[] takes a size */
@@ -57,6 +65,9 @@ class AllocationRules
     bool new_extended(Type type) const;
 
   private:
+    /* (chosen and usable, not yet instantiated) */
+    Analysed<Function> selected(Deallocated of, Location at);
+    Analysed<DestructorDeallocation> for_destructor(Class c, Location at);
     void implicit_declaration(Location at, Name name,
                               CheckedSpan<const Type> parameters);
     Context &context;

@@ -215,6 +215,8 @@ void Function::mark_constructor_of(Context &context, Class of)
     auto &owner = context.get_record(of);
     owner.constructors++;
     if (default_) {
+        owner.several_default_constructors =
+            static_cast<bool>(owner.default_constructor);
         owner.default_constructor = index();
         owner.nontrivial_default_constructor = true;
     }

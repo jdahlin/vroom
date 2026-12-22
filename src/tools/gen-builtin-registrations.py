@@ -462,6 +462,15 @@ def sema2_signature(prototype):
     return types[0], types[1:], variadic
 
 
+def sema2_folded(reader):
+    """the spellings whose calls C++'s constant expressions evaluate"""
+    text = (SRC / 'include/frontend/builtin-fold.inc').read_text()
+    return (set(re.findall(r'^BUILTIN_FOLD\("(\w+)", \w+, '
+                           r'VFOLD_(?:CXX|BOTH)\)', text, re.M)) |
+            set(re.findall(r'INTEGER_BUILTIN\("(\w+)"',
+                           generate_integer(reader))))
+
+
 def sema2_row(row, id_, custom, library):
     attributes = row['attributes']
     prototype = row['prototype_template']
@@ -568,7 +577,15 @@ def generate_sema2(reader):
     rows += sema2_families(records, {name for name, _ in rows})
     x86_rows = sema2_x86_rows(reader)
     # (in order of their spellings, which a call's name is looked up by)
-    rows = [text for _, text in sorted(rows)]
+    folded = sema2_folded(reader)
+    rows = [text.removesuffix('},') +
+            (', .folded = true' if name in folded else '') +
+            (', .atomic = true' if re.match('__(atomic|sync)_', name) and
+             'LockFree' not in text else '') + '},'
+            for name, text in sorted(rows)]
+    operations = ''.join(f'    {name},\n' for name in dict.fromkeys(
+        (*SEMA2_X86_OPERATIONS.values(), 'ExtractLane', 'InsertLane',
+         *SEMA2_X86_HEADER_OPERATIONS)))
     ids = ['Library', *(entry[1] for entry in SEMA2_BUILTINS)]
     ids += ['VaArg', 'X86']
     ids += (family[0] for family in SEMA2_FAMILIES.values())
@@ -609,6 +626,13 @@ struct BuiltinType {{
     bool volatile_ = false;
 }};
 
+/* what the lowering makes of an x86-64 instruction's builtin, or of a
+   function <immintrin.h> only declares.  None: no operation of its own, the
+   back end's code for the builtin's spelling */
+enum class X86Operation : uint8_t {{
+    None,
+{operations}}};
+
 struct BuiltinDescriptor {{
     const char *spelling;
     BuiltinId id;
@@ -628,6 +652,12 @@ struct BuiltinDescriptor {{
     /* an x86-64 instruction's builtin (X86): its result and parameters in
        the letters of frontend/x86-instructions.inc */
     const char *signature = "";
+    X86Operation x86 = X86Operation::None;
+    /* [impl.clang]: a constant expression may call it, though Clang's
+       record does not say so (constexpr_) */
+    bool folded = false;
+    /* an operation on an atomic object */
+    bool atomic = false;
 }};
 
 /* in order of the spellings */
@@ -650,6 +680,45 @@ SEMA2_X86_MORE = {
 }
 SEMA2_X86_FENCES = ('__builtin_ia32_lfence', '__builtin_ia32_mfence',
                     '__builtin_ia32_sfence')
+
+
+# the builtins the lowering makes itself, or by an instruction's template: the
+# X86Operation of each (the others': the back end's code for the spelling)
+SEMA2_X86_OPERATIONS = {
+    'pause': 'Pause', 'rdtsc': 'Rdtsc', 'rdtscp': 'Rdtscp', 'emms': 'Emms',
+    'addcarryx_u64': 'AddCarry', 'pblendvb128': 'BlendBytes',
+    'pshufd': 'ShuffleWords', 'pshuflw': 'ShuffleLowHalves',
+    'pshufhw': 'ShuffleHighHalves', 'shufps': 'ShuffleFloats',
+    'pslldqi128_byteshift': 'ShiftBytesLeft',
+    'psrldqi128_byteshift': 'ShiftBytesRight',
+    'cvttps2dq': 'ToIntegers', 'cvttpd2dq': 'ToIntegers',
+    'psllwi128': 'ShiftLeft16', 'pslldi128': 'ShiftLeft32',
+    'psllqi128': 'ShiftLeft64', 'psrlwi128': 'ShiftRight16',
+    'psrldi128': 'ShiftRight32', 'psrlqi128': 'ShiftRight64',
+    'psrawi128': 'ShiftSigned16', 'psradi128': 'ShiftSigned32',
+    'maxps': 'MaxFloats', 'minps': 'MinFloats', 'cmpnleps': 'NotLessEqual',
+    'undef128': 'Undefined',
+    **{f'crc32{size}': 'Crc32' for size in ('qi', 'hi', 'si', 'di')},
+    # pcmp{i,e}str{i,m}128 and pcmp{i,e}stri{a,c,o,s,z}128, by their result
+    **{f'pcmp{lengths}str{result}128': f'String{name}'
+       for lengths in 'ie' for result, name in (
+           ('i', 'Index'), ('m', 'Mask'), ('ia', 'Above'), ('ic', 'Carry'),
+           ('io', 'Overflow'), ('is', 'Sign'), ('iz', 'Zero'))},
+}
+# ... and the functions <immintrin.h> declares and defines nowhere
+# (context/x86-header-functions.h)
+SEMA2_X86_HEADER_OPERATIONS = (
+    'Lfence', 'Mfence', 'Sfence', 'Clflush', 'Prefetch', 'PrefetchWrite',
+    'SetMxcsr', 'GetMxcsr', 'Cpuid', 'Xgetbv')
+
+
+def sema2_x86_operation(name):
+    short = name.removeprefix('__builtin_ia32_')
+    if short.startswith('vec_ext_'):
+        return 'ExtractLane'
+    if short.startswith('vec_set_'):
+        return 'InsertLane'
+    return SEMA2_X86_OPERATIONS.get(short)
 
 
 def sema2_x86_rows(reader):
@@ -680,10 +749,13 @@ def sema2_x86_rows(reader):
         # digits, a vector of the next's lanes)
         count = len(re.sub(r'[*^0-9]', '', signature_)) - 1
         constexpr = '.constexpr_ = true, ' if name in constant else ''
+        operation = sema2_x86_operation(name)
+        operation = (f', .x86 = X86Operation::{operation}' if operation
+                     else '')
         rows.append(f'    BuiltinDescriptor{{.spelling = "{name}", '
                     f'.id = BuiltinId::X86, .least = {count}, '
                     f'.most = {count}, .nothrow = true, {constexpr}'
-                    f'.signature = "{signature_}"}},')
+                    f'.signature = "{signature_}"{operation}}},')
     return rows
 
 

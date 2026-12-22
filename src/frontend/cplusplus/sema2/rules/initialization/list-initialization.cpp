@@ -147,8 +147,7 @@ Optional<Type> InitializationRules::initializer_list_element(Type type) const
         auto in = owner->as_namespace();
         if (!in)
             return none_value;
-        spelled = context.spelling(owner->name(), &length);
-        if (length == 3 && !memcmp(spelled, "std", 3))
+        if (in->is_std())
             return specialization->argument_type(0);
         if (!in->is_inline())
             return none_value;

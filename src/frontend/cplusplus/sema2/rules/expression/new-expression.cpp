@@ -351,6 +351,16 @@ ExpressionRules::new_values(NewParts parts,
     }
     form.deallocated = static_cast<bool>(deallocation);
     form.placement = static_cast<uint8_t>(converted.size());
+    /* /28: a usual one frees what a new-expression without a new-placement
+       allocated */
+    if (deallocation) {
+        auto usual = usual_parameters(*deallocation, allocation_types(context));
+        form.placement_deallocation = !usual || form.placement != 0;
+        if (!form.placement_deallocation) {
+            form.deallocation_sized = usual->sized;
+            form.deallocation_aligned = usual->aligned;
+        }
+    }
     ScratchFrame<Expression> operands(context.scratch);
     if (parts.count)
         operands.append(*parts.count);

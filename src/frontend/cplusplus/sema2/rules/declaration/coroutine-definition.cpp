@@ -11,7 +11,7 @@
 
 #include "../../context/exception-specification.h"
 #include "../../context/expression-nodes.h"
-#include "../../context/usual-deallocation.h"
+#include "../basic/usual-deallocation.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/member-lookup.h"
 #include "../expression/expressions.h"

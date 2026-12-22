@@ -314,7 +314,7 @@ OperandEffects operand_effects(Expression e)
         DeleteForm form = e.delete_form();
         if (!form.virtual_)
             found.add(call_effects(e.deallocation_function()));
-        if (form.destroying && !form.virtual_)
+        if (form.usual.destroying && !form.virtual_)
             return found;
         Type object = pointer->pointee();
         while (auto array = object.as_array())
