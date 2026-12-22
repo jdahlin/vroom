@@ -77,10 +77,10 @@ abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::type_of_cast	8	abi-
 abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::type_of_written_operand	84	abi-itanium	unclassified
 abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::type_operand_of_cast	12	abi-itanium	unclassified
 abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::type_operand_of_written	19	abi-itanium	unclassified
-abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::unresolved_name_as_written	78	abi-itanium	unclassified
-abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::unresolved_name_of_written	128	abi-itanium	unclassified
-abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::unresolved_qualifier_form	34	abi-itanium	unclassified
-abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::unresolved_qualifier_level	23	abi-itanium	unclassified
+abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::unresolved_name_as_written	78	abi-itanium	replaced	lower/mangling-expression.cpp	unresolved names are written from the DependentName type and its WrittenQualifier, not from syntax
+abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::unresolved_name_of_written	128	abi-itanium	replaced	lower/mangling-expression.cpp	unresolved names are written from the DependentName type and its WrittenQualifier, not from syntax
+abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::unresolved_qualifier_form	34	abi-itanium	replaced	lower/mangling-expression.cpp	unresolved names are written from the DependentName type and its WrittenQualifier, not from syntax
+abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::unresolved_qualifier_level	23	abi-itanium	replaced	lower/mangling-expression.cpp	unresolved names are written from the DependentName type and its WrittenQualifier, not from syntax
 abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::value_expansion	50	abi-itanium	unclassified
 abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::vendor_type_trait_of_written	36	abi-itanium	unclassified
 abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::written_argument_is_primary	17	abi-itanium	unclassified
@@ -222,10 +222,10 @@ abi/itanium/mangling/types.cpp:ItaniumMangler::cv_qualifiers	15	abi-itanium	uncl
 abi/itanium/mangling/types.cpp:ItaniumMangler::function_type	17	abi-itanium	unclassified
 abi/itanium/mangling/types.cpp:ItaniumMangler::make_integer_seq_of_written	38	abi-itanium	unclassified
 abi/itanium/mangling/types.cpp:ItaniumMangler::matrix_type	25	abi-itanium	unclassified
-abi/itanium/mangling/types.cpp:ItaniumMangler::nested_name_of_dependent_member	11	abi-itanium	unclassified
+abi/itanium/mangling/types.cpp:ItaniumMangler::nested_name_of_dependent_member	11	abi-itanium	replaced	lower/mangling.cpp	a dependent type is a DependentName: nested_prefix, dependent_unqualified
 abi/itanium/mangling/types.cpp:ItaniumMangler::placeholder_type	25	abi-itanium	unclassified
 abi/itanium/mangling/types.cpp:ItaniumMangler::pointer_to_member_type	38	abi-itanium	unclassified
-abi/itanium/mangling/types.cpp:ItaniumMangler::prefix_of_dependent_member	65	abi-itanium	unclassified
+abi/itanium/mangling/types.cpp:ItaniumMangler::prefix_of_dependent_member	65	abi-itanium	replaced	lower/mangling.cpp	a dependent type is a DependentName: nested_prefix, dependent_unqualified
 abi/itanium/mangling/types.cpp:ItaniumMangler::ref_qualifier	7	abi-itanium	unclassified
 abi/itanium/mangling/types.cpp:ItaniumMangler::result_type	6	abi-itanium	unclassified
 abi/itanium/mangling/types.cpp:ItaniumMangler::type	94	abi-itanium	unclassified
@@ -233,8 +233,8 @@ abi/itanium/mangling/types.cpp:ItaniumMangler::type_alternative	77	abi-itanium	u
 abi/itanium/mangling/types.cpp:ItaniumMangler::type_kind_description	21	abi-itanium	unclassified
 abi/itanium/mangling/types.cpp:ItaniumMangler::type_of_written	34	abi-itanium	unclassified
 abi/itanium/mangling/types.cpp:ItaniumMangler::type_transformation	14	abi-itanium	unclassified
-abi/itanium/mangling/types.cpp:ItaniumMangler::typename_head_of_written	29	abi-itanium	unclassified
-abi/itanium/mangling/types.cpp:ItaniumMangler::typename_of_written	86	abi-itanium	unclassified
+abi/itanium/mangling/types.cpp:ItaniumMangler::typename_head_of_written	29	abi-itanium	replaced	lower/mangling.cpp	a dependent type is a DependentName: nested_prefix, dependent_unqualified
+abi/itanium/mangling/types.cpp:ItaniumMangler::typename_of_written	86	abi-itanium	replaced	lower/mangling.cpp	a dependent type is a DependentName: nested_prefix, dependent_unqualified
 abi/itanium/mangling/types.cpp:ItaniumMangler::va_list_type	12	abi-itanium	unclassified
 abi/itanium/mangling/types.cpp:ItaniumMangler::vector_type	10	abi-itanium	unclassified
 abi/microsoft/layout.cpp:align_checked	8	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
@@ -1041,21 +1041,21 @@ include:sema/declared.h:sema::Declaring::declare_type	5	model	unclassified
 include:sema/declared.h:sema::Declaring::define	4	model	unclassified
 include:sema/declared.h:sema::Declaring::record	4	model	unclassified
 include:sema/declared.h:sema::Node::entity	4	model	unclassified
-include:sema/dependent.h:SemanticAnalysis::as_dependent_member	2	model	unclassified
+include:sema/dependent.h:SemanticAnalysis::as_dependent_member	2	model	replaced	model/type.h	one representation: the DependentName type
 include:sema/dependent.h:SemanticAnalysis::as_dependent_value	2	model	unclassified
 include:sema/dependent.h:SemanticAnalysis::as_dependent_written	2	model	unclassified
 include:sema/dependent.h:SemanticAnalysis::as_type_transformation	2	model	unclassified
-include:sema/dependent.h:SemanticAnalysis::dependent_member_of	2	model	unclassified
+include:sema/dependent.h:SemanticAnalysis::dependent_member_of	2	model	replaced	model/type.h	one representation: the DependentName type
 include:sema/dependent.h:SemanticAnalysis::dependent_value_of	2	model	unclassified
 include:sema/dependent.h:SemanticAnalysis::dependent_written_of	2	model	unclassified
 include:sema/dependent.h:SemanticAnalysis::new_dependent_value	6	model	unclassified
 include:sema/dependent.h:SemanticAnalysis::new_dependent_written	6	model	unclassified
 include:sema/dependent.h:SemanticAnalysis::type_transformation_of	2	model	unclassified
-include:sema/dependent.h:sema::DependentMember::DependentMember	1	model	unclassified
+include:sema/dependent.h:sema::DependentMember::DependentMember	1	model	replaced	model/type.h	one representation: the DependentName type
 include:sema/dependent.h:sema::DependentValue::DependentValue	1	model	unclassified
 include:sema/dependent.h:sema::DependentWritten::DependentWritten	1	model	unclassified
 include:sema/dependent.h:sema::TypeTransformation::TypeTransformation	1	model	unclassified
-include:sema/dependent.h:sema::operator==(DependentMember, DependentMember)	4	model	unclassified
+include:sema/dependent.h:sema::operator==(DependentMember, DependentMember)	4	model	replaced	model/type.h	one representation: the DependentName type
 include:sema/dependent.h:sema::operator==(DependentValue, DependentValue)	4	model	unclassified
 include:sema/dependent.h:sema::operator==(DependentWritten, DependentWritten)	4	model	unclassified
 include:sema/dependent.h:sema::operator==(TypeTransformation, TypeTransformation)	4	model	unclassified
@@ -1801,7 +1801,7 @@ sema/declaration/enum-specifier.cpp:EnumHeadMeaning::scoped	4	declarations-looku
 sema/declaration/enum-specifier.cpp:SemanticAnalysis::check_enumeration_redeclaration	21	declarations-lookup	unclassified
 sema/declaration/enum-specifier.cpp:SemanticAnalysis::declare_enumeration	68	declarations-lookup	unclassified
 sema/declaration/enum-specifier.cpp:SemanticAnalysis::defer_enumerator_list	20	declarations-lookup	unclassified
-sema/declaration/enum-specifier.cpp:SemanticAnalysis::elaborated_enum_specifier	88	declarations-lookup	unclassified
+sema/declaration/enum-specifier.cpp:SemanticAnalysis::elaborated_enum_specifier	88	declarations-lookup	partial	rules/declaration/enum-specifier.cpp	refused: a simple-template-id
 sema/declaration/enum-specifier.cpp:SemanticAnalysis::enum_base	47	declarations-lookup	unclassified
 sema/declaration/enum-specifier.cpp:SemanticAnalysis::enum_declaration_scope	15	declarations-lookup	unclassified
 sema/declaration/enum-specifier.cpp:SemanticAnalysis::enum_head	36	declarations-lookup	unclassified
@@ -2351,8 +2351,8 @@ sema/expression/id-expression.cpp:SemanticAnalysis::member_template_specializati
 sema/expression/id-expression.cpp:SemanticAnalysis::named_entity	326	expressions	unclassified
 sema/expression/id-expression.cpp:SemanticAnalysis::nonstatic_overload_set_alone	23	expressions	unclassified
 sema/expression/id-expression.cpp:SemanticAnalysis::qualified_conversion_function	36	expressions	partial	rules/expression/member-access.cpp	E.B::operator T is refused
-sema/expression/id-expression.cpp:SemanticAnalysis::qualified_id	243	expressions	unclassified
-sema/expression/id-expression.cpp:SemanticAnalysis::qualified_template_id	81	expressions	unclassified
+sema/expression/id-expression.cpp:SemanticAnalysis::qualified_id	243	expressions	ported	rules/expression/expression.cpp	ExpressionRules::qualified_id
+sema/expression/id-expression.cpp:SemanticAnalysis::qualified_template_id	81	expressions	ported	rules/expression/expression.cpp	ExpressionRules::qualified_id, variable_template_id
 sema/expression/id-expression.cpp:SemanticAnalysis::using_naming_class	7	expressions	unclassified
 sema/expression/id-expression.cpp:seh_builtin_spelled	7	expressions	unclassified
 sema/expression/id-expression.cpp:spelled_as	4	expressions	unclassified
@@ -2401,7 +2401,7 @@ sema/expression/member-access.cpp:SemanticAnalysis::lexically_enclosed_in	8	expr
 sema/expression/member-access.cpp:SemanticAnalysis::member_access	275	expressions	unclassified
 sema/expression/member-access.cpp:SemanticAnalysis::member_object	77	expressions	unclassified
 sema/expression/member-access.cpp:SemanticAnalysis::member_reference	351	expressions	unclassified
-sema/expression/member-access.cpp:SemanticAnalysis::member_template_id	17	expressions	unclassified
+sema/expression/member-access.cpp:SemanticAnalysis::member_template_id	17	expressions	ported	rules/expression/member-access.cpp	member_lookup, member_template_set
 sema/expression/member-access.cpp:SemanticAnalysis::overload_set_called	6	expressions	unclassified
 sema/expression/member-access.cpp:SemanticAnalysis::property_accessor	13	expressions	unclassified
 sema/expression/member-access.cpp:SemanticAnalysis::property_use	149	expressions	unclassified
@@ -3305,23 +3305,23 @@ sema/template/definition-check.cpp:SemanticAnalysis::undeclared_mem_initializer_
 sema/template/definition-check.cpp:SemanticAnalysis::undeclared_operands	54	templates	unclassified
 sema/template/definition-check.cpp:SemanticAnalysis::unparsed_template_checks	33	templates	unclassified
 sema/template/definition-check.cpp:SemanticAnalysis::value_parameter_names	23	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::alias_specialization	14	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::declares	42	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::either	10	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::find	17	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::head_name	17	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::is_scope_operator_before	5	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::names_enclosing_class	9	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::nested	7	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::of	55	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::of_entity	9	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::of_specialization	19	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::qualified_specifier	12	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::qualified_template_id	44	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::resolved	35	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::template_id	35	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::dependent_using_enum	108	templates	unclassified
-sema/template/dependent-using-enum.cpp:name_position	8	templates	unclassified
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::alias_specialization	14	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::declares	42	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::either	10	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::find	17	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::head_name	17	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::is_scope_operator_before	5	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::names_enclosing_class	9	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::nested	7	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::of	55	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::of_entity	9	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::of_specialization	19	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::qualified_specifier	12	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::qualified_template_id	44	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::resolved	35	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::template_id	35	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::dependent_using_enum	108	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:name_position	8	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
 sema/template/friend-template.cpp:SemanticAnalysis::befriend_member	79	templates	missing		a friend member of a class template (friend void B<T>::f();) is refused
 sema/template/friend-template.cpp:SemanticAnalysis::constraint_names_enclosing_parameter	87	templates	partial	rules/template/friend-template.cpp	dependence through a member of the templated class is not told
 sema/template/friend-template.cpp:SemanticAnalysis::dependent_member_friend	138	templates	missing		friend void A<T>::f(); in a template head of its own is refused
@@ -3407,7 +3407,7 @@ sema/template/partial-ordering.cpp:SemanticAnalysis::constraint_qualifier	23	tem
 sema/template/partial-ordering.cpp:SemanticAnalysis::constraint_subsumption_order	13	template-deduction	ported	rules/template/constraint-order.cpp
 sema/template/partial-ordering.cpp:SemanticAnalysis::conversion_template_order	55	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::deduced_to_same_position	13	template-deduction	unclassified
-sema/template/partial-ordering.cpp:SemanticAnalysis::dependent_member_type	6	template-deduction	unclassified
+sema/template/partial-ordering.cpp:SemanticAnalysis::dependent_member_type	6	template-deduction	replaced	model/type.h	the DependentName type
 sema/template/partial-ordering.cpp:SemanticAnalysis::fold_atom	35	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::fold_subsumes	18	template-deduction	out-of-scope		C++26 fold expanded constraints
 sema/template/partial-ordering.cpp:SemanticAnalysis::function_template_atoms	30	template-deduction	unclassified
@@ -3416,9 +3416,9 @@ sema/template/partial-ordering.cpp:SemanticAnalysis::function_type_at_least_as_s
 sema/template/partial-ordering.cpp:SemanticAnalysis::literal_arguments	40	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::may_name_template	34	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::member_constraint_order	23	template-deduction	unclassified
-sema/template/partial-ordering.cpp:SemanticAnalysis::member_of_unknown_specialization	8	template-deduction	unclassified
+sema/template/partial-ordering.cpp:SemanticAnalysis::member_of_unknown_specialization	8	template-deduction	replaced	rules/expression/expression.cpp	is_unknown_specialization, dependent_base_count in member_lookup
 sema/template/partial-ordering.cpp:SemanticAnalysis::more_constrained_specialization	7	template-deduction	unclassified
-sema/template/partial-ordering.cpp:SemanticAnalysis::names_unknown_specialization	23	template-deduction	unclassified
+sema/template/partial-ordering.cpp:SemanticAnalysis::names_unknown_specialization	23	template-deduction	replaced	rules/expression/expression.cpp	is_unknown_specialization, dependent_base_count in member_lookup
 sema/template/partial-ordering.cpp:SemanticAnalysis::non_deduced	12	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::only_literals	20	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::orderable	129	template-deduction	unclassified
