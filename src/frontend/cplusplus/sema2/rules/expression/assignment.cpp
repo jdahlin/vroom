@@ -145,11 +145,14 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
     if (!op.known)
         return context.not_yet(written, "expr.ass", "this assignment");
     auto left = expression(parts.left);
-    if (!left)
+    if (!left && context.is_trapping())
         return left.failure();
     auto right = InitializationRules(context).clause(parts.right);
-    if (!right)
-        return right.failure();
+    Failures failures;
+    failures.add(left);
+    failures.add(right);
+    if (failures)
+        return failures.failed();
     uint8_t compound = 0;
     if (op.compound)
         compound = static_cast<uint8_t>(static_cast<uint8_t>(*op.compound) + 1);

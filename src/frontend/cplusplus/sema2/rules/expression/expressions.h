@@ -801,6 +801,13 @@ class ExpressionRules
     /* [expr.call]/7: the arguments as written, analysed into `out` */
     Checked call_arguments(const ScratchFrame<SyntaxElement> &written,
                            ScratchFrame<Expression> *out);
+    /* recovery (doc/PLAN-sema2-recovery.md, SR5): `failed`, after the
+       errors of what was written that does not depend on it, a clause, an
+       expression-list's items or items read already (none under a Trap) */
+    [[gnu::cold]] Failed also(Failed failed, SyntaxElement clause);
+    [[gnu::cold]] Failed also_items(Failed failed, SyntaxElement list);
+    [[gnu::cold]] Failed also_each(Failed failed,
+                                   const ScratchFrame<SyntaxElement> &items);
     [[gnu::cold, gnu::noinline]] Failed not_a_class(Location op, Type type);
     Analysed<Expression> trivial_assignment(Location at, Expression left,
                                             Expression right, Type parameter);

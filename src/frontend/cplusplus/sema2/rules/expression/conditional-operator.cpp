@@ -23,19 +23,24 @@ Analysed<Expression>
 ExpressionRules::conditional_operation(ConditionalOperation written)
 {
     auto parts = written.conditional();
+    Failures failures;
     auto condition = expression(parts.condition());
-    if (!condition)
-        return condition.failure();
+    failures.add(condition);
+    if (failures && context.is_trapping())
+        return failures.failed();
     Optional<Expression> if_true;
     if (parts.then()) {
         auto analysed = expression(parts.then());
-        if (!analysed)
-            return analysed.failure();
-        if_true = *analysed;
+        failures.add(analysed);
+        if (failures && context.is_trapping())
+            return failures.failed();
+        if (analysed)
+            if_true = *analysed;
     }
     auto if_false = expression(parts.otherwise());
-    if (!if_false)
-        return if_false.failure();
+    failures.add(if_false);
+    if (failures)
+        return failures.failed();
     Location question = context.location(syntax::conditional_question(written));
     if (if_true) {
         if (auto dependent =
