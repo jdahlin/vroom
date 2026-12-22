@@ -301,7 +301,8 @@ class ExpressionRules
     /* [temp.arg.explicit]/3: a template-id's explicit arguments, analysed
        once for each template of its lookup (explicit_arguments) */
     struct ExplicitArguments {
-        CheckedSpan<const TemplateArgument> given;
+        /* (the frame, not its span: the scratch may move) */
+        Optional<const ScratchFrame<TemplateArgument> &> given;
         ExplicitEnds ends;
     };
     Checked

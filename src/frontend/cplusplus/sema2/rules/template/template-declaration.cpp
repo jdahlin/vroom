@@ -927,7 +927,7 @@ void DeclarationRules::templated_function_definition(
                                    "template");
                 return;
             }
-        (void)function_definition(written, parameters.span());
+        (void)function_definition(written, parameters);
         return;
     }
     if (written.virt_specifier_seq() || !written.decl_specifier_seq()) {
