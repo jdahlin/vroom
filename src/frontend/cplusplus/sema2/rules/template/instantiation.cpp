@@ -254,8 +254,14 @@ void TemplateRules::define_used()
             Declaration entity = context.declaration(used.function);
             if (auto variable = entity.as_variable())
                 (void)define(*variable);
-            else
-                (void)define_at(*entity.as_function(), used.at);
+            else if (define_at(*entity.as_function(), used.at) &&
+                     used.required && !entity.as_function()->body() &&
+                     /* (a definition that failed has no body either) */
+                     !context.errors())
+                (void)context.ill_formed(used.at, "temp.explicit",
+                                         "explicit instantiation of the "
+                                         "undefined function '{}'",
+                                         entity);
         }
         define_constructed_members(next_class);
     } while (next < context.used_instantiations.size());

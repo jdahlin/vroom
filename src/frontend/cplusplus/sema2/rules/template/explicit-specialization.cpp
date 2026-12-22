@@ -528,6 +528,15 @@ DeclarationRules::named_specialization(const DeclaratorMeaning &meaning,
     }
     NamedSpecialization named{.id = id, .name = declared_name(id)};
     ParameterList declared = context.parameter_list(meaning.parameters);
+    /* [temp.expl.spec]/21: "Default function arguments shall not be
+       specified" for an explicit specialization; [temp.friend]/8, and
+       [temp.explicit]/4: nor where a declaration otherwise names one */
+    for (Parameter parameter : declared)
+        if (parameter.has_default)
+            return context.ill_formed(parameter.where, "temp.expl.spec",
+                                      "a default argument where a "
+                                      "specialization of '{}' is named",
+                                      named.name);
     ScratchFrame<Declaration> found(context.scratch);
     if (named.name.is_constructor() || named.name.is_destructor()) {
         for (Declaration d : context.lookup_in(context.scope(), named.name))

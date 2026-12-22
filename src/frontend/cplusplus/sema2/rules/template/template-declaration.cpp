@@ -535,10 +535,17 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
                storage-class-specifier ... An explicit instantiation of a
                function template ... shall not use the inline, constexpr,
                or consteval specifiers" */
-            if (specifiers.storage.kind != StorageClass::None ||
-                specifiers.typedef_ || specifiers.friend_ ||
-                specifiers.virtual_ ||
-                specifiers.constexpr_.kind != ConstexprKind::None) {
+            if (specifiers.inline_ ||
+                specifiers.constexpr_.kind != ConstexprKind::None ||
+                specifiers.storage.kind != StorageClass::None) {
+                result = context.ill_formed(
+                    d.decl_specifier_seq(), "temp.explicit",
+                    "an explicit instantiation with a storage class, inline, "
+                    "constexpr or consteval specifier");
+                return;
+            }
+            if (specifiers.typedef_ || specifiers.friend_ ||
+                specifiers.virtual_) {
                 result =
                     context.not_yet(d.decl_specifier_seq(), "temp.explicit",
                                     "an explicit instantiation with "
@@ -552,7 +559,21 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
                                              "this explicit-instantiation");
                     return;
                 }
-                result = explicitly_instantiated_class(*c, d, definition);
+                /* (a member class of one is named qualified too) */
+                bool qualified = false;
+                for (SyntaxElement specifier :
+                     syntax::decl_specifiers(d.decl_specifier_seq()))
+                    if (!specifier.is_token() &&
+                        syntax::ElaboratedClassSpecifier::accepts(
+                            specifier.kind()))
+                        qualified = static_cast<bool>(
+                            syntax::ElaboratedClassSpecifier(specifier)
+                                .nested_name_specifier());
+                if (c->explicitly() != Explicitly::Specialized)
+                    result = may_instantiate(d, *c, c->explicitly(), qualified,
+                                             definition);
+                if (result)
+                    result = explicitly_instantiated_class(*c, d, definition);
                 return;
             }
             result = explicitly_instantiated_function(d, *type, specifiers,
@@ -560,6 +581,33 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
         },
     });
     return result;
+}
+
+/* [temp.explicit]/4: in an enclosing namespace of its template, the
+   template's for an unqualified name; [temp.spec]/5.1, [temp.explicit]/14:
+   defined once, and declared before */
+Checked DeclarationRules::may_instantiate(SyntaxElement at, Declaration named,
+                                          Explicitly before, bool qualified,
+                                          bool definition)
+{
+    bool enclosing = false;
+    for (Optional<Scope> region = named.scope(); region && !enclosing;
+         region = region->enclosing())
+        enclosing = *region == context.scope();
+    if (!enclosing || (!qualified && !in_namespace_of(context.scope(), named)))
+        return context.ill_formed(at, "temp.explicit",
+                                  "explicit instantiation of '{}' not in its "
+                                  "template's namespace",
+                                  named);
+    if (before != Explicitly::Instantiated)
+        return done;
+    if (definition)
+        return context.ill_formed(
+            at, "temp.spec", "duplicate explicit instantiation of '{}'", named);
+    return context.ill_formed(at, "temp.explicit",
+                              "explicit instantiation declaration of '{}' "
+                              "after its definition",
+                              named);
 }
 
 /* [temp.explicit]/12: "An explicit instantiation definition that names a
@@ -578,6 +626,15 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
         context.explicitly_instantiated_at = context.location(at);
         Checked made = templates.complete(c);
         context.explicitly_instantiated_at = none_value;
+        /* [temp.explicit]/5: "A definition of a class template ... shall
+           precede an explicit instantiation of that entity unless ...
+           preceded by an explicit specialization" */
+        if (made && !c.is_defined() &&
+            c.explicitly() != Explicitly::Specialized)
+            return context.ill_formed(at, "temp.explicit",
+                                      "explicit instantiation of the "
+                                      "undefined template '{}'",
+                                      Type::of_class(c));
         if (context.errors() != errors)
             context.note(context.location(at),
                          "in instantiation of template class '{}' requested "
@@ -757,24 +814,21 @@ Checked DeclarationRules::explicitly_instantiated_function(
                                   "template, member function, member class, "
                                   "or static data member",
                                   name);
-    /* /4: "If the name declared in the explicit instantiation is an
-       unqualified name, the explicit instantiation shall appear in the
-       namespace where its template is declared or, if that namespace is
-       inline ([namespace.def]), any namespace from its enclosing
-       namespace set" */
-    if (!qualified_id && !in_namespace_of(context.scope(), *chosen))
-        return context.ill_formed(id, "temp.explicit",
-                                  "explicit instantiation of '{}' must "
-                                  "occur in its template's namespace",
-                                  Declaration(*chosen));
     /* [temp.expl.spec]/7: one explicitly specialized is as it is */
     if (chosen->explicitly() == Explicitly::Specialized)
         return done;
-    /* [ext:gnu_attributes]: its visibility over the template's */
-    SymbolAttributes asked;
-    asked.visibility = specifiers.effects.symbol.visibility;
-    if (!(asked == SymbolAttributes()))
-        chosen->add_symbol_attributes(context, asked);
+    if (Checked may =
+            may_instantiate(id, *chosen, chosen->explicitly(),
+                            static_cast<bool>(qualified_id), definition);
+        !may)
+        return may;
+    /* /14: "An explicit instantiation declaration shall not name a
+       specialization of a template with internal linkage." */
+    if (!definition && chosen->has_internal_linkage())
+        return context.ill_formed(id, "temp.explicit",
+                                  "explicit instantiation declaration of "
+                                  "'{}', which has internal linkage",
+                                  Declaration(*chosen));
     TemplateRules templates(context);
     Specializations published(context);
     if (!definition) {
@@ -791,6 +845,12 @@ Checked DeclarationRules::explicitly_instantiated_function(
                      Declaration(*chosen));
         return defined.failure();
     }
+    /* /7: "the definition of a function template ... or a member function
+       ... of a class template shall be present", here or later */
+    if (!chosen->body() && !chosen->is_deleted() && !chosen->is_defaulted())
+        context.used_instantiations.append({.function = chosen->index(),
+                                            .at = context.location(id),
+                                            .required = true});
     return done;
 }
 

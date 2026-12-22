@@ -994,6 +994,8 @@ class DeclarationRules
                            const TemplateConstraints &constraints);
     Checked const_initialized(SyntaxElement id, Type type,
                               ConstexprKind constexpr_kind);
+    Checked may_instantiate(SyntaxElement at, Declaration named,
+                            Explicitly before, bool qualified, bool definition);
     /* variable-template.cpp: [temp.pre]/3 a variable template or static
        data member template, a partial specialization of one ([temp.class.
        spec]), an explicit specialization ([temp.expl.spec]) and an

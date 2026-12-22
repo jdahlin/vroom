@@ -461,6 +461,9 @@ class Context : public Diagnostics
         DeclarationIndex function;
         uint32_t depth = 0;
         Location at;
+        /* [temp.explicit]/7: an explicit instantiation definition's, whose
+           function must be defined by the end */
+        bool required = false;
     };
     OwnedArray<UsedInstantiation> used_instantiations;
     /* [class.compare.default]: what the definition of a defaulted

@@ -342,9 +342,12 @@ Checked DeclarationRules::explicitly_instantiated_variable(
     Explicitly wanted = Explicitly::InstantiatedElsewhere;
     if (definition)
         wanted = Explicitly::Instantiated;
-    if (made->explicitly() == Explicitly::Specialized ||
-        made->explicitly() == Explicitly::Instantiated)
+    if (made->explicitly() == Explicitly::Specialized)
         return done;
+    if (Checked may = may_instantiate(id, *made, made->explicitly(),
+                                      qualified_declarator, definition);
+        !may)
+        return may;
     Specializations(context).explicitly(*made, wanted);
     if (definition && !made->is_defined())
         return context.ill_formed(id, "temp.explicit",
