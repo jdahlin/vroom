@@ -59,11 +59,16 @@ Checked DeclarationRules::anonymous_object(Type type,
     /* (a member that was refused may be one of these) */
     if (c.has_lost_members())
         return context.refused_quietly();
+    /* (each member's errors are its own, and the others are bound) */
+    Failures failed;
     for (Declaration d : c.members())
-        if (Checked checked = anonymous_member(d, what); !checked)
-            return checked;
-    if (!member)
-        return anonymous_variable(c, type, specifiers);
+        failed.add(anonymous_member(d, what));
+    if (!member) {
+        failed.add(anonymous_variable(c, type, specifiers));
+        if (failed)
+            return failed.failed();
+        return done;
+    }
     /* /2: "A storage class is not allowed in a declaration of an anonymous
        union in a class scope." */
     StorageClass storage = specifiers.storage.kind;
@@ -78,8 +83,9 @@ Checked DeclarationRules::anonymous_object(Type type,
     DataMember object = context.declare_data_member(
         context.location(at), Name(0), type.unqualified(), false);
     c.become_anonymous(context, object);
-    if (Checked bound = bind_anonymous(c, what); !bound)
-        return bound;
+    failed.add(bind_anonymous(c, what));
+    if (failed)
+        return failed.failed();
     /* [class.union.anon]/4: "At most one variant member of a union may have a
        default member initializer." (clang's words are the enclosing union's) */
     if (object.has_variant_initializer())
@@ -151,13 +157,13 @@ Checked DeclarationRules::anonymous_member(Declaration member, const char *what)
    defined in the scope in which the anonymous union is declared." */
 Checked DeclarationRules::bind_anonymous(Class c, const char *what)
 {
+    Failures failed;
     for (Declaration member : c.members()) {
         auto data = member.as_data_member();
         if (!data)
             continue;
         if (auto inner = data->anonymous_class())
-            if (Checked bound = bind_anonymous(*inner, what); !bound)
-                return bound;
+            failed.add(bind_anonymous(*inner, what));
         if (member.name() == Name(0))
             continue;
         auto previous = context.scope().find(member.name());
@@ -165,17 +171,18 @@ Checked DeclarationRules::bind_anonymous(Class c, const char *what)
         bool of_class =
             owner && owner->as_class() && owner->name() == member.name();
         if (previous || of_class) {
-            Failed failed =
-                context.ill_formed(member.where(), "class.union.anon",
-                                   "member of anonymous {} "
-                                   "redeclares '{}'",
-                                   what, member.name());
+            failed.add(context.ill_formed(member.where(), "class.union.anon",
+                                          "member of anonymous {} "
+                                          "redeclares '{}'",
+                                          what, member.name()));
             if (previous)
                 context.note(previous->where(), "previous declaration is here");
-            return failed;
+            continue;
         }
         context.declare_using(member.where(), member);
     }
+    if (failed)
+        return failed.failed();
     return done;
 }
 

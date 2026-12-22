@@ -13,6 +13,7 @@ namespace cplusplus::sema2
 
 class QualifiedRegion;
 
+class DeferredAccessCheck;
 class Substitution;
 struct Qualifier;
 
@@ -434,6 +435,13 @@ class DeclarationRules
        (`heads`) all its class's ([temp.mem.func]/1) */
     Analysed<Function> function_definition(syntax::FunctionDefinition written,
                                            bool head = false);
+    Optional<Failed> misplaced_specifiers(DeclSpecifiers &specifiers,
+                                          bool qualified);
+    Analysed<Function> function_defined(syntax::FunctionDefinition written,
+                                        bool head, QualifiedId qualified_id,
+                                        DeclSpecifiers &specifiers,
+                                        Type return_type,
+                                        DeferredAccessCheck &access);
     /* [namespace.def] */
     void named_namespace_definition(syntax::NamedNamespaceDefinition written);
     void nested_namespace_definition(syntax::NestedNamespaceDefinition written);
@@ -1079,6 +1087,8 @@ class DeclarationRules
     Checked explicitly_instantiated_variable(const DeclaratorMeaning &meaning,
                                              bool definition);
     Checked specialized_in_scope(Template of, SyntaxElement name);
+    Checked explicitly_instantiated_of(Declaration member, SyntaxElement at,
+                                       bool definition);
     Checked explicitly_instantiated_class(Class c, SyntaxElement at,
                                           bool definition);
     Checked explicitly_instantiated_function(SimpleDeclaration written,
@@ -1202,6 +1212,10 @@ class DeclarationRules
        accessible */
     Checked subobject_destructors(Class c);
     Checked base_clause(Class derived, BaseClause written);
+    Checked base_specifier(Class derived,
+                           const syntax::BaseSpecifierParts &parts,
+                           OwnedArray<DependentBaseRecord> &dependent,
+                           uint32_t &written_before);
     Analysed<Type> base_class(const syntax::BaseSpecifierParts &parts);
     Checked bit_field(const syntax::MemberDeclaratorParts &parts, Type type,
                       const DeclSpecifiers &flags,

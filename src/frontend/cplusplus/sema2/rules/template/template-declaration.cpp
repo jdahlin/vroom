@@ -661,6 +661,69 @@ Checked DeclarationRules::may_instantiate(SyntaxElement at, Declaration named,
                               named);
 }
 
+/* [temp.explicit]/10, /11: `member` of an explicitly instantiated class */
+Checked DeclarationRules::explicitly_instantiated_of(Declaration member,
+                                                     SyntaxElement at,
+                                                     bool definition)
+{
+    TemplateRules templates(context);
+    Specializations published(context);
+    /* [ext:gnu_attributes]: left implicit; a virtual one the class's
+       table needs */
+    if (member.asks(SymbolRequest::Excluded)) {
+        auto f = member.as_function();
+        if (!definition || !f || !f->is_virtual() || f->is_pure())
+            return done;
+        if (Checked defined = templates.define(*f); !defined)
+            return defined.failure();
+        return done;
+    }
+    if (auto e = member.as_enumeration(); e && definition)
+        if (Checked made = templates.define(*e); !made)
+            return made.failure();
+    if (auto v = member.as_variable())
+        if (Checked made = explicitly_instantiated_member(*v, definition);
+            !made)
+            return made.failure();
+    Optional<Declaration> from = member.instantiated_from();
+    /* [temp.explicit]/11: "is also an explicit instantiation of the same
+       kind (declaration or definition) of each of its members" */
+    if (auto nested = member.as_class();
+        nested && from && from->as_class() && from->as_class()->is_defined() &&
+        nested->explicitly() != Explicitly::Specialized) {
+        if (Checked made =
+                explicitly_instantiated_class(*nested, at, definition);
+            !made)
+            return made.failure();
+        return done;
+    }
+    auto f = member.as_function();
+    if (!f || f->explicitly() == Explicitly::Specialized)
+        return done;
+    if (!from || !from->as_function() || !from->as_function()->body())
+        return done;
+    /* [temp.explicit]/10: "... those members that ... satisfy the
+       constraints" */
+    auto satisfied = templates.satisfies(*f, context.location(at));
+    if (!satisfied)
+        return satisfied.failure();
+    if (!*satisfied)
+        return done;
+    if (!definition) {
+        published.instantiated_elsewhere(member);
+        return done;
+    }
+    published.explicitly(*f, Explicitly::Instantiated);
+    if (Checked defined = templates.define(*f); !defined) {
+        context.note(context.location(at),
+                     "in instantiation of member function '{}' "
+                     "requested here",
+                     member);
+        return defined.failure();
+    }
+    return done;
+}
+
 /* [temp.explicit]/12: "An explicit instantiation definition that names a
    class template specialization explicitly instantiates the class
    template specialization and is an explicit instantiation definition of
@@ -701,69 +764,19 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
                                             Explicitly::InstantiatedElsewhere);
         return done;
     }
+    /* (each member's errors are its own) */
+    Failures failed;
+    for (Declaration member : c.members())
+        failed.add(explicitly_instantiated_of(member, at, definition));
     Specializations published(context);
-    for (Declaration member : c.members()) {
-        /* [ext:gnu_attributes]: left implicit; a virtual one the class's
-           table needs */
-        if (member.asks(SymbolRequest::Excluded)) {
-            auto f = member.as_function();
-            if (!definition || !f || !f->is_virtual() || f->is_pure())
-                continue;
-            if (Checked defined = templates.define(*f); !defined)
-                return defined.failure();
-            continue;
-        }
-        if (auto e = member.as_enumeration(); e && definition)
-            if (Checked made = templates.define(*e); !made)
-                return made.failure();
-        if (auto v = member.as_variable())
-            if (Checked made = explicitly_instantiated_member(*v, definition);
-                !made)
-                return made.failure();
-        Optional<Declaration> from = member.instantiated_from();
-        /* [temp.explicit]/11: "is also an explicit instantiation of the same
-           kind (declaration or definition) of each of its members" */
-        if (auto nested = member.as_class();
-            nested && from && from->as_class() &&
-            from->as_class()->is_defined() &&
-            nested->explicitly() != Explicitly::Specialized) {
-            if (Checked made =
-                    explicitly_instantiated_class(*nested, at, definition);
-                !made)
-                return made.failure();
-            continue;
-        }
-        auto f = member.as_function();
-        if (!f || f->explicitly() == Explicitly::Specialized)
-            continue;
-        if (!from || !from->as_function() || !from->as_function()->body())
-            continue;
-        /* [temp.explicit]/10: "... those members that ... satisfy the
-           constraints" */
-        auto satisfied = templates.satisfies(*f, context.location(at));
-        if (!satisfied)
-            return satisfied.failure();
-        if (!*satisfied)
-            continue;
-        if (!definition) {
-            published.instantiated_elsewhere(member);
-            continue;
-        }
-        published.explicitly(*f, Explicitly::Instantiated);
-        if (Checked defined = templates.define(*f); !defined) {
-            context.note(context.location(at),
-                         "in instantiation of member function '{}' "
-                         "requested here",
-                         member);
-            return defined.failure();
-        }
-    }
     Explicitly declared = Explicitly::InstantiatedElsewhere;
     if (definition)
         declared = Explicitly::Instantiated;
     if (c.explicitly() != Explicitly::Specialized &&
         c.explicitly() != Explicitly::Instantiated)
         published.explicitly(c, declared);
+    if (failed)
+        return failed.failed();
     return done;
 }
 

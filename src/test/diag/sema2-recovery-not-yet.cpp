@@ -186,3 +186,45 @@ int use_members()
     Members<int> m;
     return m.c + m.a;
 }
+
+/* the body of a definition with a misplaced specifier */
+struct Owner {
+    void member();
+};
+virtual void Owner::member()
+{
+    REFUSE(A);
+}
+explicit void stray()
+{
+    REFUSE(B);
+}
+
+/* every base-specifier */
+struct Good {};
+typedef int Number;
+struct Later;
+struct Repeated : Good, Number, Later, Good {};
+
+/* every member of an anonymous union, and the others' names bound */
+void anonymous()
+{
+    union {
+        int shown;
+        struct Inner {} inner;
+        void hidden();
+        static int counted;
+    };
+    shown = 1;
+}
+
+/* every base of an instantiation */
+template <class T, class U> struct Based : T, U {};
+Based<int, float> based;
+
+/* every member of an explicit instantiation */
+template <class T> struct Explicit {
+    void one() { T::nope(); }
+    void two() { T::neither(); }
+};
+template struct Explicit<int>;
