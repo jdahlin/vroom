@@ -438,6 +438,11 @@ bool Expression::is_qualified_call() const
     return home->expressions[slot].qualified_call;
 }
 
+bool Expression::is_operator_assignment() const
+{
+    return home->expressions[slot].operator_assignment;
+}
+
 Expression Expression::object_pointer() const
 {
     Run<ExpressionIndex> arguments =

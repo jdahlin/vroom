@@ -757,7 +757,7 @@ copy-constructor-nested-list	compiles
 copy-through-conversion-to-ref	not-yet	class.conv.fct
 copy-versus-conversion	not-yet	dcl.fct
 cpp.pragma-diagnostic-parser-group	compiles
-cpp.pragma-pack-bit-field	not-yet	class.bit
+cpp.pragma-pack-bit-field	not-yet	cpp.pragma
 crtp-default-member-initializer	not-yet	expr.static.cast
 crtp-member-class-required-complete	compiles
 crtp-member-requires-clause	not-yet	temp.mem.func
@@ -1218,7 +1218,7 @@ ext.clang-enable-if-parameters	not-yet	dcl.attr.grammar
 ext.clang-enable-if-template-parameter	not-yet	dcl.attr.grammar
 ext.clang-ext-vector-swizzle-several-elements	not-yet	dcl.attr.grammar
 ext.clang-internal-linkage	not-yet	dcl.attr.grammar
-ext.clang-pack-dynamic-class	compiles
+ext.clang-pack-dynamic-class	not-yet	cpp.pragma
 ext.clang-pack-indexing	not-yet	ext.clang
 ext.clang-pragma-attribute-target	not-yet	dcl.attr.grammar
 ext.clang-trivially-equality-comparable-captureless-lambda-member	not-yet	expr.prim.lambda
@@ -2189,8 +2189,8 @@ placeholder-member-returns-member-class	not-yet	temp.class
 placement-new-constructor-template-only	not-yet	over.oper
 pointer-to-member-incomplete-class	not-yet	dcl.mptr
 postponed-bodies-grow	compiles
-pragma-pack-labels	rejects	/source/vroom/.claude/worktrees/sema2-m-classes/src/test/cxx/run/pragma-pack-labels.cpp:34:15: error: static assertion failed due to requirement 'sizeof(G) == 6 && sizeof(H) == 5' [dcl.pre]
-pragma-pack-layout	not-yet	dcl.align
+pragma-pack-labels	not-yet	cpp.pragma
+pragma-pack-layout	not-yet	cpp.pragma
 predefined-func-name	not-yet	class.conv.fct
 predefined-name-unnamed-template-parameter	not-yet	expr.prim
 predefined-pretty-function-clang	not-yet	expr.prim
@@ -2502,7 +2502,7 @@ static-member-inline-definition	not-yet	dcl.inline
 static-member-no-init	not-yet	dcl.meaning
 static-member-of-template-defined-outside	not-yet	dcl.meaning
 static-member-specialization-before-definition	not-yet	temp.expl.spec
-static-member-template-destructor	compiles
+static-member-template-destructor	not-yet	temp.explicit
 static-members	compiles
 static-nullptr-t-member	compiles
 static-overloads-through-object	not-yet	expr.ref
@@ -2800,6 +2800,7 @@ temp.inst-deferred-specialization-required	compiles
 temp.inst-explicit-names-only	compiles
 temp.inst-ill-formed-leading-default-argument	not-yet	expr.pre
 temp.inst-implicit-move-forwarding-ctor	not-yet	dcl.decl
+temp.inst-inherited-constructors-and-naming-class	compiles
 temp.inst-member-class-as-base	compiles
 temp.inst-member-class-incomplete-dep	compiles
 temp.inst-member-class-incomplete	not-yet	dcl.init.list

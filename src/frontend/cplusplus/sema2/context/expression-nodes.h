@@ -424,12 +424,14 @@ struct AssignedValue : ExpressionNode {
 struct CallExpression : ExpressionNode {
     template <class At>
     CallExpression(At at, Function function,
-                   const ScratchFrame<Expression> &arguments)
+                   const ScratchFrame<Expression> &arguments,
+                   bool assignment = false)
         : ExpressionNode(at, function.return_type(), ValueCategory::Prvalue,
                          ExpressionKind::Call,
                          {.call = {.function = function.index()}})
     {
         returns(function.return_type());
+        record.operator_assignment = assignment;
         record.payload.call.arguments = made_in().listed(arguments.span());
     }
 };
@@ -440,7 +442,7 @@ struct MemberCall : ExpressionNode {
     template <class At>
     MemberCall(At at, Function function, Expression object_pointer,
                const ScratchFrame<Expression> &arguments,
-               bool qualified = false)
+               bool qualified = false, bool assignment = false)
         : ExpressionNode(at, function.return_type(), ValueCategory::Prvalue,
                          ExpressionKind::MemberCall,
                          {.call = {.function = function.index()}})
@@ -453,6 +455,7 @@ struct MemberCall : ExpressionNode {
             all.append(argument);
         record.payload.call.arguments = made_in().listed(all.span());
         record.qualified_call = qualified;
+        record.operator_assignment = assignment;
     }
 };
 

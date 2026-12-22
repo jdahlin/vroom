@@ -132,7 +132,7 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
                     AccessRules(context).accessible(at, *declared);
                 !checked)
                 return checked.failure();
-        /* [dcl.init]/8.2: a class without a user-provided default
+        /* [dcl.init]/8: a class without a user-provided default
            constructor is zero-initialized, then default-initialized (by
            its implicit default constructor, when that is non-trivial) */
         if (arguments.empty()) {
@@ -502,7 +502,7 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
     ScratchFrame<Expression> arguments(context.scratch);
     if (list.argument_count() == 0 &&
         (!c.has_constructors() || c.default_constructor()))
-        return construct(written, at, c, arguments);
+        return value_initialize(Type::of_class(c), at);
     /* [over.match.list]/1: "overload resolution selects the constructor in
        two phases" */
     auto from_list =

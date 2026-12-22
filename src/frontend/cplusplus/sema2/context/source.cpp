@@ -88,6 +88,11 @@ Location SourceReader::location(SyntaxRef written) const
     return Location(written.first_token());
 }
 
+bool SourceReader::layout_pragma_at(SyntaxRef written) const
+{
+    return tokens.layout_pragma_at(written.first_token()) != 0;
+}
+
 Location SourceReader::location_after(SyntaxRef written) const
 {
     return Location(written.end_token());

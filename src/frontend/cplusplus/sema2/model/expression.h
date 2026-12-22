@@ -480,6 +480,9 @@ class Expression : public Handle<ExpressionIndex>
     Expression object_pointer() const;
     /* [class.virtual]/15: a MemberCall of a qualified-id, not virtual */
     bool is_qualified_call() const;
+    /* [over.match.oper]/2: a call of an operator function written as an
+       assignment expression */
+    bool is_operator_assignment() const;
     /* [expr.call]/1: the prvalue of function pointer type an IndirectCall
        calls through, and the function type it points to */
     Expression callee() const;

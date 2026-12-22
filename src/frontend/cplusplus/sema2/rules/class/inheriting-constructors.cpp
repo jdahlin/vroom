@@ -213,6 +213,19 @@ Checked SpecialMemberRules::define_inherited(Function f)
     InitializationRules initialization(
         context,
         {.kind = InitializedEntity::Kind::Base, .written = {}, .place = at});
+    ScratchFrame<Statement> none(context.scratch);
+    /* (a defaulted default constructor has no function here: the base is
+       default-initialized, as the other subobjects are) */
+    if (constructor.parameters().empty() &&
+        base.default_constructor_is_implicit()) {
+        if (Checked rest =
+                initialization.default_initialize_subobjects(of, {}, at);
+            !rest)
+            return rest;
+        f.define(context, new (context) CompoundNode(at, none), named,
+                 parameter_scope);
+        return done;
+    }
     ScratchFrame<ConversionSequence> unranked(context.scratch);
     if (Checked defined = initialization.use_constructor(constructor); !defined)
         return defined;
@@ -228,7 +241,6 @@ Checked SpecialMemberRules::define_inherited(Function f)
         return rest;
     f.set_member_initializers(context, {initialized.data(), 1},
                               {values.data(), 1});
-    ScratchFrame<Statement> none(context.scratch);
     f.define(context, new (context) CompoundNode(at, none), named,
              parameter_scope);
     return done;

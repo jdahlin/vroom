@@ -299,7 +299,8 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
         return passed.failure();
     Expression object = to_member_class(left, *best);
     Expression pointer = new (context) AddressOf(object.where(), object);
-    return new (context) MemberCall(at, *best, pointer, converted, qualified);
+    return new (context)
+        MemberCall(at, *best, pointer, converted, qualified, true);
 }
 
 /* [class.copy.assign]/9, /12: the bytes of `right`, bound to a parameter of

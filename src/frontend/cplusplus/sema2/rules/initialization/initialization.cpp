@@ -225,6 +225,18 @@ Analysed<Expression> InitializationRules::of_type(Analysed<Expression> made,
     return context.rebuilt(*made, operands.span(), type, made->declaration());
 }
 
+/* [namespace.udecl]/16: `c`'s default constructor is a base's defaulted one,
+   not a user-provided one ([dcl.init]/8) */
+static bool inherits_defaulted_constructor(Class c)
+{
+    auto constructor = c.default_constructor();
+    if (!constructor || !constructor->inherited_from())
+        return false;
+    while (auto from = constructor->inherited_from())
+        constructor = from;
+    return constructor->object_class()->default_constructor_is_implicit();
+}
+
 Analysed<Expression> InitializationRules::value_initialize(Type destination,
                                                            Location at)
 {
@@ -247,7 +259,10 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
                                    "value-initialization of an incomplete "
                                    "class");
         ScratchFrame<Expression> none(context.scratch);
-        return construct(entity.written, at, *c, none);
+        auto made = construct(entity.written, at, *c, none);
+        if (made && inherits_defaulted_constructor(*c))
+            return new (context) ValueInitialized(at, destination);
+        return made;
     }
     /* /8.2: "if T is an array type, then each element is
        value-initialized" */

@@ -81,6 +81,9 @@ class SourceReader
     }
     Location location(SyntaxElement written) const;
     Location location(SyntaxRef written) const;
+    /* [cpp.pragma]: whether a pragma that changes class layouts (#pragma
+       pack) is in effect where `written` begins */
+    bool layout_pragma_at(SyntaxRef written) const;
     /* (a place already found: an instantiation's, from its pattern) */
     static Location location(Location at)
     {

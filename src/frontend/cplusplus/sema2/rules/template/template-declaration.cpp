@@ -351,6 +351,10 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
             return made.failure();
     Specializations published(context);
     for (Declaration member : c.members()) {
+        if (auto v = member.as_variable(); v && definition && v->is_defined())
+            return context.not_yet(at, "temp.explicit",
+                                   "an explicit instantiation of a class with "
+                                   "a defined static data member");
         auto f = member.as_function();
         if (!f)
             continue;

@@ -44,6 +44,9 @@ Analysed<Class>
 DeclarationRules::class_specifier(syntax::ClassSpecifier written)
 {
     syntax::ClassHead head = written.class_head();
+    if (context.layout_pragma_at(written))
+        return context.not_yet(head, "cpp.pragma",
+                               "a class in a region of a layout pragma");
     /* [class.pre]/2: in a class-head, "The optional
        attribute-specifier-seq appertains to the class" */
     if (Checked checked = attributes(context, head.attribute_specifier_seq(),

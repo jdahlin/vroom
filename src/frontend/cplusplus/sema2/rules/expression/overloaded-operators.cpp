@@ -233,7 +233,9 @@ ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
         Expression pointer = new (context) AddressOf(object.where(), object);
         return called_operator(
             context, context.location(at),
-            new (context) MemberCall(at, *best, pointer, converted), *best);
+            new (context) MemberCall(at, *best, pointer, converted, false,
+                                     is_assignment_operator(primary)),
+            *best);
     }
     /* "Otherwise, if a non-member function is selected, the expression is
        interpreted as operator @ ( x , y )" */
@@ -242,7 +244,9 @@ ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
     if (!passed)
         return passed.failure();
     return called_operator(context, context.location(at),
-                           new (context) CallExpression(at, *best, converted),
+                           new (context)
+                               CallExpression(at, *best, converted,
+                                              is_assignment_operator(primary)),
                            *best);
 }
 

@@ -803,11 +803,16 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
            member functions, member classes, scoped member enumerations,
            static data members, member templates, and friends" */
         EnteredScope body(context, made.members());
-        for (Declaration member : pattern.members())
+        for (Declaration member : pattern.members()) {
+            /* (an inherited constructor: made from the specialization's own
+               using-declaration, below) */
+            if (auto f = member.as_function(); f && f->inherited_from())
+                continue;
             if (Checked checked =
                     instantiate_member(substitution, made, member);
                 !checked)
                 return checked.failure();
+        }
     }
     /* [class.mem]/7: complete at its closing brace */
     SpecialMemberRules(context).inherit_constructors(made);

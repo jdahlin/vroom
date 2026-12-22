@@ -211,6 +211,9 @@ struct Storage {
         /* MemberCall: the function named by a qualified-id, called
            directly though virtual ([class.virtual]/15) */
         bool qualified_call : 1 = false;
+        /* Call, MemberCall: an assignment written as an operator, whose
+           right operand is evaluated first ([over.match.oper]/2) */
+        bool operator_assignment : 1 = false;
         Location where;
         /* Literal: [lex.icon] an integer literal's value, in two halves
            (a uint64_t would make every record 8-aligned) */

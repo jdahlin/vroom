@@ -427,6 +427,26 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
         (!found->first()->as_data_member() || context.unevaluated))
         return context.not_yet(written, "expr.prim.id.qual",
                                "a qualified-id naming a member of a class");
+    /* [expr.ref]/7: the implicit (*this) is converted to the naming class,
+       of which the member's class may be one base of several */
+    auto data_member = found->first()->as_data_member();
+    if (data_member && !context.unevaluated && !found->base_using() &&
+        implies_object(*data_member)) {
+        Location place = context.location(identifier);
+        auto object = implicit_object(place, *data_member);
+        if (!object)
+            return object.failure();
+        Class naming = *region->owner()->as_class();
+        Declaration of = *object->type().as_class();
+        if (of != Declaration(naming) &&
+            object->type().as_class()->derives_from(naming)) {
+            if (object->type().as_class()->find_base(naming).count > 1)
+                return context.not_yet(written, "expr.ref",
+                                       "a member of an ambiguous base class");
+            Expression base = new (context) BaseSubobject(*object, naming);
+            return data_member_access(place, base, *data_member, false);
+        }
+    }
     return named_entity(identifier, *found);
 }
 

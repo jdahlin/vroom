@@ -227,7 +227,7 @@ void OverloadResolution::conversion_note(
 
 /* [expr.ass]/1: = and the compound assignment operators (clang names the
    operator when none is viable) */
-static bool is_assignment_operator(PreprocessingOpOrPunc op)
+bool is_assignment_operator(PreprocessingOpOrPunc op)
 {
     switch (op) {
     case PreprocessingOpOrPunc::Equal:

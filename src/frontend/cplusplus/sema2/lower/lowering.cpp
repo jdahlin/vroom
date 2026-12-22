@@ -1346,6 +1346,13 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
        before the parameters ([abi:calls]: an sret pointer is apart from
        them, SPEC-vir.md 9.2) */
     Optional<Value> object_pointer;
+    /* [over.match.oper]/2: an assignment written as an operator evaluates
+       its right operand, the last argument, first ([expr.ass]/1) */
+    OwnedArray<Value> right;
+    if (e.is_operator_assignment())
+        pass_argument(e.argument(e.arguments().size() - 1),
+                      parameter_types[parameter_types.size() - 1],
+                      passed[passed.size() - 1], right, b);
     if (e.kind() == ExpressionKind::MemberCall)
         object_pointer = expression(e.object_pointer(), b);
     Value callee;
@@ -1391,6 +1398,11 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     if (base && base->vtt)
         given = 1;
     for (Expression argument : e.arguments()) {
+        if (!right.empty() && given + 1 == parameter_types.size()) {
+            for (Value piece : right)
+                arguments.append(piece);
+            break;
+        }
         /* [expr.call]/12: past the parameters, through the ellipsis */
         bool unnamed = given >= parameter_types.size();
         Type type = argument.type();
@@ -1568,7 +1580,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
             auto variable = e.operand().named().as_variable();
             if (variable &&
                 variable->constant_state() == ConstantState::Constant &&
-                variable->is_constexpr()) {
+                variable->is_constexpr() && !variable->type().as_reference()) {
                 if (*scalar == Scalar::Ptr)
                     return address_value(variable->constant_value(), e.where(),
                                          b);
@@ -1725,6 +1737,11 @@ Value Lowering::logical(Expression e, FunctionBuilder &b)
 
 Value Lowering::conditional(Expression e, bool glvalue, FunctionBuilder &b)
 {
+    if (auto chosen = chosen_operand(e)) {
+        if (glvalue)
+            return address(*chosen, b);
+        return expression(*chosen, b);
+    }
     Optional<Scalar> scalar = Scalar::Ptr;
     if (!glvalue)
         scalar = scalar_of(e.type());
@@ -1768,6 +1785,10 @@ Optional<Expression> Lowering::chosen_operand(Expression e)
 
 void Lowering::discarded_conditional(Expression e, FunctionBuilder &b)
 {
+    if (auto chosen = chosen_operand(e)) {
+        discarded(*chosen, b);
+        return;
+    }
     ConditionalPaths paths = begin_conditional(e, b);
     for (bool first : {true, false}) {
         discarded(conditional_arm(e, paths, first, b), b);
@@ -1779,6 +1800,10 @@ void Lowering::discarded_conditional(Expression e, FunctionBuilder &b)
 void Lowering::initialize_conditional(Expression e, Value at,
                                       FunctionBuilder &b)
 {
+    if (auto chosen = chosen_operand(e)) {
+        initialize_object(*chosen, at, false, b);
+        return;
+    }
     ConditionalPaths paths = begin_conditional(e, b);
     for (bool first : {true, false}) {
         initialize_object(conditional_arm(e, paths, first, b), at, false, b);
