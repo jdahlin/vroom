@@ -1866,6 +1866,41 @@ Value Lowering::unary(Expression e, FunctionBuilder &b)
 /* [expr.add]/4: a pointer plus or minus an integer J points J elements
    on; /5: two pointers' difference is the number of elements between
    them; [expr.rel], [expr.eq]: pointers compare as addresses */
+/* [expr.spaceship]: -1, 0 or 1 of ordered operands: the operands once, then
+   (left > right) - (left < right), which is 0 of equal ones; of
+   floating-point operands that are neither, the unordered value */
+Value Lowering::three_way(Expression e, FunctionBuilder &b)
+{
+    using codegen::gen::Binary;
+    using codegen::gen::Compare;
+    Type operands = e.left().type().unqualified();
+    if (!scalar_of(operands) || !scalar_of(e.type())) {
+        refuse(e.where(), "expr", "lowering an operator of this type");
+        return b.integer(vir::Type::I32, 0);
+    }
+    bool is_signed =
+        !operands.as_pointer() && context.is_signed(operands.representation());
+    Value left = expression(e.left(), b);
+    Value right = expression(e.right(), b);
+    Value greater = b.compare(Compare::Gt, left, right, is_signed);
+    Value less = b.compare(Compare::Lt, left, right, is_signed);
+    Value order = b.binary(Binary::Sub, greater, less, true, false);
+    if (operands.is_floating_point()) {
+        /* (0 of equal operands and of unordered ones: the unordered value
+           times whether they are) */
+        Value equal = b.compare(Compare::Eq, left, right, is_signed);
+        Value differ = b.binary(Binary::Or, greater, less, false, false);
+        Value ordered = b.binary(Binary::Or, differ, equal, false, false);
+        Value one = b.integer(vir::Type::I32, 1);
+        Value unordered = b.binary(Binary::Xor, ordered, one, false, false);
+        Value value = b.binary(Binary::Mul, unordered,
+                               b.integer(vir::Type::I32, e.unordered_value()),
+                               true, false);
+        order = b.binary(Binary::Add, order, value, true, false);
+    }
+    return b.convert(order, Scalar::I32, *scalar_of(e.type()));
+}
+
 Value Lowering::pointer_binary(Expression e, FunctionBuilder &b)
 {
     using codegen::gen::Binary;
@@ -1913,6 +1948,8 @@ Value Lowering::binary(Expression e, FunctionBuilder &b)
 {
     using codegen::gen::Binary;
     using codegen::gen::Compare;
+    if (e.binary_operator() == BinaryOperator::ThreeWay)
+        return three_way(e, b);
     if (e.left().type().as_pointer() || e.right().type().as_pointer())
         return pointer_binary(e, b);
     Type operands = e.left().type().unqualified();

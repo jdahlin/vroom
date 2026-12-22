@@ -133,6 +133,8 @@ class Lowering
                                       codegen::gen::FunctionBuilder &b);
     Optional<int64_t> constant(Expression e);
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value three_way(Expression e,
+                                  codegen::gen::FunctionBuilder &b);
     codegen::gen::Value pointer_binary(Expression e,
                                        codegen::gen::FunctionBuilder &b);
     codegen::gen::Value unary(Expression e, codegen::gen::FunctionBuilder &b);

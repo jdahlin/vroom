@@ -156,7 +156,7 @@ Analysed<Expression> ExpressionRules::built_in_binary(Location at,
                                                       Expression right)
 {
     if (op == BinaryOperator::ThreeWay)
-        return context.not_yet(at, "expr.spaceship", "the built-in <=>");
+        return three_way(at, left, right);
     InitializationRules initialization(context);
     auto a = initialization.pointer_value(left);
     if (!a)

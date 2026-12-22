@@ -216,6 +216,7 @@ class Evaluator
     Evaluated within_enumeration(Expression conversion, uint64_t operand,
                                  uint64_t converted);
     Evaluated binary(Expression e);
+    Evaluated three_way(Expression e, Evaluated left, Evaluated right);
     Evaluated probe(Expression e);
     Evaluated discard(Expression e);
     /* ---- 128-bit integers (wide.cpp) ---- */

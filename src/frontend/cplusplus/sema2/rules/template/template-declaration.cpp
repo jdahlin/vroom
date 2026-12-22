@@ -344,9 +344,17 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
 {
     TemplateRules templates(context);
     /* [temp.explicit]/12: the class instantiated first */
-    if (definition)
-        if (Checked made = templates.complete(c); !made)
+    if (definition) {
+        uint32_t errors = context.errors();
+        Checked made = templates.complete(c);
+        if (context.errors() != errors)
+            context.note(context.location(at),
+                         "in instantiation of template class '{}' requested "
+                         "here",
+                         Type::of_class(c));
+        if (!made)
             return made.failure();
+    }
     Specializations published(context);
     for (Declaration member : c.members()) {
         auto f = member.as_function();

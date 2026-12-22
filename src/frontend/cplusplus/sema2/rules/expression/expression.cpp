@@ -56,7 +56,10 @@ Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
                                    "an unqualified-id");
         },
         [&](OperatorFunctionId e) -> Result {
-            return context.not_yet(e, "over.oper", "an operator-function-id");
+            if (!names_function(e))
+                return context.not_yet(e, "over.oper",
+                                       "this operator-function-id");
+            return id_expression(e);
         },
         [&](LiteralOperatorId e) -> Result {
             return context.not_yet(e, "over.literal", "a literal-operator-id");
@@ -227,6 +230,19 @@ Analysed<Expression> ExpressionRules::variable_template_id(
     if (!variable)
         return variable.failure();
     return new (context) VariableName(written, *variable);
+}
+
+/* [over.oper]/1: an identifier, or the operator-function-id of an
+   overloadable operator, whose name looks its functions up as an
+   identifier's does ([over.oper]/4: "Operator functions ... can be
+   explicitly called, though, using the operator-function-id as the name
+   of the function in the function call syntax") */
+bool ExpressionRules::names_function(SyntaxElement id)
+{
+    if (id.is_token())
+        return id.is_identifier();
+    return OperatorFunctionId::accepts(id.kind()) &&
+           syntax::operator_function_operator(OperatorFunctionId(id));
 }
 
 Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
@@ -417,6 +433,8 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     SyntaxElement identifier = written.identifier();
     /* [temp.names]/1: N::v<A>, a variable template of a namespace */
     SyntaxElement unqualified = written.unqualified_id();
+    if (!identifier && unqualified && names_function(unqualified))
+        identifier = unqualified;
     if (!identifier && unqualified &&
         unqualified.kind() == SyntaxKind::SimpleTemplateId) {
         SimpleTemplateId id(unqualified);

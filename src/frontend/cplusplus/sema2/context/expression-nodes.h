@@ -85,6 +85,15 @@ struct BinaryExpression : ExpressionNode {
                    .left = left.index(), .right = right.index(), .op = op}})
     {
     }
+    /* [expr.spaceship]: `left` <=> `right`, as an integer: -1, 0 or 1, or
+       `unordered` */
+    template <class At>
+    BinaryExpression(At at, Expression left, Expression right, Type result,
+                     int8_t unordered)
+        : BinaryExpression(at, BinaryOperator::ThreeWay, left, right, result)
+    {
+        record.payload.binary.unordered = unordered;
+    }
 };
 
 /* [expr.log.and]/1, [expr.log.or]/1: `left` && `right` (else ||), of

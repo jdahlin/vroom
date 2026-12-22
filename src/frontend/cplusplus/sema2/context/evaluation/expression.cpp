@@ -188,6 +188,41 @@ Evaluated Evaluator::conversion(Expression e)
 
 /* /5.7: "an operation that would have undefined behavior as specified in
    [intro] through [cpp]" is not a core constant expression */
+/* [expr.spaceship]: -1, 0 or 1, or the unordered value, by <, > and ==
+   of the operands' values */
+Evaluated Evaluator::three_way(Expression e, Evaluated left, Evaluated right)
+{
+    Type type = e.left().type();
+    if (is_wide(type))
+        return unsupported(e, "the constant evaluation of <=> of this type");
+    struct Outcome {
+        BinaryOperator op;
+        int64_t value;
+    };
+    for (Outcome o : {Outcome{.op = BinaryOperator::Equal, .value = 0},
+                      Outcome{.op = BinaryOperator::Less, .value = -1},
+                      Outcome{.op = BinaryOperator::Greater, .value = 1}}) {
+        Evaluated holds = value(uint64_t{0});
+        if (type.representation() == FundamentalType::None ||
+            type.fundamental_type() == FundamentalType::StdNullptrT)
+            holds = pointer_comparison(
+                e, o.op, ConstantAddress::from_value(left.value),
+                ConstantAddress::from_value(right.value));
+        else
+            holds =
+                operated(e,
+                         context.binary_value(
+                             o.op, left.value, type.representation(),
+                             right.value, e.right().type().representation()),
+                         right.value);
+        if (!holds)
+            return holds;
+        if (holds.value)
+            return value(static_cast<uint64_t>(o.value));
+    }
+    return value(static_cast<uint64_t>(int64_t{e.unordered_value()}));
+}
+
 Evaluated Evaluator::binary(Expression e)
 {
     Expression l = e.left();
@@ -201,6 +236,8 @@ Evaluated Evaluator::binary(Expression e)
         return right;
     Type left_type = l.type();
     Type right_type = r.type();
+    if (e.binary_operator() == BinaryOperator::ThreeWay)
+        return three_way(e, left, right);
     if (is_wide(left_type) || is_wide(right_type)) {
         common::Int128 second = whole(right, right_type);
         high_half = left_high;

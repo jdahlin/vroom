@@ -321,6 +321,11 @@ Name Expression::unresolved_name() const
     return record.of(ExpressionKind::UnresolvedName).unresolved.name;
 }
 
+int8_t Expression::unordered_value() const
+{
+    return home->expressions[slot].of(ExpressionKind::Binary).binary.unordered;
+}
+
 uint32_t Expression::overload_count() const
 {
     return home->expressions[slot]

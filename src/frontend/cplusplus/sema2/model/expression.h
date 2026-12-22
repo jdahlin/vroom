@@ -387,6 +387,8 @@ class Expression : public Handle<ExpressionIndex>
     {
         return type().is_dependent();
     }
+    /* a <=>'s value of operands that are not ordered */
+    int8_t unordered_value() const;
     /* [temp.dep.constexpr]: a value-dependent expression: a template
        parameter's value, or an expression made of one or of a
        type-dependent expression (a walk of its operands) */

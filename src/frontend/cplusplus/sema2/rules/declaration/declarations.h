@@ -408,6 +408,7 @@ class DeclarationRules
                                           Function function, bool redeclared);
     /* [dcl.fct.def.default]/1: `function`, a member of `of`, defaulted in
        its class */
+    Analysed<Function> defaulted_comparison(Function function);
     Analysed<Function> defaulted_definition(syntax::FunctionBody written,
                                             Function function, Class of);
     /* [dcl.fct.def.general]/1: function-body */

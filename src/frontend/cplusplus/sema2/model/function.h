@@ -287,6 +287,16 @@ class Function : public Declaration
        implicit one would be ([class.default.ctor]/3, [class.dtor]/8,
        decided with the class's subobjects) */
     void mark_defaulted_in(Context &context, Class of);
+    /* [class.compare.default]/1: a comparison operator function defaulted
+       on its first declaration; /4: once defined, implicitly constexpr or
+       not; [except.spec]/7: implicitly non-throwing when no
+       noexcept-specifier is written */
+    void mark_defaulted_comparison(Context &context);
+    void define_comparison(Context &context, bool constexpr_,
+                           bool non_throwing);
+    /* [dcl.spec.auto]/10: its return type deduced from its return
+       statements */
+    void deduce_return_type(Context &context, Type deduced);
     /* [class.base.init]: a constructor's mem-initializers: the base
        classes and data members initialized, and their initializers */
     void set_member_initializers(Context &context,

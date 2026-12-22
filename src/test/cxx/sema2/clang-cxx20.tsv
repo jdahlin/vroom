@@ -7,18 +7,18 @@ CXX/basic/basic.scope/basic.scope.declarative/p4.cpp	not-yet	dcl.struct.bind
 CXX/class.derived/class.virtual/p6.cpp	not-parsed
 CXX/class/class.bit/p1.cpp	not-parsed
 CXX/class/class.compare/class.compare.default/p1.cpp	not-yet	dcl.fct.def.default
-CXX/class/class.compare/class.compare.default/p2.cpp	not-yet	dcl.fct.def.default
+CXX/class/class.compare/class.compare.default/p2.cpp	not-yet	class.union.anon
 CXX/class/class.compare/class.compare.default/p3.cpp	not-yet	dcl.fct
 CXX/class/class.compare/class.compare.default/p4.cpp	not-yet	dcl.fct
 CXX/class/class.compare/class.compare.default/p5.cpp	not-yet	dcl.fct
-CXX/class/class.compare/class.compare.secondary/p2.cpp	not-yet	dcl.fct.def.default
-CXX/class/class.compare/class.eq/p1.cpp	not-yet	dcl.fct.def.default
+CXX/class/class.compare/class.compare.secondary/p2.cpp	not-yet	dcl.fct
+CXX/class/class.compare/class.eq/p1.cpp	agree
 CXX/class/class.compare/class.eq/p2.cpp	not-yet	dcl.fct.def.delete
-CXX/class/class.compare/class.eq/p3.cpp	not-yet	dcl.fct.def.default
-CXX/class/class.compare/class.rel/p1.cpp	not-yet	dcl.fct.def.default
-CXX/class/class.compare/class.rel/p2.cpp	not-yet	dcl.fct.def.default
+CXX/class/class.compare/class.eq/p3.cpp	not-yet	dcl.init.aggr
+CXX/class/class.compare/class.rel/p1.cpp	agree
+CXX/class/class.compare/class.rel/p2.cpp	agree
 CXX/class/class.compare/class.spaceship/p1.cpp	not-yet	dcl.fct
-CXX/class/class.compare/class.spaceship/p2.cpp	not-yet	dcl.spec.auto
+CXX/class/class.compare/class.spaceship/p2.cpp	not-yet	class.derived
 CXX/class/class.compare/class.spaceship/p3.cpp	not-yet	dcl.fct
 CXX/class/class.dtor/p4.cpp	not-yet	dcl.fct.def.delete
 CXX/class/class.init/class.copy.elision/p1.cpp	agree
@@ -126,9 +126,9 @@ CXX/drs/cwg7xx.cpp	not-yet	class.local
 CXX/drs/cwg8xx.cpp	not-yet	module.interface
 CXX/drs/cwg98.cpp	not-yet	except.pre
 CXX/drs/cwg9xx.cpp	not-yet	temp.expl.spec
-CXX/except/except.spec/p11-2a.cpp	not-yet	dcl.fct.def.default
-CXX/except/except.spec/p11-2a.cpp#2	not-yet	dcl.fct.def.default
-CXX/expr/expr.arith.conv/p2.cpp	not-yet	expr.spaceship
+CXX/except/except.spec/p11-2a.cpp	not-yet	class.conv.fct
+CXX/except/except.spec/p11-2a.cpp#2	not-yet	class.conv.fct
+CXX/expr/expr.arith.conv/p2.cpp	agree
 CXX/expr/expr.const/p2-0x.cpp	not-yet	expr.prim.this
 CXX/expr/expr.const/p6-2a.cpp	not-yet	dcl.init.aggr
 CXX/expr/expr.const/p8-2a.cpp	not-yet	dcl.fct.def.delete
@@ -167,7 +167,7 @@ CXX/over/over.load/p2-0x.cpp	not-yet	class.mfct.non-static
 CXX/over/over.match/over.match.best/over.best.ics/p6.cpp	not-yet	dcl.spec.auto
 CXX/over/over.match/over.match.best/p1-2a.cpp	not-yet	temp.names
 CXX/over/over.match/over.match.best/p2.cpp	not-yet	class.mfct.non-static
-CXX/over/over.match/over.match.funcs/over.match.oper/p3-2a.cpp	not-yet	over.oper
+CXX/over/over.match/over.match.funcs/over.match.oper/p3-2a.cpp	not-yet	temp.constr.decl
 CXX/over/over.match/over.match.funcs/over.match.oper/p3-2a.cpp#2	agree
 CXX/over/over.match/over.match.funcs/over.match.oper/p8-2a.cpp	not-yet	temp.deduct.guide
 CXX/over/over.match/over.match.funcs/over.match.oper/p9-2a.cpp	agree
@@ -223,11 +223,11 @@ SemaCXX/GH222605.cpp	not-yet	stmt.pre
 SemaCXX/GH62596.cpp	agree
 SemaCXX/GH83461.cpp	not-yet	dcl.spec.auto
 SemaCXX/P1155.cpp	not-yet	dcl.fct.def.delete
-SemaCXX/PR172001.cpp	not-yet	expr.spaceship
-SemaCXX/PR172001.cpp#2	not-yet	expr.spaceship
-SemaCXX/PR172001.cpp#3	not-yet	expr.spaceship
-SemaCXX/PR172001.cpp#4	not-yet	expr.spaceship
-SemaCXX/PR172001.cpp#5	not-yet	expr.spaceship
+SemaCXX/PR172001.cpp	agree
+SemaCXX/PR172001.cpp#2	agree
+SemaCXX/PR172001.cpp#3	agree
+SemaCXX/PR172001.cpp#4	agree
+SemaCXX/PR172001.cpp#5	agree
 SemaCXX/PR57778.cpp	agree
 SemaCXX/PR68542.cpp	agree
 SemaCXX/PR68605.cpp	not-yet	expr.prim.lambda
@@ -268,7 +268,7 @@ SemaCXX/c99.cpp	not-parsed
 SemaCXX/char8_t.cpp	not-yet	dcl.init.string
 SemaCXX/co_await-ast.cpp	not-yet	expr.await
 SemaCXX/co_await-range-for.cpp	not-parsed
-SemaCXX/compare-function-pointer.cpp	not-yet	expr.spaceship
+SemaCXX/compare-function-pointer.cpp	not-yet	expr.type
 SemaCXX/concept-crash-on-diagnostic.cpp	not-yet	abi:mangle.template-arg
 SemaCXX/concept-fatal-error.cpp	not-parsed
 SemaCXX/concepts-subsumption.cpp	not-yet	temp.param
@@ -467,7 +467,7 @@ SemaCXX/overload-ary-bind.cpp	not-yet	expr.pre
 SemaCXX/overload-bitint.cpp	not-yet	dcl.mptr
 SemaCXX/overload-resolution-deferred-templates.cpp	not-yet	expr.pre
 SemaCXX/overloaded-builtin-operators-arithmetic-pruning.cpp	not-yet	dcl.attr.grammar
-SemaCXX/overloaded-operator-decl.cpp	not-yet	over.oper
+SemaCXX/overloaded-operator-decl.cpp	not-yet	dcl.init
 SemaCXX/paren-list-agg-init.cpp	not-yet	class.mem
 SemaCXX/paren-list-agg-init.cpp#2	not-yet	class.mem
 SemaCXX/paren-list-init-expr.cpp	not-yet	expr.new
@@ -484,7 +484,7 @@ SemaCXX/shift.cpp	not-yet	dcl.attr.grammar
 SemaCXX/size_t-literal.cpp	agree
 SemaCXX/source_location.cpp	not-yet	ext:clang_source_location
 SemaCXX/source_location.cpp#2	not-yet	ext:clang_source_location
-SemaCXX/std-compare-cxx2a.cpp	not-yet	expr.spaceship
+SemaCXX/std-compare-cxx2a.cpp	not-yet	class.spaceship
 SemaCXX/std-compare-cxx2a.cpp#2	not-yet	dcl.spec.auto
 SemaCXX/thread-safety-coro.cpp	not-yet	temp.names
 SemaCXX/try-print-as-string-literal-type-check.cpp	agree
@@ -596,7 +596,7 @@ SemaCXX/warn-unsafe-buffer-usage.cpp#2	agree
 SemaCXX/warn-unsequenced-coro.cpp	not-yet	temp.names
 SemaCXX/warn-unsequenced-paren-list-init.cpp	not-yet	dcl.init
 SemaCXX/warn-unused-parameters-coroutine.cpp	not-yet	temp.names
-SemaCXX/warn-unused-private-field.cpp	not-yet	dcl.fct.def.default
+SemaCXX/warn-unused-private-field.cpp	not-yet	class.spaceship
 SemaCXX/warn-zero-nullptr-cxx20.cpp	not-yet	dcl.mptr
 SemaCXX/wasm-refs-and-tables.cpp	not-parsed
 SemaCXX/zero-length-arrays.cpp	not-yet	ext:gnu_zero_length_array
@@ -630,7 +630,7 @@ SemaTemplate/deduction-guide-partial-ordering.cpp	not-yet	dcl.spec.auto
 SemaTemplate/deduction-guide.cpp	not-yet	dcl.spec.auto
 SemaTemplate/default-arguments-cxx0x.cpp	not-yet	namespace.udecl
 SemaTemplate/default-member-init.cpp	not-yet	namespace.udecl
-SemaTemplate/defaulted.cpp	not-yet	dcl.fct.def.default
+SemaTemplate/defaulted.cpp	not-yet	class.spaceship
 SemaTemplate/deferred-concept-inst.cpp	not-yet	class.mfct
 SemaTemplate/dependent-expr.cpp	not-yet	dcl.meaning
 SemaTemplate/dependent-friend-constraints.cpp	not-yet	temp.friend
@@ -653,7 +653,7 @@ SemaTemplate/lambda-capture-pack.cpp	not-yet	dcl.decl
 SemaTemplate/ms-lookup-template-base-classes.cpp	not-parsed
 SemaTemplate/ms-unqualified-base-class.cpp	not-yet	temp.dep.type
 SemaTemplate/nested-implicit-deduction-guides.cpp	not-yet	temp.dep.type
-SemaTemplate/operator-template.cpp	not-yet	over.oper
+SemaTemplate/operator-template.cpp	not-yet	dcl.fct.def.delete
 SemaTemplate/pr52909.cpp	not-yet	expr.ref
 SemaTemplate/pr52970.cpp	not-yet	basic.scope.param
 SemaTemplate/recovery-crash-cxx20.cpp	not-yet	dcl.spec.auto
@@ -768,7 +768,7 @@ src/test/cxx/sema/gram/dcl.stc.register.cpp	not-parsed
 src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void-constraint.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/defaulted-constructor-access.cpp	agree
-src/test/cxx/sema/gram/defaulted-three-way-implicit-equality.cpp	not-yet	dcl.inline
+src/test/cxx/sema/gram/defaulted-three-way-implicit-equality.cpp	agree
 src/test/cxx/sema/gram/deleted-move.cpp	not-yet	dcl.fct.def.delete
 src/test/cxx/sema/gram/enum.udecl-dependent.cpp	not-yet	temp.dep.type
 src/test/cxx/sema/gram/enum.udecl-enumerators.cpp	not-yet	namespace.udecl
@@ -804,7 +804,7 @@ src/test/cxx/sema/gram/expr.const-cxx20-array-new-delete.cpp	not-yet	expr.new
 src/test/cxx/sema/gram/expr.const-cxx20-dynamic-cast.cpp	not-yet	dcl.init
 src/test/cxx/sema/gram/expr.const-cxx20-new-delete-eval.cpp	not-yet	expr.delete
 src/test/cxx/sema/gram/expr.const-cxx20-virtual-call.cpp	not-yet	dcl.init
-src/test/cxx/sema/gram/expr.const-defaulted-cmp-base-and-write-end.cpp	not-yet	dcl.fct.def.default
+src/test/cxx/sema/gram/expr.const-defaulted-cmp-base-and-write-end.cpp	not-yet	dcl.init.aggr
 src/test/cxx/sema/gram/expr.const-delete-past-the-end.cpp	not-yet	expr.delete
 src/test/cxx/sema/gram/expr.const-delete-scalar-temporary.cpp	not-yet	expr.delete
 src/test/cxx/sema/gram/expr.const-dmi-consteval-in-ctor.cpp	agree
@@ -843,7 +843,7 @@ src/test/cxx/sema/gram/expr.const-null-member-ptr-and-freed.cpp	not-yet	over.ope
 src/test/cxx/sema/gram/expr.const-nullptr-prvalue.cpp	agree
 src/test/cxx/sema/gram/expr.const-opaque-array-bounds.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-opaque-element-reference.cpp	agree
-src/test/cxx/sema/gram/expr.const-ordering-equivalent.cpp	not-yet	dcl.fct.def.default
+src/test/cxx/sema/gram/expr.const-ordering-equivalent.cpp	agree
 src/test/cxx/sema/gram/expr.const-placement-void-ptr.cpp	not-yet	over.oper
 src/test/cxx/sema/gram/expr.const-pointer-arithmetic-bounds.ill-formed.cpp	not-yet	dcl.init.aggr
 src/test/cxx/sema/gram/expr.const-read-past-the-end.ill-formed.cpp	not-yet	dcl.init.aggr
@@ -954,7 +954,7 @@ src/test/cxx/sema/gram/temp.explicit.qualified-class.cpp	agree
 src/test/cxx/sema/gram/temp.friend.dependent-member-class-access.cpp	not-yet	temp.friend
 src/test/cxx/sema/gram/temp.func.order.reversed-candidate.cpp	agree
 src/test/cxx/sema/gram/temp.inst-late-member-definition.cpp	agree
-src/test/cxx/sema/gram/temp.inst-member-of-defining-class-argument.cpp	not-yet	dcl.fct.def.default
+src/test/cxx/sema/gram/temp.inst-member-of-defining-class-argument.cpp	agree
 src/test/cxx/sema/gram/temp.inst.member-specialized-later.cpp	not-yet	dcl.meaning
 src/test/cxx/sema/gram/temp.inst.member-unused.cpp	not-yet	dcl.meaning
 src/test/cxx/sema/gram/temp.inst.member-use.ill-formed.cpp	not-yet	dcl.spec.auto

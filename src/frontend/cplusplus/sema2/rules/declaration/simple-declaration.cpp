@@ -931,21 +931,28 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         if (static_member_declaration)
             return context.ill_formed(id, "class.mem",
                                       "a member declared twice");
-        /* [dcl.inline]/5: an inline redeclaration of a variable not
-           declared inline before (ill-formed after its definition) is
-           not analysed */
-        if (inline_ && !earlier->is_inline())
-            return context.not_yet(specifiers.inline_, "dcl.inline",
-                                   "an inline redeclaration of a variable "
-                                   "not declared inline");
+        /* [dcl.inline]/5: "If a definition of a function or variable is
+           reachable at the point of its first declaration as inline, the
+           program is ill-formed" */
+        if (inline_ && !earlier->is_inline() && earlier->is_defined())
+            return context.ill_formed(id, "dcl.inline",
+                                      "inline declaration of '{}' follows "
+                                      "non-inline definition",
+                                      Declaration(*earlier));
         if (Checked checked = constinit_redeclared(specifiers.constinit_, id,
                                                    *earlier, defines);
             !checked)
             return checked.failure();
         auto again = variable_redeclaration(id, *earlier, type,
                                             static_ && !class_member, defines);
-        if (!again || !defines)
+        if (!again)
             return again;
+        if (inline_)
+            context.declare_inline(*again, true);
+        if (!defines)
+            return again;
+        if (constexpr_.kind == ConstexprKind::Constexpr)
+            context.declare_constexpr(*again);
         defined = *again;
     } else {
         /* [basic.stc.static]/1: a variable of namespace scope, or one

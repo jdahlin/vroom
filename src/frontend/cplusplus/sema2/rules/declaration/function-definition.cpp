@@ -10,6 +10,7 @@
  *         = default ;
  *         = delete ;
  */
+#include "../class/defaulted-comparison.h"
 #include "declarations.h"
 #include "../../context/specializations.h"
 #include "../template/templates.h"
@@ -173,6 +174,12 @@ Analysed<Function> DeclarationRules::function_definition(
         if (Checked checked = parameters_complete(*function); !checked)
             return checked.failure();
     EnteredScope in_head(context, named);
+
+    /* [class.compare.default]/1: a comparison operator function of a class
+       it is a member or friend of, defaulted after its first declaration */
+    if (written.function_body().defaulted() &&
+        ComparisonRules::is_comparison(function->name()))
+        return defaulted_comparison(*function);
 
     auto body = function_body(written.function_body(), meaning->type,
                               meaning->parameters, *function);
@@ -381,6 +388,13 @@ Analysed<Function>
 DeclarationRules::defaulted_definition(syntax::FunctionBody written,
                                        Function function, Class of)
 {
+    if (ComparisonRules::is_comparison(function.name())) {
+        if (Checked declared =
+                ComparisonRules(context, of).declared(function, of);
+            !declared)
+            return declared.failure();
+        return function;
+    }
     ParameterList parameters = function.parameters();
     bool one = parameters.size() == 1 && !parameters.variadic();
     Optional<ReferenceType> parameter;
@@ -399,9 +413,49 @@ DeclarationRules::defaulted_definition(syntax::FunctionBody written,
         returned->is_lvalue() && !returned->referred().qualifiers().any();
     if (!constructor && !copy_assignment && !function.name().is_destructor())
         return context.not_yet(written, "dcl.fct.def.default",
-                               "a defaulted move assignment or comparison "
-                               "function");
+                               "a defaulted move assignment operator");
     function.mark_defaulted_in(context, of);
+    return function;
+}
+
+/* [class.compare.default]/1, [dcl.fct.def.default]/5: "defined at the point
+   where it is explicitly defaulted; if such a function is implicitly
+   defined as deleted, the program is ill-formed" */
+Analysed<Function> DeclarationRules::defaulted_comparison(Function function)
+{
+    Optional<Class> of = function.object_class();
+    for (Parameter parameter : function.parameters()) {
+        Type type = parameter.type;
+        if (auto reference = type.as_reference())
+            type = reference->referred();
+        if (!of)
+            of = type.as_class();
+    }
+    if (!of)
+        return context.ill_formed(function.where(), "class.compare.default",
+                                  "invalid parameter type for non-member "
+                                  "defaulted comparison operator; expected "
+                                  "class or reference to a constant class");
+    if (Checked complete = TemplateRules(context).complete(*of); !complete)
+        return complete.failure();
+    bool friend_ = static_cast<bool>(function.member_of());
+    for (Optional<FriendIndex> f = of->first_friend(); f;)
+        if (context.next_friend(f) == Declaration(function))
+            friend_ = true;
+    if (!friend_ || !of->is_defined())
+        return context.ill_formed(function.where(), "class.compare.default",
+                                  "a defaulted comparison operator is not a "
+                                  "friend of '{}'",
+                                  *of);
+    ComparisonRules comparison(context, *of);
+    if (Checked declared = comparison.declared(function, *of); !declared)
+        return declared.failure();
+    if (Checked defined = comparison.define(function, *of); !defined)
+        return defined.failure();
+    if (function.is_deleted())
+        return context.ill_formed(function.where(), "dcl.fct.def.default",
+                                  "defaulting this comparison operator would "
+                                  "delete it after its first declaration");
     return function;
 }
 

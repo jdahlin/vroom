@@ -82,6 +82,8 @@ class ExpressionRules
         return contextually_converted(context.location(at), e);
     }
     Failed not_contextually_bool(Location at, Expression e);
+    /* [except.spec]/6 */
+    static bool potentially_throwing(Expression e);
 
     /* [temp.dep.expr]: the operation `form` (`op`) of `operands`, kept
        for instantiation when one of them is type-dependent; none when
@@ -108,6 +110,7 @@ class ExpressionRules
     /* (a constructor's call passes its arguments as a call does) */
     friend class InitializationRules;
     friend class DeclarationRules;
+    friend class ComparisonRules;
     /* [expr.prim]: a primary-expression that is one token */
     Analysed<Expression> primary_token(SyntaxElement token);
     /* [expr.prim.id.unqual] */
@@ -117,6 +120,7 @@ class ExpressionRules
     Analysed<Expression> named_entity(SyntaxElement identifier,
                                       LookupResult found,
                                       bool unqualified = false);
+    static bool names_function(SyntaxElement id);
     Analysed<Expression> id_expression(SyntaxElement identifier);
     /* [over.over]: the function templates and functions `found` as a
        template-id `written` names them, or a name with no arguments */
@@ -169,6 +173,9 @@ class ExpressionRules
     Analysed<Expression> binary_values(Location at, BinaryOperator op,
                                        Expression left, Expression right);
     /* the built-in operator */
+    /* [expr.spaceship]: the built-in <=> (three-way-comparison.cpp) */
+    Analysed<Expression> three_way(Location at, Expression left,
+                                   Expression right);
     Analysed<Expression> built_in_binary(Location at, BinaryOperator op,
                                          Expression left, Expression right);
     Failed invalid_operands(Location op, Expression left, Expression right);
@@ -277,8 +284,6 @@ class ExpressionRules
     Analysed<Expression> offset_of(Location at, Expression designated);
     /* [temp.names]/1 */
     Analysed<Expression> template_id(SimpleTemplateId written);
-    /* [except.spec]/6 */
-    static bool potentially_throwing(Expression e);
     /* [expr.prim.req] (requires-expression.cpp) */
     Analysed<Expression> requires_expression(RequiresExpression written);
     Analysed<Expression> requirement(cplusplus::Requirement written);

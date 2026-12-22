@@ -350,6 +350,10 @@ class Context : public Diagnostics
                               VariableSpecifics specifics);
     /* [dcl.pre]/11: a variable declared before (extern), defined */
     void define_variable(Variable variable);
+    /* [dcl.inline]/5: declared inline by a later declaration */
+    void declare_inline(Variable variable, bool inline_);
+    /* [dcl.constexpr]/1: its definition is constexpr */
+    void declare_constexpr(Variable variable);
     /* [expr.const]/2: the evaluation of its initializer, `value` none
        when it is not a constant expression */
     void remember_constant(Variable variable, Optional<uint64_t> value);

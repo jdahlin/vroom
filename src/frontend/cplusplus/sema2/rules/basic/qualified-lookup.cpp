@@ -245,6 +245,12 @@ Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,
         return context.ill_formed(id, "basic.lookup.qual",
                                   "no {} named '{}' in namespace '{}'", what,
                                   name, *owner);
+    /* [class.copy.assign]/2: the implicitly-declared one */
+    if (region.kind() == QualifiedRegion::Kind::Class &&
+        name == Name::operator_of(PreprocessingOpOrPunc::Equal))
+        return context.not_yet(id, "class.copy.assign",
+                               "a call of the implicit assignment operator by "
+                               "name");
     /* (by its declaration: an enumeration is named in its own
        enumerator-list, before it has a type) */
     return context.ill_formed(id, "basic.lookup.qual",

@@ -296,7 +296,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
                                 !parenthesized, context.scope(), arguments,
                                 written_arguments);
     }
-    if (name_written.is_identifier()) {
+    if (names_function(name_written)) {
         /* [over.call.func]/3: "the name is looked up in the context of the
            function call following the normal rules for name lookup": the
            candidates are the functions it finds, in one scope */
@@ -381,6 +381,9 @@ ExpressionRules::function_call(PostfixOperationCall written)
     if (!name_written.is_token() && QualifiedId::accepts(name_written.kind())) {
         QualifiedId qualified_id(name_written);
         SyntaxElement identifier = qualified_id.identifier();
+        SyntaxElement unqualified = qualified_id.unqualified_id();
+        if (!identifier && unqualified && names_function(unqualified))
+            identifier = unqualified;
         Optional<QualifiedRegion> region;
         /* a qualified template-id of a namespace's function templates */
         if (SyntaxElement template_id =
@@ -457,6 +460,14 @@ ExpressionRules::function_call(PostfixOperationCall written)
                                            "non-static member of a class");
                 functions = functions && f;
             }
+            bool overloaded = false;
+            for (Declaration d : *found)
+                overloaded = overloaded || !(d == *found->first());
+            for (Expression argument : arguments)
+                if (functions && overloaded && argument.is_type_dependent())
+                    return context.not_yet(identifier, "temp.dep.candidate",
+                                           "a qualified call with a "
+                                           "type-dependent argument");
             if (functions)
                 return named_call(identifier, name, *found, false, arguments,
                                   written_arguments);

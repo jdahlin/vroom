@@ -13,6 +13,7 @@
  * alone, with no declarator, is analysed; a class named as the type of
  * something is refused.
  */
+#include "defaulted-comparison.h"
 #include "../declaration/declarations.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
@@ -176,6 +177,10 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
         if (written.member_specification())
             member_specification(written.member_specification(), &bodies);
     }
+    if (Checked equality =
+            ComparisonRules(context, defined).declare_equality(defined);
+        !equality)
+        return equality.failure();
     /* [class.mem]/7: "A class is considered a completely-defined object
        type (or complete type) at the closing } of the class-specifier." */
     context.define_class(defined);
@@ -188,6 +193,9 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
                                   "initializing multiple members of union");
     for (DeferredInitializer deferred : initializers)
         (void)default_member_initializer(defined, deferred);
+    if (Checked compared = ComparisonRules(context, defined).define(defined);
+        !compared)
+        return compared.failure();
     if (nested) {
         for (MemberFunctionBody deferred : bodies)
             deferred_bodies->append(deferred);
@@ -1027,7 +1035,16 @@ void DeclarationRules::member_function_definition(
         return;
     auto meaning =
         declarator(syntax::function_declarator(written), *return_type);
-    if (!meaning || !return_placeholder(specifiers, *meaning))
+    if (!meaning)
+        return;
+    /* [class.spaceship]/2: a defaulted <=> may return auto, deduced once
+       the class is complete */
+    bool deduced_order =
+        written.function_body().defaulted() && meaning->function &&
+        meaning->type.is_placeholder() &&
+        declared_name(meaning->id) ==
+            Name::operator_of(PreprocessingOpOrPunc::Spaceship);
+    if (!deduced_order && !return_placeholder(specifiers, *meaning))
         return;
     Restore<bool> constructor(constructor_declarator,
                               !written.decl_specifier_seq() ||
@@ -1072,6 +1089,11 @@ void DeclarationRules::member_function_definition(
         if (befriended->is_defined()) {
             context.ill_formed(meaning->id, "basic.def.odr",
                                "redefinition of a function");
+            return;
+        }
+        if (written.function_body().defaulted()) {
+            (void)defaulted_definition(written.function_body(), *befriended,
+                                       *context.scope().owner()->as_class());
             return;
         }
         Function(*befriended).mark_inline(context);

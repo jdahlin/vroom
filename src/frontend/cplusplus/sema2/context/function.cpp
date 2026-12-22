@@ -92,6 +92,34 @@ void Function::define(Context &context, Statement body,
     record.parameter_scope = parameter_scope.index();
 }
 
+void Function::deduce_return_type(Context &context, Type deduced)
+{
+    auto &record = mutable_record(context);
+    if (!record.placeholder_return)
+        record.placeholder_return = record.return_type;
+    record.return_type = deduced.stored();
+}
+
+void Function::mark_defaulted_comparison(Context &context)
+{
+    context.get_declaration(*this).defined = true;
+    auto &record = mutable_record(context);
+    record.defaulted = true;
+    record.inline_ = true;
+}
+
+void Function::define_comparison(Context &context, bool constexpr_,
+                                 bool non_throwing)
+{
+    auto &record = mutable_record(context);
+    if (!constexpr_)
+        record.constexpr_kind = ConstexprKind::None;
+    else if (record.constexpr_kind == ConstexprKind::None)
+        record.constexpr_kind = ConstexprKind::Constexpr;
+    if (!record.parameters.noexcept_written)
+        record.parameters.non_throwing = non_throwing;
+}
+
 void Function::mark_deleted(Context &context)
 {
     context.get_declaration(*this).defined = true;

@@ -48,7 +48,7 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
         specified = member;
         id = SimpleTemplateId(member).template_id().name();
     }
-    if (!id.is_identifier())
+    if (!names_function(id))
         return context.not_yet(member, "expr.ref",
                                "a member named by other than an identifier");
     auto object = expression(written.object());
