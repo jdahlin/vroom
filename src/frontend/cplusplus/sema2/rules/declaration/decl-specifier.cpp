@@ -199,9 +199,13 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                 !checked)
                 return checked.failure();
             continue;
+        /* [dcl.stc]/1: with static or extern, or alone */
         case StandardKeyword::ThreadLocal:
-            return context.not_yet(specifier, "basic.stc.thread",
-                                   "thread_local");
+            if (!specifiers || !specifiers->thread_allowed)
+                return context.not_yet(specifier, "basic.stc.thread",
+                                       "thread_local");
+            specifiers->thread_ = specifier;
+            continue;
         /* [diff.cpp17.dcl.dcl]/1: register is no storage-class-specifier
            since C++17 (an unused keyword, [lex.key]) */
         case StandardKeyword::Register:

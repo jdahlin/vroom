@@ -146,6 +146,10 @@ struct DeclSpecifiers {
     /* [dcl.spec.auto]/1: where auto was written, when the
        declaration may have one (a simple-declaration's variables) */
     bool placeholder_allowed = false;
+    /* [basic.stc.thread]: thread_local, where it is written, in a
+       declaration that may have it (a simple-declaration) */
+    bool thread_allowed = false;
+    SyntaxElement thread_;
     SyntaxElement placeholder;
     /* [dcl.spec.auto]/7: the type the first declarator deduced
        (each declarator is analysed through a const view of these) */

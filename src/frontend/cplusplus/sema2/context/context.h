@@ -532,6 +532,9 @@ class Context : public Diagnostics
     /* [class.mem]/7: the class is complete at the closing }, where it is
        laid out ([abi:class-types]) */
     void define_class(Class defined);
+    /* [class.access]/2, [class.access.base]/2: the default access is that
+       of the class-key its definition has, not an earlier declaration */
+    void defined_with_key(Class defined, ClassKey key);
     /* [basic.types]/4, [basic.align]/1: the size and alignment of an
        object of `type` (a reference's: the pointer that holds it); none
        for an incomplete type, a function type, and one the model does

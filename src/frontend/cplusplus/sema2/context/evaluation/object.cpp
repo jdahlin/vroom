@@ -760,7 +760,10 @@ Evaluated Evaluator::constant_address(uint64_t bits, Expression at,
     }
     case Base::Variable: {
         Variable variable = *context.declaration(a.declaration()).as_variable();
+        /* [expr.const]/11: "the address of an object with static storage
+           duration" */
         if (variable.storage_duration() != StorageDuration::Static ||
+            variable.is_thread_local() ||
             variable.scope().kind() == ScopeKind::FunctionParameters)
             return violated(Violation::PointerToVariable, at, variable);
         return value(a);

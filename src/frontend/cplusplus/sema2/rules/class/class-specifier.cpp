@@ -80,6 +80,10 @@ Analysed<Class>
 DeclarationRules::class_specifier(syntax::ClassSpecifier written,
                                   Optional<Template> pattern_of)
 {
+    if (context.under_layout_pragma(written))
+        return context.not_yet(written, "cpp.pragma",
+                               "a class in a region of #pragma pack or "
+                               "another layout pragma");
     syntax::ClassHead head = written.class_head();
     AttributeEffects effects;
     if (Checked checked = class_attributes(written, effects); !checked)
@@ -181,6 +185,8 @@ void DeclarationRules::member_body(const MemberFunctionBody &deferred,
 Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
                                              Class defined)
 {
+    if (auto key = class_key(syntax::class_key(written.class_head())))
+        context.defined_with_key(defined, *key);
     ImmediateAccess immediate(context);
     syntax::ClassHead head = written.class_head();
     /* [class.pre]/5: "If a class is marked with the class-virt-specifier

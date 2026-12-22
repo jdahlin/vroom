@@ -581,6 +581,8 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
                                      AttributeSubject::Type);
         !checked)
         return checked.failure();
+    if (syntax::ptr_operator_token(written).is(PreprocessingOpOrPunc::Caret))
+        return context.not_yet(written, "ext:clang_blocks", "a block pointer");
     /* [dcl.ref]/5: "There shall be no references to references, ... and
        no pointers to references" (/6: but a reference a typedef-name
        denotes collapses) */

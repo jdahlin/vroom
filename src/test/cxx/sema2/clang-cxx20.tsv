@@ -597,7 +597,7 @@ SemaCXX/warn-unsequenced-coro.cpp	not-yet	temp.names
 SemaCXX/warn-unsequenced-paren-list-init.cpp	not-yet	dcl.init
 SemaCXX/warn-unused-parameters-coroutine.cpp	not-yet	temp.names
 SemaCXX/warn-unused-private-field.cpp	not-yet	dcl.fct.def.default
-SemaCXX/warn-zero-nullptr-cxx20.cpp	not-yet	dcl.init
+SemaCXX/warn-zero-nullptr-cxx20.cpp	not-yet	dcl.spec.auto
 SemaCXX/wasm-refs-and-tables.cpp	not-parsed
 SemaCXX/zero-length-arrays.cpp	not-yet	ext:gnu_zero_length_array
 SemaTemplate/GH161657.cpp	not-yet	expr.prim.lambda

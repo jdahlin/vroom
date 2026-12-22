@@ -16,8 +16,8 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
 {
     for (Optional<Scope> region = context.scope(); region;
          region = region->enclosing()) {
-        /* /10: "a name used in the declarator and not part of a
-           template-argument in the declarator-id is first looked up in the
+        /* /10: "a name used in the function declarator and not part
+           of a template-argument in the declarator-id is first looked up in the
            scope of the member function's class" (clang: of a namespace's
            function, in the namespace) */
         if (context.friend_declarator &&

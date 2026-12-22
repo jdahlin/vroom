@@ -48,7 +48,15 @@ class Symbol
    that defines it ([abi:vague]) */
 /* (Vague: dropped when nothing here uses it; Instantiated: an explicit
    instantiation's, as weak but kept) */
-enum class ObjectLinkage : uint8_t { External, Internal, Vague, Instantiated };
+/* (InternalThread, VagueThread: an object for each thread) */
+enum class ObjectLinkage : uint8_t {
+    External,
+    Internal,
+    Vague,
+    Instantiated,
+    InternalThread,
+    VagueThread
+};
 
 class BackEnd
 {
@@ -59,6 +67,10 @@ class BackEnd
     vir::Target target() const;
     bool has_popcount(Symbol function);
     bool windows() const;
+    /* [basic.stc.thread]: the address of this thread's `object`, one
+       defined here */
+    codegen::gen::Value thread_address(Symbol object,
+                                       codegen::gen::FunctionBuilder &b) const;
     /* -frtti (clang's default): type_info objects, which the virtual
        tables point to ([abi:rtti]) */
     bool rtti() const;

@@ -30,6 +30,9 @@ struct VariableSpecifics {
     bool inline_ = false;
     /* [dcl.constinit]/1 */
     bool constinit_ = false;
+    /* [basic.stc.thread]: with one object for each thread (`duration` is
+       Static: its name, linkage and initialization are such a one's) */
+    bool thread_ = false;
 };
 
 /* [expr.const]/2: what the evaluation of a variable's initializer has
@@ -62,6 +65,8 @@ class Variable : public Declaration
     bool is_constexpr() const;
     /* [dcl.constinit]/1: a declaration of it has the specifier */
     bool is_constinit() const;
+    /* [basic.stc.thread]/1: declared thread_local */
+    bool is_thread_local() const;
     /* [dcl.inline]/3: an inline variable, of one address in every
        translation unit (/6) */
     bool is_inline() const;

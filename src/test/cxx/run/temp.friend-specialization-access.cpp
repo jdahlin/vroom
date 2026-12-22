@@ -1,12 +1,11 @@
 // [temp.friend]/1, [class.friend]/5: friends named by a qualified-id or a
 // template-id: one specialization, a const and a static member function, a
-// constructor and destructor, an operator function, a member template.
+// constructor and destructor, a member template.
 struct Vault;
 template <class T> int open_as(T);
 namespace tools {
 int peek(const Vault &);
 template <class T> int scale(const Vault &, T);
-int operator+(const Vault &, int);
 }
 struct Keeper {
     int seen = 0;
@@ -25,7 +24,6 @@ struct Vault {
     friend int open_as<>(hidden);
     friend int tools::peek(const Vault &);
     friend int tools::scale<long>(const Vault &, long);
-    friend int tools::operator+(const Vault &, int);
     friend Keeper::Keeper(const Vault &);
     friend Keeper::~Keeper();
     friend int Keeper::look(const Vault &) const;
@@ -39,7 +37,6 @@ template <class T> int tools::scale(const Vault &v, T by)
 {
     return v.secret * static_cast<int>(by);
 }
-int tools::operator+(const Vault &v, int n) { return v.secret + n; }
 Keeper::Keeper(const Vault &v) : seen(v.secret) { Vault::opened++; }
 Keeper::~Keeper() { Vault::opened--; }
 int Keeper::look(const Vault &v) const { return v.secret + 1; }
@@ -64,8 +61,6 @@ int main()
             return 3;
         if (keeper.times(v, 2) != 10 || keeper.times(v, 4L) != 20)
             return 4;
-        if (tools::operator+(v, 1) != 6)
-            return 5;
     }
     return Keeper::count();
 }

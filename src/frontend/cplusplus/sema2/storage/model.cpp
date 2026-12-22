@@ -900,6 +900,11 @@ bool Variable::is_constexpr() const
     return record().constexpr_;
 }
 
+bool Variable::is_thread_local() const
+{
+    return record().thread_;
+}
+
 bool Variable::is_constinit() const
 {
     return record().constinit_;

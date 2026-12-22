@@ -30,7 +30,8 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     DeferredAccessCheck access(context);
     /* (first: an enumeration it declares is refused as such) */
     DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
-                              .placeholder_allowed = true};
+                              .placeholder_allowed = true,
+                              .thread_allowed = true};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    static_cast<bool>(list), specifiers);
     access.collected();
@@ -65,6 +66,9 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
         return context.ill_formed(specifiers.virtual_, "dcl.fct.spec",
                                   "'virtual' can only appear on non-static "
                                   "member functions");
+    if (specifiers.thread_ && (!list || specifiers.typedef_))
+        return context.not_yet(specifiers.thread_, "dcl.stc",
+                               "thread_local where no variable is declared");
     /* [dcl.pre]/5: a class it declares is the whole declaration */
     if (!list && (type->as_class() || type->is_enumeration()))
         return done;
@@ -463,6 +467,11 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
     SyntaxElement id = meaning.id;
     ConstexprSpecifier constexpr_ = specifiers.constexpr_;
     bool static_ = specifiers.storage.kind == StorageClass::Static;
+    /* [dcl.stc]/1 (clang's words) */
+    if (specifiers.thread_)
+        return context.ill_formed(specifiers.thread_, "dcl.stc",
+                                  "'thread_local' is only allowed on "
+                                  "variable declarations");
     /* [dcl.stc]/8: mutable only on a non-static data member */
     if (specifiers.storage.kind == StorageClass::Mutable)
         return context.ill_formed(specifiers.storage.at, "dcl.stc",
@@ -1036,6 +1045,19 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                                                    *earlier, defines);
             !checked)
             return checked.failure();
+        /* [dcl.stc]/1: "If thread_local appears in any declaration of a
+           variable it shall be present in all declarations of that
+           entity" (clang's words) */
+        if (earlier->is_thread_local() && !specifiers.thread_)
+            return context.ill_formed(id, "dcl.stc",
+                                      "non-thread-local declaration of '{}' "
+                                      "follows thread-local declaration",
+                                      name);
+        if (!earlier->is_thread_local() && specifiers.thread_)
+            return context.ill_formed(id, "dcl.stc",
+                                      "thread-local declaration of '{}' "
+                                      "follows non-thread-local declaration",
+                                      name);
         auto again = variable_redeclaration(id, *earlier, type,
                                             static_ && !class_member, defines);
         if (!again)
@@ -1052,7 +1074,10 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
            declared static, has static storage duration; [basic.stc.auto]/1:
            another of block scope, automatic */
         StorageDuration duration = StorageDuration::Static;
-        if (block && !static_)
+        /* (/3: "When thread_local is applied to a variable of block scope
+           the storage-class-specifier static is implied if no other
+           storage-class-specifier appears in the decl-specifier-seq") */
+        if (block && !static_ && !specifiers.thread_)
             duration = StorageDuration::Automatic;
         /* [basic.scope.pdecl]/1: "The point of declaration for a name is
            immediately after its complete declarator and before its
@@ -1064,7 +1089,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
              .internal = (static_ || const_internal) && !block && !class_member,
              .defined = defines,
              .inline_ = inline_,
-             .constinit_ = static_cast<bool>(specifiers.constinit_)});
+             .constinit_ = static_cast<bool>(specifiers.constinit_),
+             .thread_ = static_cast<bool>(specifiers.thread_)});
     }
     Location required = defined->where();
     if (specifiers.constinit_)

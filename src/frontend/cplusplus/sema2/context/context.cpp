@@ -551,6 +551,7 @@ VariableRecordIndex Context::variable_record(Type type,
                                      .constexpr_ = specifics.constexpr_,
                                      .inline_ = specifics.inline_,
                                      .constinit_ = specifics.constinit_,
+                                     .thread_ = specifics.thread_,
                                      .duration = specifics.duration});
 }
 
@@ -1055,6 +1056,12 @@ void Context::add_base(Class derived, Class base, MemberAccess access,
     storage.bases.append(
         {.base = base.index(), .where = where, .access = access, .offset = 0});
     record.base_count++;
+}
+
+void Context::defined_with_key(Class defined, ClassKey key)
+{
+    storage.classes[storage.declarations[defined.index()].detail.class_record()]
+        .key = key;
 }
 
 void Context::define_class(Class defined)

@@ -1203,7 +1203,8 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
              .constexpr_ = variable.is_constexpr(),
              .internal = false,
              .defined = true,
-             .constinit_ = variable.is_constinit()});
+             .constinit_ = variable.is_constinit(),
+             .thread_ = variable.is_thread_local()});
         rename(variable, instance);
         if (Checked aligned = TemplateRules(context).instantiate_alignment(
                 *this, variable, instance, *declared);

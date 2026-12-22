@@ -5,6 +5,8 @@
  */
 #include "back-end.h"
 
+#include <algorithm>
+
 #include <array>
 #include <bit>
 
@@ -53,8 +55,14 @@ static void linkage_flags_of(bool internal, int &storage, uint32_t &flags)
 
 static void object_linkage(ObjectLinkage linkage, int &storage, uint32_t &flags)
 {
-    linkage_flags_of(linkage == ObjectLinkage::Internal, storage, flags);
-    if (linkage == ObjectLinkage::Vague)
+    bool internal = linkage == ObjectLinkage::Internal ||
+                    linkage == ObjectLinkage::InternalThread;
+    linkage_flags_of(internal, storage, flags);
+    if (linkage == ObjectLinkage::InternalThread ||
+        linkage == ObjectLinkage::VagueThread)
+        flags |= cc::AstSymbolFlagThread;
+    if (linkage == ObjectLinkage::Vague ||
+        linkage == ObjectLinkage::VagueThread)
         flags |= cc::AstSymbolFlagLinkonce | cc::AstSymbolFlagWeak |
                  cc::AstSymbolFlagComdat;
     if (linkage == ObjectLinkage::Instantiated)
@@ -278,6 +286,25 @@ Symbol BackEnd::object(const char *name, size_t length, uint64_t size,
     cc::ast_builder_symbol_align(&unit, s, alignment);
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
+}
+
+codegen::gen::Value
+BackEnd::thread_address(Symbol object, codegen::gen::FunctionBuilder &b) const
+{
+    /* (the default model for the output, or -ftls-model= if stronger; of
+       FunctionBuilder::thread_address: 0 local-exec, 1 initial-exec, 2
+       general dynamic) */
+    const cc::Options *options = cc::ast_builder_options(&unit);
+    int model = cc::CcTlsLocalExec;
+    if (options->pic == 2)
+        model = cc::CcTlsGlobalDynamic;
+    model = std::max(options->tlsmodel, model);
+    int numbered = 2;
+    if (model == cc::CcTlsLocalExec)
+        numbered = 0;
+    else if (model == cc::CcTlsInitialExec)
+        numbered = 1;
+    return b.thread_address(object.reference(), numbered);
 }
 
 void BackEnd::align(Symbol object, uint32_t alignment)

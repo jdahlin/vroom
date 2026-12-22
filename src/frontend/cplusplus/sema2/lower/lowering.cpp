@@ -466,6 +466,8 @@ static bool trivially_destructible(Type type)
 
 static ObjectLinkage object_linkage(Variable v)
 {
+    if (v.is_thread_local())
+        return ObjectLinkage::InternalThread;
     if (v.has_internal_linkage())
         return ObjectLinkage::Internal;
     if (v.explicitly() == Explicitly::Instantiated)
@@ -495,6 +497,13 @@ void Lowering::variable(Variable v)
     if (!trivially_destructible(v.type()) && !v.is_constexpr()) {
         context.not_yet(v.where(), "basic.start.term",
                         "lowering a variable with a non-trivial destructor");
+        return;
+    }
+    /* (its wrapper function is exported, too: not made yet) */
+    if (v.is_thread_local() && !v.has_internal_linkage()) {
+        context.not_yet(v.where(), "basic.stc.thread",
+                        "lowering a thread_local variable with external "
+                        "linkage");
         return;
     }
     OwnedBuffer name;
@@ -1781,7 +1790,21 @@ void Lowering::static_local(Variable v)
     static_locals.append(v.name());
     OwnedBuffer name;
     Mangler(context, name.get()).local_symbol(*lowered, v, earlier);
-    if (static_object(v, name, ObjectLinkage::Internal)) {
+    /* [dcl.inline]/6: a static local of an inline function "always refers to
+       the same object" in every unit, and so an instantiation's
+       ([abi:vague]) */
+    Function in = *lowered;
+    bool shared = !in.has_internal_linkage() &&
+                  (defined_where_used(in) || implicitly_instantiated(in) ||
+                   in.explicitly() == Explicitly::Instantiated);
+    ObjectLinkage linkage = ObjectLinkage::Internal;
+    if (v.is_thread_local() && shared)
+        linkage = ObjectLinkage::VagueThread;
+    else if (v.is_thread_local())
+        linkage = ObjectLinkage::InternalThread;
+    else if (shared)
+        linkage = ObjectLinkage::Vague;
+    if (static_object(v, name, linkage)) {
         back_end.keep(*symbols[v.index()]);
         symbol_attributes(v, *symbols[v.index()]);
     } else {
@@ -2578,7 +2601,15 @@ Value Lowering::variable_address(Variable v, Location at, FunctionBuilder &b)
 {
     if (auto slot = locals[v.index()])
         return *slot;
-    if (auto symbol = variable_symbol(v))
+    if (v.is_thread_local() && !v.is_defined()) {
+        refuse(at, "basic.stc.thread",
+               "a thread_local variable defined elsewhere");
+        return b.integer(vir::Type::Ptr, 0);
+    }
+    auto symbol = variable_symbol(v);
+    if (symbol && v.is_thread_local())
+        return back_end.thread_address(*symbol, b);
+    if (symbol)
         return b.symbol_address(symbol->reference());
     /* (why it has none was reported with its definition) */
     if (v.specialization()) {

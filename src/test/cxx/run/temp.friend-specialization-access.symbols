@@ -3,7 +3,6 @@ _ZN5Vault6openedE global
 _ZN5VaultC2Ev weak comdat
 _ZN5tools4peekERK5Vault global
 _ZN5tools5scaleIlEEiRK5VaultT_ weak comdat
-_ZN5toolsplERK5Vaulti global
 _ZN6Keeper4lookERK5Vault global
 _ZN6Keeper5countEv global
 _ZN6Keeper5timesIiEEiRK5VaultT_ weak comdat
