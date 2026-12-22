@@ -23,6 +23,7 @@
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../basic/name-lookup.h"
+#include "../class/access.h"
 #include "templates.h"
 
 namespace cplusplus::sema2
@@ -234,8 +235,11 @@ Optional<Template> injected_template(Declaration found)
 {
     if (auto of = found.as_template())
         return of;
-    if (!found.as_class() || !found.scope().is_template_parameters())
+    if (!found.as_class())
         return none_value;
+    /* (a specialization's, found in a class derived from it) */
+    if (auto made = found.as_class()->specialization())
+        return made->of();
     Optional<Scope> around = found.scope().enclosing();
     if (!around)
         return none_value;
@@ -270,6 +274,10 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written)
     if (!of)
         return context.ill_formed(name, "temp.names", "'{}' is not a template",
                                   context.name(name));
+    if (Checked checked =
+            AccessRules(context).accessible_found(name, *looked_up);
+        !checked)
+        return checked.failure();
     return template_id_type(written, *of);
 }
 

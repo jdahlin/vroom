@@ -39,6 +39,8 @@ bool ExpressionRules::potentially_throwing(Expression e)
     return effects(e).throwing;
 }
 
+static bool subobject_construction_throws(Class c, Optional<Class> but);
+
 /* [except.spec]/7: the implicit default constructor of `c` is
    potentially-throwing when a subobject's default construction or a
    default member initializer is */
@@ -49,10 +51,28 @@ static bool default_construction_throws(Class c)
     if (declared && !(declared->is_defaulted() &&
                       !declared->parameters().noexcept_written()))
         return !declared->parameters().non_throwing();
+    return subobject_construction_throws(c, none_value);
+}
+
+/* (/8: an inherited constructor's: of those but the base class `but`, and
+   that one's constructor) */
+static bool constructor_throws(Function f)
+{
+    auto from = f.inherited_from();
+    if (!from)
+        return !f.parameters().non_throwing();
+    return constructor_throws(*from) ||
+           subobject_construction_throws(*f.object_class(),
+                                         from->object_class());
+}
+
+static bool subobject_construction_throws(Class c, Optional<Class> but)
+{
     uint32_t throwing = 0;
     for (BaseClass base : c.bases())
-        throwing +=
-            static_cast<uint32_t>(default_construction_throws(base.base));
+        if (!but || Declaration(*but) != Declaration(base.base))
+            throwing +=
+                static_cast<uint32_t>(default_construction_throws(base.base));
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         if (!member)
@@ -104,7 +124,7 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
     case ExpressionKind::Construct:
-        found.throwing = !e.called().parameters().non_throwing();
+        found.throwing = constructor_throws(e.called());
         if (e.kind() == ExpressionKind::MemberCall)
             found.add(effects(e.object_pointer()));
         for (Expression argument : e.arguments())

@@ -90,7 +90,8 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
     auto found = QualifiedNameRules(context).lookup(*region, name, identifier);
     if (!found)
         return found.failure();
-    if (found->scope() && !(*found->scope() == nominated))
+    if (found->scope() && !found->is_injected() &&
+        !(*found->scope() == nominated))
         return context.not_yet(identifier, "dcl.meaning",
                                "a member of an inline namespace declared "
                                "through the enclosing one");

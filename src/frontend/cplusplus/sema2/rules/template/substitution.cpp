@@ -947,7 +947,7 @@ Substitution::dependent(Expression pattern,
             ScratchFrame<SyntaxElement> written(context.scratch);
             bool functions = !member->found.empty();
             for (Declaration d : member->found)
-                functions = functions && d.as_function();
+                functions = functions && (d.as_function() || d.as_template());
             if (!functions)
                 return context.not_yet(at, "temp.dep.expr",
                                        "a dependent call of a member other "

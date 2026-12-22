@@ -15,6 +15,7 @@ namespace cplusplus::sema2
 class Class;
 class DataMember;
 struct MemberAssertion;
+struct BaseUsing;
 class Enumeration;
 class Enumerator;
 class Function;
@@ -68,6 +69,9 @@ enum class DeclarationKind : uint8_t {
        depends on its parameters: declares nothing, and is checked in each
        specialization */
     StaticAssert,
+    /* [namespace.udecl]: a class template's using-declarator of a base
+       class, looked up again in each specialization */
+    BaseUsing,
 };
 
 /* [class.access]/1: a member's access */
@@ -122,6 +126,7 @@ class Declaration : public Handle<DeclarationIndex>
     Optional<Class> as_class() const;
     Optional<DataMember> as_data_member() const;
     Optional<MemberAssertion> as_static_assert() const;
+    Optional<BaseUsing> as_base_using() const;
     Optional<Enumeration> as_enumeration() const;
     Optional<Enumerator> as_enumerator() const;
     /* [dcl.typedef]/1: the type a typedef-name names */

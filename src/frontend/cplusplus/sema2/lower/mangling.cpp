@@ -682,6 +682,20 @@ void Mangler::unqualified_name(Declaration entity)
     /* [abi:mangling-special-ctor-dtor]: "<ctor-dtor-name> ::= C1  #
        complete object constructor ::= C2  # base object constructor" */
     if (entity.name().is_constructor()) {
+        Function inherited = *entity.as_function();
+        while (auto from = inherited.inherited_from())
+            inherited = *from;
+        /* "::= CI1 <base class type>", "::= CI2 <base class type>": the
+           class that declares the inherited one */
+        if (Declaration(inherited) != entity) {
+            if (complete_constructor)
+                writer.write(
+                    itanium::Terminal::CI1CompleteInheritingConstructor);
+            else
+                writer.write(itanium::Terminal::CI2BaseInheritingConstructor);
+            type(Type::of_class(*inherited.object_class()));
+            return;
+        }
         if (complete_constructor)
             writer.write(itanium::Terminal::C1CompleteConstructor);
         else

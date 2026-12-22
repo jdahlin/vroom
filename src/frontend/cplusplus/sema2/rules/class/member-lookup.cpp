@@ -57,8 +57,14 @@ Analysed<ClassLookup> MemberLookupRules::lookup(Class c, Name name, Location at)
     if (name == Name::operator_of(PreprocessingOpOrPunc::Equal))
         SpecialMemberRules(context).declare_copies(c);
     LookupResult here = context.lookup_in(c.members(), name);
-    if (!here.empty())
+    /* [class.pre]/2: "The class-name is also inserted into the scope of the
+       class itself; this is known as the injected-class-name." */
+    if (here.empty() && Declaration(c).name() == name)
+        here = LookupResult::injected_class_name(c);
+    if (!here.empty()) {
+        here.named_in(c);
         return ClassLookup{.found = here, .in = c, .shared = none_value};
+    }
     ClassLookup merged;
     Optional<ClassLookup> conflict;
     for (BaseClass base : c.bases()) {
@@ -105,6 +111,8 @@ Analysed<ClassLookup> MemberLookupRules::lookup(Class c, Name name, Location at)
             "non-static member '{}' found in multiple base-class subobjects "
             "of type '{}'",
             name, Declaration(*merged.in));
+    if (merged.in)
+        merged.found.named_in(c);
     return merged;
 }
 

@@ -164,7 +164,8 @@ ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
        is interpreted as x . operator @ ( y )": the first operand is the
        object, the rest its arguments */
     if (best->member_of()) {
-        if (Checked checked = AccessRules(context).accessible(at, *best);
+        if (Checked checked = AccessRules(context).accessible(
+                at, *best, *left.type().as_class());
             !checked)
             return checked.failure();
         auto passed = pass_arguments(at, parameters, rest, written, sequences,

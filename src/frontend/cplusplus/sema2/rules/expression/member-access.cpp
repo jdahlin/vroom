@@ -232,7 +232,7 @@ ExpressionRules::member_lookup(Location op, SyntaxElement written,
        expression is the current instantiation, the current instantiation
        has at least one dependent base class, and name lookup of the
        id-expression does not find a member" */
-    if (found.empty() && class_->dependent_base_count())
+    if ((found.empty() && class_->dependent_base_count()) || found.base_using())
         return dependent;
     if (found.empty())
         return context.ill_formed(member, "expr.ref",

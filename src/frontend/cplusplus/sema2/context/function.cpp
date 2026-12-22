@@ -204,6 +204,26 @@ void Function::mark_implicit(Context &context, bool constructor)
     mark_inline(context);
 }
 
+void Function::mark_inherited(Context &context, Class of, Function constructor)
+{
+    if (constructor.is_deleted())
+        mark_deleted(context);
+    context.get_declaration(*this).defined = true;
+    auto &record = mutable_record(context);
+    record.inherited_from = constructor.index();
+    record.constructor = true;
+    record.explicit_ = constructor.is_explicit();
+    mark_inline(context);
+    auto &owner = context.get_record(of);
+    /* (a class with constructors of its own, and so no implicit default
+       one: the base's) */
+    if (parameters().required() == 0 && owner.constructors != 0 &&
+        !owner.default_constructor) {
+        owner.default_constructor = index();
+        owner.nontrivial_default_constructor = true;
+    }
+}
+
 void Function::settle_defaulted(Context &context, const Defaulted &found)
 {
     auto &record = mutable_record(context);

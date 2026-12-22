@@ -20,6 +20,7 @@
 #include "../basic/qualified-lookup.h"
 #include "../initialization/initialization.h"
 #include "../expression/expressions.h"
+#include "special-members.h"
 
 namespace cplusplus::sema2
 {
@@ -178,6 +179,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     }
     /* [class.mem]/7: "A class is considered a completely-defined object
        type (or complete type) at the closing } of the class-specifier." */
+    SpecialMemberRules(context).inherit_constructors(defined);
     context.define_class(defined);
     /* [class.mem]/6: a default member initializer is a complete-class
        context, too (each a recovery point) */
@@ -548,6 +550,12 @@ void DeclarationRules::member_specification(
             /* [enum.udecl]/3: its enumerators become members */
             [&](UsingEnumDeclaration d) {
                 (void)using_enum_declaration(
+                    d, MemberAccessGiven{.access = access,
+                                         .written = access_written});
+            },
+            /* [namespace.udecl] */
+            [&](UsingDeclaration d) {
+                (void)member_using_declaration(
                     d, MemberAccessGiven{.access = access,
                                          .written = access_written});
             },
@@ -1093,8 +1101,14 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
        member-specification, except that a nested class or member class
        template can be declared and then later defined": a function of
        another parameter-type-list is an overload ([over.load]/1) */
-    for (Declaration previous : context.declarations_here(name)) {
+    LookupResult here = context.declarations_here(name);
+    for (auto it = here.begin(); it != here.end(); ++it) {
+        Declaration previous = *it;
         auto function = previous.as_function();
+        /* ([namespace.udecl]/14: a base's function is hidden, not declared
+           twice) */
+        if ((function && it.entry().is_using()) || previous.as_base_using())
+            continue;
         if (function && !(function->parameters() == parameters))
             continue;
         /* [over.load]/1: a function template of the name is overloaded */

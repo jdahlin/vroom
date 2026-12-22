@@ -188,6 +188,7 @@ class Class : public Declaration
     }
     /* [class.ctor]: it declares a constructor (and so no implicit default
        constructor, [class.default.ctor]/1) */
+    /* (inherited ones too, [class.inhctor.init]) */
     bool has_constructors() const;
     /* [class.default.ctor]/1: its declared default constructor */
     Optional<Function> default_constructor() const;
@@ -313,6 +314,18 @@ struct BaseClass {
 struct MemberAssertion {
     Expression condition;
     uint32_t written = 0;
+};
+
+/* [namespace.udecl]/1: a class template's `using typename_opt Q::name` */
+struct BaseUsing {
+    /* the class Q names, a dependent type or one known in the template */
+    Type qualifier;
+    /* /20: with the keyword typename: the name is a typedef-name's */
+    bool typename_ = false;
+    /* /16: it names Q's constructors ([class.inhctor.init]) */
+    bool constructors = false;
+    /* the base was known: what it introduces is in the scope already */
+    bool resolved = false;
 };
 
 class DataMember : public Declaration

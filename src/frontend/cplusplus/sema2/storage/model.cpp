@@ -890,6 +890,14 @@ bool Function::is_deleted() const
     return record().deleted;
 }
 
+Optional<Function> Function::inherited_from() const
+{
+    auto from = record().inherited_from;
+    if (!from)
+        return none_value;
+    return Declaration(*home, *from).as_function();
+}
+
 bool Function::is_implicit() const
 {
     return record().implicit_;
@@ -1103,9 +1111,20 @@ static DeclarationIndex through_using(const Storage &storage,
     return at;
 }
 
+/* `at`, or the first after it of its name that a member function of the
+   class does not hide ([namespace.udecl]/14) */
+static Optional<DeclarationIndex> visible(const Storage &storage,
+                                          Optional<DeclarationIndex> at)
+{
+    while (at && storage.declarations[*at].hidden)
+        at = storage.declarations[*at].same_name;
+    return at;
+}
+
 Optional<Declaration> Scope::introduction(Name name) const
 {
-    return handle<Declaration>(*home, home->names.first(slot, name));
+    return handle<Declaration>(*home,
+                               visible(*home, home->names.first(slot, name)));
 }
 
 Declaration LookupEntry::target() const
@@ -1122,7 +1141,7 @@ Optional<Declaration> LookupResult::first() const
 
 Optional<Declaration> Scope::find(Name name) const
 {
-    auto found = home->names.first(slot, name);
+    auto found = visible(*home, home->names.first(slot, name));
     if (!found)
         return none_value;
     return Declaration(*home, through_using(*home, *found));
@@ -1164,11 +1183,32 @@ LookupEntry LookupResult::Iterator::entry() const
 
 LookupResult::Iterator &LookupResult::Iterator::operator++()
 {
-    at = home->declarations[*at].same_name;
+    at = visible(*home, home->declarations[*at].same_name);
     /* (a name's declarations are chained in declaration order) */
     if (at && bound && !(*at).precedes(*bound))
         at = none_value;
     return *this;
+}
+
+LookupResult LookupResult::injected_class_name(Class c)
+{
+    LookupResult itself{Optional<Declaration>(c)};
+    itself.injected = true;
+    /* (none after it in its scope's chain) */
+    itself.bound = c.index();
+    return itself;
+}
+
+Optional<Class> LookupResult::naming() const
+{
+    if (!naming_)
+        return none_value;
+    return naming_->as_class();
+}
+
+void LookupResult::named_in(Class c)
+{
+    naming_ = c;
 }
 
 LookupResult LookupResult::declared_before(DeclarationIndex limit) const
@@ -1723,7 +1763,7 @@ bool Class::is_empty() const
 
 bool Class::has_constructors() const
 {
-    return record().constructors != 0;
+    return record().constructors != 0 || record().inherits_constructors;
 }
 
 Optional<Function> Class::default_constructor() const
@@ -1744,7 +1784,7 @@ Optional<Expression> Class::default_construction() const
 
 bool Class::default_constructor_is_implicit() const
 {
-    if (!has_constructors())
+    if (record().constructors == 0)
         return true;
     auto constructor = default_constructor();
     return constructor && constructor->is_defaulted();
@@ -2135,6 +2175,27 @@ Optional<MemberAssertion> Declaration::as_static_assert() const
     const auto &record = variable_record(*home, slot);
     return MemberAssertion{.condition = {*home, *record.initializer},
                            .written = static_cast<uint32_t>(record.value)};
+}
+
+/* (its flags, the bits of its record's value: typename_, constructor,
+   resolved) */
+Optional<BaseUsing> Declaration::as_base_using() const
+{
+    if (kind() != DeclarationKind::BaseUsing)
+        return none_value;
+    const auto &record = variable_record(*home, slot);
+    return BaseUsing{.qualifier = Type::bound(*home, record.type),
+                     .typename_ = (record.value & 1) != 0,
+                     .constructors = (record.value & 2) != 0,
+                     .resolved = (record.value & 4) != 0};
+}
+
+Optional<BaseUsing> LookupResult::base_using() const
+{
+    for (Declaration d : *this)
+        if (auto using_ = d.as_base_using())
+            return using_;
+    return none_value;
 }
 
 Type Type::of_class(Declaration declared)

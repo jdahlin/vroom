@@ -298,6 +298,9 @@ ExpressionRules::function_call(PostfixOperationCall written)
         if (!looked_up)
             return looked_up.failure();
         LookupResult found = *looked_up;
+        if (found.base_using())
+            return dependent_call(
+                written.node, dependent_base_member(name_written), arguments);
         /* [temp.dep.candidate]: a name called with a type-dependent
            argument is looked up again at instantiation, by ADL too, from
            where it was written ([temp.res]/10: the functions declared
@@ -496,17 +499,20 @@ Checked ExpressionRules::call_arguments(
     const ScratchFrame<SyntaxElement> &written_arguments,
     ScratchFrame<Expression> *out)
 {
+    Checked result = done;
+    /* (each a recovery point: clang reports the errors of every one) */
     for (SyntaxElement argument : written_arguments) {
         if (argument.is(PreprocessingOpOrPunc::Ellipsis))
             return context.not_yet(argument, "temp.variadic",
                                    "a pack expansion");
         auto analysed = expression(argument);
-        if (!analysed)
-            return analysed.failure();
+        if (!analysed) {
+            result = analysed.failure();
+            continue;
+        }
         out->append(*analysed);
     }
-
-    return done;
+    return result;
 }
 
 /* [temp.arg.explicit]/3: a template-id's arguments `specified` read for
@@ -521,6 +527,9 @@ Checked ExpressionRules::explicit_arguments(
     if (!specified)
         return done;
     uint32_t templates_given = 0;
+    auto second = found.begin();
+    ++second;
+    bool several = second != found.end();
     for (Declaration d : found) {
         auto t = d.as_template();
         if (!t)
@@ -529,6 +538,11 @@ Checked ExpressionRules::explicit_arguments(
             return context.not_yet(place, "temp.arg.explicit",
                                    "explicit arguments of this many "
                                    "templates");
+        if (several && !t->trailing_pack() &&
+            items.size() > t->parameter_count())
+            return context.not_yet(place, "temp.arg.explicit",
+                                   "more explicit arguments than one of the "
+                                   "templates has parameters");
         if (Checked checked = DeclarationRules(context).template_arguments(
                 *t, items, *specified, &given, true);
             !checked)
@@ -651,6 +665,17 @@ Analysed<Expression> ExpressionRules::named_call(
     return ConstantExpressionRules(context).immediate(place, call, *best);
 }
 
+/* `object` is *this, as one of a base class or not: its class is the one
+   whose member names it ([class.protected]/1) */
+static bool names_this_object(Expression object)
+{
+    while (object.kind() == ExpressionKind::Conversion &&
+           object.conversion() == ConversionKind::DerivedToBase)
+        object = object.operand();
+    return object.kind() == ExpressionKind::Indirection &&
+           object.operand().kind() == ExpressionKind::This;
+}
+
 /* [expr.call]/2: "For a call to a non-static member function, the postfix
    expression shall be an implicit ([class.mfct.non-static],
    [class.static]) or explicit class member access ([expr.ref]) whose
@@ -702,10 +727,14 @@ Analysed<Expression> ExpressionRules::member_function_call(
         if (Checked defined = TemplateRules(context).define(*best); !defined)
             return defined.failure();
     /* [class.access.base]/5: named in the object's class */
-    if (Checked checked = AccessRules(context).accessible(
-            place, *best, *object.type().as_class());
-        !checked)
-        return checked.failure();
+    Class naming = *object.type().as_class();
+    Checked accessible = done;
+    if (names_this_object(object))
+        accessible = AccessRules(context).nameable(place, *best, naming);
+    else
+        accessible = AccessRules(context).accessible(place, *best, naming);
+    if (!accessible)
+        return accessible.failure();
     ScratchFrame<Type> parameters(context.scratch);
     for (Parameter parameter : best->parameters())
         parameters.append(parameter.type);
@@ -901,6 +930,8 @@ Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
 Analysed<Expression> ExpressionRules::default_argument_of(Function called,
                                                           uint32_t i)
 {
+    if (auto from = called.inherited_from())
+        return default_argument_of(*from, i);
     uint32_t at = 0;
     for (Parameter parameter : called.parameters()) {
         if (at++ != i)

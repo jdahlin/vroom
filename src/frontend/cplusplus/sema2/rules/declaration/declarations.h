@@ -241,6 +241,15 @@ class DeclarationRules
     };
     /* [namespace.udecl]: a using-declaration outside a class */
     Checked using_declaration(UsingDeclaration written);
+    /* ... in a member-specification */
+    Checked member_using_declaration(UsingDeclaration written,
+                                     MemberAccessGiven access);
+    /* [temp.inst]/3: `member`, a using-declarator of the pattern, of the
+       base class `base` of `made`, whose scope is current */
+    Checked instantiated_using(Class made, Declaration member, Class base);
+    /* [namespace.udecl]/14: a base's function template that `t`, just
+       declared in this class, is equivalent to is hidden */
+    Checked hide_equivalent_templates(Location at, Template t);
     Checked using_enum_declaration(UsingEnumDeclaration written,
                                    Optional<MemberAccessGiven> member = {});
     Checked named_types(SyntaxElement id, Type returns,
@@ -494,7 +503,14 @@ class DeclarationRules
     Checked explicit_function_specialization(FunctionDefinition written);
     Failed using_conflict(SyntaxElement id, LookupEntry using_);
     Checked using_declarator(UsingDeclarator written, bool typename_);
-    Checked introduce(SyntaxElement id, Declaration target);
+    Checked member_using_declarator(UsingDeclarator written,
+                                    MemberAccessGiven access);
+    /* the members `name` of `base`, a base class of the class whose scope is
+       current, introduced in it */
+    Checked introduce_members(Location at, Class base, Name name,
+                              bool typename_, MemberAccessGiven access);
+    /* (none: it was there already) */
+    Analysed<Optional<Declaration>> introduce(Location id, Declaration target);
     Analysed<Type> base_class_type(const syntax::BaseSpecifierParts &parts);
     Checked partial_class_specialization(
         syntax::ClassSpecifier written, SimpleTemplateId id,

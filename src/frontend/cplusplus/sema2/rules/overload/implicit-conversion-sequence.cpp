@@ -18,6 +18,7 @@
  * list-initialization sequences yet.
  */
 #include "implicit-conversion-sequence.h"
+#include "../class/special-members.h"
 #include "../template/templates.h"
 #include "../conversion/standard-conversions.h"
 
@@ -314,9 +315,16 @@ ConversionSequenceRules::has_converting_constructor(Expression argument,
     arguments.append(argument);
     ConversionSequenceRules ranking(context);
     ranking.nested = true;
+    OwnedArray<Function> considered;
+    if (Checked found = SpecialMemberRules(context).inherited_specializations(
+            c, arguments, considered);
+        !found)
+        return found.failure();
     for (Declaration d : context.lookup_in(
              c.members(), Name::constructor_of(Declaration(c).name()))) {
         Optional<Function> f = d.as_function();
+        if (f && SpecialMemberRules::is_inherited_specialization(*f))
+            continue;
         if (auto t = d.as_template()) {
             auto candidate =
                 TemplateRules(context).call_candidate(*t, arguments);
@@ -324,15 +332,19 @@ ConversionSequenceRules::has_converting_constructor(Expression argument,
                 return candidate.failure();
             f = *candidate;
         }
-        if (!f || f->is_explicit() || f->parameters().required() > 1)
+        if (f)
+            considered.append(*f);
+    }
+    for (Function f : considered) {
+        if (f.is_explicit() || f.parameters().required() > 1)
             continue;
-        if (f->parameters().empty()) {
-            if (f->parameters().variadic())
+        if (f.parameters().empty()) {
+            if (f.parameters().variadic())
                 return true;
             continue;
         }
         auto sequence =
-            ranking.implicit(argument, (*f->parameters().begin()).type);
+            ranking.implicit(argument, (*f.parameters().begin()).type);
         if (!sequence)
             return sequence.failure();
         if (sequence->form != Sequence::Form::Bad)

@@ -166,14 +166,16 @@ class InitializationRules
     /* [conv.ptr]/3, [dcl.init.ref]/4: a conversion from `derived` to its
        base class `base` a program necessitates, at `at` */
     Checked base_conversion(Location at, Class derived, Class base);
-
-  private:
-    Checked use_default_constructor(Class c, Location at);
+    /* [basic.def.odr]/7: `constructor` is called: its definition */
+    Checked use_constructor(Function constructor);
     Analysed<Expression>
     constructor_call(SyntaxElement written, Location at, Class c, Function best,
                      const ScratchFrame<Expression> &arguments,
                      const ScratchFrame<ConversionSequence> &sequences,
                      bool list_arguments);
+
+  private:
+    Checked use_default_constructor(Class c, Location at);
     /* [dcl.init.list]/3: a class's object from the braced-init-list's
        `items` (written at `at`) */
     Analysed<Expression>

@@ -758,6 +758,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
                 return checked.failure();
     }
     /* [class.mem]/7: complete at its closing brace */
+    SpecialMemberRules(context).inherit_constructors(made);
     context.define_class(made);
     /* [class.mem]/10: the default member initializers, substituted */
     for (Declaration member : made.members()) {
@@ -910,7 +911,23 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         context.member_accessed(made_template, member.member_access(),
                                 member.access_written());
         context.instantiated_from(made_template, member);
-        return done;
+        return DeclarationRules(context).hide_equivalent_templates(
+            at, made_template);
+    }
+    if (auto using_ = member.as_base_using()) {
+        auto substituted = substitution.type(using_->qualifier);
+        if (!substituted)
+            return substituted.failure();
+        if (!*substituted)
+            return context.ill_formed(at, "namespace.udecl",
+                                      "a using-declaration's class invalid "
+                                      "with the template's arguments");
+        auto base = (*substituted)->as_class();
+        if (!base)
+            return context.ill_formed(at, "namespace.udecl",
+                                      "'{}' is not a class", **substituted);
+        return DeclarationRules(context).instantiated_using(made, member,
+                                                            *base);
     }
     /* [temp.res]/8: a static_assert, evaluated with these arguments (kept
        again when they are an enclosing template's parameters) */

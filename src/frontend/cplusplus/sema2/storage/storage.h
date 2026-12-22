@@ -68,6 +68,10 @@ class DeclarationDetail
     {
         return {DeclarationKind::StaticAssert, i.position()};
     }
+    static DeclarationDetail base_using(VariableRecordIndex i)
+    {
+        return {DeclarationKind::BaseUsing, i.position()};
+    }
     // NOLINTNEXTLINE(readability-identifier-naming): `template` is a keyword
     static DeclarationDetail template_(TemplateRecordIndex i)
     {
@@ -89,12 +93,13 @@ class DeclarationDetail
     }
     /* a variable's, a data member's, a type alias's or a kept
        static_assert's (its condition the initializer, its syntax node the
-       value) */
+       value) or a base's using-declarator's (its qualifier the type) */
     VariableRecordIndex variable_record() const
     {
         expect(kind_ == DeclarationKind::Variable ||
                kind_ == DeclarationKind::DataMember ||
                kind_ == DeclarationKind::StaticAssert ||
+               kind_ == DeclarationKind::BaseUsing ||
                kind_ == DeclarationKind::TypeAlias);
         return VariableRecordIndex::at(position);
     }
@@ -511,6 +516,9 @@ struct Storage {
            trivial: a non-static data member has a default member
            initializer, or is of (an array of) a class whose is not */
         bool nontrivial_default_constructor : 1 = false;
+        /* [dcl.init.aggr]/1.1: it inherits constructors (no user-declared
+           ones, [class.default.ctor]/1) */
+        bool inherits_constructors : 1 = false;
         /* [class.mem]/10: a member has a default member initializer */
         bool member_initialized : 1 = false;
         /* [class.ctor]: how many constructors it declares, and its default
@@ -728,6 +736,9 @@ struct Storage {
         /* [temp.inst]/3: a member of a class template specialization: the
            template's member it was instantiated from */
         Optional<DeclarationIndex> instantiated_from;
+        /* [class.inhctor.init]: the base class's constructor it is in a
+           class that inherits it */
+        Optional<DeclarationIndex> inherited_from;
         /* [temp.inst]/4: its definition, instantiated: a specialization's
            or a class template specialization's member's */
         Instantiation instantiation{};

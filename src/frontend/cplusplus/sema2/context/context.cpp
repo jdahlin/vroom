@@ -262,7 +262,12 @@ DeclarationIndex Context::create(Name name, Location at, Declared declared,
 void Context::publish(DeclarationIndex made)
 {
     Storage::DeclarationRecord &record = storage.declarations[made];
-    if (record.detail.kind() != DeclarationKind::StaticAssert)
+    /* (a using-declarator of a known base introduced what it names, one of
+       constructors no name) */
+    bool named = record.detail.kind() != DeclarationKind::StaticAssert;
+    if (auto using_ = Declaration(storage, made).as_base_using())
+        named = !using_->resolved && !using_->constructors;
+    if (named)
         chain_name(record.scope, record.name, made);
     Storage::ScopeRecord &here = storage.scopes[record.scope];
     if (here.last)
@@ -387,6 +392,21 @@ Function Context::declare_function(Location at, Name name, Type returns,
 {
     FunctionRecordIndex record =
         function_record(returns, parameters, main, constexpr_kind);
+    /* [namespace.udecl]/14: "When a using-declarator brings declarations
+       from a base class into a derived class, member functions and member
+       function templates in the derived class override and/or hide member
+       functions and member function templates with the same name,
+       parameter-type-list, trailing requires-clause (if any),
+       cv-qualification, and ref-qualifier (if any), in a base class (rather
+       than conflicting)." */
+    if (current.kind() == ScopeKind::Class) {
+        LookupResult earlier = declarations_here(name);
+        for (auto it = earlier.begin(); it != earlier.end(); ++it)
+            if (auto f = (*it).as_function();
+                f && it.entry().is_using() &&
+                f->parameters() == parameter_list(parameters))
+                hide_using(it.entry().introduction());
+    }
     return Function(storage,
                     declare(name, at,
                             {.detail = DeclarationDetail::function(record),
@@ -983,6 +1003,31 @@ void Context::keep_static_assert(Location at, MemberAssertion assertion)
             {.detail = DeclarationDetail::static_assertion(record),
              .defined = true,
              .internal = false});
+}
+
+Declaration Context::declare_base_using(Location at, Name name,
+                                        BaseUsing using_)
+{
+    uint64_t flags = 0;
+    if (using_.typename_)
+        flags |= 1;
+    if (using_.constructors)
+        flags |= 2;
+    if (using_.resolved)
+        flags |= 4;
+    VariableRecordIndex record =
+        storage.variables.append({.type = using_.qualifier.stored(),
+                                  .initializer = none_value,
+                                  .value = flags});
+    return {storage, declare(name, at,
+                             {.detail = DeclarationDetail::base_using(record),
+                              .defined = true,
+                              .internal = false})};
+}
+
+void Context::hide_using(Declaration introduction)
+{
+    storage.declarations[introduction.index()].hidden = true;
 }
 
 /* each base class subobject of `c`, by its class, depth first */

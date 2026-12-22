@@ -481,6 +481,16 @@ class Context : public Diagnostics
     Declaration declare_type_alias(Location at, Name name, Type type);
     /* [temp.res]/8: a class template's value-dependent static_assert */
     void keep_static_assert(Location at, MemberAssertion assertion);
+    /* [namespace.udecl]: a class template's using-declarator */
+    Declaration declare_base_using(Location at, Name name, BaseUsing using_);
+    /* [dcl.init.aggr]/1.1: `c` has a using-declarator of constructors */
+    void inherits_constructors(Class c)
+    {
+        get_record(c).inherits_constructors = true;
+    }
+    /* [namespace.udecl]/14: `introduction`, a using-declaration's in this
+       class, is hidden by a member of the class */
+    void hide_using(Declaration introduction);
     /* [dcl.typedef]/9: an unnamed class's or enumeration's name for
        linkage */
     void name_for_linkage(Declaration unnamed, Name name);

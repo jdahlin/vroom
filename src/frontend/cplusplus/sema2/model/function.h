@@ -209,6 +209,8 @@ class Function : public Declaration
     bool is_defaulted() const;
     /* [special]/1: implicitly declared, as defaulted */
     bool is_implicit() const;
+    /* [class.inhctor.init]: the base class's constructor it is, inherited */
+    Optional<Function> inherited_from() const;
     /* of a defaulted copy or move member whose class's are declared
        (SpecialMemberRules::declare_copies): [class.copy.ctor]/11,
        [class.copy.assign]/9: trivial; [over.match.funcs]/8: a defaulted
@@ -306,6 +308,9 @@ class Function : public Declaration
 
     /* [special]/1: implicitly declared: defaulted, inline */
     void mark_implicit(Context &context, bool constructor);
+    /* [class.inhctor.init]: a constructor of `of`: `constructor`, a base
+       class's, inherited */
+    void mark_inherited(Context &context, Class of, Function constructor);
     /* what a defaulted copy or move member was found to be */
     struct Defaulted {
         bool defined_deleted = false;

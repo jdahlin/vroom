@@ -41,6 +41,11 @@ class AccessRules
     {
         return accessible(context.location(at), member, naming);
     }
+    /* class `c` by its injected-class-name, found in `naming` */
+    Checked injected_accessible(Location at, Class c, Class naming);
+    /* the same of a using-declarator, which names no object
+       ([class.protected]/1 is not asked) */
+    Checked nameable(Location at, Declaration member, Class naming);
     /* a class region's lookup at `at`: the first declaration found when
        it is no function (functions wait for overload resolution) */
     Checked accessible_found(SyntaxElement at, const LookupResult &found);
@@ -64,10 +69,17 @@ class AccessRules
     bool subobject_member_usable(Class of, Declaration member, bool base);
 
   private:
+    /* [namespace.udecl]/19: `member`, found by its name in `naming`, or the
+       using-declaration of a class on the way that introduced it, whose
+       access counts */
+    Declaration introduced(Class naming, Declaration member);
     /* where the name is used: the scopes it is in, and the function
        whose body it is in (a friend of a class, [class.friend]/1) */
     struct Site {
         Optional<Scope> scope;
+        /* (an instantiation is analysed in its template's scope: that of
+           the member made) */
+        Optional<Scope> instance;
         Optional<Function> function;
     };
     Site here() const;

@@ -146,9 +146,18 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         }
         /* (a class template's A(A<V, T>), instantiated as X(X): ill-formed,
            [class.copy.ctor]/4; choosing it would never end) */
-        if (!takes_itself_by_value(*d.as_function(), c))
+        if (!SpecialMemberRules::is_inherited_specialization(
+                *d.as_function()) &&
+            !takes_itself_by_value(*d.as_function(), c))
             resolution.consider(*d.as_function());
     }
+    OwnedArray<Function> inherited;
+    if (Checked found =
+            special.inherited_specializations(c, arguments, inherited);
+        !found)
+        return found.failure();
+    for (Function f : inherited)
+        resolution.consider(f);
     ScratchFrame<ConversionSequence> sequences(context.scratch);
     auto best = resolution.best_viable_function(sequences);
     if (!best)
@@ -225,6 +234,13 @@ Analysed<Expression> InitializationRules::constructor_call(
         at, construction, best);
 }
 
+Checked InitializationRules::use_constructor(Function constructor)
+{
+    if (constructor.inherited_from())
+        return SpecialMemberRules(context).define_inherited(constructor);
+    return TemplateRules(context).define(constructor);
+}
+
 /* [class.default.ctor]/4, [basic.def.odr]/10: the default constructor of
    `c` is odr-used for a subobject of an object being made: its definition
    instantiated, its default arguments analysed ([dcl.fct.default]/9) */
@@ -241,7 +257,7 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
         SpecialMemberRules(context).selected_default_constructor(c);
     if (!constructor)
         return done;
-    if (Checked defined = TemplateRules(context).define(*constructor); !defined)
+    if (Checked defined = use_constructor(*constructor); !defined)
         return defined;
     if (c.default_constructor() && constructor->parameters().empty())
         return done;

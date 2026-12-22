@@ -111,6 +111,23 @@ class SpecialMemberRules
        definition of `f`, a defaulted copy or move member that is used */
     Checked define_defaulted(Function f);
     static bool is_copy_member(Function f);
+    /* [class.inhctor.init]: the constructors `c`, just completed, inherits
+       through its using-declarations declared (those of a constructor
+       template where they are called) */
+    void inherit_constructors(Class c);
+    /* `c`'s constructor that is `constructor`, a base class's, inherited by
+       a using-declaration at `at` (none: hidden by one of its own) */
+    Optional<Function> inherited_constructor(Class c, Function constructor,
+                                             Location at);
+    /* ... the specializations for `arguments` of the constructor templates
+       `c` inherits, through every class between */
+    Checked inherited_specializations(Class c,
+                                      const ScratchFrame<Expression> &arguments,
+                                      OwnedArray<Function> &out);
+    /* `f` is one of those (found again by each call that needs it) */
+    static bool is_inherited_specialization(Function f);
+    /* the definition of `f`, an inherited constructor that is used */
+    Checked define_inherited(Function f);
     /* [dcl.fct.def.default]/4: `f`, defaulted at `at` after its first
        declaration, defined there */
     Checked define_after_declaration(Function f, Location at);

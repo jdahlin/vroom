@@ -108,14 +108,16 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
             context.note(target.where(), "target of using declaration");
             return failed;
         }
-        if (Checked introduced = introduce(id, target); !introduced)
-            return introduced;
+        if (auto introduced = introduce(context.location(id), target);
+            !introduced)
+            return introduced.failure();
     }
     return done;
 }
 
 /* [namespace.udecl]/1: `target` introduced in the current scope */
-Checked DeclarationRules::introduce(SyntaxElement id, Declaration target)
+Analysed<Optional<Declaration>> DeclarationRules::introduce(Location id,
+                                                            Declaration target)
 {
     LookupResult here = context.declarations_here(target.name());
     for (auto entry = here.begin(); entry != here.end(); ++entry) {
@@ -124,7 +126,7 @@ Checked DeclarationRules::introduce(SyntaxElement id, Declaration target)
            can therefore be used repeatedly where (and only where) multiple
            declarations are allowed": the same entity again */
         if (earlier == target)
-            return done;
+            return Optional<Declaration>();
         /* [basic.scope.declarative]/4: a class's or enumeration's name
            beside a variable's or function's (the class name hidden,
            [basic.scope.hiding]/2) is not analysed yet */
@@ -180,8 +182,7 @@ Checked DeclarationRules::introduce(SyntaxElement id, Declaration target)
             context.note(earlier.where(), "conflicting declaration");
         return failed;
     }
-    context.declare_using(context.location(id), target);
-    return done;
+    return Optional<Declaration>(context.declare_using(id, target));
 }
 
 } // namespace cplusplus::sema2

@@ -444,6 +444,11 @@ Analysed<Function> OverloadResolution::best_viable_function(
                 SpecialMemberRules(context).define_defaulted(*chosen);
             !defined)
             return defined.failure();
+    if (chosen->inherited_from())
+        if (Checked defined =
+                SpecialMemberRules(context).define_inherited(*chosen);
+            !defined)
+            return defined.failure();
     SpecialMemberRules(context).prepare_calls(*chosen);
     /* [class.dtor]/15: the result object, a temporary, and the parameters
        are destroyed */

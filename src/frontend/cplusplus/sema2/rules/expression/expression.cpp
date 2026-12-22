@@ -271,12 +271,34 @@ Checked ExpressionRules::not_being_deduced(SyntaxElement identifier, Name name,
                               name);
 }
 
+/* [temp.dep.expr]: the name `id` of a member of the class whose member this
+   is, known in each specialization: (*this).id, or where there is no
+   object, the class's */
+Expression ExpressionRules::dependent_base_member(SyntaxElement id)
+{
+    Location at = context.location(id);
+    Name name = context.name(id);
+    Optional<Function> function = context.enclosing_function();
+    if ((function && function->object_class()) ||
+        (!function && context.enclosing_initializer_class()))
+        if (auto object = this_expression(at))
+            return new (context) DependentMemberNode(at, *object, name, true);
+    Optional<Class> of;
+    for (Optional<Scope> s = context.scope(); s && !of; s = s->enclosing())
+        if (auto owner = s->owner())
+            of = owner->as_class();
+    return new (context) DependentScopeNameNode(id, Type::of_class(*of), name);
+}
+
 /* [expr.prim.id.unqual]/2, [expr.prim.id.qual]/2: the entity a lookup
    found for the name `identifier` */
 Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                                                    LookupResult found,
                                                    bool unqualified)
 {
+    /* [temp.dep.type]/6: a using-declaration's of a dependent base */
+    if (found.base_using())
+        return dependent_base_member(identifier);
     /* [class.mfct.non-static]/3: a non-static data member's name is
        (*this).name, named in the object's class ([class.access.base]/5,
        [class.protected]/1) */
