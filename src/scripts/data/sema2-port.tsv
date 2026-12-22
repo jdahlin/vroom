@@ -2168,8 +2168,8 @@ sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_discarded	36	
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_effects	13	constant-evaluation	ported	context/evaluation/evaluator.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_initialization	380	constant-evaluation	ported	context/evaluation/class-object.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_invocation	418	constant-evaluation	ported	context/evaluation/call.cpp
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_long_double_binary	28	constant-evaluation	missing		values of long double are refused [lex.fcon]
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_long_double_conversion	104	constant-evaluation	missing		values of long double are refused [lex.fcon]
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_long_double_binary	28	constant-evaluation	partial	context/arithmetic.cpp	the value and its arithmetic are there; the rules still refuse most long double conversions and operators
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_long_double_conversion	104	constant-evaluation	partial	context/arithmetic.cpp	the value and its arithmetic are there; the rules still refuse most long double conversions and operators
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_memory_copy	73	constant-evaluation	ported	context/evaluation/builtin.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_node	2040	constant-evaluation	partial	context/evaluation/expression.cpp	no long double, allocation, lambdas, throw or <=>
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_object	1474	constant-evaluation	partial	context/evaluation/class-object.cpp	no virtual bases, new or lambdas
@@ -2191,7 +2191,7 @@ sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_cast	1
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_lanes	43	constant-evaluation	partial	context/evaluation/vector.cpp	written anew and tested; not compared with the old line by line
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_splat	23	constant-evaluation	partial	context/evaluation/vector.cpp	written anew and tested; not compared with the old line by line
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_unary	44	constant-evaluation	partial	context/evaluation/vector.cpp	written anew and tested; not compared with the old line by line
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_wide_binary	37	constant-evaluation	ported	context/evaluation/wide.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_wide_binary	37	constant-evaluation	ported	context/arithmetic.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluated_class	10	constant-evaluation	missing		new-expressions are not analysed yet [expr.new]; the hook is ConstantMemory (memory.h)
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluated_meaning	6	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluated_type	21	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
@@ -2215,8 +2215,8 @@ sema/expression/constant-evaluation.cpp:SemanticAnalysis::immediate_function_add
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::initialized_static_object	11	constant-evaluation	replaced	lower/constants.cpp	static data is made of the kept bytes; no tree of constants
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::initializer_member	5	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::integer_constant	10	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::keep_long_double_value	13	constant-evaluation	missing		values of long double are refused [lex.fcon]
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::keep_wide_value	19	constant-evaluation	ported	context/evaluation/wide.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::keep_long_double_value	13	constant-evaluation	partial	context/arithmetic.cpp	the value and its arithmetic are there; the rules still refuse most long double conversions and operators
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::keep_wide_value	19	constant-evaluation	ported	context/arithmetic.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::kept_of	7	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::leave_scope	34	constant-evaluation	ported	context/evaluation/statement.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::locate_element_array	24	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
@@ -2269,8 +2269,8 @@ sema/expression/constant-evaluation.cpp:SemanticAnalysis::value_tree	172	constan
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::vector_value	14	constant-evaluation	partial	context/evaluation/vector.cpp	written anew and tested; not compared with the old line by line
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::virtual_target	51	constant-evaluation	ported	context/evaluation/call.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::weak_address	14	constant-evaluation	ported	context/evaluation/object.cpp
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::wide_integer_constant	16	constant-evaluation	ported	context/evaluation/wide.cpp
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::wide_variable_value	7	constant-evaluation	ported	context/evaluation/wide.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::wide_integer_constant	16	constant-evaluation	ported	context/arithmetic.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::wide_variable_value	7	constant-evaluation	ported	context/arithmetic.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::without_address_casts	27	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::zero_data	19	constant-evaluation	ported	context/evaluation/class-object.cpp
 sema/expression/constant-evaluation.cpp:append_object	6	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
@@ -2278,10 +2278,10 @@ sema/expression/constant-evaluation.cpp:inactive_slots	12	constant-evaluation	re
 sema/expression/constant-evaluation.cpp:is_object_value	5	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
 sema/expression/constant-evaluation.cpp:is_value	6	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
 sema/expression/constant-evaluation.cpp:kept_elements	9	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
-sema/expression/constant-evaluation.cpp:long_double_bits_of	6	constant-evaluation	missing		values of long double are refused [lex.fcon]
-sema/expression/constant-evaluation.cpp:long_double_decode	45	constant-evaluation	missing		values of long double are refused [lex.fcon]
-sema/expression/constant-evaluation.cpp:long_double_encode	43	constant-evaluation	missing		values of long double are refused [lex.fcon]
-sema/expression/constant-evaluation.cpp:long_double_value	12	constant-evaluation	missing		values of long double are refused [lex.fcon]
+sema/expression/constant-evaluation.cpp:long_double_bits_of	6	constant-evaluation	partial	context/arithmetic.cpp	the value and its arithmetic are there; the rules still refuse most long double conversions and operators
+sema/expression/constant-evaluation.cpp:long_double_decode	45	constant-evaluation	partial	context/arithmetic.cpp	the value and its arithmetic are there; the rules still refuse most long double conversions and operators
+sema/expression/constant-evaluation.cpp:long_double_encode	43	constant-evaluation	partial	context/arithmetic.cpp	the value and its arithmetic are there; the rules still refuse most long double conversions and operators
+sema/expression/constant-evaluation.cpp:long_double_value	12	constant-evaluation	partial	context/arithmetic.cpp	the value and its arithmetic are there; the rules still refuse most long double conversions and operators
 sema/expression/constant-evaluation.cpp:opaque_access	12	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
 sema/expression/constant-evaluation.cpp:part_entity	6	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
 sema/expression/constant-evaluation.cpp:part_field	7	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
@@ -2291,8 +2291,8 @@ sema/expression/constant-evaluation.cpp:restore	12	constant-evaluation	ported	co
 sema/expression/constant-evaluation.cpp:undefined_value	7	constant-evaluation	ported	context/evaluation/evaluator.cpp
 sema/expression/constant-evaluation.cpp:unusable_object_read	5	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
 sema/expression/constant-evaluation.cpp:usable_referent	9	constant-evaluation	ported	context/evaluation/object.cpp
-sema/expression/constant-evaluation.cpp:wide_integer	4	constant-evaluation	ported	context/evaluation/wide.cpp
-sema/expression/constant-evaluation.cpp:wide_long_double	5	constant-evaluation	missing		values of long double are refused [lex.fcon]
+sema/expression/constant-evaluation.cpp:wide_integer	4	constant-evaluation	ported	context/arithmetic.cpp
+sema/expression/constant-evaluation.cpp:wide_long_double	5	constant-evaluation	partial	context/arithmetic.cpp	the value and its arithmetic are there; the rules still refuse most long double conversions and operators
 sema/expression/constant-expression.cpp:SemanticAnalysis::bool_constant_expression	14	constant-evaluation	ported	rules/expression/constant-expression.cpp	converted_constant is InitializationRules'
 sema/expression/constant-expression.cpp:SemanticAnalysis::constant_expression	33	constant-evaluation	ported	rules/expression/constant-expression.cpp	converted_constant is InitializationRules'
 sema/expression/constant-expression.cpp:SemanticAnalysis::converted_constant_expression(SyntaxRef, ExpressionMeaning &, FundamentalType, bool &)	18	constant-evaluation	ported	rules/expression/constant-expression.cpp	converted_constant is InitializationRules'
@@ -2338,7 +2338,7 @@ sema/expression/folding.cpp:float_operation_of	13	constant-evaluation	ported	con
 sema/expression/folding.cpp:floating_operation_rounded	47	constant-evaluation	missing		a pragma's rounding mode is refused
 sema/expression/folding.cpp:fold_binary	79	constant-evaluation	ported	context/source.cpp	Context's arithmetic: binary_value, unary_value, converted_value
 sema/expression/folding.cpp:fold_integer	36	constant-evaluation	ported	context/source.cpp	Context's arithmetic: binary_value, unary_value, converted_value
-sema/expression/folding.cpp:fold_long_double_binary	38	constant-evaluation	missing		values of long double are refused [lex.fcon]
+sema/expression/folding.cpp:fold_long_double_binary	38	constant-evaluation	partial	context/arithmetic.cpp	the value and its arithmetic are there; the rules still refuse most long double conversions and operators
 sema/expression/folding.cpp:fold_unary	35	constant-evaluation	ported	context/source.cpp	Context's arithmetic: binary_value, unary_value, converted_value
 sema/expression/folding.cpp:folds_as_floating	4	constant-evaluation	ported	context/source.cpp	Context's arithmetic: binary_value, unary_value, converted_value
 sema/expression/folding.cpp:integer_operation_of	38	constant-evaluation	ported	context/source.cpp	Context's arithmetic: binary_value, unary_value, converted_value
