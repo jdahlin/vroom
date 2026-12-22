@@ -479,6 +479,10 @@ TemplateRules::partial_matches(Template of, Template partial,
     /* [temp.class.spec.match]/3: a parameter left undeduced matches
        nothing (ill-formed when no list could deduce it: not checked) */
     for (uint32_t i = 0; i < partial.parameter_count(); i++) {
+        auto declared = pack_declaration_valid(
+            partial, i, arguments_of(deduced), partial.where());
+        if (!declared || !*declared)
+            return declared;
         if (partial.parameter(i).pack && !found[i].found) {
             /* (none written for it: it expanded nothing) */
             deduced.append(Specializations(context).pack({}));

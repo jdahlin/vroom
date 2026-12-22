@@ -17,6 +17,7 @@
 #include "../class/access.h"
 #include <string.h>
 #include "../../context/specializations.h"
+#include "../../context/unexpanded.h"
 
 namespace cplusplus::sema2
 {
@@ -289,6 +290,11 @@ TemplateRules::deduced_specialization(Template of,
     for (uint32_t k = 0; k < deduced.size(); k++) {
         Deduced d = deduced[k];
         TemplateParameter parameter = of.parameter(k);
+        auto declared = pack_declaration_valid(of, k, found.span(), of.where());
+        if (!declared)
+            return declared.failure();
+        if (!*declared)
+            return Optional<Function>();
         if (d.found && parameter.kind == TemplateParameterKind::NonType &&
             !parameter.pack && context.value_type(parameter).is_dependent()) {
             /* [temp.deduct.type]/17: of the parameter's type, with the
@@ -378,6 +384,46 @@ TemplateRules::deduced_specialization(Template of,
     if (!made)
         return made.failure();
     return *made;
+}
+
+/* a non-type parameter's type, or those of a template
+   template-parameter's parameters (an expansion of packs has as many
+   types as they have elements: none to check) */
+Analysed<bool> TemplateRules::pack_declaration_valid(
+    Template of, uint32_t i, CheckedSpan<const TemplateArgument> earlier,
+    Location at)
+{
+    TemplateParameter parameter = of.parameter(i);
+    if (!parameter.pack)
+        return true;
+    if (parameter.kind == TemplateParameterKind::NonType) {
+        Type type = context.bound_type(parameter.type);
+        if (!type.is_dependent() || has_unexpanded_pack(context, type))
+            return true;
+        auto made = parameter_type(of, i, earlier, at);
+        if (!made)
+            return made.failure();
+        return made->has_value();
+    }
+    if (parameter.kind != TemplateParameterKind::Template)
+        return true;
+    Template inner = context.parameter_template(parameter);
+    for (uint32_t j = 0; j < inner.parameter_count(); j++) {
+        TemplateParameter of_inner = inner.parameter(j);
+        if (of_inner.kind != TemplateParameterKind::NonType)
+            continue;
+        Type type = context.bound_type(of_inner.type);
+        if (!type.is_dependent() || has_unexpanded_pack(context, type))
+            continue;
+        Substitution substitution(context, at, of.depth(), earlier);
+        (void)enclose(of, substitution);
+        auto made = substitution.type(type);
+        if (!made)
+            return made.failure();
+        if (!*made)
+            return false;
+    }
+    return true;
 }
 
 /* [temp.deduct]/8: the alias arguments the signature leaves out, with the

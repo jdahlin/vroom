@@ -408,6 +408,13 @@ class TemplateRules
        against `actual`, a trailing `T...` taking the rest as its pack */
     void flatten(Specialization list, OwnedArray<TemplateArgument> &out) const;
     bool same(const TemplateArgument &a, const TemplateArgument &b) const;
+    /* [temp.deduct]/7: a pack's declaration is substituted into though it
+       has no element: whether `of`'s parameter `i` is valid with the
+       arguments before it */
+    Analysed<bool>
+    pack_declaration_valid(Template of, uint32_t i,
+                           CheckedSpan<const TemplateArgument> earlier,
+                           Location at);
     /* [temp.arg.explicit]/3: the parameters of `of`, those `specified` */
     [[nodiscard]] bool
     specified_arguments(Template of,
