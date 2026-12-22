@@ -80,7 +80,7 @@ static_assert(sizeof(Storage::ExpressionRecord::Measured) <=
 static_assert(sizeof(Storage::ExpressionRecord) <= 36);
 static_assert(sizeof(Storage::StatementRecord) <= 24);
 static_assert(sizeof(Storage::TemplateRecord) <= 68);
-static_assert(sizeof(Storage::ClassRecord) <= 104);
+static_assert(sizeof(Storage::ClassRecord) <= 152);
 static_assert(sizeof(StoredType) == 8 && alignof(StoredType) == 4);
 /* a compound type is its kind and the stored type it is made from, and
    trivially copyable, so the interner's table moves with realloc and

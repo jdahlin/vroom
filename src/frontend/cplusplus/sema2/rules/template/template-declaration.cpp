@@ -661,16 +661,15 @@ DeclarationRules::template_head(syntax::TemplateHead written,
             return checked.failure();
     /* [temp.local]/6: "The name of a template-parameter shall not be
        redeclared within its scope" */
-    for (auto [i, parameter] :
-         std::views::zip(std::views::iota(0u), *parameters))
-        for (TemplateParameter earlier : std::views::take(*parameters, i)) {
+    for (uint32_t i = 0; i < parameters->size(); i++) {
+        TemplateParameter parameter = (*parameters)[i];
+        for (TemplateParameter earlier : std::views::take(*parameters, i))
             if (parameter.name && earlier.name &&
-                *parameter.name == *earlier.name) {
+                *parameter.name == *earlier.name)
                 return context.ill_formed(
                     parameter.where, "temp.local",
                     "redeclaration of a template parameter");
-            }
-        }
+    }
     return done;
 }
 
@@ -1043,8 +1042,8 @@ Checked DeclarationRules::static_member_definition(
                                           context.nesting.member_defined);
     if (auto of = named->dependent->dependent_specialization())
         context.nesting.member_defined = of->of().pattern();
-    DeclSpecifiers specifiers{.placeholder_allowed = true,
-                              .attributes = written.attribute_specifier_seq()};
+    DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
+                              .placeholder_allowed = true};
     auto type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!type)
@@ -1431,6 +1430,23 @@ Checked DeclarationRules::function_template_alone(
     return done;
 }
 
+/* [temp.param]/15: "A template-parameter shall not be given default
+   arguments by two different declarations in the same scope." */
+static Checked one_default_each(Context &context,
+                                const ScratchFrame<TemplateParameter> &given,
+                                Template earlier)
+{
+    uint32_t i = 0;
+    for (TemplateParameter before : earlier.parameters()) {
+        Optional<Location> again = given[i++].default_argument;
+        if (again && before.default_argument)
+            return context.ill_formed(*again, "temp.param",
+                                      "a template parameter given a default "
+                                      "argument twice");
+    }
+    return done;
+}
+
 Analysed<Template> DeclarationRules::template_named(
     SyntaxElement id, DeclarationKind templated,
     const ScratchFrame<TemplateParameter> &parameters,
@@ -1535,6 +1551,8 @@ Analysed<Template> DeclarationRules::function_template_named(
                                    "a function template of a class's or "
                                    "enumeration's name");
         auto t = d.as_template();
+        if (d.as_base_using())
+            continue;
         if (!d.as_function() &&
             (!t || t->templated() != DeclarationKind::Function))
             return context.ill_formed(id, "basic.scope.declarative",
@@ -1556,6 +1574,10 @@ Analysed<Template> DeclarationRules::function_template_named(
             continue;
         /* [namespace.udecl]/14: equivalent to one a using-declaration
            introduced */
+        if (it.entry().is_using() && around.kind() == ScopeKind::Class) {
+            context.hide_using(it.entry().introduction());
+            continue;
+        }
         if (it.entry().is_using())
             return context.not_yet(id, "namespace.udecl",
                                    "a function template equivalent to one "
@@ -1620,13 +1642,9 @@ Analysed<Template> DeclarationRules::function_template_named(
                      "previous definition is here");
         return failed;
     }
-    /* [temp.param]/15 */
-    for (auto [parameter, earlier_parameter] :
-         std::views::zip(parameters, earlier->parameters()))
-        if (parameter.default_argument && earlier_parameter.default_argument)
-            return context.ill_formed(*parameter.default_argument, "temp.param",
-                                      "a template parameter given a default "
-                                      "argument twice");
+    if (Checked checked = one_default_each(context, parameters, *earlier);
+        !checked)
+        return checked.failure();
     context.redeclare_template(*earlier, parameters, definition);
     context.access_as = *earlier;
     return *earlier;

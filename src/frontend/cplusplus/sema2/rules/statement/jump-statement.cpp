@@ -108,7 +108,7 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
        copy-initialization ([dcl.init]) from the operand." */
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Return, .written = {}});
-    auto result = initialization.copy_initialize(returns, *value);
+    auto result = initialization.returned_value(returns, *value);
     if (!result)
         return result.failure();
     if (checked)

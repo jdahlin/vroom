@@ -3,6 +3,7 @@
  * (specializations.h).
  */
 #include "specializations.h"
+#include "expression-nodes.h"
 #include "../storage/specialization-keys.h"
 
 namespace cplusplus::sema2
@@ -48,6 +49,51 @@ Type Specializations::written(Template of,
         s = SpecializationKeys::add(storage, of.index(), arguments, of.index(),
                                     true);
     return Type::dependent_specialization(storage, *s);
+}
+
+Optional<Type> Specializations::within_itself(Class pattern)
+{
+    Scope region = Declaration(pattern).scope();
+    if (!region.is_template_parameters())
+        return none_value;
+    Optional<Template> of;
+    for (Declaration found :
+         context.lookup_in(*region.enclosing(), Declaration(pattern).name())) {
+        auto t = found.as_template();
+        if (!t)
+            continue;
+        if (t->pattern() == Declaration(pattern))
+            of = *t;
+        for (auto partial = t->first_partial(); partial;
+             partial = partial->next_partial())
+            if (partial->pattern() == Declaration(pattern))
+                return partial->partial_of();
+    }
+    if (!of)
+        return none_value;
+    ScratchFrame<TemplateArgument> own(context.scratch);
+    for (TemplateParameter parameter : of->parameters()) {
+        if (parameter.kind == TemplateParameterKind::Type) {
+            Type named = context.template_parameter_type(parameter.position);
+            if (!parameter.pack) {
+                own.append(TemplateArgument::of_type(named));
+                continue;
+            }
+            std::array elements = {
+                TemplateArgument::of_type(context.pack_expansion(named))};
+            own.append(pack({elements.data(), elements.size()}));
+        } else if (parameter.pack) {
+            return none_value;
+        } else if (parameter.kind == TemplateParameterKind::Template) {
+            own.append(TemplateArgument::of_template(*parameter.template_));
+        } else {
+            Type type = context.bound_type(parameter.type);
+            Expression value = new (context)
+                TemplateParameterValueNode(parameter.where, parameter, type);
+            own.append(TemplateArgument::of_expression(type, value.index()));
+        }
+    }
+    return written(*of, own.span());
 }
 
 TemplateArgument

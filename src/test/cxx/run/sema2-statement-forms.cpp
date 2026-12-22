@@ -50,6 +50,6 @@ int main() {
     p("e", e(E::B)); p("e", h(E::C)); nl();
     V v; v.d[0] = 1; v.d[1] = 2; v.d[2] = 5; int a[3]; for (int &x : a) x = 2; a[1] = 7;
     p("t", tot(v)); p("t", tot(a)); nl();
-    p("u", u(~0ul)); p("u", u(5)); p("u", u(6)); p("u", uc(255)); p("u", uc(0)); p("u", uc(9)); nl();
+    p("u", u(~0ull)); p("u", u(5)); p("u", u(6)); p("u", uc(255)); p("u", uc(0)); p("u", uc(9)); nl();
     volatile int n = 20; p("s", sw(n)); n = 21; p("s", sw(n)); n = 11; p("s", sw(n)); n = 9; p("w", w(n)); nl();
 }

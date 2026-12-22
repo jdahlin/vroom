@@ -38,9 +38,8 @@ ArgumentDependentLookup::ArgumentDependentLookup(
    associated entities are: the class itself; the class of which it is a
    member, if any; and its direct and indirect base classes.  Its associated
    namespaces are the innermost enclosing namespaces of its associated
-   entities." (a class has no bases yet); "If T is an enumeration type, its
-   associated namespace is the innermost enclosing namespace of its
-   declaration"; "If T is a pointer to U or an array of U, its associated
+   entities."; an enumeration's likewise, and the class whose member it
+   is, without its bases; "If T is a pointer to U or an array of U, its associated
    namespaces and entities are those associated with U."; "If T is a
    function type, its associated namespaces and entities are those
    associated with the function parameter types and those associated with
@@ -68,19 +67,28 @@ void ArgumentDependentLookup::associate(Type type)
         associate(function->return_type());
         return;
     }
-    Optional<Declaration> declared;
     if (auto class_ = type.as_class()) {
         associate_class(*class_);
         return;
     }
-    if (auto enumeration = type.as_enumeration())
-        declared = *enumeration;
-    if (!declared)
+    auto enumeration = type.as_enumeration();
+    if (!enumeration)
         return;
-    Scope region = declared->scope();
+    Scope region = Declaration(*enumeration).scope();
+    if (region.kind() == ScopeKind::Class)
+        if (!associated(region))
+            namespaces.append(region);
     while (region.kind() != ScopeKind::Namespace)
         region = *region.enclosing();
     NameLookup::associated_namespace(region, namespaces);
+}
+
+bool ArgumentDependentLookup::associated(Scope region) const
+{
+    bool found = false;
+    for (Scope known : namespaces)
+        found = found || known == region;
+    return found;
 }
 
 /* [basic.lookup.argdep]/4: "Any using-directives in N are ignored." and
@@ -92,10 +100,12 @@ void ArgumentDependentLookup::associate_class(Class c)
        reported there; the lookup goes on without them) */
     (void)TemplateRules(context).complete(c);
     Scope members = c.members();
-    for (Scope known : namespaces)
-        if (known == members)
-            return;
-    namespaces.append(members);
+    if (!associated(members))
+        namespaces.append(members);
+    /* (known: with its bases, unless as an enumeration's class alone) */
+    else if (c.bases().empty() ||
+             associated((*c.bases().begin()).base.members()))
+        return;
     for (BaseClass base : c.bases())
         associate_class(base.base);
     if (auto specialization = c.specialization())

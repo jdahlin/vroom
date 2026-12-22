@@ -4,6 +4,7 @@
  * body.
  */
 #include "evaluator.h"
+#include "../overriders.h"
 
 namespace cplusplus::sema2
 {
@@ -32,21 +33,21 @@ Optional<Function> Evaluator::dynamic_overrider(Expression call, Function f,
         return none_value;
     }
     Class dynamic = *context.declaration(table.declaration()).as_class();
-    /* (a class in `object`'s place has its slots first in its derived
-       class's table: [abi:vtable-components], a primary base) */
-    if (table.offset()) {
-        (void)unsupported(call, "a virtual call through this base class");
+    /* ([abi:vtable-general]: the table is the one of the subobject at
+       `offset`, that of the class that declares `f`) */
+    uint64_t offset = table.offset();
+    VirtualMember called{
+        .function = f,
+        .destructor = f.name().is_destructor(),
+        .slot = f.vtable_slot(),
+        .at = {.of = *f.object_class(), .in = none_value, .within = offset}};
+    VirtualMember last = final_overrider(dynamic, called);
+    Optional<Function> found = last.function;
+    if (!found || last.at.in || return_adjustment(*found, f).needed) {
+        (void)unsupported(call, "a virtual call of this function");
         return none_value;
     }
-    auto found = dynamic.overrider(f.vtable_slot());
-    if (!found) {
-        (void)unsupported(call, "a virtual call without a final overrider");
-        return none_value;
-    }
-    Class owner = *found->object_class();
-    if (!(owner == dynamic))
-        object = object.moved(
-            static_cast<uint32_t>(dynamic.find_base(owner).first_offset));
+    object = object.moved(static_cast<uint32_t>(last.at.within - offset));
     return found;
 }
 

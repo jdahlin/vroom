@@ -9,6 +9,7 @@
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/restore.h"
+#include "../../context/well-formed.h"
 #include "../class/special-members.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
@@ -42,27 +43,17 @@ Expression declared_value(Context &context, Location at, Type t)
     return {new (context) DeclaredValue(at, t, category)};
 }
 
-/* [meta.unary.prop]/9: "the expression is well-formed": none, when the
-   analysis of it reports an error; a refusal is no answer, and stays one */
+/* [meta.unary.prop]/9: well-formed or not, and "Access checking is performed
+   as if in a context unrelated to" the types */
 template <typename Analyse>
-Analysed<Optional<Expression>> well_formed(Context &context, Analyse analyse)
+Analysed<Optional<Expression>> unrelated(Context &context, Analyse analyse)
 {
-    Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
-    /* "Access checking is performed as if in a context unrelated to" the
-       types */
     Scope global = context.scope();
     while (auto around = global.enclosing())
         global = *around;
-    EnteredScope unrelated(context, global);
+    EnteredScope outside(context, global);
     OutsideFunction no_member(context);
-    Diagnostics::Trap trap(context);
-    uint32_t refused = context.refusals();
-    Analysed<Expression> made = analyse();
-    if (trap.sprung() && context.refusals() == refused)
-        return Optional<Expression>(none_value);
-    if (!made)
-        return made.failure();
-    return Optional<Expression>(*made);
+    return well_formed(context, analyse);
 }
 
 /* a stand-in's initialization: a diagnostic of it (trapped) names no
@@ -110,19 +101,25 @@ Destruction destruction(Context &context, Class c)
                       (base && declared &&
                        declared->member_access() == MemberAccess::Protected);
         found.subobject_deleted =
-            found.subobject_deleted || of.subobject_deleted || !usable;
+            found.subobject_deleted || of.subobject_deleted || !usable ||
+            (c.key() == ClassKey::Union && inner.has_nontrivial_destructor());
         found.nothrow = found.nothrow && of.nothrow;
         if (!found.unknown)
             found.unknown = of.unknown;
     };
-    for (BaseClass base : c.bases())
-        subobject(base.base, true);
-    for (Declaration d : c.members())
-        if (auto member = d.as_data_member())
-            if (auto inner = member->element_type().as_class())
-                subobject(*inner, false);
+    /* (a provided one is not deleted by them) */
+    if (!c.provided_destructor()) {
+        for (BaseClass base : c.bases())
+            subobject(base.base, true);
+        for (Declaration d : c.members())
+            if (auto member = d.as_data_member())
+                if (auto inner = member->element_type().as_class())
+                    subobject(*inner, false);
+    }
     if (auto declared = c.destructor()) {
         found.public_ = declared->member_access() == MemberAccess::Public;
+        found.subobject_deleted =
+            found.subobject_deleted || declared->is_deleted();
         if (declared->parameters().noexcept_written()) {
             /* [except.spec]/13.5 (a failure is in the state) */
             (void)TemplateRules(context).exception_needed(*declared);
@@ -165,7 +162,7 @@ ExpressionRules::direct_initialization(Location at,
     for (uint32_t i = 1; i <= given; i++)
         arguments.append(declared_value(context, at, types[i]));
     if (c)
-        return well_formed(context, [&]() -> Analysed<Expression> {
+        return unrelated(context, [&]() -> Analysed<Expression> {
             return initialization.construct(SyntaxElement{}, at, *c, arguments);
         });
     if (given > 1 || (given == 0 && destination.as_reference()))
@@ -178,7 +175,7 @@ ExpressionRules::direct_initialization(Location at,
     if (destination.unqualified() == Type::fundamental(FundamentalType::Bool) &&
         arguments[0].type().fundamental_type() == FundamentalType::StdNullptrT)
         return Optional<Expression>(arguments[0]);
-    return well_formed(context, [&] {
+    return unrelated(context, [&] {
         return initialization.copy_initialize(destination, arguments[0]);
     });
 }
@@ -193,23 +190,13 @@ ExpressionRules::assignment_of(Location at, Type to, Type from)
     Expression right = declared_value(context, at, from);
     Type type = left.type();
     if (auto c = type.as_class()) {
-        DeclaredAssignments declared =
-            SpecialMemberRules::declared_assignments(*c);
-        if (declared.any != 0 || declared.defaulted != 0)
-            return context.not_yet(at, "over.match.oper",
-                                   "a trait of a declared assignment "
-                                   "operator");
-        if (!left.is_lvalue() || type.is_const())
-            return context.not_yet(at, "over.match.oper",
-                                   "an assignment to a const object or an "
-                                   "rvalue of class type");
-        return well_formed(context,
-                           [&] { return class_assignment(at, left, right); });
+        return unrelated(context,
+                         [&] { return class_assignment(at, left, right); });
     }
     if (!left.is_lvalue() || type.is_const() || type.as_array() ||
         type.as_function_type())
         return Optional<Expression>(none_value);
-    return well_formed(context, [&] {
+    return unrelated(context, [&] {
         return hypothetical(context, at)
             .copy_initialize(type.unqualified(), right);
     });
@@ -227,7 +214,7 @@ ExpressionRules::conversion_of(Location at, Type from, Type to)
         return Optional<Expression>(none_value);
     }
     Expression value = declared_value(context, at, from);
-    return well_formed(context, [&] {
+    return unrelated(context, [&] {
         return hypothetical(context, at).copy_initialize(to, value);
     });
 }

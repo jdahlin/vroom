@@ -152,6 +152,9 @@ class TemplateRules
     /* ... or at the end of the translation unit (define_used) */
     Checked use(Function used);
     void define_used();
+    /* [temp.inst]/11: the destructors and virtual functions of the class template
+       specializations the program makes objects of */
+    void define_constructed_members(uint32_t &next);
     /* [temp.inst]/3: a static data member of a class template
        specialization likewise: its initializer instantiated, and the
        bound its type has from it */
@@ -194,6 +197,12 @@ class TemplateRules
     variable_specialization(Template of,
                             CheckedSpan<const TemplateArgument> arguments,
                             Location at);
+    /* [temp.spec]/4: the specialization for `arguments`, declared (none:
+       a type invalid with them, [temp.deduct]/8) */
+    Analysed<Optional<Function>>
+    function_specialization(Template of,
+                            CheckedSpan<const TemplateArgument> arguments,
+                            Optional<SpecializationDeclared> own = {});
     /* its initializer checked and kept, or its default-initialization
        ([dcl.init]/12) */
     Checked initialized(Variable made, Expression value, Location at);
@@ -269,8 +278,9 @@ class TemplateRules
     static constexpr uint32_t whole_type = UINT32_MAX;
 
     /* [temp.mem]/1: `of` a member template of a class template's
-       specialization: the class's arguments added to `substitution`
-       (false: of no such class) */
+       specialization, or of its member class: the class's arguments, and
+       those of the ones around it, added to `substitution` (false: of no
+       such class) */
     bool enclose(Template of, Substitution &substitution);
     /* the same of a class: its own arguments, when it is a
        specialization, and those of the classes around it */
@@ -342,6 +352,8 @@ class TemplateRules
                            Optional<SpecializationDeclared> own = {});
     /* [temp.inst]/3: the members of `made` declared from `pattern`'s */
     Checked instantiate_class(Class pattern, Class made);
+    static Optional<Type> object_of_declaration(Optional<Class> of,
+                                                Function pattern);
     Checked instantiate_base(Substitution &substitution, Type pattern,
                              Location where, OwnedArray<Class> &bases);
     Checked member_parameters(Substitution &substitution, Template declared);
@@ -432,12 +444,6 @@ class TemplateRules
                          ScratchFrame<Deduced> &deduced);
     bool deduce_type(Type parameter, Type argument,
                      ScratchFrame<Deduced> &deduced);
-    /* [temp.spec]/4: the specialization for `arguments`, declared (none:
-       a type invalid with them, [temp.deduct]/8) */
-    Analysed<Optional<Function>>
-    function_specialization(Template of,
-                            CheckedSpan<const TemplateArgument> arguments,
-                            Optional<SpecializationDeclared> own = {});
 };
 
 /* [temp.local]/1: the template `found` names before a <, itself or the
@@ -545,6 +551,10 @@ class Substitution
     }
     /* the declaration `from` of the pattern names here */
     Optional<Declaration> declaration(Declaration from);
+    /* [temp.mem]/1: `named` is or is in a specialization, for arguments
+       that do not depend, of a member template of a current instantiation:
+       the instance's specialization becomes current too */
+    Checked member_specialization(Declaration named);
     /* [temp.mem]/1: a member template of a class template's
        specialization: the class's parameters, of depth `outer_depth`,
        replaced by `outer_arguments` too */
@@ -601,9 +611,10 @@ class Substitution
         Class pattern, instance;
     };
     OwnedArray<Instance> instances;
-    /* the instance of `pattern` when it is a current instantiation or a
-       member class of one */
-    Optional<Class> instance_of(Declaration pattern) const;
+    /* the instance of the class or enumeration `pattern`: of a current
+       instantiation, of its member at any depth ([temp.dep.type]/9.2), or
+       of one declared in the body substituted */
+    Optional<Declaration> instance_of(Declaration pattern) const;
     struct Level {
         uint16_t depth;
         Specialization arguments;

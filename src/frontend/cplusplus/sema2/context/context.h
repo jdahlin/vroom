@@ -63,6 +63,12 @@ class EnumerationCompletion
     }
 };
 
+/* a class the program makes objects of, and where first */
+struct ConstructedClass {
+    Class class_;
+    Location at;
+};
+
 class Context : public Diagnostics
 {
   public:
@@ -602,9 +608,25 @@ class Context : public Diagnostics
        theirs: Function::explicitly, Class::explicitly) */
     uint32_t explicit_instantiation_count() const;
     Declaration explicit_instantiation(uint32_t i) const;
-    /* by declaration: whether a class's default constructor is used, its
-       own and its subobjects' noted above */
-    Table<DeclarationIndex, uint8_t> default_constructed;
+    /* [temp.inst]/11: "it is unspecified whether or not an implementation
+       implicitly instantiates a virtual member function of a class
+       template if the virtual member function would not otherwise be
+       instantiated": those of the classes a program makes objects of are,
+       at its end ([impl.clang]).  `c` is one, and so are its bases and its
+       members' classes; they are listed in the order marked */
+    /* [class.mem]/10: a member of it has a default member initializer */
+    void mark_member_initialized(Class c);
+    /* [special]/1: `c`'s implicit copy and move members are declared from
+       here on; false: they were */
+    bool mark_copies_declared(Class c);
+    void set_nontrivial_for_calls(Class c, bool nontrivial);
+    void set_plain(Class c, bool plain);
+    void mark_constructed(Class c, Location at);
+    uint32_t constructed_count() const;
+    /* its default constructor is called for a subobject; false: known */
+    bool mark_default_constructed(Class c);
+    void set_default_construction(Class c, Expression call);
+    ConstructedClass constructed(uint32_t i) const;
     /* [temp.param]/13: a redeclaration's default template-arguments merged
        into the template's; [basic.def]: a definition of it */
     void redeclare_template(Template declared,
@@ -629,11 +651,14 @@ class Context : public Diagnostics
     /* [namespace.udecl]/1: `target`'s name in the current scope, which
        lookup finds as `target` */
     Declaration declare_using(Location at, Declaration target);
-    Enumerator
-    declare_enumerator(Location at, Name name, Enumeration of,
-                       FundamentalType initial, uint64_t value,
-                       bool dependent = false,
-                       Optional<Expression> initializer = none_value);
+    Enumerator declare_enumerator(Location at, Name name, Enumeration of,
+                                  FundamentalType initial, uint64_t value);
+    /* ... of a template's definition: what gave it its value, and whether
+       that depends on the template's arguments (its enumeration's
+       underlying type, not `fixed`, does then too: [temp.dep.type]/9.2) */
+    void pattern_enumerator(Enumerator declared,
+                            Optional<Expression> initializer, bool dependent,
+                            bool fixed);
     /* [dcl.enum]/5: the enumeration is complete at its closing brace, of
        what `completed` says */
     void define_enumeration(Enumeration defined,
@@ -650,13 +675,36 @@ class Context : public Diagnostics
     /* [dcl.typedef]/1: a typedef-name for `type`, a member of the current
        scope (an alias template's pattern: its parameters') */
     Declaration declare_type_alias(Location at, Name name, Type type);
+    /* [temp.res]/8: a class template's value-dependent static_assert */
+    void keep_static_assert(Location at, MemberAssertion assertion);
+    /* [namespace.udecl]: a class template's using-declarator */
+    Declaration declare_base_using(Location at, Name name, BaseUsing using_);
+    /* [dcl.init.aggr]/1.1: `c` has a using-declarator of constructors */
+    void inherits_constructors(Class c)
+    {
+        get_record(c).inherits_constructors = true;
+    }
+    /* [namespace.udecl]/14: `introduction`, a using-declaration's in this
+       class, is hidden by a member of the class */
+    void hide_using(Declaration introduction);
     /* [dcl.typedef]/9: an unnamed class's or enumeration's name for
        linkage */
     void name_for_linkage(Declaration unnamed, Name name);
     /* [class.derived]/2: `base` is the next direct base class of
        `derived`, of `access` ([class.access.base]/1) */
     void add_base(Class derived, Class base, MemberAccess access,
-                  Location where);
+                  Location where, bool virtual_ = false);
+    /* [class.derived]: the direct base classes of `derived` are all added
+       (its members come next): its virtual base classes ([class.mi]/4)
+       and its primary base ([abi:class-types]) are known */
+    void bases_complete(Class derived);
+    /* [impl.sema2]: a member of `c` was refused: it gets no layout */
+    void member_refused(Class c);
+    /* [abi:vtable-components]: the slots of the virtual functions of
+       `defined`, laid out: its primary base's first, then one for each
+       function that overrides none of those, or whose result needs an
+       adjustment to be theirs */
+    void assign_vtable_slots(Class defined);
     /* [class.mem]/7: the class is complete at the closing }, where it is
        laid out ([abi:class-types]) */
     void define_class(Class defined);
@@ -853,6 +901,7 @@ class Context : public Diagnostics
     void enter_block();
     Storage storage;
     Table<Index<struct ExplicitTag>, DeclarationIndex> explicit_instantiations;
+    OwnedArray<ConstructedClass> constructed_classes;
     Scope current;
     /* [basic.scope.namespace]/4: the first region made */
     Scope global;

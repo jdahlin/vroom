@@ -332,7 +332,8 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
        is interpreted as x . operator @ ( y )": the first operand is the
        object, the rest its arguments */
     if (best->member_of()) {
-        if (Checked checked = AccessRules(context).accessible(at, *best);
+        if (Checked checked = AccessRules(context).accessible(
+                at, *best, *left.type().as_class());
             !checked)
             return checked.failure();
         auto passed = pass_arguments(SyntaxElement(), at, parameters, rest,
@@ -348,7 +349,9 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
         Expression pointer = new (context) AddressOf(object.where(), object);
         return called_operator(
             context, at,
-            new (context) MemberCall(at, *best, pointer, converted), *best);
+            new (context) MemberCall(at, *best, pointer, converted, false,
+                                     is_assignment_operator(primary)),
+            *best);
     }
     /* "Otherwise, if a non-member function is selected, the expression is
        interpreted as operator @ ( x , y )" */
@@ -356,8 +359,11 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
                                  written, sequences, 0, &converted);
     if (!passed)
         return passed.failure();
-    return called_operator(
-        context, at, new (context) CallExpression(at, *best, converted), *best);
+    return called_operator(context, at,
+                           new (context)
+                               CallExpression(at, *best, converted,
+                                              is_assignment_operator(primary)),
+                           *best);
 }
 
 } // namespace cplusplus::sema2

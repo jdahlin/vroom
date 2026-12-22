@@ -58,12 +58,6 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
         nested_name_specifier(context, written.nested_name_specifier());
     if (!region)
         return region.failure();
-    /* [namespace.udecl]/8: "A using-declaration for a class member shall
-       be a member-declaration" */
-    if (region->kind() == QualifiedRegion::Kind::Class)
-        return context.ill_formed(id, "namespace.udecl",
-                                  "using declaration cannot refer to class "
-                                  "member");
     Name name = context.name(id);
     auto found = QualifiedNameRules(context).lookup(*region, name, id);
     if (!found)
@@ -85,6 +79,13 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
                                   "no member named '{}' in '{}'", name,
                                   *region->members().owner());
     }
+    /* [namespace.udecl]/7: "A using-declaration that names a class member
+       other than an enumerator shall be a member-declaration." */
+    if (region->kind() == QualifiedRegion::Kind::Class &&
+        !found->first()->as_enumerator())
+        return context.ill_formed(id, "namespace.udecl",
+                                  "using declaration cannot refer to class "
+                                  "member");
     for (Declaration target : *found) {
         /* [namespace.udecl]/3's note: "a using-declaration cannot name a
            namespace" (clang's words) */
@@ -108,14 +109,16 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
             context.note(target.where(), "target of using declaration");
             return failed;
         }
-        if (Checked introduced = introduce(id, target); !introduced)
-            return introduced;
+        if (auto introduced = introduce(context.location(id), target);
+            !introduced)
+            return introduced.failure();
     }
     return done;
 }
 
 /* [namespace.udecl]/1: `target` introduced in the current scope */
-Checked DeclarationRules::introduce(SyntaxElement id, Declaration target)
+Analysed<Optional<Declaration>> DeclarationRules::introduce(Location id,
+                                                            Declaration target)
 {
     LookupResult here = context.declarations_here(target.name());
     for (auto entry = here.begin(); entry != here.end(); ++entry) {
@@ -124,7 +127,7 @@ Checked DeclarationRules::introduce(SyntaxElement id, Declaration target)
            can therefore be used repeatedly where (and only where) multiple
            declarations are allowed": the same entity again */
         if (earlier == target)
-            return done;
+            return Optional<Declaration>();
         /* [basic.scope.declarative]/4: a class's or enumeration's name
            beside a variable's or function's (the class name hidden,
            [basic.scope.hiding]/2) is not analysed yet */
@@ -180,8 +183,7 @@ Checked DeclarationRules::introduce(SyntaxElement id, Declaration target)
             context.note(earlier.where(), "conflicting declaration");
         return failed;
     }
-    context.declare_using(context.location(id), target);
-    return done;
+    return Optional<Declaration>(context.declare_using(id, target));
 }
 
 } // namespace cplusplus::sema2

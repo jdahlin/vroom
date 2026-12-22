@@ -431,14 +431,19 @@ bool Expression::is_value_dependent() const
     /* "sizeof unary-expression", "sizeof ( type-id )", "alignof (
        type-id )" of a type-dependent expression or dependent type */
     case ExpressionKind::SizeOf:
-        return counts_pack() || measured_type().is_dependent();
+        return counts_pack() || measured_type().is_instantiation_dependent();
+    /* [temp.dep.constexpr]/2.2: an enumerator of a template's definition
+       (its enumeration is another in each instantiation; a body's own, whose
+       values depend on no parameter, is one for all) */
     case ExpressionKind::Enumerator:
-        return named().as_enumerator()->has_dependent_value();
-    /* ([impl.clang]) a type trait of a dependent type */
+        return !named().scope().is_block() && named().is_pattern();
+    /* [temp.dep.constexpr] ([impl.clang]): a type trait of a dependent
+       type */
     case ExpressionKind::TypeTrait: {
         bool dependent = false;
         for (uint32_t i = 0; i < trait_arity(); i++)
-            dependent = dependent || trait_argument(i).is_dependent();
+            dependent =
+                dependent || trait_argument(i).is_instantiation_dependent();
         return dependent;
     }
     /* /2: or it calls a function whose exception specification is
@@ -476,6 +481,11 @@ bool Expression::involves_template_parameter() const
     for (Expression e : operands())
         any = any || e.involves_template_parameter();
     return any;
+}
+
+bool Expression::is_qualified_call() const
+{
+    return home->expressions[slot].qualified_call;
 }
 
 bool Expression::has_dependent_exception() const
@@ -1057,6 +1067,11 @@ bool Function::is_virtual() const
     return record().virtual_;
 }
 
+bool Function::is_pure() const
+{
+    return record().pure;
+}
+
 uint32_t Function::vtable_slot() const
 {
     return record().vtable_slot;
@@ -1193,6 +1208,34 @@ bool Declaration::has_internal_linkage() const
 bool Function::is_deleted() const
 {
     return record().deleted;
+}
+
+Optional<Function> Function::inherited_from() const
+{
+    auto from = record().inherited_from;
+    if (!from)
+        return none_value;
+    return Declaration(*home, *from).as_function();
+}
+
+bool Function::is_implicit() const
+{
+    return record().implicit_;
+}
+
+bool Function::is_trivial() const
+{
+    return record().trivial;
+}
+
+bool Function::is_ignored() const
+{
+    return record().ignored;
+}
+
+bool Function::is_refused() const
+{
+    return record().refused;
 }
 
 bool Function::is_defaulted() const
@@ -1426,9 +1469,20 @@ static DeclarationIndex through_using(const Storage &storage,
     return at;
 }
 
+/* `at`, or the first after it of its name that a member function of the
+   class does not hide ([namespace.udecl]/14) */
+static Optional<DeclarationIndex> visible(const Storage &storage,
+                                          Optional<DeclarationIndex> at)
+{
+    while (at && storage.declarations[*at].hidden)
+        at = storage.declarations[*at].same_name;
+    return at;
+}
+
 Optional<Declaration> Scope::introduction(Name name) const
 {
-    return handle<Declaration>(*home, home->names.first(slot, name));
+    return handle<Declaration>(*home,
+                               visible(*home, home->names.first(slot, name)));
 }
 
 Declaration LookupEntry::target() const
@@ -1445,7 +1499,7 @@ Optional<Declaration> LookupResult::first() const
 
 Optional<Declaration> Scope::find(Name name) const
 {
-    auto found = home->names.first(slot, name);
+    auto found = visible(*home, home->names.first(slot, name));
     if (!found)
         return none_value;
     return Declaration(*home, through_using(*home, *found));
@@ -1487,11 +1541,32 @@ LookupEntry LookupResult::Iterator::entry() const
 
 LookupResult::Iterator &LookupResult::Iterator::operator++()
 {
-    at = home->declarations[*at].same_name;
+    at = visible(*home, home->declarations[*at].same_name);
     /* (a name's declarations are chained in declaration order) */
     if (at && bound && !(*at).precedes(*bound))
         at = none_value;
     return *this;
+}
+
+LookupResult LookupResult::injected_class_name(Class c)
+{
+    LookupResult itself{Optional<Declaration>(c)};
+    itself.injected = true;
+    /* (none after it in its scope's chain) */
+    itself.bound = c.index();
+    return itself;
+}
+
+Optional<Class> LookupResult::naming() const
+{
+    if (!naming_)
+        return none_value;
+    return naming_->as_class();
+}
+
+void LookupResult::named_in(Class c)
+{
+    naming_ = c;
 }
 
 bool LookupResult::has_non_static_member_function() const
@@ -1850,11 +1925,36 @@ Optional<Declaration> Declaration::instantiated_from() const
         pattern = home->variables[detail.variable_record()].instantiated_from;
     else if (as_template())
         pattern = home->templates[detail.template_record()].instantiated_from;
-    else if (auto c = as_class(); c && !c->specialization())
-        pattern = home->classes[detail.class_record()].instantiation_pattern;
+    else if (auto c = as_class()) {
+        /* (a specialization is instantiated from its template) */
+        if (!c->specialization())
+            pattern =
+                home->classes[detail.class_record()].instantiation_pattern;
+    } else if (as_enumeration())
+        pattern =
+            home->enumerations[detail.enumeration_record()].instantiated_from;
+    else if (as_enumerator())
+        pattern =
+            home->enumerators[detail.enumerator_record()].instantiated_from;
     if (!pattern)
         return none_value;
     return Declaration(*home, *pattern);
+}
+
+bool Declaration::is_pattern() const
+{
+    for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
+        if (s->is_template_parameters())
+            return true;
+        /* (the body of an instantiation is in the template's scope) */
+        auto owner = s->owner();
+        if (!owner)
+            continue;
+        if (auto f = owner->as_function();
+            f && (f->specialization() || f->instantiated_from()))
+            return false;
+    }
+    return false;
 }
 
 Optional<Declaration> Expression::declaration() const
@@ -1981,6 +2081,7 @@ BaseClass BaseList::Iterator::operator*() const
     return {.base = Class(*home, stored.base),
             .where = stored.where,
             .access = stored.access,
+            .virtual_ = stored.virtual_,
             .offset = stored.offset,
             .record = at};
 }
@@ -1999,6 +2100,7 @@ Class::DependentBase Class::dependent_base(uint32_t i) const
     return {.type = Type::bound(*home, d.type),
             .where = d.where,
             .access = d.access,
+            .virtual_ = d.virtual_,
             .position = d.position};
 }
 
@@ -2008,15 +2110,49 @@ BaseList Class::bases() const
     return {*home, c.first_base, c.base_count};
 }
 
-Class::BaseSubobjects Class::find_base(Class base) const
+BaseList Class::virtual_bases() const
 {
-    BaseSubobjects found;
-    for (BaseClass direct : bases()) {
-        BaseSubobjects inner{.count = 1, .first_offset = 0};
+    const Storage::ClassRecord &c = record();
+    return {*home, c.first_virtual_base, c.virtual_base_count};
+}
+
+Optional<BaseClass> Class::virtual_base(Class base) const
+{
+    for (BaseClass each : virtual_bases())
+        if (Declaration(each.base) == Declaration(base))
+            return each;
+    return none_value;
+}
+
+/* the subobjects of class `base` in `c`'s non-virtual part */
+static Class::BaseSubobjects nonvirtual_subobjects(Class c, Class base)
+{
+    Class::BaseSubobjects found;
+    for (BaseClass direct : c.bases()) {
+        if (direct.virtual_)
+            continue;
+        Class::BaseSubobjects inner{.count = 1, .first_offset = 0};
         if (Declaration(direct.base) != Declaration(base))
-            inner = direct.base.find_base(base);
+            inner = nonvirtual_subobjects(direct.base, base);
         if (inner.count && !found.count)
             found.first_offset = direct.offset + inner.first_offset;
+        found.count += inner.count;
+    }
+    return found;
+}
+
+/* (a virtual base's are one set, along however many paths) */
+Class::BaseSubobjects Class::find_base(Class base) const
+{
+    BaseSubobjects found = nonvirtual_subobjects(*this, base);
+    for (BaseClass shared : virtual_bases()) {
+        BaseSubobjects inner{.count = 1, .first_offset = 0};
+        if (Declaration(shared.base) != Declaration(base))
+            inner = nonvirtual_subobjects(shared.base, base);
+        if (inner.count && !found.count) {
+            found.first_offset = inner.first_offset;
+            found.virtual_base = shared.base.index();
+        }
         found.count += inner.count;
     }
     return found;
@@ -2025,23 +2161,6 @@ Class::BaseSubobjects Class::find_base(Class base) const
 uint64_t Class::data_size() const
 {
     return record().data_size;
-}
-
-Optional<Function> Class::overrider(uint32_t wanted) const
-{
-    for (Declaration d : members()) {
-        auto f = d.as_function();
-        if (!f || !f->is_virtual())
-            continue;
-        uint32_t width = 1;
-        if (f->name().is_destructor())
-            width = 2;
-        if (wanted >= f->vtable_slot() && wanted < f->vtable_slot() + width)
-            return f;
-    }
-    if (auto base = primary_base())
-        return base->overrider(wanted);
-    return {};
 }
 
 uint32_t Class::union_objects() const
@@ -2061,7 +2180,7 @@ bool Class::is_pod_for_layout() const
 
 bool Class::is_empty() const
 {
-    bool empty = data_member_access() == 0 && !is_polymorphic();
+    bool empty = data_member_access() == 0 && !is_dynamic();
     for (BaseClass direct : bases())
         empty = empty && direct.base.is_empty();
     return empty;
@@ -2069,7 +2188,7 @@ bool Class::is_empty() const
 
 bool Class::has_constructors() const
 {
-    return record().constructors != 0;
+    return record().constructors != 0 || record().inherits_constructors;
 }
 
 Optional<Function> Class::default_constructor() const
@@ -2080,9 +2199,17 @@ Optional<Function> Class::default_constructor() const
     return Function(*home, *found);
 }
 
+Optional<Expression> Class::default_construction() const
+{
+    auto found = record().default_construction;
+    if (!found)
+        return none_value;
+    return Expression(*home, *found);
+}
+
 bool Class::default_constructor_is_implicit() const
 {
-    if (!has_constructors())
+    if (record().constructors == 0)
         return true;
     auto constructor = default_constructor();
     return constructor && constructor->is_defaulted();
@@ -2155,23 +2282,51 @@ bool Class::declares_copy_constructor() const
 
 /* [dcl.init.aggr]/1.1, /1.4: "no user-declared or inherited
    constructors", no private or protected direct non-static data member,
-   no private or protected direct base class */
+   no virtual, private or protected direct base class */
 bool Class::is_aggregate() const
 {
     bool aggregate = !has_constructors() && !is_polymorphic() &&
                      (data_member_access() &
                       ~static_cast<uint8_t>(MemberAccess::Public)) == 0;
     for (BaseClass base : bases())
-        aggregate = aggregate && base.access == MemberAccess::Public;
+        aggregate =
+            aggregate && base.access == MemberAccess::Public && !base.virtual_;
     return aggregate;
 }
 
-Optional<Function> Class::deleting_move_constructor() const
+Optional<bool> Class::is_nontrivial_for_calls() const
 {
     const auto &stored = record();
-    if (stored.lvalue_copy_constructor)
+    if (stored.nontrivial_destructor)
+        return true;
+    if (stored.copies_declared)
+        return stored.nontrivial_calls;
+    if (stored.copy_constructor_declared || stored.nontrivial_copy ||
+        stored.assignment_declared)
         return none_value;
-    return handle<Function>(*home, stored.move_constructor);
+    return false;
+}
+
+bool Class::declares_assignment() const
+{
+    return record().assignment_declared;
+}
+
+Optional<bool> Class::is_plain() const
+{
+    if (!record().plain_known)
+        return none_value;
+    return record().plain;
+}
+
+bool Class::has_restricted_destructor() const
+{
+    return record().restricted_destructor;
+}
+
+bool Class::copies_declared() const
+{
+    return record().copies_declared;
 }
 
 bool Class::has_nontrivial_copy() const
@@ -2187,6 +2342,16 @@ Optional<Function> Class::destructor() const
 bool Class::has_nontrivial_destructor() const
 {
     return record().nontrivial_destructor;
+}
+
+bool Class::is_abstract() const
+{
+    return record().abstract;
+}
+
+Optional<uint32_t> Class::virtual_destructor_slot() const
+{
+    return record().destructor_slot;
 }
 
 bool Class::is_final() const
@@ -2206,16 +2371,43 @@ uint32_t Class::vtable_functions() const
 
 Optional<Class> Class::primary_base() const
 {
-    BaseList all = bases();
-    if (all.empty() || !(*all.begin()).base.is_polymorphic())
-        return none_value;
-    return (*all.begin()).base;
+    return handle<Class>(*home, record().primary_base);
+}
+
+bool Class::primary_base_is_virtual() const
+{
+    return record().primary_virtual;
+}
+
+Optional<Class> Class::primary_virtual_base() const
+{
+    Class of = *this;
+    while (auto primary = of.primary_base()) {
+        if (of.primary_base_is_virtual())
+            return primary;
+        of = *primary;
+    }
+    return none_value;
+}
+
+uint64_t Class::nonvirtual_size() const
+{
+    return record().nonvirtual_size;
+}
+
+uint32_t Class::nonvirtual_alignment() const
+{
+    return record().nonvirtual_alignment;
+}
+
+bool Class::has_default_member_initializer() const
+{
+    return record().member_initialized;
 }
 
 bool Class::has_trivial_default_constructor() const
 {
-    return default_constructor_is_implicit() &&
-           !record().nontrivial_default_constructor;
+    return !record().nontrivial_default_constructor;
 }
 
 uint64_t Class::size() const
@@ -2259,7 +2451,10 @@ Type DataMember::element_type() const
 bool DataMember::is_pod_for_layout() const
 {
     auto inner = element_type().as_class();
-    return !inner || inner->is_pod_for_layout();
+    /* C++03's POD-struct has no "non-static data members of type ...
+       reference" */
+    return !element_type().as_reference() &&
+           (!inner || inner->is_pod_for_layout());
 }
 
 Optional<DataMember> designated_bit_field(Expression lvalue)
@@ -2309,22 +2504,22 @@ Type Type::template_parameter(Storage &storage,
                               TemplateParameterPosition position)
 {
     CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = CompoundKind::TemplateTypeParameter,
-         .bound = position.packed()});
+        CompoundTypeRecord{.kind = CompoundKind::TemplateTypeParameter,
+                           .bound = position.packed()});
     return bound(storage, StoredType::compound(made));
 }
 
 Type Type::dependent(Storage &storage)
 {
-    CompoundTypeIndex made =
-        storage.compound_types.intern({.kind = CompoundKind::Dependent});
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::Dependent});
     return bound(storage, StoredType::compound(made));
 }
 
 Type Type::decltype_auto(Storage &storage)
 {
-    CompoundTypeIndex made =
-        storage.compound_types.intern({.kind = CompoundKind::DecltypeAuto});
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::DecltypeAuto});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -2351,16 +2546,44 @@ bool Type::has_placeholder() const
 
 bool Type::is_dependent() const
 {
-    auto record = stored_.compound_record();
-    return record && home->compound_types[*record].dependent;
+    if (auto record = stored_.compound_record())
+        return home->compound_types[*record].dependent;
+    auto enumeration = as_enumeration();
+    return enumeration && enumeration->is_dependent();
+}
+
+bool Type::is_instantiation_dependent() const
+{
+    if (is_dependent())
+        return true;
+    Type t = *this;
+    for (;;) {
+        if (auto function = t.as_function_type()) {
+            for (Type parameter : function->parameter_types())
+                if (parameter.is_instantiation_dependent())
+                    return true;
+            t = function->return_type();
+        } else if (auto array = t.as_array())
+            t = array->element();
+        else if (auto pointer = t.unqualified().as_pointer())
+            t = pointer->pointee();
+        else if (auto reference = t.as_reference())
+            t = reference->referred();
+        else
+            break;
+    }
+    if (auto c = t.as_class())
+        return c->is_pattern();
+    auto enumeration = t.as_enumeration();
+    return enumeration && enumeration->is_pattern();
 }
 
 Type Type::dependent_specialization(Storage &storage,
                                     SpecializationIndex specialization)
 {
-    CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = CompoundKind::DependentSpecialization,
-         .bound = TypeInterner::bound_specialization(specialization)});
+    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
+        .kind = CompoundKind::DependentSpecialization,
+        .bound = TypeInterner::bound_specialization(specialization)});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -2385,10 +2608,10 @@ Optional<SpecializationIndex> Type::as_dependent_specialization() const
 
 Type Type::dependent_name(Storage &storage, Type qualifier, Name name)
 {
-    CompoundTypeIndex made =
-        storage.compound_types.intern({.kind = CompoundKind::DependentName,
-                                       .element = qualifier.stored(),
-                                       .bound = name.packed()});
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::DependentName,
+                           .element = qualifier.stored(),
+                           .bound = name.packed()});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -2491,6 +2714,36 @@ Optional<Type> Declaration::as_type_alias() const
     return Type::bound(*home, variable_record(*home, slot).type);
 }
 
+Optional<MemberAssertion> Declaration::as_static_assert() const
+{
+    if (kind() != DeclarationKind::StaticAssert)
+        return none_value;
+    const auto &record = variable_record(*home, slot);
+    return MemberAssertion{.condition = {*home, *record.initializer},
+                           .written = static_cast<uint32_t>(record.value)};
+}
+
+/* (its flags, the bits of its record's value: typename_, constructor,
+   resolved) */
+Optional<BaseUsing> Declaration::as_base_using() const
+{
+    if (kind() != DeclarationKind::BaseUsing)
+        return none_value;
+    const auto &record = variable_record(*home, slot);
+    return BaseUsing{.qualifier = Type::bound(*home, record.type),
+                     .typename_ = (record.value & 1) != 0,
+                     .constructors = (record.value & 2) != 0,
+                     .resolved = (record.value & 4) != 0};
+}
+
+Optional<BaseUsing> LookupResult::base_using() const
+{
+    for (Declaration d : *this)
+        if (auto using_ = d.as_base_using())
+            return using_;
+    return none_value;
+}
+
 Type Type::of_class(Declaration declared)
 {
     return bound(*declared.home, StoredType::of_class(declared.index()));
@@ -2501,8 +2754,8 @@ Type Type::pointer_to(Storage &storage, Type pointee)
     /* the record holds the pointee as its storage's: a type of another
        storage would mean another declaration there */
     VCHECK(!pointee.home || pointee.home == &storage);
-    CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = CompoundKind::Pointer, .element = pointee.stored_});
+    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
+        .kind = CompoundKind::Pointer, .element = pointee.stored_});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -2510,12 +2763,12 @@ Type Type::member_pointer_to(Storage &storage, Type class_, Type member)
 {
     VCHECK(!class_.home || class_.home == &storage);
     VCHECK(!member.home || member.home == &storage);
-    CompoundTypeIndex of = storage.compound_types.intern(
-        {.kind = CompoundKind::ParameterTypeLink, .element = class_.stored_});
-    CompoundTypeIndex made =
-        storage.compound_types.intern({.kind = CompoundKind::MemberPointer,
-                                       .element = member.stored_,
-                                       .bound = TypeInterner::link_to(of)});
+    CompoundTypeIndex of = storage.compound_types.intern(CompoundTypeRecord{
+        .kind = CompoundKind::ParameterTypeLink, .element = class_.stored_});
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::MemberPointer,
+                           .element = member.stored_,
+                           .bound = TypeInterner::link_to(of)});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -2547,8 +2800,8 @@ Type MemberPointerType::member_type() const
 
 Type Type::complex_of(Storage &storage, Type part)
 {
-    CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = CompoundKind::Complex, .element = part.stored_});
+    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
+        .kind = CompoundKind::Complex, .element = part.stored_});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -2583,7 +2836,7 @@ Type Type::reference_to(Storage &storage, Type referred, bool lvalue)
     if (lvalue)
         kind = CompoundKind::LvalueReference;
     CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = kind, .element = referred.stored_});
+        CompoundTypeRecord{.kind = kind, .element = referred.stored_});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -2606,8 +2859,8 @@ Optional<PointerType> Type::compound_as_pointer() const
 Type Type::array_of(Storage &storage, Type element, uint32_t n)
 {
     VCHECK(!element.home || element.home == &storage);
-    CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = CompoundKind::Array, .element = element.stored_, .bound = n});
+    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
+        .kind = CompoundKind::Array, .element = element.stored_, .bound = n});
     return Type::bound(storage, StoredType::compound(made));
 }
 
@@ -2636,9 +2889,8 @@ Type Type::qualified_in(Storage &storage, Type type, CvQualifiers added)
 Type Type::array_of_unknown_bound(Storage &storage, Type element)
 {
     VCHECK(!element.home || element.home == &storage);
-    CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = CompoundKind::ArrayOfUnknownBound,
-         .element = element.stored_});
+    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
+        .kind = CompoundKind::ArrayOfUnknownBound, .element = element.stored_});
     return Type::bound(storage, StoredType::compound(made));
 }
 
@@ -2647,9 +2899,9 @@ Type Type::array_of_variable_bound(Storage &storage, Type element,
 {
     VCHECK(!element.home || element.home == &storage);
     CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = CompoundKind::VariableLengthArray,
-         .element = element.stored_,
-         .bound = TypeInterner::bound_expression(bound)});
+        CompoundTypeRecord{.kind = CompoundKind::VariableLengthArray,
+                           .element = element.stored_,
+                           .bound = TypeInterner::bound_expression(bound)});
     return Type::bound(storage, StoredType::compound(made));
 }
 
@@ -2658,9 +2910,9 @@ Type Type::array_of_dependent_bound(Storage &storage, Type element,
 {
     VCHECK(!element.home || element.home == &storage);
     CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = CompoundKind::DependentBoundArray,
-         .element = element.stored_,
-         .bound = TypeInterner::bound_expression(bound)});
+        CompoundTypeRecord{.kind = CompoundKind::DependentBoundArray,
+                           .element = element.stored_,
+                           .bound = TypeInterner::bound_expression(bound)});
     return Type::bound(storage, StoredType::compound(made));
 }
 
@@ -2674,16 +2926,16 @@ Type Type::function_of(Storage &storage, Type returns,
     for (uint32_t i = parameters.size(); i-- > 0;) {
         VCHECK(!parameters[i].home || parameters[i].home == &storage);
         CompoundTypeIndex link = storage.compound_types.intern(
-            {.kind = CompoundKind::ParameterTypeLink,
-             .element = parameters[i].stored_,
-             .bound = next});
+            CompoundTypeRecord{.kind = CompoundKind::ParameterTypeLink,
+                               .element = parameters[i].stored_,
+                               .bound = next});
         next = TypeInterner::link_to(link);
     }
-    CompoundTypeIndex made =
-        storage.compound_types.intern({.kind = CompoundKind::Function,
-                                       .function = qualifiers,
-                                       .element = returns.stored_,
-                                       .bound = next});
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::Function,
+                           .function = qualifiers,
+                           .element = returns.stored_,
+                           .bound = next});
     return Type::bound(storage, StoredType::compound(made));
 }
 
@@ -2999,28 +3251,32 @@ Enumeration Enumerator::enumeration() const
     return {*home, enumerator_record(*home, slot).enumeration};
 }
 
-Type Enumerator::type() const
-{
-    Enumeration e = enumeration();
-    if (e.is_defined())
-        return Type::of_enumeration(e);
-    return Type::fundamental(enumerator_record(*home, slot).initial);
-}
-
-bool Enumerator::has_dependent_value() const
+bool Enumerator::is_dependent() const
 {
     return enumerator_record(*home, slot).dependent;
 }
 
-FundamentalType Enumerator::initial_type() const
-{
-    return enumerator_record(*home, slot).initial;
-}
-
 Optional<Expression> Enumerator::initializer() const
 {
-    return handle<Expression>(*home,
-                              enumerator_record(*home, slot).initializer);
+    auto index = enumerator_record(*home, slot).initializer;
+    if (!index)
+        return none_value;
+    return Expression(*home, *index);
+}
+
+bool Enumeration::is_dependent() const
+{
+    return home
+        ->enumerations[home->declarations[slot].detail.enumeration_record()]
+        .dependent;
+}
+
+Type Enumerator::type() const
+{
+    Enumeration e = enumeration();
+    if (e.is_defined() || e.is_dependent())
+        return Type::of_enumeration(e);
+    return Type::fundamental(enumerator_record(*home, slot).initial);
 }
 
 uint64_t Enumerator::value() const
@@ -3030,7 +3286,8 @@ uint64_t Enumerator::value() const
 
 Type Type::of_enumeration(Enumeration declared)
 {
-    VCHECK(declared.underlying_type() != FundamentalType::None);
+    VCHECK(declared.is_dependent() ||
+           declared.underlying_type() != FundamentalType::None);
     return bound(*declared.home,
                  StoredType::of_enumeration(declared.index(),
                                             declared.underlying_type()));

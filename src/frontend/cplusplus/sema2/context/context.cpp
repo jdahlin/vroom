@@ -5,6 +5,7 @@
 #include "context.h"
 #include "class-layout.h"
 #include "evaluation/subobject.h"
+#include "overriders.h"
 #include "lists.h"
 #include "expression-nodes.h"
 #include "../storage/expression-shape.h"
@@ -346,7 +347,13 @@ DeclarationIndex Context::create(Name name, Location at, Declared declared,
 void Context::publish(DeclarationIndex made)
 {
     Storage::DeclarationRecord &record = storage.declarations[made];
-    chain_name(record.scope, record.name, made);
+    /* (a using-declarator of a known base introduced what it names, one of
+       constructors no name) */
+    bool named = record.detail.kind() != DeclarationKind::StaticAssert;
+    if (auto using_ = Declaration(storage, made).as_base_using())
+        named = !using_->resolved && !using_->constructors;
+    if (named)
+        chain_name(record.scope, record.name, made);
     Storage::ScopeRecord &here = storage.scopes[record.scope];
     if (here.last)
         storage.declarations[*here.last].next = made;
@@ -470,6 +477,21 @@ Function Context::declare_function(Location at, Name name, Type returns,
 {
     FunctionRecordIndex record =
         function_record(returns, parameters, main, constexpr_kind);
+    /* [namespace.udecl]/14: "When a using-declarator brings declarations
+       from a base class into a derived class, member functions and member
+       function templates in the derived class override and/or hide member
+       functions and member function templates with the same name,
+       parameter-type-list, trailing requires-clause (if any),
+       cv-qualification, and ref-qualifier (if any), in a base class (rather
+       than conflicting)." */
+    if (current.kind() == ScopeKind::Class) {
+        LookupResult earlier = declarations_here(name);
+        for (auto it = earlier.begin(); it != earlier.end(); ++it)
+            if (auto f = (*it).as_function();
+                f && it.entry().is_using() &&
+                f->parameters() == parameter_list(parameters))
+                hide_using(it.entry().introduction());
+    }
     return Function(storage,
                     declare(name, at,
                             {.detail = DeclarationDetail::function(record),
@@ -581,7 +603,8 @@ Class Context::declare_hidden_class(Scope target, Location at, Name name,
     current = target;
     storage.classes.append({.members = region(declared, ScopeKind::Class),
                             .key = key,
-                            .first_base = storage.bases.next()});
+                            .first_base = storage.bases.next(),
+                            .first_virtual_base = storage.bases.next()});
     current = outer;
     hide(declared);
     return {storage, declared};
@@ -920,6 +943,15 @@ void Context::instantiated_from(Declaration made, Declaration pattern)
     else if (made.as_template())
         storage.templates[detail.template_record()].instantiated_from =
             pattern.index();
+    else if (made.as_class())
+        storage.classes[detail.class_record()].instantiation_pattern =
+            pattern.index();
+    else if (made.as_enumeration())
+        storage.enumerations[detail.enumeration_record()].instantiated_from =
+            pattern.index();
+    else if (made.as_enumerator())
+        storage.enumerators[detail.enumerator_record()].instantiated_from =
+            pattern.index();
 }
 
 Type Context::unqualified(Type type)
@@ -1081,7 +1113,8 @@ Class Context::declare_class(Location at, Name name, ClassKey key)
          .internal = false});
     storage.classes.append({.members = region(declared, ScopeKind::Class),
                             .key = key,
-                            .first_base = storage.bases.next()});
+                            .first_base = storage.bases.next(),
+                            .first_virtual_base = storage.bases.next()});
     return {storage, declared};
 }
 
@@ -1105,17 +1138,10 @@ Enumeration Context::declare_enumeration(Location at, Name name, bool scoped,
 }
 
 Enumerator Context::declare_enumerator(Location at, Name name, Enumeration of,
-                                       FundamentalType initial, uint64_t value,
-                                       bool dependent,
-                                       Optional<Expression> initializer)
+                                       FundamentalType initial, uint64_t value)
 {
-    EnumeratorRecordIndex record =
-        storage.enumerators.append({.enumeration = of.index(),
-                                    .initial = initial,
-                                    .dependent = dependent,
-                                    .value = value});
-    if (initializer)
-        storage.enumerators[record].initializer = initializer->index();
+    EnumeratorRecordIndex record = storage.enumerators.append(
+        {.enumeration = of.index(), .initial = initial, .value = value});
     DeclarationIndex made =
         declare(name, at,
                 {.detail = DeclarationDetail::enumerator(record),
@@ -1128,6 +1154,26 @@ Enumerator Context::declare_enumerator(Location at, Name name, Enumeration of,
         e.first = made;
     e.count++;
     return {storage, made};
+}
+
+void Context::pattern_enumerator(Enumerator declared,
+                                 Optional<Expression> initializer,
+                                 bool dependent, bool fixed)
+{
+    Storage::EnumeratorRecord &e =
+        storage.enumerators[storage.declarations[declared.index()]
+                                .detail.enumerator_record()];
+    if (initializer)
+        e.initializer = initializer->index();
+    e.dependent = dependent;
+    Enumeration of = declared.enumeration();
+    if (!dependent || fixed || of.is_dependent())
+        return;
+    storage
+        .enumerations[storage.declarations[of.index()]
+                          .detail.enumeration_record()]
+        .dependent = true;
+    storage.compound_types.depend_on(of.index());
 }
 
 void Context::define_enumeration(Enumeration defined,
@@ -1185,6 +1231,43 @@ Declaration Context::declare_type_alias(Location at, Name name, Type type)
                               .internal = false})};
 }
 
+void Context::keep_static_assert(Location at, MemberAssertion assertion)
+{
+    VariableRecordIndex record =
+        storage.variables.append({.type = assertion.condition.type().stored(),
+                                  .initializer = assertion.condition.index(),
+                                  .value = assertion.written});
+    declare(Name(0), at,
+            {.detail = DeclarationDetail::static_assertion(record),
+             .defined = true,
+             .internal = false});
+}
+
+Declaration Context::declare_base_using(Location at, Name name,
+                                        BaseUsing using_)
+{
+    uint64_t flags = 0;
+    if (using_.typename_)
+        flags |= 1;
+    if (using_.constructors)
+        flags |= 2;
+    if (using_.resolved)
+        flags |= 4;
+    VariableRecordIndex record =
+        storage.variables.append({.type = using_.qualifier.stored(),
+                                  .initializer = none_value,
+                                  .value = flags});
+    return {storage, declare(name, at,
+                             {.detail = DeclarationDetail::base_using(record),
+                              .defined = true,
+                              .internal = false})};
+}
+
+void Context::hide_using(Declaration introduction)
+{
+    storage.declarations[introduction.index()].hidden = true;
+}
+
 /* each base class subobject of `c`, by its class, depth first */
 static void base_subobjects(Class c, OwnedArray<Class> &out)
 {
@@ -1216,13 +1299,13 @@ static bool repeated_base(Class c)
    bit-fields in the class and its base classes first declared in the same
    class", at most one base class subobject of a type, and no base class
    of the type of its first non-static data member (M(S), its first
-   member alone here); "has no virtual functions" (nor a virtual base,
-   which the model has not).  Each member's and base's class is complete
+   member alone here); "has no virtual functions" and no virtual
+   base classes.  Each member's and base's class is complete
    before it, so its answer is already known */
 static bool standard_layout(Class c)
 {
     uint8_t access = c.data_member_access();
-    bool standard = (access & (access - 1)) == 0 && !c.is_polymorphic();
+    bool standard = (access & (access - 1)) == 0 && !c.is_dynamic();
     bool first = true;
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
@@ -1255,7 +1338,7 @@ static bool standard_layout(Class c)
 }
 
 void Context::add_base(Class derived, Class base, MemberAccess access,
-                       Location where)
+                       Location where, bool virtual_)
 {
     Storage::ClassRecord &record =
         storage.classes[storage.declarations[derived.index()]
@@ -1264,14 +1347,155 @@ void Context::add_base(Class derived, Class base, MemberAccess access,
     if (record.base_count == 0)
         record.first_base = storage.bases.next();
     /* [class.virtual]/1: a class that inherits a virtual function is
-       polymorphic; its virtual table begins with its primary base's */
-    if (record.base_count == 0 && base.is_polymorphic()) {
-        record.polymorphic = true;
-        record.vtable_functions = base.vtable_functions();
-    }
-    storage.bases.append(
-        {.base = base.index(), .where = where, .access = access, .offset = 0});
+       polymorphic */
+    record.polymorphic = record.polymorphic || base.is_polymorphic();
+    storage.bases.append({.base = base.index(),
+                          .where = where,
+                          .access = access,
+                          .virtual_ = virtual_,
+                          .offset = 0});
     record.base_count++;
+}
+
+/* `v` is a base class subobject's primary base along `c`'s chain of
+   primary bases */
+static bool primary_chain_has(Class c, Class v)
+{
+    auto shared = c.primary_virtual_base();
+    return shared && Declaration(*shared) == Declaration(v);
+}
+
+/* [abi:class-types] I, the primary base of `c`: its first non-virtual
+   dynamic base in declaration order; without one the first nearly empty
+   virtual base, depth first, that is no other base's primary base
+   already, or else the first of them */
+static Optional<Class> choose_primary(Class c, uint64_t pointer_size,
+                                      bool &is_virtual)
+{
+    is_virtual = false;
+    for (BaseClass base : c.bases())
+        if (!base.virtual_ && base.base.is_dynamic())
+            return base.base;
+    is_virtual = true;
+    Optional<Class> first;
+    for (BaseClass each : c.virtual_bases()) {
+        Class v = each.base;
+        /* (nearly empty: its virtual table pointer alone) */
+        if (!v.is_dynamic() || v.nonvirtual_size() != pointer_size)
+            continue;
+        if (!first)
+            first = v;
+        bool indirect = false;
+        for (BaseClass other : c.virtual_bases())
+            indirect =
+                indirect || (!(Declaration(other.base) == Declaration(v)) &&
+                             primary_chain_has(other.base, v));
+        for (BaseClass other : c.bases())
+            indirect =
+                indirect || (!(Declaration(other.base) == Declaration(v)) &&
+                             primary_chain_has(other.base, v));
+        if (!indirect)
+            return v;
+    }
+    return first;
+}
+
+/* (a base's own virtual bases are a run already, in its preorder) */
+void Context::bases_complete(Class derived)
+{
+    auto &record = get_record(derived);
+    record.first_virtual_base = storage.bases.next();
+    record.virtual_base_count = 0;
+    BaseList direct = derived.bases();
+    if (direct.empty())
+        return;
+    auto add = [&](BaseClass base) {
+        if (derived.virtual_base(base.base))
+            return;
+        storage.bases.append({.base = base.base.index(),
+                              .where = base.where,
+                              .access = base.access,
+                              .virtual_ = true,
+                              .offset = 0});
+        record.virtual_base_count++;
+    };
+    for (BaseClass base : direct) {
+        if (base.virtual_)
+            add(base);
+        for (BaseClass inner : base.base.virtual_bases())
+            add(inner);
+    }
+    bool primary_virtual = false;
+    auto primary =
+        choose_primary(derived, pointer_layout().size, primary_virtual);
+    if (!primary)
+        return;
+    record.primary_base = primary->index();
+    record.primary_virtual = primary_virtual;
+}
+
+/* the virtual function of a primary base of `c` that `f` overrides, whose
+   slot is its own too */
+static Optional<Function> shares_slot(Class c, Function f)
+{
+    for (auto base = c.primary_base(); base; base = base->primary_base())
+        for (Declaration d : base->members()) {
+            auto candidate = d.as_function();
+            if (candidate && candidate->is_virtual() &&
+                same_virtual_signature(*candidate, f) &&
+                !return_adjustment(f, *candidate).needed)
+                return candidate;
+        }
+    return none_value;
+}
+
+void Context::assign_vtable_slots(Class defined)
+{
+    uint32_t next = 0;
+    Optional<uint32_t> inherited;
+    if (auto primary = defined.primary_base()) {
+        next = primary->vtable_functions();
+        inherited = primary->virtual_destructor_slot();
+    }
+    /* [class.dtor]/13: a base's virtual destructor makes the class's own,
+       implicit too, virtual */
+    bool destructor = false;
+    for (BaseClass base : defined.bases())
+        destructor =
+            destructor || base.base.virtual_destructor_slot().has_value();
+    Optional<uint32_t> destructor_slot = inherited;
+    for (Declaration d : defined.members()) {
+        auto declared = d.as_function();
+        if (!declared || !declared->is_virtual())
+            continue;
+        Function f = *declared;
+        if (f.name().is_destructor()) {
+            /* (two: complete and deleting, [abi:vtable-components]) */
+            if (!destructor_slot) {
+                destructor_slot = next;
+                next += 2;
+            }
+            f.assign_vtable_slot(*this, *destructor_slot);
+            continue;
+        }
+        if (auto shared = shares_slot(defined, f)) {
+            f.assign_vtable_slot(*this, shared->vtable_slot());
+            continue;
+        }
+        f.assign_vtable_slot(*this, next++);
+    }
+    /* [abi:vtable-components]: the implicit one's after the declared
+       functions' */
+    if (destructor && !destructor_slot) {
+        destructor_slot = next;
+        next += 2;
+    }
+    auto &record = get_record(defined);
+    record.vtable_functions = next;
+    record.destructor_slot = destructor_slot;
+    record.nontrivial_destructor =
+        record.nontrivial_destructor || destructor_slot.has_value();
+    record.abstract = contains_pure_overrider(defined);
 }
 
 void Context::defined_with_key(Class defined, ClassKey key)
@@ -1285,7 +1509,11 @@ void Context::define_class(Class defined)
     storage.declarations[defined.index()].defined = true;
     storage.classes[storage.declarations[defined.index()].detail.class_record()]
         .standard_layout = standard_layout(defined);
-    ClassLayout(*this, defined).run();
+    /* (a member refused: no layout, so nothing reads a wrong one) */
+    if (!get_record(defined).member_refused)
+        ClassLayout(*this, defined).run();
+    if (defined.is_polymorphic())
+        assign_vtable_slots(defined);
     /* [class.default.ctor]/3: "A default constructor is trivial if ... for
        all the non-static data members of its class that are of class type
        (or array thereof), each such class has a trivial default
@@ -1301,17 +1529,20 @@ void Context::define_class(Class defined)
             record.nontrivial_default_constructor ||
             !base.base.has_trivial_default_constructor();
     /* [class.default.ctor]/3.1, [class.copy.ctor]/11.1: "its class has no
-       virtual functions"; [class.dtor]/8: a virtual destructor is not
+       virtual functions" and no virtual base classes; [class.dtor]/8: a virtual destructor is not
        trivial (made by make_destructor) */
-    if (record.polymorphic) {
+    if (defined.is_dynamic()) {
         record.nontrivial_default_constructor = true;
         record.nontrivial_copy = true;
     }
+    Name assign = Name::operator_of(PreprocessingOpOrPunc::Equal);
     if (record.key == ClassKey::Union)
         record.union_objects = 1;
     for (BaseClass base : defined.bases())
         record.union_objects += base.base.union_objects();
     for (Declaration d : defined.members()) {
+        if (d.name() == assign)
+            record.assignment_declared = true;
         auto member = d.as_data_member();
         if (!member)
             continue;
@@ -1333,9 +1564,20 @@ void Context::define_class(Class defined)
         record.nontrivial_destructor =
             record.nontrivial_destructor ||
             (inner && inner->has_nontrivial_destructor());
+        record.restricted_destructor =
+            record.restricted_destructor ||
+            (inner && (inner->has_restricted_destructor() ||
+                       (defined.key() == ClassKey::Union &&
+                        inner->has_nontrivial_destructor())));
     }
     /* [class.copy.ctor]/11.2, [class.dtor]/8.2: a base's */
+    if (auto destructor = defined.destructor())
+        record.restricted_destructor =
+            record.restricted_destructor || destructor->is_deleted() ||
+            destructor->member_access() != MemberAccess::Public;
     for (BaseClass base : defined.bases()) {
+        record.restricted_destructor = record.restricted_destructor ||
+                                       base.base.has_restricted_destructor();
         record.nontrivial_copy =
             record.nontrivial_copy || base.base.has_nontrivial_copy();
         record.nontrivial_destructor = record.nontrivial_destructor ||

@@ -2,6 +2,8 @@
  * initialization.cpp: [dcl.init] Initializers.
  */
 #include "initialization.h"
+#include "../../context/well-formed.h"
+#include "../class/special-members.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
@@ -88,6 +90,10 @@ InitializationRules::direct_initialize(Type destination, Location at,
     /* [temp.inst]/2: an object of the class is initialized */
     if (Checked made = complete(destination); !made)
         return made.failure();
+    /* [temp.dep.expr]: T(args) of a dependent T, made at instantiation */
+    auto form = DependentConstruct::Parenthesized;
+    if (entity.kind == InitializedEntity::Kind::Base)
+        form = DependentConstruct::Subobject;
     /* [temp.dep.expr]: T(args) of a dependent T, or of as many arguments as
        a pack has elements, made at instantiation */
     bool dependent = destination.is_dependent();
@@ -97,7 +103,8 @@ InitializationRules::direct_initialize(Type destination, Location at,
                           value.dependent_form() == DependentForm::Expansion);
     if (dependent)
         return ExpressionRules(context).made_dependent(
-            at, DependentForm::Construct, 0, values.span(), destination);
+            at, DependentForm::Construct, static_cast<uint8_t>(form),
+            values.span(), destination);
     /* /17.6.2: constructors are considered */
     if (auto c = destination.as_class())
         return construct(entity.written, entity.place.value_or(at), *c, values);
@@ -225,6 +232,18 @@ Analysed<Expression> InitializationRules::of_type(Analysed<Expression> made,
     return context.rebuilt(*made, operands.span(), type, made->declaration());
 }
 
+/* [namespace.udecl]/16: `c`'s default constructor is a base's defaulted one,
+   not a user-provided one ([dcl.init]/8) */
+static bool inherits_defaulted_constructor(Class c)
+{
+    auto constructor = c.default_constructor();
+    if (!constructor || !constructor->inherited_from())
+        return false;
+    while (auto from = constructor->inherited_from())
+        constructor = from;
+    return constructor->object_class()->default_constructor_is_implicit();
+}
+
 Analysed<Expression> InitializationRules::value_initialize(Type destination,
                                                            Location at)
 {
@@ -247,7 +266,10 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
                                    "value-initialization of an incomplete "
                                    "class");
         ScratchFrame<Expression> none(context.scratch);
-        return construct(entity.written, at, *c, none);
+        auto made = construct(entity.written, at, *c, none);
+        if (made && inherits_defaulted_constructor(*c))
+            return new (context) ValueInitialized(at, destination);
+        return made;
     }
     /* /8.2: "if T is an array type, then each element is
        value-initialized" */
@@ -578,13 +600,15 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     if (derived_to_base(source, destination)) {
         Class derived = *source.as_class();
         Class base = *destination.as_class();
+        if (!SpecialMemberRules(context).is_plain(base))
+            return class_copy(base, initializer);
         if (Checked checked =
                 base_conversion(initializer.where(), derived, base);
             !checked)
             return checked.failure();
         if (initializer.is_prvalue())
             initializer = new (context) Materialize(initializer);
-        return class_copy(new (context) BaseSubobject(initializer, base));
+        return class_copy(base, new (context) BaseSubobject(initializer, base));
     }
     if (auto c = destination.as_class();
         c && !(source.unqualified() == destination.unqualified()))
@@ -598,58 +622,84 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     }
     if (initializer.is_prvalue())
         return initializer;
-    if (initializer.type().as_class())
-        return class_copy(initializer);
+    if (auto c = initializer.type().as_class())
+        return class_copy(*c, initializer);
     return new (context) LvalueToRvalue{initializer};
 }
 
-/* [class.copy.ctor]/14: "The implicitly-defined copy/move constructor for
-   a non-union class X performs a memberwise copy/move of its bases and
-   members"; /15: "The implicitly-defined copy/move constructor for a
-   union X copies the object representation ([basic.types]) of X".  A
-   class of the model declares no constructor, so its copy constructor is
-   the implicit one, trivial ([class.copy.ctor]/11), its members' too: the
-   copy is the object's bytes, modelled as the glvalue's value.  (Its
-   parameter is a const X&, which a volatile glvalue does not bind to:
-   clang's "no matching constructor", not analysed yet.)  A class that
-   declares a copy or move constructor ([class.copy.ctor]/1) is copied by
-   the one overload resolution chooses ([dcl.init]/17.6.2) */
-Analysed<Expression> InitializationRules::class_copy(Expression glvalue)
+/* [dcl.init]/17.6.2: an object of class `c` copied from an object of it or
+   of a derived class by the constructor overload resolution chooses; of a
+   plain class, the object's bytes, modelled as the glvalue's value.  (An
+   implicit constructor's const X& does not bind to a volatile glvalue:
+   construct says so) */
+Analysed<Expression> InitializationRules::class_copy(Class c, Expression from)
 {
-    Class c = *glvalue.type().as_class();
-    if (c.declares_copy_constructor()) {
-        ScratchFrame<Expression> arguments(context.scratch);
-        arguments.append(glvalue);
-        auto made = construct(entity.written, c, arguments);
-        /* [over.match.copy]/1.1: of the converting constructors alone */
-        if (made && made->kind() == ExpressionKind::Construct &&
-            made->called().is_explicit())
-            return context.not_yet(glvalue.where(), "over.match.copy",
-                                   "an explicit copy or move constructor");
-        return made;
+    if (c.is_pattern())
+        return ExpressionRules(context).made_dependent(
+            from.where(), DependentForm::Initialize,
+            static_cast<uint8_t>(entity.kind),
+            CheckedSpan<const Expression>(&from, 1), Type::of_class(c));
+    if (SpecialMemberRules(context).is_plain(c) && !from.type().is_volatile())
+        return new (context) LvalueToRvalue{from};
+    ScratchFrame<Expression> arguments(context.scratch);
+    arguments.append(from);
+    Location at = from.where();
+    if (entity.written || entity.place)
+        at = entity_place(from);
+    auto made = construct(entity.written, at, c, arguments);
+    /* [over.match.copy]/1.1: of the converting constructors alone */
+    if (made && made->kind() == ExpressionKind::Construct &&
+        made->called().is_explicit())
+        return context.not_yet(from.where(), "over.match.copy",
+                               "an explicit copy or move constructor");
+    return made;
+}
+
+/* the variable of automatic storage duration that the operand of a return
+   statement names, [class.copy.elision]/3: "an implicitly movable entity is
+   a variable of automatic storage duration that is either a non-volatile
+   object or an rvalue reference to a non-volatile object type" */
+static bool is_implicitly_movable(Expression operand)
+{
+    if (operand.kind() != ExpressionKind::Name || !operand.is_lvalue())
+        return false;
+    auto v = operand.declaration()->as_variable();
+    if (!v || v->storage_duration() != StorageDuration::Automatic)
+        return false;
+    if (auto reference = v->type().as_reference())
+        return !reference->is_lvalue() && !reference->referred().is_volatile();
+    return !v->type().is_volatile();
+}
+
+/* [stmt.return]/2, [class.copy.elision]/3: an implicitly movable entity
+   returned by value: "overload resolution to select the constructor for the
+   copy ... is first performed as if the expression or operand were an
+   rvalue.  If the first overload resolution fails or was not performed,
+   overload resolution is performed again, considering the expression or
+   operand as an lvalue." */
+Analysed<Expression> InitializationRules::returned_value(Type returns,
+                                                         Expression operand)
+{
+    auto of = returns.as_class();
+    if (returns.is_dependent() || operand.is_type_dependent() ||
+        (of && of->is_pattern()))
+        return copy_initialize(returns, operand);
+    auto from = operand.type().as_class();
+    /* (a plain class's object is its bytes either way) */
+    bool same = from && of && *from == *of;
+    if (of && is_implicitly_movable(operand) &&
+        !(same && SpecialMemberRules(context).is_plain(*from))) {
+        Expression moved = new (context) GlvalueCast(
+            operand.where(), operand, operand.type(), ValueCategory::Xvalue,
+            ConversionKind::Identity, WrittenCast::Implicit);
+        auto made = well_formed(
+            context, [&] { return copy_initialize(returns, moved); });
+        if (!made)
+            return made.failure();
+        if (*made)
+            operand = moved;
     }
-    /* [over.ics.rank]/3.2.6: a constructor template's `X&` binds a
-       non-const lvalue better than the implicit `const X&` does, and that
-       constructor is no candidate of the model's yet */
-    if (c.has_constructors()) {
-        ScratchFrame<Expression> arguments(context.scratch);
-        arguments.append(glvalue);
-        auto better = template_beats_implicit_copy(c, arguments);
-        if (!better)
-            return better.failure();
-        if (*better)
-            return context.not_yet(glvalue.where(), "over.match.ctor",
-                                   "a constructor template chosen over the "
-                                   "implicit copy constructor");
-    }
-    if (c.has_nontrivial_copy())
-        return context.not_yet(glvalue.where(), "class.copy.ctor",
-                               "an implicitly-defined non-trivial copy "
-                               "constructor");
-    if (glvalue.type().is_volatile())
-        return context.not_yet(glvalue.where(), "class.copy.ctor",
-                               "copying a volatile object of class type");
-    return new (context) LvalueToRvalue{glvalue};
+    return copy_initialize(returns, operand);
 }
 
 /* [dcl.init]/17.9: an object of a type other than a pointer's from an
@@ -963,13 +1013,13 @@ void InitializationRules::warn_literal_conversion(Type destination,
 }
 
 /* [conv.lval]/1: the prvalue of `e` (a class type's is a copy,
-   [class.copy.ctor], refused) */
+   [class.copy.ctor]) */
 Analysed<Expression> InitializationRules::prvalue(Expression e)
 {
     if (e.is_prvalue())
         return e;
-    if (e.type().as_class())
-        return class_copy(e);
+    if (auto c = e.type().as_class())
+        return class_copy(*c, e);
     return new (context) LvalueToRvalue{e};
 }
 

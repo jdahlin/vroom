@@ -209,8 +209,10 @@ TemplateRules::deduced_specialization(Template of,
         Diagnostics::Trap trap(context);
         auto given = default_argument(of, k, found.span());
         if (!given && given.failure().why == Failure::Diagnosed &&
-            trap.sprung())
+            trap.sprung()) {
+            trap.answered();
             return Optional<Function>();
+        }
         if (!given)
             return given.failure();
         if (!*given)
@@ -1003,7 +1005,11 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     Scope used_in = context.scope();
     if (auto befriending = pattern.friend_of_instance())
         used_in = befriending->members();
-    EnteredScope in(context, used_in);
+    Optional<Class> of_object;
+    if (auto owner = of.scope().owner(); owner && pattern.object_class())
+        of_object = owner->as_class();
+    DeclaratorScope in(context, used_in,
+                       object_of_declaration(of_object, pattern));
     Substitution substitution(context, pattern.where(), of.depth(), kept);
     (void)enclose(of, substitution);
     auto returns_substituted = substitution.type(pattern.return_type());

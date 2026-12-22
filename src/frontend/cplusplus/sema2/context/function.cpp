@@ -78,30 +78,18 @@ void Function::mark_static_member(Context &context)
     record.static_member = true;
 }
 
-/* (the function's slot and its class's count of slots together: the
-   count is where the next slot goes) */
-void Function::mark_virtual(Context &context, Class of,
-                            Optional<uint32_t> given_slot, bool final_)
+void Function::mark_virtual(Context &context, Class of, bool final_, bool pure)
 {
-    uint32_t inherited = 0;
-    if (auto primary = of.primary_base())
-        inherited = primary->vtable_functions();
-    bool destructor = name().is_destructor();
-    auto &owner = context.get_record(of);
-    owner.polymorphic = true;
-    owner.vtable_functions = std::max(owner.vtable_functions, inherited);
+    context.get_record(of).polymorphic = true;
     auto &record = mutable_record(context);
     record.virtual_ = true;
     record.final_ = final_;
-    if (given_slot) {
-        record.vtable_slot = *given_slot;
-        return;
-    }
-    /* (a destructor's two: complete and deleting, [abi:vtable-components]) */
-    record.vtable_slot = owner.vtable_functions;
-    owner.vtable_functions++;
-    if (destructor)
-        owner.vtable_functions++;
+    record.pure = pure;
+}
+
+void Function::assign_vtable_slot(Context &context, uint32_t given)
+{
+    mutable_record(context).vtable_slot = given;
 }
 
 void Function::define(Context &context, Statement body,
@@ -113,6 +101,11 @@ void Function::define(Context &context, Statement body,
     record.definition_parameters = parameters;
     record.parameter_scope = parameter_scope.index();
     record.defined_before = context.next_declaration();
+    /* (its class's virtual tables are used by a constructor or destructor,
+       or emitted with a key function) */
+    bool structor = is_constructor() || name().is_destructor();
+    if (auto of = object_class(); of && (structor || is_virtual()))
+        context.mark_constructed(*of, where());
 }
 
 void Function::mark_deleted(Context &context)
@@ -120,12 +113,30 @@ void Function::mark_deleted(Context &context)
     context.get_declaration(*this).defined = true;
     auto &record = mutable_record(context);
     record.deleted = true;
+    /* [dcl.fct.def.default]/5: a function deleted on its first declaration
+       is not user-provided; [class.default.ctor]/3, [class.dtor]/8: trivial
+       then, but for what its subobjects' and virtual functions say */
+    if (auto of = object_class()) {
+        auto &owner = context.get_record(*of);
+        if (name().is_destructor())
+            owner.nontrivial_destructor = is_virtual();
+        if (is_constructor() && parameters().empty())
+            owner.nontrivial_default_constructor = false;
+    }
+    /* [dcl.fct.def.delete]/4: "A deleted function is implicitly an inline
+       function" */
+    mark_inline(context);
 }
 
 void Function::mark_constructor_template_of(Context &context, Class of)
 {
     mutable_record(context).constructor = true;
-    context.get_record(of).constructors++;
+    auto &owner = context.get_record(of);
+    owner.constructors++;
+    /* [class.default.ctor]/1: a specialization of it may be a default
+       constructor, a user-provided one */
+    if (parameters().required() == 0)
+        owner.nontrivial_default_constructor = true;
 }
 
 void Function::mark_constructor_specialization(Context &context)
@@ -177,10 +188,6 @@ void Function::mark_constructor_of(Context &context, Class of)
         return;
     owner.copy_constructor_declared = true;
     owner.nontrivial_copy = true;
-    if (reference->is_lvalue())
-        owner.lvalue_copy_constructor = true;
-    else
-        owner.move_constructor = index();
 }
 
 void Function::mark_destructor_of(Context &context, Class of)
@@ -195,6 +202,9 @@ void Function::mark_defaulted_in(Context &context, Class of)
 {
     context.get_declaration(*this).defined = true;
     mutable_record(context).defaulted = true;
+    /* [dcl.fct.def.default]/3: "A function explicitly defaulted on its
+       first declaration is implicitly inline" */
+    mark_inline(context);
     /* [class.dtor]/8: trivial "if it is not user-provided and if: the
        destructor is not virtual" and its subobjects' are */
     if (name().is_destructor()) {
@@ -203,27 +213,57 @@ void Function::mark_defaulted_in(Context &context, Class of)
     }
     if (!is_constructor())
         return;
-    if (parameters().empty()) {
+    if (parameters().empty())
         context.get_record(of).nontrivial_default_constructor = false;
-        return;
+}
+
+void Function::mark_implicit(Context &context, bool constructor)
+{
+    context.get_declaration(*this).defined = true;
+    auto &record = mutable_record(context);
+    record.implicit_ = true;
+    record.defaulted = true;
+    record.constructor = constructor;
+    mark_inline(context);
+}
+
+void Function::mark_inherited(Context &context, Class of, Function constructor)
+{
+    if (constructor.is_deleted())
+        mark_deleted(context);
+    context.get_declaration(*this).defined = true;
+    auto &record = mutable_record(context);
+    record.inherited_from = constructor.index();
+    record.constructor = true;
+    record.explicit_ = constructor.is_explicit();
+    mark_inline(context);
+    auto &owner = context.get_record(of);
+    /* (a class with constructors of its own, and so no implicit default
+       one: the base's) */
+    if (parameters().required() == 0 && owner.constructors != 0 &&
+        !owner.default_constructor) {
+        owner.default_constructor = index();
+        owner.nontrivial_default_constructor = true;
     }
-    /* [class.copy.ctor]/11: a copy or move constructor is trivial "if it
-       is not user-provided" (and its subobjects' are, decided at the
-       class's closing brace): not trivial while another is user-provided */
-    bool provided = false;
-    for (Declaration member : of.members()) {
-        auto other = member.as_function();
-        if (!other || !other->is_constructor() || other->is_defaulted())
-            continue;
-        ParameterList parameters = other->parameters();
-        if (parameters.size() != 1 || parameters.variadic())
-            continue;
-        auto reference = (*parameters.begin()).type.as_reference();
-        provided = provided ||
-                   (reference &&
-                    reference->referred().unqualified() == Type::of_class(of));
+}
+
+void Function::settle_defaulted(Context &context, const Defaulted &found)
+{
+    auto &record = mutable_record(context);
+    record.deleted = found.defined_deleted;
+    record.trivial = found.trivial;
+    record.ignored = found.ignored;
+    record.refused = found.refused;
+    /* [except.spec]/11: without a noexcept-specifier, as the functions the
+       implicit one calls */
+    if (!record.parameters.noexcept_written) {
+        record.parameters.non_throwing = !found.throwing;
+        record.definition_parameters.non_throwing = !found.throwing;
     }
-    context.get_record(of).nontrivial_copy = provided;
+    /* [dcl.fct.def.default]/3: "implicitly considered to be constexpr if
+       the implicit declaration would be" */
+    if (found.constexpr_ && record.constexpr_kind == ConstexprKind::None)
+        record.constexpr_kind = ConstexprKind::Constexpr;
 }
 
 /* (the lists are appended first: the record is acquired after) */

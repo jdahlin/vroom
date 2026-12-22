@@ -107,7 +107,15 @@ class TypeInterner
         return SpecializationIndex::at(bound - 1);
     }
 
+    /* [temp.dep.type]/9.2: types made from `enumeration` are dependent (a
+       template's enumeration whose underlying type depends) */
+    void depend_on(DeclarationIndex enumeration)
+    {
+        dependent_enumerations.append(enumeration);
+    }
+
   private:
+    OwnedArray<DeclarationIndex> dependent_enumerations;
     /* [temp.dep.type]/7: a template parameter is dependent, and a type
        made from a dependent type is (its element, a function type's
        parameter-type-list) */
@@ -124,6 +132,10 @@ class TypeInterner
         if (auto element = record.element.compound_record())
             if (records[*element].dependent)
                 return true;
+        if (record.element.form == TypeForm::Enumeration)
+            for (DeclarationIndex e : dependent_enumerations)
+                if (record.element.enumeration_declaration() == e)
+                    return true;
         bool linked_list = record.kind == CompoundKind::ParameterTypeLink ||
                            record.kind == CompoundKind::MemberPointer ||
                            record.kind == CompoundKind::Function;

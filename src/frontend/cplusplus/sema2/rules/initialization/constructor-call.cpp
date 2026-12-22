@@ -23,32 +23,12 @@ static bool of_class(Type type, Class c)
     return named && Type::of_class(*named) == Type::of_class(c);
 }
 
-Analysed<bool> InitializationRules::template_beats_implicit_copy(
-    Class c, const ScratchFrame<Expression> &arguments)
+static bool named_in(CheckedSpan<const Declaration> listed, Declaration d)
 {
-    Expression argument = arguments[0];
-    if (argument.category() != ValueCategory::Lvalue ||
-        argument.type().is_const())
-        return false;
-    TemplateRules templates(context);
-    bool better = false;
-    for (Declaration d : context.lookup_in(
-             c.members(), Name::constructor_of(Declaration(c).name()))) {
-        auto t = d.as_template();
-        if (!t)
-            continue;
-        auto candidate = templates.call_candidate(*t, arguments);
-        if (!candidate)
-            return candidate.failure();
-        if (!*candidate || (*candidate)->parameters().required() > 1 ||
-            (*candidate)->parameters().empty())
-            continue;
-        auto reference =
-            (*(*candidate)->parameters().begin()).type.as_reference();
-        better = better || (reference && !reference->referred().is_const() &&
-                            of_class(reference->referred(), c));
-    }
-    return better;
+    bool named = false;
+    for (Declaration one : listed)
+        named = named || one == d;
+    return named;
 }
 
 static bool takes_itself_by_value(Function constructor, Class c)
@@ -59,22 +39,50 @@ static bool takes_itself_by_value(Function constructor, Class c)
     return (*parameters.begin()).type.unqualified() == Type::of_class(c);
 }
 
+/* [class.abstract]/3: "An abstract class shall not be used as a parameter
+   type, as a function return type, or as the type of an explicit
+   conversion"; /2: "no objects of an abstract class can be created except
+   as subobjects of a class derived from it" */
+Checked InitializationRules::object_made(Location at, Class c)
+{
+    if (!context.unevaluated)
+        context.mark_constructed(c, at);
+    if (entity.kind == InitializedEntity::Kind::Temporary &&
+        !context.unevaluated)
+        if (Checked checked = AccessRules(context).destructor_accessible(
+                at, c, AccessRules::Destroyed::Temporary);
+            !checked)
+            return checked;
+    if (entity.kind == InitializedEntity::Kind::Base || !c.is_abstract())
+        return done;
+    if (entity.kind == InitializedEntity::Kind::Variable)
+        return context.ill_formed(at, "class.abstract",
+                                  "variable type '{}' is an abstract class",
+                                  Declaration(c));
+    return context.ill_formed(at, "class.abstract",
+                              "allocating an object of abstract class type "
+                              "'{}'",
+                              Declaration(c));
+}
+
 /* [dcl.init]/17.6.2: "Otherwise, if the initialization is
    direct-initialization, or if it is copy-initialization where the
    cv-unqualified version of the source type is the same class as, or a
    derived class of, the class of the destination, constructors are
    considered.  The applicable constructors are enumerated
    ([over.match.ctor]), and the best one is chosen through overload
-   resolution ([over.match])."  The implicit copy constructor
-   ([class.copy.ctor]/6) is no function of the model: an argument of the
-   class is copied as copy-initialization copies it, unless the class
-   declares one */
+   resolution ([over.match])."  The implicit copy and move
+   constructors ([class.copy.ctor]/6, /8) are declared when an argument may
+   choose one */
 Analysed<Expression>
 InitializationRules::construct(SyntaxElement written, Location at, Class c,
                                const ScratchFrame<Expression> &arguments,
                                bool list_arguments)
 {
     Type type = Type::of_class(c);
+    if (Checked checked = object_made(at, c); !checked)
+        return checked.failure();
+    SpecialMemberRules special(context);
     /* [dcl.init]/17.6.1: "If the initializer expression is a prvalue and the
        cv-unqualified version of the source type is the same class as the
        class of the destination, the initializer expression is used to
@@ -92,19 +100,39 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         of_class(arguments[0].argument(0).type(), c))
         return copy_initialize(type, arguments[0].argument(0));
     if (arguments.size() == 1 && of_class(arguments[0].type(), c) &&
-        !c.declares_copy_constructor())
+        (arguments[0].is_prvalue() ||
+         (special.is_plain(c) && !arguments[0].type().is_volatile())))
         return copy_initialize(type, arguments[0]);
+    if (arguments.size() == 1 && arguments[0].type().as_class() &&
+        c.is_pattern()) {
+        auto form = DependentConstruct::Parenthesized;
+        if (entity.kind == InitializedEntity::Kind::Base)
+            form = DependentConstruct::Subobject;
+        return ExpressionRules(context).made_dependent(
+            at, DependentForm::Construct, static_cast<uint8_t>(form),
+            arguments.span(), type);
+    }
+    /* [class.copy.ctor]/6, /8: the implicit ones are candidates (for an
+       argument of class type: another's conversion to `c` itself is by a
+       constructor that is a better candidate) */
+    bool copies = arguments.size() == 1 && arguments[0].type().as_class();
+    /* ([dcl.init]/17.6.2.2: an aggregate's first element otherwise) */
+    if (c.is_aggregate())
+        copies = copies && (of_class(arguments[0].type(), c) ||
+                            derived_to_base(arguments[0].type(), type));
+    if (copies)
+        special.declare_copies(c);
     /* [dcl.fct.def.default]/5: a defaulted default constructor is called
        as the implicit one is (none written to call), once [class.access]/4
        allows calling the declared one */
-    if (!c.has_constructors() ||
+    if ((!c.has_constructors() && !copies) ||
         (arguments.empty() && c.default_constructor_is_implicit())) {
         if (auto declared = c.default_constructor())
             if (Checked checked =
                     AccessRules(context).accessible(at, *declared);
                 !checked)
                 return checked.failure();
-        /* [dcl.init]/8.2: a class without a user-provided default
+        /* [dcl.init]/8: a class without a user-provided default
            constructor is zero-initialized, then default-initialized (by
            its implicit default constructor, when that is non-trivial) */
         if (arguments.empty()) {
@@ -130,28 +158,14 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
                                   "of '{}'",
                                   type);
     }
-    /* [class.copy.ctor]/6: an lvalue of the class copied by the implicit
-       copy constructor a declared move constructor deleted (clang's
-       message; a glvalue of a derived class is not analysed so) */
-    auto move = c.deleting_move_constructor();
-    if (move && arguments.size() == 1 &&
-        arguments[0].category() == ValueCategory::Lvalue &&
-        of_class(arguments[0].type(), c)) {
-        Failed failed = context.ill_formed(
-            at, "class.copy.ctor",
-            "call to implicitly-deleted copy constructor of '{}'",
-            Declaration(c));
-        context.note(move->where(),
-                     "copy constructor is implicitly deleted because '{}' "
-                     "has a user-declared move constructor",
-                     Declaration(c));
-        return failed;
-    }
     /* [over.match.ctor]/1: "the candidate functions are all of the
        constructors of the class of the object being initialized" */
     Name name = Name::constructor_of(Declaration(c).name());
     OverloadResolution resolution(context, at, name, arguments);
     TemplateRules templates(context);
+    /* (the implicit copy constructor's parameter from a list: below) */
+    bool braced = arguments.size() == 1 &&
+                  arguments[0].kind() == ExpressionKind::BracedList;
     for (Declaration d : context.lookup_in(c.members(), name)) {
         if (auto t = d.as_template()) {
             /* [temp.over]/1: its specialization of the arguments */
@@ -167,9 +181,19 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         }
         /* (a class template's A(A<V, T>), instantiated as X(X): ill-formed,
            [class.copy.ctor]/4; choosing it would never end) */
-        if (!takes_itself_by_value(*d.as_function(), c))
+        if (!SpecialMemberRules::is_inherited_specialization(
+                *d.as_function()) &&
+            !takes_itself_by_value(*d.as_function(), c) &&
+            !(d.as_function()->is_implicit() && braced))
             resolution.consider(*d.as_function());
     }
+    OwnedArray<Function> inherited;
+    if (Checked found =
+            special.inherited_specializations(c, arguments, inherited);
+        !found)
+        return found.failure();
+    for (Function f : inherited)
+        resolution.consider(f);
     /* (the implicit copy constructor's parameter from a braced-init-list,
        when no declared constructor takes one argument) */
     if (arguments.size() == 1 && !list_arguments &&
@@ -202,25 +226,22 @@ Analysed<Expression> InitializationRules::constructor_call(
         if (Checked checked = AccessRules(context).accessible(at, constructor);
             !checked)
             return checked.failure();
-    /* [class.copy.ctor]/14: a defaulted copy or move constructor (the
-       default constructor's is handled above) copies as the implicit one:
-       a trivial one, the object's bytes */
-    if (constructor.is_defaulted()) {
-        if (c.has_nontrivial_copy())
-            return context.not_yet(at, "class.copy.ctor",
-                                   "an implicitly-defined non-trivial copy "
-                                   "constructor");
+    /* [class.copy.ctor]/11, /14: a trivial copy or move constructor (the
+       default constructor's is handled above) copies the object's bytes */
+    if (constructor.is_defaulted() && constructor.is_trivial() &&
+        !arguments.empty()) {
         if (arguments[0].kind() == ExpressionKind::BracedList)
             return context.not_yet(at, "class.copy.ctor",
                                    "a defaulted copy constructor of a "
                                    "braced-init-list");
-        if (arguments[0].is_prvalue())
-            return arguments[0];
-        return new (context) LvalueToRvalue{arguments[0]};
+        Type parameter = (*constructor.parameters().begin()).type;
+        auto bound =
+            InitializationRules(context, entity)
+                .bind_reference(*parameter.as_reference(), arguments[0]);
+        if (!bound)
+            return bound.failure();
+        return new (context) LvalueToRvalue{*bound};
     }
-    if (constructor.parameters().variadic())
-        return context.not_yet(at, "class.ctor",
-                               "a call of a variadic constructor");
     /* [over.match.ctor]/1: each parameter initialized as a call's is
        ([expr.call]/7) */
     InitializationRules initialization(
@@ -252,12 +273,89 @@ Analysed<Expression> InitializationRules::constructor_call(
             return value.failure();
         converted.append(*value);
     }
+    for (uint32_t i = converted.size(); i < arguments.size(); i++) {
+        auto value =
+            ExpressionRules(context).ellipsis_argument(at, arguments[i]);
+        if (!value)
+            return value.failure();
+        converted.append(*value);
+    }
     Expression construction =
         new (context) Construction(at, constructor, c, converted);
     if (constructor.constexpr_kind() != ConstexprKind::Consteval || tried)
         return construction;
     return ConstantExpressionRules(context).immediate_construction(
         at, construction, constructor);
+}
+
+Checked InitializationRules::use_constructor(Function constructor)
+{
+    if (constructor.inherited_from())
+        return SpecialMemberRules(context).define_inherited(constructor);
+    return TemplateRules(context).define(constructor);
+}
+
+/* [class.default.ctor]/4, [basic.def.odr]/10: the default constructor of
+   `c` is odr-used for a subobject of an object being made: its definition
+   instantiated, its default arguments analysed ([dcl.fct.default]/9) */
+Checked InitializationRules::use_default_constructor(Class c, Location at)
+{
+    if (!context.mark_default_constructed(c))
+        return done;
+    if (c.default_constructor_is_implicit()) {
+        if (c.has_trivial_default_constructor())
+            return done;
+        return default_initialize_subobjects(c, {}, at);
+    }
+    auto constructor =
+        SpecialMemberRules(context).selected_default_constructor(c);
+    if (!constructor)
+        return done;
+    if (Checked defined = use_constructor(*constructor); !defined)
+        return defined;
+    if (c.default_constructor() && constructor->parameters().empty())
+        return done;
+    ScratchFrame<Expression> none(context.scratch);
+    ScratchFrame<ConversionSequence> unranked(context.scratch);
+    /* (its access was checked with the subobject's) */
+    auto call =
+        InitializationRules(context, {.kind = InitializedEntity::Kind::Base})
+            .constructor_call(SyntaxElement(), at, c, *constructor, none,
+                              unranked, false);
+    if (!call)
+        return call.failure();
+    context.set_default_construction(c, *call);
+    return done;
+}
+
+/* [class.base.init]/9: the bases and members of `of` that `initialized`
+   does not name, nor a default member initializer initializes */
+Checked InitializationRules::default_initialize_subobjects(
+    Class of, CheckedSpan<const Declaration> initialized, Location at)
+{
+    ScratchFrame<Class> made(context.scratch);
+    for (BaseClass base : of.bases())
+        if (!named_in(initialized, base.base))
+            made.append(base.base);
+    for (BaseClass base : of.virtual_bases())
+        if (!named_in(initialized, base.base))
+            made.append(base.base);
+    if (of.key() != ClassKey::Union)
+        for (Declaration d : of.members()) {
+            auto member = d.as_data_member();
+            if (!member || member->default_initializer() ||
+                named_in(initialized, d))
+                continue;
+            Type type = member->type();
+            while (auto array = type.as_array())
+                type = array->element();
+            if (auto inner = type.as_class())
+                made.append(*inner);
+        }
+    for (Class c : made)
+        if (Checked used = use_default_constructor(c, at); !used)
+            return used;
+    return done;
 }
 
 /* [over.match.copy]/1.1: "The converting constructors ([class.conv.ctor])
@@ -278,10 +376,27 @@ InitializationRules::one_argument_constructor(Class c, Expression argument,
     TemplateRules templates(context);
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(argument);
+    struct Candidate {
+        Optional<Function> function;
+        Optional<Template> from;
+    };
+    OwnedArray<Candidate> candidates;
     for (Declaration d : context.lookup_in(
              c.members(), Name::constructor_of(Declaration(c).name()))) {
-        Optional<Function> candidate = d.as_function();
-        auto from = d.as_template();
+        auto f = d.as_function();
+        /* (the implicit copy and move constructors convert nothing) */
+        if (!f || (!f->is_implicit() &&
+                   !SpecialMemberRules::is_inherited_specialization(*f)))
+            candidates.append({.function = f, .from = d.as_template()});
+    }
+    OwnedArray<Function> inherited;
+    if (Checked found = SpecialMemberRules(context).inherited_specializations(
+            c, arguments, inherited);
+        !found)
+        return found.failure();
+    for (Function f : inherited)
+        candidates.append({.function = f, .from = none_value});
+    for (auto [candidate, from] : candidates) {
         if (from) {
             auto made = templates.call_candidate(*from, arguments);
             if (!made)
@@ -372,8 +487,7 @@ Analysed<Expression> InitializationRules::user_converted(Class c,
                                   "conversion function from '{}' to '{}' "
                                   "invokes a deleted function",
                                   initializer.type(), destination);
-    if (Checked defined = TemplateRules(context).define(*chosen->best);
-        !defined)
+    if (Checked defined = use_constructor(*chosen->best); !defined)
         return defined.failure();
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(initializer);
@@ -405,7 +519,7 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
             return context.ill_formed(at, "over.match.list",
                                       "chosen constructor is explicit in "
                                       "copy-initialization");
-        return construct(written, at, c, arguments);
+        return value_initialize(Type::of_class(c), at);
     }
     /* [over.match.list]/1: "overload resolution selects the constructor in
        two phases" */
@@ -423,8 +537,7 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
             return context.ill_formed(at, "dcl.fct.def.delete",
                                       "call to deleted constructor of '{}'",
                                       Declaration(c));
-        if (Checked defined = TemplateRules(context).define(*from_list->best);
-            !defined)
+        if (Checked defined = use_constructor(*from_list->best); !defined)
             return defined.failure();
         arguments.append(list);
         ScratchFrame<ConversionSequence> unranked(context.scratch);
@@ -480,6 +593,8 @@ Analysed<Optional<Expression>>
 InitializationRules::default_initialize(SyntaxElement written, Location at,
                                         Class c)
 {
+    if (Checked checked = object_made(at, c); !checked)
+        return checked.failure();
     if (auto declared = c.default_constructor())
         if (Checked checked = AccessRules(context).accessible(at, *declared);
             !checked)
@@ -500,6 +615,8 @@ InitializationRules::default_initialize(SyntaxElement written, Location at,
         special.deleted_default_constructor_because(c);
         return failed;
     }
+    if (Checked used = use_default_constructor(c, at); !used)
+        return used.failure();
     for (const Context::PendingInvocation &pending :
          context.pending_invocations)
         if (pending.member &&
@@ -508,7 +625,6 @@ InitializationRules::default_initialize(SyntaxElement written, Location at,
             return context.not_yet(at, "class.default.ctor",
                                    "an implicitly-defined constructor that is "
                                    "an immediate function");
-    special.use_default_constructor(c);
     return Optional<Expression>();
 }
 

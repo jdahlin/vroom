@@ -35,8 +35,13 @@ struct MemberLookup {
     /* [temp.dep.expr]/5: E1 is type-dependent: nothing is looked up
        until instantiation */
     bool dependent = false;
+    /* [class.virtual]/15: named by a qualified-id, whose virtual function
+       is called directly */
+    bool qualified = false;
 };
 
+/* a non-static member function, or a template of one, among `found` */
+bool names_non_static_member(LookupResult found);
 /* the state of an exception specification whose analysis failed */
 ExceptionState failed_exception(Failed failed);
 
@@ -135,6 +140,7 @@ class ExpressionRules
 
   private:
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
+    friend class SpecialMemberRules;
     friend class Substitution;
     /* [stmt.ranged]: the operators and calls it is written with */
     friend class RangeForRules;
@@ -145,6 +151,7 @@ class ExpressionRules
     Analysed<Expression> primary_token(SyntaxElement token);
     /* [expr.prim.id.unqual] */
     Analysed<Expression> qualified_id(QualifiedId written);
+    Expression dependent_base_member(SyntaxElement id);
     /* (unqualified: its access is checked here, a qualified-id's by
        qualified_id) */
     Analysed<Expression> named_entity(SyntaxElement identifier,
@@ -368,6 +375,8 @@ class ExpressionRules
     Expression dependent_call(SyntaxElement at, Expression callee,
                               const ScratchFrame<Expression> &arguments);
     Analysed<MemberLookup> member_lookup(PostfixOperationMemberAccess written);
+    Analysed<Class> object_qualifier(NestedNameSpecifier written,
+                                     Expression object);
     Analysed<Expression> member_access(PostfixOperationMemberAccess written);
     Expression variable_name(SyntaxElement written, Variable variable);
     Expression data_member_access(Location at, Expression object,
@@ -383,6 +392,9 @@ class ExpressionRules
        one chosen reports) */
     Analysed<Optional<Expression>>
     implied_object(Location at, const LookupResult &functions);
+    /* there is such an object: `this`, of the class of `member` or one
+       derived from it */
+    bool implies_object(Declaration member);
     Expression to_member_class(Expression object, Declaration member);
     /* [over.call.func]/2: a call of the member functions `found` for
        `object` (a glvalue of class type) */
@@ -392,7 +404,8 @@ class ExpressionRules
         LookupResult found, const ScratchFrame<Expression> &arguments,
         const ScratchFrame<SyntaxElement> &written, Location closing,
         Optional<SyntaxElement> specified = none_value,
-        Optional<CheckedSpan<const TemplateArgument>> substituted = none_value);
+        Optional<CheckedSpan<const TemplateArgument>> substituted = none_value,
+        bool qualified = false);
     using ExplicitEnds = std::array<uint32_t, 16>;
     /* (in an end: the arguments are none of this template's,
        [temp.deduct]/2) */
@@ -446,16 +459,24 @@ class ExpressionRules
                                     object, found, arguments, written, closing);
     }
     /* [expr.ref]: E1.name or E1->name of an analysed object, looked up in
-       its class (an instantiation's, [temp.dep.expr]/5) */
+       its class (an instantiation's, [temp.dep.expr]/5) or in `naming`,
+       the class a qualified-id names */
     Analysed<MemberLookup> member_lookup(Location op, SyntaxElement written,
                                          Location member, Expression object,
-                                         Name name, bool arrow);
+                                         Name name, bool arrow,
+                                         Optional<Class> naming = none_value);
     /* [expr.call]/7: the arguments as written, analysed into `out` */
     Checked call_arguments(const ScratchFrame<SyntaxElement> &written,
                            ScratchFrame<Expression> *out);
     [[gnu::cold, gnu::noinline]] Failed not_a_class(Location op, Type type);
+    Analysed<Expression> trivial_assignment(Location at, Expression left,
+                                            Expression right, Type parameter);
+    /* (`qualified`: "as if by explicit qualification", a subobject's of a
+       defaulted operator, [class.copy.assign]/12) */
     Analysed<Expression> class_assignment(Location at, Expression left,
-                                          Expression right);
+                                          Expression right,
+                                          bool qualified = false,
+                                          Optional<Class> base_of = none_value);
     /* (`callee` empty and `place` its place: an instantiation's call,
        [temp.dep.candidate]) */
     /* (`specified`: a template-id's templates' explicit arguments,
@@ -514,6 +535,8 @@ class ExpressionRules
     }
 
   public:
+    /* [expr.call]/12: an argument there is no parameter for */
+    Analysed<Expression> ellipsis_argument(Location place, Expression argument);
     /* [expr.call]/7, [dcl.fct.default]/1: the argument of `called`'s
        parameter `i`, which the call does not give: its default, before
        the conversion to the parameter's type */

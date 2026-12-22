@@ -4,6 +4,8 @@
  * sequences the subset has, [over.match.best] the best viable function.
  */
 #include "overload-resolution.h"
+#include "../class/access.h"
+#include "../class/special-members.h"
 #include "best-choice.h"
 #include "../declaration/declarations.h"
 #include "../template/templates.h"
@@ -42,7 +44,11 @@ Optional<Expression> OverloadResolution::object_of(Function f) const
 
 void OverloadResolution::consider(Function candidate)
 {
-    candidates.append(candidate);
+    /* [over.match.funcs]/8: "A defaulted move special member function that
+       is defined as deleted is excluded from the set of candidate functions
+       in all contexts." */
+    if (!candidate.is_ignored())
+        candidates.append(candidate);
 }
 
 bool OverloadResolution::takes_the_arguments() const
@@ -234,7 +240,7 @@ void OverloadResolution::conversion_note(
 
 /* [expr.ass]/1: = and the compound assignment operators (clang names the
    operator when none is viable) */
-static bool is_assignment_operator(PreprocessingOpOrPunc op)
+bool is_assignment_operator(PreprocessingOpOrPunc op)
 {
     switch (op) {
     case PreprocessingOpOrPunc::Equal:
@@ -399,6 +405,17 @@ Failed OverloadResolution::object_not_bound(Function f)
 Failed OverloadResolution::deleted_chosen(
     Function chosen, const ScratchFrame<ConversionSequence> &sequences)
 {
+    /* (a defaulted copy or move member: clang says which) */
+    if (chosen.is_defaulted() && !chosen.parameters().empty())
+        return SpecialMemberRules(context).deleted_used(at, chosen);
+    if (chosen.is_constructor()) {
+        Failed failed = context.ill_formed(
+            at, "dcl.fct.def.delete", "call to deleted constructor of '{}'",
+            Declaration(*chosen.object_class()));
+        context.note(chosen.where(),
+                     "'{}' has been explicitly marked deleted here", name);
+        return failed;
+    }
     const char *message = "call to deleted function '{}'";
     if (object)
         message = "call to deleted member function '{}'";
@@ -522,18 +539,58 @@ Analysed<Function> OverloadResolution::best_viable_function(
 Analysed<Optional<Function>>
 OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
 {
-    auto chosen = choose(sequences);
-    if (!chosen || !*chosen)
-        return chosen;
+    auto found = choose(sequences);
+    if (!found || !*found)
+        return found;
+    Function chosen = **found;
+    /* [impl.sema2]: what a defaulted member is was refused */
+    if (chosen.is_refused())
+        return context.refused_quietly();
+    if (chosen.is_defaulted())
+        if (Checked defined =
+                SpecialMemberRules(context).define_defaulted(chosen);
+            !defined)
+            return defined.failure();
+    if (chosen.inherited_from())
+        if (Checked defined =
+                SpecialMemberRules(context).define_inherited(chosen);
+            !defined)
+            return defined.failure();
+    SpecialMemberRules(context).prepare_calls(chosen);
+    /* [class.dtor]/15: the result object, a temporary, and the parameters
+       are destroyed */
+    if (!context.unevaluated) {
+        AccessRules access(context);
+        if (auto c = chosen.return_type().as_class())
+            if (Checked checked = access.destructor_accessible(
+                    at, *c, AccessRules::Destroyed::Temporary);
+                !checked)
+                return checked.failure();
+        for (Parameter parameter : chosen.parameters())
+            if (auto c = parameter.type.as_class())
+                if (Checked checked = access.destructor_accessible(
+                        at, *c, AccessRules::Destroyed::Variable);
+                    !checked)
+                    return checked.failure();
+    }
+    /* [basic.def.odr]/2: an unevaluated operand uses no definition (but
+       the one constant evaluation runs) */
+    /* ([dcl.spec.auto]/12: a deduced return type needs it all the same) */
+    if (context.unevaluated && chosen.constexpr_kind() == ConstexprKind::None &&
+        !chosen.has_undeduced_return())
+        return found;
+    /* [basic.def.odr]/7: a pure virtual function is not odr-used by a
+       virtual call (one of a qualified-id defines it itself) */
+    if (chosen.is_pure())
+        return found;
     /* (an ill-formed definition is reported; the call is not, [impl.clang]) */
-    if (Checked defined = TemplateRules(context).use(**chosen);
+    if (Checked defined = TemplateRules(context).use(chosen);
         !defined && defined.failure().why != Failure::Diagnosed)
         return defined.failure();
-    if (Checked deduced =
-            DeclarationRules(context).return_deduced(at, **chosen);
+    if (Checked deduced = DeclarationRules(context).return_deduced(at, chosen);
         !deduced)
         return deduced.failure();
-    return chosen;
+    return found;
 }
 
 Analysed<bool> OverloadResolution::built_in_is_better(

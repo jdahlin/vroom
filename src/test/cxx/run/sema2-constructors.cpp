@@ -50,6 +50,6 @@ int main()
     r = r + (area(box) - 30) * 8192;
     /* the constructors ran in this order: a, b, box (Point, Counter, Box),
        other (Point, Counter, Box), h's Counter */
-    r = r + (trace != 1232154261) * 16384;
-    return r;
+    r = r + (trace != 123154261) * 16384;
+    return r != 0; /* (an exit status keeps eight bits) */
 }

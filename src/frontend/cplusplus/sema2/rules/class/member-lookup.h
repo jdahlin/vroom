@@ -14,10 +14,12 @@ namespace cplusplus::sema2
 {
 
 /* [class.member.lookup]/3: the declaration set of a lookup in a class, and
-   the class of the subobjects it was found in (none when empty) */
+   the class of the subobjects it was found in (none when empty); `shared`:
+   those are one subobject in (or that is) a virtual base of this class */
 struct ClassLookup {
     LookupResult found;
     Optional<Class> in;
+    Optional<Class> shared;
 };
 
 class MemberLookupRules

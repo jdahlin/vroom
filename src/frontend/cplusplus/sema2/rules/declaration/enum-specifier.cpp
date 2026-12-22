@@ -129,14 +129,15 @@ class EnumerationDefinition
         return done;
     }
     Checked declare(SyntaxElement written);
-    /* [temp.inst]/3: the enumerator `pattern` of a class template's member
-       enumeration, its initializer (if any) substituted */
-    Checked declare(Enumerator pattern, Optional<Expression> initializer);
+    /* the enumerator `name`, of the initializer analysed, if one, which
+       starts at `at` */
+    Analysed<Enumerator> declare(Location id, Name name,
+                                 Optional<Expression> initializer, Location at);
     void finish();
 
   private:
-    Analysed<EnumeratorValue> initialized(Location initializer,
-                                          Expression written) const;
+    Analysed<EnumeratorValue> initialized(Expression analysed,
+                                          Location initializer) const;
     Analysed<EnumeratorValue> increment(Location id,
                                         EnumeratorValue before) const;
     void publish(Location at, Name name, const EnumeratorValue &value);
@@ -160,6 +161,8 @@ class EnumerationDefinition
     Enumeration enumeration;
     Optional<FundamentalType> fixed;
     Optional<EnumeratorValue> previous;
+    /* the last value depends on the template's arguments */
+    bool dependent = false;
     unsigned positive_bits = 0, negative_bits = 0;
 };
 
@@ -187,6 +190,52 @@ Analysed<Type> DeclarationRules::enum_specifier(EnumSpecifier written)
         return listed.failure();
     definition.finish();
     return Type::of_enumeration(e);
+}
+
+/* [temp.inst]/3: the enumeration and its enumerators, each initializer
+   substituted; a member of a class, in whose region the unscoped
+   enumerators are too */
+Checked DeclarationRules::instantiated_enumeration(Substitution &substitution,
+                                                   Enumeration pattern)
+{
+    FundamentalType fixed = FundamentalType::None;
+    if (pattern.has_fixed_underlying_type())
+        fixed = pattern.underlying_type();
+    Enumeration made = context.declare_enumeration(
+        pattern.where(), pattern.name(), pattern.is_scoped(), fixed,
+        pattern.promotion_type());
+    Declaration member = pattern;
+    context.member_accessed(made, member.member_access(),
+                            member.access_written());
+    context.instantiated_from(made, pattern);
+    if (!member.is_defined())
+        return done;
+    EnumerationDefinition definition(context, made);
+    Scope region = context.scope();
+    if (made.is_scoped())
+        region = made.members();
+    EnteredScope list(context, region);
+    for (Enumerator from : pattern.enumerators()) {
+        Optional<Expression> initializer;
+        Location at = from.where();
+        if (auto written = from.initializer()) {
+            at = written->where();
+            auto value = substitution.expression(*written);
+            if (!value)
+                return value.failure();
+            initializer = *value;
+        }
+        auto declared =
+            definition.declare(from.where(), from.name(), initializer, at);
+        if (!declared)
+            return declared.failure();
+        if (!made.is_scoped())
+            context.member_accessed(*declared, member.member_access(),
+                                    member.access_written());
+        context.instantiated_from(*declared, from);
+    }
+    definition.finish();
+    return done;
 }
 
 /*
@@ -219,18 +268,37 @@ Checked EnumerationDefinition::declare(SyntaxElement written)
             return checked;
         id = with.identifier();
     }
-    EnumeratorValue value;
-    if (fixed)
-        value.type = *fixed;
+    Optional<Expression> value;
+    Location at = context.location(id);
     if (initializer) {
+        at = context.location(initializer);
         auto analysed = ExpressionRules(context).expression(initializer);
         if (!analysed)
             return analysed.failure();
-        auto found = initialized(context.location(initializer), *analysed);
+        value = *analysed;
+    }
+    auto declared = declare(context.location(id), context.name(id), value, at);
+    if (!declared)
+        return declared.failure();
+    return done;
+}
+
+Analysed<Enumerator>
+EnumerationDefinition::declare(Location id, Name name,
+                               Optional<Expression> initializer, Location at)
+{
+    EnumeratorValue value;
+    if (fixed)
+        value.type = *fixed;
+    if (initializer)
+        dependent = initializer->is_type_dependent() ||
+                    initializer->is_value_dependent();
+    if (initializer && !dependent) {
+        auto found = initialized(*initializer, at);
         if (!found)
             return found.failure();
         value = *found;
-    } else if (previous) {
+    } else if (previous && !dependent) {
         /* [dcl.enum]/2: "An enumerator-definition without an initializer
            gives the enumerator the value obtained by increasing the value
            of the previous enumerator by one" */
@@ -239,7 +307,6 @@ Checked EnumerationDefinition::declare(SyntaxElement written)
             return incremented.failure();
         value = *incremented;
     }
-    Name name = context.name(id);
     /* [basic.scope.declarative]/4: no other declaration of the name in
        the scope it is declared in (clang: "redefinition of enumerator"
        of another enumerator) */
@@ -252,97 +319,19 @@ Checked EnumerationDefinition::declare(SyntaxElement written)
                                   "of symbol",
                                   name);
     }
-    publish(context.location(id), name, value);
-    return done;
-}
-
-void EnumerationDefinition::publish(Location at, Name name,
-                                    const EnumeratorValue &value)
-{
-    context.declare_enumerator(at, name, enumeration, value.type, value.value,
-                               value.dependent, value.initializer);
+    Enumerator declared = context.declare_enumerator(id, name, enumeration,
+                                                     value.type, value.value);
     previous = value;
-    measure(value);
-}
-
-Checked EnumerationDefinition::declare(Enumerator pattern,
-                                       Optional<Expression> initializer)
-{
-    EnumeratorValue value{.value = pattern.value(),
-                          .type = pattern.initial_type()};
-    if (initializer) {
-        auto found = initialized(pattern.where(), *initializer);
-        if (!found)
-            return found.failure();
-        value = *found;
-    } else if (pattern.has_dependent_value()) {
-        auto incremented = increment(pattern.where(), *previous);
-        if (!incremented)
-            return incremented.failure();
-        value = *incremented;
-    }
-    publish(pattern.where(), pattern.name(), value);
-    return done;
-}
-
-/* [temp.inst]/3: "the implicit instantiation of the declarations, but not
-   of the definitions, of ... scoped member enumerations ... and the
-   implicit instantiation of the definitions of unscoped member
-   enumerations" (of a scoped one the definition too, here: nothing
-   observes when, except an error in it) */
-Checked DeclarationRules::instantiate_enumeration(Substitution &substitution,
-                                                  Enumeration pattern)
-{
-    FundamentalType fixed = FundamentalType::None;
-    FundamentalType promotion = FundamentalType::None;
-    if (pattern.has_fixed_underlying_type()) {
-        fixed = pattern.underlying_type();
-        promotion = pattern.promotion_type();
-    }
-    Enumeration e = context.declare_enumeration(
-        pattern.where(), pattern.name(), pattern.is_scoped(), fixed, promotion);
-    context.member_accessed(e, pattern.member_access(),
-                            pattern.access_written());
-    if (!pattern.is_defined())
-        return done;
-    EnumerationDefinition definition(context, e);
-    bool dependent = false;
-    /* (each found by its pattern while the next's initializer is
-       substituted: the unscoped ones by their place among the members) */
-    for (Enumerator from : pattern.enumerators()) {
-        dependent = dependent || from.has_dependent_value();
-        Optional<Expression> initializer = from.initializer();
-        if (initializer) {
-            auto value = substitution.expression(*initializer);
-            if (!value)
-                return value.failure();
-            initializer = *value;
-        }
-        Checked declared = done;
-        if (e.is_scoped()) {
-            EnteredScope region(context, e.members());
-            declared = definition.declare(from, initializer);
-        } else {
-            declared = definition.declare(from, initializer);
-        }
-        if (!declared)
-            return declared;
-        if (e.is_scoped())
-            continue;
-        for (Enumerator last : e.enumerators())
-            if (last.name() == from.name())
-                context.member_accessed(last, from.member_access(),
-                                        from.access_written());
-    }
-    definition.finish();
-    /* (the pattern's expressions of its enumerators were promoted as the
-       pattern's values say) */
-    if (dependent && fixed == FundamentalType::None &&
-        e.promotion_type() != pattern.promotion_type())
-        return context.not_yet(pattern.where(), "dcl.enum",
-                               "a member enumeration whose type depends on "
-                               "the template's arguments");
-    return done;
+    if (!dependent)
+        measure(value);
+    if (dependent && context.scope().kind() == ScopeKind::Block)
+        return context.not_yet(id, "temp.inst",
+                               "a local enumeration of values that depend on "
+                               "a template's arguments");
+    if (enumeration.is_pattern())
+        context.pattern_enumerator(declared, initializer, dependent,
+                                   fixed.has_value());
+    return declared;
 }
 
 /* [dcl.enum]/2: the previous enumerator's value increased by one, of the
@@ -398,19 +387,10 @@ EnumerationDefinition::increment(Location id, EnumeratorValue before) const
    type, the enumerator has the underlying type of that enumeration type,
    otherwise it has the same type as the expression." */
 Analysed<EnumeratorValue>
-EnumerationDefinition::initialized(Location initializer,
-                                   Expression written) const
+EnumerationDefinition::initialized(Expression analysed,
+                                   Location initializer) const
 {
-    Expression prvalue = written;
-    /* [temp.dep.constexpr]: known at instantiation */
-    if (written.is_value_dependent()) {
-        EnumeratorValue unknown{.dependent = true, .initializer = written};
-        if (!written.is_type_dependent() && written.type().is_integral())
-            unknown.type = written.type().representation();
-        if (fixed)
-            unknown.type = *fixed;
-        return unknown;
-    }
+    Expression prvalue = analysed;
     if (!prvalue.is_prvalue())
         prvalue = new (context) LvalueToRvalue{prvalue};
     Type type = prvalue.type().unqualified();
@@ -492,6 +472,14 @@ EnumerationDefinition::initialized(Location initializer,
    every value */
 void EnumerationDefinition::finish()
 {
+    /* [temp.dep.type]/9.2: known in an instantiation */
+    if (enumeration.is_dependent()) {
+        context.define_enumeration(
+            enumeration,
+            EnumerationCompletion::inferred(FundamentalType::None,
+                                            FundamentalType::None, 1, false));
+        return;
+    }
     if (fixed) {
         context.define_enumeration(
             enumeration,

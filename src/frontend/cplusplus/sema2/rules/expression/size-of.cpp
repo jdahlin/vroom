@@ -82,7 +82,7 @@ Analysed<Expression> ExpressionRules::measure(Location at, Location written,
     }
     /* [temp.dep.constexpr]/3: of a dependent type, its value at
        instantiation */
-    if (operand.is_dependent())
+    if (operand.is_instantiation_dependent())
         return new (context)
             SizeOf(written, Type::fundamental(context.size_type()), 0, alignof_,
                    measured, operand);

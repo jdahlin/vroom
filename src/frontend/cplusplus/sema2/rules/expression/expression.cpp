@@ -268,12 +268,33 @@ Checked ExpressionRules::not_being_deduced(SyntaxElement identifier, Name name,
                               name);
 }
 
+/* [temp.dep.expr]: the name `id` of a member of the class whose member this
+   is, known in each specialization: (*this).id, or where there is no
+   object, the class's */
+Expression ExpressionRules::dependent_base_member(SyntaxElement id)
+{
+    Location at = context.location(id);
+    Name name = context.name(id);
+    if (this_object())
+        if (auto object = this_expression(at))
+            return new (context) DependentMemberNode(at, *object, name, true);
+    Optional<Class> of;
+    for (Optional<Scope> s = context.scope(); s && !of; s = s->enclosing())
+        if (auto owner = s->owner())
+            of = owner->as_class();
+    return new (context) DependentScopeNameNode(id, Type::of_class(*of), name,
+                                                WrittenQualifier());
+}
+
 /* [expr.prim.id.unqual]/2, [expr.prim.id.qual]/2: the entity a lookup
    found for the name `identifier` */
 Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                                                    LookupResult found,
                                                    bool unqualified)
 {
+    /* [temp.dep.type]/6: a using-declaration's of a dependent base */
+    if (found.base_using())
+        return dependent_base_member(identifier);
     /* [class.mfct.non-static]/3: a non-static data member's name is
        (*this).name, named in the object's class ([class.access.base]/5,
        [class.protected]/1) */
@@ -417,9 +438,30 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     /* [class.static]/1: a static data member is named X::s; a class's
        other members named so wait */
     if (region->kind() == QualifiedRegion::Kind::Class &&
-        !found->first()->as_enumerator() && !found->first()->as_variable())
+        !found->first()->as_enumerator() && !found->first()->as_variable() &&
+        (!found->first()->as_data_member() || context.unevaluated))
         return context.not_yet(written, "expr.prim.id.qual",
                                "a qualified-id naming a member of a class");
+    /* [expr.ref]/7: the implicit (*this) is converted to the naming class,
+       of which the member's class may be one base of several */
+    auto data_member = found->first()->as_data_member();
+    if (data_member && !context.unevaluated && !found->base_using() &&
+        implies_object(*data_member)) {
+        Location place = context.location(identifier);
+        auto object = implicit_object(place, *data_member);
+        if (!object)
+            return object.failure();
+        Class naming = *region->owner()->as_class();
+        Declaration of = *object->type().as_class();
+        if (of != Declaration(naming) &&
+            object->type().as_class()->derives_from(naming)) {
+            if (object->type().as_class()->find_base(naming).count > 1)
+                return context.not_yet(written, "expr.ref",
+                                       "a member of an ambiguous base class");
+            Expression base = new (context) BaseSubobject(*object, naming);
+            return data_member_access(place, base, *data_member, false);
+        }
+    }
     return named_entity(identifier, *found);
 }
 

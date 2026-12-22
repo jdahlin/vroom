@@ -1116,18 +1116,6 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     Location required = defined->where();
     if (specifiers.constinit_)
         required = context.location(specifiers.constinit_);
-    /* [class.dtor]/15: a variable's definition potentially invokes its
-       destructor */
-    if (defines && !extern_) {
-        Type element = type;
-        while (auto array = element.as_array())
-            element = array->element();
-        if (auto destroyed = element.as_class())
-            if (Checked checked = AccessRules(context).destructor_accessible(
-                    id, *destroyed, AccessRules::Destroyed::Variable);
-                !checked)
-                return checked.failure();
-    }
     /* [dcl.init]/12: "If no initializer is specified for an object, the
        object is default-initialized." (/7: an object of class type by its
        default constructor) */
@@ -1140,13 +1128,17 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
             {.kind = InitializedEntity::Kind::Variable, .written = id});
         auto made =
             initialization.default_initialize(id, context.location(id), type);
+        /* (a recovery point: the variable is declared all the same) */
+        if (!made && made.failure().why == Failure::Diagnosed)
+            return *defined;
         if (!made)
             return made.failure();
         /* (a constexpr one without anything to do: all its members have
            their value from its zero-initialization, which it is given in
            static storage and no member is without in automatic) */
         Optional<Expression> value = *made;
-        if (!value && defined->is_constexpr() && !type.is_dependent())
+        if (!value && type.as_class() && defined->is_constexpr() &&
+            !type.is_dependent())
             value = Expression(new (context) ValueInitialized(id, type));
         if (value) {
             if (Checked checked = initialization.check_constexpr(
@@ -1159,7 +1151,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                 return checked.failure();
             context.initialize_variable(*defined, *value);
         }
-        return *defined;
+        return destroyed(id, *defined);
     }
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .written = id});
@@ -1193,7 +1185,24 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     if (!defined->is_constexpr() && context.binary_count() != binaries)
         initialization.check_full_expression(*value);
     context.initialize_variable(*defined, *value);
-    return *defined;
+    return destroyed(id, *defined);
+}
+
+/* [class.dtor]/15: a variable's definition potentially invokes its
+   destructor (clang: checked after its initialization) */
+Analysed<Variable> DeclarationRules::destroyed(SyntaxElement id,
+                                               Variable defined)
+{
+    Type element = defined.type();
+    while (auto array = element.as_array())
+        element = array->element();
+    if (auto c = element.as_class())
+        if (Checked checked = AccessRules(context).destructor_accessible(
+                id, *c, AccessRules::Destroyed::Variable);
+            !checked && checked.failure().why != Failure::Diagnosed)
+            return checked.failure();
+    /* (a recovery point: it is reported, the variable declared) */
+    return defined;
 }
 
 /* [class.static.data]/4: whether `id` is a static data member whose

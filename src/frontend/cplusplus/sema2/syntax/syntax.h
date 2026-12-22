@@ -2035,6 +2035,46 @@ inline SyntaxElement ptr_operator_token(PtrOperator op)
     return op[0];
 }
 
+/* an element of `e` is one of these keywords, or `e` is */
+inline bool has_keyword(SyntaxElement e,
+                        std::initializer_list<StandardKeyword> any)
+{
+    bool found = false;
+    if (e.is_token()) {
+        for (StandardKeyword k : any)
+            found = found || e.keyword() == k;
+        return found;
+    }
+    for (SyntaxElement child : e.elements())
+        found = found || (child.is_token() && has_keyword(child, any));
+    return found;
+}
+inline bool has_parameters(SyntaxElement e)
+{
+    if (e.is_token())
+        return false;
+    if (ParametersAndQualifiers::accepts(e.kind()))
+        return true;
+    bool found = false;
+    for (SyntaxElement child : e.elements())
+        found = found || has_parameters(child);
+    return found;
+}
+/* [class.mem]: whether a member-declaration, which was refused, may
+   declare a non-static data member or a virtual function (a pointer to
+   function is taken for a function) */
+inline bool may_change_layout(MemberSimpleDeclaration written)
+{
+    SyntaxElement specifiers = written.decl_specifier_seq();
+    if (!specifiers || has_keyword(specifiers, {StandardKeyword::Typedef,
+                                                StandardKeyword::Friend,
+                                                StandardKeyword::Static}))
+        return false;
+    if (has_keyword(specifiers, {StandardKeyword::Virtual}))
+        return true;
+    return !has_parameters(written.member_declarator_list());
+}
+
 /*
  * [dcl.decl]/4:
  *

@@ -167,4 +167,7 @@ class OverloadResolution
     ConversionSequenceRules ranking;
 };
 
+/* [expr.ass]/1: = and the compound assignment operators */
+bool is_assignment_operator(PreprocessingOpOrPunc op);
+
 } // namespace cplusplus::sema2

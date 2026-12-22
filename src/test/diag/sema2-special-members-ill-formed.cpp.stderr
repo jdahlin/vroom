@@ -22,7 +22,7 @@ sema2-special-members-ill-formed.cpp:28:26: error: object of type 'BR' cannot be
 sema2-special-members-ill-formed.cpp:27:13: note: copy assignment operator of 'BR' is implicitly deleted because base class 'AR' has a deleted copy assignment operator
 sema2-special-members-ill-formed.cpp:26:18: note: copy assignment operator of 'AR' is implicitly deleted because field 'r' is of reference type 'int &'
 sema2-special-members-ill-formed.cpp:31:26: error: object of type 'DC' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
-sema2-special-members-ill-formed.cpp:30:22: note: copy assignment operator of 'DC' is implicitly deleted because field 'c' has no copy assignment operator
+sema2-special-members-ill-formed.cpp:30:22: note: copy assignment operator of 'DC' is implicitly deleted because field 'c' has an inaccessible copy assignment operator
 sema2-special-members-ill-formed.cpp:34:27: error: object of type 'H2' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
 sema2-special-members-ill-formed.cpp:33:16: note: copy assignment operator of 'H2' is implicitly deleted because field 'm' has a deleted copy assignment operator
 sema2-special-members-ill-formed.cpp:32:18: note: copy assignment operator of 'R2' is implicitly deleted because field 'r' is of reference type 'int &'
@@ -36,4 +36,3 @@ sema2-special-members-ill-formed.cpp:42:25: error: object of type 'U' cannot be 
 sema2-special-members-ill-formed.cpp:41:21: note: copy assignment operator of 'U' is implicitly deleted because field 'c' is of const-qualified type 'const int'
 sema2-special-members-ill-formed.cpp:44:29: error: object of type 'Arr' cannot be assigned because its copy assignment operator is implicitly deleted [class.copy.assign]
 sema2-special-members-ill-formed.cpp:43:24: note: copy assignment operator of 'Arr' is implicitly deleted because field 'a' is of const-qualified type 'const int[2]'
-sema2-special-members-ill-formed.cpp:48:26: error: -fsema2 does not analyse an implicit copy assignment that calls a subobject's assignment operator yet [class.copy.assign]

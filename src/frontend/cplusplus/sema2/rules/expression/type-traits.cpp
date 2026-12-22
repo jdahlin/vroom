@@ -15,73 +15,13 @@
  *         clang-type-trait ( clang-type-trait-argument-list )
  */
 #include "expressions.h"
+#include "../class/special-members.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../declaration/declarations.h"
 
 namespace cplusplus::sema2
 {
-
-/* [basic.types]/10: "A type is a literal type if it is: cv void; or a
-   scalar type; or a reference type; or an array of literal type; or a
-   possibly cv-qualified class type that has all of the following
-   properties: it has a constexpr destructor, it is either a closure type,
-   an aggregate type, or has at least one constexpr constructor or
-   constructor template ... that is not a copy or move constructor, if it
-   is a union, at least one of its non-static data members is of
-   non-volatile literal type, and if it is not a union, all of its
-   non-static data members and base classes are of non-volatile literal
-   types" */
-static bool is_literal(Context &context, Type type)
-{
-    while (auto array = type.as_array())
-        type = array->element();
-    auto c = type.as_class();
-    if (!c)
-        return true;
-    if (auto destructor = c->provided_destructor();
-        destructor && destructor->constexpr_kind() == ConstexprKind::None)
-        return false;
-    bool constructible =
-        c->is_aggregate() || !c->has_constructors() ||
-        (c->default_constructor() && c->default_constructor_is_implicit());
-    for (Declaration d : context.lookup_in(
-             c->members(), Name::constructor_of(Declaration(*c).name()))) {
-        if (auto t = d.as_template(); t && t->pattern())
-            d = *t->pattern();
-        auto constructor = d.as_function();
-        if (!constructor ||
-            constructor->constexpr_kind() == ConstexprKind::None)
-            continue;
-        bool copies = false;
-        if (constructor->parameters().size() == 1)
-            if (auto reference =
-                    (*constructor->parameters().begin()).type.as_reference())
-                copies = context.unqualified(reference->referred()) ==
-                         Type::of_class(*c);
-        constructible = constructible || !copies;
-    }
-    if (!constructible)
-        return false;
-    for (BaseClass base : c->bases())
-        if (!is_literal(context, Type::of_class(base.base)))
-            return false;
-    bool union_ = c->key() == ClassKey::Union;
-    bool any = false;
-    bool every = true;
-    for (Declaration d : c->members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        bool literal = !member->type().is_volatile() &&
-                       is_literal(context, member->type());
-        any = any || literal;
-        every = every && literal;
-    }
-    if (union_)
-        return any || c->is_empty();
-    return every;
-}
 
 static Optional<TypeTraitKind> trait_named(const char *s, size_t n)
 {
@@ -122,17 +62,105 @@ enum class Completeness : uint8_t {
     BoundedElement,
     Itself,
 };
-/* [class.dtor]/12: "If a class has a base class with a virtual
-   destructor, its destructor (whether user- or implicitly-declared) is
-   virtual" */
-static bool virtual_destructor(Class c)
+static bool is_literal(Type type);
+
+/* [class.prop]/2: a trivial class "has one or more eligible default
+   constructors ..., all of which are trivial" ([ext:clang_type_traits] a
+   deleted one too) */
+static bool has_trivial_default(Class c)
 {
-    if (auto declared = c.destructor())
-        return declared->is_virtual();
-    uint32_t virtual_bases = 0;
+    return c.has_trivial_default_constructor() &&
+           (c.default_constructor() || c.default_constructor_is_implicit());
+}
+
+/* [dcl.constexpr]/3, [class.dtor]/9: a constexpr destructor, or an implicit
+   one whose subobjects' are */
+static bool constexpr_destructor(Class c)
+{
+    if (!c.has_nontrivial_destructor())
+        return true;
+    if (auto declared = c.provided_destructor())
+        return declared->constexpr_kind() != ConstexprKind::None;
+    /* (a union's is deleted or trivial) */
+    if (c.key() == ClassKey::Union)
+        return true;
+    if (c.has_virtual_bases())
+        return false;
+    bool all = true;
     for (BaseClass base : c.bases())
-        virtual_bases += static_cast<uint32_t>(virtual_destructor(base.base));
-    return virtual_bases != 0;
+        all = all && constexpr_destructor(base.base);
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto inner = without_extents(member->type()).element.as_class())
+                all = all && constexpr_destructor(*inner);
+    return all;
+}
+
+/* [basic.types]/10.5.2: "is either a closure type, an aggregate type, or
+   has at least one constexpr constructor or constructor template
+   (possibly inherited from a base class) that is not a copy or move
+   constructor" */
+static bool constexpr_constructible(Class c)
+{
+    if (c.is_aggregate())
+        return true;
+    if (!c.has_constructors())
+        return !c.has_virtual_bases();
+    for (Declaration d : c.members()) {
+        Optional<Function> f = d.as_function();
+        if (auto t = d.as_template(); t && t->pattern())
+            f = t->pattern()->as_function();
+        if (!f || !f->is_constructor())
+            continue;
+        /* (a defaulted default constructor's subobjects are literal) */
+        bool constexpr_ = f->constexpr_kind() != ConstexprKind::None ||
+                          (f->is_defaulted() && f->parameters().empty());
+        if (!constexpr_)
+            continue;
+        if (f->parameters().size() != 1)
+            return true;
+        auto reference = (*f->parameters().begin()).type.as_reference();
+        if (!reference || !reference->referred().as_class() ||
+            Declaration(*reference->referred().as_class()) != Declaration(c))
+            return true;
+    }
+    return false;
+}
+
+/* [basic.types]/10.5.3: "if it is a union, at least one of its non-static
+   data members is of non-volatile literal type"; /10.5.4: "if it is not a
+   union, all of its non-static data members and base classes are of
+   non-volatile literal types" */
+static bool is_literal(Class c)
+{
+    if (!constexpr_destructor(c) || !constexpr_constructible(c))
+        return false;
+    bool union_ = c.key() == ClassKey::Union;
+    uint32_t members = 0;
+    uint32_t literal = 0;
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member()) {
+            members++;
+            if (!without_extents(member->type()).element.is_volatile() &&
+                is_literal(member->type()))
+                literal++;
+        }
+    if (union_)
+        return !members || literal;
+    for (BaseClass base : c.bases())
+        if (base.virtual_ || !is_literal(base.base))
+            return false;
+    return members == literal;
+}
+
+/* [basic.types]/10: void, a scalar, a reference, an array of literal type,
+   a literal class */
+static bool is_literal(Type type)
+{
+    Type element = without_extents(type).element;
+    if (auto c = element.as_class())
+        return is_literal(*c);
+    return !element.as_function_type();
 }
 
 static Completeness completeness(TypeTraitKind trait)
@@ -367,21 +395,22 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
        which are trivial" */
     case TypeTraitKind::IsTrivial:
         if (c)
-            return object && c->has_trivial_default_constructor();
+            return object && has_trivial_default(*c) &&
+                   SpecialMemberRules(context).is_trivially_copyable(*c);
         return object;
     case TypeTraitKind::IsTriviallyCopyable:
-        return object;
+        return object &&
+               (!c || SpecialMemberRules(context).is_trivially_copyable(*c));
     case TypeTraitKind::IsStandardLayout:
         if (c)
             return c->is_standard_layout();
         return object;
     case TypeTraitKind::IsPod:
-        return object && (!c || (c->has_trivial_default_constructor() &&
-                                 c->is_standard_layout()));
-    /* [basic.types]/10: void, a scalar, a reference, an array of literal
-       type, a literal class (of the model, its members' types are) */
+        return object &&
+               (!c || (c->is_standard_layout() && has_trivial_default(*c) &&
+                       SpecialMemberRules(context).is_trivially_copyable(*c)));
     case TypeTraitKind::IsLiteral:
-        return !function && is_literal(context, u);
+        return is_literal(t);
     /* [dcl.init.aggr]/1: an array, or a class with "no user-declared or
        inherited constructors", "no private or protected direct non-static
        data members" and "no virtual, private, or protected direct base
@@ -406,10 +435,9 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
     case TypeTraitKind::IsFinal:
         return c && c->is_final();
     case TypeTraitKind::HasVirtualDestructor:
-        return c && virtual_destructor(*c);
-    /* (no pure virtual function in the model: no abstract class) */
+        return c && c->virtual_destructor_slot();
     case TypeTraitKind::IsAbstract:
-        return false;
+        return c && c->is_abstract();
     /* [meta.unary.prop] is_destructible: "Either T is a reference type, or
        T is a complete object type for which the expression
        declval<U&>().~U() is well-formed"; a class of the model's
@@ -500,7 +528,7 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
         result = Type::fundamental(context.size_type());
     bool dependent = false;
     for (Type type : types)
-        dependent = dependent || type.is_dependent();
+        dependent = dependent || type.is_instantiation_dependent();
     if (dependent)
         return new (context) TypeTraitExpression(at, result, 0, which, types);
     if (which == TypeTraitKind::IsSame)

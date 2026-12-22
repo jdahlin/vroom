@@ -148,6 +148,11 @@ class Diagnostics : public SourceReader
         {
             return d.trapped_count != before;
         }
+        /* its errors were an answer: an enclosing trap does not see them */
+        void answered()
+        {
+            d.trapped_count = before;
+        }
 
       private:
         Diagnostics &d;

@@ -7,3 +7,5 @@ work/testsuites/llvm/clang/test/SemaCXX/paren-list-agg-init.cpp:348:22	object c:
 work/testsuites/llvm/clang/test/SemaCXX/paren-list-agg-init.cpp:350:22	object d: ::vcc_claim::array_of<int, (2)>	[dcl.init]/17.5
 work/testsuites/llvm/clang/test/SemaCXX/warn-unsequenced-paren-list-init.cpp:13:7	object arr1: ::vcc_claim::array_of<int, (2)>	[dcl.init]/17.5
 work/testsuites/llvm/clang/test/SemaCXX/warn-unsequenced-paren-list-init.cpp:14:7	object arr2: ::vcc_claim::array_of<int, (2)>	[dcl.init]/17.5
+src/test/cxx/run/static-members.cpp:5:16	object table: ::vcc_claim::array_of<int, (3)>	[basic.types]/6
+src/test/cxx/sema/gram/dcl.meaning.cpp:25:12	object ua: ::vcc_claim::array_of<int, (10)>	[basic.types]/6
