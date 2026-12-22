@@ -241,6 +241,14 @@ static bool is_assignment_operator(PreprocessingOpOrPunc op)
     }
 }
 
+/* an operator function's operator as the expression writes it */
+static const char *operator_symbol(Name name)
+{
+    if (name == Name::operator_co_await())
+        return "co_await";
+    return preprocessing_op_or_punc_spelling(name.operator_token());
+}
+
 Failed OverloadResolution::none_viable(
     const char *message, const ScratchFrame<ConversionSequence> &sequences)
 {
@@ -601,8 +609,7 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
             at, "over.match.best",
             "use of overloaded operator '{}' is ambiguous (operand type "
             "'{}')",
-            preprocessing_op_or_punc_spelling(name.operator_token()),
-            arguments[0].type());
+            operator_symbol(name), arguments[0].type());
     else
         ambiguity = context.ill_formed(at, "over.match.best", ambiguous, name);
     Failed failed = *ambiguity;

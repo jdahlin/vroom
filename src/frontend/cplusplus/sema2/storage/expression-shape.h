@@ -122,6 +122,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
             shape.declaration = p.call.function;
         break;
     case ExpressionKind::BracedList:
+    case ExpressionKind::Await:
         shape.list = p.call.arguments;
         break;
     case ExpressionKind::Designated:

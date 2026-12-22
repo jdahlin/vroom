@@ -1,6 +1,7 @@
 /*
  * expression.cpp: [expr.pre] the expressions by their form.
  */
+#include "../declaration/coroutine-definition.h"
 #include "constant-expression.h"
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
@@ -73,7 +74,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         [&](UnaryOperation e) -> Result { return unary_operation(e); },
         [&](NoexceptExpression e) -> Result { return noexcept_expression(e); },
         [&](AwaitExpression e) -> Result {
-            return context.not_yet(e, "expr.await", "co_await");
+            return CoroutineRules(context, e).await(e);
         },
         [&](NewExpression e) -> Result { return new_expression(e); },
         [&](DeleteExpression e) -> Result { return delete_expression(e); },
@@ -105,7 +106,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
             return conditional_operation(e);
         },
         [&](YieldExpression e) -> Result {
-            return context.not_yet(e, "expr.yield", "co_yield");
+            return CoroutineRules(context, e).yield(e);
         },
         [&](ThrowExpression e) -> Result { return throw_expression(e); },
         [&](Assignment e) -> Result { return assignment(e); },

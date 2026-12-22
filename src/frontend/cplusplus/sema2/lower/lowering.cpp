@@ -250,6 +250,12 @@ void Lowering::function(Function f, Optional<Symbol> as)
        emitted */
     if (f.constexpr_kind() == ConstexprKind::Consteval)
         return;
+    /* [dcl.fct.def.coroutine]/5: the body a coroutine's is replaced by */
+    if (f.is_coroutine()) {
+        context.not_yet(f.where(), "dcl.fct.def.coroutine",
+                        "the code of a coroutine");
+        return;
+    }
     /* [dcl.fct]: a void result, a scalar's, or an object of class type
        ([abi:calls]); [class.this]/1: a member function's object pointer
        first.  The parameters are passed as the signature says when each is
@@ -1043,6 +1049,8 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
+    /* (a coroutine's: its body is not lowered) */
+    case ExpressionKind::Await:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
@@ -1486,6 +1494,8 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
+    /* (a coroutine's: its body is not lowered) */
+    case ExpressionKind::Await:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
@@ -2012,6 +2022,8 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
+    /* (a coroutine's: its body is not lowered) */
+    case ExpressionKind::Await:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:

@@ -1706,21 +1706,21 @@ sema/declaration/attribute-specifier.cpp:attribute_without_effect	65	declaration
 sema/declaration/attribute-specifier.cpp:does_not_apply	20	declarations-lookup	unclassified
 sema/declaration/attribute-specifier.cpp:gnu_attribute_without_effect	7	declarations-lookup	unclassified
 sema/declaration/attribute-specifier.cpp:preserve_flag	13	declarations-lookup	unclassified
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::await_expression	19	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::await_of	122	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::call_may_throw	22	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::class_of_operand	7	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_allocation	73	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_finish	18	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_member_call	65	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_return	50	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_start	307	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::nothrow_allocation_declared	23	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::promise_object	6	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::promise_static_call	51	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::required_member_call	11	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::yield_expression	33	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
-sema/declaration/coroutine-definition.cpp:name_of	6	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::await_expression	19	coroutines	ported	rules/expression/await-expression.cpp
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::await_of	122	coroutines	ported	rules/expression/await-expression.cpp
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::call_may_throw	22	coroutines	ported	context/exception-specification.cpp
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::class_of_operand	7	coroutines	ported	rules/declaration/coroutine-definition.cpp	analysis only, as the old one: lowering refuses a coroutine's code
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_allocation	73	coroutines	partial	rules/declaration/coroutine-definition.cpp	a promise type's allocation function template refuses
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_finish	18	coroutines	ported	rules/declaration/coroutine-definition.cpp	analysis only, as the old one: lowering refuses a coroutine's code
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_member_call	65	coroutines	partial	rules/expression/await-expression.cpp	a member that is no function (a function object) refuses
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_return	50	coroutines	ported	rules/statement/coroutine-return-statement.cpp
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_start	307	coroutines	partial	rules/declaration/coroutine-definition.cpp	a coroutine in a template refuses
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::nothrow_allocation_declared	23	coroutines	ported	rules/declaration/coroutine-definition.cpp	analysis only, as the old one: lowering refuses a coroutine's code
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::promise_object	6	coroutines	ported	rules/expression/await-expression.cpp
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::promise_static_call	51	coroutines	partial	rules/declaration/coroutine-definition.cpp	a non-static or template get_return_object_on_allocation_failure refuses
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::required_member_call	11	coroutines	ported	rules/expression/await-expression.cpp
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::yield_expression	33	coroutines	ported	rules/expression/await-expression.cpp
+sema/declaration/coroutine-definition.cpp:name_of	6	coroutines	ported	rules/declaration/coroutine-definition.cpp	analysis only, as the old one: lowering refuses a coroutine's code
 sema/declaration/decl-specifier.cpp:SemanticAnalysis::base_member_type_access	24	declarations-lookup	unclassified
 sema/declaration/decl-specifier.cpp:SemanticAnalysis::class_specifier_before	11	declarations-lookup	unclassified
 sema/declaration/decl-specifier.cpp:SemanticAnalysis::decl_specifier_seq	1161	declarations-lookup	unclassified
@@ -3097,7 +3097,7 @@ sema/statement/iteration-statement.cpp:SemanticAnalysis::range_based_for	238	sta
 sema/statement/iteration-statement.cpp:SemanticAnalysis::range_call	126	statements	ported	rules/statement/range-for.cpp
 sema/statement/jump-statement.cpp:SemanticAnalysis::base_class_of	7	statements	missing		implicit move ([class.copy.elision]/3): M2's branch rewrites the return
 sema/statement/jump-statement.cpp:SemanticAnalysis::implicitly_movable	32	statements	missing		implicit move ([class.copy.elision]/3): M2's branch rewrites the return
-sema/statement/jump-statement.cpp:SemanticAnalysis::jump_statement	57	statements	partial	rules/statement/jump-statement.cpp	co_return refuses; gotos are in labels.cpp
+sema/statement/jump-statement.cpp:SemanticAnalysis::jump_statement	57	statements	partial	rules/statement/jump-statement.cpp	gotos are in labels.cpp
 sema/statement/jump-statement.cpp:SemanticAnalysis::move_to_other_class	44	statements	missing		implicit move ([class.copy.elision]/3): M2's branch rewrites the return
 sema/statement/jump-statement.cpp:SemanticAnalysis::return_statement	244	statements	partial	rules/statement/jump-statement.cpp	implicit move and elision are M2's, deduced return types M5's
 sema/statement/jump-statement.cpp:SemanticAnalysis::takes_only_lvalue_of	21	statements	missing		implicit move ([class.copy.elision]/3): M2's branch rewrites the return

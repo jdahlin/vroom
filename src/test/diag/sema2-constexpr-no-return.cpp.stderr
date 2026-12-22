@@ -1,0 +1,6 @@
+sema2-constexpr-no-return.cpp:3:15: error: no return statement in constexpr function [dcl.constexpr]
+sema2-constexpr-no-return.cpp:5:15: error: no return statement in constexpr function [dcl.constexpr]
+sema2-constexpr-no-return.cpp:7:18: error: no return statement in constexpr function [dcl.constexpr]
+sema2-constexpr-no-return.cpp:8:15: error: no return statement in consteval function [dcl.constexpr]
+sema2-constexpr-no-return.cpp:9:24: error: no return statement in constexpr function [dcl.constexpr]
+sema2-constexpr-no-return.cpp:10:15: error: no return statement in constexpr function [dcl.constexpr]

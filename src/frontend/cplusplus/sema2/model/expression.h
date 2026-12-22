@@ -119,6 +119,10 @@ enum class ExpressionKind : uint8_t {
     Comma,           /* [expr.comma]: the left a discarded-value
                         expression, then the right, whose type and category
                         it has */
+    Await,           /* [expr.await]/3-/5: of arguments() o, await-ready (a
+                        bool), await-suspend and await-resume, whose type
+                        and category it has; what they and the coroutine's
+                        promise and handle name are DeclaredValues */
     Conditional,     /* [expr.cond]: one of two operands of one type and
                         category, chosen by a bool prvalue */
     PostIncrement,   /* [expr.post.incr]: E++ or E--, the prvalue of E's

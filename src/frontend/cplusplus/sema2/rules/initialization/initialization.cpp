@@ -615,7 +615,8 @@ Analysed<Expression> InitializationRules::class_copy(Expression glvalue)
     if (c.declares_copy_constructor()) {
         ScratchFrame<Expression> arguments(context.scratch);
         arguments.append(glvalue);
-        auto made = construct(entity.written, c, arguments);
+        auto made =
+            construct(entity.written, entity_place(glvalue), c, arguments);
         /* [over.match.copy]/1.1: of the converting constructors alone */
         if (made && made->kind() == ExpressionKind::Construct &&
             made->called().is_explicit())
@@ -1480,6 +1481,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
         return none_value;
     case ExpressionKind::New:
     case ExpressionKind::Throw:
+    case ExpressionKind::Await:
         for (Expression operand : e.operands())
             (void)warn_operations(operand);
         return none_value;

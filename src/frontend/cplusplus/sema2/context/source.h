@@ -180,6 +180,8 @@ class SourceReader
     VaListForm va_list_form() const;
     /* [ext:gnu_float128]: the target's __float128 (x86-64's) */
     bool has_float128() const;
+    /* -fexceptions: a handler runs */
+    bool exceptions() const;
     /* [basic.compound]: a pointer's */
     ObjectLayout pointer_layout() const;
     /* [conv.integral]/3: "Otherwise, the result is the unique value of the

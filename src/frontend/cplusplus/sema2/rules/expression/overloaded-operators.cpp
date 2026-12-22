@@ -84,7 +84,10 @@ ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
                                      Expression left,
                                      Optional<Expression> right)
 {
-    PreprocessingOpOrPunc primary = preprocessing_op_or_punc_primary(op);
+    /* (co_await has no punctuator) */
+    PreprocessingOpOrPunc primary = op;
+    if (op != PreprocessingOpOrPunc::Count)
+        primary = preprocessing_op_or_punc_primary(op);
     ScratchFrame<Expression> operands(context.scratch);
     operands.append(left);
     if (right)
@@ -187,8 +190,10 @@ ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
     bool built_in = true;
     for (Expression operand : operands)
         built_in = built_in && !operand.type().as_class();
-    built_in =
-        built_in || (primary == PreprocessingOpOrPunc::Ampersand && !right);
+    /* ([expr.await]/3: "If no viable functions are found, o is a.") */
+    built_in = built_in ||
+               (primary == PreprocessingOpOrPunc::Ampersand && !right) ||
+               primary == PreprocessingOpOrPunc::Count;
     if (built_in) {
         auto viable = resolution.any_viable();
         if (!viable)

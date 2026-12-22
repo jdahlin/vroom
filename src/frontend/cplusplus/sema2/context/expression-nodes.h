@@ -604,6 +604,17 @@ struct BracedListNode : ExpressionNode {
     }
 };
 
+/* [expr.await]/4: "The await-expression has the same type and value
+   category as the await-resume expression.", the last of `parts` */
+struct AwaitNode : ExpressionNode {
+    AwaitNode(Location at, const ScratchFrame<Expression> &parts)
+        : ExpressionNode(at, parts[3].type(), parts[3].category(),
+                         ExpressionKind::Await, {.call = {}})
+    {
+        record.payload.call.arguments = made_in().listed(parts.span());
+    }
+};
+
 /* [dcl.init.aggr]/3.1: `clause` for the element `element` designates */
 struct DesignatedNode : ExpressionNode {
     template <class At>

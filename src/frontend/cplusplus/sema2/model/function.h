@@ -261,6 +261,12 @@ class Function : public Declaration
     /* [dcl.attr.noreturn]/1 */
     void mark_noreturn(Context &context);
     bool is_noreturn() const;
+    /* [dcl.fct.def.coroutine]/1: "A function is a coroutine if its
+       function-body encloses a coroutine-return-statement, an
+       await-expression, or a yield-expression"; [dcl.constexpr]/3: then no
+       constexpr function (a lambda's operator()) */
+    void mark_coroutine(Context &context);
+    bool is_coroutine() const;
     /* [ext:gnu_attributes]: __attribute__((nonnull)): a null pointer
        argument is not a constant expression */
     void mark_nonnull(Context &context);

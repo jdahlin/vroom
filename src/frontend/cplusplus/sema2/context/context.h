@@ -221,6 +221,8 @@ class Context : public Diagnostics
         /* [except.handle]/13: in a handler of a constructor's
            function-try-block */
         bool constructor_handler = false;
+        /* [expr.await]/2: in a handler, where nothing awaits */
+        bool handler = false;
         /* [class.copy.elision]/3: the first declaration the innermost
            try-block's compound-statement can have made */
         DeclarationIndex try_declarations;
@@ -244,6 +246,18 @@ class Context : public Diagnostics
         Optional<Declaration> member_defined;
     };
     Nesting nesting;
+    /* [dcl.fct.def.coroutine]: of the function whose body is analysed */
+    struct Coroutine {
+        /* its promise type and h's std::coroutine_handle<P>, once a
+           co_await, co_yield or co_return is met */
+        Optional<Class> promise, handle;
+        /* why it can be no coroutine: reported once */
+        Optional<Failed> failed;
+        /* its first return statement, address of a label and variable
+           length array, which a coroutine shall not have */
+        Optional<Location> returns, label_address, variable_length;
+    };
+    Coroutine coroutine;
     /* [stmt.label]: the label of this name visible here, if one is
        declared or used in the function so far; one made, of the function
        or (`local`, [ext:gnu_local_labels]) of this block; its labeled
@@ -642,6 +656,8 @@ class Context : public Diagnostics
         /* the lambda-expression is a template's: each instantiation
            converts what its captures are initialized with */
         bool in_template = false;
+        /* declared constexpr: its operator() is so whatever its body */
+        bool constexpr_ = false;
         /* where its names of constants begin in `constant_names` */
         uint32_t constants = 0;
     };
@@ -905,6 +921,7 @@ class FunctionScope
                   Optional<Function> function, ParameterList written)
         : returns(context.return_type), function_(context.function_),
           current(context.current), nesting(context.nesting, {}),
+          coroutine(context.coroutine, {}),
           jumps(context.first_jump, context.pending_jumps.size()),
           labels(context.first_label, context.function_labels.size()),
           names(context.outside_parameter_names,
@@ -928,6 +945,7 @@ class FunctionScope
     Restore<Scope> current;
     /* (a function's body is in no loop nor switch) */
     Restore<Context::Nesting> nesting;
+    Restore<Context::Coroutine> coroutine;
     Restore<uint32_t> jumps, labels, names;
     Context &entered;
 };

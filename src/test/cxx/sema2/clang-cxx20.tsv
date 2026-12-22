@@ -266,7 +266,7 @@ SemaCXX/builtin-type-order.cpp#2	not-yet	dcl.pre
 SemaCXX/builtin_vectorelements.cpp	not-yet	dcl.attr.grammar
 SemaCXX/c99.cpp	not-parsed
 SemaCXX/char8_t.cpp	not-yet	over.literal
-SemaCXX/co_await-ast.cpp	not-yet	expr.await
+SemaCXX/co_await-ast.cpp	agree
 SemaCXX/co_await-range-for.cpp	not-parsed
 SemaCXX/compare-function-pointer.cpp	not-yet	expr.spaceship
 SemaCXX/concept-crash-on-diagnostic.cpp	not-yet	abi:mangle.template-arg
@@ -324,7 +324,7 @@ SemaCXX/coroutine-noreturn.cpp	not-yet	temp.names
 SemaCXX/coroutine-promise-ctor.cpp	not-yet	temp.names
 SemaCXX/coroutine-rvo.cpp	not-yet	temp.names
 SemaCXX/coroutine-seh.cpp	not-yet	temp.names
-SemaCXX/coroutine-traits-undefined-template.cpp	not-yet	stmt.return.coroutine
+SemaCXX/coroutine-traits-undefined-template.cpp	agree
 SemaCXX/coroutine-unevaluate.cpp	not-yet	temp.names
 SemaCXX/coroutine-unhandled_exception-warning.cpp	not-yet	temp.names
 SemaCXX/coroutine-unhandled_exception-warning.cpp#2	not-yet	temp.names
@@ -747,7 +747,7 @@ src/test/cxx/sema/gram/dcl.attr.statement.cpp	agree
 src/test/cxx/sema/gram/dcl.constexpr-default-initialized-class.cpp	agree
 src/test/cxx/sema/gram/dcl.enum-qualified-enum-head-name.cpp	not-parsed
 src/test/cxx/sema/gram/dcl.enum-refused-initializer-continues.cpp	not-yet	dcl.fct
-src/test/cxx/sema/gram/dcl.fct.def.coroutine.cpp	not-yet	expr.await
+src/test/cxx/sema/gram/dcl.fct.def.coroutine.cpp	agree
 src/test/cxx/sema/gram/dcl.fct.def.default-assign-nonconst.cpp	not-yet	over.match.oper
 src/test/cxx/sema/gram/dcl.fct.def.default-would-delete.cpp	not-yet	class.mem
 src/test/cxx/sema/gram/dcl.fct.def.unparsed-body.cpp	not-yet	dcl.attr.grammar
@@ -946,7 +946,7 @@ src/test/cxx/sema/gram/temp.expl.spec.qualified-declaration.cpp	not-yet	temp.exp
 src/test/cxx/sema/gram/temp.expl.spec.qualified-variable-declaration.cpp	not-yet	temp.expl.spec
 src/test/cxx/sema/gram/temp.expl.spec.static-member-declaration.cpp	not-yet	temp.expl.spec
 src/test/cxx/sema/gram/temp.expl.spec.variable-declaration.cpp	not-yet	temp.expl.spec
-src/test/cxx/sema/gram/temp.explicit-coroutine-body.cpp	not-yet	stmt.return.coroutine
+src/test/cxx/sema/gram/temp.explicit-coroutine-body.cpp	not-yet	dcl.fct.def.coroutine
 src/test/cxx/sema/gram/temp.explicit.after-specialization.cpp	agree
 src/test/cxx/sema/gram/temp.explicit.member-body-error.cpp	agree
 src/test/cxx/sema/gram/temp.explicit.member-class.cpp	not-yet	dcl.type.elab

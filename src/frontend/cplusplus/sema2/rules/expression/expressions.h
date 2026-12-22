@@ -115,6 +115,8 @@ class ExpressionRules
     friend class LambdaRules;
     /* [stmt.ranged]: the operators and calls it is written with */
     friend class RangeForRules;
+    /* [expr.await]/3, [dcl.fct.def.coroutine]/5: the calls they imply */
+    friend class CoroutineRules;
     /* (a constructor's call passes its arguments as a call does) */
     friend class InitializationRules;
     friend class DeclarationRules;

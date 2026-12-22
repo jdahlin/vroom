@@ -253,6 +253,7 @@ Analysed<Statement> StatementRules::handler(syntax::Handler written, bool last)
        redeclared in the handler's outermost block; without one, those of
        the parameters */
     Context::Nesting inner = context.nesting;
+    inner.handler = true;
     if (what.variable || function)
         inner.controlled = context.scope();
     Restore<Context::Nesting> nesting(context.nesting, inner);

@@ -346,7 +346,9 @@ Evaluated Evaluator::node(Expression e)
     case ExpressionKind::Requirement:
         return unsupported(e.where(), "temp.dep.constexpr",
                            "a value-dependent constant expression");
-    /* [expr.const]/5: "a throw-expression" */
+    /* [expr.const]/5: "an await-expression", "a yield-expression", "a
+       throw-expression" */
+    case ExpressionKind::Await:
     case ExpressionKind::Throw:
         return stated(e, "subexpression not valid in a constant expression");
     /* [expr.const]/5: transient allocations, and a dynamic_cast or typeid

@@ -195,7 +195,8 @@ static Run<ExpressionIndex> call_arguments(const Storage &home,
     if (record.kind == ExpressionKind::MemberCall ||
         record.kind == ExpressionKind::Construct ||
         record.kind == ExpressionKind::Aggregate ||
-        record.kind == ExpressionKind::BracedList)
+        record.kind == ExpressionKind::BracedList ||
+        record.kind == ExpressionKind::Await)
         return record.payload.call.arguments;
     return record.of(ExpressionKind::Call).call.arguments;
 }
@@ -1213,6 +1214,11 @@ bool Declaration::access_written() const
 bool Declaration::has_internal_linkage() const
 {
     return home->declarations[slot].internal;
+}
+
+bool Function::is_coroutine() const
+{
+    return record().coroutine;
 }
 
 bool Function::is_deleted() const

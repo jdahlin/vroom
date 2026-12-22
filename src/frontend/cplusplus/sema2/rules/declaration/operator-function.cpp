@@ -34,6 +34,8 @@ static OperatorForm operator_form(PreprocessingOpOrPunc op)
                 .any_count = false};
     case PreprocessingOpOrPunc::Tilde:
     case PreprocessingOpOrPunc::Exclamation:
+    /* (co_await) */
+    case PreprocessingOpOrPunc::Count:
         return {.unary = true,
                 .binary = false,
                 .member_only = false,

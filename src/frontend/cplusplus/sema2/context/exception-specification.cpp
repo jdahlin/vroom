@@ -311,6 +311,12 @@ OperandEffects operand_effects(Expression e)
         return found;
     case ExpressionKind::Caught:
         return found;
+    /* [expr.await]/5: each of its calls */
+    case ExpressionKind::Await:
+        for (Expression part : e.arguments())
+            found.add(temporary_effects(part));
+        found.calls = true;
+        return found;
     case ExpressionKind::PostIncrement:
         found = operand_effects(e.operand());
         found.side_effects = true;

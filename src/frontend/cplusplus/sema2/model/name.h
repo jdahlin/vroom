@@ -52,6 +52,11 @@ class Name
     {
         return Name(operator_bit | static_cast<uint32_t>(op));
     }
+    /* operator co_await, whose operator is a keyword: the operator Count */
+    static constexpr Name operator_co_await()
+    {
+        return operator_of(PreprocessingOpOrPunc::Count);
+    }
     constexpr bool is_operator() const
     {
         return (identifier & operator_bit) != 0;

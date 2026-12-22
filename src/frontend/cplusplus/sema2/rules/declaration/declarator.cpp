@@ -612,8 +612,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
     /* [class.dtor]/1: ~ class-name names a destructor */
     if (DestructorTypeId destructor = syntax::destructor_declarator_id(d1))
         id = destructor;
-    /* [over.oper]/1: operator @ names an operator function (of
-       new, delete and co_await not yet) */
+    /* [over.oper]/1: operator @ names an operator function */
     if (OperatorFunctionId op = syntax::operator_declarator_id(d1)) {
         auto allocation = syntax::allocation_function_words(op);
         /* [except.spec]/10: "A deallocation function
@@ -1057,6 +1056,7 @@ Analysed<Type> DeclarationRules::variable_length_array(SyntaxElement bound,
     context.warning(context.location(bound), "vla-cxx-extension",
                     "variable length arrays in C++ are a Clang extension");
     InitializationRules(context).explain_not_constant(prvalue, prvalue.type());
+    context.coroutine.variable_length = context.location(bound);
     /* the bound as std::size_t */
     Expression size =
         ConversionRules(context).integral(prvalue, context.size_type());

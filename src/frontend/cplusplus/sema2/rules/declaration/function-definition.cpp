@@ -10,6 +10,7 @@
  *         = default ;
  *         = delete ;
  */
+#include "coroutine-definition.h"
 #include "declarations.h"
 #include "../template/templates.h"
 #include "../statement/statements.h"
@@ -383,14 +384,21 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
                                      constructor);
         body = statements.guarded(context.location(written), *body, handlers);
     }
+    /* (one without a return statement is defined all the same) */
+    bool returns = true;
+    if (defined)
+        returns = static_cast<bool>(
+            constexpr_result(Function(*defined), static_cast<bool>(body)));
     /* [dcl.fct.def.general]: the definition gives the function its body,
        and its parameters' names */
     if (body && defined) {
         Function f(*defined);
         if (Checked deduced = finish_return_deduction(f); !deduced)
             return deduced.failure();
+        if (Checked checked = CoroutineRules::finish(context, f); !checked)
+            return checked.failure();
         f.define(context, *body, parameters, parameter_scope);
-        if (f.constexpr_kind() == ConstexprKind::Constexpr &&
+        if (returns && f.constexpr_kind() == ConstexprKind::Constexpr &&
             !f.object_class() && !f.specialization() &&
             f.definition_parameters().begin() ==
                 f.definition_parameters().end())
@@ -400,6 +408,29 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
                 return checked.failure();
     }
     return body;
+}
+
+/* [dcl.constexpr]/6: "if no argument values exist such that an invocation of
+   the function ... could be an evaluated subexpression of a core constant
+   expression", no diagnostic required: flowing off the end of a function
+   that returns a value ([stmt.return]/2), which clang diagnoses where no
+   return statement is written.  Of a body with errors only a coroutine's
+   says so: the others' may be in the return statement */
+Checked DeclarationRules::constexpr_result(Function f, bool complete)
+{
+    if (f.constexpr_kind() == ConstexprKind::None || f.is_constructor() ||
+        Declaration(f).name().is_destructor() || f.return_type().is_void() ||
+        f.return_type().is_dependent() ||
+        f.declared_return_type().has_placeholder() || context.coroutine.returns)
+        return done;
+    auto coroutine = context.coroutine.failed;
+    if (!complete && !(coroutine && coroutine->why == Failure::Diagnosed))
+        return done;
+    const char *kind = "constexpr";
+    if (f.constexpr_kind() == ConstexprKind::Consteval)
+        kind = "consteval";
+    return context.ill_formed(f.where(), "dcl.constexpr",
+                              "no return statement in {} function", kind);
 }
 
 } // namespace cplusplus::sema2

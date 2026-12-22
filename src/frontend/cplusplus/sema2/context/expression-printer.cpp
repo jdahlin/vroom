@@ -556,6 +556,10 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         context.append_type(out, e.destroyed_type());
         out.append("()");
         return;
+    case ExpressionKind::Await:
+        out.append("co_await ");
+        print(e.argument(0), 3);
+        return;
     case ExpressionKind::Throw:
         out.append("throw");
         if (auto thrown = e.thrown()) {

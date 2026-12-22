@@ -662,13 +662,15 @@ inline OperatorFunctionId operator_declarator_id(SyntaxElement id)
 
 /* [over.oper]/1: the operator an operator-function-id names, by its
    primary spelling: the punctuator after `operator` (the first of `()`
-   and `[]`); none for new, delete and co_await */
+   and `[]`; Count: the keyword co_await); none for new and delete */
 inline Optional<PreprocessingOpOrPunc>
 operator_function_operator(OperatorFunctionId id)
 {
     SyntaxElement token = id[1];
     if (!token || !token.is_token())
         return none_value;
+    if (token.is(StandardKeyword::CoAwait))
+        return PreprocessingOpOrPunc::Count;
     for (uint32_t i = 0;
          i < static_cast<uint32_t>(PreprocessingOpOrPunc::Count); i++) {
         auto op = static_cast<PreprocessingOpOrPunc>(i);
@@ -723,6 +725,25 @@ template <class Frame> void handlers(SyntaxElement seq, Frame *out)
 inline bool catches_all(ExceptionDeclaration written)
 {
     return !written.type_specifier_seq();
+}
+
+/* [expr.await]/1, [expr.yield]: the operand after co_await or co_yield */
+inline SyntaxElement awaited_operand(AwaitExpression written)
+{
+    return written[1];
+}
+inline SyntaxElement yielded_operand(YieldExpression written)
+{
+    return written[1];
+}
+
+/* [stmt.return.coroutine]/1: a coroutine-return-statement's operand ({}
+   without one) */
+inline SyntaxElement co_returned_operand(CoroutineReturnStatement written)
+{
+    if (SyntaxRef(written).size() != 3)
+        return {};
+    return written[1];
 }
 
 /* [expr.throw]/1: a throw-expression's operand ({} without one) */

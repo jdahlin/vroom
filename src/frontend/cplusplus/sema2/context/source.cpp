@@ -45,6 +45,8 @@ static const char *operator_spelling(PreprocessingOpOrPunc op)
 #include "../../lexer/operator-or-punctuator.inc"
 #undef PREPROCESSING_OP_OR_PUNC
     });
+    if (op == PreprocessingOpOrPunc::Count)
+        return "operator co_await";
     if (op == PreprocessingOpOrPunc::LeftParenthesis)
         return "operator()";
     if (op == PreprocessingOpOrPunc::LeftBracket)
@@ -180,7 +182,7 @@ SourceReader::dropped_attribute_after(SyntaxRef written)
 
 Name SourceReader::name(SyntaxElement identifier)
 {
-    /* [over.oper]/1: operator @ (refused before for co_await) */
+    /* [over.oper]/1: operator @ */
     if (!identifier.is_token() &&
         OperatorFunctionId::accepts(identifier.kind())) {
         OperatorFunctionId written(identifier);
@@ -361,6 +363,11 @@ SourceReader::fundamental_layout(FundamentalType type) const
 bool SourceReader::has_float128() const
 {
     return tokens.files.behavior.long_double_fraction_bits == 63;
+}
+
+bool SourceReader::exceptions() const
+{
+    return tokens.files.behavior.exceptions;
 }
 
 VaListForm SourceReader::va_list_form() const

@@ -571,6 +571,9 @@ class DeclarationRules
                                       Type return_type,
                                       FunctionParameters parameters,
                                       Optional<Function> defined);
+    /* [dcl.constexpr]/6: the function whose body was just analysed
+       (`complete`: without an error) returns something */
+    Checked constexpr_result(Function f, bool complete);
     /* [basic.scope.block]/2: an error when the name redeclares a
        parameter in the function's outermost block */
     Checked parameter_not_redeclared(SyntaxElement id);

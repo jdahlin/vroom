@@ -18,6 +18,7 @@
  * ([temp.res]/8), and instantiated by each call.  In a template the
  * closure type is the pattern of each instantiation's own.
  */
+#include "../declaration/coroutine-definition.h"
 #include "lambda.h"
 #include "../../context/encodable.h"
 #include "../../context/expression-nodes.h"
@@ -52,6 +53,9 @@ Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
     ExpressionIndex start = context.next_expression();
     StatementRules statements(context);
     auto analysed = statements.compound_statement(written.compound_statement());
+    if (lambda.constexpr_)
+        (void)DeclarationRules(context).constexpr_result(
+            *lambda.call, static_cast<bool>(analysed));
     if (!analysed)
         return analysed.failure();
     if (Checked deduced =
@@ -61,6 +65,8 @@ Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
     if (Checked checked = constant_names_captured(lambda, start); !checked)
         return checked.failure();
     Function call = *lambda.call;
+    if (Checked checked = CoroutineRules::finish(context, call); !checked)
+        return checked.failure();
     call.define(context, *analysed, parameters, parameter_scope);
     return done;
 }
@@ -191,6 +197,8 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     DeclarationRules declarations(context);
     if (declared) {
         lambda_specifiers(SyntaxRef(declared), &specifiers);
+        if (specifiers.constexpr_)
+            lambda.constexpr_ = true;
         if (specifiers.throws)
             return context.not_yet(specifiers.throws, "except.spec",
                                    "a dynamic-exception-specification");

@@ -11,6 +11,7 @@
  *         declaration-statement
  *         attribute-specifier-seq_opt try-block
  */
+#include "../declaration/coroutine-definition.h"
 #include "../../context/statement-nodes.h"
 #include "statements.h"
 #include "../declaration/declarations.h"
@@ -37,7 +38,7 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         [&](SelectionStatement s) -> Result { return selection_statement(s); },
         [&](IterationStatement s) -> Result { return iteration_statement(s); },
         [&](CoroutineReturnStatement s) -> Result {
-            return context.not_yet(s, "stmt.return.coroutine", "co_return");
+            return CoroutineRules(context, s).returned(s);
         },
         [&](TryBlock s) -> Result { return try_block(s); },
         /* [stmt.dcl]: declaration-statement */
