@@ -253,3 +253,24 @@ void bindings(Sealed s, Twice t)
     int u, v;
     auto [u, v, w] = t;
 }
+
+/* in an instantiation: every mem-initializer, every statement that
+   declares nothing, and every handler */
+template <class T> struct Body {
+    int a, b;
+    Body() : a(T::first), b(T::second)
+    {
+        T::third();
+        {
+            T::fourth();
+        }
+        try {
+        } catch (int) {
+            T::fifth();
+        } catch (...) {
+            T::sixth();
+        }
+        T::seventh();
+    }
+};
+Body<int> body;

@@ -742,7 +742,9 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
     bind_parameters(substitution, definition, *pattern.parameter_scope(),
                     counts);
     /* [class.base.init]: a constructor's mem-initializers, each
-       substituted, of the specialization's bases and members */
+       substituted, of the specialization's bases and members (and each's
+       errors its own, the body analysed after them) */
+    Failures failed;
     if (used.is_constructor()) {
         /* (owned: looked at below by work that uses the scratch) */
         OwnedArray<Declaration> initialized;
@@ -753,31 +755,39 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
                 base = Type::of_class(*c);
             if (base) {
                 auto made_substituted = substitution.type(*base);
-                if (!made_substituted)
-                    return made_substituted.failure();
+                if (!made_substituted) {
+                    failed.add(made_substituted.failure());
+                    continue;
+                }
                 Optional<Type> made = *made_substituted;
-                if (!made)
-                    return context.ill_formed(
+                if (!made) {
+                    failed.add(context.ill_formed(
                         target.where(), "class.base.init",
                         "a constructor initializer invalid with the "
-                        "template's arguments");
+                        "template's arguments"));
+                    continue;
+                }
                 /* [class.base.init]/2 (clang's words) */
-                if (!made->as_class())
-                    return context.ill_formed(
+                if (!made->as_class()) {
+                    failed.add(context.ill_formed(
                         target.where(), "class.base.init",
                         "constructor initializer '{}' does not name a class",
-                        *made);
+                        *made));
+                    continue;
+                }
                 Class subobject = *made->as_class();
                 Class whole = *used.object_class();
                 bool base_of = subobject == whole ||
                                whole.virtual_base(subobject).has_value();
                 for (BaseClass direct : whole.bases())
                     base_of = base_of || direct.base == subobject;
-                if (!base_of)
-                    return context.ill_formed(
+                if (!base_of) {
+                    failed.add(context.ill_formed(
                         target.where(), "class.base.init",
                         "type '{}' is not a direct or virtual base of '{}'",
-                        *made, Declaration(whole));
+                        *made, Declaration(whole)));
+                    continue;
+                }
                 initialized.append(subobject);
                 continue;
             }
@@ -786,35 +796,43 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
         ScratchFrame<Expression> values(context.scratch);
         for (MemberInitializer initializer : pattern.initializers()) {
             auto value = substitution.expression(initializer.initializer);
-            if (!value)
-                return value.failure();
+            if (!value) {
+                failed.add(value.failure());
+                continue;
+            }
             values.append(*value);
         }
-        CheckedSpan<const Declaration> with_values(initialized.data(),
-                                                   initialized.size());
-        if (!initialized.empty())
-            used.set_member_initializers(context, with_values, values.span());
-        /* /9: the other subobjects, default-initialized (a delegating
-           constructor's by its target) */
-        Class of = *used.object_class();
-        bool delegates =
-            initialized.size() == 1 && initialized[0] == Declaration(of);
-        SpecialMemberRules special(context);
-        Optional<UninitializedSubobject> missing;
-        if (!delegates)
-            missing = special.uninitialized_subobject(of, with_values, false);
-        if (missing)
-            return special.must_initialize(used.where(), of, *missing);
-        if (!delegates)
-            if (Checked called =
-                    InitializationRules(context).default_initialize_subobjects(
-                        of, with_values, used.where());
-                !called)
-                return called;
+        /* (a failed one leaves its subobject's initialization unknown) */
+        if (!failed) {
+            CheckedSpan<const Declaration> with_values(initialized.data(),
+                                                       initialized.size());
+            if (!initialized.empty())
+                used.set_member_initializers(context, with_values,
+                                             values.span());
+            /* /9: the other subobjects, default-initialized (a delegating
+               constructor's by its target) */
+            Class of = *used.object_class();
+            bool delegates =
+                initialized.size() == 1 && initialized[0] == Declaration(of);
+            SpecialMemberRules special(context);
+            Optional<UninitializedSubobject> missing;
+            if (!delegates)
+                missing =
+                    special.uninitialized_subobject(of, with_values, false);
+            if (missing)
+                return special.must_initialize(used.where(), of, *missing);
+            if (!delegates)
+                if (Checked called = InitializationRules(context)
+                                         .default_initialize_subobjects(
+                                             of, with_values, used.where());
+                    !called)
+                    return called;
+        }
     }
     auto made = substitution.statement(*body);
-    if (!made)
-        return made.failure();
+    failed.add(made);
+    if (failed)
+        return failed.failed();
     /* (its parameters as the definition names them, the variables of
        `parameter_scope`, which lowering reads by name) */
     SpecialMemberRules(context).prepare_calls(used);
