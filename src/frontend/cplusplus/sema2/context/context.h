@@ -540,6 +540,81 @@ class Context : public Diagnostics
     {
         return function_;
     }
+    /* [expr.prim.lambda]: the lambda-expression whose function call operator
+       is being analysed (the innermost: `outer` the one it is in) */
+    struct LambdaBody {
+        Class closure;
+        /* its operator(), a generic lambda's pattern, once declared */
+        Optional<Function> call;
+        Optional<LambdaBody &> outer;
+        /* the function the outermost one is in (none: an initializer) */
+        Optional<Function> enclosing;
+        Location introducer;
+        /* [expr.prim.lambda.capture]/1: its capture-default */
+        CaptureDefault capture_default = CaptureDefault::None;
+        /* the lambda-expression is a template's: each instantiation
+           converts what its captures are initialized with */
+        bool in_template = false;
+        /* where its names of constants begin in `constant_names` */
+        uint32_t constants = 0;
+    };
+    Optional<LambdaBody &> lambda_body;
+    /* ... when the function being analysed is its operator() (not one
+       instantiated within) */
+    Optional<LambdaBody &> active_lambda() const
+    {
+        if (!lambda_body || !function_ || !lambda_body->call ||
+            !(Declaration(*function_) == Declaration(*lambda_body->call)))
+            return none_value;
+        return lambda_body;
+    }
+    /* [basic.def.odr]/4: the names in lambda bodies of enclosing variables
+       usable in constant expressions: whether each is an odr-use, which
+       captures the variable, is known at the end of its body */
+    struct ConstantName {
+        Expression name;
+        /* the lvalue-to-rvalue conversion is applied to it, or to a member
+           of it */
+        bool value_read = false;
+    };
+    OwnedArray<ConstantName> constant_names;
+    /* ... `value_read` of those from `first` on set by the expressions made
+       since `from` */
+    void find_value_reads(ExpressionIndex from, uint32_t first);
+    /* the index the next expression will have */
+    ExpressionIndex next_expression() const;
+    /* [expr.prim.lambda.closure]/1: the closure type of a
+       lambda-expression at `at`, a class of the current scope, written in
+       `enclosing` */
+    Class declare_closure(Location at, Optional<Function> enclosing);
+    /* ... its operator() (a function, or a template) */
+    void closure_call_operator(Closure closure, Declaration call);
+    void closure_written_captures(Closure closure, CaptureDefault by);
+    /* ... of the pattern's lambda-expression `pattern`, instantiated */
+    void closure_pattern(Closure closure, Closure pattern);
+    /* [expr.prim.lambda.capture]/10: its next capture */
+    void add_capture(Closure closure, const Capture &capture);
+    /* [abi:closure-types]: the closure types made since `first`, in no
+       function, are written in the initializer of `entity`, or in the
+       default argument of its parameter `parameter` places from the last */
+    ClosureIndex next_closure() const;
+    void closures_written_in(ClosureIndex first, Declaration entity,
+                             uint32_t parameter);
+    /* [abi:closure-types]: whether its name is by its place and signature
+       (else it is unique to the translation unit) */
+    bool closure_numbered(Closure closure) const;
+    /* ... else its number in the unit, taken when first asked */
+    uint32_t unit_closure_number(Closure closure) const;
+    struct UnitNumbers {
+        /* its own, 1 the first (0: not named yet); of the first closure of
+           a function, how many of the function's have one */
+        uint32_t number, counted;
+    };
+    /* (by closure; the back end's, asked of a finished analysis) */
+    mutable Table<ClosureIndex, UnitNumbers> unit_numbers;
+    mutable uint32_t namespace_closures = 0;
+    /* [expr.prim.id.unqual]/3: `e`, a name, is the expression `as` */
+    void name_captured(Expression e, Expression as);
     /* [expr.context]/1: how many unevaluated operands enclose what is being
        analysed, held by a Restore */
     uint32_t unevaluated = 0;

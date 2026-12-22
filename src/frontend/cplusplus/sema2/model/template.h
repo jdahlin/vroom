@@ -34,6 +34,8 @@ struct TemplateParameter {
     TemplateParameterPosition position;
     /* [temp.param]/6: a non-type parameter's type (adjusted, /10) */
     StoredType type;
+    /* [dcl.spec.auto]/2: of a parameter declared with auto */
+    bool invented = false;
     /* [temp.param]/18: a template parameter pack */
     bool pack = false;
     /* [temp.param]/12: where its default template-argument is, from this

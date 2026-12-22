@@ -5,6 +5,7 @@
  * a class's assignment operator is overload resolution's, not yet here).
  */
 #include "expressions.h"
+#include "lambda.h"
 #include "../../context/expression-nodes.h"
 #include "../class/special-members.h"
 #include "../initialization/initialization.h"
@@ -155,6 +156,14 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
             return class_assignment(context.location(parts.op), *left, *right);
         if (*called)
             return **called;
+        /* (a closure type's conversion to pointer to function) */
+        auto plain = LambdaRules(context).function_pointer(
+            *right, left->type().unqualified());
+        if (!plain)
+            return plain.failure();
+        if (*plain && !op.compound && left->type().as_pointer())
+            return assignment_values(context.location(parts.op), none_value,
+                                     *left, **plain);
         return context.not_yet(parts.op, "over.match.oper",
                                "an assignment of an operand of class type");
     }

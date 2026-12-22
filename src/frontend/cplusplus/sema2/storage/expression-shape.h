@@ -71,6 +71,9 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
         if (p.identified.of_expression)
             shape.field(p.identified.operand);
         break;
+    /* (its captures' initializers are its closure type's) */
+    case ExpressionKind::Lambda:
+        break;
     case ExpressionKind::Name:
         shape.declaration = p.name.declaration;
         break;

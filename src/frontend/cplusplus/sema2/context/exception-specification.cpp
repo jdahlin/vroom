@@ -99,6 +99,7 @@ OperandEffects operand_effects(Expression e)
     /* (a dependent operand is decided at instantiation: the
        noexcept-expression is value-dependent then) */
     case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:

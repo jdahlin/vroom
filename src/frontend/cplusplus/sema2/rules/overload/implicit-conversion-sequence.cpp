@@ -18,6 +18,7 @@
  * list-initialization sequences yet.
  */
 #include "implicit-conversion-sequence.h"
+#include "../expression/lambda.h"
 #include "../template/templates.h"
 #include "../conversion/standard-conversions.h"
 
@@ -53,6 +54,8 @@ int form_order(Sequence::Form form)
 {
     if (form == Sequence::Form::Standard)
         return 0;
+    if (form == Sequence::Form::UserDefined)
+        return 1;
     return 2;
 }
 
@@ -172,6 +175,16 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
         if (derived_to_base(from, to)) {
             s.conversion.operation = ConversionKind::DerivedToBase;
             s.conversion.rank = ConversionRank::Conversion;
+            return s;
+        }
+        /* [over.ics.user]: by a closure type's conversion function */
+        if (to.as_pointer()) {
+            auto pointer = LambdaRules(context).function_pointer(argument, to);
+            if (!pointer)
+                return pointer.failure();
+            if (!*pointer)
+                return bad();
+            s.form = Sequence::Form::UserDefined;
             return s;
         }
         if (to.as_class() && to.as_class()->has_constructors())

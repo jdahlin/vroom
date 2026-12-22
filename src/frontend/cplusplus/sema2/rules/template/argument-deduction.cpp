@@ -66,7 +66,13 @@ TemplateRules::call_candidate(Template of,
            argument */
         if (i == arguments.size())
             break;
-        if (!deduce_from_argument(parameter.type, arguments[i], deduced))
+        /* [temp.arg.explicit]/6: "Implicit conversions ([conv]) will be
+           performed on a function argument to convert it to the type of the
+           corresponding function parameter if the parameter type contains no
+           template-parameters that participate in template argument
+           deduction." */
+        if (!deduce_from_argument(parameter.type, arguments[i], deduced) &&
+            !all_explicit(parameter.type, deduced))
             return Optional<Function>();
         i++;
     }
@@ -160,7 +166,7 @@ TemplateRules::obligations_hold(Template of,
 }
 
 Analysed<Optional<Function>> TemplateRules::declared_specialization(
-    Template of, Type returns, ParameterList declared,
+    Template of, Optional<Type> returns, ParameterList declared,
     CheckedSpan<const TemplateArgument> specified,
     Optional<SpecializationDeclared> own)
 {
@@ -201,7 +207,7 @@ Analysed<Optional<Function>> TemplateRules::declared_specialization(
             return Optional<Function>();
         ++a;
     }
-    if (!deduce_type(function.return_type(), returns, deduced))
+    if (returns && !deduce_type(function.return_type(), *returns, deduced))
         return Optional<Function>();
     auto made = deduced_specialization(of, deduced, own);
     if (!made || !*made)
@@ -209,7 +215,7 @@ Analysed<Optional<Function>> TemplateRules::declared_specialization(
     /* [temp.explicit]/6: the two declarations of one entity, of one type
        ([basic.link]) */
     Function f = **made;
-    if (!(f.return_type() == returns))
+    if (returns && !(f.return_type() == *returns))
         return Optional<Function>();
     a = declared.begin();
     for (Parameter parameter : f.parameters()) {
@@ -218,6 +224,32 @@ Analysed<Optional<Function>> TemplateRules::declared_specialization(
         ++a;
     }
     return made;
+}
+
+/* every template parameter `p` names was specified: through the types it
+   is made of (false: one deduced, or a form whose parameters are not
+   walked) */
+bool TemplateRules::all_explicit(Type p, const ScratchFrame<Deduced> &deduced)
+{
+    if (!p.is_dependent())
+        return true;
+    if (auto array = p.as_array())
+        return !array->has_dependent_bound() &&
+               all_explicit(array->element(), deduced);
+    if (auto position = p.unqualified().as_template_parameter())
+        return position->depth == depth && position->index < deduced.size() &&
+               deduced[position->index].explicit_;
+    if (auto pointer = p.as_pointer())
+        return all_explicit(pointer->pointee(), deduced);
+    if (auto reference = p.as_reference())
+        return all_explicit(reference->referred(), deduced);
+    auto function = p.as_function_type();
+    if (!function)
+        return false;
+    bool specified = all_explicit(function->return_type(), deduced);
+    for (Type parameter : function->parameter_types())
+        specified = specified && all_explicit(parameter, deduced);
+    return specified;
 }
 
 /* [temp.deduct.call]/2-/4: P and A adjusted, then matched */

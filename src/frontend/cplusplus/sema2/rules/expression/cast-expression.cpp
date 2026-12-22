@@ -11,6 +11,7 @@
  *         ( type-id ) cast-expression
  */
 #include "expressions.h"
+#include "lambda.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../conversion/standard-conversions.h"
@@ -138,6 +139,15 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     if (to.as_array() || to.as_function_type())
         return context.not_yet(at, "expr.static.cast",
                                "a cast to an array or function type");
+    if (to.as_pointer() && operand.type().as_class()) {
+        auto pointer = LambdaRules(context).function_pointer(operand, to);
+        if (!pointer)
+            return pointer.failure();
+        /* [expr.static.cast]/4: as T t(E) */
+        if (*pointer && by_static)
+            return InitializationRules(context).copy_initialize(
+                to.unqualified(), **pointer);
+    }
     if (to.as_class() || operand.type().as_class())
         return context.not_yet(at, "expr.static.cast",
                                "a cast to or from a class type");

@@ -7,6 +7,7 @@
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
+#include "lambda.h"
 #include "../overload/overload-resolution.h"
 #include "../../model/namespace.h"
 #include "../conversion/standard-conversions.h"
@@ -61,7 +62,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
             return context.not_yet(e, "temp.names", "a template-id");
         },
         [&](LambdaExpression e) -> Result {
-            return context.not_yet(e, "expr.prim.lambda", "a lambda");
+            return LambdaRules(context).expression(e);
         },
         [&](FoldExpression e) -> Result {
             return context.not_yet(e, "expr.prim.fold", "a fold-expression");
@@ -281,7 +282,13 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
        (*this).name, named in the object's class ([class.access.base]/5,
        [class.protected]/1) */
     if (auto data_member = found.first()->as_data_member()) {
-        auto object = implicit_object(identifier, *data_member);
+        /* (an init-capture, the member of a closure type) */
+        if (auto of = data_member->scope().owner()->as_class();
+            of && of->is_closure())
+            return LambdaRules(context).named(context.location(identifier),
+                                              *data_member);
+        auto object =
+            implicit_object(context.location(identifier), *data_member);
         if (!object)
             return object.failure();
         if (auto naming = object->type().as_class(); unqualified && naming)
@@ -300,7 +307,8 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
             return checked.failure();
     auto variable = found.first()->as_variable();
     if (variable)
-        return new (context) VariableName(identifier, *variable);
+        return LambdaRules(context).named(context.location(identifier),
+                                          *variable);
     /* [temp.param]/8: a non-type template parameter's name is a prvalue
        of its type (value-dependent, [temp.dep.constexpr]/2) */
     if (found.first()->as_template_parameter() ==
@@ -482,7 +490,11 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
             return called.failure();
         if (*called)
             return **called;
-        if (star)
+        auto plain = LambdaRules(context).operand(*operand);
+        if (!plain)
+            return plain.failure();
+        operand = plain;
+        if (star && operand->type().as_class())
             return context.ill_formed(op, "expr.unary.op",
                                       "indirection requires pointer operand "
                                       "('{}' invalid)",
@@ -566,10 +578,15 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
             return called.failure();
         if (*called)
             return **called;
-        return context.ill_formed(token, "expr.unary.op",
-                                  "invalid argument type '{}' to unary "
-                                  "expression",
-                                  operand->type());
+        auto plain = LambdaRules(context).operand(*operand);
+        if (!plain)
+            return plain.failure();
+        operand = plain;
+        if (operand->type().as_class())
+            return context.ill_formed(token, "expr.unary.op",
+                                      "invalid argument type '{}' to unary "
+                                      "expression",
+                                      operand->type());
     }
     return unary_values(context.location(syntax::unary_operator(written)), op,
                         *operand);
@@ -637,7 +654,7 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
         return id_expression(token);
     switch (token.keyword()) {
     case StandardKeyword::This:
-        return this_expression(token);
+        return this_expression(context.location(token));
     case StandardKeyword::Nullptr:
     case StandardKeyword::True:
     case StandardKeyword::False:

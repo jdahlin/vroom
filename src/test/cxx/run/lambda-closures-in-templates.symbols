@@ -1,0 +1,48 @@
+_Z2f1IiET_S0_S0_ weak comdat
+_Z2f1IlET_S0_S0_ weak comdat
+_Z2mkIiEDaT_ weak comdat
+_Z2mkIlEDaT_ weak comdat
+_Z3cstILi3EEiv weak comdat
+_Z3cstILi4EEiv weak comdat
+_Z3objI1WEiT_ weak comdat
+_Z3objIZ4mainE3$_2EiT_ local
+_Z4obj2I1WEiRKT_ weak comdat
+_Z4obj2IZ4mainE3$_3EiRKT_ local
+_Z5applyIZ4mainE3$_0EiT_i local
+_Z5applyIZ4mainE3$_1EiT_i local
+_ZL1PPKcii local
+_ZL6numberi local
+_ZN1VIiE2goEi weak comdat
+_ZN1VIiE3depEi weak comdat
+_ZN1VIiE4nestEi weak comdat
+_ZN1VIiE6helperEi weak comdat
+_ZNK1VIiE1nMUlvE_clEv weak comdat
+_ZNK1WclEi weak comdat
+_ZZ2f1IiET_S0_S0_ENKUliiE_clEii weak comdat
+_ZZ2f1IiET_S0_S0_ENKUlvE0_clEv weak comdat
+_ZZ2f1IiET_S0_S0_ENKUlvE_clEv weak comdat
+_ZZ2f1IiET_S0_S0_ENUliE_clEi weak comdat
+_ZZ2f1IlET_S0_S0_ENKUlllE_clEll weak comdat
+_ZZ2f1IlET_S0_S0_ENKUlvE0_clEv weak comdat
+_ZZ2f1IlET_S0_S0_ENKUlvE_clEv weak comdat
+_ZZ2f1IlET_S0_S0_ENUllE_clEl weak comdat
+_ZZ2mkIiEDaT_ENKUliE_clEi weak comdat
+_ZZ2mkIlEDaT_ENKUllE_clEl weak comdat
+_ZZ3cstILi3EEivENKUlvE_clEv weak comdat
+_ZZ3cstILi4EEivENKUlvE_clEv weak comdat
+_ZZ3objI1WEiT_ENKUliE_clEi weak comdat
+_ZZ3objIZ4mainE3$_2EiT_ENKUliE_clEi local
+_ZZ4mainENK3$_0clEi local
+_ZZ4mainENK3$_1clEi local
+_ZZ4mainENK3$_2clEi local
+_ZZ4mainENK3$_3clEi local
+_ZZ4obj2I1WEiRKT_ENKUliE_clEi weak comdat
+_ZZ4obj2IZ4mainE3$_3EiRKT_ENKUliE_clEi local
+_ZZN1VIiE2goEiENKUlvE0_clEv weak comdat
+_ZZN1VIiE2goEiENKUlvE1_clEv weak comdat
+_ZZN1VIiE2goEiENKUlvE2_clEv weak comdat
+_ZZN1VIiE2goEiENKUlvE_clEv weak comdat
+_ZZN1VIiE3depEiENKUlvE_clEv weak comdat
+_ZZN1VIiE4nestEiENKUlvE_clEv weak comdat
+_ZZZN1VIiE4nestEiENKUlvE_clEvENKUlvE_clEv weak comdat
+main global

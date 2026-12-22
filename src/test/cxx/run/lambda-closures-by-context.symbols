@@ -1,0 +1,62 @@
+_Z2cei weak comdat
+_Z2fdii global
+_Z2ltii global
+_Z3twov global
+_Z4callIZ4mainE3$_0EiT_ local
+_Z4callIZ4mainE3$_1EiT_ local
+_Z4loopv global
+_Z4refsv global
+_Z4statv global
+_Z4two2v weak comdat
+_Z5byrefv global
+_Z5call1IZ4mainE3$_2EiRKT_i local
+_Z5call1IZ4mainE3$_3EiRKT_i local
+_Z5recuri global
+_Z6conditb global
+_ZL1PPKcii local
+_ZL2sfv local
+_ZL2sv local
+_ZL3sifv local
+_ZL6numberi local
+_ZN1A1gEi weak comdat
+_ZN1AC2Ev weak comdat
+_ZN1N1Z1wEv weak comdat
+_ZN1N1ZC2Ev weak comdat
+_ZN1N1qE global
+_ZN1N1rEv weak comdat
+_ZNK1A1fMUlvE_clEv weak comdat
+_ZNK1A1hMUlvE_clEv weak comdat
+_ZNK3$_0clEv local
+_ZZ2ceiENKUliE_clEi weak comdat
+_ZZ2ceiENKUlvE_clEv weak comdat
+_ZZ2ltiiENK3$_0clEii local
+_ZZ3twovENK3$_0clEii local
+_ZZ3twovENK3$_1clEi local
+_ZZ3twovENK3$_2clEi local
+_ZZ4loopvENK3$_0clEv local
+_ZZ4mainEN3$_4clEv local
+_ZZ4mainENK3$_0clEv local
+_ZZ4mainENK3$_1clEv local
+_ZZ4mainENK3$_2clEi local
+_ZZ4mainENK3$_3clEi local
+_ZZ4refsvEN3$_0clEv local
+_ZZ4refsvENK3$_1clEv local
+_ZZ4statvE1s local
+_ZZ4statvENK3$_0clEv local
+_ZZ4two2vENKUliE0_clEi weak comdat
+_ZZ4two2vENKUliE1_clEi weak comdat
+_ZZ4two2vENKUliE_clEi weak comdat
+_ZZ4two2vENKUliiE_clEii weak comdat
+_ZZ5byrefvENK3$_0clEv local
+_ZZ5byrefvENK3$_1clEv local
+_ZZ5recuriENK3$_0clEi local
+_ZZ6conditbENK3$_0clEv local
+_ZZL2sfvENK3$_0clEv local
+_ZZL3sifvENKUlvE_clEv local
+_ZZN1A1gEiEd_NKUlvE_clEv weak comdat
+_ZZN1N1Z1wEvENKUlvE_clEv weak comdat
+_ZZN1N1rEvENKUlvE_clEv weak comdat
+_ZZZN1N1Z1wEvENKUlvE_clEvENKUlvE_clEv weak comdat
+gu global
+iv weak comdat
+main global

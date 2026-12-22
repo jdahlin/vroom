@@ -171,6 +171,14 @@ struct DeferredDefault {
     SyntaxElement initializer;
 };
 
+/* [temp.param]: the position of the next parameter of the template-head
+   being read in the scope `current`, after `parameters` */
+TemplateParameterPosition
+next_template_position(Scope current,
+                       const ScratchFrame<TemplateParameter> &parameters);
+/* `declared` with `replacement` in the place of its placeholder */
+Type with_placeholder(Context &context, Type declared, Type replacement);
+
 class DeclarationRules
 {
   public:
@@ -309,7 +317,18 @@ class DeclarationRules
     Analysed<Type> new_deduced_type(SyntaxElement at, Type declared,
                                     Expression initial);
 
+    /* [expr.prim.lambda.closure]/3 (rules/expression/lambda-expression.cpp):
+       a generic lambda's template parameters, and a lambda-declarator's
+       parameter-declaration-clause and noexcept-specifier */
+    Checked
+    lambda_template_parameters(TemplateParameterList written,
+                               LambdaDeclarator declarator,
+                               ScratchFrame<TemplateParameter> *parameters);
+    Analysed<FunctionParameters> lambda_parameters(LambdaDeclarator written,
+                                                   FunctionParameters list);
+
   private:
+    friend class LambdaRules;
     /* [dcl.spec]: the type the decl-specifier-seq specifies */
     /* (specifiers: where typedef, constexpr or consteval may appear, set
        from them) */
@@ -349,6 +368,9 @@ class DeclarationRules
     /* [except.spec]/2: whether it is non-throwing */
     Analysed<bool> noexcept_specifier(SyntaxElement written);
     Failed exception_specification_mismatch(SyntaxElement id, Function earlier);
+    /* [dcl.spec.auto]/2: the invented template parameter the next parameter
+       with auto declares (none: auto is refused) */
+    Optional<TemplateParameterPosition> invented;
     Checked parameter_declaration(syntax::ParameterDeclaration written,
                                   FunctionParameters &list,
                                   ScratchFrame<Name> &names);

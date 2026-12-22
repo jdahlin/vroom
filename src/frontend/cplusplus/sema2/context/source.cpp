@@ -99,12 +99,12 @@ Location SourceReader::last_location(SyntaxRef written) const
 
 /* a token's spelling without the __ before and after it ([lex.name]/3
    reserves such names to the implementation), into `out` */
-static size_t unreserved_spelling(TokenStream &tokens, SyntaxElement token,
+static size_t unreserved_spelling(TokenStream &tokens, TokenIndex token,
                                   std::array<char, 64> &out)
 {
     common::Buffer spelled{};
     buffer_fixed(&spelled, out.data(), out.size() - 1);
-    size_t n = tokens.spelling(token.token(), &spelled);
+    size_t n = tokens.spelling(token, &spelled);
     if (spelled.failed)
         return 0;
     if (n > 4 && out[0] == '_' && out[1] == '_' && out[n - 1] == '_' &&
@@ -120,18 +120,44 @@ SourceReader::AttributeToken
 SourceReader::attribute_token(const syntax::SyntaxAttribute &a)
 {
     AttributeToken made;
-    made.length = unreserved_spelling(tokens, a.name, made.identifier);
+    made.length = unreserved_spelling(tokens, a.name.token(), made.identifier);
     if (a.gnu)
         made.scope = AttributeNamespace::Gnu;
     if (!a.scope)
         return made;
     AttributeToken scope;
-    scope.length = unreserved_spelling(tokens, a.scope, scope.identifier);
+    scope.length =
+        unreserved_spelling(tokens, a.scope.token(), scope.identifier);
     made.scope = AttributeNamespace::Other;
     if (scope.names("gnu"))
         made.scope = AttributeNamespace::Gnu;
     if (scope.names("clang") || scope.names("_Clang"))
         made.scope = AttributeNamespace::Clang;
+    return made;
+}
+
+Optional<SourceReader::AttributeToken>
+SourceReader::dropped_attribute_after(SyntaxRef written)
+{
+    /* (such an attribute may be among the node's tokens, after its last
+       child) */
+    SyntaxElement last = written;
+    while (!last.is_token()) {
+        SyntaxElement within = last;
+        for (SyntaxElement child : within.elements())
+            last = child;
+        if (last == within)
+            return none_value;
+    }
+    TokenIndex after = last.token() + 1;
+    AttributeToken keyword;
+    keyword.length = unreserved_spelling(tokens, after, keyword.identifier);
+    if (!keyword.names("attribute"))
+        return none_value;
+    /* __attribute__ ( ( NAME */
+    AttributeToken made;
+    made.length = unreserved_spelling(tokens, after + 3, made.identifier);
+    made.scope = AttributeNamespace::Gnu;
     return made;
 }
 

@@ -18,14 +18,15 @@ StatementRules::compound_statement(syntax::CompoundStatement written)
     BlockScope block(context);
     ScratchFrame<sema2::Statement> statements(context.scratch);
     uint32_t operators = context.binary_count();
-    /* (after an ill-formed expression-statement, which declares nothing
-       the statements after it may name, they are analysed too, for their
-       errors: the block is ill-formed) */
+    /* (after an ill-formed statement the ones after it are analysed too,
+       for their errors: the block is ill-formed; a name an ill-formed
+       declaration would have declared is refused where it is used) */
     Optional<Failed> failed;
     for (syntax::Statement s : written.statement_seq().statements()) {
         auto analysed = statement(s);
         if (!analysed && analysed.failure().why == Failure::Diagnosed &&
-            ExpressionStatement::accepts(s.kind())) {
+            (ExpressionStatement::accepts(s.kind()) ||
+             SimpleDeclaration::accepts(s.kind()))) {
             failed = analysed.failure();
             continue;
         }

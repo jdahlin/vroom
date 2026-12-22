@@ -137,8 +137,9 @@ Symbol Lowering::implicit_member(Class c, bool destructor)
         if (made.of == c && made.destructor == destructor)
             return made.symbol;
     OwnedBuffer name;
-    Mangler(context, name.get()).implicit_member_symbol(c, destructor);
-    Symbol made = back_end.inline_function(name.data(), name.size());
+    Mangler mangler(context, name.get());
+    mangler.implicit_member_symbol(c, destructor);
+    Symbol made = used_function(name, mangler);
     implicit_members.append(
         {.of = c, .destructor = destructor, .symbol = made});
     return made;
@@ -1211,6 +1212,15 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
                      .align = scalar_bytes(*scalar),
                      .is_volatile = type.is_volatile()},
                     initial_value(type, element, b));
+        } else if (auto bytes = context.layout(type);
+                   bytes && type.as_array() &&
+                   element.category() != ValueCategory::Prvalue &&
+                   element.type().as_array()) {
+            /* [expr.prim.lambda.capture]/15: an array captured by copy, its
+               elements trivially copyable (LambdaRules::by_copy) */
+            Value captured = address(element, b);
+            b.copy(place, bytes->alignment, captured, bytes->alignment,
+                   bytes->size);
         } else {
             refuse(member->where(), "dcl.init.aggr",
                    "lowering the initialization of a member of this type");
@@ -1383,6 +1393,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
         (void)dynamic_cast_value(e, b);
         return;
     case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
@@ -1633,6 +1644,15 @@ void Lowering::explicit_instantiation(Function f)
     inline_used.append(f);
 }
 
+/* [dcl.inline]/6, [abi:vague]: a function defined in each unit that uses
+   it, or this unit's alone if its name says so */
+Symbol Lowering::used_function(const OwnedBuffer &name, const Mangler &mangler)
+{
+    if (mangler.unit_local())
+        return back_end.defined_function(name.data(), name.size(), true);
+    return back_end.inline_function(name.data(), name.size());
+}
+
 Symbol Lowering::function_symbol(Function f)
 {
     if (auto made = symbols[f.index()])
@@ -1646,7 +1666,8 @@ Symbol Lowering::function_symbol(Function f)
         return made;
     }
     OwnedBuffer name;
-    Mangler(context, name.get()).symbol(f);
+    Mangler mangler(context, name.get());
+    mangler.symbol(f);
     Symbol made = back_end.declared_function(name.data(), name.size());
     /* [temp.explicit]/10: another unit's (an explicit instantiation
        declaration's, not instantiated here) */
@@ -1660,7 +1681,7 @@ Symbol Lowering::function_symbol(Function f)
     bool instantiated = f.explicitly() == Explicitly::No &&
                         (f.specialization() || f.instantiated_from());
     if (f.body() && (defined_where_used(f) || instantiated)) {
-        made = back_end.inline_function(name.data(), name.size());
+        made = used_function(name, mangler);
         inline_used.append(f);
     } else if (f.body()) {
         made = back_end.defined_function(name.data(), name.size(),
@@ -1825,6 +1846,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     /* [expr.post.incr]/1: "The value computation of the ++ expression is
        sequenced before the modification of the operand object" */
     case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
@@ -2304,6 +2326,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Unary:
     case ExpressionKind::Logical:
     case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:

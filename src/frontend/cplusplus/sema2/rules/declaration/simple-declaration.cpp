@@ -674,6 +674,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     /* [dcl.type.auto.deduct]/2.1: a variable's placeholder is replaced by
        the type deduced from its initializer, analysed once, here */
     Optional<Expression> deduced_from;
+    ClosureIndex closures = context.next_closure();
     if (specifiers.placeholder) {
         Restore<Optional<Context::Deducing>> deducing(
             context.deducing, Context::Deducing{.name = context.name(id),
@@ -973,6 +974,10 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         initialization.check_full_expression(*value);
     }
     context.initialize_variable(*defined, *value);
+    /* [abi:closure-types]: "the initializers of inline or templated
+       variables" */
+    if (defined->is_inline())
+        context.closures_written_in(closures, *defined, 0);
     return *defined;
 }
 

@@ -2,6 +2,7 @@
  * initialization.cpp: [dcl.init] Initializers.
  */
 #include "initialization.h"
+#include "../expression/lambda.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
@@ -189,6 +190,19 @@ Analysed<Expression> InitializationRules::list_element(Type destination,
    otherwise, the object is zero-initialized"; /6: "if T is a scalar type
    ([basic.types]), the object is initialized to the value obtained by
    converting the integer literal 0 (zero) to T" */
+/* an object of a class in one of its own default member initializers, not
+   all of them analysed yet */
+Checked InitializationRules::initializers_known(Location at, Type type)
+{
+    auto pending = context.enclosing_initializer_class();
+    auto c = type.as_class();
+    if (pending && c && *c == *pending && !c->has_constructors())
+        return context.not_yet(at, "class.mem",
+                               "an object of a class initialized in a default "
+                               "member initializer of its own");
+    return done;
+}
+
 Analysed<Expression> InitializationRules::value_initialize(Type destination,
                                                            Location at)
 {
@@ -196,6 +210,8 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
     if (Checked made = TemplateRules(context).complete(destination); !made)
         return made.failure();
     Type type = destination.unqualified();
+    if (Checked known = initializers_known(at, type); !known)
+        return known.failure();
     if (type.as_pointer()) {
         Expression zero = new (context)
             LiteralExpression(at, Type::fundamental(FundamentalType::Int), 0,
@@ -899,6 +915,15 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
     auto from = source.as_pointer();
     if (!from) {
         /* (a class's conversion function, [class.conv.fct]) */
+        if (auto c = source.as_class(); c && c->is_closure()) {
+            auto made =
+                LambdaRules(context).function_pointer(initializer, destination);
+            if (!made)
+                return made.failure();
+            if (!*made)
+                return no_conversion(declared, written);
+            return pointer_conversion(declared, pointer, **made);
+        }
         if (source.as_class())
             return context.not_yet(initializer.where(), "conv",
                                    "this conversion to a pointer");
@@ -1193,6 +1218,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
 {
     switch (e.kind()) {
     case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:

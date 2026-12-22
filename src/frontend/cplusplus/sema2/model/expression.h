@@ -12,6 +12,8 @@
 namespace cplusplus::sema2
 {
 
+class Class;
+
 class Declaration;
 class Function;
 class DataMember;
@@ -107,48 +109,51 @@ enum class ExpressionKind : uint8_t {
     TemplateParameterValue, /* [temp.param]/8: a non-type template
                                parameter's name, a prvalue of its type
                                (value-dependent) */
-    Dependent,              /* an operation one of whose operands is
+    /* [expr.prim.lambda]: a lambda-expression in a template, whose closure
+       type each instantiation makes its own of */
+    Lambda,
+    Dependent,          /* an operation one of whose operands is
                                type-dependent: its form, operator and
                                operands (dependent_form(), operands()),
                                of the type the operation's result has when
                                that is known (a cast's), else of the
                                dependent type */
-    UnresolvedName,         /* [temp.dep.candidate]: an unqualified name
+    UnresolvedName,     /* [temp.dep.candidate]: an unqualified name
                                called with dependent arguments, looked up
                                again (and by ADL) at instantiation from
                                the scope it was written in */
-    DependentMember,        /* [temp.dep.expr]/5: E1.name or E1->name of a
+    DependentMember,    /* [temp.dep.expr]/5: E1.name or E1->name of a
                                type-dependent E1 */
-    DependentScopeName,     /* [temp.dep.expr]/3: Q::name, the
+    DependentScopeName, /* [temp.dep.expr]/3: Q::name, the
                                nested-name-specifier's type Q dependent
                                (unresolved_name(), scoped_qualifier()) */
-    VariableTemplateId,     /* [temp.names]: a variable template's
+    VariableTemplateId, /* [temp.names]: a variable template's
                                template-id with a dependent argument
                                (written_variable(): the written
                                specialization), the specialization's
                                variable at instantiation */
-    Requires,               /* [expr.prim.req]: a requires-expression
+    Requires,           /* [expr.prim.req]: a requires-expression
                                with a dependent requirement, a bool
                                prvalue at instantiation (operands(): its
                                Requirements; requirement_parameters()) */
-    Requirement,            /* [expr.prim.req]/1: one requirement
+    Requirement,        /* [expr.prim.req]/1: one requirement
                                of a Requires (requirement_kind()) */
-    New,         /* [expr.new]: a pointer to the object made, or to the
+    New,                /* [expr.new]: a pointer to the object made, or to the
                     first element of the array (new_form(), element_count(),
                     object_initializer(), operands()) */
-    Delete,      /* [expr.delete]: a void prvalue (delete_form(),
+    Delete,             /* [expr.delete]: a void prvalue (delete_form(),
                     operand(), deallocation_function()) */
-    Destroy,     /* [expr.prim.id.dtor], [class.dtor]: a destructor, or a
+    Destroy,            /* [expr.prim.id.dtor], [class.dtor]: a destructor, or a
                     pseudo-destructor, called by its name for the
                     operand(), a void prvalue (destroyed_type()) */
-    Throw,       /* [expr.throw]: a void prvalue; its exception object's
+    Throw,              /* [expr.throw]: a void prvalue; its exception object's
                     initializer is thrown(), none rethrows */
-    TypeId,      /* [expr.typeid]: an lvalue of const std::type_info
+    TypeId,             /* [expr.typeid]: an lvalue of const std::type_info
                     (identified_type(), or of a polymorphic object the
                     identified_object()) */
-    DynamicCast, /* [expr.dynamic.cast]/6: a cast the operand's dynamic
+    DynamicCast,        /* [expr.dynamic.cast]/6: a cast the operand's dynamic
                     type decides, a pointer or a glvalue */
-    Caught,      /* [except.throw]/3: in a handler, the exception object
+    Caught,             /* [except.throw]/3: in a handler, the exception object
                     (or the pointer itself, of a handler of pointer
                     type), an lvalue */
 };
@@ -437,6 +442,8 @@ class Expression : public Handle<ExpressionIndex>
     BinaryOperator binary_operator() const;
     /* [temp.dep.expr]: a type-dependent expression (of a dependent
        type) */
+    /* a Lambda's closure type */
+    Class lambda_type() const;
     bool is_type_dependent() const
     {
         return type().is_dependent();

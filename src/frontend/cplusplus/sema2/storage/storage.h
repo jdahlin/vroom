@@ -5,6 +5,7 @@
 #pragma once
 
 #include "../model/class.h"
+#include "../model/closure.h"
 #include "../model/enumeration.h"
 #include "../model/function.h"
 #include "../model/namespace.h"
@@ -176,6 +177,28 @@ struct FriendRecord {
     DeclarationIndex of;
     DeclarationIndex friend_;
     Optional<FriendIndex> next;
+};
+
+/* [expr.prim.lambda]: a closure type and one of its captures
+   (model/closure.h) */
+struct ClosureRecord {
+    DeclarationIndex type;
+    Optional<DeclarationIndex> call_operator;
+    Optional<CaptureIndex> first, last;
+    bool lambda_capture = false;
+    CaptureDefault capture_default = CaptureDefault::None;
+    Optional<DeclarationIndex> context;
+    uint32_t default_argument_of = 0;
+    Optional<ClosureIndex> previous, pattern;
+    /* the first closure type of its context (none: this one) */
+    Optional<ClosureIndex> first_in_context;
+};
+struct CaptureRecord {
+    Optional<DeclarationIndex> entity;
+    DeclarationIndex member;
+    ExpressionIndex initializer;
+    bool by_copy = false, object = false, declared = false;
+    Optional<CaptureIndex> next;
 };
 
 struct Storage {
@@ -521,6 +544,9 @@ struct Storage {
     };
     struct ClassRecord {
         ScopeIndex members;
+        /* [expr.prim.lambda.closure]/1: the lambda-expression's, if it is
+           a closure type */
+        Optional<ClosureIndex> closure;
         /* [temp.spec]/4: the specialization it is, if one */
         Optional<SpecializationIndex> specialization;
         /* [temp.inst]/1: the class its definition was instantiated from */
@@ -696,6 +722,8 @@ struct Storage {
         /* [temp.inst]/3: a member of a class template specialization: the
            template's member it was instantiated from */
         Optional<DeclarationIndex> instantiated_from;
+        /* [abi:closure-types]: the last closure type written in it */
+        Optional<ClosureIndex> last_closure;
         /* [temp.inst]/4: its definition, instantiated: a specialization's
            or a class template specialization's member's */
         Instantiation instantiation{};
@@ -741,6 +769,8 @@ struct Storage {
     Table<BaseIndex, BaseRecord> bases;
     Table<DependentBaseIndex, DependentBaseRecord> dependent_bases;
     Table<FriendIndex, FriendRecord> friends;
+    Table<ClosureIndex, ClosureRecord> closures;
+    Table<CaptureIndex, CaptureRecord> captures;
     Table<EnumerationRecordIndex, EnumerationRecord> enumerations;
     Table<EnumeratorRecordIndex, EnumeratorRecord> enumerators;
     /* a TypeTrait's keyword and types */

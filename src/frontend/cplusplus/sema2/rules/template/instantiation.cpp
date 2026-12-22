@@ -15,6 +15,7 @@
  * user's.
  */
 #include "templates.h"
+#include "../expression/lambda.h"
 #include "../../context/specializations.h"
 #include "../../context/expression-nodes.h"
 #include "../initialization/initialization.h"
@@ -80,6 +81,13 @@ TemplateRules::function_default_argument(Function used, Expression pattern)
         return substitution.expression(pattern);
     }
     Optional<Class> made = used.member_of();
+    /* (a lambda's in a template: the enclosing ones' arguments alone) */
+    if (used.instantiated_from() && made && made->is_closure()) {
+        Substitution substitution(context, used.where(), UINT16_MAX,
+                                  CheckedSpan<const TemplateArgument>());
+        (void)enclose(*made->closure(), substitution);
+        return substitution.expression(pattern);
+    }
     if (!used.instantiated_from() || !made || !made->specialization())
         return pattern;
     Specialization of_class = *made->specialization();
@@ -168,6 +176,20 @@ Checked TemplateRules::instantiate_definition(Function used)
 Checked TemplateRules::instantiate_body(Substitution &substitution,
                                         Function used, Function pattern)
 {
+    /* (a lambda-expression's body: its captures) */
+    if (auto within =
+            LambdaRules::instantiated_body(used, context.active_lambda())) {
+        Context::LambdaBody lambda = *within;
+        Restore<Optional<Context::LambdaBody &>> body(context.lambda_body,
+                                                      lambda);
+        return substituted_body(substitution, used, pattern);
+    }
+    return substituted_body(substitution, used, pattern);
+}
+
+Checked TemplateRules::substituted_body(Substitution &substitution,
+                                        Function used, Function pattern)
+{
     Optional<Statement> body = pattern.body();
     /* (a template defined after its use: not yet, [temp.point]/7 would
        define it at the end of the translation unit) */
@@ -183,6 +205,7 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
        instantiation is in the template's scope, the parameters of the
        specialization in its function parameter scope */
     EnteredScope template_scope(context, pattern.scope());
+    Restore<uint32_t> evaluated(context.unevaluated, 0);
     /* (named as the definition names them: [temp.over.link]/5, an
        earlier declaration's names do not matter) */
     FunctionScope scope(context, used.return_type(), used.parameters(), used,
@@ -261,6 +284,8 @@ bool TemplateRules::enclose(Template of, Substitution &substitution)
     if (!owner || !owner->as_class())
         return false;
     Class made = *owner->as_class();
+    if (made.is_closure())
+        return enclose(*made.closure(), substitution);
     Optional<Specialization> of_class = made.specialization();
     if (!of_class)
         return false;
@@ -713,9 +738,11 @@ TemplateRules::instantiate_class(Template of, Class pattern, Class made,
         if (!initializer)
             continue;
         MemberInitializerScope scope(context, made);
+        ClosureIndex closures = context.next_closure();
         auto value = substitution.expression(*initializer);
         if (!value)
             return value.failure();
+        context.closures_written_in(closures, *data, 0);
         context.default_member_initializer(*data, *value);
     }
     /* (the destructor's body now: nothing chooses it where it is called,

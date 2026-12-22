@@ -109,6 +109,7 @@ class ExpressionRules
   private:
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
     friend class Substitution;
+    friend class LambdaRules;
     /* (a constructor's call passes its arguments as a call does) */
     friend class InitializationRules;
     friend class DeclarationRules;
@@ -313,10 +314,11 @@ class ExpressionRules
     Expression data_member_access(Location at, Expression object,
                                   DataMember member, bool arrow);
     /* [expr.prim.this] */
-    Analysed<Expression> this_expression(SyntaxElement at);
+    Analysed<Expression> this_expression(Location at);
     /* [class.mfct.non-static]/3: the object *this a member's name in a
        member function implies */
-    Analysed<Expression> implicit_object(SyntaxElement at, Declaration member);
+    Analysed<Expression> implicit_object(Location at, Declaration member);
+    static bool names_non_static_member(LookupResult found);
     Expression to_member_class(Expression object, Declaration member);
     /* [over.call.func]/2: a call of the member functions `found` for
        `object` (a glvalue of class type) */

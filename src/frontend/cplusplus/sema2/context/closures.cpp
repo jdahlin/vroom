@@ -1,0 +1,179 @@
+/*
+ * closures.cpp: the records of closure types ([expr.prim.lambda.closure])
+ * as the rules establish them (model/closure.h).
+ */
+#include "context.h"
+
+#include <algorithm>
+
+namespace cplusplus::sema2
+{
+
+static ClosureIndex first_in_context(const Storage &storage, ClosureIndex at)
+{
+    if (auto first = storage.closures[at].first_in_context)
+        return *first;
+    return at;
+}
+
+/* [abi:closure-types]: "In the following contexts, however, the
+   one-definition rule requires closure types in different translation units
+   to "correspond"": the bodies of inline functions and of templates'
+   instantiations, a class member function's default arguments, default
+   member initializers and the initializers of inline variables
+   (closures_written_in()).  (A lambda-expression's function call operator
+   is inline.) */
+bool Context::closure_numbered(Closure closure) const
+{
+    auto context = closure.context();
+    if (!context)
+        return false;
+    auto function = context->as_function();
+    if (!function || closure.default_argument_of())
+        return true;
+    return function->is_inline() ||
+           function->constexpr_kind() != ConstexprKind::None ||
+           function->specialization() || function->instantiated_from();
+}
+
+/* [impl.clang]: a closure type unique to the translation unit is numbered
+   among those of its function, or of namespace scope, as their names are
+   first written */
+uint32_t Context::unit_closure_number(Closure closure) const
+{
+    unit_numbers.resize_zeroed(storage.closures.next());
+    UnitNumbers &own = unit_numbers[closure.index()];
+    if (own.number)
+        return own.number - 1;
+    uint32_t *count = &namespace_closures;
+    if (closure.context())
+        count =
+            &unit_numbers[first_in_context(storage, closure.index())].counted;
+    own.number = ++*count;
+    /* (namespace scope's numbers count every one) */
+    if (closure.context())
+        namespace_closures++;
+    return own.number - 1;
+}
+
+Class Context::declare_closure(Location at, Optional<Function> enclosing)
+{
+    /* (no member of the scope it is in: no name finds it) */
+    DeclarationIndex declared =
+        create(Name(0), at,
+               {.detail = DeclarationDetail::class_type(storage.classes.next()),
+                .defined = false,
+                .internal = false},
+               current);
+    storage.classes.append({.members = region(declared, ScopeKind::Class),
+                            .key = ClassKey::Class,
+                            .first_base = storage.bases.next()});
+    hide(declared);
+    Class made(storage, declared);
+    ClosureRecord record{.type = made.index()};
+    if (enclosing) {
+        /* (one list a function: a name counts the earlier ones in it) */
+        record.context = enclosing->index();
+        record.previous = get_record(*enclosing).last_closure;
+        if (record.previous)
+            record.first_in_context =
+                first_in_context(storage, *record.previous);
+    }
+    ClosureIndex index = storage.closures.append(record);
+    if (enclosing)
+        get_record(*enclosing).last_closure = index;
+    get_record(made).closure = index;
+    return made;
+}
+
+void Context::closure_call_operator(Closure closure, Declaration call)
+{
+    storage.closures[closure.index()].call_operator = call.index();
+}
+
+void Context::closure_written_captures(Closure closure, CaptureDefault by)
+{
+    storage.closures[closure.index()].capture_default = by;
+    storage.closures[closure.index()].lambda_capture = true;
+}
+
+void Context::closure_pattern(Closure closure, Closure pattern)
+{
+    storage.closures[closure.index()].pattern = pattern.index();
+}
+
+void Context::add_capture(Closure closure, const Capture &capture)
+{
+    CaptureRecord record{.entity = {},
+                         .member = capture.member.index(),
+                         .initializer = capture.initializer.index(),
+                         .by_copy = capture.kind.by_copy,
+                         .object = capture.kind.object,
+                         .declared = capture.kind.declared};
+    if (capture.kind.entity)
+        record.entity = capture.kind.entity->index();
+    CaptureIndex index = storage.captures.append(record);
+    ClosureRecord &of = storage.closures[closure.index()];
+    if (of.last)
+        storage.captures[*of.last].next = index;
+    else
+        of.first = index;
+    of.last = index;
+}
+
+ClosureIndex Context::next_closure() const
+{
+    return storage.closures.next();
+}
+
+void Context::closures_written_in(ClosureIndex first, Declaration entity,
+                                  uint32_t parameter)
+{
+    Optional<ClosureIndex> previous;
+    for (ClosureIndex at = first; at.precedes(storage.closures.next());
+         at = storage.closures.following(at)) {
+        ClosureRecord &record = storage.closures[at];
+        if (record.context)
+            continue;
+        record.context = entity.index();
+        record.default_argument_of = parameter;
+        record.previous = previous;
+        if (previous)
+            record.first_in_context = first_in_context(storage, *previous);
+        previous = at;
+    }
+}
+
+ExpressionIndex Context::next_expression() const
+{
+    return storage.expressions.next();
+}
+
+void Context::find_value_reads(ExpressionIndex from, uint32_t first)
+{
+    ConstantName *names = constant_names.data();
+    ConstantName *end = names + constant_names.size();
+    for (ExpressionIndex at = from; at.precedes(storage.expressions.next());
+         at = storage.expressions.following(at)) {
+        Expression read(storage, at);
+        if (read.kind() != ExpressionKind::LvalueToRvalue)
+            continue;
+        read = read.operand();
+        while (read.kind() == ExpressionKind::Member)
+            read = read.object();
+        /* (the names in the order they were made) */
+        ConstantName *found = std::lower_bound(
+            names + first, end, read, [](const ConstantName &a, Expression b) {
+                return a.name.index().precedes(b.index());
+            });
+        if (found != end && found->name == read)
+            found->value_read = true;
+    }
+}
+
+void Context::name_captured(Expression e, Expression as)
+{
+    storage.expressions[e.index()] = storage.expressions[as.index()];
+}
+
+} // namespace cplusplus::sema2

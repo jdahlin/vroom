@@ -9,6 +9,7 @@
  * member types come with the rest of [class.static].
  */
 #include "expressions.h"
+#include "lambda.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
@@ -242,21 +243,16 @@ Expression ExpressionRules::to_member_class(Expression object,
    a class X, the expression this is a prvalue of type "pointer to
    cv-qualifier-seq X" between the optional cv-qualifier-seq and the end
    of the function-definition, member-declarator, or declarator." */
-Analysed<Expression> ExpressionRules::this_expression(SyntaxElement at)
+Analysed<Expression> ExpressionRules::this_expression(Location at)
 {
-    Optional<Function> function = context.enclosing_function();
-    Optional<Class> class_ = context.enclosing_initializer_class();
-    if (function)
-        class_ = function->object_class();
-    if (!class_)
+    auto pointer = LambdaRules(context).this_pointer(at);
+    if (!pointer)
+        return pointer.failure();
+    if (!*pointer)
         return context.ill_formed(at, "expr.prim.this",
                                   "invalid use of 'this' outside of a "
                                   "non-static member function");
-    CvQualifiers cv;
-    if (function)
-        cv = function->object_qualifiers();
-    Type object = Type::of_class(*class_).qualified(cv);
-    return new (context) ThisPointer(at, context.pointer_to(object));
+    return **pointer;
 }
 
 /* [class.mfct.non-static]/3: "When an id-expression ([expr.prim.id]) that
@@ -270,18 +266,37 @@ Analysed<Expression> ExpressionRules::this_expression(SyntaxElement at)
    ([expr.ref]) using (*this) ([class.this]) as the postfix-expression to
    the left of the . operator."  The object `*this`, or clang's error
    where there is no `this` */
-Analysed<Expression> ExpressionRules::implicit_object(SyntaxElement at,
+Analysed<Expression> ExpressionRules::implicit_object(Location at,
                                                       Declaration member)
 {
+    /* (within a lambda-expression, of the member function it is in) */
     Optional<Function> function = context.enclosing_function();
+    if (auto lambda = context.active_lambda()) {
+        while (lambda->outer)
+            lambda = lambda->outer;
+        function = lambda->enclosing;
+    }
     Optional<Class> class_ = context.enclosing_initializer_class();
     if (function)
         class_ = function->object_class();
-    Declaration owner = *member.scope().owner();
+    /* (a member function template's, the class its scope is in) */
+    Scope of = member.scope();
+    if (of.is_template_parameters())
+        of = *of.enclosing();
+    Declaration owner = *of.owner();
     /* "if either ... C is X or a base class of X" */
     bool related = class_ && (Declaration(*class_) == owner ||
                               class_->derives_from(*owner.as_class()));
     if (!related) {
+        /* [expr.prim.id]/2.3: "if that id-expression denotes a non-static
+           data member and it appears in an unevaluated operand": of an
+           object that is never evaluated */
+        if (context.unevaluated > 0 && member.as_data_member()) {
+            Type object = Type::of_class(*owner.as_class());
+            return new (context) Indirection(
+                at, new (context) ThisPointer(at, context.pointer_to(object)),
+                object);
+        }
         if (member.as_function())
             return context.ill_formed(at, "class.mfct.non-static",
                                       "call to non-static member function "

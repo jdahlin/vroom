@@ -98,7 +98,7 @@ static Type without(Context &context, Type a, CvQualifiers of_p)
 
 /* `declared` with `replacement` in the place of its placeholder (of a
    dependent one's, when `undeduced`) */
-static Type with_placeholder(Context &context, Type declared, Type replacement)
+Type with_placeholder(Context &context, Type declared, Type replacement)
 {
     if (auto pointer = declared.as_pointer())
         return context.qualified(context.pointer_to(with_placeholder(

@@ -400,6 +400,14 @@ bool Expression::destroys_virtually() const
         .destroying.virtual_;
 }
 
+Class Expression::lambda_type() const
+{
+    return *Declaration(*home, home->expressions[slot]
+                                   .of(ExpressionKind::Lambda)
+                                   .call.function)
+                .as_class();
+}
+
 Optional<Expression> Expression::thrown() const
 {
     const auto &throwing =
@@ -450,6 +458,7 @@ bool Expression::is_value_dependent() const
 {
     switch (kind()) {
     case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
@@ -1808,11 +1817,26 @@ bool Class::declares_copy_constructor() const
 /* [dcl.init.aggr]/1.1, /1.4: "no user-declared or inherited
    constructors", no private or protected direct non-static data member,
    no private or protected direct base class */
+bool Class::is_closure() const
+{
+    return static_cast<bool>(record().closure);
+}
+
+Optional<Closure> Class::closure() const
+{
+    if (auto at = record().closure)
+        return Closure(*home, *at);
+    return none_value;
+}
+
 bool Class::is_aggregate() const
 {
-    bool aggregate = !has_constructors() && !is_polymorphic() &&
-                     (data_member_access() &
-                      ~static_cast<uint8_t>(MemberAccess::Public)) == 0;
+    /* ([expr.prim.lambda.closure]/1: "The closure type is not an aggregate
+       type") */
+    bool aggregate =
+        !is_closure() && !has_constructors() && !is_polymorphic() &&
+        (data_member_access() & ~static_cast<uint8_t>(MemberAccess::Public)) ==
+            0;
     for (BaseClass base : bases())
         aggregate = aggregate && base.access == MemberAccess::Public;
     return aggregate;

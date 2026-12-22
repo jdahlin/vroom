@@ -874,6 +874,7 @@ Checked DeclarationRules::default_member_initializer(
     Class of, const DeferredInitializer &deferred)
 {
     MemberInitializerScope scope(context, of);
+    ClosureIndex closures = context.next_closure();
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable,
                   .written = deferred.initializer});
@@ -882,6 +883,7 @@ Checked DeclarationRules::default_member_initializer(
     if (!value)
         return value.failure();
     context.default_member_initializer(deferred.member, *value);
+    context.closures_written_in(closures, deferred.member, 0);
     return done;
 }
 
@@ -1290,10 +1292,13 @@ void DeclarationRules::deferred_default_arguments(
                 if (function.scope().is_template_parameters())
                     around = function.scope();
                 EnteredScope in(context, around);
+                ClosureIndex closures = context.next_closure();
                 /* (a recovery point) */
                 if (auto value =
                         default_argument(pending.initializer, parameter.type))
                     context.set_default_argument(function, at, *value);
+                context.closures_written_in(closures, function,
+                                            function.parameters().size() - at);
                 break;
             }
         }

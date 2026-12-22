@@ -104,6 +104,10 @@ class SourceReader
         }
     };
     AttributeToken attribute_token(const syntax::SyntaxAttribute &a);
+    /* [ext:gnu_attributes]: the first attribute of a __attribute__ after a
+       node which the parser left out of the tree (it changes nothing vcc
+       generates) */
+    Optional<AttributeToken> dropped_attribute_after(SyntaxRef written);
     /* the identifier is spelled `text` */
     bool spells(SyntaxElement identifier, const char *text);
     /* [lex.name]/3: the name is reserved to the implementation: it has a

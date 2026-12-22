@@ -307,6 +307,7 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
     switch (prvalue.kind()) {
     /* [temp.dep.constexpr]: its value is the instantiation's */
     case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:

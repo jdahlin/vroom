@@ -24,7 +24,10 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
     uint32_t refusals = context.refusals();
     if (Checked declared = declarations.simple_declaration(written);
         !declared) {
-        if (context.refusals() != refusals)
+        /* (the names of one ill-formed too: the statements after it are
+           analysed for their own errors, compound-statement.cpp) */
+        if (context.refusals() != refusals ||
+            declared.failure().why == Failure::Diagnosed)
             context.names_refused(written);
         return declared.failure();
     }

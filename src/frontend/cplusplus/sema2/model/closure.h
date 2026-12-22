@@ -1,0 +1,81 @@
+/*
+ * closure.h: [expr.prim.lambda.closure] what a lambda-expression's class has
+ * beyond a class: its captures, its function call operator, and where it is
+ * written, which its name in a symbol says ([abi:closure-types]).
+ */
+#pragma once
+
+#include "class.h"
+#include "template.h"
+
+namespace cplusplus::sema2
+{
+
+/* [expr.prim.lambda.capture]/1: a lambda-expression's capture-default */
+enum class CaptureDefault : uint8_t { None, Copy, Reference };
+
+/* [expr.prim.lambda.capture]: what a lambda-expression captures, and how */
+struct CaptureKind {
+    /* the local entity captured, a variable or an enclosing closure's
+       init-capture (none: `this`, or an init-capture's own variable) */
+    Optional<Declaration> entity;
+    bool by_copy = false;
+    /* `this` or `*this` */
+    bool object = false;
+    /* an init-capture's variable, the member of its name */
+    bool declared = false;
+};
+struct Capture {
+    CaptureKind kind;
+    /* the closure type's non-static data member that holds it */
+    DataMember member;
+    /* what the member is initialized with where the lambda-expression is
+       evaluated (in a template: the entity, unconverted) */
+    Expression initializer;
+};
+
+class Closure
+{
+  public:
+    Closure() = default;
+    Closure(const Storage &storage, ClosureIndex at) : home(&storage), at(at)
+    {
+    }
+    ClosureIndex index() const
+    {
+        return at;
+    }
+    Class type() const;
+    /* [expr.prim.lambda.closure]/3: its operator(): a function, or a
+       generic lambda's member function template (none: not declared yet) */
+    Optional<Declaration> call_operator() const;
+    /* /3: the non-template function a call runs (a generic lambda's
+       pattern) */
+    Optional<Function> call_function() const;
+    bool is_generic() const;
+    /* /13: written with a lambda-capture */
+    bool has_lambda_capture() const;
+    CaptureDefault capture_default() const;
+    /* [expr.prim.lambda.capture]/10: its captures, in the order of their
+       members */
+    Optional<CaptureIndex> first_capture() const;
+    Capture capture(CaptureIndex at) const;
+    Optional<CaptureIndex> next_capture(CaptureIndex at) const;
+    /* [abi:closure-types]: the function, or the variable or data member
+       whose initializer, or the function whose parameter's default
+       argument, it is written in (none: of a namespace's scope) */
+    Optional<Declaration> context() const;
+    /* ... that parameter's place from the last, 1 the last (0: not in a
+       default argument) */
+    uint32_t default_argument_of() const;
+    /* ... the closure before it in the same context */
+    Optional<Closure> previous() const;
+    /* [temp.inst]: in a template's instantiation, the pattern's closure */
+    Optional<Closure> pattern() const;
+
+  private:
+    const Storage *home{};
+    ClosureIndex at;
+};
+
+} // namespace cplusplus::sema2

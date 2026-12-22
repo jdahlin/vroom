@@ -12,6 +12,8 @@
 namespace cplusplus::sema2
 {
 
+class Mangler;
+
 class Lowering
 {
   public:
@@ -140,6 +142,7 @@ class Lowering
                                      codegen::gen::FunctionBuilder &b);
     codegen::gen::Value call(Expression e, codegen::gen::FunctionBuilder &b,
                              Optional<codegen::gen::Value> into = none_value);
+    Symbol used_function(const OwnedBuffer &name, const Mangler &mangler);
     Symbol function_symbol(Function f);
     /* [temp.explicit]/2: an explicit instantiation definition's
        specialization, emitted */

@@ -93,6 +93,7 @@ struct FunctionSignature {
 class TemplateRules
 {
     friend struct PartialOrder;
+    friend class LambdaRules;
 
   public:
     explicit TemplateRules(Context &context) : context(context)
@@ -107,9 +108,11 @@ class TemplateRules
                    CheckedSpan<const TemplateArgument> specified = {});
     /* [temp.deduct.decl]/1: the specialization of `of` a declaration of
        return type `returns` and parameters `declared` names, its
-       arguments deduced from the declaration's types (none: no match) */
+       arguments deduced from the declaration's types (none: no match; no
+       `returns`: of any return type) */
     Analysed<Optional<Function>>
-    declared_specialization(Template of, Type returns, ParameterList declared,
+    declared_specialization(Template of, Optional<Type> returns,
+                            ParameterList declared,
                             CheckedSpan<const TemplateArgument> specified,
                             Optional<SpecializationDeclared> own = {});
     /* [temp.inst]/4: a specialization of a function template is defined
@@ -194,6 +197,9 @@ class TemplateRules
        specialization: the class's arguments added to `substitution`
        (false: of no such class) */
     bool enclose(Template of, Substitution &substitution);
+    /* ... of a closure type in a template's instantiation: the arguments of
+       the templates it is in, and its captures (closure-type.cpp) */
+    bool enclose(Closure closure, Substitution &substitution);
 
   private:
     Equivalence equivalent_operands(Expression a, Expression b);
@@ -225,6 +231,8 @@ class TemplateRules
     /* [temp.inst]/4: a function's body from its pattern's */
     Checked instantiate_body(Substitution &substitution, Function used,
                              Function pattern);
+    Checked substituted_body(Substitution &substitution, Function used,
+                             Function pattern);
     Context &context;
     /* the depth of the template whose arguments are deduced */
     uint16_t depth = 0;
@@ -248,6 +256,7 @@ class TemplateRules
     /* [temp.deduct.call]/2-/4: P against A, of a call's argument */
     bool deduce_from_argument(Type parameter, Expression argument,
                               ScratchFrame<Deduced> &deduced);
+    bool all_explicit(Type p, const ScratchFrame<Deduced> &deduced);
     /* [temp.deduct.type]/8: P against A, their forms matched */
     bool deduce_argument(TemplateArgument p, TemplateArgument a,
                          ScratchFrame<Deduced> &deduced);
@@ -319,10 +328,7 @@ class Substitution
        `instance`, and its members are the specialization's */
     void current_instantiation(Class pattern, Class instance)
     {
-        check_element(currents < from_classes.size());
-        from_classes[currents] = pattern;
-        to_classes[currents] = instance;
-        currents++;
+        currents.append({.from = pattern, .to = instance});
     }
     /* the declaration `from` of the pattern names here */
     Optional<Declaration> declaration(Declaration from);
@@ -331,8 +337,7 @@ class Substitution
        replaced by `outer_arguments` too */
     void enclosing(uint16_t outer_depth, Specialization outer_arguments)
     {
-        outer = outer_depth;
-        outers = SubstitutedArguments(outer_arguments);
+        outers.append({.depth = outer_depth, .arguments = outer_arguments});
     }
     /* the argument of the parameter at `position` (none: a parameter
        this substitution leaves) */
@@ -342,8 +347,10 @@ class Substitution
         /* (past the end: an empty pack's) */
         if (position.depth == depth && position.index < arguments.size())
             return arguments[position.index];
-        if (outer && position.depth == *outer && position.index < outers.size())
-            return outers[position.index];
+        for (const Enclosing &outer : outers)
+            if (position.depth == outer.depth &&
+                position.index < outer.arguments.argument_count())
+                return outer.arguments.argument(position.index);
         return none_value;
     }
     /* [temp.variadic]/7: the arguments of the pack at `position` appended
@@ -351,14 +358,21 @@ class Substitution
     bool expand(TemplateParameterPosition position,
                 ScratchFrame<TemplateArgument> &made) const
     {
-        const SubstitutedArguments *list = &arguments;
-        if (outer && position.depth == *outer)
-            list = &outers;
-        else if (position.depth != depth)
-            return false;
-        for (uint32_t i = position.index; i < list->size(); i++)
-            made.append((*list)[i]);
-        return true;
+        if (position.depth == depth) {
+            for (uint32_t i = position.index; i < arguments.size(); i++)
+                made.append(arguments[i]);
+            return true;
+        }
+        bool found = false;
+        for (const Enclosing &outer : outers) {
+            if (position.depth != outer.depth)
+                continue;
+            found = true;
+            for (uint32_t i = position.index;
+                 i < outer.arguments.argument_count(); i++)
+                made.append(outer.arguments.argument(i));
+        }
+        return found;
     }
 
   private:
@@ -371,13 +385,19 @@ class Substitution
         Declaration from, to;
     };
     OwnedArray<Binding> bindings;
-    /* (a member class template's: its own and its enclosing class's) */
-    std::array<Optional<Class>, 2> from_classes, to_classes;
-    uint32_t currents = 0;
+    /* (a member class template's: its own and its enclosing class's; and
+       the closure types of the lambda-expressions in its body) */
+    struct Current {
+        Class from, to;
+    };
+    OwnedArray<Current> currents;
     /* the instance of `pattern` when it is a current instantiation */
     Optional<Class> instance_of(Declaration pattern) const;
-    Optional<uint16_t> outer;
-    SubstitutedArguments outers;
+    struct Enclosing {
+        uint16_t depth;
+        Specialization arguments;
+    };
+    OwnedArray<Enclosing> outers;
     Analysed<Expression> dependent(Expression pattern,
                                    const ScratchFrame<Expression> &operands);
     Analysed<Expression> condition(Expression pattern);

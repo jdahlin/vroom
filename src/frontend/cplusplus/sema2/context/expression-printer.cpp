@@ -531,6 +531,7 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     /* [temp.dep.expr]: what an instantiation decides (printed only in
        a template's own diagnostics) */
     case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:

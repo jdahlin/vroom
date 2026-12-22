@@ -206,6 +206,8 @@ Analysed<Optional<Expression>>
 InitializationRules::default_initialize(SyntaxElement written, Location at,
                                         Class c)
 {
+    if (Checked known = initializers_known(at, Type::of_class(c)); !known)
+        return known.failure();
     /* [class.protected]/1: a base's protected one is called for the base
        subobject */
     auto declared = c.default_constructor();

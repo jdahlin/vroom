@@ -14,6 +14,7 @@
 #include "../../context/statement-nodes.h"
 #include "../../context/specializations.h"
 #include "templates.h"
+#include "../expression/lambda.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
@@ -45,7 +46,7 @@ static Substituted<Type> invalid()
    failure, reported, of what substituting it instantiated */
 Substituted<Type> Substitution::type(Type pattern)
 {
-    if (!pattern.is_dependent() && currents == 0)
+    if (!pattern.is_dependent() && currents.empty())
         return made(pattern);
     if (pattern.form() == TypeForm::Fundamental ||
         pattern.form() == TypeForm::Enumeration)
@@ -378,6 +379,9 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     }
     case ExpressionKind::DependentScopeName:
         return scoped_name(pattern);
+    case ExpressionKind::Lambda:
+        return LambdaRules(context).instantiated(
+            at, *pattern.lambda_type().closure(), *this);
     /* [expr.prim.req]/6: its value, the requirements substituted */
     case ExpressionKind::Requires: {
         auto held = requirements(pattern);
@@ -496,9 +500,20 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         if (auto bound = renamed(named))
             if (auto variable = bound->as_variable())
                 return new (context) VariableName(at, *variable);
-        if (currents == 0)
+        if (currents.empty())
             return pattern;
         break;
+    }
+    /* (a closure type's: of the type the instantiation's capture has) */
+    case ExpressionKind::Member: {
+        auto bound = renamed(pattern.accessed_member());
+        if (!bound)
+            break;
+        auto object = expression(pattern.object());
+        if (!object)
+            return object.failure();
+        return ExpressionRules(context).data_member_access(
+            at, *object, *bound->as_data_member(), false);
     }
     case ExpressionKind::UnresolvedName:
         return context.not_yet(at, "temp.dep.candidate",
@@ -712,9 +727,9 @@ Optional<Declaration> Substitution::renamed(Declaration from) const
 
 Optional<Class> Substitution::instance_of(Declaration pattern) const
 {
-    for (uint32_t i = 0; i < currents; i++)
-        if (pattern == Declaration(*from_classes[i]))
-            return to_classes[i];
+    for (const Current &current : currents)
+        if (pattern == Declaration(current.from))
+            return current.to;
     return none_value;
 }
 
@@ -899,6 +914,18 @@ Substitution::dependent(Expression pattern,
                                        "template's definition in a "
                                        "nearer scope");
         }
+        /* [temp.dep.type]/1: a member of the current instantiation is the
+           specialization's */
+        if (auto first = found.first())
+            if (auto owner = first->scope().owner(); owner)
+                if (auto instance = instance_of(*owner)) {
+                    auto members = QualifiedNameRules(context).lookup(
+                        QualifiedRegion::of_class(*instance), name,
+                        SyntaxElement());
+                    if (!members)
+                        return members.failure();
+                    found = *members;
+                }
         for (Declaration d : found)
             if (!d.as_function() && !d.as_template())
                 return context.not_yet(at, "temp.dep.candidate",
@@ -933,6 +960,19 @@ Substitution::dependent(Expression pattern,
         for (uint32_t i = 1; i < operands.size(); i++)
             call_arguments.append(operands[i]);
         ScratchFrame<SyntaxElement> written(context.scratch);
+        if (!found.empty() && ExpressionRules::names_non_static_member(found)) {
+            if (explicit_)
+                return context.not_yet(at, "temp.arg.explicit",
+                                       "a member function template called "
+                                       "with explicit arguments in an "
+                                       "instantiation");
+            auto object = expressions.implicit_object(at, *found.first());
+            if (!object)
+                return object.failure();
+            return expressions.member_function_call(
+                SyntaxElement(), at, name, *object, found, call_arguments,
+                written, at);
+        }
         Optional<CheckedSpan<const TemplateArgument>> given;
         if (explicit_)
             given = CheckedSpan<const TemplateArgument>(specified.span());

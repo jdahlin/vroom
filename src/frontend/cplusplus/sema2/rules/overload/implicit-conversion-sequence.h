@@ -25,10 +25,12 @@ bool writable_string(Expression argument, Type to);
 struct ConversionSequence {
     /* [over.best.ics]: none (the candidate is not viable,
        [over.match.viable]/3), a standard conversion sequence or an
-       ellipsis conversion sequence ([over.ics.ellipsis]); user-defined
-       ones need what the model's classes cannot declare yet (converting
-       constructors, conversion functions) */
-    enum class Form : uint8_t { Bad, Standard, Ellipsis };
+       ellipsis conversion sequence ([over.ics.ellipsis]); a user-defined
+       one is a closure type's to pointer to function only
+       ([expr.prim.lambda.closure]/7): the others need what the model's
+       classes cannot declare yet (converting constructors, conversion
+       functions) */
+    enum class Form : uint8_t { Bad, Standard, UserDefined, Ellipsis };
     Form form = Form::Bad;
     /* the conversion the sequence makes and its rank, as the conversion
        rules classified it: what initialization applies to the argument

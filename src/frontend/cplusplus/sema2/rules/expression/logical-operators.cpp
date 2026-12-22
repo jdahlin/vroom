@@ -6,6 +6,7 @@
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 #include "expressions.h"
+#include "lambda.h"
 
 namespace cplusplus::sema2
 {
@@ -22,6 +23,10 @@ ExpressionRules::contextually_converted(Location at, Expression e)
     /* [temp.dep.expr]: converted at instantiation */
     if (e.is_type_dependent())
         return Optional<Expression>(e);
+    auto plain = LambdaRules(context).operand(e);
+    if (!plain)
+        return plain.failure();
+    e = *plain;
     if (e.type().as_class())
         return context.not_yet(at, "conv",
                                "a class contextually converted to bool");

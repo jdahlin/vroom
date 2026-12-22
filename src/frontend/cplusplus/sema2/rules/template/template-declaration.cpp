@@ -465,8 +465,9 @@ Checked DeclarationRules::explicitly_instantiated_function(
    being read: its depth the template-heads enclosing it (each a region of
    template parameters, [temp.local]/6), its index the parameters before
    it */
-static TemplateParameterPosition
-next_position(Scope current, const ScratchFrame<TemplateParameter> &parameters)
+TemplateParameterPosition
+next_template_position(Scope current,
+                       const ScratchFrame<TemplateParameter> &parameters)
 {
     uint16_t depth = 0;
     for (Optional<Scope> s = current; s; s = s->enclosing())
@@ -599,13 +600,13 @@ DeclarationRules::type_parameter(syntax::TypeParameter written,
         return context.not_yet(written, "temp.param",
                                "a template template-parameter");
     }
-    TemplateParameter parameter{.kind = TemplateParameterKind::Type,
-                                .name = none_value,
-                                .where = context.location(written),
-                                .position =
-                                    next_position(context.scope(), *parameters),
-                                .pack = false,
-                                .default_argument = none_value};
+    TemplateParameter parameter{
+        .kind = TemplateParameterKind::Type,
+        .name = none_value,
+        .where = context.location(written),
+        .position = next_template_position(context.scope(), *parameters),
+        .pack = false,
+        .default_argument = none_value};
     syntax::TypeParameterParts parts = syntax::type_parameter_parts(written);
     parameter.pack = parts.pack;
     if (parts.identifier) {
@@ -643,7 +644,7 @@ Checked DeclarationRules::non_type_parameter(
        ([temp.param]/7: a scalar type is one): any fundamental type but
        void */
     TemplateParameterPosition position =
-        next_position(context.scope(), *parameters);
+        next_template_position(context.scope(), *parameters);
     /* [basic.scope.pdecl]/12: "The point of declaration for a template
        parameter is immediately after its complete template-parameter":
        the earlier ones are named in its type (template <class T, T v>) */

@@ -6,6 +6,7 @@
 #pragma once
 
 #include "../context/context.h"
+#include "../model/closure.h"
 #include "common/buffer.h"
 #include "frontend/itanium/writer.h"
 
@@ -61,7 +62,24 @@ class Mangler
     void special_symbol(itanium::Terminal which, Type of);
     void type_name(Type of);
 
+    /* the symbol written names an entity unique to the translation unit
+       ([basic.link]): it is local to the object file */
+    bool unit_local() const
+    {
+        return names_unit_local;
+    }
+
   private:
+    bool names_unit_local = false;
+    /* [abi:mangling-scope]: the closure type around `entity`, or itself,
+       written in a function (the innermost; none: `entity` is of no
+       function's scope) */
+    static Optional<Closure> local_closure(Declaration entity);
+    void local_name(Closure closure, Declaration entity,
+                    Optional<Specialization> dependent);
+    void function_scope(Function function);
+    /* [abi:closure-types] */
+    void closure_type_name(Closure closure);
     /* [abi:mangling-structure] */
     bool is_exempt(Declaration entity) const;
     void mangled_name(Declaration entity);

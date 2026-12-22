@@ -512,6 +512,19 @@ struct AggregateInitialization : ExpressionNode {
     }
 };
 
+/* [expr.prim.lambda]: a lambda-expression of closure type `of` in a
+   template */
+struct LambdaNode : ExpressionNode {
+    template <class At>
+    LambdaNode(At at, Class of)
+        : ExpressionNode(at, Type::placeholder(), ValueCategory::Prvalue,
+                         ExpressionKind::Lambda,
+                         {.call = {.function = of.index()}})
+    {
+        typed(made_in().dependent_type());
+    }
+};
+
 /* [class.derived]/2: the base class subobject of class `base` of the
    object the glvalue `derived` designates, of its category and cv */
 struct BaseSubobject : ExpressionNode {

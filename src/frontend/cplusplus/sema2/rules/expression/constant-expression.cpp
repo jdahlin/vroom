@@ -290,7 +290,10 @@ ConstantExpressionRules::immediate(Location place, Expression call, Function f)
             return call;
         /* (in a default member initializer, where and whether it is
            evaluated is its class's use's) */
-        if (refused_quietly() || context.enclosing_initializer_class())
+        /* (a lambda's operator is immediate-escalating, [expr.const] of
+           C++23's P2564, which clang applies to C++20: not decided) */
+        if (refused_quietly() || context.enclosing_initializer_class() ||
+            context.active_lambda())
             return context.not_yet(place, "expr.const",
                                    "this immediate invocation");
         Failed never = context.ill_formed(
@@ -338,6 +341,9 @@ Analysed<Expression> ConstantExpressionRules::immediate_construction(
         return constant.failure();
     if (*constant)
         return construction;
+    if (context.active_lambda())
+        return context.not_yet(place, "expr.const",
+                               "this immediate invocation");
     Failed never = context.ill_formed(
         place, "expr.const",
         "call to consteval function '{}' is not a constant expression",

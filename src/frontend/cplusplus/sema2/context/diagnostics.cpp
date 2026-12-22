@@ -291,9 +291,14 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
             }
         }
         SourcePosition p = position(d.where());
-        out.append("(unnamed ");
-        out.append(kind);
-        out.append(" at ");
+        /* (a closure type "(lambda at ...)") */
+        if (auto c = d.as_class(); c && c->is_closure()) {
+            out.append("(lambda at ");
+        } else {
+            out.append("(unnamed ");
+            out.append(kind);
+            out.append(" at ");
+        }
         out.append(p.file_name);
         out.append(":");
         out.append_integer(p.line, false);

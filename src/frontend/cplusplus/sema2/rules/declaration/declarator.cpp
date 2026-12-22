@@ -16,6 +16,7 @@
  * ([dcl.meaning] is the meaning of a declarator)
  */
 #include "declarations.h"
+#include "../../syntax/lambda-expression.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../expression/expressions.h"
@@ -878,7 +879,19 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
         return checked.failure();
     /* (no typedef, constexpr or consteval: [dcl.typedef]/1,
        [dcl.constexpr]/1) */
-    auto type = decl_specifier_seq(written.decl_specifier_seq());
+    /* [dcl.spec.auto]/2: "The auto type-specifier ... of a
+       parameter-declaration ... designates a placeholder type" for an
+       invented template parameter */
+    SyntaxElement generic;
+    if (invented)
+        generic = syntax::placeholder_parameter(written);
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
+    Analysed<Type> type = Type::placeholder();
+    if (generic)
+        type =
+            decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    else
+        type = decl_specifier_seq(written.decl_specifier_seq());
     if (!type)
         return type.failure();
     /* (an unnamed parameter is where its omitted declarator would be) */
@@ -910,6 +923,9 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
         auto meaning = declarator(parts.declarator, *type);
         if (!meaning)
             return meaning.failure();
+        if (Checked checked = dropped_attribute(context, parts.declarator);
+            !checked)
+            return checked.failure();
         if (Checked checked = attributes(context, meaning->attributes,
                                          AttributeSubject::Parameter);
             !checked)
@@ -929,6 +945,17 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
             context.drop_parameters(meaning->parameters);
         }
         id = meaning->id;
+    }
+    if (generic) {
+        if (!parameter.type.contains_placeholder())
+            return context.not_yet(generic, "dcl.spec.auto",
+                                   "this declared type with auto");
+        parameter.type =
+            with_placeholder(context, parameter.type,
+                             context.template_parameter_type(*invented));
+        TemplateParameterPosition next = *invented;
+        next.index++;
+        invented = next;
     }
     /* [dcl.fct]/5 (Context::adjusted_parameter).  The parameter's
        top-level cv-qualifiers stay on it, for the function body; the
