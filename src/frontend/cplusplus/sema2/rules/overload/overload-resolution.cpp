@@ -5,6 +5,7 @@
  */
 #include "overload-resolution.h"
 #include "best-choice.h"
+#include "../declaration/declarations.h"
 #include "../template/templates.h"
 #include <ranges>
 
@@ -47,6 +48,14 @@ void OverloadResolution::consider(Function candidate)
 void OverloadResolution::consider(Candidate candidate)
 {
     candidates.append(candidate);
+}
+
+bool OverloadResolution::takes_the_arguments() const
+{
+    bool found = false;
+    for (Candidate c : candidates)
+        found = found || viable_by_count(c.function);
+    return found;
 }
 
 Checked OverloadResolution::count_matches(
@@ -519,6 +528,23 @@ struct ViableOrder {
     }
 };
 
+/* [over.match.viable]/3: "for F to be a viable function, there shall
+   exist for each argument an implicit conversion sequence
+   ([over.best.ics]) that converts that argument to the corresponding
+   parameter of F"; [over.ics.ellipsis]/1: an argument past the
+   parameters is matched by the ellipsis.  One row of sequences per
+   viable candidate */
+Checked OverloadResolution::rank(ScratchFrame<ConversionSequence> &sequences)
+{
+    for (Candidate c : candidates) {
+        if (!viable_by_count(c.function))
+            continue;
+        if (Checked appended = append_sequences(c, sequences); !appended)
+            return appended;
+    }
+    return done;
+}
+
 Analysed<Function> OverloadResolution::best_viable_function(
     ScratchFrame<ConversionSequence> &sequences)
 {
@@ -535,9 +561,25 @@ OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
     if (!chosen || !*chosen)
         return chosen;
     /* (an ill-formed definition is reported; the call is not, [impl.clang]) */
-    if (Checked defined = TemplateRules(context).define(**chosen);
-        !defined && defined.failure().why != Failure::Diagnosed)
-        return defined.failure();
+    bool first = (*chosen)->instantiation() == Instantiation::NotBegun;
+    if (Checked defined = TemplateRules(context).define(**chosen); !defined) {
+        if (defined.failure().why != Failure::Diagnosed)
+            return defined.failure();
+        if (first && (*chosen)->specialization())
+            context.note(at,
+                         "in instantiation of function template "
+                         "specialization '{}' requested here",
+                         Declaration(**chosen));
+        else if (first)
+            context.note(at,
+                         "in instantiation of member function '{}' requested "
+                         "here",
+                         Declaration(**chosen));
+    }
+    if (Checked deduced =
+            DeclarationRules(context).return_deduced(at, **chosen);
+        !deduced)
+        return deduced.failure();
     return chosen;
 }
 
@@ -654,23 +696,34 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
         if (object && ranking.implicit_object(*object, only).form ==
                           ConversionSequence::Form::Bad)
             return object_not_bound(only);
+        /* [over.ics.list]/6: an array from a list needs a conversion of each
+           element, which initializing it (brace elision) would not ask for */
+        uint32_t position = 0;
+        for (Parameter declared_as : only.parameters()) {
+            Type declared = declared_as.type;
+            if (position == arguments.size())
+                break;
+            Expression argument = arguments[position++];
+            Type parameter = declared;
+            if (auto reference = declared.as_reference())
+                parameter = reference->referred();
+            if (argument.kind() != ExpressionKind::BracedList ||
+                !parameter.as_array())
+                continue;
+            auto sequence = ranking.implicit(argument, declared);
+            if (!sequence)
+                return sequence.failure();
+            if (sequence->form == ConversionSequence::Form::Bad)
+                return context.ill_formed(at, "over.match.viable", none_viable,
+                                          name);
+        }
         if (only.is_deleted())
             return deleted_chosen(only, sequences);
         selected = Candidate{.function = only};
         return Optional<Function>(only);
     }
-    /* [over.match.viable]/3: "for F to be a viable function, there shall
-       exist for each argument an implicit conversion sequence
-       ([over.best.ics]) that converts that argument to the corresponding
-       parameter of F"; [over.ics.ellipsis]/1: an argument past the
-       parameters is matched by the ellipsis.  One row of sequences per
-       viable candidate */
-    for (Candidate c : candidates) {
-        if (!viable_by_count(c.function))
-            continue;
-        if (Checked appended = append_sequences(c, sequences); !appended)
-            return appended.failure();
-    }
+    if (Checked ranked = rank(sequences); !ranked)
+        return ranked.failure();
     /* [over.match.best]/3: "If there is exactly one viable function that
        is a better function than all other viable functions, then it is
        the one selected by overload resolution; otherwise the call is
@@ -685,14 +738,6 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
     if (!best)
         return this->none_viable(none_viable, sequences);
     bool unique = choice->unique;
-    /* [over.ics.rank]/3.3: two user-defined conversions are not told
-       apart yet, nor is one applied */
-    uint32_t columns = width();
-    for (uint32_t i = 0; i < sequences.size(); i++)
-        if (sequences[i].form == ConversionSequence::Form::UserDefined &&
-            (!unique || i / columns == *best))
-            return context.not_yet(at, "over.ics.user",
-                                   "an argument's user-defined conversion");
     /* (chosen only when it is better than the built-in one) */
     if (unique && built_in_types) {
         uint32_t width = this->width();

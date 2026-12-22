@@ -41,11 +41,20 @@ Analysed<ClassLookup> MemberLookupRules::lookup(Class c, Name name, Location at)
     LookupResult here = context.lookup_in(c.members(), name);
     if (!here.empty())
         return ClassLookup{.found = here, .in = c};
+    /* (its own injected-class-name hides a base's: the scopes around find
+       the class, or its template) */
+    if (Declaration(c).name() == name)
+        return ClassLookup();
     ClassLookup merged;
     for (BaseClass base : c.bases()) {
         auto from = lookup(base.base, name, at);
         if (!from)
             return from.failure();
+        /* [class.pre]/2: "The class-name is also inserted into the scope
+           of the class itself; this is known as the injected-class-name." */
+        if (from->found.empty() && Declaration(base.base).name() == name)
+            from = ClassLookup{.found = context.lookup_of(base.base),
+                               .in = base.base};
         if (from->found.empty())
             continue;
         if (!merged.in) {

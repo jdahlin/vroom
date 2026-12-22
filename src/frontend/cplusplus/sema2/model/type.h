@@ -152,7 +152,6 @@ struct StoredType {
     }
 };
 
-/* [basic.compound]/1: the kinds of compound type interned so far */
 /* [ext:clang_type_traits]: clang's type transformations, and the keywords
    that spell them, in step */
 enum class TypeTransformation : uint8_t {
@@ -183,6 +182,7 @@ inline constexpr std::array type_transformation_names{
 static_assert(type_transformation_names.size() ==
               static_cast<size_t>(TypeTransformation::UnderlyingType) + 1);
 
+/* [basic.compound]/1: the kinds of compound type interned so far */
 enum class CompoundKind : uint8_t {
     /* [dcl.ptr]: "pointer to T" */
     Pointer,
@@ -216,6 +216,8 @@ enum class CompoundKind : uint8_t {
     /* [temp.dep.expr]/1: the type of a type-dependent expression whose
        type is not known before instantiation (one record) */
     Dependent,
+    /* [dcl.spec.auto]/1: the placeholder decltype(auto) (one record) */
+    DecltypeAuto,
     /* [temp.dep.type]/9.6: a simple-template-id of a class template with
        a dependent argument: `bound` its specialization record's position
        (one record per template and argument list, so equal ids are one
@@ -256,6 +258,11 @@ class Type
         return stored_.form == TypeForm::Fundamental &&
                stored_.which == FundamentalType::None;
     }
+    /* [dcl.spec.auto]/1: the placeholder decltype(auto) */
+    static Type decltype_auto(Storage &storage);
+    bool is_decltype_auto() const;
+    /* whether either placeholder is in the type */
+    bool has_placeholder() const;
     /* [basic.fundamental]: the fundamental type `which` */
     static constexpr Type fundamental(FundamentalType which)
     {
@@ -747,11 +754,11 @@ constexpr bool Type::is_scalar() const
     return static_cast<bool>(as_pointer());
 }
 
-/* the parts of a DependentName type */
 struct Type::TransformationParts {
     Type operand;
     TypeTransformation which = TypeTransformation::RemoveCv;
 };
+/* the parts of a DependentName type */
 struct Type::DependentNameParts {
     Type qualifier;
     Name name;

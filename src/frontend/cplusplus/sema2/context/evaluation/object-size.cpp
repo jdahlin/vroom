@@ -40,6 +40,59 @@ static bool ends_class(DataMember member)
     return final_ && *final_ == member;
 }
 
+/* clang's Expr::HasSideEffects, of what designates an object */
+static bool has_effects(Expression e)
+{
+    switch (e.kind()) {
+    case ExpressionKind::Member:
+        return has_effects(e.object());
+    case ExpressionKind::Conversion:
+    case ExpressionKind::AddressOf:
+    case ExpressionKind::Indirection:
+    case ExpressionKind::LvalueToRvalue:
+    case ExpressionKind::Materialize:
+    case ExpressionKind::Unary:
+        return has_effects(e.operand());
+    case ExpressionKind::Binary:
+    case ExpressionKind::Comma:
+        return has_effects(e.left()) || has_effects(e.right());
+    case ExpressionKind::Conditional:
+        return has_effects(e.condition()) || has_effects(e.if_true()) ||
+               has_effects(e.if_false());
+    case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
+    case ExpressionKind::IndirectCall:
+    case ExpressionKind::Construct:
+    case ExpressionKind::Assignment:
+    case ExpressionKind::PostIncrement:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* it reads an object's value */
+static bool reads_value(Expression e)
+{
+    switch (e.kind()) {
+    case ExpressionKind::LvalueToRvalue:
+        return true;
+    case ExpressionKind::Member:
+        return reads_value(e.object());
+    case ExpressionKind::Conversion:
+    case ExpressionKind::AddressOf:
+    case ExpressionKind::Indirection:
+    case ExpressionKind::Materialize:
+    case ExpressionKind::Unary:
+        return reads_value(e.operand());
+    case ExpressionKind::Binary:
+    case ExpressionKind::Comma:
+        return reads_value(e.left()) || reads_value(e.right());
+    default:
+        return has_effects(e);
+    }
+}
+
 Optional<Evaluator::Extent> Evaluator::extent_of(Expression glvalue)
 {
     switch (glvalue.kind()) {
@@ -95,6 +148,12 @@ Optional<Evaluator::Extent> Evaluator::pointer_extent(Expression pointer)
     switch (pointer.kind()) {
     case ExpressionKind::AddressOf:
         return extent_of(pointer.operand());
+    /* (its left operand's effects are not asked for: a value they may have
+       changed is not known) */
+    case ExpressionKind::Comma:
+        if (has_effects(pointer.left()) && reads_value(pointer.right()))
+            return none_value;
+        return pointer_extent(pointer.right());
     case ExpressionKind::Conversion:
         switch (pointer.conversion()) {
         case ConversionKind::ArrayToPointer: {
@@ -184,37 +243,6 @@ Optional<Evaluator::Extent> Evaluator::pointer_extent(Expression pointer)
     }
     /* a pointer whose object the expression does not tell */
     return Extent{.type = points->pointee()};
-}
-
-/* clang's Expr::HasSideEffects, of what designates an object */
-static bool has_effects(Expression e)
-{
-    switch (e.kind()) {
-    case ExpressionKind::Member:
-        return has_effects(e.object());
-    case ExpressionKind::Conversion:
-    case ExpressionKind::AddressOf:
-    case ExpressionKind::Indirection:
-    case ExpressionKind::LvalueToRvalue:
-    case ExpressionKind::Materialize:
-    case ExpressionKind::Unary:
-        return has_effects(e.operand());
-    case ExpressionKind::Binary:
-    case ExpressionKind::Comma:
-        return has_effects(e.left()) || has_effects(e.right());
-    case ExpressionKind::Conditional:
-        return has_effects(e.condition()) || has_effects(e.if_true()) ||
-               has_effects(e.if_false());
-    case ExpressionKind::Call:
-    case ExpressionKind::MemberCall:
-    case ExpressionKind::IndirectCall:
-    case ExpressionKind::Construct:
-    case ExpressionKind::Assignment:
-    case ExpressionKind::PostIncrement:
-        return true;
-    default:
-        return false;
-    }
 }
 
 /* an object the operand does not tell: the largest size, or the least of

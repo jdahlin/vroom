@@ -352,6 +352,10 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                                "outside a call");
     if (Checked checked = not_deleted(identifier, *function); !checked)
         return checked.failure();
+    if (Checked deduced = DeclarationRules(context).return_deduced(
+            context.location(identifier), *function);
+        !deduced)
+        return deduced.failure();
     return new (context) FunctionName(identifier, *function);
 }
 
@@ -494,11 +498,6 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
 /* clang: "use of undeclared identifier 'x'" */
 Failed ExpressionRules::undeclared(SyntaxElement identifier, Name name)
 {
-    /* [basic.scope.param]/1: it may name an earlier parameter, whose
-       names this analysis does not declare before the body */
-    if (context.after_first_parameter)
-        return context.not_yet(identifier, "basic.scope.param",
-                               "a parameter's name before the body");
     return context.ill_formed(identifier, "basic.lookup.unqual",
                               "use of undeclared identifier '{}'", name);
 }

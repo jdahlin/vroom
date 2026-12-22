@@ -61,18 +61,22 @@ Optional<Symbol> Lowering::temporary_symbol(uint32_t block, Location at)
 {
     if (block < kept_objects.size() && kept_objects[block])
         return kept_objects[block];
+    /* (made with the object of the variable that extends it) */
+    if (auto owner = context.constants.owner(block)) {
+        (void)variable_symbol(*context.declaration(*owner).as_variable());
+        if (block < kept_objects.size() && kept_objects[block])
+            return kept_objects[block];
+    }
     if (!naming) {
         refuse(at, "class.temporary", "lowering this temporary's address");
         return none_value;
     }
-    OwnedBuffer name;
-    Mangler(context, name.get())
-        .reference_temporary_symbol(*naming, naming_count++);
+    const OwnedBuffer &name = temporary_name();
     ConstantView kept = context.constants.kept(block);
     Type type = context.bound_type(kept.type);
     Symbol symbol = back_end.object(
         name.data(), name.size(), kept.size, context.layout(type)->alignment,
-        type.is_const() && !has_mutable_member(type), ObjectLinkage::Internal);
+        type.is_const() && !has_mutable_member(type), naming_linkage);
     while (kept_objects.size() <= block)
         kept_objects.append(none_value);
     kept_objects[block] = symbol;
@@ -152,11 +156,6 @@ void Lowering::contents(Symbol symbol, ConstantView kept, Location at)
                                                            relocations.size()));
 }
 
-/* [basic.start.static]/2: "Constant initialization is performed if a
-   variable or temporary object with static or thread storage duration is
-   constant-initialized"; "If constant initialization is not performed, a
-   variable with static storage duration ... is zero-initialized": the
-   object of `v`, named `name`; false: refused */
 /* [expr.reinterpret.cast]/5: the pointer an integer constant makes, a
    number with no object */
 Optional<uint64_t> Lowering::numbered_address(Expression e)
@@ -181,8 +180,14 @@ Optional<uint64_t> Lowering::numbered_address(Expression e)
         .value;
 }
 
-bool Lowering::static_object(Variable v, const OwnedBuffer &name,
-                             ObjectLinkage linkage)
+/* [basic.start.static]/2: "Constant initialization is performed if a
+   variable or temporary object with static or thread storage duration is
+   constant-initialized"; "If constant initialization is not performed, a
+   variable with static storage duration ... is zero-initialized": the
+   object of `v`, named `name`, zeros when code is to initialize it */
+Lowering::StaticInitialization Lowering::static_object(Variable v,
+                                                       const OwnedBuffer &name,
+                                                       ObjectLinkage linkage)
 {
     Type type = v.type();
     ObjectLayout layout = context.pointer_layout();
@@ -192,7 +197,7 @@ bool Lowering::static_object(Variable v, const OwnedBuffer &name,
         if (!laid_out) {
             context.not_yet(v.where(), "basic.start.static",
                             "lowering a variable of this type");
-            return false;
+            return StaticInitialization::Refused;
         }
         layout = *laid_out;
     }
@@ -203,7 +208,7 @@ bool Lowering::static_object(Variable v, const OwnedBuffer &name,
         if (auto known = constant(*initializer)) {
             symbols[v.index()] = back_end.defined_object(
                 name.data(), name.size(), *scalar, *known, linkage);
-            return true;
+            return StaticInitialization::Constant;
         }
     auto initializer = v.initializer();
     if (initializer && scalar && *scalar == Scalar::Ptr && !type.as_reference())
@@ -211,7 +216,7 @@ bool Lowering::static_object(Variable v, const OwnedBuffer &name,
             symbols[v.index()] =
                 back_end.defined_object(name.data(), name.size(), *scalar,
                                         static_cast<int64_t>(*number), linkage);
-            return true;
+            return StaticInitialization::Constant;
         }
     /* [dcl.init]/7: (an array of) a class whose default constructor is
        not trivial; one that leaves a member without a value is no constant
@@ -221,18 +226,27 @@ bool Lowering::static_object(Variable v, const OwnedBuffer &name,
     if (by_default)
         initializer =
             Expression(new (context) ValueInitialized(v.where(), type));
+    /* (zeros need no evaluation, of an array of any size) */
+    if (initializer && !scalar && is_zero_initializer(*initializer))
+        initializer = none_value;
     if (initializer && v.constant_state() != ConstantState::Constant) {
         EvaluationResult result =
             initialization.initialize_variable(v, *initializer, by_default);
         if (result.status == EvaluationStatus::Unsupported) {
             context.not_yet(result.unsupported_at.value_or(v.where()),
                             result.subclause, result.what);
-            return false;
+            return StaticInitialization::Refused;
         }
         if (result.status == EvaluationStatus::NotConstant) {
-            context.not_yet(v.where(), "basic.start.dynamic",
-                            "a dynamic initialization");
-            return false;
+            if (v.is_constexpr()) {
+                context.not_yet(v.where(), "basic.start.static",
+                                "lowering this constexpr variable's object");
+                return StaticInitialization::Refused;
+            }
+            symbols[v.index()] =
+                back_end.object(name.data(), name.size(), layout.size,
+                                layout.alignment, false, linkage);
+            return StaticInitialization::Dynamic;
         }
     }
     if (scalar && *scalar != Scalar::Ptr) {
@@ -241,32 +255,36 @@ bool Lowering::static_object(Variable v, const OwnedBuffer &name,
             value = static_cast<int64_t>(v.constant_value());
         symbols[v.index()] = back_end.defined_object(name.data(), name.size(),
                                                      *scalar, value, linkage);
-        return true;
+        return StaticInitialization::Constant;
     }
     /* (the symbol first: the object may hold its own address) */
     Symbol symbol = back_end.object(
         name.data(), name.size(), layout.size, layout.alignment,
-        type.as_reference() || (type.is_const() && !has_mutable_member(type)),
+        type.as_reference() || (type.is_const() && !has_mutable_member(type) &&
+                                trivially_destructible(type)),
         linkage);
     symbols[v.index()] = symbol;
     if (!initializer)
-        return true;
-    Restore<Optional<Variable>> named(naming);
+        return StaticInitialization::Constant;
+    Restore<Optional<const OwnedBuffer &>> named(naming);
     Restore<uint32_t> counted(naming_count, 0);
-    naming = v;
+    naming = name;
+    Restore<ObjectLinkage> linked(naming_linkage, ObjectLinkage::Internal);
+    if (linkage == ObjectLinkage::Vague)
+        naming_linkage = linkage;
     if (type.as_class() || type.as_array() || is_wide(type)) {
         contents(
             symbol,
             context.constants.kept(static_cast<uint32_t>(v.constant_value())),
             v.where());
-        return true;
+        return StaticInitialization::Constant;
     }
     ConstantAddress address = ConstantAddress::from_value(v.constant_value());
     if (address.is_null())
-        return true;
+        return StaticInitialization::Constant;
     auto target = designated_symbol(address, v.where());
     if (!target)
-        return false;
+        return StaticInitialization::Refused;
     cc::RawRelocation relocation{.offset = 0,
                                  .reference = target->reference(),
                                  .addend = address.offset(),
@@ -275,7 +293,7 @@ bool Lowering::static_object(Variable v, const OwnedBuffer &name,
     std::array<uint8_t, 8> bytes{};
     back_end.contents(symbol, bytes.data(), bytes.size(),
                       CheckedSpan<const cc::RawRelocation>(&relocation, 1));
-    return true;
+    return StaticInitialization::Constant;
 }
 
 /* the value of a constant expression of pointer type, or the address a

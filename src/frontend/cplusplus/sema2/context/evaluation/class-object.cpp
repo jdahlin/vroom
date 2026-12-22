@@ -75,7 +75,13 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
     auto c = type.as_class();
     auto array = type.as_array();
     if (!c && !array) {
-        Evaluated scalar = prvalue(init);
+        /* ([dcl.init.list]/6: the array lives as long as the object) */
+        Evaluated scalar;
+        if (init.kind() == ExpressionKind::Conversion &&
+            init.conversion() == ConversionKind::BackingArray)
+            scalar = locate(init.operand(), extend);
+        else
+            scalar = prvalue(init);
         return scalar && store(init, place, type, scalar.value, bit_field);
     }
     switch (init.kind()) {
@@ -153,7 +159,7 @@ bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
     bool union_ = c.key() == ClassKey::Union;
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
-        if (!member)
+        if (!member || (member->bit_width() && member->name() == Name(0)))
             continue;
         if (element == elements.end())
             break;
@@ -390,12 +396,22 @@ bool Evaluator::copy(ConstantAddress to, ConstantAddress from, Type type,
     if (!ready(from, at))
         return false;
     Optional<ConstantView> source = view(from);
+    if (from.base() == Base::Temporary && source &&
+        reads_mutable(context, context.bound_type(source->type), from.offset(),
+                      type)) {
+        (void)mutable_read(at);
+        return false;
+    }
     if (from.base() == Base::Variable) {
         Variable variable =
             *context.declaration(from.declaration()).as_variable();
         Evaluated known = variable_value(at, variable);
         if (!known)
             return false;
+        if (reads_mutable(context, variable.type(), from.offset(), type)) {
+            (void)mutable_read(at);
+            return false;
+        }
         source = memory.kept(static_cast<uint32_t>(known.value));
     }
     auto target = view(to);

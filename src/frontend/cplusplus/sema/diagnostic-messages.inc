@@ -87,6 +87,12 @@ DIAGNOSTIC(SemaMicrosoftGoto, "sema_microsoft_goto", ExtensionWarning, Warning, 
    initialization of this subobject") */
 DIAGNOSTIC(SemaInitializerOverrides, "sema_initializer_overrides", ExtensionWarning, Error, "initializer-overrides",
            "a union initialized with an initializer list shall not have more than one explicitly initialized element ([dcl.init.aggr]/19)")
+/* [ext:gnu_designated_initializers] a designator of an element initialized
+   already, and designators out of the declaration order: clang's warnings */
+DIAGNOSTIC(SemaInitializerRepeated, "sema_initializer_repeated", ExtensionWarning, Warning, "initializer-overrides",
+           "a designator names an element that an earlier clause initializes ([dcl.init.aggr]/3.1)")
+DIAGNOSTIC(SemaDesignatorsReordered, "sema_designators_reordered", ExtensionWarning, Warning, "reorder-init-list",
+           "the designators of a list shall appear in declaration order ([dcl.init.aggr]/3.1)")
 /* [dcl.enum]/7: "If no integral type can represent all the enumerator
    values, the enumeration is ill-formed": clang's -Wenum-too-large, a
    warning, with long long or unsigned long long as the underlying type and

@@ -54,6 +54,8 @@ Expression Expression::operand() const
     if (record.kind == ExpressionKind::Noexcept ||
         record.kind == ExpressionKind::ConstantProbe)
         return {*home, record.payload.noexcept_.operand};
+    if (record.kind == ExpressionKind::Designated)
+        return {*home, record.payload.designated.clause};
     if (record.kind == ExpressionKind::Constant ||
         record.kind == ExpressionKind::OffsetOf)
         return {*home, record.payload.evaluated.invocation};
@@ -187,7 +189,8 @@ static Run<ExpressionIndex> call_arguments(const Storage &home,
         return record.payload.call_through.arguments;
     if (record.kind == ExpressionKind::MemberCall ||
         record.kind == ExpressionKind::Construct ||
-        record.kind == ExpressionKind::Aggregate)
+        record.kind == ExpressionKind::Aggregate ||
+        record.kind == ExpressionKind::BracedList)
         return record.payload.call.arguments;
     return record.of(ExpressionKind::Call).call.arguments;
 }
@@ -213,6 +216,13 @@ Expression Expression::argument(uint32_t i) const
     i += arguments_after_object(*home, slot);
     check_element(i < arguments.count);
     return {*home, home->expression_lists[arguments.first.after(i)]};
+}
+
+DesignatedElement Expression::designator() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::Designated)
+        .designated.element;
 }
 
 DependentForm Expression::dependent_form() const
@@ -806,6 +816,42 @@ variable_record(const Storage &storage, DeclarationIndex declaration)
         .variables[storage.declarations[declaration].detail.variable_record()];
 }
 
+Type Function::declared_return_type() const
+{
+    if (auto declared = record().declared_return)
+        return Type::bound(*home, *declared);
+    return return_type();
+}
+
+bool Function::has_undeduced_return() const
+{
+    return !record().declared_return && return_type().has_placeholder();
+}
+
+bool Function::is_templated() const
+{
+    if (specialization() || instantiated_from())
+        return false;
+    for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
+        if (s->kind() == ScopeKind::TemplateParameters)
+            return true;
+        auto owner = s->owner();
+        if (!owner)
+            continue;
+        if (auto c = owner->as_class();
+            c && (c->specialization() || Declaration(*c).instantiated_from()))
+            return false;
+    }
+    return false;
+}
+
+Type Variable::declared_type() const
+{
+    if (auto written = record().placeholder)
+        return Type::bound(*home, *written);
+    return type();
+}
+
 Type Function::return_type() const
 {
     return Type::bound(*home, record().return_type);
@@ -935,6 +981,8 @@ bool Function::is_constructor() const
 Optional<Expression> Function::member_initializer(Declaration target) const
 {
     const auto &stored = record();
+    if (stored.initialized.count == 0)
+        return none_value;
     for (auto [variable, initializer] :
          std::views::zip(home->variable_lists.run(stored.initialized.first,
                                                   stored.initialized.count),
@@ -990,10 +1038,15 @@ uint64_t Variable::constant_value() const
     return record().value;
 }
 
+Optional<Expression> Variable::binding() const
+{
+    return handle<Expression>(*home, record().binding);
+}
+
 bool Variable::is_potentially_constant() const
 {
     Type t = type();
-    if (t.as_reference())
+    if (t.as_reference() || record().binding)
         return false;
     if (is_constexpr())
         return true;
@@ -1088,6 +1141,13 @@ BuiltinId Function::builtin() const
 bool Function::is_main() const
 {
     return record().main;
+}
+
+Location Variable::definition_where() const
+{
+    if (auto at = record().defined_at)
+        return *at;
+    return where();
 }
 
 Type Variable::type() const
@@ -1406,6 +1466,20 @@ LookupResult::Iterator &LookupResult::Iterator::operator++()
     return *this;
 }
 
+bool LookupResult::has_non_static_member_function() const
+{
+    for (Declaration d : *this) {
+        Optional<Function> f = d.as_function();
+        /* [temp.mem]/1: a member function template, by its pattern */
+        if (auto t = d.as_template())
+            if (auto pattern = t->pattern())
+                f = pattern->as_function();
+        if (f && f->object_class())
+            return true;
+    }
+    return false;
+}
+
 LookupResult LookupResult::declared_before(DeclarationIndex limit) const
 {
     /* (of several namespaces: the first declared before it, and the
@@ -1624,6 +1698,16 @@ bool Class::befriends_specialization_of(Class c) const
     return found;
 }
 
+Optional<Declaration> Class::next_friend(Optional<FriendIndex> &cursor) const
+{
+    if (!cursor)
+        return none_value;
+    const FriendRecord &record = home->friends[*cursor];
+    Declaration befriended(*home, record.friend_);
+    cursor = record.next;
+    return befriended;
+}
+
 bool Declaration::is_hidden() const
 {
     return home->declarations[index()].hidden;
@@ -1832,6 +1916,11 @@ Optional<DataMember> Declaration::as_data_member() const
 Scope Class::members() const
 {
     return {*home, record().members};
+}
+
+bool Class::has_lost_members() const
+{
+    return record().lost_members;
 }
 
 ClassKey Class::key() const
@@ -2168,6 +2257,34 @@ Type Type::dependent(Storage &storage)
     CompoundTypeIndex made =
         storage.compound_types.intern({.kind = CompoundKind::Dependent});
     return bound(storage, StoredType::compound(made));
+}
+
+Type Type::decltype_auto(Storage &storage)
+{
+    CompoundTypeIndex made =
+        storage.compound_types.intern({.kind = CompoundKind::DecltypeAuto});
+    return bound(storage, StoredType::compound(made));
+}
+
+bool Type::is_decltype_auto() const
+{
+    auto record = stored_.compound_record();
+    return record &&
+           home->compound_types[*record].kind == CompoundKind::DecltypeAuto;
+}
+
+bool Type::has_placeholder() const
+{
+    if (is_placeholder() || is_decltype_auto())
+        return true;
+    if (auto pointer = as_pointer())
+        return pointer->pointee().has_placeholder();
+    if (auto reference = as_reference())
+        return reference->referred().has_placeholder();
+    if (auto array = as_array())
+        return array->element().has_placeholder();
+    auto function = as_function_type();
+    return function && function->return_type().has_placeholder();
 }
 
 bool Type::is_dependent() const

@@ -220,7 +220,7 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
     if (earlier) {
         /* [over.load]/2.1: "Function declarations that differ only in the
            return type ... cannot be overloaded" */
-        if (!(earlier->return_type() == meaning.type)) {
+        if (!(earlier->declared_return_type() == meaning.type)) {
             Failed failed = context.ill_formed(
                 id, "over.load",
                 "functions that differ only in their return type cannot be "

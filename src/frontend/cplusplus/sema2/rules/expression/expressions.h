@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "../basic/qualified-lookup.h"
 #include "../../context/context.h"
 #include "../../syntax/syntax.h"
 #include <array>
@@ -245,6 +246,10 @@ class ExpressionRules
     /* the binary operator a punctuator spells */
     static Optional<BinaryOperator>
     binary_operator_of(PreprocessingOpOrPunc op);
+    Analysed<Expression> conditional_values(Location at, Location question,
+                                            Expression condition,
+                                            Expression if_true,
+                                            Expression if_false);
     /* [over.match.oper]: the operator `op` written at `at`, of an operand
        of class type, as the call of the operator function overload
        or enumeration type, as the call of the operator function overload
@@ -370,8 +375,17 @@ class ExpressionRules
                                                           ReferenceType to);
     /* [expr.call] */
     Analysed<Expression> function_call(PostfixOperationCall written);
-    Expression dependent_call(SyntaxElement at, Expression callee,
+    Expression
+    dependent_qualified_call(SyntaxElement at, SyntaxElement identifier,
+                             Name name, const QualifiedRegion &region,
+                             const ScratchFrame<Expression> &arguments);
+    Expression dependent_call(Location at, Expression callee,
                               const ScratchFrame<Expression> &arguments);
+    Expression dependent_call(SyntaxElement at, Expression callee,
+                              const ScratchFrame<Expression> &arguments)
+    {
+        return dependent_call(context.location(at), callee, arguments);
+    }
     Analysed<MemberLookup> member_lookup(PostfixOperationMemberAccess written);
     Analysed<Expression> member_access(PostfixOperationMemberAccess written);
     Expression data_member_access(Location at, Expression object,
@@ -381,8 +395,6 @@ class ExpressionRules
     /* [class.mfct.non-static]/3: the object *this a member's name in a
        member function implies */
     Analysed<Expression> implicit_object(Location at, Declaration member);
-    /* one of the functions found is a non-static member function */
-    static bool names_non_static(LookupResult found);
     Expression to_member_class(Expression object, Declaration member);
     /* [over.call.func]/2: a call of the member functions `found` for
        `object` (a glvalue of class type) */
@@ -391,7 +403,8 @@ class ExpressionRules
         SyntaxElement callee, Location place, Name name, Expression object,
         LookupResult found, const ScratchFrame<Expression> &arguments,
         const ScratchFrame<SyntaxElement> &written, Location closing,
-        Optional<SyntaxElement> specified = none_value);
+        Optional<SyntaxElement> specified = none_value,
+        Optional<CheckedSpan<const TemplateArgument>> substituted = none_value);
     /* each template's explicit arguments' end in the list of them all; bit
        i of `left_out`: the i-th cannot take the arguments as written */
     struct ExplicitEnds {

@@ -118,7 +118,8 @@ Analysed<Variable> DeclarationRules::block_variable(SyntaxElement id, Type type)
     if (!earlier)
         earlier = context.hidden_variable(target, name);
     if (earlier) {
-        auto again = variable_redeclaration(id, *earlier, type, false, false);
+        auto again =
+            variable_redeclaration(id, *earlier, type, false, false, false);
         if (!again)
             return again;
     } else {

@@ -40,7 +40,7 @@ Analysed<Expression> StatementRules::bool_condition(SyntaxElement written)
     if (!converted)
         return converted.failure();
     if (!*converted)
-        return expressions.not_contextually_bool(context.location(written),
+        return expressions.not_contextually_bool(condition->where(),
                                                  *condition);
     if (context.binary_count() != binaries)
         InitializationRules(context).check_full_expression(**converted);
@@ -215,15 +215,13 @@ StatementRules::range_for_statement(IterationStatement written,
         init = *analysed;
     }
     DeclarationRules declarations(context);
-    auto declared = declarations.range_declaration(
-        ForRangeDeclaration(parts.range_declaration));
+    ForRangeDeclaration declaration(parts.range_declaration);
+    if (declaration.identifier_list())
+        return bound_range_for(at, init, declaration, parts);
+    auto declared = declarations.range_declaration(declaration);
     if (!declared)
         return declared.failure();
-    if (!parts.range_initializer.is_token() &&
-        BracedInitList::accepts(parts.range_initializer.kind()))
-        return context.not_yet(parts.range_initializer, "stmt.ranged",
-                               "a braced-init-list as a range");
-    auto range = ExpressionRules(context).expression(parts.range_initializer);
+    auto range = InitializationRules(context).clause(parts.range_initializer);
     if (!range)
         return range.failure();
     const RangeDeclaration &d = *declared;
@@ -262,7 +260,64 @@ StatementRules::range_for_statement(IterationStatement written,
     auto body = loop_body(parts.body);
     if (!body)
         return body.failure();
-    return loop.statement(at, init, *element, *body);
+    return loop.statement(at, init, *body);
+}
+
+/* ... whose for-range-declaration is a structured binding declaration
+   ([dcl.struct.bind]) */
+Analysed<Statement>
+StatementRules::bound_range_for(Location at, Optional<Statement> init,
+                                ForRangeDeclaration declaration,
+                                const syntax::IterationParts &parts)
+{
+    DeclarationRules declarations(context);
+    ScratchFrame<DeclarationRules::BoundName> names(context.scratch);
+    auto type = declarations.range_bindings(declaration, &names);
+    if (!type)
+        return type.failure();
+    auto range = InitializationRules(context).clause(parts.range_initializer);
+    if (!range)
+        return range.failure();
+    Location place =
+        context.location(syntax::structured_binding_bracket(declaration));
+    /* [temp.res]/8: what it is equivalent to waits for the range's type */
+    if (range->is_type_dependent()) {
+        BlockScope iteration(context);
+        if (Checked bound = declarations.bind(
+                place, *type,
+                new (context) DeclaredValue(place, context.dependent_type(),
+                                            ValueCategory::Lvalue),
+                {.duration = StorageDuration::Automatic,
+                 .constexpr_ = false,
+                 .internal = false,
+                 .defined = true},
+                names);
+            !bound)
+            return bound.failure();
+        Optional<Variable> held;
+        for (Declaration member : context.scope().members_after(none_value))
+            if (!held)
+                held = member.as_variable();
+        auto body = loop_body(parts.body);
+        if (!body)
+            return body.failure();
+        return after(at, init,
+                     new (context)
+                         RangeForNode(at, *range, *held,
+                                      new (context) DeclaredValue(
+                                          place, *type, ValueCategory::Lvalue),
+                                      *body));
+    }
+    RangeForRules loop(context, range->where());
+    if (Checked begun = loop.begin(*range); !begun)
+        return begun.failure();
+    BlockScope iteration(context);
+    if (Checked bound = loop.bindings(place, *type, names); !bound)
+        return bound.failure();
+    auto body = loop_body(parts.body);
+    if (!body)
+        return body.failure();
+    return loop.statement(at, init, *body);
 }
 
 /* [stmt.switch]/2: "The condition shall be of integral type, enumeration

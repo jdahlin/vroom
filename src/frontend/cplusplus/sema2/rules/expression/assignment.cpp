@@ -129,7 +129,7 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
     auto left = expression(parts.left);
     if (!left)
         return left.failure();
-    auto right = operand_of_target(parts.right);
+    auto right = InitializationRules(context).clause(parts.right);
     if (!right)
         return right.failure();
     uint8_t compound = 0;
@@ -164,12 +164,15 @@ ExpressionRules::assignment_values(Location at,
         DeclaredAssignments declared;
         if (auto c = left.type().as_class())
             declared = SpecialMemberRules::declared_assignments(*c);
-        bool implicit =
-            !compound && left.type().as_class() && !declared.copy &&
-            !declared.move && !declared.defaulted &&
-            (left.type().unqualified() == right.type().unqualified() ||
-             derived_to_base(right.type(), left.type()));
-        if (implicit && !declared.any)
+        /* (/8: a braced-init-list initializes the operator's parameter) */
+        bool braced = right.kind() == ExpressionKind::BracedList;
+        bool of_class = braced ||
+                        context.unqualified(left.type()) ==
+                            context.unqualified(right.type()) ||
+                        derived_to_base(right.type(), left.type());
+        bool implicit = !compound && left.type().as_class() && of_class &&
+                        !declared.copy && !declared.move && !declared.defaulted;
+        if (implicit && (braced || !declared.any))
             return class_assignment(at, left, right);
         if (!compound && left.type().as_class() && !declared.any &&
             !declared.defaulted)
@@ -202,6 +205,18 @@ ExpressionRules::assignment_values(Location at,
         return context.not_yet(at, "expr.ass",
                                "an assignment to a reference's type");
     Type target = type.unqualified();
+    /* /8: "The meaning of x = {v}, where T is the scalar type of the
+       expression x, is that of x = T{v}.  The meaning of x = {} is
+       x = T{}" (clang: of x op= {v} likewise) */
+    if (right.kind() == ExpressionKind::BracedList) {
+        auto made = InitializationRules(
+                        context, {.kind = InitializedEntity::Kind::Temporary,
+                                  .place = at})
+                        .list_initialize(target, right, false);
+        if (!made)
+            return made.failure();
+        right = *made;
+    }
     /* [expr.ass]/1: "The right operand is sequenced before the left
        operand": its value apart, computed first */
     auto operand = InitializationRules(context).pointer_value(right);
@@ -264,6 +279,20 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
     Class c = *type.as_class();
     SpecialMemberRules special(context);
     AssignmentKind kind = special.implicit_copy_assignment(c);
+    /* /4: the implicit move assignment operator, of a class that declares
+       none of the four functions that suppress it, takes an rvalue where a
+       subobject has only a move assignment operator */
+    bool memberwise = false;
+    for (BaseClass base : c.bases())
+        memberwise = memberwise || base.base.is_defined();
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            memberwise = memberwise || member->type().as_class();
+    if (kind == AssignmentKind::Deleted && memberwise && !right.is_lvalue() &&
+        !c.deleting_move_constructor() && !special.declared_assignments(c).move)
+        return context.not_yet(at, "class.copy.assign",
+                               "an implicit move assignment that calls a "
+                               "subobject's assignment operator");
     if (kind == AssignmentKind::Deleted) {
         Failed failed = context.ill_formed(
             at, "class.copy.assign",
@@ -284,10 +313,11 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
     Type parameter = context.reference_to(
         context.qualified(type.unqualified(), CvQualifiers{.const_ = true}),
         true);
-    auto bound = InitializationRules(context).bind_reference(
-        *parameter.as_reference(), right);
+    auto bound = InitializationRules(context).copy_initialize(parameter, right);
     if (!bound)
         return bound.failure();
+    if (right.kind() == ExpressionKind::BracedList)
+        right = *bound;
     return new (context)
         AssignmentExpression(at, left, right, *bound, none_value);
 }

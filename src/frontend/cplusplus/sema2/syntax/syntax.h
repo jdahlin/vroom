@@ -732,6 +732,43 @@ inline bool structured_binding(SimpleDeclaration d)
     return bracket;
 }
 
+/* its [, where clang has the unnamed variable */
+template <class Written> SyntaxElement structured_binding_bracket(Written d)
+{
+    for (SyntaxElement e : d.elements())
+        if (e.is(PreprocessingOpOrPunc::LeftBracket))
+            return e;
+    return d;
+}
+
+/* its identifiers, in order, and its ref-qualifier */
+struct StructuredBindingParts {
+    bool lvalue_reference = false, rvalue_reference = false;
+};
+template <class Written, class Out>
+StructuredBindingParts structured_binding_parts(Written d, Out *out)
+{
+    StructuredBindingParts parts;
+    bool inside = false;
+    for (SyntaxElement e : d.elements()) {
+        parts.lvalue_reference =
+            parts.lvalue_reference || e.is(PreprocessingOpOrPunc::Ampersand);
+        parts.rvalue_reference =
+            parts.rvalue_reference ||
+            e.is(PreprocessingOpOrPunc::AmpersandAmpersand);
+        if (e.is(PreprocessingOpOrPunc::RightBracket))
+            break;
+        inside = inside || e.is(PreprocessingOpOrPunc::LeftBracket);
+        if (inside && e.is_identifier())
+            out->append(e);
+    }
+    if (auto list = d.identifier_list())
+        for (SyntaxElement e : list.elements())
+            if (e.is_identifier())
+                out->append(e);
+    return parts;
+}
+
 /* [dcl.decl]/1: a single init-declarator's requires-clause, which the
    parse keeps beside its declarator in the declaration ({} without one) */
 inline SyntaxElement simple_declaration_requires_clause(SimpleDeclaration d)
@@ -813,6 +850,27 @@ parameter_declaration_parts(ParameterDeclaration d)
         }
     }
     return parts;
+}
+
+/* the parameter-declarations written inside a declarator, each function's */
+template <typename Out>
+inline void parameters_inside(SyntaxElement declarator, Out *out)
+{
+    if (!declarator || declarator.is_token())
+        return;
+    if (ParameterDeclaration::accepts(declarator.kind()))
+        out->append(ParameterDeclaration(declarator));
+    for (SyntaxElement e : declarator.elements())
+        parameters_inside(e, out);
+}
+
+/* a parameter-declaration's identifier ({} for an unnamed one) */
+inline SyntaxElement parameter_id(ParameterDeclaration d)
+{
+    ParameterDeclarationParts parts = parameter_declaration_parts(d);
+    if (parts.identifier)
+        return parts.identifier;
+    return declarator_id(parts.declarator);
 }
 
 /* [expr.prim.id.qual]/1: a qualified-id's template-id, where it ends in
@@ -989,6 +1047,142 @@ bool braced_init_list_items(BracedInitList list, Out *out)
 }
 
 /*
+ * [dcl.init]/1:
+ *
+ *     brace-or-equal-initializer:
+ *         = initializer-clause
+ *         braced-init-list
+ *
+ * the initializer-clause after =, {} for another form
+ */
+inline SyntaxElement equal_initializer_clause(SyntaxElement initializer)
+{
+    if (initializer.is_token())
+        return {};
+    return BraceOrEqualInitializer(initializer)
+        .visit(Overloaded{
+            [](BraceOrEqualInitializer) -> SyntaxElement { return {}; },
+            /* (the clause is the last element: a literal is a token) */
+            [](EqualInitializer equal) -> SyntaxElement {
+                return equal.back();
+            },
+        });
+}
+
+/*
+ * [dcl.init]/1, [dcl.init.aggr]/3.1:
+ *
+ *     braced-init-list:
+ *         '{' initializer-list ','_opt '}'
+ *         '{' designated-initializer-list ','_opt '}'
+ *         '{' '}'
+ *     designated-initializer-clause:
+ *         designator brace-or-equal-initializer
+ *
+ * the clauses of any of them in order, [ext:gnu_designated_initializers]'s
+ * too: each the initializer-clause and, of a designated one, what
+ * designates its element (list_designators reads it)
+ */
+struct ListClause {
+    SyntaxElement item, designation;
+    bool expansion = false;
+};
+template <typename Out> void list_clauses(SyntaxRef node, Out *out)
+{
+    SyntaxElement designation;
+    for (SyntaxElement e : node.elements()) {
+        if (e.is(PreprocessingOpOrPunc::LeftBrace) ||
+            e.is(PreprocessingOpOrPunc::RightBrace) ||
+            e.is(PreprocessingOpOrPunc::Comma))
+            continue;
+        if (e.is(PreprocessingOpOrPunc::Ellipsis)) {
+            ListClause expanded = out->back();
+            expanded.expansion = true;
+            out->set(out->size() - 1, expanded);
+            continue;
+        }
+        if (e.is_token()) {
+            out->append({.item = e, .designation = designation});
+            designation = {};
+            continue;
+        }
+        if (InitializerClauses::accepts(e.kind()) ||
+            DesignatedInitializers::accepts(e.kind()) ||
+            GnuInitializerClauses::accepts(e.kind())) {
+            list_clauses(SyntaxRef(e), out);
+            continue;
+        }
+        if (DesignatedInitializerClause::accepts(e.kind())) {
+            DesignatedInitializerClause clause(e);
+            SyntaxElement item = clause.brace_or_equal_initializer();
+            if (SyntaxElement equal = equal_initializer_clause(item))
+                item = equal;
+            out->append({.item = item, .designation = clause.designator()});
+            continue;
+        }
+        if (GnuDesignation::accepts(e.kind()) &&
+            !BracedInitList::accepts(e.kind())) {
+            designation = e;
+            continue;
+        }
+        out->append({.item = e, .designation = designation});
+        designation = {};
+    }
+}
+
+/* [dcl.spec.auto]: a placeholder-type-specifier's decltype ( auto ) */
+inline bool is_decltype_auto(PlaceholderTypeSpecifier written)
+{
+    bool found = false;
+    for (SyntaxElement e : written.elements())
+        found = found || e.is(StandardKeyword::Decltype);
+    return found;
+}
+
+/*
+ * [dcl.init.aggr]:
+ *
+ *     designator:
+ *         . identifier
+ *
+ * [ext:gnu_designated_initializers]: `[ index ]`, `[ first ... last ]`,
+ * several of them, and `identifier :`
+ */
+struct DesignatorParts {
+    SyntaxElement identifier, first, last;
+};
+template <typename Out>
+void list_designators(SyntaxElement designation, Out *out)
+{
+    if (designation.is_identifier()) {
+        out->append({.identifier = designation});
+        return;
+    }
+    if (designation.is_token())
+        return;
+    if (Designator::accepts(designation.kind())) {
+        DesignatorParts parts;
+        for (SyntaxElement e : SyntaxRef(designation).elements()) {
+            if (e.is(PreprocessingOpOrPunc::Dot) ||
+                e.is(PreprocessingOpOrPunc::LeftBracket) ||
+                e.is(PreprocessingOpOrPunc::RightBracket) ||
+                e.is(PreprocessingOpOrPunc::Ellipsis))
+                continue;
+            if (SyntaxRef(designation)[0].is(PreprocessingOpOrPunc::Dot))
+                parts.identifier = e;
+            else if (!parts.first)
+                parts.first = e;
+            else
+                parts.last = e;
+        }
+        out->append(parts);
+        return;
+    }
+    for (SyntaxElement e : SyntaxRef(designation).elements())
+        list_designators(e, out);
+}
+
+/*
  * [class.base.init]/1:
  *
  *     ctor-initializer:
@@ -1005,8 +1199,10 @@ bool braced_init_list_items(BracedInitList list, Out *out)
  * mem_initializer_arguments) or braced-init-list
  */
 struct MemInitializerParts {
-    SyntaxElement at, identifier, arguments, braced;
-    bool parenthesized = false, other = false;
+    /* `id`: the mem-initializer-id; `identifier`: one that is a name
+       alone */
+    SyntaxElement at, id, identifier, arguments, braced;
+    bool parenthesized = false, expansion = false, other = false;
 };
 inline MemInitializerParts mem_initializer_parts(SyntaxElement e)
 {
@@ -1023,13 +1219,14 @@ inline MemInitializerParts mem_initializer_parts(SyntaxElement e)
     } else {
         parts.other = true;
     }
-    if (id && id.is_identifier())
-        parts.identifier = id;
-    else
+    parts.id = id;
+    if (!id)
         parts.other = true;
+    else if (id.is_identifier())
+        parts.identifier = id;
     for (SyntaxElement k : SyntaxRef(written).elements())
         if (k.is(PreprocessingOpOrPunc::Ellipsis))
-            parts.other = true;
+            parts.expansion = true;
     return parts;
 }
 /* the mem-initializers of a ctor-initializer, in order */
@@ -1186,29 +1383,6 @@ inline InitDeclaratorParts init_declarator_parts(SyntaxElement d)
         },
     });
     return parts;
-}
-
-/*
- * [dcl.init]/1:
- *
- *     brace-or-equal-initializer:
- *         = initializer-clause
- *         braced-init-list
- *
- * the initializer-clause after =, {} for another form
- */
-inline SyntaxElement equal_initializer_clause(SyntaxElement initializer)
-{
-    if (initializer.is_token())
-        return {};
-    return BraceOrEqualInitializer(initializer)
-        .visit(Overloaded{
-            [](BraceOrEqualInitializer) -> SyntaxElement { return {}; },
-            /* (the clause is the last element: a literal is a token) */
-            [](EqualInitializer equal) -> SyntaxElement {
-                return equal.back();
-            },
-        });
 }
 
 /*

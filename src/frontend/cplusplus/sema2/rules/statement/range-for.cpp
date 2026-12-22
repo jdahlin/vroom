@@ -24,6 +24,7 @@
 #include "../../context/expression-nodes.h"
 #include "../../context/statement-nodes.h"
 #include "range-for.h"
+#include "../basic/argument-dependent-lookup.h"
 #include "../class/member-lookup.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
@@ -50,7 +51,8 @@ Analysed<Variable> RangeForRules::exposition(Expression initializer, Type type)
 
 Checked RangeForRules::begin(Expression initializer)
 {
-    if (initializer.type().is_void())
+    if (initializer.kind() != ExpressionKind::BracedList &&
+        initializer.type().is_void())
         return context.ill_formed(where, "stmt.ranged",
                                   "cannot use type 'void' as a range");
     auto held = exposition(initializer,
@@ -143,7 +145,14 @@ Analysed<Expression> RangeForRules::member_end(Name name, LookupResult found)
 Checked RangeForRules::associated_ends(Expression object)
 {
     Type type = object.type();
-    if (!type.as_class() && !type.as_enumeration())
+    /* (a pointer's or an array's associated entities are its class's) */
+    ScratchFrame<Expression> arguments(context.scratch);
+    arguments.append(named(*range));
+    bool viable = type.is_dependent() ||
+                  ArgumentDependentLookup(context, context.name_of("begin"),
+                                          LookupResult(), arguments)
+                      .next();
+    if (!viable)
         return context.ill_formed(where, "stmt.ranged",
                                   "invalid range expression of type '{}'; no "
                                   "viable 'begin' function available",
@@ -210,13 +219,32 @@ Analysed<Variable> RangeForRules::element(const NamedDeclaration &declared)
                                                           *designated);
 }
 
+Checked
+RangeForRules::bindings(Location at, Type declared,
+                        const ScratchFrame<DeclarationRules::BoundName> &names)
+{
+    auto designated = ExpressionRules(context).address_or_indirection(
+        where, true, named(*first));
+    if (!designated)
+        return designated.failure();
+    return DeclarationRules(context).bind(
+        at, declared, *designated,
+        {.duration = StorageDuration::Automatic,
+         .constexpr_ = false,
+         .internal = false,
+         .defined = true},
+        names);
+}
+
 Statement RangeForRules::statement(Location at, Optional<Statement> init,
-                                   Variable variable, Statement body)
+                                   Statement body)
 {
     ScratchFrame<Variable> variables(context.scratch);
-    variables.append(variable);
+    for (sema2::Declaration member : context.scope().members_after(none_value))
+        if (auto variable = member.as_variable())
+            variables.append(*variable);
     Statement declared =
-        new (context) DeclarationNode(variable.where(), variables);
+        new (context) DeclarationNode(variables[0].where(), variables);
     ScratchFrame<Statement> iteration(context.scratch);
     iteration.append(declared);
     iteration.append(body);

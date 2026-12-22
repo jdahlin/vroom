@@ -18,16 +18,15 @@ using codegen::gen::Scalar;
 using codegen::gen::SwitchArm;
 using codegen::gen::Value;
 
-/* the objects from `first` to `last` destroyed, the last made first */
-void Lowering::destroy_live(uint32_t first, uint32_t last, FunctionBuilder &b)
+/* the objects from `first` to `last` destroyed, the last made first, but the
+   function's result when it is returned (`result_made`) */
+void Lowering::destroy_live(uint32_t first, uint32_t last, FunctionBuilder &b,
+                            bool result_made)
 {
     for (uint32_t i = last; i > first; i--) {
-        const LiveObject &object = live[i - 1];
-        /* [ext:clang_vla] the stack as it was before the array */
-        if (!object.of)
-            b.stack_restore(object.at);
-        else
-            destroy(*object.of, object.at, b);
+        LiveObject object = live[i - 1];
+        if (!result_made || !object.is_result)
+            destroy_object(object, b);
     }
 }
 
@@ -109,6 +108,7 @@ Value Lowering::statement_expression(Expression e, FunctionBuilder &b,
                                      Optional<Value> into)
 {
     uint32_t mark = live.size();
+    Restore<bool> inside(in_statement_expression, true);
     Value result{};
     Optional<Statement> last;
     for (Statement s : e.body().statements()) {
@@ -119,7 +119,7 @@ Value Lowering::statement_expression(Expression e, FunctionBuilder &b,
     if (last && e.type().is_void())
         statement(*last, b);
     else if (last && into)
-        initialize_object(*last->operand(), *into, b);
+        initialize_object(*last->operand(), *into, false, b);
     else if (last)
         result = expression(*last->operand(), b);
     end_scope(mark, b);

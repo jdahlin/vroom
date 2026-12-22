@@ -89,6 +89,15 @@ void NameLookup::nominations(Scope directive, Scope region,
    namespace enclosing the using-directive" */
 Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
 {
+    /* [basic.scope.param]/1: it hides what the scopes around declare (but
+       from a lookup that considers only types and namespaces) */
+    bool parameter = false;
+    if (which == LookupFor::Any)
+        for (Name declared : context.parameter_names)
+            parameter = parameter || declared == name;
+    if (parameter)
+        return context.not_yet(at, "basic.scope.param",
+                               "a parameter's name before the body");
     ScratchFrame<Nominated> nominated(context.scratch);
     for (Optional<Scope> region = context.scope(); region;
          region = region->enclosing()) {

@@ -223,6 +223,8 @@ class Evaluator
                                      Variable variable);
     [[gnu::cold]] Evaluated violated(Violation violation, Expression at,
                                      Function function);
+    /* [expr.const]/5.9: `at` reads a mutable member of a constant object */
+    [[gnu::cold]] Evaluated mutable_read(Expression at);
     /* a violation whose note is `note` */
     [[gnu::cold]] Evaluated stated(Expression at, const char *note);
     [[gnu::cold]] Evaluated unsupported(Location at, const char *subclause,
@@ -252,6 +254,15 @@ class Evaluator
     /* ---- values (expression.cpp) ---- */
     Evaluated prvalue(Expression e);
     Evaluated node(Expression e);
+    static Optional<Expression> structured_binding(Expression glvalue)
+    {
+        if (glvalue.kind() != ExpressionKind::Name)
+            return none_value;
+        auto variable = glvalue.named().as_variable();
+        if (!variable)
+            return none_value;
+        return variable->binding();
+    }
     Evaluated read(Expression glvalue);
     Evaluated conversion(Expression e);
     Evaluated within_enumeration(Expression conversion, uint64_t operand,

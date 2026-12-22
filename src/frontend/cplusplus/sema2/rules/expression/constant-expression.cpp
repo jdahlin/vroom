@@ -343,7 +343,8 @@ void ConstantExpressionRules::note_not_constant(const EvaluationResult &result)
 Checked ConstantExpressionRules::definition(Function f, Statement body)
 {
     /* (a template's: each specialization's own) */
-    if (f.scope().is_templated())
+    if (f.scope().is_templated() ||
+        !context.is_error(DiagnosticId::SemaConstexprNeverConstant, f.where()))
         return done;
     failed = none_value;
     EvaluationResult result = evaluator.definition(f, body);
@@ -448,6 +449,11 @@ ConstantExpressionRules::invoked(Location place, Expression call, Function f)
             {.call = call.index(), .member = {}});
         return call;
     }
+    /* (/13: of an immediate function's parameter it need not be one) */
+    if (context.in_default_argument)
+        return context.not_yet(place, "expr.const",
+                               "an immediate invocation in a default argument "
+                               "without a constant value");
     return not_constant(place, f, result);
 }
 

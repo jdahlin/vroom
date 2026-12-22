@@ -135,6 +135,9 @@ class BackEnd
        `size` bytes each, the '\0' included, not named: one with the same
        bytes may be the same object (/13) */
     Symbol string_literal(const uint8_t *bytes, uint32_t count, uint8_t size);
+    /* a function `void name()` local to the object file, that the
+       program's start runs ([basic.start.dynamic]/5) */
+    Symbol start_function(const char *name, size_t length);
     /* a variable of external linkage defined in another translation unit */
     Symbol declared_object(const char *name, size_t length,
                            codegen::gen::Scalar scalar);

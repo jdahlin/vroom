@@ -294,6 +294,10 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     case ExpressionKind::ValueInitialize:
         out.append("{}");
         return;
+    case ExpressionKind::Designated:
+        print_written(e.operand(), allowed);
+        return;
+    case ExpressionKind::BracedList:
     case ExpressionKind::Aggregate: {
         out.append("{");
         bool first = true;

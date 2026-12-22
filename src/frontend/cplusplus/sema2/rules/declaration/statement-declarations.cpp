@@ -78,10 +78,6 @@ DeclarationRules::condition_variable(ConditionDeclaration written)
 Analysed<RangeDeclaration>
 DeclarationRules::range_declaration(cplusplus::ForRangeDeclaration written)
 {
-    if (written.identifier_list())
-        return context.not_yet(written, "dcl.struct.bind",
-                               "a structured binding declaration in a "
-                               "range-based for");
     DeclSpecifiers specifiers;
     specifiers.placeholder_allowed = true;
     specifiers.attributes = written.attribute_specifier_seq();
@@ -124,7 +120,7 @@ DeclarationRules::initialized_variable(const NamedDeclaration &declared,
 {
     Type type = declared.type;
     if (declared.placeholder) {
-        auto deduced = deduced_type(declared.id, type, element);
+        auto deduced = deduced_type(declared.at, declared.name, type, element);
         if (!deduced)
             return deduced.failure();
         type = deduced->completed;

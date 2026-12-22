@@ -219,6 +219,13 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written)
             context.note(found->where(), "'{}' declared here", name);
             return failed;
         }
+        /* [temp.inst]/2: a class template specialization named by a
+           typedef-name, its members looked up */
+        if (next->kind() == QualifiedRegion::Kind::Class)
+            if (Checked made =
+                    TemplateRules(context).complete(*next->owner()->as_class());
+                !made)
+                return made.failure();
         region = *next;
         /* [temp.inst]/2: a typedef-name of a class template's
            specialization, whose members are looked up */

@@ -162,6 +162,9 @@ Checked DeclarationRules::template_arguments(
                template-parameter shall be a converted constant
                expression ([expr.const]) of the type of the
                template-parameter" */
+            if (type.as_class())
+                return context.not_yet(argument, "temp.arg.nontype",
+                                       "a template argument of class type");
             auto constant = InitializationRules(context).converted_constant(
                 type, *value, "non-type template argument");
             if (!constant)
@@ -234,7 +237,13 @@ Optional<Template> injected_template(Declaration found)
 {
     if (auto of = found.as_template())
         return of;
-    if (!found.as_class() || !found.scope().is_template_parameters())
+    auto c = found.as_class();
+    if (!c)
+        return none_value;
+    /* (a specialization, found in a class derived from it) */
+    if (auto specialization = c->specialization())
+        return specialization->of();
+    if (!found.scope().is_template_parameters())
         return none_value;
     Optional<Scope> around = found.scope().enclosing();
     if (!around)

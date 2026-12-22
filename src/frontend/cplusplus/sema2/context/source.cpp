@@ -17,6 +17,18 @@
 namespace cplusplus::sema2
 {
 
+bool SourceReader::is_error(DiagnosticId id, Location at) const
+{
+    if (!severities)
+        return true;
+    if (severities->system_header_suppressed(id, tokens.location(at.token)))
+        return false;
+    DiagnosticSeverity severity =
+        severities->severity_at_token(id, at.token.index());
+    return severity == DiagnosticSeverity::Error ||
+           severity == DiagnosticSeverity::Fatal;
+}
+
 SourcePosition SourceReader::position(Location at) const
 {
     return tokens.position(at.token);

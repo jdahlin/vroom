@@ -71,6 +71,8 @@ class OverloadResolution
         written_arguments = &list;
     }
     /* [over.match.viable]: a candidate function */
+    /* [over.match.viable]/2: a candidate has parameters for the arguments */
+    bool takes_the_arguments() const;
     void consider(Function candidate);
     void consider(Candidate candidate);
     /* [over.match.viable]/2 of a call's one function type (as clang: too
@@ -106,6 +108,7 @@ class OverloadResolution
   private:
     Analysed<Optional<Function>>
     choose(ScratchFrame<ConversionSequence> &sequences);
+    Checked rank(ScratchFrame<ConversionSequence> &sequences);
     /* [over.match.best]/2: the built-in candidate against the best of
        those considered, whose sequences are `sequences`' first row */
     Analysed<bool>

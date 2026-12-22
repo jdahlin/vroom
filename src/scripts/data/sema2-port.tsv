@@ -1778,14 +1778,14 @@ sema/declaration/decltype-specifier.cpp:SemanticAnalysis::value_pack	10	declarat
 sema/declaration/decltype-specifier.cpp:SemanticAnalysis::written_types_correspond	82	declarations-lookup	unclassified
 sema/declaration/default-argument.cpp:SemanticAnalysis::among_found	8	declarations-lookup	unclassified
 sema/declaration/default-argument.cpp:SemanticAnalysis::argument_dependent_defaults	39	declarations-lookup	unclassified
-sema/declaration/default-argument.cpp:SemanticAnalysis::block_defaults_open	16	declarations-lookup	unclassified
-sema/declaration/default-argument.cpp:SemanticAnalysis::block_defaults_restore	14	declarations-lookup	unclassified
+sema/declaration/default-argument.cpp:SemanticAnalysis::block_defaults_open	16	declarations-lookup	missing
+sema/declaration/default-argument.cpp:SemanticAnalysis::block_defaults_restore	14	declarations-lookup	missing
 sema/declaration/default-argument.cpp:SemanticAnalysis::callee_using_scope_of	34	declarations-lookup	unclassified
 sema/declaration/default-argument.cpp:SemanticAnalysis::default_argument_literal	45	declarations-lookup	unclassified
-sema/declaration/default-argument.cpp:SemanticAnalysis::default_arguments	283	declarations-lookup	unclassified
+sema/declaration/default-argument.cpp:SemanticAnalysis::default_arguments	283	declarations-lookup	partial	rules/declaration/declarator.cpp	another scope's set of defaults (block-scope function declarations are refused); a parameter named in one is M1's
 sema/declaration/default-argument.cpp:SemanticAnalysis::defaults_unknown_here	16	declarations-lookup	unclassified
-sema/declaration/default-argument.cpp:SemanticAnalysis::defer_default_arguments	15	declarations-lookup	unclassified
-sema/declaration/default-argument.cpp:SemanticAnalysis::member_default_arguments	130	declarations-lookup	unclassified
+sema/declaration/default-argument.cpp:SemanticAnalysis::defer_default_arguments	15	declarations-lookup	ported	rules/class/class-specifier.cpp
+sema/declaration/default-argument.cpp:SemanticAnalysis::member_default_arguments	130	declarations-lookup	ported	rules/class/class-specifier.cpp
 sema/declaration/default-argument.cpp:SemanticAnalysis::record_using_defaults	14	declarations-lookup	unclassified
 sema/declaration/default-argument.cpp:SemanticAnalysis::visible_default_arguments	9	declarations-lookup	unclassified
 sema/declaration/deleted-definition.cpp:SemanticAnalysis::deleted_body	4	declarations-lookup	unclassified
@@ -1850,66 +1850,66 @@ sema/declaration/function-definition.cpp:SemanticAnalysis::record_target_feature
 sema/declaration/function-definition.cpp:SemanticAnalysis::require_parameter_destructors	11	declarations-lookup	unclassified
 sema/declaration/function-definition.cpp:SemanticAnalysis::synthesized_variable	9	declarations-lookup	unclassified
 sema/declaration/function-definition.cpp:walk_constexpr_body	83	declarations-lookup	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::aggregate_class_elements	19	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::aggregate_element	19	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::aggregate_element_clause	116	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::aggregate_elements	98	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::aggregate_value	16	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::anonymous_member_declares	14	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::append_clause	21	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::array_list_initialization	55	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::class_initialization	93	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::class_list_initialization	186	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::class_reference_binding	57	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::clause_expression	12	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::closure_prvalue_binding	8	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::complex_list_initialization	35	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::constructor_list_initialization	240	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::converting_reference_binding	40	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::designated_elements	265	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::designated_list_initialization	31	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::designator_elements	104	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::element_list_initialization	10	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::elided_copy_default_arguments	43	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::empty_base_element	45	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::empty_list_runs_code	25	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::empty_list_uses_constructors	25	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::gather_clauses	93	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::has_user_constructor_template	17	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::initialize_from	49	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::initialize_with	53	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::initializer	151	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::initializer_names_nothing	20	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::list_clauses	8	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::list_initialization	75	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::list_initialization_of	66	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::makes_no_effect	35	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::may_be_default_constructible	17	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::member_default_in_aggregate	100	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::member_initializer_horizon	15	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::narrowing	150	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::omitted_element_checks	19	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::omitted_element_value	119	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::parenthesized_aggregate_initialization	78	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::qualifiers_of	5	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::reference_binding	153	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::reference_compatible	8	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::reference_initialization	20	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::reference_list_initialization	76	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::reference_related	9	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::same_type_copy	89	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::scalar_initialization	91	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::scalar_list_initialization	79	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::splat_constant	16	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::string_initialization	40	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::too_many_clauses	11	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::vector_converted	10	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::vector_initialization	51	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::vector_splat	24	initialization	unclassified
-sema/declaration/initializer.cpp:SemanticAnalysis::vector_value_bytes	5	initialization	unclassified
-sema/declaration/initializer.cpp:character_type	15	initialization	unclassified
-sema/declaration/initializer.cpp:is_unparenthesized_string_literal	6	initialization	unclassified
-sema/declaration/initializer.cpp:sema::Class::has_constructors	5	initialization	unclassified
+sema/declaration/initializer.cpp:SemanticAnalysis::aggregate_class_elements	19	initialization	ported	rules/initialization/aggregate-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::aggregate_element	19	initialization	ported	rules/initialization/aggregate-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::aggregate_element_clause	116	initialization	ported	rules/initialization/aggregate-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::aggregate_elements	98	initialization	ported	rules/initialization/aggregate-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::aggregate_value	16	initialization	ported	rules/initialization/aggregate-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::anonymous_member_declares	14	initialization	partial	rules/initialization/aggregate-initialization.cpp	several designators, brace elision after one, members of anonymous unions and structs
+sema/declaration/initializer.cpp:SemanticAnalysis::append_clause	21	initialization	ported	rules/initialization/list-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::array_list_initialization	55	initialization	ported	rules/initialization/aggregate-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::class_initialization	93	initialization	ported	rules/initialization/initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::class_list_initialization	186	initialization	ported	rules/initialization/list-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::class_reference_binding	57	initialization	ported	rules/initialization/initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::clause_expression	12	initialization	ported	rules/initialization/list-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::closure_prvalue_binding	8	initialization	missing
+sema/declaration/initializer.cpp:SemanticAnalysis::complex_list_initialization	35	initialization	missing
+sema/declaration/initializer.cpp:SemanticAnalysis::constructor_list_initialization	240	initialization	partial	rules/initialization/constructor-call.cpp	a braced-init-list for a parameter of the implicit copy constructor
+sema/declaration/initializer.cpp:SemanticAnalysis::converting_reference_binding	40	initialization	ported	rules/initialization/initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::designated_elements	265	initialization	partial	rules/initialization/aggregate-initialization.cpp	several designators, brace elision after one, members of anonymous unions and structs
+sema/declaration/initializer.cpp:SemanticAnalysis::designated_list_initialization	31	initialization	partial	rules/initialization/aggregate-initialization.cpp	several designators, brace elision after one, members of anonymous unions and structs
+sema/declaration/initializer.cpp:SemanticAnalysis::designator_elements	104	initialization	partial	rules/initialization/aggregate-initialization.cpp	several designators, brace elision after one, members of anonymous unions and structs
+sema/declaration/initializer.cpp:SemanticAnalysis::element_list_initialization	10	initialization	ported	rules/initialization/aggregate-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::elided_copy_default_arguments	43	initialization	out-of-scope		before C++17
+sema/declaration/initializer.cpp:SemanticAnalysis::empty_base_element	45	initialization	ported	rules/initialization/aggregate-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::empty_list_runs_code	25	initialization	replaced	lower/initialization.cpp	each element's initializer is a node that is lowered or evaluated, no shape is judged
+sema/declaration/initializer.cpp:SemanticAnalysis::empty_list_uses_constructors	25	initialization	ported	rules/initialization/list-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::gather_clauses	93	initialization	ported	rules/initialization/list-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::has_user_constructor_template	17	initialization	ported	rules/initialization/initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::initialize_from	49	initialization	ported	rules/initialization/initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::initialize_with	53	initialization	ported	rules/initialization/initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::initializer	151	initialization	ported	rules/initialization/initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::initializer_names_nothing	20	initialization	replaced	rules/declaration/../class/class-specifier.cpp	a default member initializer is analysed once at the class's end, in the class's scope
+sema/declaration/initializer.cpp:SemanticAnalysis::list_clauses	8	initialization	ported	rules/initialization/list-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::list_initialization	75	initialization	ported	rules/initialization/list-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::list_initialization_of	66	initialization	ported	rules/initialization/list-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::makes_no_effect	35	initialization	replaced	lower/initialization.cpp	each element's initializer is a node that is lowered or evaluated, no shape is judged
+sema/declaration/initializer.cpp:SemanticAnalysis::may_be_default_constructible	17	initialization	ported	rules/initialization/initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::member_default_in_aggregate	100	initialization	ported	rules/initialization/aggregate-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::member_initializer_horizon	15	initialization	replaced	rules/declaration/../class/class-specifier.cpp	a default member initializer is analysed once at the class's end, in the class's scope
+sema/declaration/initializer.cpp:SemanticAnalysis::narrowing	150	initialization	partial	rules/initialization/initialization.cpp	a 128-bit constant that narrows is refused, not reported
+sema/declaration/initializer.cpp:SemanticAnalysis::omitted_element_checks	19	initialization	ported	rules/initialization/aggregate-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::omitted_element_value	119	initialization	ported	rules/initialization/aggregate-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::parenthesized_aggregate_initialization	78	initialization	partial	rules/initialization/initialization.cpp	an array from a parenthesized list
+sema/declaration/initializer.cpp:SemanticAnalysis::qualifiers_of	5	initialization	ported	rules/initialization/initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::reference_binding	153	initialization	ported	rules/initialization/initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::reference_compatible	8	initialization	ported	rules/initialization/initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::reference_initialization	20	initialization	ported	rules/initialization/initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::reference_list_initialization	76	initialization	ported	rules/initialization/list-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::reference_related	9	initialization	ported	rules/initialization/initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::same_type_copy	89	initialization	partial	rules/initialization/initialization.cpp	the implicit non-trivial copy constructor (classes)
+sema/declaration/initializer.cpp:SemanticAnalysis::scalar_initialization	91	initialization	ported	rules/initialization/initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::scalar_list_initialization	79	initialization	ported	rules/initialization/list-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::splat_constant	16	initialization	missing
+sema/declaration/initializer.cpp:SemanticAnalysis::string_initialization	40	initialization	ported	rules/initialization/initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::too_many_clauses	11	initialization	ported	rules/initialization/aggregate-initialization.cpp
+sema/declaration/initializer.cpp:SemanticAnalysis::vector_converted	10	initialization	missing
+sema/declaration/initializer.cpp:SemanticAnalysis::vector_initialization	51	initialization	missing
+sema/declaration/initializer.cpp:SemanticAnalysis::vector_splat	24	initialization	missing
+sema/declaration/initializer.cpp:SemanticAnalysis::vector_value_bytes	5	initialization	missing
+sema/declaration/initializer.cpp:character_type	15	initialization	ported	rules/initialization/aggregate-initialization.cpp
+sema/declaration/initializer.cpp:is_unparenthesized_string_literal	6	initialization	ported	rules/initialization/initialization.cpp
+sema/declaration/initializer.cpp:sema::Class::has_constructors	5	initialization	ported	rules/initialization/initialization.cpp
 sema/declaration/linkage-specification.cpp:SemanticAnalysis::linkage_specification	110	declarations-lookup	unclassified
 sema/declaration/namespace-definition.cpp:SemanticAnalysis::declaration_seq_in	7	declarations-lookup	unclassified
 sema/declaration/namespace-definition.cpp:SemanticAnalysis::declare_namespace	20	declarations-lookup	unclassified
@@ -1938,32 +1938,32 @@ sema/declaration/parameter-declaration-clause.cpp:SemanticAnalysis::substituted_
 sema/declaration/parameter-declaration-clause.cpp:declares_pack	15	declarations-lookup	unclassified
 sema/declaration/parameter-declaration-clause.cpp:flatten_parameters	11	declarations-lookup	unclassified
 sema/declaration/parameter-declaration-clause.cpp:trailing_return_declarator	12	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::begin_return_deduction	6	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::class_placeholder_type	10	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::contains_placeholder	28	declarations-lookup	unclassified
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::begin_return_deduction	6	declarations-lookup	ported	rules/declaration/placeholder-deduction.cpp
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::class_placeholder_type	10	declarations-lookup	missing
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::contains_placeholder	28	declarations-lookup	ported	rules/declaration/placeholder-deduction.cpp
 sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::declarator_member_class	15	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::deduce_initializer_list	115	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::deduce_member_body_now	85	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::deduce_placeholder	65	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::deduce_return	53	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::deduced_initialization	66	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::deduced_initializer	100	declarations-lookup	unclassified
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::deduce_initializer_list	115	declarations-lookup	ported	rules/declaration/placeholder-deduction.cpp
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::deduce_member_body_now	85	declarations-lookup	ported	rules/declaration/placeholder-deduction.cpp
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::deduce_placeholder	65	declarations-lookup	ported	rules/declaration/placeholder-deduction.cpp
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::deduce_return	53	declarations-lookup	ported	rules/declaration/placeholder-deduction.cpp
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::deduced_initialization	66	declarations-lookup	ported	rules/declaration/placeholder-deduction.cpp
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::deduced_initializer	100	declarations-lookup	ported	rules/declaration/placeholder-deduction.cpp
 sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::deduced_type_supported	13	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::finish_return_deduction	11	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::function_returning	6	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::initializer_form	32	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::other_function_of_placeholder	17	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::placeholder_class_template	9	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::placeholder_constraint	17	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::placeholder_declaration	140	declarations-lookup	unclassified
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::finish_return_deduction	11	declarations-lookup	ported	rules/declaration/placeholder-deduction.cpp
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::function_returning	6	declarations-lookup	ported	rules/declaration/placeholder-deduction.cpp
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::initializer_form	32	declarations-lookup	ported	rules/declaration/placeholder-deduction.cpp
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::other_function_of_placeholder	17	declarations-lookup	ported	rules/declaration/placeholder-deduction.cpp
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::placeholder_class_template	9	declarations-lookup	missing
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::placeholder_constraint	17	declarations-lookup	missing
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::placeholder_declaration	140	declarations-lookup	ported	rules/declaration/placeholder-deduction.cpp
 sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::placeholder_part_of	39	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::placeholder_type	13	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::redeclared_placeholder_variable	35	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::replace_placeholder	35	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::same_constrained_placeholder	18	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::specializes_placeholder_template	10	declarations-lookup	unclassified
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::placeholder_type	13	declarations-lookup	ported	rules/declaration/placeholder-deduction.cpp
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::redeclared_placeholder_variable	35	declarations-lookup	ported	rules/declaration/placeholder-deduction.cpp
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::replace_placeholder	35	declarations-lookup	ported	rules/declaration/placeholder-deduction.cpp
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::same_constrained_placeholder	18	declarations-lookup	missing
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::specializes_placeholder_template	10	declarations-lookup	missing
 sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::trailing_return	181	declarations-lookup	unclassified
-sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::undeduced_use	86	declarations-lookup	unclassified
+sema/declaration/placeholder-type-specifier.cpp:SemanticAnalysis::undeduced_use	86	declarations-lookup	ported	rules/declaration/placeholder-deduction.cpp
 sema/declaration/placeholder-type-specifier.cpp:declares_with	9	declarations-lookup	unclassified
 sema/declaration/simple-declaration.cpp:SemanticAnalysis::alias_declaration	32	declarations-lookup	unclassified
 sema/declaration/simple-declaration.cpp:SemanticAnalysis::alias_type	120	declarations-lookup	unclassified
@@ -2002,20 +2002,20 @@ sema/declaration/simple-declaration.cpp:SemanticAnalysis::typedef_name_alignment
 sema/declaration/simple-declaration.cpp:specifiers_position	10	declarations-lookup	unclassified
 sema/declaration/simple-type-specifier.cpp:SemanticAnalysis::complex_type	32	declarations-lookup	unclassified
 sema/declaration/simple-type-specifier.cpp:SemanticAnalysis::simple_type	99	declarations-lookup	unclassified
-sema/declaration/structured-binding.cpp:SemanticAnalysis::array_binding_object	38	initialization	unclassified
-sema/declaration/structured-binding.cpp:SemanticAnalysis::array_element	13	initialization	unclassified
-sema/declaration/structured-binding.cpp:SemanticAnalysis::binding_get_call	121	initialization	unclassified
-sema/declaration/structured-binding.cpp:SemanticAnalysis::binding_member_count	15	initialization	unclassified
-sema/declaration/structured-binding.cpp:SemanticAnalysis::binding_members_class	38	initialization	unclassified
-sema/declaration/structured-binding.cpp:SemanticAnalysis::binding_variable	46	initialization	unclassified
-sema/declaration/structured-binding.cpp:SemanticAnalysis::index_argument	25	initialization	unclassified
-sema/declaration/structured-binding.cpp:SemanticAnalysis::std_class_template	25	initialization	unclassified
-sema/declaration/structured-binding.cpp:SemanticAnalysis::structured_binding_declaration	342	initialization	unclassified
-sema/declaration/structured-binding.cpp:SemanticAnalysis::structured_binding_use	69	initialization	unclassified
-sema/declaration/structured-binding.cpp:SemanticAnalysis::tuple_element_of	13	initialization	unclassified
-sema/declaration/structured-binding.cpp:SemanticAnalysis::tuple_size_of	33	initialization	unclassified
-sema/declaration/structured-binding.cpp:SemanticAnalysis::tuple_trait_member	45	initialization	unclassified
-sema/declaration/structured-binding.cpp:binding_data_member	4	initialization	unclassified
+sema/declaration/structured-binding.cpp:SemanticAnalysis::array_binding_object	38	initialization	ported	rules/declaration/structured-binding.cpp
+sema/declaration/structured-binding.cpp:SemanticAnalysis::array_element	13	initialization	ported	rules/declaration/structured-binding.cpp
+sema/declaration/structured-binding.cpp:SemanticAnalysis::binding_get_call	121	initialization	ported	rules/declaration/structured-binding.cpp
+sema/declaration/structured-binding.cpp:SemanticAnalysis::binding_member_count	15	initialization	ported	rules/declaration/structured-binding.cpp
+sema/declaration/structured-binding.cpp:SemanticAnalysis::binding_members_class	38	initialization	ported	rules/declaration/structured-binding.cpp
+sema/declaration/structured-binding.cpp:SemanticAnalysis::binding_variable	46	initialization	ported	rules/declaration/structured-binding.cpp
+sema/declaration/structured-binding.cpp:SemanticAnalysis::index_argument	25	initialization	ported	rules/declaration/structured-binding.cpp
+sema/declaration/structured-binding.cpp:SemanticAnalysis::std_class_template	25	initialization	ported	rules/declaration/structured-binding.cpp
+sema/declaration/structured-binding.cpp:SemanticAnalysis::structured_binding_declaration	342	initialization	ported	rules/declaration/structured-binding.cpp
+sema/declaration/structured-binding.cpp:SemanticAnalysis::structured_binding_use	69	initialization	ported	rules/declaration/structured-binding.cpp
+sema/declaration/structured-binding.cpp:SemanticAnalysis::tuple_element_of	13	initialization	ported	rules/declaration/structured-binding.cpp
+sema/declaration/structured-binding.cpp:SemanticAnalysis::tuple_size_of	33	initialization	ported	rules/declaration/structured-binding.cpp
+sema/declaration/structured-binding.cpp:SemanticAnalysis::tuple_trait_member	45	initialization	ported	rules/declaration/structured-binding.cpp
+sema/declaration/structured-binding.cpp:binding_data_member	4	initialization	ported	rules/declaration/structured-binding.cpp
 sema/declaration/type-id.cpp:SemanticAnalysis::array_element_alignment	17	declarations-lookup	unclassified
 sema/declaration/type-id.cpp:SemanticAnalysis::has_trailing_return_type	11	declarations-lookup	unclassified
 sema/declaration/type-id.cpp:SemanticAnalysis::type_id	63	declarations-lookup	unclassified

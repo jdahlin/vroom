@@ -356,10 +356,10 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
                      Declaration(*c));
         return failed;
     }
-    return InitializationRules(
-               context,
-               {.kind = InitializedEntity::Kind::Temporary, .written = at})
-        .list_initialize(*to, BracedInitList(list));
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Temporary, .written = at});
+    return initialization.of_type(
+        initialization.list_initialize(*to, BracedInitList(list)), *to);
 }
 
 /* [expr.type.conv]/2: "If the initializer is a parenthesized single
@@ -394,52 +394,35 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
        cast notation is the same, [expr.static.cast]/4) */
     if (Checked made = TemplateRules(context).complete(*to); !made)
         return made.failure();
-    if (auto c = to->as_class()) {
-        if (!to->is_complete()) {
-            Failed failed = context.ill_formed(
-                at, "expr.type.conv", "'{}' is an incomplete type", *to);
-            context.note(c->where(), "forward declaration of '{}'",
-                         Declaration(*c));
-            return failed;
-        }
-        ScratchFrame<Expression> values(context.scratch);
-        if (Checked analysed = call_arguments(arguments, &values); !analysed)
-            return analysed.failure();
-        return InitializationRules(
-                   context,
-                   {.kind = InitializedEntity::Kind::Temporary, .written = at})
-            .construct(at, *c, values);
+    if (auto c = to->as_class(); c && !to->is_complete()) {
+        Failed failed = context.ill_formed(at, "expr.type.conv",
+                                           "'{}' is an incomplete type", *to);
+        context.note(c->where(), "forward declaration of '{}'",
+                     Declaration(*c));
+        return failed;
     }
+    /* /2: "if the type is cv void and the initializer is () or {} (after
+       pack expansion, if any), the expression is a prvalue of the
+       specified type that performs no initialization" */
+    if (to->is_void() && arguments.empty())
+        return new (context) LiteralExpression(context.location(at), *to, 0,
+                                               LiteralCategory::Integer);
+    ScratchFrame<Expression> values(context.scratch);
+    if (Checked analysed = call_arguments(arguments, &values); !analysed)
+        return analysed.failure();
     /* /2: "Otherwise, the expression is a prvalue of the specified type
        whose result object is direct-initialized ([dcl.init]) with the
-       initializer": a scalar of more than one expression, in clang's
-       words */
-    if (arguments.size() > 1 && to->is_scalar())
-        return context.ill_formed(at, "dcl.init",
-                                  "excess elements in scalar initializer");
-    /* "for an expression of the form T(), ... value-initialized"
-       ([dcl.init]/8); /2: "if the type is cv void and the initializer is ()
-       or {} ..., the expression is a prvalue of the specified type that
-       performs no initialization" */
-    if (arguments.empty() && to->is_void()) {
-        Expression nothing = new (context) LiteralExpression(
-            context.location(at), Type::fundamental(FundamentalType::Int), 0,
-            LiteralCategory::Integer);
-        return new (context) ConversionExpression(
-            at, nothing, to->unqualified(), ConversionKind::ToVoid,
-            WrittenCast::Functional);
+       initializer" */
+    if (to->as_class() || values.size() != 1 ||
+        values[0].kind() == ExpressionKind::BracedList) {
+        InitializationRules initialization(
+            context,
+            {.kind = InitializedEntity::Kind::Temporary, .written = at});
+        return initialization.of_type(
+            initialization.direct_initialize(*to, context.location(at), values),
+            *to);
     }
-    if (arguments.empty() && !to->as_reference() && !to->as_array())
-        return InitializationRules(context).value_initialize(
-            *to, context.location(at));
-    if (arguments.size() != 1)
-        return context.not_yet(at, "expr.type.conv",
-                               "a type conversion of other than one "
-                               "expression");
-    auto operand = operand_of_target(arguments[0]);
-    if (!operand)
-        return operand.failure();
-    return explicit_conversion(at, *to, *operand, WrittenCast::Functional);
+    return explicit_conversion(at, *to, values[0], WrittenCast::Functional);
 }
 
 } // namespace cplusplus::sema2

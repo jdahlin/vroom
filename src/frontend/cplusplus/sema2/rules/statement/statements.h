@@ -69,6 +69,12 @@ class StatementRules
     Analysed<Statement> jump_statement(syntax::Jump written);
     /* [stmt.return] */
     Analysed<Statement> return_statement(syntax::Jump written);
+
+  public:
+    Analysed<Statement> returned(Location at, Optional<Expression> value,
+                                 bool checked);
+
+  private:
     /* [stmt.select] */
     Analysed<Statement> selection_statement(SelectionStatement written);
     Analysed<Statement> substatement(SyntaxElement written,
@@ -90,6 +96,9 @@ class StatementRules
     Analysed<Statement>
     range_for_statement(IterationStatement written,
                         const syntax::IterationParts &parts);
+    Analysed<Statement> bound_range_for(Location at, Optional<Statement> init,
+                                        ForRangeDeclaration declaration,
+                                        const syntax::IterationParts &parts);
     /* [stmt.pre]/6 */
     Analysed<Expression> bool_condition(SyntaxElement written);
     struct Condition {

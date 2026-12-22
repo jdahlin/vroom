@@ -347,6 +347,11 @@ struct Storage {
             RequirementKind kind;
             bool noexcept_, constrained;
         };
+        /* Designated: the clause and its designator */
+        struct DesignatedClause {
+            ExpressionIndex clause;
+            DesignatedElement element;
+        };
         /* StatementExpression: its block, and whether it is in a template
            (whose instantiation makes it again) */
         struct Block {
@@ -363,6 +368,7 @@ struct Storage {
             StringUnits string;
             DependentOperation dependent;
             Unresolved unresolved;
+            DesignatedClause designated;
             ScopedName scoped;
             Overloads overloads;
             ParameterValue parameter;
@@ -571,6 +577,9 @@ struct Storage {
         Explicitly explicitly{};
         /* [class.friend]: its friends, a list through FriendRecord::next */
         Optional<FriendIndex> friends;
+        /* a member-declaration was diagnosed or refused: a member may be
+           missing */
+        bool lost_members = false;
         ClassKey key{};
         /* the MemberAccess bits of its non-static data members */
         uint8_t data_member_access = 0;
@@ -695,9 +704,9 @@ struct Storage {
     };
     struct FunctionRecord {
         StoredType return_type;
-        /* [dcl.spec.auto]/3: the declared return type, with its
-           placeholder, once `return_type` is the deduced one */
-        Optional<StoredType> placeholder_return;
+        /* [dcl.spec.auto]/3: the declared one, with a placeholder, once
+           return_type is deduced */
+        Optional<StoredType> declared_return;
         FunctionParameters parameters, definition_parameters;
         Optional<ScopeIndex> parameter_scope;
         ConstexprKind constexpr_kind{};
@@ -770,6 +779,14 @@ struct Storage {
         /* [temp.spec]/4: of a variable template's specialization */
         Optional<SpecializationIndex> specialization;
         uint64_t value = 0;
+        /* [dcl.spec.auto]/1: the declared type of a templated variable that
+           each instantiation deduces (`type` is dependent) */
+        Optional<StoredType> placeholder;
+        /* [dcl.struct.bind]: of a structured binding, the lvalue its name
+           is (it has no object) */
+        Optional<ExpressionIndex> binding;
+        /* [basic.def]: where it is defined, when declared before */
+        Optional<Location> defined_at;
     };
     Table<ExpressionIndex, ExpressionRecord> expressions;
     Table<StatementIndex, StatementRecord> statements;

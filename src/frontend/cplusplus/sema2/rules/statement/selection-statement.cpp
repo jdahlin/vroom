@@ -68,13 +68,29 @@ StatementRules::selection_statement(SelectionStatement written)
         init = declared;
     }
     context.constant_condition = false;
+    /* [stmt.if]/2: "If the value of the converted condition is false, the
+       first substatement is a discarded statement, otherwise the second
+       substatement, if present, is a discarded statement." */
     ScopeEntry entry = ScopeEntry::Free;
-    if (parts.qualifier)
+    Optional<bool> taken_first;
+    if (parts.qualifier) {
         entry = ScopeEntry::ConstexprIf;
+        if (!tested.is_value_dependent()) {
+            auto held = constexpr_if_value(tested);
+            if (!held)
+                return held.failure();
+            taken_first = *held;
+        }
+    }
+    Context::Nesting inner = context.nesting;
+    bool discarded = inner.discarded;
+    inner.discarded = discarded || (taken_first && !*taken_first);
+    Restore<Context::Nesting> nesting(context.nesting, inner);
     auto then = substatement(parts.then, entry);
     if (!then)
         return then.failure();
     Optional<Statement> otherwise;
+    context.nesting.discarded = discarded || (taken_first && *taken_first);
     if (parts.otherwise) {
         auto second = substatement(parts.otherwise, entry);
         if (!second)
@@ -85,18 +101,12 @@ StatementRules::selection_statement(SelectionStatement written)
     if (!parts.qualifier)
         return after(at, outer,
                      new (context) IfNode(at, init, tested, *then, otherwise));
-    /* [stmt.if]/2: "If the value of the converted condition is false, the
-       first substatement is a discarded statement, otherwise the second
-       substatement, if present, is a discarded statement." */
-    if (tested.is_value_dependent())
+    if (!taken_first)
         return after(at, outer,
                      new (context)
                          IfNode(at, init, tested, *then, otherwise, true));
-    auto held = constexpr_if_value(tested);
-    if (!held)
-        return held.failure();
     Optional<Statement> taken = otherwise;
-    if (*held)
+    if (*taken_first)
         taken = *then;
     return after(at, outer, constexpr_if_taken(at, init, taken));
 }

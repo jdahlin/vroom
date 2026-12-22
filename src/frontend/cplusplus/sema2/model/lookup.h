@@ -100,6 +100,9 @@ class LookupResult
     }
     /* the first entity found (in declaration order), if any */
     [[nodiscard]] Optional<Declaration> first() const;
+    /* whether some are non-static member functions, or templates of them
+       ([over.call.func]/3: called through (*this)) */
+    [[nodiscard]] bool has_non_static_member_function() const;
     /* the first as it was found */
     [[nodiscard]] Optional<LookupEntry> first_entry() const
     {
@@ -124,6 +127,10 @@ class LookupResult
        than one namespace, listed: the first, then `others` */
     LookupResult(Declaration first, Run<DeclarationIndex> others)
         : found(first), others(others), several(true)
+    {
+    }
+    LookupResult(Declaration found, DeclarationIndex bound)
+        : found(found), bound(bound)
     {
     }
     Optional<Declaration> found;

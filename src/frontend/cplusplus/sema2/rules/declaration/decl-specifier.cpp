@@ -33,6 +33,7 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     /* [dcl.type.cv]/1: the cv-qualifiers among the specifiers */
     CvQualifiers cv;
     SyntaxElement restrict_written;
+    bool decltype_auto = false;
     /* a class type: a class-specifier, an elaborated-type-specifier, or a
        type-name ([dcl.type.simple]) */
     Optional<Type> named;
@@ -64,6 +65,19 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                     attributes(context, specifier, AttributeSubject::Declared);
                 !checked)
                 return checked.failure();
+            continue;
+        }
+        /* [dcl.spec.auto]: type-constraint_opt auto, or
+           type-constraint_opt decltype ( auto ) */
+        if (specifier.is_node() &&
+            PlaceholderTypeSpecifier::accepts(specifier.kind())) {
+            if (!specifiers || !specifiers->placeholder_allowed)
+                return context.not_yet(specifier, "dcl.spec.auto",
+                                       "a placeholder type");
+            PlaceholderTypeSpecifier placeholder(specifier);
+            specifiers->placeholder = specifier;
+            specifiers->type_constraint = placeholder.type_constraint();
+            decltype_auto = syntax::is_decltype_auto(placeholder);
             continue;
         }
         /* [temp.names]/1: a class template's template-id names a class */
@@ -253,9 +267,9 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             continue;
         }
         /* [dcl.spec.auto]/1: auto, a placeholder for a type
-           deduced from an initializer: of a variable's declaration only
-           so far (a function's, a parameter's and decltype(auto) are
-           refused) */
+           deduced from an initializer or from return statements (a
+           parameter's is refused: an invented template parameter,
+           [dcl.fct]/18) */
         if (specifier.is(StandardKeyword::Auto)) {
             if (!specifiers || !specifiers->placeholder_allowed)
                 return context.not_yet(specifier, "dcl.spec.auto",
@@ -328,6 +342,8 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             return context.ill_formed(specifiers->placeholder, "dcl.type",
                                       "'auto' cannot be combined with a "
                                       "type-specifier");
+        if (decltype_auto)
+            return context.decltype_auto().qualified(cv);
         return Type::placeholder().qualified(cv);
     }
     if (named)
@@ -350,10 +366,15 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
 
 /* [dcl.name]/1: "the name of a type ... syntactically a declaration for a
    variable or function of that type that omits the name" */
-Analysed<Type> DeclarationRules::type_id(SyntaxElement written)
+Analysed<Type> DeclarationRules::type_id(SyntaxElement written,
+                                         bool placeholder)
 {
     cplusplus::TypeId view(written);
-    auto type = decl_specifier_seq(view.type_specifier_seq(), false);
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
+    Optional<DeclSpecifiers &> allowed;
+    if (placeholder)
+        allowed = specifiers;
+    auto type = decl_specifier_seq(view.type_specifier_seq(), true, allowed);
     if (!type)
         return type;
     SyntaxElement abstract = view.abstract_declarator();

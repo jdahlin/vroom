@@ -218,10 +218,17 @@ DeclarationRules::head_constraints(syntax::TemplateHead written,
    last; analysed in the template parameters' scope (one naming a
    function parameter is refused) */
 Checked DeclarationRules::trailing_constraint(RequiresClause clause,
+                                              SyntaxElement declarator,
                                               TemplateConstraints &constraints)
 {
     Optional<Expression> constraint;
     {
+        ScratchFrame<syntax::ParameterDeclaration> parameters(context.scratch);
+        syntax::parameters_inside(declarator, &parameters);
+        ParameterNames in_scope(context);
+        for (syntax::ParameterDeclaration parameter : parameters)
+            if (SyntaxElement id = syntax::parameter_id(parameter))
+                in_scope.append(context.name(id));
         Diagnostics::Trap trap(context);
         auto analysed =
             clause_expression(syntax::requires_clause_expression(clause));

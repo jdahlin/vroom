@@ -26,9 +26,13 @@ class RangeForRules
     Checked begin(Expression initializer);
     /* the for-range-declaration's variable, initialized with *begin */
     Analysed<Variable> element(const NamedDeclaration &declared);
-    /* the whole, of `init` (the init-statement) and `body` */
-    Statement statement(Location at, Optional<Statement> init,
-                        Variable variable, Statement body);
+    /* [dcl.struct.bind]: ... that of an identifier-list, `declared` the type
+       it is declared with */
+    Checked bindings(Location at, Type declared,
+                     const ScratchFrame<DeclarationRules::BoundName> &names);
+    /* the whole, of `init` (the init-statement) and `body`; the variables
+       are those of the scope entered before element() */
+    Statement statement(Location at, Optional<Statement> init, Statement body);
 
   private:
     Analysed<Variable> exposition(Expression initializer, Type type);

@@ -43,6 +43,7 @@ constexpr ConversionRank conversion_rank(ConversionKind kind)
     switch (kind) {
     case ConversionKind::Identity:
     case ConversionKind::ArrayToPointer:
+    case ConversionKind::BackingArray:
     case ConversionKind::FunctionToPointer:
     case ConversionKind::Qualification:
     case ConversionKind::FunctionPointer:

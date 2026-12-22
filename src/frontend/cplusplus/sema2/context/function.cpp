@@ -95,8 +95,8 @@ void Function::define(Context &context, Statement body,
 void Function::deduce_return_type(Context &context, Type deduced)
 {
     auto &record = mutable_record(context);
-    if (!record.placeholder_return)
-        record.placeholder_return = record.return_type;
+    if (!record.declared_return)
+        record.declared_return = record.return_type;
     record.return_type = deduced.stored();
 }
 

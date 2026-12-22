@@ -261,6 +261,19 @@ EvaluationResult Evaluator::initialize_variable(Variable variable,
             if (!kept || !variable.is_constexpr())
                 return kept;
             initializing = none_value;
+            if (type.as_class() &&
+                type.as_class()->has_nontrivial_destructor()) {
+                auto unread = [](const ValuePlace &place) {
+                    return !place.is_mutable &&
+                           place.kind != ValuePlace::Kind::Reference;
+                };
+                uint32_t unions = 0;
+                if (!each_value(context, type, 0, memory.view(at), unions,
+                                false, unread))
+                    return unsupported(init.where(), "expr.const",
+                                       "the constant destruction of an object "
+                                       "with a mutable or reference member");
+            }
             memory[at].read_only = false;
             if (!destroy(object, type, init))
                 return Evaluated{};

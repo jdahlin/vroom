@@ -81,6 +81,13 @@ Checked DeclarationRules::operator_function(SyntaxElement id, Name name,
                                             bool member, bool static_)
 {
     OperatorForm form = operator_form(name.operator_token());
+    /* [impl.clang]: a static operator() or operator[] is a C++23
+       extension */
+    if (member && static_ &&
+        (name.operator_token() == PreprocessingOpOrPunc::LeftParenthesis ||
+         name.operator_token() == PreprocessingOpOrPunc::LeftBracket))
+        return context.not_yet(id, "over.oper",
+                               "a static operator() or operator[] (C++23)");
     if (member && static_)
         return context.ill_formed(id, "over.oper",
                                   "overloaded '{}' cannot be a static member "

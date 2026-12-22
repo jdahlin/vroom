@@ -403,7 +403,7 @@ bool AssemblyLowering::bytes_operand(Operand &made)
     } else {
         object = lowering.temporary(type, b);
         if (type.as_class())
-            lowering.initialize_object(made.expression, object, b);
+            lowering.initialize_object(made.expression, object, false, b);
         else if (auto held = lowering.scalar_of(type))
             b.store({.address = object,
                      .scalar = *held,
