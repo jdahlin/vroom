@@ -5,6 +5,8 @@ _Z6dottedI1MEiT_PS1_ weak comdat
 _Z6pickedILi4E3TagEiT0_ weak comdat
 _Z6scalarIiEvPT_ weak comdat
 _Z7destroyI1DEvPT_S2_ weak comdat
+_Z8uncalledI9AddressedEiT_PS1_ weak comdat
+_Z9convertedI9AddressedEiT_ weak comdat
 _Z9operatorsI1MEiT_PS1_ weak comdat
 _ZN1DD2Ev weak comdat
 _ZN1MC2Ev weak comdat
@@ -15,6 +17,11 @@ _ZN7DerivedIiE1fILi3EEEiv weak comdat
 _ZN7DerivedIiE3useEv weak comdat
 _ZN7DerivedIiE9convertedEv weak comdat
 _ZN7DerivedIiEC2Ev weak comdat
+_ZN9Addressed5twiceEi weak comdat
+_ZN9Addressed6numberILi3EEEiv weak comdat
+_ZN9Addressed6numberILi4EEEiv weak comdat
+_ZN9AddressedcviEv weak comdat
+_ZN9AddressedcvlEv weak comdat
 _ZNK1M1fEv weak comdat
 _ZNK1M3addILi1EEEii weak comdat
 _ZNK1M3addILi2EEEii weak comdat

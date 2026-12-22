@@ -39,7 +39,10 @@ ExpressionRules::address_of_member(UnaryOperation written)
         template_id = SimpleTemplateId(unqualified);
         identifier = template_id->template_id().name();
     }
-    if (!identifier && unqualified && names_function(unqualified))
+    ConversionFunctionId conversion =
+        syntax::conversion_declarator_id(unqualified);
+    if (!identifier && unqualified &&
+        (names_function(unqualified) || conversion))
         identifier = unqualified;
     if (!identifier)
         return Optional<Expression>();
@@ -50,8 +53,16 @@ ExpressionRules::address_of_member(UnaryOperation written)
         named->region->kind() != QualifiedRegion::Kind::Class)
         return Optional<Expression>();
     Class c = *named->region->owner()->as_class();
-    auto found = QualifiedNameRules(context).lookup(
-        *named->region, context.name(identifier), identifier);
+    Analysed<LookupResult> found = LookupResult();
+    if (conversion) {
+        auto type = DeclarationRules(context).conversion_type(conversion);
+        if (!type)
+            return type.failure();
+        found = conversion_lookup(context.location(identifier), c, *type);
+    } else {
+        found = QualifiedNameRules(context).lookup(
+            *named->region, context.name(identifier), identifier);
+    }
     if (!found)
         return found.failure();
     Location at = context.location(written);

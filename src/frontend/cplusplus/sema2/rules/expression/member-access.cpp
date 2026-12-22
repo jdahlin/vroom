@@ -10,6 +10,8 @@
  */
 #include "expressions.h"
 #include "lambda.h"
+#include "../../context/specializations.h"
+#include "../overload/overloaded-address.h"
 #include "../declaration/declarations.h"
 #include "../overload/user-conversion.h"
 #include "../template/templates.h"
@@ -366,6 +368,41 @@ ExpressionRules::member_access(PostfixOperationMemberAccess written)
     return member_expression(*looked_up);
 }
 
+/* [over.over]/1: E1.f<args> not called: the set of the static member
+   functions, E1 evaluated all the same ([expr.ref]/1) */
+Analysed<Expression>
+ExpressionRules::member_template_set(const MemberLookup &member)
+{
+    Analysed<Expression> set = Failed{Failure::Diagnosed};
+    if (member.specified) {
+        set = overload_set(*member.specified, member.found,
+                           SimpleTemplateId(*member.specified), none_value);
+    } else {
+        ScratchFrame<Declaration> candidates(context.scratch);
+        for (Declaration d : member.found)
+            candidates.append(d);
+        OwnedArray<TemplateArgument> given;
+        for (TemplateArgument argument :
+             context.specialization(*member.substituted).arguments())
+            given.append(argument);
+        Template first = *member.found.first()->as_template();
+        Expression made = new (context)
+            OverloadSetNode(member.place, candidates.span(),
+                            Specializations(context).written(
+                                first, {given.data(), given.size()}),
+                            false, false);
+        set = OverloadedAddress(context).alone(made);
+    }
+    if (!set)
+        return set;
+    Expression object = member.object;
+    if (object.kind() == ExpressionKind::Name ||
+        (object.kind() == ExpressionKind::Indirection &&
+         object.operand().kind() == ExpressionKind::This))
+        return *set;
+    return new (context) CommaResult(member.place, object, *set);
+}
+
 Analysed<Expression>
 ExpressionRules::member_expression(const MemberLookup &member)
 {
@@ -385,9 +422,7 @@ ExpressionRules::member_expression(const MemberLookup &member)
                                       "does not refer to a template",
                                       member.name);
         if (!t || t->templated() != DeclarationKind::Variable)
-            return context.not_yet(member.place, "temp.arg.explicit",
-                                   "a member function template-id other than "
-                                   "called");
+            return member_template_set(member);
         variable_template = *t;
     }
     if (member.object.type().as_vector())

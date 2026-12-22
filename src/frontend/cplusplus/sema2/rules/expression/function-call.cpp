@@ -983,7 +983,8 @@ Analysed<Expression> ExpressionRules::named_call(
    one: "the set F of functions ... Overload resolution is applied using the
    call syntax", the non-static members among them no candidates */
 Analysed<Expression>
-ExpressionRules::overload_set_call(SyntaxElement callee, Expression set,
+ExpressionRules::overload_set_call(SyntaxElement callee, Location place,
+                                   Expression set,
                                    const ScratchFrame<Expression> &arguments,
                                    const ScratchFrame<SyntaxElement> &written)
 {
@@ -992,7 +993,6 @@ ExpressionRules::overload_set_call(SyntaxElement callee, Expression set,
         for (TemplateArgument argument :
              context.specialization(*explicit_).arguments())
             specified.append(argument);
-    Location place = context.location(callee);
     OverloadResolution resolution(context, place, set.unresolved_name(),
                                   arguments);
     for (uint32_t i = 0; i < set.overload_count(); i++) {
@@ -1206,7 +1206,8 @@ ExpressionRules::call_through(PostfixOperationCall call,
             dependent = dependent || argument.is_type_dependent();
         if (target->kind() == ExpressionKind::OverloadSet &&
             !target->is_type_dependent() && !dependent)
-            return overload_set_call(callee, *target, arguments, written);
+            return overload_set_call(callee, context.location(callee), *target,
+                                     arguments, written);
         analysed = *target;
         if (dependent && target->kind() == ExpressionKind::OverloadSet)
             return dependent_call(context.location(call.node), *target,

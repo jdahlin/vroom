@@ -807,7 +807,7 @@ class ExpressionRules
                           argument_dependent, arguments, written);
     }
     Analysed<Expression>
-    overload_set_call(SyntaxElement callee, Expression set,
+    overload_set_call(SyntaxElement callee, Location place, Expression set,
                       const ScratchFrame<Expression> &arguments,
                       const ScratchFrame<SyntaxElement> &written);
     /* [over.match.best]/3: the call of the function `resolution` chooses */
@@ -851,6 +851,7 @@ class ExpressionRules
                  const ScratchFrame<Expression> &arguments,
                  const ScratchFrame<SyntaxElement> &written);
     /* [expr.ref]/6: E1.E2 of a member found by member_lookup */
+    Analysed<Expression> member_template_set(const MemberLookup &member);
     Analysed<Expression> member_expression(const MemberLookup &member);
     bool is_unknown_specialization(QualifiedRegion region) const;
     /* (library-identity.cpp) */

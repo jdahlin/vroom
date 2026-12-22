@@ -60,11 +60,39 @@ struct Tag {};
 int declared_later(Tag, int) { return 11; }
 template <class T> int unqualified(T t) { return picked<4>(t) + declared_later(t, 1); }
 
+/* E4, E5: conversion functions by address, static member function
+   template-ids not called, the address of a static overload set called */
+struct Addressed {
+    template <int N> static int number() { return N; }
+    static int twice(int a) { return a * 2; }
+    static int twice(char) { return 0; }
+    operator int() { return 8; }
+    operator long() { return 9; }
+};
+template <class T> int converted(T t)
+{
+    int (T::*to_int)() = &T::operator int;
+    long (T::*to_long)() = &T::operator long;
+    return (t.*to_int)() + static_cast<int>((t.*to_long)());
+}
+template <class T> int uncalled(T t, T *p)
+{
+    int (*a)() = &t.template number<3>;
+    int (*b)() = p->template number<4>;
+    return a() + b() + (&T::twice)(2);
+}
+
 int main()
 {
     M m;
     if (dotted(m, &m) != (1 + 1 + 2) + (1 + 2 + 2) + 1 + 1 + 2 + 3 + 1)
         return 1;
+    Addressed addressed;
+    int (Addressed::*plain)() = &Addressed::operator int;
+    if (converted(addressed) != 17 || (addressed.*plain)() != 8)
+        return 8;
+    if (uncalled(addressed, &addressed) != 11)
+        return 9;
     if (qualified_dependent(m, 1) != 4)
         return 7;
     if (operators(m, &m) != 3 + 40 + 1 + 6 + 7)

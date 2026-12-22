@@ -1681,9 +1681,7 @@ Substitution::scoped_member_address(Location at, Expression named)
     if (member->waits || !member->of)
         return Optional<Expression>();
     /* &T::template f<args>: the address of the set ([over.over]/1) */
-    if (parts->arguments) {
-        if (parts->name.is_conversion())
-            return Optional<Expression>();
+    if (parts->arguments && !parts->name.is_conversion()) {
         auto first = member->found.first()->as_template();
         if (!first || first->templated() != DeclarationKind::Function)
             return Optional<Expression>();
@@ -2195,6 +2193,17 @@ Substitution::dependent(Expression pattern,
         }
         if (callee.kind() == ExpressionKind::DependentScopeName)
             return scoped_call(callee, at, operands);
+        /* [over.call.func]: (&f)(...), of the overload set the callee
+           became */
+        if (callee.kind() == ExpressionKind::OverloadSet &&
+            !callee.is_type_dependent()) {
+            ScratchFrame<Expression> call_arguments(context.scratch);
+            for (uint32_t i = 1; i < operands.size(); i++)
+                call_arguments.append(operands[i]);
+            ScratchFrame<SyntaxElement> written(context.scratch);
+            return expressions.overload_set_call(SyntaxElement(), at, callee,
+                                                 call_arguments, written);
+        }
         /* (a callee of any other form is substituted already) */
         if (callee.kind() != ExpressionKind::UnresolvedName) {
             ScratchFrame<Expression> call_arguments(context.scratch);
