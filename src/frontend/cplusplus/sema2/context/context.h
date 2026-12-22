@@ -1037,6 +1037,12 @@ class Context : public Diagnostics
     void names_refused(SyntaxElement e);
     /* ... and a class whose definition was, never complete */
     void definition_refused(Class c);
+    /* the name of `declarator`, of a declaration that failed where no
+       declaration-statement records it (a condition's, a for-range's) */
+    void declarator_refused(SyntaxElement declarator)
+    {
+        name_refused(declarator);
+    }
     /* `name` was so refused in `region` (or, of a class template
        specialization's scope, in its pattern's) */
     bool refused(Scope region, Name name) const;
