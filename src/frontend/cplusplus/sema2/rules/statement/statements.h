@@ -9,15 +9,6 @@
 namespace cplusplus::sema2
 {
 
-/* `so_far`, or `next`'s failure when that is a refusal: a refusal is never
-   hidden behind a diagnosed error */
-template <class T> Failed worse(Failed so_far, const Analysed<T> &next)
-{
-    if (next.unsupported())
-        return next.failure();
-    return so_far;
-}
-
 class StatementRules
 {
   public:

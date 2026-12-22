@@ -41,7 +41,7 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
     context.restrict_entry(entry);
     ScratchFrame<sema2::Statement> statements(context.scratch);
     uint32_t operators = context.binary_count();
-    Optional<Failed> failed;
+    Failures failed;
     Optional<sema2::Statement> previous;
     Optional<ExpressionStatement> last;
     if (value)
@@ -52,8 +52,7 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
         auto analysed = statement(s);
         if (!analysed) {
             /* (a refusal is never hidden behind a diagnosed error) */
-            if (!failed || analysed.unsupported())
-                failed = analysed.failure();
+            failed.add(analysed);
             previous = none_value;
             if (declares_names(s))
                 context.names_refused(s);
@@ -66,12 +65,12 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
         context.scope().enclosing()->kind() == ScopeKind::FunctionParameters;
     if (failed) {
         /* (a statement expression's value, for its own refusals) */
-        if (last && failed->why == Failure::Unsupported)
+        if (last && failed.failed().why == Failure::Unsupported)
             (void)value_statement(*last);
         /* (a refused statement's labels and fallthroughs are not all
            known: these checks would report what is not wrong) */
-        if (failed->why == Failure::Unsupported)
-            return *failed;
+        if (failed.failed().why == Failure::Unsupported)
+            return failed.failed();
         /* (for the errors of the jumps to the labels it has) */
         if (of_function)
             (void)check_jumps(false);
@@ -80,7 +79,7 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
         if (previous && outer && context.nesting.switch_outer &&
             outer->enclosing() == context.nesting.switch_outer)
             (void)fallthrough_not_last(*previous);
-        return *failed;
+        return failed.failed();
     }
     if (context.binary_count() != operators)
         unused_values(statements);

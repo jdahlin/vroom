@@ -206,10 +206,10 @@ StatementRules::iteration_statement(IterationStatement written)
     /* [stmt.for]/1: the init-statement's names are in scope to the end of
        the statement */
     BlockScope block(context);
-    Optional<Failed> failed;
+    Failures failed;
     auto init = statement(syntax::Statement(parts.init));
     if (!init)
-        failed = init.failure();
+        failed.add(init);
     Optional<Expression> tested;
     Optional<Statement> declared;
     if (parts.condition) {
@@ -221,8 +221,7 @@ StatementRules::iteration_statement(IterationStatement written)
             if (parts.condition.is(SyntaxKind::Condition))
                 context.declarator_refused(
                     ConditionDeclaration(parts.condition).declarator());
-            if (!failed || analysed.unsupported())
-                failed = analysed.failure();
+            failed.add(analysed);
         }
     }
     Optional<Expression> increment;
@@ -230,12 +229,14 @@ StatementRules::iteration_statement(IterationStatement written)
         auto analysed = ExpressionRules(context).expression(parts.increment);
         if (analysed)
             increment = *analysed;
-        else if (!failed || analysed.unsupported())
-            failed = analysed.failure();
+        else
+            failed.add(analysed);
     }
     auto body = loop_body(parts.body);
-    if (failed)
-        return worse(*failed, body);
+    if (failed) {
+        failed.add(body);
+        return failed.failed();
+    }
     if (!body)
         return body.failure();
     /* (its variable made by each iteration, the init-statement's once) */
@@ -439,13 +440,13 @@ StatementRules::switch_statement(SelectionStatement written,
     BlockScope block(context);
     Location at = context.location(written);
     Optional<Statement> init;
-    Optional<Failed> failed;
+    Failures failed;
     if (parts.init) {
         auto analysed = statement(syntax::Statement(parts.init));
         if (analysed)
             init = *analysed;
         else
-            failed = analysed.failure();
+            failed.add(analysed);
     }
     Optional<Statement> declared;
     Optional<Expression> given;
@@ -457,28 +458,27 @@ StatementRules::switch_statement(SelectionStatement written,
         } else {
             context.declarator_refused(
                 ConditionDeclaration(parts.condition).declarator());
-            if (!failed || variable.unsupported())
-                failed = variable.failure();
+            failed.add(variable);
         }
     } else {
         auto analysed = ExpressionRules(context).expression(parts.condition);
         if (analysed)
             given = *analysed;
-        else if (!failed || analysed.unsupported())
-            failed = analysed.failure();
+        else
+            failed.add(analysed);
     }
     Analysed<Expression> promoted = Failed{Failure::Diagnosed};
     if (given) {
         promoted = switch_condition(at, *given);
-        if (!promoted && (!failed || promoted.unsupported()))
-            failed = promoted.failure();
+        failed.add(promoted);
     }
     if (failed) {
         /* (the body all the same: its labels of an unknown type are kept
            unchecked) */
         Restore<Context::Nesting> nesting(
             context.nesting, switch_nesting(context.dependent_type()));
-        return worse(*failed, substatement(parts.then));
+        failed.add(substatement(parts.then));
+        return failed.failed();
     }
     Type type = promoted->type().unqualified();
     Restore<Context::Nesting> nesting(context.nesting, switch_nesting(type));

@@ -1751,7 +1751,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
         EnteredScope body(context, made.members());
         /* (each member is instantiated, after a failure too: one not made
            is refused by name, and its class may lack it) */
-        Optional<Failed> failed;
+        Failures failed;
         for (Declaration member : pattern.members()) {
             /* (an inherited constructor: made from the specialization's own
                using-declaration, below; an implicit member, declared where
@@ -1764,14 +1764,13 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
             if (Checked checked =
                     instantiate_member(substitution, made, member);
                 !checked) {
-                if (!failed || checked.unsupported())
-                    failed = checked.failure();
+                failed.add(checked);
                 context.member_name_refused(made, member.name());
                 context.lose_member(made);
             }
         }
         if (failed)
-            return *failed;
+            return failed.failed();
         if (Checked used =
                 instantiate_after_members(substitution, pattern, made);
             !used)

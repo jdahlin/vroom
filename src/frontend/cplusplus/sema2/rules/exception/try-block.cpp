@@ -63,19 +63,18 @@ Analysed<Statement> StatementRules::guarded(Location at, Statement body,
     syntax::handlers(handler_seq, &written);
     ScratchFrame<Statement> handlers(context.scratch);
     uint32_t i = 0;
-    Optional<Failed> failed;
+    Failures failed;
     for (SyntaxElement one : written) {
         auto analysed = handler(syntax::Handler(one), ++i == written.size());
         if (!analysed) {
             /* (after a failed handler the others, for their own) */
-            if (!failed || analysed.unsupported())
-                failed = analysed.failure();
+            failed.add(analysed);
             continue;
         }
         handlers.append(*analysed);
     }
     if (failed)
-        return *failed;
+        return failed.failed();
     /* (the function's body: its handlers' jumps too) */
     if (complete && context.scope().kind() == ScopeKind::FunctionParameters)
         if (Checked checked = check_jumps(true); !checked)

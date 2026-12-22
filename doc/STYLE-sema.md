@@ -207,6 +207,31 @@ model with its signedness), `GroupedInteger` and `FloatingValue`
 never allocated. Build a message with `context.format` only when part of
 it is conditional, and never by chains of `append`.
 
+### Recovery after a failed part
+
+A rule analyses independent parts unconditionally and asks once:
+
+```cpp
+auto left = operand_of_target(parts.left);
+auto right = operand_of_target(parts.right);
+if (auto poison = poisoned(left, right))
+    return *poison;
+```
+
+| Parts | Pattern |
+|---|---|
+| Independent, fixed number | `poisoned(a, b, ...)` |
+| Independent sequence | a `Failures` accumulator |
+| One needed by the next | return its failure at once |
+| A declaration later lookup needs | a refused binding |
+
+This is sound only because every entry point into syntax
+(`operand_of_target`, `InitializationRules::clause`,
+`DeclarationRules::type_id`) returns at once when a `Trap` already holds a
+failure (`Diagnostics::doomed`).  A new entry point asks the same, and an
+operation checks for poison before it reads a value.  A rule does not test
+for a trap to decide whether to analyse a part.
+
 ## Keep state local and lifetimes explicit
 
 Use a named guard for a semantic transition such as entering a function.

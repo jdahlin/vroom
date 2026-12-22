@@ -839,14 +839,11 @@ struct EachAttribute {
     Context &context;
     AttributeSubject subject = AttributeSubject::Declared;
     Optional<AttributeEffects &> effects;
-    Optional<Failed> failed;
+    Failures failed;
 
     void operator()(const syntax::SyntaxAttribute &a)
     {
-        if (Checked checked = attribute(context, a, subject, effects);
-            !checked && (!failed || (checked.unsupported() &&
-                                     failed->why == Failure::Diagnosed)))
-            failed = checked.failure();
+        failed.add(attribute(context, a, subject, effects));
     }
 };
 
@@ -1085,7 +1082,7 @@ Checked attributes(Context &context, SyntaxElement seq,
                        .failed = {}};
     syntax::each_attribute(seq, each);
     if (each.failed)
-        return *each.failed;
+        return each.failed.failed();
     return done;
 }
 

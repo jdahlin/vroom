@@ -35,14 +35,11 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
         syntax::mem_initializers(written, &parts);
         /* (each is analysed, after a failure too; which subobjects one
            that failed initializes is unknown, so the rest is not checked) */
-        Optional<Failed> failed;
+        Failures failed;
         for (const syntax::MemInitializerParts &one : parts)
-            if (Checked checked =
-                    mem_initializer(of, one, initialized, initializers);
-                !checked && (!failed || checked.unsupported()))
-                failed = checked.failure();
+            failed.add(mem_initializer(of, one, initialized, initializers));
         if (failed)
-            return *failed;
+            return failed.failed();
     }
     /* /9: "otherwise, the entity is default-initialized ([dcl.init])",
        which must be possible (a reference or a const member is not;

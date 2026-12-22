@@ -119,6 +119,15 @@ class Failures
     Failure why = Failure::Diagnosed;
 };
 
+/* an earlier failure and a part analysed after it, merged */
+template <class T> Failed worse(Failed so_far, const Analysed<T> &next)
+{
+    Failures failures;
+    failures.add(so_far);
+    failures.add(next);
+    return failures.failed();
+}
+
 /* the poison of an operation's operands: none when all of them are there,
    else the failure the operation passes on in place of a result */
 template <class... Parts>

@@ -10,3 +10,15 @@ void operands(int a)
     a = REFUSED && REFUSED;
     a = (REFUSED, REFUSED);
 }
+
+/* [temp.deduct]/8: the failed first operand removes the candidate, and the
+   second is not analysed: analysing it would instantiate Explode<int> */
+template <class T> struct Explode {
+    static_assert(sizeof(T) == 0, "instantiated");
+    static constexpr int value = 0;
+};
+
+template <class T> auto probe(int) -> decltype(T::missing + Explode<T>::value);
+template <class T> int probe(long);
+
+int result = probe<int>(0);
