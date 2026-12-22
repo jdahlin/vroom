@@ -477,6 +477,15 @@ Checked DeclarationRules::explicit_function_specialization(
         meaning = constrained(written.requires_clause(), *meaning);
     if (!meaning)
         return meaning.failure();
+    /* [class.ctor]/1 (CWG1435): "out-of-line constructor ... cannot have
+       template arguments" (clang) */
+    if (constructor_declarator && is_template_id(meaning->id) &&
+        target->kind() == ScopeKind::Class &&
+        context.name(SimpleTemplateId(meaning->id).template_id().name()) ==
+            target->owner()->name())
+        return context.ill_formed(meaning->id, "class.ctor",
+                                  "a constructor's declarator-id shall not be "
+                                  "a template-id");
     if (constructor_declarator && !names_typeless(*meaning))
         return context.not_yet(written, "temp.expl.spec",
                                "this explicit specialization");

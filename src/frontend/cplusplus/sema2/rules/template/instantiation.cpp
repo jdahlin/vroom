@@ -247,12 +247,19 @@ void TemplateRules::define_used()
                 context.used_instantiations[next++];
             Restore<uint32_t> deeper(context.instantiation_depth, used.depth);
             Declaration entity = context.declaration(used.function);
-            if (auto variable = entity.as_variable())
+            if (auto variable = entity.as_variable()) {
                 (void)define(*variable);
-            else if (define_at(*entity.as_function(), used.at) &&
-                     used.required && !entity.as_function()->body() &&
-                     /* (a definition that failed has no body either) */
-                     !context.errors())
+                if (used.required && !variable->is_defined() &&
+                    !context.errors())
+                    (void)context.ill_formed(used.at, "temp.explicit",
+                                             "explicit instantiation of the "
+                                             "undefined static data member "
+                                             "'{}'",
+                                             entity);
+            } else if (define_at(*entity.as_function(), used.at) &&
+                       used.required && !entity.as_function()->body() &&
+                       /* (a definition that failed has no body either) */
+                       !context.errors())
                 (void)context.ill_formed(used.at, "temp.explicit",
                                          "explicit instantiation of the "
                                          "undefined function '{}'",

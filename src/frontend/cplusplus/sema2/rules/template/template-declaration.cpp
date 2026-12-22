@@ -518,6 +518,12 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
     bool definition = !syntax::explicit_instantiation_declaration(written);
     Checked result = done;
     written.declaration().visit(Overloaded{
+        /* [temp.explicit]/2: it has no function-body */
+        [&](FunctionDefinition f) {
+            result = context.ill_formed(f, "temp.explicit",
+                                        "an explicit instantiation cannot "
+                                        "have a definition");
+        },
         [&](syntax::Declaration other) {
             result = context.not_yet(other, "temp.explicit",
                                      "this explicit-instantiation");
@@ -600,8 +606,11 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
                    class template specialization */
                 if (!c->specialization() &&
                     !(qualified && Declaration(*c).instantiated_from())) {
-                    result = context.not_yet(d, "temp.explicit",
-                                             "this explicit-instantiation");
+                    result = context.ill_formed(
+                        d, "temp.explicit",
+                        "explicit instantiation of the non-templated type "
+                        "'{}'",
+                        Type::of_class(*c));
                     return;
                 }
                 if (c->explicitly() != Explicitly::Specialized) {
@@ -824,7 +833,21 @@ Checked DeclarationRules::explicitly_instantiated_function(
         if (member && member->instantiated_from() &&
             member->type() == meaning->type) {
             add_visibility(*member, specifiers.effects);
-            return explicitly_instantiated_member(*member, definition);
+            if (Checked made =
+                    explicitly_instantiated_member(*member, definition);
+                !made)
+                return made;
+            /* /7: the definition "shall be present", here or later */
+            if (definition && !member->is_defined() &&
+                member->explicitly() != Explicitly::Specialized) {
+                Specializations(context).explicitly(*member,
+                                                    Explicitly::Instantiated);
+                context.used_instantiations.append(
+                    {.function = member->index(),
+                     .at = context.location(meaning->id),
+                     .required = true});
+            }
+            return done;
         }
         return context.not_yet(meaning->id, "temp.explicit",
                                "an explicit instantiation of a variable");
