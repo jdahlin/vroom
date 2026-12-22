@@ -162,8 +162,11 @@ current; it is where work resumes.
     specializations define or declare differently.
   - `rules/initialization/`: an enumeration's and a constructor argument's
     value-dependent narrowing.
-- **Next action**: the arithmetic types (long double, _Float16, __float128,
-  complex, __int128, _BitInt, atomics).
+- **Next action**: the arithmetic types, "Arithmetic types" below: done are
+  static data folding and `__int128` (I1-I3); next I5-I9, then L1
+  (long double: constant evaluation first, then `lower/wide.cpp`), F1, B1,
+  C1, A1.  After the feature: builtins, builtin templates, type traits,
+  source location.
 - **Left beside the conditional operator**: the `__builtin_common_type`
   builtin template (traits); `__builtin_constant_p` of an address as a
   number (builtins); `static_assert((&f) < (&f))` of functions after a
@@ -415,6 +418,49 @@ Mangling ([abi:mangle.name], unresolved-name)
   qualifier's written levels (Wrong symbols above)
 - [x] M2 dependent expressions: scoped names with arguments, member access,
   operators, conversions, destructors
+
+## Arithmetic types
+
+The feature: long double, `_Float16`, `__bf16`, `__float128`, `__int128`,
+`_BitInt(N)`, `_Complex`, `_Atomic(T)` and the atomic builtins on them.
+
+Design.  A constant of up to 128 bits is two words while it is evaluated
+(`Evaluated::value` and `high_half`), and an object of memory in a variable,
+so no record grows.  long double and `__float128` are to be held the same
+way, as binary128 bits (`common/softfloat.h`), a literal's read from its
+token.  A `_BitInt` of more than 128 bits is a memory object in evaluation
+too.  In lowering a value wider than a register is an object and an
+expression's value its address (`held_in_memory`); `lower/wide.cpp` passes
+it as sema1's `vir-build/wide.cpp` does.  What clang writes into static data
+is constant evaluation's (`EvaluationPurpose::StaticData`); lowering writes
+the bytes and relocations of its answer.
+
+### Checklist
+
+Mark: [x] implemented and probed against clang; [ ] not yet.
+
+- [x] S1 static data folded by the one evaluator (`static-data.cpp`)
+- [x] I1 `__int128`: operators, conversions, compound assignment, `++`,
+  `--`, comparisons, conditions, `switch`
+- [x] I2 `__int128`: calling convention (x86-64 and arm64 Linux), variadic,
+  `va_arg`, aggregates, arrays, exceptions, static data
+- [x] I3 `__int128`: narrowing checks and their messages (the
+  -Wconstant-conversion warning of a value wider than 64 bits is not given)
+- [ ] I4 `__int128` under Microsoft's convention: written, not run
+- [ ] I5 an enum-base of 128 bits; a template argument of more than 64 bits
+  ([temp.arg.nontype]); a case label of more than 64 bits
+- [ ] I6 bit-fields of `__int128` (lowering refuses)
+- [ ] I7 the builtins on `__int128`: overflow, bit counts, `__atomic_*`
+- [ ] I8 vectors of `__int128`; a user-defined literal operator returning it
+- [ ] I9 a failed static_assert comparing 128-bit values also reports "a
+  value of more than 64 bits" (the operands' note)
+- [ ] L1 long double, binary128: values in constant evaluation, lowering
+  (x87, binary128), the calling convention, narrowing
+- [ ] F1 `_Float16`, `__bf16`
+- [ ] B1 `_BitInt(N)`
+- [ ] C1 `_Complex`, `_Imaginary` literals
+- [ ] A1 `_Atomic(T)` (sema2 has no atomic type: `CompoundKind`) and the
+  `__c11_atomic` builtins
 
 ## Intentional differences from clang
 
