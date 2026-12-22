@@ -211,6 +211,7 @@ bool ExpressionRules::converts_at_instantiation(Type source, Type destination)
 
 Analysed<Expression> ExpressionRules::implicit_conversion_call(
     PostfixOperationCall written, ConversionFunctionId conversion,
+    Optional<NestedNameSpecifier> qualifier_written,
     const ScratchFrame<Expression> &arguments,
     const ScratchFrame<SyntaxElement> &written_arguments)
 {
@@ -224,25 +225,44 @@ Analysed<Expression> ExpressionRules::implicit_conversion_call(
     Expression object = new (context)
         Indirection(at, *pointer, pointer->type().as_pointer()->pointee());
     Name name = context.name(conversion);
-    Type named = DeclarationRules(context).converting_qualifier(
-        Type::placeholder(), name, *to);
+    /* [class.qual]/1: B::operator T, looked up in B and called without
+       virtual dispatch ([class.virtual]/15) */
+    Optional<Class> naming;
+    Type qualified_by = Type::placeholder();
+    WrittenQualifier levels;
+    if (qualifier_written) {
+        auto written_qualifier = object_qualifier(*qualifier_written, object);
+        if (!written_qualifier)
+            return written_qualifier.failure();
+        levels = written_qualifier->written;
+        if (written_qualifier->dependent)
+            qualified_by = *written_qualifier->dependent;
+        else
+            naming = *written_qualifier->region->owner()->as_class();
+        if (naming)
+            qualified_by = Type::of_class(*naming);
+    }
+    Type named =
+        DeclarationRules(context).converting_qualifier(qualified_by, name, *to);
     /* [temp.dep.expr]/3: of a dependent type, chosen at instantiation */
     Optional<MemberLookup> member;
-    if (!to->is_dependent()) {
-        auto found = member_lookup(at, conversion, at, object, name, false,
-                                   none_value, *to);
+    if (!to->is_dependent() &&
+        !(qualifier_written && qualified_by.is_dependent())) {
+        auto found =
+            member_lookup(at, conversion, at, object, name, false, naming, *to);
         if (!found)
             return found.failure();
         member = *found;
     }
     if (!member || member->dependent)
-        return dependent_call(written.node,
-                              new (context)
-                                  DependentMemberNode(at, object, named, false),
-                              arguments);
+        return dependent_call(
+            written.node,
+            new (context) DependentMemberNode(at, object, named, false, levels),
+            arguments);
     return member_function_call(conversion, at, name, member->object,
                                 member->found, arguments, written_arguments,
-                                context.last_location(written.node));
+                                context.last_location(written.node), none_value,
+                                none_value, naming.has_value());
 }
 
 /* [temp.dep.type]/1, /7.1, /9.2, /9.3: an argument of the current instantiation, or a
@@ -280,8 +300,8 @@ Analysed<Expression> ExpressionRules::template_id_call(
     const ScratchFrame<SyntaxElement> &written_arguments,
     WrittenQualifier qualifier)
 {
-    SimpleTemplateId written_id(template_id);
-    SyntaxElement id = written_id.template_id().name();
+    syntax::UnqualifiedName written_id = syntax::unqualified_name(template_id);
+    SyntaxElement id = written_id.name;
     Name name = context.name(id);
     Optional<Template> first;
     for (Declaration d : found)
@@ -310,8 +330,8 @@ Analysed<Expression> ExpressionRules::template_id_call(
     /* [temp.arg.explicit]/3: each template's explicit arguments,
        analysed once, here */
     ScratchFrame<SyntaxElement> items(context.scratch);
-    if (SyntaxElement list = written_id.template_id().arguments())
-        template_argument_items(list, &items);
+    if (written_id.arguments)
+        template_argument_items(written_id.arguments, &items);
     ScratchFrame<TemplateArgument> given(context.scratch);
     ExplicitEnds ends{};
     if (Checked checked = explicit_arguments(context.location(id), template_id,
@@ -455,9 +475,8 @@ ExpressionRules::function_call(PostfixOperationCall written)
        specialization of a constructor template by qualifying the function
        template name with the list of template-arguments"; /8 (C++20): a
        template-id called finds functions by argument-dependent lookup */
-    if (!name_written.is_token() &&
-        name_written.kind() == SyntaxKind::SimpleTemplateId) {
-        SyntaxElement id = SimpleTemplateId(name_written).template_id().name();
+    if (syntax::is_template_id(name_written)) {
+        SyntaxElement id = syntax::unqualified_name(name_written).name;
         auto looked_up = NameLookup(context).unqualified(context.name(id), id);
         if (!looked_up)
             return looked_up.failure();
@@ -476,8 +495,16 @@ ExpressionRules::function_call(PostfixOperationCall written)
             syntax::conversion_declarator_id(name_written);
         conversion && !name_written.is_token() &&
         ConversionFunctionId::accepts(name_written.kind()))
-        return implicit_conversion_call(written, conversion, arguments,
-                                        written_arguments);
+        return implicit_conversion_call(written, conversion, none_value,
+                                        arguments, written_arguments);
+    if (!name_written.is_token() && QualifiedId::accepts(name_written.kind())) {
+        QualifiedId qualified(name_written);
+        if (ConversionFunctionId conversion =
+                syntax::conversion_declarator_id(qualified.unqualified_id()))
+            return implicit_conversion_call(written, conversion,
+                                            qualified.nested_name_specifier(),
+                                            arguments, written_arguments);
+    }
     if (names_function(name_written)) {
         /* [over.call.func]/3: "the name is looked up in the context of the
            function call following the normal rules for name lookup": the
@@ -538,11 +565,12 @@ ExpressionRules::function_call(PostfixOperationCall written)
             return dependent_call(context.location(written.node), unresolved,
                                   arguments);
         }
+        /* [over.call.func]/3: (f)(a) calls the set f names, no
+           argument-dependent lookup */
         if (dependent_arguments && parenthesized && !found.empty() &&
             (found.first()->as_function() || found.first()->as_template()))
-            return context.not_yet(name_written, "temp.dep",
-                                   "a name in parentheses called with a "
-                                   "type-dependent argument");
+            return call_through(written, none_value, arguments,
+                                written_arguments);
         /* [basic.lookup.argdep]/3: "The set of declarations found by the
            lookup of the name is the union of X and Y": Y alone when X is
            empty */
@@ -631,8 +659,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
                (*this)) */
             bool of_class = in && in->kind() == QualifiedRegion::Kind::Class;
             if (of_class) {
-                SyntaxElement id =
-                    SimpleTemplateId(template_id).template_id().name();
+                SyntaxElement id = syntax::unqualified_name(template_id).name;
                 auto found = QualifiedNameRules(context).lookup(
                     *in, context.name(id), id);
                 if (!found)
@@ -647,8 +674,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 }
             }
             if (of_namespace || of_class) {
-                SyntaxElement id =
-                    SimpleTemplateId(template_id).template_id().name();
+                SyntaxElement id = syntax::unqualified_name(template_id).name;
                 auto found = QualifiedNameRules(context).lookup(
                     *in, context.name(id), id);
                 if (!found)

@@ -60,23 +60,36 @@ ExpressionRules::va_arg_expression(GnuVaArgExpression written)
     auto named = DeclarationRules(context).type_id(parts.type);
     if (!named)
         return named.failure();
-    Location place = context.location(written);
-    if (named->is_dependent() || list->is_type_dependent())
-        return context.not_yet(written, "ext:gnu_va_arg",
-                               "a va_arg of dependent type");
-    if (auto of = named->as_class()) {
+    return va_arg_value(context.location(written), parts.list, *list, *named);
+}
+
+/* ... `list` and the type `named` analysed, as written or as an
+   instantiation substituted them */
+Analysed<Expression> ExpressionRules::va_arg_value(Location place,
+                                                   SyntaxElement list_written,
+                                                   Expression list,
+                                                   Type type_named)
+{
+    Type named = type_named;
+    if (named.is_dependent() || list.is_type_dependent()) {
+        ScratchFrame<Expression> operands(context.scratch);
+        operands.append(list);
+        return made_dependent(place, DependentForm::VaArg, 0, operands.span(),
+                              named);
+    }
+    if (auto of = named.as_class()) {
         auto completed = TemplateRules(context).complete(*of);
         if (!completed)
             return completed.failure();
     }
-    Type type = named->unqualified();
+    Type type = named.unqualified();
     auto passed = promoted_argument(context, type);
     if (!passed)
-        return context.not_yet(written, "ext:gnu_va_arg",
+        return context.not_yet(place, "ext:gnu_va_arg",
                                "a va_arg of this type");
     const BuiltinDescriptor &row = va_arg_row();
     ScratchFrame<Expression> arguments(context.scratch);
-    arguments.append(*list);
+    arguments.append(list);
     ScratchFrame<Type> parameters(context.scratch);
     auto taken = BuiltinSignatures(context, row, place, arguments, parameters)
                      .argument_lists(1);
@@ -86,9 +99,9 @@ ExpressionRules::va_arg_expression(GnuVaArgExpression written)
         row, place, context.name_of(row.spelling), *passed, parameters.span());
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Argument,
-                  .written = parts.list,
+                  .written = list_written,
                   .place = place});
-    auto converted = initialization.copy_initialize(parameters[0], *list);
+    auto converted = initialization.copy_initialize(parameters[0], list);
     if (!converted)
         return converted.failure();
     ScratchFrame<Expression> given(context.scratch);
@@ -104,7 +117,7 @@ ExpressionRules::va_arg_expression(GnuVaArgExpression written)
     if (!narrowed)
         return narrowed.failure();
     if (!*narrowed)
-        return context.not_yet(written, "ext:gnu_va_arg",
+        return context.not_yet(place, "ext:gnu_va_arg",
                                "a va_arg of this type");
     return **narrowed;
 }

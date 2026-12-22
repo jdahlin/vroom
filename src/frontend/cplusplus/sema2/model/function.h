@@ -237,10 +237,12 @@ class ParameterList
        exception specification beside them */
     [[nodiscard]] FunctionQualifiers qualifiers() const
     {
-        return FunctionQualifiers{.cv = list.object_cv,
-                                  .ref = list.object_ref,
-                                  .variadic = list.variadic,
-                                  .non_throwing = non_throwing()};
+        return FunctionQualifiers{
+            .cv = list.object_cv,
+            .ref = list.object_ref,
+            .variadic = list.variadic,
+            .non_throwing = exception_state() != ExceptionState::Dependent &&
+                            non_throwing()};
     }
     [[nodiscard]] FunctionQualifiers object_qualifiers() const
     {

@@ -885,14 +885,23 @@ inline DestructorName destructor_name(SyntaxElement member)
     return name;
 }
 
+/* [temp.names]/1: a simple-template-id, or an operator-function-id with a
+   template-argument-list */
+inline bool is_template_id(SyntaxElement written)
+{
+    return written && !written.is_token() &&
+           (SimpleTemplateId::accepts(written.kind()) ||
+            written.kind() == SyntaxKind::TemplateId);
+}
+
 /* [temp.names]/1: a qualified declarator-id's simple-template-id ({} for
    another) */
-inline SimpleTemplateId template_declarator_id(QualifiedId id)
+inline SyntaxElement template_declarator_id(QualifiedId id)
 {
     SyntaxElement last = id.unqualified_id();
-    if (!last || last.is_token() || !SimpleTemplateId::accepts(last.kind()))
+    if (!last || last.is_token() || !is_template_id(last))
         return {};
-    return {last};
+    return last;
 }
 
 /* [dcl.decl]/4: the noptr-declarator before a trailing-return-type */
@@ -907,8 +916,7 @@ declarator_before_trailing_return(TrailingReturnDeclarator d)
 inline SyntaxElement qualified_or_template_declarator_id(SyntaxElement d)
 {
     while (d && !d.is_token()) {
-        if (QualifiedId::accepts(d.kind()) ||
-            SimpleTemplateId::accepts(d.kind()))
+        if (QualifiedId::accepts(d.kind()) || is_template_id(d))
             return d;
         if (TrailingReturnDeclarator::accepts(d.kind()))
             d = declarator_before_trailing_return(TrailingReturnDeclarator(d));
@@ -1191,7 +1199,7 @@ inline SyntaxElement template_of_qualified_id(QualifiedId written)
 {
     SyntaxElement found;
     for (SyntaxElement e : written.elements())
-        if (!e.is_token() && SimpleTemplateId::accepts(e.kind()))
+        if (is_template_id(e))
             found = e;
     return found;
 }
@@ -2842,6 +2850,30 @@ elaborated_enum_parts(ElaboratedEnumSpecifier written)
         }
     return {.nested = written.nested_name_specifier(),
             .identifier = written.identifier()};
+}
+
+/* [enum.udecl]/1, as CWG2621 amends it: the simple-template-id an
+   elaborated-enum-specifier names its enumeration by */
+inline Optional<SimpleTemplateId>
+enum_template_id(ElaboratedEnumSpecifier written)
+{
+    for (SyntaxElement e : written.elements())
+        if (!e.is_token() && e.kind() == SyntaxKind::SimpleTemplateId)
+            return SimpleTemplateId(e);
+    return none_value;
+}
+
+/* a decl-specifier-seq's enum-specifier, if it has one */
+inline Optional<EnumSpecifier> enum_specifier_of(SyntaxElement specifiers)
+{
+    if (!specifiers)
+        return none_value;
+    if (EnumSpecifier::accepts(specifiers.kind()))
+        return EnumSpecifier(specifiers);
+    for (SyntaxElement e : specifiers.elements())
+        if (!e.is_token() && EnumSpecifier::accepts(e.kind()))
+            return EnumSpecifier(e);
+    return none_value;
 }
 
 /*

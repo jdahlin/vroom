@@ -51,6 +51,13 @@ class NameLookup
         outermost = last;
         return unqualified(name, at);
     }
+    /* [temp.dep.candidate]/1: the lookup as it was at a template's
+       definition: a namespace's declarations made from `limit` on are not
+       found, and it goes on outward */
+    void before(DeclarationIndex limit)
+    {
+        horizon = limit;
+    }
     /* [namespace.def]/7: the declarations of this name in `region` and its
        inline namespace set */
     Analysed<LookupResult> in_scope(Scope region, Name name, Location at);
@@ -106,6 +113,7 @@ class NameLookup
     Context &context;
     LookupFor which;
     Optional<Scope> outermost;
+    Optional<DeclarationIndex> horizon;
 };
 
 } // namespace cplusplus::sema2

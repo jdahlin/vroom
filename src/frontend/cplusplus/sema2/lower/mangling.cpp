@@ -1955,7 +1955,12 @@ void Mangler::function_type(FunctionType function)
        of the implicit object parameter's", and the ref-qualifier last */
     FunctionQualifiers of = function.qualifiers();
     cv_qualifiers(of.cv);
-    if (of.non_throwing)
+    if (of.dependent_noexcept) {
+        /* <exception-spec> ::= DO <expression> E */
+        writer.write(itanium::Terminal::DOComputedNoexcept);
+        expression(context.expression(function.dependent_exception()));
+        writer.write(itanium::Terminal::EEnd);
+    } else if (of.non_throwing)
         writer.write(itanium::Terminal::DoNonThrowing);
     writer.write(itanium::Terminal::FFunctionType);
     Restore<uint32_t> nested(prototypes, prototypes + 1);

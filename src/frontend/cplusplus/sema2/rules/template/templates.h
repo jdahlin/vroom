@@ -416,6 +416,7 @@ class TemplateRules
     Checked instantiate_explicit(Substitution &substitution, Function pattern,
                                  Function made);
     /* [dcl.align]: `made`, an entity of `type`, aligned as `pattern` */
+    Checked instantiate_using_enums(Substitution &substitution, Class pattern);
     Checked instantiate_alignment(Substitution &substitution,
                                   Declaration pattern, Declaration made,
                                   Type type);
@@ -614,6 +615,8 @@ class Substitution
     }
     Substitution(const Substitution &) = delete;
     Substitution &operator=(const Substitution &) = delete;
+    /* [temp.deduct]/8: an alias argument the signature leaves out */
+    Analysed<bool> obligation_valid(Type obligation);
     /* [temp.inst]/1: a type of the pattern (none: invalid with these
        arguments, [temp.deduct]/8; nothing is reported) */
     Substituted<Type> type(Type pattern);
@@ -805,7 +808,9 @@ class Substitution
     Analysed<Expansion> expansion(const UnexpandedPacks &named);
     Optional<const PackBinding &> variables_of(Declaration pack) const;
     bool element_expands(const UnexpandedPacks &named, uint32_t i) const;
-    Analysed<bool> expand_parameter(Type written, ScratchFrame<Type> &made);
+    Analysed<bool> expand_parameter(Type written, ScratchFrame<Type> &made,
+                                    bool adjusted = true);
+    Substituted<Type> substituted_type(Type pattern, bool parameter);
     /* [basic.scope.param]/1: `named`, when it is a parameter the
        declaration being substituted names after its parameters and that is
        not bound yet, and the others of its region: variables of the types
@@ -883,6 +888,9 @@ class Substitution
     Analysed<Deduced> deduced(Variable pattern);
 
   private:
+    Checked declared_too_late(Expression callee,
+                              const ScratchFrame<Expression> &arguments,
+                              Location at);
     Analysed<Expression> scoped_call(Expression callee, Location at,
                                      const ScratchFrame<Expression> &operands);
     [[gnu::noinline]] Analysed<Expression> overload_set(Expression pattern);

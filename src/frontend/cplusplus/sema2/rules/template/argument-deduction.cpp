@@ -454,7 +454,7 @@ TemplateRules::obligations_hold(Template of,
             context, of.where(), of.depth(),
             CheckedSpan<const TemplateArgument>(copied.data(), copied.size()));
         (void)enclose(of, substitution);
-        auto valid = substitution.type(from.obligation(i));
+        auto valid = substitution.obligation_valid(from.obligation(i));
         if (!valid)
             return valid.failure();
         if (!*valid)
@@ -1125,6 +1125,26 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
             return false;
         FunctionQualifiers expected = function->qualifiers();
         FunctionQualifiers actual = a->qualifiers();
+        /* [temp.deduct.type]/8: noexcept(N) deduces N */
+        if (expected.dependent_noexcept) {
+            Expression condition =
+                context.expression(function->dependent_exception());
+            if (!actual.dependent_noexcept &&
+                condition.kind() == ExpressionKind::TemplateParameterValue) {
+                TemplateArgument found = TemplateArgument::of_value(
+                    Type::fundamental(FundamentalType::Bool),
+                    actual.non_throwing);
+                /* (a noexcept argument converts to an N specified
+                   false, [temp.deduct.call]/4.2) */
+                if (!deduce_value(condition, found, true, deduced) &&
+                    (ordering || !actual.non_throwing))
+                    return false;
+            }
+            expected.dependent_noexcept = false;
+            actual.dependent_noexcept = false;
+            expected.non_throwing = false;
+            actual.non_throwing = false;
+        }
         if (!ordering && !expected.non_throwing)
             actual.non_throwing = false;
         if (!(expected == actual))

@@ -160,7 +160,7 @@ Checked DeclarationRules::explicit_type_specialization(
                         qualifier = parts.nested_name_specifier;
                         specifier = s;
                         class_keyword = syntax::class_key(s.class_head());
-                        if (is_template_id(parts.class_name))
+                        if (syntax::is_template_id(parts.class_name))
                             id = SimpleTemplateId(parts.class_name);
                         else
                             member = parts.class_name;
@@ -421,7 +421,8 @@ Checked DeclarationRules::explicit_enumeration_specialization(
                                   "instantiation",
                                   Declaration(e));
     /* [dcl.enum]/3: the same enum-key and underlying type */
-    auto fixed = enum_base(head.base, head.scoped);
+    Optional<Type> dependent;
+    auto fixed = enum_base(head.base, head.scoped, dependent);
     if (!fixed)
         return fixed.failure();
     if (e.is_scoped() != head.scoped || *fixed != e.underlying_type())
@@ -479,9 +480,9 @@ Checked DeclarationRules::explicit_function_specialization(
         return meaning.failure();
     /* [class.ctor]/1 (CWG1435): "out-of-line constructor ... cannot have
        template arguments" (clang) */
-    if (constructor_declarator && is_template_id(meaning->id) &&
+    if (constructor_declarator && syntax::is_template_id(meaning->id) &&
         target->kind() == ScopeKind::Class &&
-        context.name(SimpleTemplateId(meaning->id).template_id().name()) ==
+        context.name(syntax::unqualified_name(meaning->id).name) ==
             target->owner()->name())
         return context.ill_formed(meaning->id, "class.ctor",
                                   "a constructor's declarator-id shall not be "
@@ -844,9 +845,9 @@ DeclarationRules::named_specialization(
 {
     Optional<SyntaxElement> specified;
     SyntaxElement id = meaning.id;
-    if (!id.is_token() && id.kind() == SyntaxKind::SimpleTemplateId) {
+    if (syntax::is_template_id(id)) {
         specified = id;
-        id = SimpleTemplateId(id).template_id().name();
+        id = syntax::unqualified_name(id).name;
     }
     NamedSpecialization named{.id = id, .name = declared_name(id)};
     ParameterList declared = context.parameter_list(meaning.parameters);
@@ -880,8 +881,7 @@ DeclarationRules::named_specialization(
         return named;
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (specified)
-        if (SyntaxElement list =
-                SimpleTemplateId(*specified).template_id().arguments())
+        if (SyntaxElement list = syntax::unqualified_name(*specified).arguments)
             template_argument_items(list, &items);
     TemplateRules templates(context);
     OwnedArray<Template> left;

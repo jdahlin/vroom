@@ -222,8 +222,7 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
             dependent = dependent || p.type.is_instantiation_dependent();
     }
     OwnedArray<TemplateArgument> given;
-    if (in_template && !meaning->id.is_token() &&
-        meaning->id.kind() == SyntaxKind::SimpleTemplateId) {
+    if (in_template && syntax::is_template_id(meaning->id)) {
         if (Checked converted = friend_arguments(
                 *meaning, *region, dependent_class.has_value(), given);
             !converted) {
@@ -286,8 +285,8 @@ Failed DeclarationRules::unmatched(SyntaxElement id,
 {
     EnteredScope in(context, region);
     SyntaxElement name = meaning.id;
-    if (!name.is_token() && SimpleTemplateId::accepts(name.kind()))
-        name = SimpleTemplateId(name).template_id().name();
+    if (syntax::is_template_id(name))
+        name = syntax::unqualified_name(name).name;
     return unmatched_friend(id, declared_name(name));
 }
 
@@ -297,18 +296,18 @@ Checked DeclarationRules::friend_arguments(const DeclaratorMeaning &meaning,
                                            Scope region, bool dependent_class,
                                            OwnedArray<TemplateArgument> &given)
 {
-    SimpleTemplateId id(meaning.id);
+    syntax::UnqualifiedName id = syntax::unqualified_name(meaning.id);
     ScratchFrame<SyntaxElement> items(context.scratch);
-    if (SyntaxElement list = id.template_id().arguments())
-        template_argument_items(list, &items);
+    if (id.arguments)
+        template_argument_items(id.arguments, &items);
     if (items.empty())
         return done;
     Optional<Template> of;
     uint32_t templates = 0;
     if (!dependent_class) {
         EnteredScope in(context, region);
-        auto found = NameLookup(context).unqualified(
-            declared_name(id.template_id().name()), id.template_id().name());
+        auto found =
+            NameLookup(context).unqualified(declared_name(id.name), id.name);
         if (!found)
             return found.failure();
         for (Declaration d : *found)
@@ -352,7 +351,7 @@ Analysed<Optional<Function>> DeclarationRules::befriend_named(
     /* [temp.friend]/1: "if the name of the friend is a qualified-id and a
        matching non-template function is found in the specified class or
        namespace, the friend declaration refers to that function" */
-    if (name.is_token() || name.kind() != SyntaxKind::SimpleTemplateId) {
+    if (!syntax::is_template_id(name)) {
         /* [class.friend]/7: a constructor or destructor, too */
         if (!names_typeless(meaning))
             return context.not_yet(id, "class.friend",

@@ -201,6 +201,10 @@ void unexpanded_packs(const Context &context, Type pattern,
     }
     if (auto function = pattern.as_function_type()) {
         unexpanded_packs(context, function->return_type(), packs);
+        if (function->qualifiers().dependent_noexcept)
+            unexpanded_packs(
+                context, context.expression(function->dependent_exception()),
+                packs);
         for (Type parameter : function->parameter_types())
             unexpanded_packs(context, parameter, packs);
         return;

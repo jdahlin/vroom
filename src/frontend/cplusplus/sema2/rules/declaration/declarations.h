@@ -279,12 +279,6 @@ struct NamedDeclaration {
     bool constexpr_ = false;
 };
 
-/* a name with template arguments */
-inline bool is_template_id(SyntaxElement id)
-{
-    return !id.is_token() && id.kind() == SyntaxKind::SimpleTemplateId;
-}
-
 class DeclarationRules
 {
   public:
@@ -310,6 +304,7 @@ class DeclarationRules
     Checked instantiated_enumeration(Substitution &substitution,
                                      Enumeration pattern);
     /* ... and its enumerator-list's */
+    Checked member_enumeration_definition(EnumSpecifier written);
     Checked instantiated_enumerators(Substitution &substitution,
                                      Enumeration made, Enumeration pattern);
     /* [stmt.pre]/4: the variable a condition declares, in the current
@@ -409,6 +404,10 @@ class DeclarationRules
     /* [namespace.udecl]: a using-declaration outside a class */
     Checked using_declaration(UsingDeclaration written);
     Checked using_directive(UsingDirective written);
+    Analysed<Enumeration>
+    enumeration_of_template_id(ElaboratedEnumSpecifier written);
+    Checked enumerators_used(Enumeration named, Location at,
+                             Optional<MemberAccessGiven> member);
     Checked namespace_alias_definition(NamespaceAliasDefinition written);
     /* ... in a member-specification */
     Checked member_using_declaration(UsingDeclaration written,
@@ -954,7 +953,9 @@ class DeclarationRules
                                             bool using_enum);
     Analysed<Enumeration> enumeration_head(const syntax::EnumHeadParts &head,
                                            bool defining);
-    Analysed<FundamentalType> enum_base(SyntaxElement base, bool scoped);
+    Analysed<FundamentalType> enum_base(SyntaxElement base, bool scoped,
+                                        Optional<Type> &dependent);
+    Analysed<FundamentalType> underlying_of(Type named, Location at);
     Analysed<Type> qualified_type_name(SimpleTypeName written);
     Analysed<Type> typename_specifier(TypenameSpecifier written);
     Analysed<Type> type_named_in(NestedNameSpecifier qualifier,

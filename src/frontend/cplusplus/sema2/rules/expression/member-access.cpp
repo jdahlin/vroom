@@ -375,8 +375,8 @@ ExpressionRules::member_template_set(const MemberLookup &member)
 {
     Analysed<Expression> set = Failed{Failure::Diagnosed};
     if (member.specified) {
-        set = overload_set(*member.specified, member.found,
-                           SimpleTemplateId(*member.specified), none_value);
+        set = overload_set(*member.specified, member.found, member.specified,
+                           none_value);
     } else {
         ScratchFrame<Declaration> candidates(context.scratch);
         for (Declaration d : member.found)

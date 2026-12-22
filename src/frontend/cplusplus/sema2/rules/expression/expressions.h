@@ -174,6 +174,7 @@ class ExpressionRules
     static bool of_current_instantiation(Type type);
     Analysed<Expression> implicit_conversion_call(
         PostfixOperationCall written, ConversionFunctionId conversion,
+        Optional<NestedNameSpecifier> qualifier,
         const ScratchFrame<Expression> &arguments,
         const ScratchFrame<SyntaxElement> &written_arguments);
     /* [temp.dep.expr]/2, /3: whether converting a value of the current
@@ -247,7 +248,7 @@ class ExpressionRules
        members) */
     Analysed<Expression>
     overload_set(SyntaxElement at, LookupResult found,
-                 Optional<SimpleTemplateId> written,
+                 Optional<SyntaxElement> written,
                  Optional<Location> address_of_member = {});
     Failed non_static_named(SyntaxElement at);
     Analysed<Expression> function_value(Location at, Function function);
@@ -718,6 +719,9 @@ class ExpressionRules
        says its type: made by the instantiation */
     bool builtin_waits(Name name, const ScratchFrame<Expression> &arguments);
     /* [ext:gnu_va_arg] */
+    Analysed<Expression> va_arg_value(Location place,
+                                      SyntaxElement list_written,
+                                      Expression list, Type named);
     Analysed<Expression> va_arg_expression(GnuVaArgExpression written);
     /* ... of a builtin that is a constant, whatever its arguments are;
        none: this call is not */

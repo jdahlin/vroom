@@ -739,8 +739,28 @@ Substituted<Type> Substitution::function_type(FunctionType pattern)
         if (!*valid)
             return invalid();
     }
+    FunctionQualifiers qualifiers = pattern.qualifiers();
+    Optional<Expression> condition;
+    if (qualifiers.dependent_noexcept) {
+        auto value =
+            expression(context.expression(pattern.dependent_exception()));
+        if (!value)
+            return value.failure();
+        auto known = ExpressionRules(context).exception_specification(
+            point, *value, "noexcept specifier argument");
+        if (!known)
+            return known.failure();
+        qualifiers.dependent_noexcept = false;
+        qualifiers.non_throwing = known->non_throwing;
+        if (known->state == ExceptionState::Dependent)
+            condition = *value;
+    }
     FunctionParameters list = context.parameters_start();
-    list.set_qualifiers(pattern.qualifiers());
+    list.set_qualifiers(qualifiers);
+    if (condition)
+        list.exception =
+            context.exception_specification({.state = ExceptionState::Dependent,
+                                             .expression = condition->index()});
     for (Type parameter : parameters)
         context.add_parameter(
             list, {.type = parameter, .where = point, .name = none_value});
@@ -791,6 +811,20 @@ Substituted<Type> Substitution::vector_type(VectorType pattern, CvQualifiers cv)
     if (!lanes)
         return lanes.failure();
     return made(context.vector_of(of, *lanes, extended).qualified(cv));
+}
+
+/* [temp.deduct]/8: an alias argument the signature leaves out, a pack
+   expansion's each element (false: invalid) */
+Analysed<bool> Substitution::obligation_valid(Type obligation)
+{
+    if (obligation.as_pack_expansion()) {
+        ScratchFrame<Type> elements(context.scratch);
+        return expand_parameter(obligation, elements, false);
+    }
+    auto substituted = type(obligation);
+    if (!substituted)
+        return substituted.failure();
+    return substituted->has_value();
 }
 
 Substituted<Type> Substitution::parameter_type(Type pattern)
@@ -1600,6 +1634,31 @@ Analysed<Expression> Substitution::scoped_value(const ScopedMember &member,
                               "prefixed by 'typename'");
 }
 
+/* [temp.res]/9: a call no lookup at the definition serves and
+   argument-dependent lookup finds nothing for, of a name declared only
+   after the template (clang's words) */
+Checked
+Substitution::declared_too_late(Expression callee,
+                                const ScratchFrame<Expression> &call_arguments,
+                                Location at)
+{
+    EnteredScope defined_in(context, callee.unresolved_scope());
+    Name name = callee.unresolved_name();
+    LookupResult none;
+    if (ArgumentDependentLookup(context, name, none, call_arguments).next())
+        return done;
+    auto later = NameLookup(context).unqualified(name, at);
+    if (!later)
+        return later.failure();
+    if (later->empty())
+        return done;
+    return context.ill_formed(at, "temp.dep.candidate",
+                              "call to function '{}' that is neither visible "
+                              "in the template definition nor found by "
+                              "argument-dependent lookup",
+                              name);
+}
+
 /* [temp.dep.expr]/3: a call of a member of a dependent qualifier: the
    functions the substituted class has by the name, or the object's value
    called */
@@ -1640,6 +1699,24 @@ Substitution::scoped_call(Expression callee, Location at,
         substituted = CheckedSpan<const TemplateArgument>{explicit_.data(),
                                                           explicit_.size()};
     }
+    /* [temp.dep.expr]/3: of arguments still dependent, chosen later */
+    bool waits = false;
+    for (TemplateArgument argument : explicit_) {
+        /* (of a template not yet known, a value is its expression) */
+        if (argument.kind == TemplateArgumentKind::Expression) {
+            Expression value = context.expression(*argument.dependent);
+            waits = waits || value.is_value_dependent();
+        } else
+            waits = waits || context.is_dependent(argument);
+    }
+    for (Expression argument : call_arguments)
+        waits = waits || argument.is_type_dependent();
+    if (waits)
+        return expressions.dependent_call(
+            at,
+            new (context) DependentScopeNameNode(at, member->named,
+                                                 callee.written_qualifier()),
+            call_arguments);
     Name name = parts->name;
     if (names_non_static_member(member->found) &&
         expressions.implies_object(*member->found.first())) {
@@ -2072,6 +2149,15 @@ Substitution::dependent(Expression pattern,
         return expressions.address_or_indirection(
             at, pattern.dependent_form() == DependentForm::Indirection,
             operands[0]);
+    case DependentForm::VaArg: {
+        auto named = type(pattern.type());
+        if (!named)
+            return named.failure();
+        if (!*named)
+            return invalid_arguments(at);
+        return expressions.va_arg_value(at, SyntaxElement(), operands[0],
+                                        **named);
+    }
     case DependentForm::Cast: {
         /* [expr.cast], [expr.type.conv]/2, the named casts: the cast
            written, to the substituted type */
@@ -2224,22 +2310,17 @@ Substitution::dependent(Expression pattern,
         bool qualified = pattern.dependent_operator() == 1;
         {
             EnteredScope defined_in(context, callee.unresolved_scope());
-            auto looked_up = NameLookup(context).unqualified(name, at);
-            if (!looked_up)
-                return looked_up.failure();
             /* [temp.dep.candidate]/1: "the candidate functions are found
                using the usual lookup rules from the template definition
                context": the declarations made before it (argument-
                dependent lookup adds those of the instantiation context,
-               Note 1); a scope that gained its only declarations of the
-               name after the definition hid an outer one then: not
-               modelled, refused */
-            found = looked_up->declared_before(callee.unresolved_before());
-            if (found.empty() && !looked_up->empty())
-                return context.not_yet(at, "temp.dep.candidate",
-                                       "a name declared after the "
-                                       "template's definition in a "
-                                       "nearer scope");
+               Note 1) */
+            NameLookup as_at_definition(context);
+            as_at_definition.before(callee.unresolved_before());
+            auto looked_up = as_at_definition.unqualified(name, at);
+            if (!looked_up)
+                return looked_up.failure();
+            found = *looked_up;
         }
         /* [temp.dep.type]/5: a member of the current instantiation: the
            specialization's */
@@ -2309,6 +2390,11 @@ Substitution::dependent(Expression pattern,
         ScratchFrame<Expression> call_arguments(context.scratch);
         for (uint32_t i = 1; i < operands.size(); i++)
             call_arguments.append(operands[i]);
+        if (found.empty() && !qualified) {
+            if (Checked visible = declared_too_late(callee, call_arguments, at);
+                !visible)
+                return visible.failure();
+        }
         ScratchFrame<SyntaxElement> written(context.scratch);
         Optional<CheckedSpan<const TemplateArgument>> given;
         if (explicit_ || unfound)

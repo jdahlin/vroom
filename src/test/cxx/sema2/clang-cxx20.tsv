@@ -57,7 +57,7 @@ CXX/drs/cwg13xx.cpp	not-yet	stmt.block
 CXX/drs/cwg14xx.cpp	not-yet	temp.names
 CXX/drs/cwg158.cpp	agree
 CXX/drs/cwg15xx.cpp	not-yet	expr.type
-CXX/drs/cwg16xx.cpp	not-yet	dcl.enum
+CXX/drs/cwg16xx.cpp	not-yet	dcl.pre
 CXX/drs/cwg1736.cpp	agree
 CXX/drs/cwg1748.cpp	agree
 CXX/drs/cwg177x.cpp	not-yet	expr.prim
@@ -200,7 +200,7 @@ CXX/temp/temp.decls/temp.mem/p5.cpp	not-yet	temp.deduct.conv
 CXX/temp/temp.decls/temp.spec.partial/temp.spec.partial.member/p2.cpp	agree
 CXX/temp/temp.decls/temp.variadic/init-capture.cpp	not-yet	dcl.pre
 CXX/temp/temp.decls/temp.variadic/p4.cpp	not-parsed
-CXX/temp/temp.decls/temp.variadic/sizeofpack.cpp	not-yet	temp.inst
+CXX/temp/temp.decls/temp.variadic/sizeofpack.cpp	agree
 CXX/temp/temp.deduct/p5.cpp	not-parsed
 CXX/temp/temp.deduct/p9.cpp	not-yet	temp.over.link
 CXX/temp/temp.explicit/p8.cpp	agree
@@ -208,7 +208,7 @@ CXX/temp/temp.fct.spec/temp.deduct/p7.cpp	not-yet	abi:expressions
 CXX/temp/temp.param/p10-2a.cpp	not-yet	temp.param
 CXX/temp/temp.param/p7.cpp	not-yet	ext:gnu_complex
 CXX/temp/temp.param/p8-cxx20.cpp	agree
-CXX/temp/temp.pre/p6.cpp	not-yet	dcl.enum
+CXX/temp/temp.pre/p6.cpp	not-yet	temp.mem.enum
 CXX/temp/temp.res/p4.cpp	not-parsed
 CXX/temp/temp.res/temp.local/p8.cpp	agree
 CXX/temp/temp.spec/temp.expl.spec/p14-23.cpp	agree
@@ -279,7 +279,7 @@ SemaCXX/constant-expression-cxx2b.cpp	not-yet	expr.const
 SemaCXX/consteval-builtin.cpp	not-parsed
 SemaCXX/consteval-cleanup.cpp	not-yet	ext:clang_blocks
 SemaCXX/consteval-operators.cpp	agree
-SemaCXX/consteval-return-void.cpp	not-yet	temp.names
+SemaCXX/consteval-return-void.cpp	agree
 SemaCXX/constexpr-array-init.cpp	agree
 SemaCXX/constexpr-builtin-bit-cast-fp80.cpp	not-yet	dcl.init.list
 SemaCXX/constexpr-builtin-bit-cast.cpp	not-yet	ext:clang_bit_cast
@@ -615,9 +615,9 @@ SemaTemplate/concepts-friends.cpp	not-yet	temp.friend
 SemaTemplate/concepts-inherited-ctor.cpp	not-yet	temp.inst
 SemaTemplate/concepts-lambda.cpp	not-yet	dcl.decl
 SemaTemplate/concepts-no-early-substitution.cpp	not-yet	expr.prim.req
-SemaTemplate/concepts-out-of-line-def.cpp	not-yet	dcl.enum
+SemaTemplate/concepts-out-of-line-def.cpp	not-yet	temp.over.link
 SemaTemplate/concepts-recovery-expr.cpp	not-yet	temp.constr.atomic
-SemaTemplate/concepts-recursive-inst.cpp	not-yet	temp.dep.candidate
+SemaTemplate/concepts-recursive-inst.cpp	not-yet	temp.constr.atomic
 SemaTemplate/concepts-using-decl.cpp	not-yet	namespace.udecl
 SemaTemplate/concepts.cpp	not-parsed
 SemaTemplate/constraints.cpp	agree
@@ -646,7 +646,7 @@ SemaTemplate/instantiate-expanded-type-constraint.cpp	agree
 SemaTemplate/instantiate-local-class.cpp	not-yet	stmt.block
 SemaTemplate/instantiate-member-specialization.cpp	not-yet	temp.expl.spec
 SemaTemplate/instantiate-requires-clause.cpp	agree
-SemaTemplate/instantiate-requires-expr.cpp	not-yet	temp.inst
+SemaTemplate/instantiate-requires-expr.cpp	not-yet	temp.alias
 SemaTemplate/instantiate-static-local.cpp	not-yet	temp.arg.nontype
 SemaTemplate/instantiate-template-argument.cpp	agree
 SemaTemplate/lambda-capture-pack.cpp	agree
@@ -770,7 +770,7 @@ src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void.cpp	agree
 src/test/cxx/sema/gram/defaulted-constructor-access.cpp	agree
 src/test/cxx/sema/gram/defaulted-three-way-implicit-equality.cpp	agree
 src/test/cxx/sema/gram/deleted-move.cpp	agree
-src/test/cxx/sema/gram/enum.udecl-dependent.cpp	not-yet	enum.udecl
+src/test/cxx/sema/gram/enum.udecl-dependent.cpp	agree
 src/test/cxx/sema/gram/enum.udecl-enumerators.cpp	not-yet	namespace.udecl
 src/test/cxx/sema/gram/enum.udecl-scopes.cpp	agree
 src/test/cxx/sema/gram/enum.udecl-typedef-name.cpp	agree
@@ -929,7 +929,7 @@ src/test/cxx/sema/gram/temp.class.spec.variable-declaration.cpp	agree
 src/test/cxx/sema/gram/temp.constr.order-equivalent-template-arguments.cpp	agree
 src/test/cxx/sema/gram/temp.deduct-friend-access.cpp	agree
 src/test/cxx/sema/gram/temp.deduct.call-braced-init-list.cpp	agree
-src/test/cxx/sema/gram/temp.deduct.type-noexcept-multiple.cpp	not-yet	except.spec
+src/test/cxx/sema/gram/temp.deduct.type-noexcept-multiple.cpp	agree
 src/test/cxx/sema/gram/temp.dep.constexpr-argument-expression.cpp	agree
 src/test/cxx/sema/gram/temp.dep.constexpr-array-bound-expression.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.in-class.cpp	agree

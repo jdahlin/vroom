@@ -33,11 +33,10 @@ ExpressionRules::address_of_member(UnaryOperation written)
     QualifiedId id(operand);
     SyntaxElement identifier = id.identifier();
     SyntaxElement unqualified = id.unqualified_id();
-    Optional<SimpleTemplateId> template_id;
-    if (!identifier && unqualified && !unqualified.is_token() &&
-        unqualified.kind() == SyntaxKind::SimpleTemplateId) {
-        template_id = SimpleTemplateId(unqualified);
-        identifier = template_id->template_id().name();
+    Optional<SyntaxElement> template_id;
+    if (!identifier && unqualified && syntax::is_template_id(unqualified)) {
+        template_id = unqualified;
+        identifier = syntax::unqualified_name(unqualified).name;
     }
     ConversionFunctionId conversion =
         syntax::conversion_declarator_id(unqualified);

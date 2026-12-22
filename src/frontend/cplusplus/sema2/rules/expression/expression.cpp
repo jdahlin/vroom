@@ -76,7 +76,11 @@ Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
         },
         [&](SimpleTemplateId e) -> Result { return template_id(e); },
         [&](OperatorTemplateId e) -> Result {
-            return context.not_yet(e, "temp.names", "a template-id");
+            SyntaxElement id = syntax::unqualified_name(e).name;
+            auto found = NameLookup(context).unqualified(context.name(id), id);
+            if (!found)
+                return found.failure();
+            return overload_set(e, *found, SyntaxElement(e), none_value);
         },
         [&](LambdaExpression e) -> Result {
             return LambdaRules(context).expression(e);
@@ -181,7 +185,7 @@ Analysed<Expression> ExpressionRules::variable_template_id(
     if (auto first = found.first())
         of = first->as_template();
     if (!of || of->templated() != DeclarationKind::Variable)
-        return overload_set(written, found, written);
+        return overload_set(written, found, SyntaxElement(written), none_value);
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (SyntaxElement list = written.template_id().arguments())
         template_argument_items(list, &items);
@@ -484,12 +488,12 @@ Failed ExpressionRules::unsatisfied(Location at, Function f)
    determined based on the target type required in the context (if any)" */
 Analysed<Expression>
 ExpressionRules::overload_set(SyntaxElement at, LookupResult found,
-                              Optional<SimpleTemplateId> written,
+                              Optional<SyntaxElement> written,
                               Optional<Location> address_of_member)
 {
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (written)
-        if (SyntaxElement list = written->template_id().arguments())
+        if (SyntaxElement list = syntax::unqualified_name(*written).arguments)
             template_argument_items(list, &items);
     ScratchFrame<TemplateArgument> given(context.scratch);
     ExplicitEnds ends{};
@@ -602,6 +606,17 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     SyntaxElement identifier = written.identifier();
     if (!identifier && !parts.template_id && names_function(unqualified))
         identifier = unqualified;
+    /* [temp.names]/1: N::operator+<T> */
+    if (!identifier && parts.template_id && !unqualified.is_token() &&
+        unqualified.kind() == SyntaxKind::TemplateId) {
+        auto found = QualifiedNameRules(context).lookup(
+            *named->region, context.name(parts.name), parts.name);
+        if (!found)
+            return found.failure();
+        if (found->empty())
+            return not_found_in(context, parts.name, *named->region, "member");
+        return overload_set(unqualified, *found, unqualified, none_value);
+    }
     if (!identifier && !unqualified.is_token() &&
         unqualified.kind() == SyntaxKind::SimpleTemplateId) {
         SimpleTemplateId id(unqualified);
@@ -657,14 +672,15 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     if (region->kind() == QualifiedRegion::Kind::Class &&
         !found->first()->as_enumerator() && !found->first()->as_variable() &&
         !found->first()->as_function() && !found->first()->as_template() &&
-        (!found->first()->as_data_member() || context.unevaluated))
+        !found->first()->as_data_member())
         return context.not_yet(written, "expr.prim.id.qual",
                                "a qualified-id naming a member of a class");
     /* [expr.ref]/7: the implicit (*this) is converted to the naming class,
        of which the member's class may be one base of several */
     auto data_member = found->first()->as_data_member();
-    if (data_member && !context.unevaluated && !found->base_using() &&
-        implies_object(*data_member)) {
+    /* [expr.prim.id]/2.3: in an unevaluated operand, of no object */
+    if (data_member && !found->base_using() &&
+        (context.unevaluated || implies_object(*data_member))) {
         Location place = context.location(identifier);
         auto object = implicit_object(place, *data_member);
         if (!object)

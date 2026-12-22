@@ -486,6 +486,7 @@ void Mangler::dependent(Expression e)
     case DependentForm::Fold:
         fold(e);
         return;
+    case DependentForm::VaArg:
     case DependentForm::Initialize:
         VBUG("an initialization in a signature");
     }

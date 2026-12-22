@@ -861,8 +861,11 @@ Type Context::function_type(Type returns, FunctionParameters list)
     ScratchFrame<Type> types(scratch);
     for (Parameter parameter : parameter_list(list))
         types.append(parameter.type.unqualified());
+    Optional<ExpressionIndex> condition;
+    if (parameter_list(list).exception_state() == ExceptionState::Dependent)
+        condition = parameter_list(list).dependent_exception().index();
     return Type::function_of(storage, returns, types.span(),
-                             parameter_list(list).qualifiers());
+                             parameter_list(list).qualifiers(), condition);
 }
 
 Type Context::pointer_to_throwing(FunctionType function)
@@ -1348,6 +1351,16 @@ void Context::pattern_enumerator(Enumerator declared,
         .enumerations[storage.declarations[of.index()]
                           .detail.enumeration_record()]
         .dependent = true;
+    storage.compound_types.depend_on(of.index());
+}
+
+void Context::depend_on_base(Enumeration of, Type base)
+{
+    Storage::EnumerationRecord &record =
+        storage.enumerations[storage.declarations[of.index()]
+                                 .detail.enumeration_record()];
+    record.dependent_base = base.stored();
+    record.dependent = true;
     storage.compound_types.depend_on(of.index());
 }
 

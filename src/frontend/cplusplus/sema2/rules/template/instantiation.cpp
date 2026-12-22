@@ -1459,6 +1459,34 @@ Checked TemplateRules::destructor_selected(Substitution &substitution,
     return done;
 }
 
+/* [temp.inst]/3, [enum.udecl]/2: the class's using-enum-declarations, of
+   the specialization's enumerations */
+Checked TemplateRules::instantiate_using_enums(Substitution &substitution,
+                                               Class pattern)
+{
+    DeclarationIndex of = pattern.members().owner()->index();
+    /* (copied: an instantiation may append) */
+    OwnedArray<Context::ClassUsingEnum> own;
+    for (const Context::ClassUsingEnum &written : context.class_using_enums)
+        if (written.of == of)
+            own.append(written);
+    for (const Context::ClassUsingEnum &written : own) {
+        auto mapped =
+            substitution.declaration(context.declaration(written.enumeration));
+        /* (none: an enumeration of outside the template) */
+        Declaration enumeration =
+            mapped.value_or(context.declaration(written.enumeration));
+        if (Checked used = DeclarationRules(context).enumerators_used(
+                *enumeration.as_enumeration(), written.at,
+                DeclarationRules::MemberAccessGiven{
+                    .access = written.access,
+                    .written = written.access_written});
+            !used)
+            return used;
+    }
+    return done;
+}
+
 Checked TemplateRules::instantiate_class(Substitution &substitution,
                                          Class pattern, Class made)
 {
@@ -1563,6 +1591,9 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
                 !checked)
                 return checked.failure();
         }
+        if (Checked used = instantiate_using_enums(substitution, pattern);
+            !used)
+            return used.failure();
     }
     if (pattern.destructor())
         if (Checked selected =
@@ -2269,9 +2300,16 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
     if (auto enumeration = member.as_enumeration())
         return DeclarationRules(context).instantiated_enumeration(substitution,
                                                                   *enumeration);
-    /* (declared with its enumeration) */
-    if (member.as_enumerator())
-        return done;
+    /* (declared with its enumeration: an unscoped one's definition where
+       it stands, at its first) */
+    if (auto enumerator = member.as_enumerator()) {
+        Enumeration pattern = enumerator->enumeration();
+        auto mapped = substitution.declaration(pattern);
+        if (!mapped || Declaration(*mapped).is_defined())
+            return done;
+        return DeclarationRules(context).instantiated_enumerators(
+            substitution, *mapped->as_enumeration(), pattern);
+    }
     return context.not_yet(at, "temp.inst",
                            "this member of a class template instantiated");
 }

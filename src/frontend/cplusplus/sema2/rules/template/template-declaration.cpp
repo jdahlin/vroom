@@ -829,8 +829,7 @@ Checked DeclarationRules::explicitly_instantiated_function(
     if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
         return checked.failure();
     if (!meaning->function) {
-        if (!meaning->id.is_token() &&
-            meaning->id.kind() == SyntaxKind::SimpleTemplateId)
+        if (syntax::is_template_id(meaning->id))
             return explicitly_instantiated_variable(*meaning, definition);
         context.drop_parameters(meaning->parameters);
         /* /4: a static data member of a class template */
@@ -1237,6 +1236,10 @@ void DeclarationRules::templated_simple_declaration(
     DeclSpecifiers leading{.attributes = written.attribute_specifier_seq()};
     SyntaxElement list = syntax::init_declarator_list(written);
     if (!list) {
+        if (auto e = syntax::enum_specifier_of(written.decl_specifier_seq())) {
+            (void)member_enumeration_definition(*e);
+            return;
+        }
         class_template(written.decl_specifier_seq(), parameters, constraints);
         return;
     }
@@ -1311,8 +1314,7 @@ void DeclarationRules::templated_simple_declaration(
     if (meaning->function) {
         /* [temp.pre]/4: "In a function template declaration, the last
            component of the declarator-id shall not be a template-id" */
-        if (!meaning->id.is_token() &&
-            meaning->id.kind() == SyntaxKind::SimpleTemplateId) {
+        if (syntax::is_template_id(meaning->id)) {
             context.drop_parameters(meaning->parameters);
             context.ill_formed(meaning->id, "temp.pre",
                                "function template partial specialization is "

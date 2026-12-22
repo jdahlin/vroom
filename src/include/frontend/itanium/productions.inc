@@ -205,6 +205,7 @@ ITANIUM_TERMINAL(UVendorType, "u")
  */
 ITANIUM_TERMINAL(FFunctionType, "F")
 ITANIUM_TERMINAL(DoNonThrowing, "Do")
+ITANIUM_TERMINAL(DOComputedNoexcept, "DO")
 ITANIUM_TERMINAL(DpPackExpansion, "Dp")
 /*
  * [abi:mangle.decltype]:

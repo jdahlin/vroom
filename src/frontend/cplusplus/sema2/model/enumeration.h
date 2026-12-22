@@ -43,6 +43,8 @@ class Enumeration : public Declaration
     /* [temp.dep.type]/9.2: of a template's definition, its underlying type
        depends on a value known in an instantiation alone */
     bool is_dependent() const;
+    /* ... of a dependent enum-base, the type written */
+    Optional<Type> dependent_base() const;
     bool has_signed_values() const;
     /* [conv.prom]/3, /4: the type a prvalue of it promotes to */
     FundamentalType promotion_type() const;

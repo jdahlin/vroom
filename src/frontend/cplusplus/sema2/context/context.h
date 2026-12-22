@@ -441,6 +441,17 @@ class Context : public Diagnostics
     /* [temp.friend]: the templates only friend declarations declared, which
        a declaration in their namespace finds (reveal) */
     OwnedArray<DeclarationIndex> friend_templates;
+    /* [enum.udecl]/2: the using-enum-declarations of class templates, which
+       each specialization makes again (their names are no members of the
+       list it instantiates) */
+    struct ClassUsingEnum {
+        DeclarationIndex of;
+        DeclarationIndex enumeration;
+        Location at;
+        MemberAccess access{};
+        bool access_written = false;
+    };
+    OwnedArray<ClassUsingEnum> class_using_enums;
     /* [over.match.class.deduct]/1: the guides of every class template: a
        function or function template, and the place plus one of the same
        template's guide before it */
@@ -873,6 +884,8 @@ class Context : public Diagnostics
                             bool fixed);
     /* [dcl.enum]/5: the enumeration is complete at its closing brace, of
        what `completed` says */
+    /* [dcl.enum]/5: a fixed underlying type that depends */
+    void depend_on_base(Enumeration of, Type base);
     void define_enumeration(Enumeration defined,
                             const EnumerationCompletion &completed);
     /* [class.mem]: a non-static data member of the current class */

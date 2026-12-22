@@ -54,8 +54,8 @@ Checked DeclarationRules::variable_template(
     bool member = static_member_declaration;
     bool static_ = specifiers.storage.kind == StorageClass::Static;
     SyntaxElement name_written = meaning.id;
-    if (is_template_id(meaning.id))
-        name_written = SimpleTemplateId(meaning.id).template_id().name();
+    if (syntax::is_template_id(meaning.id))
+        name_written = syntax::unqualified_name(meaning.id).name;
     Name name = context.name(name_written);
     if (member && !static_)
         return context.ill_formed(meaning.id, "temp.pre",
@@ -105,7 +105,7 @@ Checked DeclarationRules::variable_template(
             !checked)
             return checked;
     Analysed<Template> declared = Failed{Failure::Diagnosed};
-    if (is_template_id(meaning.id)) {
+    if (syntax::is_template_id(meaning.id)) {
         SimpleTemplateId id(meaning.id);
         auto of = specialized_template(id, DeclarationKind::Variable);
         if (!of)
@@ -199,7 +199,7 @@ Checked DeclarationRules::explicit_variable_specialization(
     SyntaxElement initializer)
 {
     Restore<bool> none(instantiating, false);
-    if (!is_template_id(meaning.id))
+    if (!syntax::is_template_id(meaning.id))
         return context.not_yet(meaning.id, "temp.expl.spec",
                                "this explicit-specialization");
     SimpleTemplateId id(meaning.id);

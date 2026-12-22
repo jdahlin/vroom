@@ -50,6 +50,11 @@ static void deducible(const Context &context, Type type, uint16_t depth,
     }
     if (auto function = type.as_function_type()) {
         deducible(context, function->return_type(), depth, used);
+        if (function->qualifiers().dependent_noexcept) {
+            Expression of = context.expression(function->dependent_exception());
+            if (of.kind() == ExpressionKind::TemplateParameterValue)
+                deducible(of.template_parameter(), depth, used);
+        }
         for (Type parameter : function->parameter_types())
             deducible(context, parameter, depth, used);
         return;
@@ -529,7 +534,7 @@ TemplateRules::partial_matches(Template of, Template partial,
     if (ordering)
         return true;
     for (uint32_t i = 0; i < partial.obligation_count(); i++) {
-        auto valid = substitution.type(partial.obligation(i));
+        auto valid = substitution.obligation_valid(partial.obligation(i));
         if (!valid)
             return valid.failure();
         if (!*valid)

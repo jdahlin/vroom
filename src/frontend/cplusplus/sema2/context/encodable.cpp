@@ -226,7 +226,8 @@ bool encodable(const Context &context, Expression e)
     }
     case ExpressionKind::Dependent:
         /* (Initialize is a statement's) */
-        if (e.dependent_form() == DependentForm::Initialize)
+        if (e.dependent_form() == DependentForm::Initialize ||
+            e.dependent_form() == DependentForm::VaArg)
             return false;
         if ((e.dependent_form() == DependentForm::Cast ||
              e.dependent_form() == DependentForm::Construct) &&

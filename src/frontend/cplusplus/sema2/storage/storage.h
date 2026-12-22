@@ -876,6 +876,9 @@ struct Storage {
            whether they are signed */
         uint8_t value_bits = 0;
         bool signed_values = false;
+        /* [temp.dep.type]/9.2: a template's enum-base that depends
+           (underlying is a stand-in until an instantiation) */
+        Optional<StoredType> dependent_base;
         /* [temp.dep.type]/9.2: an enumerator's value depends on the
            template's arguments, and so does the underlying type */
         bool dependent = false;

@@ -3857,7 +3857,8 @@ Type Type::array_of_dependent_bound(Storage &storage, Type element,
 
 Type Type::function_of(Storage &storage, Type returns,
                        CheckedSpan<const Type> parameters,
-                       FunctionQualifiers qualifiers)
+                       FunctionQualifiers qualifiers,
+                       Optional<ExpressionIndex> condition)
 {
     VCHECK(!returns.home || returns.home == &storage);
     /* the links from the last parameter's: each names the next */
@@ -3869,6 +3870,15 @@ Type Type::function_of(Storage &storage, Type returns,
                                .element = parameters[i].stored_,
                                .bound = next});
         next = TypeInterner::link_to(link);
+    }
+    qualifiers.dependent_noexcept = condition.has_value();
+    if (condition) {
+        CompoundTypeRecord head{.kind = CompoundKind::DependentExceptionLink,
+                                .bound =
+                                    TypeInterner::bound_expression(*condition)};
+        if (next)
+            head.element = StoredType::compound(TypeInterner::linked(next));
+        next = TypeInterner::link_to(storage.compound_types.intern(head));
     }
     CompoundTypeIndex made = storage.compound_types.intern(
         CompoundTypeRecord{.kind = CompoundKind::Function,
@@ -3912,6 +3922,14 @@ Type FunctionType::with_qualifiers(Storage &storage,
 {
     CompoundTypeRecord record =
         storage.compound_types[*function.stored_.compound_record()];
+    /* (without the expression: its link is passed over) */
+    if (record.function.dependent_noexcept && !given.dependent_noexcept) {
+        const CompoundTypeRecord &head =
+            storage.compound_types[TypeInterner::linked(record.bound)];
+        record.bound = 0;
+        if (auto first = head.element.compound_record())
+            record.bound = TypeInterner::link_to(*first);
+    }
     record.function = given;
     return Type::bound(
         storage, StoredType::compound(storage.compound_types.intern(record)));
@@ -3927,8 +3945,25 @@ Type FunctionType::without_noexcept(Storage &storage) const
 FunctionType::ParameterTypes FunctionType::parameter_types() const
 {
     const Storage &storage = *function.home;
-    return {&storage,
-            storage.compound_types[*function.stored_.compound_record()].bound};
+    const CompoundTypeRecord &record =
+        storage.compound_types[*function.stored_.compound_record()];
+    if (!record.function.dependent_noexcept)
+        return {&storage, record.bound};
+    auto first = storage.compound_types[TypeInterner::linked(record.bound)]
+                     .element.compound_record();
+    if (!first)
+        return {&storage, 0};
+    return {&storage, TypeInterner::link_to(*first)};
+}
+
+ExpressionIndex FunctionType::dependent_exception() const
+{
+    const Storage &storage = *function.home;
+    const CompoundTypeRecord &record =
+        storage.compound_types[*function.stored_.compound_record()];
+    VCHECK(record.function.dependent_noexcept);
+    return TypeInterner::expression_of_bound(
+        storage.compound_types[TypeInterner::linked(record.bound)].bound);
 }
 
 Type FunctionType::ParameterTypes::Iterator::operator*() const
@@ -4220,6 +4255,15 @@ bool Enumeration::is_dependent() const
     return home
         ->enumerations[home->declarations[slot].detail.enumeration_record()]
         .dependent;
+}
+
+Optional<Type> Enumeration::dependent_base() const
+{
+    const auto &record = home->enumerations[home->declarations[slot]
+                                                .detail.enumeration_record()];
+    if (!record.dependent_base)
+        return none_value;
+    return Type::bound(*home, *record.dependent_base);
 }
 
 Type Enumerator::type() const

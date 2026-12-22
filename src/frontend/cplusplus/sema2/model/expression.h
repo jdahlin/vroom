@@ -304,6 +304,8 @@ enum class DependentForm : uint8_t {
     Expansion,     /* [temp.variadic]/5: operands[0]..., in a list */
     Fold,          /* [expr.prim.fold]: operands[0] the pattern, operands[1] a
                     binary fold's other operand; `op` a FoldOperator */
+    VaArg,         /* [ext:gnu_va_arg]: __builtin_va_arg(operands[0], T), T
+                      the expression's type */
 };
 
 /* [expr.prim.fold]/1: a fold-operator, the operation of `form` and `op`,

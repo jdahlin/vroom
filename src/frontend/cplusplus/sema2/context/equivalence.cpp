@@ -283,6 +283,11 @@ Equivalence equivalent(const Context &context, Type a, Type b)
         auto fb = b.as_function_type();
         if (!fb || !(fa->qualifiers() == fb->qualifiers()))
             return Equivalence::Different;
+        if (fa->qualifiers().dependent_noexcept &&
+            equivalent(context, context.expression(fa->dependent_exception()),
+                       context.expression(fb->dependent_exception())) !=
+                Equivalence::Same)
+            return Equivalence::Different;
         Equivalence result =
             equivalent(context, fa->return_type(), fb->return_type());
         auto pb = fb->parameter_types().begin();

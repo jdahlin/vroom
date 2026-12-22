@@ -95,6 +95,8 @@ struct FunctionQualifiers {
     bool variadic : 1 = false;
     /* [except.spec]/1: a non-throwing exception specification */
     bool non_throwing : 1 = false;
+    /* [temp.dep.type]/7: a value-dependent one, of a template's type */
+    bool dependent_noexcept : 1 = false;
     /* it has a cv-qualifier-seq or a ref-qualifier */
     constexpr bool of_object() const
     {
@@ -248,6 +250,10 @@ enum class CompoundKind : uint8_t {
     /* [temp.dep.type]/7.8: an array whose bound is value-dependent:
        `bound` the bound's expression as VariableLengthArray's */
     DependentBoundArray,
+    /* (the head of a function type's parameter links, of a value-dependent
+       exception specification: `bound` its expression, as
+       VariableLengthArray's, `element` the first parameter's link) */
+    DependentExceptionLink,
     /* [temp.dep.expr]/1: the type of a type-dependent expression whose
        type is not known before instantiation (one record) */
     Dependent,
@@ -370,7 +376,8 @@ class Type
     static Type
     function_of(Storage &storage, Type returns,
                 CheckedSpan<const Type> parameters,
-                FunctionQualifiers qualifiers = FunctionQualifiers());
+                FunctionQualifiers qualifiers = FunctionQualifiers(),
+                Optional<ExpressionIndex> condition = none_value);
     /* [dcl.array]/4: "array of unknown bound of `element`" */
     static Type array_of_unknown_bound(Storage &storage, Type element);
     /* [ext:clang_vla] an array of `element` whose bound is the value of
@@ -735,6 +742,8 @@ class FunctionType
        from the interned list in place: no copy) */
     class ParameterTypes;
     ParameterTypes parameter_types() const;
+    /* (dependent_noexcept) its constant-expression */
+    ExpressionIndex dependent_exception() const;
     Type type() const
     {
         return function;
