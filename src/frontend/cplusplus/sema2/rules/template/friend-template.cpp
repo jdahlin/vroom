@@ -34,6 +34,8 @@ void DeclarationRules::friend_class_template(
                         "this friend template declaration");
         return;
     }
+    if (Checked checked = friend_template_defaults(parameters, false); !checked)
+        return;
     SyntaxElement id = elaborated->identifier();
     Name name = context.name(id);
     Scope of_class = *context.scope().enclosing();
@@ -68,6 +70,20 @@ void DeclarationRules::friend_class_template(
         return;
     }
     context.befriend(befriending, *found);
+}
+
+/* [temp.param]/12: "If a friend declaration specifies a default
+   template-argument expression, that declaration shall be a definition
+   and shall be the only declaration of the function template" */
+Checked DeclarationRules::friend_template_defaults(
+    const ScratchFrame<TemplateParameter> &parameters, bool definition)
+{
+    for (TemplateParameter parameter : parameters)
+        if (parameter.default_argument && !definition)
+            return context.ill_formed(parameter.where, "temp.param",
+                                      "a default template argument on a "
+                                      "friend template declaration");
+    return done;
 }
 
 /* [temp.friend]/1: a function template of the class or namespace it names
@@ -139,6 +155,11 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
     while (target.kind() != ScopeKind::Namespace)
         target = *target.enclosing();
     bool of_template = !parameters.empty() && parameters[0].position.depth != 0;
+    if (Checked checked = friend_template_defaults(parameters, definition);
+        !checked) {
+        context.drop_parameters(meaning.parameters);
+        return none_value;
+    }
     if (region) {
         qualified_friend_template(meaning, *region, parameters, constraints,
                                   definition, of_template);

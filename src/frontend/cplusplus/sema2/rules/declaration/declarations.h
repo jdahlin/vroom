@@ -674,6 +674,7 @@ class DeclarationRules
     Analysed<Type> function_type(SyntaxElement at, Type returns,
                                  FunctionParameters parameters);
     Failed exception_specification_mismatch(SyntaxElement id, Function earlier);
+    static SyntaxElement defined_type(syntax::DeclSpecifierSeq written);
     /* (`adjoining`: an ellipsis follows without a comma; whether it
        declares a pack) */
     Analysed<bool> parameter_declaration(syntax::ParameterDeclaration written,
@@ -991,6 +992,8 @@ class DeclarationRules
     partial_specialization(Template of, SimpleTemplateId id,
                            const ScratchFrame<TemplateParameter> &parameters,
                            const TemplateConstraints &constraints);
+    Checked const_initialized(SyntaxElement id, Type type,
+                              ConstexprKind constexpr_kind);
     /* variable-template.cpp: [temp.pre]/3 a variable template or static
        data member template, a partial specialization of one ([temp.class.
        spec]), an explicit specialization ([temp.expl.spec]) and an
@@ -1089,6 +1092,9 @@ class DeclarationRules
                                        Class befriending,
                                        const DeclSpecifiers &flags);
     Analysed<Class> friend_class(syntax::ElaboratedClassSpecifier written);
+    Checked
+    friend_template_defaults(const ScratchFrame<TemplateParameter> &parameters,
+                             bool definition);
     /* [temp.friend]: `template<...> friend class X;`, X a class template
        declared before */
     void
@@ -1177,8 +1183,8 @@ class DeclarationRules
     Analysed<bool> own_head(QualifiedRegion region, SyntaxElement at);
     Checked static_outside_class(const DeclSpecifiers &specifiers);
     Checked function_template_storage(const DeclSpecifiers &specifiers);
-    Checked template_linkage(Template declared, Function pattern, bool static_,
-                             bool first);
+    Checked template_redeclared(Template declared, Function pattern,
+                                const DeclSpecifiers &specifiers, bool first);
     Scope head_scope(Scope target);
     void
     qualified_class_template(syntax::ClassSpecifier written, ClassHeadName name,
@@ -1201,6 +1207,8 @@ class DeclarationRules
     template_named(SyntaxElement id, DeclarationKind templated,
                    const ScratchFrame<TemplateParameter> &parameters,
                    const TemplateConstraints &constraints, bool definition);
+    Checked template_default_arguments(const DeclaratorMeaning &meaning,
+                                       Optional<Template> earlier);
     /* [temp.over.link]/7: the function template a declaration with this
        template-head and declarator declares: an equivalent one declared
        before, or a new one, which overloads the others of the name */

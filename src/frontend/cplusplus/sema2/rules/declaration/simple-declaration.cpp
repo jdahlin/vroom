@@ -922,6 +922,36 @@ Failed DeclarationRules::exception_specification_mismatch(SyntaxElement id,
     return failed;
 }
 
+/* [dcl.init.general]/7: "If a program calls for the default-initialization
+   of an object of a const-qualified type T, T shall be a const-default-
+   constructible class type or array thereof" */
+Checked DeclarationRules::const_initialized(SyntaxElement id, Type type,
+                                            ConstexprKind constexpr_kind)
+{
+    if (!type.is_const() || type.is_dependent())
+        return done;
+    Type element = type;
+    while (auto array = element.as_array())
+        element = array->element();
+    auto class_ = element.as_class();
+    /* (clang names the missing constructor for a class object, not for an
+       array of them) */
+    if (class_ && type.as_class() && !class_->is_const_default_constructible())
+        return context.ill_formed(
+            id, "dcl.init",
+            "default initialization of an object of const type '{}' "
+            "without a user-provided default constructor",
+            type);
+    /* ([dcl.constexpr]/10 has a constexpr one) */
+    if ((!class_ && constexpr_kind != ConstexprKind::Constexpr) ||
+        (class_ && !class_->is_const_default_constructible()))
+        return context.ill_formed(id, "dcl.init",
+                                  "default initialization of an object of "
+                                  "const type '{}'",
+                                  type);
+    return done;
+}
+
 Checked DeclarationRules::constexpr_variable(SyntaxElement id, Type type,
                                              ConstexprSpecifier constexpr_,
                                              bool initialized)
@@ -1161,29 +1191,10 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
             return failed;
         }
     }
-    if (defines && !initializer && type.is_const() && !type.is_dependent() &&
-        !in_class) {
-        Type element = type;
-        while (auto array = element.as_array())
-            element = array->element();
-        auto class_ = element.as_class();
-        /* (clang names the missing constructor for a class object, not
-           for an array of them) */
-        if (class_ && type.as_class() &&
-            !class_->is_const_default_constructible())
-            return context.ill_formed(
-                id, "dcl.init",
-                "default initialization of an object of const type '{}' "
-                "without a user-provided default constructor",
-                type);
-        /* ([dcl.constexpr]/10 has a constexpr one, below) */
-        if ((!class_ && constexpr_.kind != ConstexprKind::Constexpr) ||
-            (class_ && !class_->is_const_default_constructible()))
-            return context.ill_formed(id, "dcl.init",
-                                      "default initialization of an object "
-                                      "of const type '{}'",
-                                      type);
-    }
+    if (defines && !initializer && !in_class)
+        if (Checked checked = const_initialized(id, type, constexpr_.kind);
+            !checked)
+            return checked.failure();
     /* [basic.link]/3.2: a namespace-scope name has internal linkage when
        it is "a non-template variable of non-volatile const-qualified type,
        unless it is declared in the scope of a module interface unit ...

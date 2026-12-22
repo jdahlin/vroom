@@ -72,6 +72,14 @@ class DeferredHeadAccess
 
 void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
 {
+    /* [temp.pre]/6: "A template, a template explicit specialization, or a
+       class template partial specialization shall not have C linkage" (a
+       class's members have C++ linkage, [dcl.link]/5) */
+    if (context.c_linkage() && !context.scope().owner()) {
+        context.ill_formed(written, "temp.pre",
+                           "a template with C language linkage");
+        return;
+    }
     Restore<bool> collecting(context.collecting_obligations, true);
     context.obligations.clear();
     DeferredHeadAccess access(context);
@@ -994,6 +1002,12 @@ Checked DeclarationRules::non_type_parameter(
         region = context.template_parameter_scope(*parameters);
     Analysed<Type> type = Failed{Failure::Diagnosed};
     Restore<bool> folded(context.alias_folded, false);
+    /* /8: "Types shall not be defined in a template-parameter
+       declaration." */
+    if (SyntaxElement defined = defined_type(written.decl_specifier_seq()))
+        return context.ill_formed(defined, "temp.param",
+                                  "a type cannot be defined in a template "
+                                  "parameter");
     {
         EnteredScope earlier(context, region);
         /* (/6.4: "a type that contains a placeholder type") */
@@ -1001,6 +1015,15 @@ Checked DeclarationRules::non_type_parameter(
                                   .class_template_allowed = true};
         type =
             decl_specifier_seq(written.decl_specifier_seq(), false, specifiers);
+        /* [temp.param]/8: "A storage class shall not be specified in a
+           template-parameter declaration." */
+        if (type && (specifiers.storage.kind != StorageClass::None ||
+                     specifiers.typedef_ ||
+                     specifiers.constexpr_.kind != ConstexprKind::None ||
+                     specifiers.inline_))
+            return context.ill_formed(written, "temp.param",
+                                      "a storage class, typedef, constexpr "
+                                      "or inline on a template parameter");
     }
     if (!type)
         return type.failure();
@@ -1161,9 +1184,7 @@ void DeclarationRules::templated_simple_declaration(
         bool first = !declared->pattern();
         Function pattern = function_pattern(*declared, *meaning,
                                             specifiers.constexpr_.kind, false);
-        if (!template_linkage(*declared, pattern,
-                              specifiers.storage.kind == StorageClass::Static,
-                              first))
+        if (!template_redeclared(*declared, pattern, specifiers, first))
             return;
         /* [dcl.inline]/2: and so each specialization */
         if (specifiers.inline_)
@@ -1274,11 +1295,19 @@ DeclarationRules::function_template_storage(const DeclSpecifiers &specifiers)
 
 /* [basic.link]/3.1: a function template "explicitly declared static" has
    internal linkage, as its specializations; [dcl.stc]/6: each declaration
-   of it implies the same (one without static keeps the first's) */
-Checked DeclarationRules::template_linkage(Template declared, Function pattern,
-                                           bool static_, bool first)
+   of it implies the same (one without static keeps the first's);
+   [dcl.constexpr]/1: and the same constexpr or consteval */
+Checked DeclarationRules::template_redeclared(Template declared,
+                                              Function pattern,
+                                              const DeclSpecifiers &specifiers,
+                                              bool first)
 {
-    if (!static_ || pattern.has_internal_linkage())
+    if (!first && pattern.constexpr_kind() != specifiers.constexpr_.kind)
+        return context.ill_formed(pattern.where(), "dcl.constexpr",
+                                  "a redeclaration that differs in "
+                                  "constexpr or consteval");
+    if (specifiers.storage.kind != StorageClass::Static ||
+        pattern.has_internal_linkage())
         return done;
     if (!first)
         return context.ill_formed(pattern.where(), "dcl.stc",
@@ -1313,6 +1342,13 @@ Checked DeclarationRules::defaults_in_order(
                                       "argument after one that has one");
         }
         defaulted = defaulted || parameter.default_argument;
+        /* /14: "If a template-parameter of a primary class template ... is
+           a template parameter pack, it shall be the last
+           template-parameter." */
+        if (parameter.pack && next != parameters.size())
+            return context.ill_formed(parameter.where, "temp.param",
+                                      "a template parameter pack that is not "
+                                      "the last template parameter");
     }
     return done;
 }
@@ -1594,9 +1630,7 @@ void DeclarationRules::function_template_definition(
     bool first = !declared->pattern();
     Function pattern =
         function_pattern(*declared, *meaning, specifiers.constexpr_.kind, true);
-    if (!template_linkage(*declared, pattern,
-                          specifiers.storage.kind == StorageClass::Static,
-                          first))
+    if (!template_redeclared(*declared, pattern, specifiers, first))
         return;
     /* [dcl.inline]/2: and so each specialization */
     if (specifiers.inline_)
@@ -1797,6 +1831,10 @@ Analysed<Template> DeclarationRules::function_template_named(
     /* (analysis is in the parameters' region: the template is a member of
        the scope around it) */
     Scope around = befriended_in.value_or(*context.scope().enclosing());
+    /* [basic.start.main]/1: "main" is not a template */
+    if (around.is_global() && name == context.name_of("main"))
+        return context.ill_formed(id, "basic.start.main",
+                                  "'main' declared as a template");
     Optional<Template> earlier;
     LookupResult found = context.lookup_in(around, name);
     for (auto it = found.begin(); it != found.end(); ++it) {
@@ -1858,6 +1896,9 @@ Analysed<Template> DeclarationRules::function_template_named(
         if (same == Equivalence::Same)
             earlier = t;
     }
+    if (Checked checked = template_default_arguments(meaning, earlier);
+        !checked)
+        return checked.failure();
     if (earlier && earlier->is_hidden() && !befriended_in)
         context.reveal(*earlier);
     /* [dcl.meaning]/1 */
@@ -1906,6 +1947,29 @@ Analysed<Template> DeclarationRules::function_template_named(
     context.redeclare_template(*earlier, parameters, definition);
     context.access_as = *earlier;
     return *earlier;
+}
+
+/* [dcl.fct.default]/4: a function template is given its default arguments
+   by its first declaration alone (a later one is kept for functions only),
+   "each parameter subsequent to a parameter with a default argument" having
+   one, or being a pack or expanded from one */
+Checked
+DeclarationRules::template_default_arguments(const DeclaratorMeaning &meaning,
+                                             Optional<Template> earlier)
+{
+    bool defaulted = false;
+    for (Parameter parameter : context.parameter_list(meaning.parameters)) {
+        if (earlier && parameter.has_default)
+            return context.ill_formed(parameter.where, "dcl.fct.default",
+                                      "default arguments cannot be added to "
+                                      "a function template already declared");
+        if (defaulted && !parameter.has_default &&
+            !parameter.type.as_pack_expansion())
+            return context.ill_formed(parameter.where, "dcl.fct.default",
+                                      "missing default argument on parameter");
+        defaulted = defaulted || parameter.has_default;
+    }
+    return done;
 }
 
 /* [temp.over.link]/7: "Two function templates are equivalent if they are

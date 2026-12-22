@@ -103,6 +103,11 @@ Checked DeclarationRules::variable_template(
                 meaning.id, type, specifiers.constexpr_, initializer);
             !checked)
             return checked;
+    if (defines && !initializer && !member)
+        if (Checked checked =
+                const_initialized(meaning.id, type, specifiers.constexpr_.kind);
+            !checked)
+            return checked;
     Analysed<Template> declared = Failed{Failure::Diagnosed};
     if (is_template_id(meaning.id)) {
         SimpleTemplateId id(meaning.id);

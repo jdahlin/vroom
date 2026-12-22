@@ -1229,6 +1229,17 @@ Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
     return value;
 }
 
+/* the class-specifier or enum-specifier among `written`'s specifiers
+   (none: it defines no type) */
+SyntaxElement DeclarationRules::defined_type(syntax::DeclSpecifierSeq written)
+{
+    for (SyntaxElement specifier : syntax::decl_specifiers(written))
+        if (specifier.is_node() && (ClassSpecifier::accepts(specifier.kind()) ||
+                                    EnumSpecifier::accepts(specifier.kind())))
+            return specifier;
+    return {};
+}
+
 /* [dcl.fct]/3, [temp.param]/1: the declarator or abstract-declarator of a
    parameter: its type (a function declarator's the function type, its own
    parameters' names gone with it, [basic.scope.param]: their region is the
@@ -1294,13 +1305,10 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     if (invented)
         generic = syntax::placeholder_parameter(written);
     /* [dcl.fct]/13 (clang's words) */
-    for (SyntaxElement specifier :
-         syntax::decl_specifiers(written.decl_specifier_seq()))
-        if (specifier.is_node() && (ClassSpecifier::accepts(specifier.kind()) ||
-                                    EnumSpecifier::accepts(specifier.kind())))
-            return context.ill_formed(specifier, "dcl.fct",
-                                      "a type cannot be defined in a parameter "
-                                      "type");
+    if (SyntaxElement defined = defined_type(written.decl_specifier_seq()))
+        return context.ill_formed(defined, "dcl.fct",
+                                  "a type cannot be defined in a parameter "
+                                  "type");
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> type = Type::placeholder();
     if (generic)
