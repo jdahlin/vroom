@@ -59,8 +59,24 @@ template <class T> int by_operator()
     return (t.*p)(1) + t.operator+(2) + t.T::operator+(3);
 }
 
+/* [abi:expressions]: unresolved names in signatures, through a decltype
+   qualifier too */
+struct Spelled {
+    static const int k = 1;
+    struct Q {
+        static const int k = 2;
+    };
+};
+template <class T> int spelled(T t, decltype(decltype(t)::k) x) { return x; }
+template <class T> int spelled_nested(T t, decltype(decltype(t)::Q::k) x)
+{
+    return x;
+}
+
 int main()
 {
+    if (spelled(Spelled(), 3) + spelled_nested(Spelled(), 4) != 7)
+        return 100;
     if (values<Op>() != 5 + 2 + 2 + 4 + 2 + 3 + 3 + 4 + 4)
         return 1;
     if (calls<Op>() != 101 + 3 + 4 + 1)

@@ -82,6 +82,16 @@ bool encodable(const Context &context, Type type)
     return false;
 }
 
+/* a decltype-specifier and the members named of it, which are written as
+   types are ([abi:mangling-type]) */
+static bool starts_with_decltype(Type qualifier)
+{
+    Type innermost = qualifier.unqualified();
+    while (auto name = innermost.as_dependent_name())
+        innermost = name->qualifier.unqualified();
+    return innermost.as_dependent_decltype().has_value();
+}
+
 static bool encodable_operands(const Context &context, Expression e)
 {
     bool all = true;
@@ -179,7 +189,8 @@ bool encodable(const Context &context, Expression e)
         return !specified || encodable_arguments(context, *specified);
     }
     case ExpressionKind::DependentScopeName:
-        return e.written_qualifier().levels != WrittenQualifier::Unnamed &&
+        return (e.written_qualifier().levels != WrittenQualifier::Unnamed ||
+                starts_with_decltype(e.scoped_qualifier())) &&
                encodable(context, e.scoped_qualifier()) &&
                encodable_dependent_name(context, e.dependent_named());
     case ExpressionKind::DependentMember:

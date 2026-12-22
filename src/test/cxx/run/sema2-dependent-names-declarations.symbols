@@ -23,7 +23,9 @@ _ZN5Twice5twiceEi weak comdat
 _ZN5UsingI3LibECI2NS0_4BaseEEi weak comdat
 _ZN6ShadowI7HasNameE1fEv weak comdat
 _ZN8DecltypeI3LibEC2Ei weak comdat
+_ZN8TakesIntclEi weak comdat
 _ZN9QualifiedI3LibEC2Ei weak comdat
+_ZN9TakesCharclEc weak comdat
 _ZNK2G13getEi weak comdat
 _ZNK2G23getEv weak comdat
 _ZNK3Lib4Base3getEv weak comdat

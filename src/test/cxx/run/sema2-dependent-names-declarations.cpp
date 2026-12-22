@@ -95,8 +95,22 @@ template <class T> struct Shadow : T {
 struct HasName { int inherited_name() { return 100; } };
 template <class T> int adl(T t) { return found_by_adl(t); }
 
+/* D3: a using-declarator that is a pack expansion */
+struct TakesInt {
+    int operator()(int) { return 1; }
+};
+struct TakesChar {
+    int operator()(char) { return 2; }
+};
+template <class... T> struct Overloads : T... {
+    using T::operator()...;
+};
+
 int main()
 {
+    Overloads<TakesInt, TakesChar> overloads;
+    if (overloads(1) + overloads('a') != 3)
+        return 100;
     if (Qualified<Lib>(5).get() != 5 || TemplateId<Lib>(6).u != 6 ||
         Decltype<Lib>(7).get() != 7)
         return 1;

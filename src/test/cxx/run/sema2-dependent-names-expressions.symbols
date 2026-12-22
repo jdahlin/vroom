@@ -1,6 +1,8 @@
 _Z11by_operatorI2OpEiv weak comdat
+_Z14spelled_nestedI7SpelledEiT_DtsrNDtfL0p_E1QE1kE weak comdat
 _Z5callsI2OpEiv weak comdat
 _Z6valuesI2OpEiv weak comdat
+_Z7spelledI7SpelledEiT_DtsrDtfL0p_E1kE weak comdat
 _ZN2Op4overEc weak comdat
 _ZN2Op4plusILi2EEEii weak comdat
 _ZN2Op4plusILi3EEEii weak comdat

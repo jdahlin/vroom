@@ -211,97 +211,107 @@ arguments then matched against what it found.
 Mark: [x] implemented and tested, [ ] not yet, [-] another feature (named).
 
 Qualifiers ([expr.prim.id.qual], [basic.lookup.qual])
-- [ ] Q1 nested-name-specifier of a simple-template-id, dependent or not, after a
+- [x] Q1 nested-name-specifier of a simple-template-id, dependent or not, after a
   dependent one (`A<T>::B<U>::`, `T::template X<U>::`), `template` ignored
-- [ ] Q2 decltype-specifier as qualifier, dependent and not; /1: class or
+- [x] Q2 decltype-specifier as qualifier, dependent and not; /1: class or
   enumeration; chains after it
-- [ ] Q3 declarator-id and class-head-name qualifiers naming a template's
+- [x] Q3 declarator-id and class-head-name qualifiers naming a template's
   member (out-of-class definitions), `template` not allowed there
   ([temp.names]/4)
-- [ ] Q4 [basic.lookup.qual]/1: only types, namespaces, templates of types
+- [x] Q4 [basic.lookup.qual]/1: only types, namespaces, templates of types
   before `::`; errors for others
 
 Types ([temp.res], [dcl.type.simple], [dcl.type.elab])
-- [ ] T1 `typename Q::name`, `typename Q::template X<args>` and chains
-- [ ] T2 [temp.res]/4-5: the implicit-typename contexts (class-or-decltype,
+- [x] T1 `typename Q::name`, `typename Q::template X<args>` and chains
+- [x] T2 [temp.res]/4-5: the implicit-typename contexts (class-or-decltype,
   elaborated, nested qualifiers, namespace- and member-declaration
   decl-specifiers, parameters, trailing return, type-parameter default,
   new-type-id, defining-type-id, the four named casts); /6 elsewhere it is no type
-- [ ] T3 `typename` of a non-dependent name: its type, access, errors
+- [x] T3 `typename` of a non-dependent name: its type, access, errors
   (a non-type found, template without arguments)
-- [ ] T4 elaborated-type-specifier of a dependent qualified name, class-key
+- [x] T4 elaborated-type-specifier of a dependent qualified name, class-key
   and `enum`; with simple-template-id; agreement of the key at instantiation
   (/2: typedef-name is ill-formed, /3)
-- [ ] T5 functional cast `typename Q::name(…)` and `{…}`
-- [ ] T6 [temp.dep.type]/1-3: the current instantiation by injected name,
+  (an elaborated-type-specifier that names a simple-template-id of an
+  enum is refused: enumerations)
+- [x] T5 functional cast `typename Q::name(…)` and `{…}`
+- [x] T6 [temp.dep.type]/1-3: the current instantiation by injected name,
   `A<params>`, equivalent arguments, nested class through it, partial
   specialization; /7: a member it lacks and no dependent base is ill-formed
-- [ ] T7 /6: members of an unknown specialization through the current
+- [x] T7 /6: members of an unknown specialization through the current
   instantiation with a dependent base
-- [ ] T8 template-argument of pointer/reference parameter naming a member of
+- [x] T8 template-argument of pointer/reference parameter naming a member of
   the current instantiation is dependent ([temp.dep.temp]/3)
 
 Expressions ([temp.dep.expr], [temp.names], [expr.ref])
-- [ ] E1 `T::name` value: static data member, enumerator, static member
+- [x] E1 `T::name` value: static data member, enumerator, static member
   function (address and value), non-static member unevaluated (`sizeof`,
   `decltype`), `&T::m` pointer to member (data, function), `&T::f` overloaded
   with a target
-- [ ] E2 `T::name(…)`: static and non-static (implicit object) member
+- [x] E2 `T::name(…)`: static and non-static (implicit object) member
   functions, static member objects called, types as functional casts
   (ill-formed without typename)
-- [ ] E3 `T::template f<args>` value, address, call; variable templates;
+- [x] E3 `T::template f<args>` value, address, call; variable templates;
   member templates
-- [ ] E4 `T::operator@`, `T::operator@<args>`, `T::operator T`, `&T::operator@`
-- [ ] E5 `x.template f<args>(…)`, `p->template f<args>(…)`, not called
+- [x] E4 `T::operator@`, `T::operator@<args>`, `T::operator T`, `&T::operator@`
+- [x] E5 `x.template f<args>(…)`, `p->template f<args>(…)`, not called
   (`&`-less uses of variable templates)
-- [ ] E6 `x.Q::name`, `x.template Q<args>::name`, object dependent or not,
+- [x] E6 `x.Q::name`, `x.template Q<args>::name`, object dependent or not,
   qualifier dependent or not
-- [ ] E7 `x.operator@(…)`, `x.operator T()`, `x.template operator T<U>`
-- [ ] E8 destructors: `p->~T()`, `x.T::~T()`, `x.Q::~Q`, `T::U::~U`,
+- [x] E7 `x.operator@(…)`, `x.operator T()`, `x.template operator T<U>`
+- [x] E8 destructors: `p->~T()`, `x.T::~T()`, `x.Q::~Q`, `T::U::~U`,
   `~X<args>`; pseudo-destructor of a scalar
-- [ ] E9 `.`/`->` on the current instantiation: found members, unknown
+- [x] E9 `.`/`->` on the current instantiation: found members, unknown
   specialization (dependent base), `this->template f<args>()`
-- [ ] E10 [temp.dep.expr]/2: `this` in a template's member is type-dependent
+- [x] E10 [temp.dep.expr]/2: `this` in a template's member is type-dependent
   (`int x = *this;`)
-- [ ] E11 [temp.dep.expr]/3: template-ids dependent in unqualified calls,
+- [x] E11 [temp.dep.expr]/3: template-ids dependent in unqualified calls,
   member template-id with type-dependent arguments
-- [ ] E12 value-dependence of qualified ids ([temp.dep.constexpr]): array
+- [x] E12 value-dependence of qualified ids ([temp.dep.constexpr]): array
   bounds, non-type arguments, case labels, static_assert, enumerator values,
   `sizeof`, `noexcept`
 
 Template names ([temp.arg.template])
-- [ ] N1 template template-argument `Q::template X` or `Q::X`, dependent
-- [ ] N2 as a default template argument of a template template-parameter
+- [x] N1 template template-argument `Q::template X` or `Q::X`, dependent
+- [x] N2 as a default template argument of a template template-parameter
   (`= T::template Base`)
 
 Declarations and other places
-- [ ] D1 base-specifier of a dependent qualified name / template-id /
+- [x] D1 base-specifier of a dependent qualified name / template-id /
   decltype
-- [ ] D2 mem-initializer naming a dependent base by qualified name, alias,
+- [x] D2 mem-initializer naming a dependent base by qualified name, alias,
   template-id, decltype
-- [ ] D3 using-declaration of a dependent qualified name, `typename` form,
+- [x] D3 using-declaration of a dependent qualified name, `typename` form,
   constructors (`using T::T;`), operators, conversion functions, packs
-- [ ] D4 friend declarations of dependent qualified names (class and function)
-- [ ] D5 member using of an enumerator, `using enum` of a dependent name
-- [ ] D6 the same names in requires-expressions, decltype, noexcept, default
+- [x] D4 friend declarations of dependent qualified names (class and function)
+  (`template<class U> friend class A<T>::B;`, a friend member template of a
+  dependent class, is refused: friends; clang turns access control off)
+- [x] D5 member using of an enumerator, `using enum` of a dependent name
+  (`using enum` of a non-dependent enumeration in a class template is
+  refused: enumerations)
+- [x] D6 the same names in requires-expressions, decltype, noexcept, default
   arguments, default member initializers, lambdas
 
 Lookup ([temp.res]/9, [temp.dep.candidate], [temp.nondep])
-- [ ] L1 non-dependent names bound at the definition: names declared later are
+- [x] L1 non-dependent names bound at the definition: names declared later are
   not found
-- [ ] L2 dependent calls: definition context plus ADL at instantiation
+- [x] L2 dependent calls: definition context plus ADL at instantiation
   (`a name declared after the template's definition in a nearer scope`)
-- [ ] L3 [temp.dep]/4: dependent bases are not examined by unqualified lookup
-- [ ] L4 [temp.local]: injected-class-name as template-name; hiding of
+- [x] L3 [temp.dep]/4: dependent bases are not examined by unqualified lookup
+- [x] L4 [temp.local]: injected-class-name as template-name; hiding of
   template-parameter names by base members (/9)
 
 Mangling ([abi:mangle.name], unresolved-name)
-- [ ] M1 dependent types with template-ids, decltype qualifiers
-- [ ] M2 dependent expressions: scoped names with arguments, member access,
+- [x] M1 dependent types with template-ids, decltype qualifiers
+- [x] M2 dependent expressions: scoped names with arguments, member access,
   operators, conversions, destructors
 
 ## Intentional differences from clang
 
+- A member access's template-parameter qualifier in a signature
+  (`decltype(t.T::m)`): vcc writes `srT_`, the ABI's <unresolved-type>;
+  clang writes the parameter's spelling (`sr1TE`), so that two declarations
+  that differ in it mangle differently.
 - A vector `a && a` or `a || a` is a mask, -1 in each true element, constant
   or not.  Clang folds an initializer of a `const` vector to 1 and computes
   -1 for the same expression at run time.
