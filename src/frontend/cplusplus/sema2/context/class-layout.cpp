@@ -104,7 +104,7 @@ bool ClassLayout::place_base(BaseClass base)
     /* (a base the model did not lay out leaves this one unlaid too) */
     if (type.alignment() == 0)
         return false;
-    uint32_t nvalign = type.alignment();
+    uint32_t nvalign = limited(type.alignment());
     alignment = std::max(alignment, nvalign);
     uint64_t start = aligned(data_bytes(), nvalign);
     if (type.is_empty() && !conflicts(type, 0))
@@ -139,14 +139,41 @@ bool ClassLayout::place_members()
 /* "If D is any other data member, update dsize(C) to
    offset(D)+sizeof(D), align(C) to max (align(C), align(D))" (a union's
    all at 0) */
+/* #pragma pack: no more than its limit */
+uint32_t ClassLayout::limited(uint32_t wanted) const
+{
+    if (uint32_t limit = c.symbol_attributes().alignment_limit)
+        return std::min(wanted, limit);
+    return wanted;
+}
+
+/* [dcl.align]/5, [ext:gnu_attributes]: a packed member's or class's
+   members have the alignment 1; alignas and aligned make it stricter.
+   [impl.clang]: a packed class does not pack a member of a class that is
+   no POD for layout and not packed itself */
+ObjectLayout ClassLayout::member_layout(DataMember member,
+                                        ObjectLayout natural) const
+{
+    ObjectLayout layout = natural;
+    SymbolAttributes asked = member.symbol_attributes();
+    bool packed = asked.packed;
+    if (c.symbol_attributes().packed) {
+        auto of = member.type().as_class();
+        packed =
+            !of || of->is_pod_for_layout() || of->symbol_attributes().packed;
+    }
+    if (packed)
+        layout.alignment = 1;
+    layout.alignment = limited(std::max(layout.alignment, asked.alignment));
+    return layout;
+}
+
 bool ClassLayout::place_member(DataMember member)
 {
     auto natural = context.layout(member.type());
     if (!natural)
         return false;
-    ObjectLayout layout = *natural;
-    layout.alignment =
-        std::max(layout.alignment, member.symbol_attributes().alignment);
+    ObjectLayout layout = member_layout(member, *natural);
     alignment = std::max(alignment, layout.alignment);
     pod = pod && member.is_pod_for_layout();
     if (member.bit_width()) {

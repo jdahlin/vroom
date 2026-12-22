@@ -74,9 +74,10 @@ class SourceReader
     /* where the syntax was written (a node: its first token) */
     Location location(SyntaxElement written) const;
     Location location(SyntaxRef written) const;
-    /* [cpp.pragma]: `written` begins where #pragma pack or another layout
-       pragma is in effect */
-    bool under_layout_pragma(SyntaxRef written) const;
+    /* [cpp.pragma]: the N of the #pragma pack(N) `written` begins under
+       (0: none; other_layout_pragma: another layout pragma) */
+    static constexpr uint8_t other_layout_pragma = 255;
+    uint8_t alignment_limit(SyntaxRef written) const;
     /* (a place already found: an instantiation's, from its pattern) */
     static Location location(Location at)
     {

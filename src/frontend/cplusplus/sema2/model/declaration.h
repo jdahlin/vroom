@@ -113,6 +113,12 @@ struct SymbolAttributes {
     /* ... of a templated entity, the value-dependent one: its value is
        each instantiation's */
     Optional<ExpressionIndex> dependent_alignment;
+    /* packed: a class's or data member's, no padding before the member
+       (or members) */
+    bool packed = false;
+    /* #pragma pack(N) where a class is defined: the most a member is
+       aligned to in bytes (0: no limit) */
+    uint8_t alignment_limit = 0;
 
     /* the attributes of another declaration of the entity added */
     void merge(const SymbolAttributes &other)
@@ -139,6 +145,9 @@ struct SymbolAttributes {
         alignment = std::max(alignment, other.alignment);
         if (other.dependent_alignment)
             dependent_alignment = other.dependent_alignment;
+        packed = packed || other.packed;
+        if (other.alignment_limit)
+            alignment_limit = other.alignment_limit;
     }
     /* what it asks besides an alignment */
     SymbolAttributes without_alignment() const
@@ -147,11 +156,13 @@ struct SymbolAttributes {
         rest.alignas_ = false;
         rest.alignment = 0;
         rest.dependent_alignment = none_value;
+        rest.packed = false;
+        rest.alignment_limit = 0;
         return rest;
     }
     bool asks_alignment() const
     {
-        return alignment || dependent_alignment;
+        return alignment || dependent_alignment || packed || alignment_limit;
     }
     friend bool operator==(const SymbolAttributes &,
                            const SymbolAttributes &) = default;

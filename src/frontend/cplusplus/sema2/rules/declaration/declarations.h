@@ -218,6 +218,9 @@ class DeclarationRules
     explicit DeclarationRules(Context &context) : context(context)
     {
     }
+    /* what a class's layout has no rules for refused, before it is laid
+       out */
+    Checked close_layout(Class defined);
     /* [dcl.pre]/1: a declaration of the translation unit */
     /* [basic.link]/1: the translation unit's declarations, in order */
     void translation_unit(syntax::TranslationUnit written);

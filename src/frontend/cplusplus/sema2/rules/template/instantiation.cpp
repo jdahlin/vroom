@@ -16,6 +16,7 @@
  */
 #include "../class/access.h"
 #include "../declaration/attributes.h"
+#include "../declaration/declarations.h"
 #include "templates.h"
 #include "../../context/specializations.h"
 #include "../../context/expression-nodes.h"
@@ -935,6 +936,9 @@ TemplateRules::instantiate_class(Template of, Class pattern, Class made,
                 return checked.failure();
     }
     /* [class.mem]/7: complete at its closing brace */
+    if (Checked laid_out = DeclarationRules(context).close_layout(made);
+        !laid_out)
+        return laid_out.failure();
     context.define_class(made);
     if (Checked aligned =
             strict_enough(context, made.where(), made.symbol_attributes(),
@@ -1006,6 +1010,8 @@ Checked TemplateRules::instantiate_alignment(Substitution &substitution,
     SymbolAttributes asked;
     asked.alignas_ = of_pattern.alignas_;
     asked.alignment = of_pattern.alignment;
+    asked.packed = of_pattern.packed;
+    asked.alignment_limit = of_pattern.alignment_limit;
     if (of_pattern.dependent_alignment) {
         auto value = substitution.expression(
             context.expression(*of_pattern.dependent_alignment));

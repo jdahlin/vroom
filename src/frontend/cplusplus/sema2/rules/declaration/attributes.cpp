@@ -303,6 +303,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "functions", "ext:gnu_attributes", true),
     rule("aligned", AttributeMeaning::Aligned, vendor, anything, "",
          "ext:gnu_attributes", true),
+    rule("packed", AttributeMeaning::Packed, vendor, anything, "",
+         "ext:gnu_attributes", true),
     rule("mode", AttributeMeaning::Mode, vendor, anything, "",
          "ext:gnu_attributes", true),
     rule("type_visibility", AttributeMeaning::Visibility, vendor, anything, "",
@@ -501,6 +503,12 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
         effects.symbol.target = *features;
         return done;
     }
+    case AttributeMeaning::Packed:
+        if (a.arguments)
+            return context.not_yet(a.name, "ext:gnu_attributes",
+                                   "a packed attribute with arguments");
+        effects.symbol.packed = true;
+        return done;
     case AttributeMeaning::Aligned: {
         SyntaxElement operand = syntax::attribute_only_argument(a.arguments);
         if (a.arguments && !operand)
@@ -640,6 +648,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Overloadable:
     case AttributeMeaning::AlwaysInline:
     case AttributeMeaning::Aligned:
+    case AttributeMeaning::Packed:
     case AttributeMeaning::Mode:
         if (effects)
             return effect(context, a, r.meaning, *effects);

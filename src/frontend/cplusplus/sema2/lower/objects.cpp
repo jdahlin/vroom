@@ -197,7 +197,9 @@ void Lowering::initialize_object(Expression initializer, Value at,
         return;
     case ExpressionKind::LvalueToRvalue: {
         Value from = address(initializer.operand(), b);
-        b.copy(at, layout.alignment, from, layout.alignment, layout.size);
+        b.copy(at, layout.alignment, from,
+               alignment_of(initializer.operand(), layout.alignment),
+               layout.size);
         /* [class.copy.ctor]/14: the subobjects are copied; the virtual
            table pointer is the new object's class's (a base subobject's
            copy, [class.cdtor]/4) */

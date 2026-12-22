@@ -158,6 +158,9 @@ class Lowering
                      codegen::gen::FunctionBuilder &b);
     codegen::gen::Value local_slot(Variable v, codegen::gen::Scalar scalar,
                                    codegen::gen::FunctionBuilder &b);
+    static uint32_t alignment_in(DataMember member, uint32_t wanted);
+    static uint32_t alignment_of(Expression e, uint32_t wanted);
+    void aligned_object(DataMember member);
     codegen::gen::Value address(Expression e, codegen::gen::FunctionBuilder &b);
     Symbol string_symbol(Expression literal);
     /* constant initialization (constants.cpp) */

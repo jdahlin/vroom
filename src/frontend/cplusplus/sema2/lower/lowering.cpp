@@ -248,9 +248,13 @@ void Lowering::scope(Scope region, bool functions)
         } else if (auto v = d.as_variable()) {
             /* of internal linkage, inline or instantiated: it gets an object
                where its address is used (variable_symbol()) */
-            bool where_used = v->has_internal_linkage() ||
-                              (v->is_constexpr() &&
-                               (is_inline_variable(*v) || v->specialization()));
+            bool constant = v->is_constexpr() ||
+                            v->constant_state() == ConstantState::Constant;
+            bool where_used =
+                v->has_internal_linkage() ||
+                (constant && (is_inline_variable(*v) || v->specialization()));
+            if (where_used && v->symbol_attributes().used)
+                where_used = false;
             if (!functions && !where_used)
                 variable(*v);
         } else if (auto n = d.as_namespace()) {
@@ -1128,11 +1132,12 @@ void Lowering::initialize_subobjects(Class c, Value at,
                             type.is_volatile(), b);
         } else if (initializer) {
             if (held_in_memory(type)) {
+                aligned_object(*member);
                 initialize_object(*initializer, place, b);
             } else if (auto scalar = scalar_of(type)) {
                 b.store({.address = place,
                          .scalar = *scalar,
-                         .align = scalar_bytes(*scalar),
+                         .align = alignment_in(*member, scalar_bytes(*scalar)),
                          .is_volatile = type.is_volatile()},
                         initial_value(type, *initializer, b));
             } else {
@@ -1192,11 +1197,12 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
             store_bit_field(*member, place, initial_value(type, element, b),
                             type.is_volatile(), b);
         } else if (held_in_memory(type)) {
+            aligned_object(*member);
             initialize_object(element, place, b);
         } else if (auto scalar = scalar_of(type)) {
             b.store({.address = place,
                      .scalar = *scalar,
-                     .align = scalar_bytes(*scalar),
+                     .align = alignment_in(*member, scalar_bytes(*scalar)),
                      .is_volatile = type.is_volatile()},
                     initial_value(type, element, b));
         } else {
@@ -1862,10 +1868,11 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         /* [intro.execution]/7: a volatile object's read is a side
            effect, kept as written */
         Value at = address(e.operand(), b);
-        return b.load({.address = at,
-                       .scalar = *scalar,
-                       .align = scalar_bytes(*scalar),
-                       .is_volatile = e.operand().type().is_volatile()});
+        return b.load(
+            {.address = at,
+             .scalar = *scalar,
+             .align = alignment_of(e.operand(), scalar_bytes(*scalar)),
+             .is_volatile = e.operand().type().is_volatile()});
     }
     case ExpressionKind::Conversion:
         switch (e.conversion()) {
@@ -2290,6 +2297,63 @@ Symbol Lowering::string_symbol(Expression literal)
     return back_end.string_literal(bytes.data(), units.count + 1, size);
 }
 
+/* [ext:gnu_attributes], [cpp.pragma]: what a packed class's member is
+   known to be aligned to, at most the `wanted` its type asks for */
+uint32_t Lowering::alignment_in(DataMember member, uint32_t wanted)
+{
+    uint64_t offset = member.offset();
+    if (offset)
+        wanted = static_cast<uint32_t>(
+            std::min<uint64_t>(wanted, offset & (~offset + 1)));
+    if (auto owner = member.scope().owner())
+        if (auto of = owner->as_class())
+            wanted = std::min(wanted, of->alignment());
+    return wanted;
+}
+
+/* a member object initialized as its type is laid out: with moves of
+   vector registers that trap on an address less than 16 aligned */
+void Lowering::aligned_object(DataMember member)
+{
+    auto layout = context.layout(member.type());
+    if (layout && layout->alignment >= 16 &&
+        alignment_in(member, layout->alignment) < 16)
+        refuse(member.where(), "ext:gnu_attributes",
+               "lowering the initialization of a packed member of this type");
+}
+
+/* the alignment of the object a glvalue designates, `wanted` unless it is
+   a subobject of a packed class's object */
+uint32_t Lowering::alignment_of(Expression e, uint32_t wanted)
+{
+    switch (e.kind()) {
+    case ExpressionKind::Member:
+        return std::min(alignment_in(e.accessed_member(), wanted),
+                        alignment_of(e.object(), wanted));
+    case ExpressionKind::Assignment:
+        return alignment_of(e.assigned_object(), wanted);
+    case ExpressionKind::Comma:
+        return alignment_of(e.right(), wanted);
+    case ExpressionKind::Conversion:
+        if (e.conversion() == ConversionKind::DerivedToBase ||
+            e.conversion() == ConversionKind::ArrayToPointer)
+            return alignment_of(e.operand(), wanted);
+        return wanted;
+    /* [expr.sub]/1: an element of an array member; *&member */
+    case ExpressionKind::Indirection:
+    case ExpressionKind::AddressOf:
+        return alignment_of(e.operand(), wanted);
+    case ExpressionKind::Binary:
+        if (e.left().type().as_pointer())
+            return alignment_of(e.left(), wanted);
+        if (e.right().type().as_pointer())
+            return alignment_of(e.right(), wanted);
+        return wanted;
+    default:
+        return wanted;
+    }
+}
+
 /* [basic.lval]/1.1: a glvalue's object or function, as its address */
 Value Lowering::address(Expression e, FunctionBuilder &b)
 {
@@ -2300,7 +2364,13 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
             Function function = *e.named().as_function();
             return b.symbol_address(function_symbol(function).reference());
         }
-        if (variable->type().as_reference() && variable->is_constexpr() &&
+        /* [expr.const]/4: a reference with constant initialization names
+           what it refers to, its own object unread */
+        bool lasting =
+            variable->is_constexpr() ||
+            (!variable->is_thread_local() &&
+             variable->storage_duration() == StorageDuration::Static);
+        if (variable->type().as_reference() && lasting &&
             variable->constant_state() == ConstantState::Constant)
             return address_value(variable->constant_value(), e.where(), b);
         Value at = variable_address(*variable, e.where(), b);
@@ -2329,9 +2399,10 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
         /* [dcl.ref]: a reference member holds the address of the object
            it refers to */
         if (e.accessed_member().type().as_reference())
-            return b.load({.address = at,
-                           .scalar = Scalar::Ptr,
-                           .align = scalar_bytes(Scalar::Ptr)});
+            return b.load(
+                {.address = at,
+                 .scalar = Scalar::Ptr,
+                 .align = alignment_of(e, scalar_bytes(Scalar::Ptr))});
         return at;
     }
     /* [expr.call]/14: a call of a function returning a reference is an
@@ -2443,7 +2514,8 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
                    layout.size - 8);
             return left;
         }
-        b.copy(left, layout.alignment, right, layout.alignment, layout.size);
+        b.copy(left, alignment_of(object, layout.alignment), right,
+               alignment_of(e.assigned_value(), layout.alignment), layout.size);
         return left;
     }
     /* (two words: the right operand's kept apart until the object is
@@ -2486,11 +2558,11 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
        of the right and left operands": the right operand's value, then
        the object, then of E1 op= E2 E1's value and the operation */
     Value right = expression(e.assigned_operand(), b);
-    const codegen::gen::Place access = {.address = address(object, b),
-                                        .scalar = *scalar,
-                                        .align = scalar_bytes(*scalar),
-                                        .is_volatile =
-                                            object.type().is_volatile()};
+    const codegen::gen::Place access = {
+        .address = address(object, b),
+        .scalar = *scalar,
+        .align = alignment_of(object, scalar_bytes(*scalar)),
+        .is_volatile = object.type().is_volatile()};
     Optional<Value> old_left;
     if (e.compound_operator())
         old_left = b.load(access);

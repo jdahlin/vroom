@@ -69,6 +69,7 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
     SymbolAttributes aligned;
     aligned.alignment = after.symbol.alignment;
     aligned.dependent_alignment = after.symbol.dependent_alignment;
+    aligned.packed = after.symbol.packed;
     if (aligned.dependent_alignment && effects.symbol.dependent_alignment)
         return context.not_yet(written, "dcl.align",
                                "a second dependent alignment");
@@ -76,16 +77,42 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
     return done;
 }
 
+/* what ClassLayout does not place yet: a virtual table pointer or a
+   bit-field without its alignment ([ext:gnu_attributes] packed,
+   #pragma pack) */
+Checked DeclarationRules::close_layout(Class defined)
+{
+    SymbolAttributes of_class = defined.symbol_attributes();
+    if (of_class.alignment_limit && defined.is_polymorphic())
+        return context.not_yet(defined.where(), "cpp.pragma",
+                               "a polymorphic class under #pragma pack");
+    if (of_class.packed && defined.is_polymorphic())
+        return context.not_yet(defined.where(), "ext:gnu_attributes",
+                               "a packed polymorphic class");
+    for (Declaration d : defined.members()) {
+        auto member = d.as_data_member();
+        if (!member || !member->bit_width())
+            continue;
+        if (of_class.alignment_limit || of_class.packed ||
+            member->symbol_attributes().packed)
+            return context.not_yet(member->where(), "ext:gnu_attributes",
+                                   "a packed bit-field");
+    }
+    return done;
+}
+
 Analysed<Class>
 DeclarationRules::class_specifier(syntax::ClassSpecifier written,
                                   Optional<Template> pattern_of)
 {
-    if (context.under_layout_pragma(written))
+    uint8_t limit = context.alignment_limit(written);
+    if (limit == SourceReader::other_layout_pragma)
         return context.not_yet(written, "cpp.pragma",
-                               "a class in a region of #pragma pack or "
-                               "another layout pragma");
+                               "a class in a region of a layout pragma other "
+                               "than #pragma pack");
     syntax::ClassHead head = written.class_head();
     AttributeEffects effects;
+    effects.symbol.alignment_limit = limit;
     if (Checked checked = class_attributes(written, effects); !checked)
         return checked.failure();
     auto key = class_key(syntax::class_key(head));
@@ -230,6 +257,8 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
         if (written.member_specification())
             member_specification(written.member_specification(), &bodies);
     }
+    if (Checked laid_out = close_layout(defined); !laid_out)
+        return laid_out.failure();
     /* [class.mem]/7: "A class is considered a completely-defined object
        type (or complete type) at the closing } of the class-specifier." */
     context.define_class(defined);
