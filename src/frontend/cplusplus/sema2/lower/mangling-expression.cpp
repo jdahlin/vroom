@@ -105,6 +105,15 @@ void Mangler::literal(Expression e)
         floating(e.type().unqualified(), e.value());
         return;
     }
+    /* "::= cv <type> _ <expression>* E  # type (expr-list), conversion with
+       other than one argument" */
+    if (e.literal_category() == LiteralCategory::Initialized) {
+        writer.write(itanium::Terminal::CvCast);
+        type(e.type());
+        writer.write(itanium::Terminal::Underscore);
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    }
     if (e.literal_category() == LiteralCategory::Pointer) {
         writer.write(itanium::Terminal::LExprPrimary);
         writer.write(itanium::Builtin::StdNullptrT);
@@ -469,9 +478,15 @@ void Mangler::written_cast(WrittenCast written, Type to)
         writer.write(itanium::Terminal::ScStaticCast);
     else if (written == WrittenCast::Reinterpret)
         writer.write(itanium::Terminal::RcReinterpretCast);
+    else if (written == WrittenCast::Const)
+        writer.write(itanium::Terminal::CcConstCast);
     else
         writer.write(itanium::Terminal::CvCast);
-    type(to);
+    /* ([impl.clang]: the type of the expression, no reference) */
+    if (auto reference = to.as_reference())
+        type(reference->referred());
+    else
+        type(to);
 }
 
 /*

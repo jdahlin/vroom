@@ -2411,6 +2411,7 @@ sema2-overload	compiles
 sema2-overloaded-operators	compiles
 sema2-parameter-cv	compiles
 sema2-parameter-symbols	compiles
+sema2-parameters-named-in-signature	compiles
 sema2-partial-own-arguments	compiles
 sema2-partial-specialization	compiles
 sema2-pointer-arithmetic	compiles
@@ -2895,7 +2896,6 @@ temp.param.declarator-forms-dependent	not-yet	dcl.name
 temp.param.declarator-forms	compiles
 temp.param.qualified-type-constraint	compiles
 temp.param.redeclaration-defaults	compiles
-temp.parameters-named-in-signature	compiles
 temp.point-end-of-translation-unit	compiles
 temp.pre-instantiation-in-c-linkage-function	compiles
 temp.res-forward-member-class	not-yet	expr.delete

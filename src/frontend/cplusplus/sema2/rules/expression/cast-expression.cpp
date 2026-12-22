@@ -429,7 +429,7 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
        specified type that performs no initialization" */
     if (to->is_void() && arguments.empty())
         return new (context) LiteralExpression(context.location(at), *to, 0,
-                                               LiteralCategory::Integer);
+                                               LiteralCategory::Initialized);
     ScratchFrame<Expression> values(context.scratch);
     if (Checked analysed = call_arguments(arguments, &values); !analysed)
         return analysed.failure();

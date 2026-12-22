@@ -1166,6 +1166,8 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
        friend template defined in a class as one of its members
        ([class.friend]/2) */
     ImmediateAccess immediate(context);
+    /* [temp.pre]/6: no template has C linkage, wherever it is used */
+    LinkageSpecified linkage(context, false, false);
     Restore<Optional<Declaration>> used_by(context.access_as,
                                            Declaration(origin(of)));
     Scope used_in = context.scope();

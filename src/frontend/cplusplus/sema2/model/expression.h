@@ -268,6 +268,7 @@ enum class LiteralCategory : uint8_t {
     Boolean,
     Floating,
     Pointer,
+    Initialized, /* [dcl.init]/8: no literal: T() of scalar type T */
 };
 
 /* [lex.string]/12: a string-literal's code units without the '\0'

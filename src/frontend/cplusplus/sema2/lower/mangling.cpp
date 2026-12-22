@@ -323,6 +323,10 @@ static bool is_primary(Expression e)
 void Mangler::template_arg(TemplateArgument argument, bool exact)
 {
     /* [abi:mangling-type]: "<type> ::= Dp <type>  # pack expansion" */
+    if (argument.expansion && argument.kind == TemplateArgumentKind::Type) {
+        type(context.pack_expansion(context.bound_type(argument.type)));
+        return;
+    }
     if (argument.expansion && argument.kind != TemplateArgumentKind::Expression)
         writer.write(itanium::Terminal::DpPackExpansion);
     switch (argument.kind) {
@@ -942,14 +946,6 @@ void Mangler::unqualified_name(Declaration entity)
         unnamed_type_name(entity);
         return;
     }
-    /* [impl.clang]: L for one declared so, not for a member of an unnamed
-       namespace */
-    bool internal = entity.declared_internal();
-    if (auto t = entity.as_template())
-        if (auto pattern = t->pattern())
-            internal = pattern->declared_internal();
-    if (internal && !entity.scope().in_unnamed_namespace())
-        writer.write(itanium::Terminal::LInternalLinkage);
     /* [abi:mangling-operator]: "<operator-name>": an operator function's
        name, by its operator and (of + - * &) whether it is unary */
     if (entity.name().is_operator()) {
@@ -975,6 +971,14 @@ void Mangler::unqualified_name(Declaration entity)
             return;
         }
     }
+    /* [impl.clang]: L for one declared so, not for a member of an unnamed
+       namespace (nor one without a source-name) */
+    bool internal = entity.declared_internal();
+    if (auto t = entity.as_template())
+        if (auto pattern = t->pattern())
+            internal = pattern->declared_internal();
+    if (internal && !entity.scope().in_unnamed_namespace())
+        writer.write(itanium::Terminal::LInternalLinkage);
     if (entity.name() == Name(0)) {
         context.not_yet(entity.where(), "abi:mangling-unnamed",
                         "an unnamed class or enumeration in a mangled name");

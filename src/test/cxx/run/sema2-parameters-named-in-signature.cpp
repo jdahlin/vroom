@@ -1,3 +1,4 @@
+/* cxx-run-flags: -std=c++20 -fsema2 */
 // [abi:mangle.function-param]: a function template's parameters named in
 // its trailing return type, in another parameter's type and in its trailing
 // requires-clause, alone and inside requires-expressions

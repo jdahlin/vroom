@@ -1656,6 +1656,9 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
                 if (auto known =
                         modelled_value(e, folding.evaluate_read(named))) {
                     discarded(e.operand(), b);
+                    if (*scalar == Scalar::Ptr)
+                        return address_value(static_cast<uint64_t>(*known),
+                                             e.where(), b);
                     return constant_value(*scalar, *known, b);
                 }
         /* a constexpr variable's value needs no object */

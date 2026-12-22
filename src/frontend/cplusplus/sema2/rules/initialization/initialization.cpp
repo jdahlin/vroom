@@ -301,15 +301,9 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
     if (type == Type::fundamental(FundamentalType::StdNullptrT))
         return new (context)
             LiteralExpression(at, type, 0, LiteralCategory::Pointer);
-    if (type == Type::fundamental(FundamentalType::Bool))
+    if (type.is_floating_point() || type.is_integral() || type.is_enumeration())
         return new (context)
-            LiteralExpression(at, type, 0, LiteralCategory::Boolean);
-    if (type.is_floating_point())
-        return new (context)
-            LiteralExpression(at, type, 0, LiteralCategory::Floating);
-    if (type.is_integral() || type.is_enumeration())
-        return new (context)
-            LiteralExpression(at, type, 0, LiteralCategory::Integer);
+            LiteralExpression(at, type, 0, LiteralCategory::Initialized);
     /* [dcl.init]/6.1: "the object is initialized to the value obtained by
        converting the integer literal 0 (zero) to T" */
     if (type.is_enumeration())
