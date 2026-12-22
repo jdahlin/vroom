@@ -5,7 +5,6 @@
  * (evaluator.h; what lower/builtins.cpp emits of run-time operands).
  */
 #include <bit>
-#include <cmath>
 #include <limits>
 #include "evaluator.h"
 
@@ -118,7 +117,7 @@ static Optional<uint64_t> bit_value(BuiltinId id, uint64_t x, unsigned width)
 static uint32_t floating_class(uint64_t bits, bool single)
 {
     auto x = std::bit_cast<double>(bits);
-    if (std::isnan(x)) {
+    if (x != x) {
         if (bits >> 51 & 1)
             return 0x2;
         return 0x1;
@@ -132,7 +131,7 @@ static uint32_t floating_class(uint64_t bits, bool single)
     if (magnitude == 0) {
         negative = 0x20;
         positive = 0x40;
-    } else if (std::isinf(magnitude)) {
+    } else if (magnitude == std::numeric_limits<double>::infinity()) {
         negative = 0x4;
         positive = 0x200;
     } else if (magnitude < least) {
@@ -199,7 +198,7 @@ static Optional<uint64_t> compared(BuiltinId id, uint64_t left, uint64_t right)
     case BuiltinId::IsLessGreater:
         return static_cast<uint64_t>(x < y || x > y);
     case BuiltinId::IsUnordered:
-        return static_cast<uint64_t>(std::isnan(x) || std::isnan(y));
+        return static_cast<uint64_t>(x != x || y != y);
     default:
         return none_value;
     }

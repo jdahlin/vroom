@@ -27,7 +27,7 @@ template <class T> constexpr int f(T x) {
     if constexpr (sizeof(T) == 1) { return 1; } else if constexpr (sizeof(T) == 4) { int s = 0; while (T k = x) { s += k; x--; } return s; }
     else return 8;
 }
-static_assert(f('a') == 1 && f(4) == 10 && f(4L) == 8);
+static_assert(f('a') == 1 && f(4) == 10 && f(4LL) == 8);
 template <class T> int g(T x) {
     int s = 0;
     switch (T y = x) { case 1: s = 1; case 2: s += 2; break; case 3 ... 5: s = 35; goto end; default: s = 9; }
@@ -43,10 +43,10 @@ int e(E x) { switch (x) { case E::A: return 1; case E::B: return 2; default: ret
 template <class T> int h(T x) { switch (x) { case E::A: return 1; case E::B: return 2; case E::C: return 4;} return 0; }
 template <class C> int tot(C &c) { int s = 0; for (const auto &v : c) { if (v == 2) continue; s += v; } return s; }
 struct V { int d[3]; const int *begin() const { return d; } const int *end() const { return d + 3; } };
-unsigned long u(unsigned long x) { switch (x) { case 0x8000000000000000ul ... 0xfffffffffffffffful: return 1; case 5: return 2; } return 3; }
+unsigned long long u(unsigned long long x) { switch (x) { case 0x8000000000000000ull ... 0xffffffffffffffffull: return 1; case 5: return 2; } return 3; }
 int uc(unsigned char x) { switch (x) { case 200 ... 255: return 1; case 0: return 2; } return 3; }
 int main() {
-    p("a", g(1)); p("a", g(2L)); p("a", g(4)); p("a", g('x')); nl();
+    p("a", g(1)); p("a", g(2LL)); p("a", g(4)); p("a", g('x')); nl();
     p("e", e(E::B)); p("e", h(E::C)); nl();
     V v; v.d[0] = 1; v.d[1] = 2; v.d[2] = 5; int a[3]; for (int &x : a) x = 2; a[1] = 7;
     p("t", tot(v)); p("t", tot(a)); nl();

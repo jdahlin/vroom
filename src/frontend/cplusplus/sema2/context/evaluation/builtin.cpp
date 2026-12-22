@@ -227,16 +227,16 @@ Evaluated Evaluator::overflowing(Expression call, BuiltinId id)
     if (id != BuiltinId::MulOverflow) {
         auto wide = [&](Expression operand, uint64_t bits) {
             if (context.is_signed(operand.type().representation()))
-                return static_cast<__int128>(static_cast<int64_t>(bits));
-            return static_cast<__int128>(bits);
+                return common::Int128{static_cast<int64_t>(bits)};
+            return common::Int128{bits};
         };
-        __int128 sum = wide(a, left.value);
+        common::Int128 sum = wide(a, left.value);
         if (id == BuiltinId::AddOverflow)
             sum += wide(b, right.value);
         else
             sum -= wide(b, right.value);
         negative = sum < 0;
-        product = static_cast<unsigned __int128>(sum);
+        product = static_cast<common::UInt128>(sum);
         if (negative)
             product = 0 - product;
     }
@@ -275,7 +275,7 @@ Evaluated Evaluator::carried(Expression call, bool subtract)
     }
     Type type = call.type();
     unsigned width = context.width(type.representation());
-    unsigned __int128 whole = operands[0];
+    common::UInt128 whole = operands[0];
     if (subtract)
         whole = whole - operands[1] - operands[2];
     else

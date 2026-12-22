@@ -1,3 +1,4 @@
 sema2-class-type-ill-formed.cpp:5:3: error: variable has incomplete type 'A' [basic.def]
 sema2-class-type-ill-formed.cpp:7:7: error: a data member of an incomplete type [class.mem]
-sema2-class-type-ill-formed.cpp:9:1: error: a class-key that does not agree with the class's declaration [dcl.type.elab]
+sema2-class-type-ill-formed.cpp:9:1: error: use of 'A' with tag type that does not match previous declaration [dcl.type.elab]
+sema2-class-type-ill-formed.cpp:4:8: note: previous use is here

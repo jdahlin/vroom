@@ -75,6 +75,8 @@ class OverloadResolution
     bool takes_the_arguments() const;
     void consider(Function candidate);
     void consider(Candidate candidate);
+    /* [expr.ass]/1: = and the compound assignment operators */
+    static bool is_assignment_operator(PreprocessingOpOrPunc op);
     /* [over.match.viable]/2 of a call's one function type (as clang: too
        few at the closing parenthesis, too many at the first argument past
        the parameters) */

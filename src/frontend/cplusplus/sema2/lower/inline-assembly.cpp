@@ -402,9 +402,13 @@ bool AssemblyLowering::bytes_operand(Operand &made)
         object = lowering.address(made.expression, b);
     } else {
         object = lowering.temporary(type, b);
+        auto held = lowering.scalar_of(type);
         if (type.as_class())
             lowering.initialize_object(made.expression, object, false, b);
-        else if (auto held = lowering.scalar_of(type))
+        /* [class.temporary]/4: destroyed at the end of the statement */
+        if (type.as_class() && !lowering.trivially_destructible(type))
+            lowering.live.append({.of = type, .at = object});
+        if (held)
             b.store({.address = object,
                      .scalar = *held,
                      .align = layout->alignment},

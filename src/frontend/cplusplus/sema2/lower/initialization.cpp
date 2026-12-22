@@ -156,6 +156,10 @@ Value Lowering::extended_address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Materialize:
         return materialize(e, true, b);
     case ExpressionKind::Conversion:
+        /* (/6.6: a cast to a reference, of the same address) */
+        if (e.conversion() == ConversionKind::Identity ||
+            e.conversion() == ConversionKind::Qualification)
+            return extended_address(e.operand(), b);
         if (e.conversion() != ConversionKind::DerivedToBase)
             break;
         return element_address(extended_address(e.operand(), b),

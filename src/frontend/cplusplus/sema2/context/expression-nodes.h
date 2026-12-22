@@ -425,10 +425,12 @@ struct AssignedValue : ExpressionNode {
 struct CallExpression : ExpressionNode {
     template <class At>
     CallExpression(At at, Function function,
-                   const ScratchFrame<Expression> &arguments)
+                   const ScratchFrame<Expression> &arguments,
+                   bool right_first = false)
         : ExpressionNode(at, function.return_type(), ValueCategory::Prvalue,
                          ExpressionKind::Call,
-                         {.call = {.function = function.index()}})
+                         {.call = {.function = function.index(),
+                                   .right_first = right_first}})
     {
         returns(function.return_type());
         record.payload.call.arguments = made_in().listed(arguments.span());
@@ -440,10 +442,12 @@ struct CallExpression : ExpressionNode {
 struct MemberCall : ExpressionNode {
     template <class At>
     MemberCall(At at, Function function, Expression object_pointer,
-               const ScratchFrame<Expression> &arguments)
+               const ScratchFrame<Expression> &arguments,
+               bool right_first = false)
         : ExpressionNode(at, function.return_type(), ValueCategory::Prvalue,
                          ExpressionKind::MemberCall,
-                         {.call = {.function = function.index()}})
+                         {.call = {.function = function.index(),
+                                   .right_first = right_first}})
     {
         returns(function.return_type());
         /* (the object's pointer first, then the arguments: one run) */

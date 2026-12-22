@@ -45,7 +45,7 @@ class ComparisonRules
         Optional<ComparisonCategory> common;
         /* == : the comparisons joined by && */
         Optional<Expression> equal;
-        bool deleted = false;
+        bool is_deleted = false;
     };
     bool forbids_comparison(Class of);
     Analysed<Optional<Expression>> usable(BinaryOperator op, Expression x,

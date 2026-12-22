@@ -385,6 +385,8 @@ class Evaluator
     Evaluated arithmetic(Expression call, BuiltinId id);
     /* (object-size.cpp) */
     struct Extent;
+    static Optional<Extent> base_extent(Optional<Extent> derived, Type from,
+                                        Type to);
     Optional<Extent> extent_of(Expression glvalue);
     Optional<Extent> pointer_extent(Expression pointer);
     Evaluated object_size(Expression call);

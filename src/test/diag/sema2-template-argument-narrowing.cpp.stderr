@@ -1,4 +1,4 @@
 sema2-template-argument-narrowing.cpp:11:11: error: non-type template argument evaluates to 256, which cannot be narrowed to type 'unsigned char' [expr.const]
-sema2-template-argument-narrowing.cpp:7:29: error: non-type template argument evaluates to 256, which cannot be narrowed to type 'unsigned char' [expr.const]
+sema2-template-argument-narrowing.cpp:12:9: error: no matching function for call to 'h' [over.match.viable]
 sema2-template-argument-narrowing.cpp:13:3: error: non-type template argument evaluates to 256, which cannot be narrowed to type 'unsigned char' [expr.const]
 sema2-template-argument-narrowing.cpp:16:11: error: conversion from 'double' to 'int' is not allowed in a converted constant expression [expr.const]

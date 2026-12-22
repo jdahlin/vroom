@@ -168,6 +168,14 @@ Function Expression::called() const
     return {*home, record.of(ExpressionKind::Call).call.function};
 }
 
+bool Expression::is_right_first() const
+{
+    const Storage::ExpressionRecord &record = home->expressions[slot];
+    return (record.kind == ExpressionKind::MemberCall ||
+            record.kind == ExpressionKind::Call) &&
+           record.payload.call.right_first;
+}
+
 Expression Expression::callee() const
 {
     return {*home, home->expressions[slot]

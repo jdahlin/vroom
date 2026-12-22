@@ -323,7 +323,7 @@ Checked ComparisonRules::define(Function function, Class of)
         if (Checked made = definition(function, of, statements, so_far); !made)
             return made;
     }
-    if (so_far.deleted) {
+    if (so_far.is_deleted) {
         if (!function.instantiated_from())
             context.warning(at, "defaulted-function-deleted",
                             "explicitly defaulted {} is implicitly deleted",
@@ -376,7 +376,7 @@ Checked ComparisonRules::definition(Function function, Class of,
     if (op != BinaryOperator::Equal && op != BinaryOperator::ThreeWay)
         return secondary(statements, function.name(), x, y, so_far);
     if (forbids_comparison(of)) {
-        so_far.deleted = true;
+        so_far.is_deleted = true;
         return done;
     }
     bool deduced = op == BinaryOperator::ThreeWay &&
@@ -399,7 +399,7 @@ Checked ComparisonRules::definition(Function function, Class of,
         so_far.common = ComparisonCategory::Strong;
         if (Checked types = subobjects(statements, of, x, y, so_far); !types)
             return types;
-        if (so_far.deleted)
+        if (so_far.is_deleted)
             return done;
         auto returns =
             ComparisonCategoryRules(context).needed(at, *so_far.common);
@@ -411,7 +411,7 @@ Checked ComparisonRules::definition(Function function, Class of,
     }
     if (Checked compared = subobjects(statements, of, x, y, so_far); !compared)
         return compared;
-    if (so_far.deleted)
+    if (so_far.is_deleted)
         return done;
     if (op == BinaryOperator::ThreeWay)
         return finish_three_way(statements, *so_far.returns);
@@ -480,7 +480,7 @@ Checked ComparisonRules::subobjects(ScratchFrame<Statement> &statements,
         Expression base_x = new (context) BaseSubobject(x, base.base);
         Expression base_y = new (context) BaseSubobject(y, base.base);
         if (Checked compared = subobject(statements, base_x, base_y, so_far);
-            !compared || so_far.deleted)
+            !compared || so_far.is_deleted)
             return compared;
     }
     for (Declaration d : of.members()) {
@@ -493,7 +493,7 @@ Checked ComparisonRules::subobjects(ScratchFrame<Statement> &statements,
         if (Checked compared = subobject(
                 statements, rules.data_member_access(at, x, *member, false),
                 rules.data_member_access(at, y, *member, false), so_far);
-            !compared || so_far.deleted)
+            !compared || so_far.is_deleted)
             return compared;
     }
     return done;
@@ -522,7 +522,7 @@ Checked ComparisonRules::subobject(ScratchFrame<Statement> &statements,
                 return element_y.failure();
             if (Checked compared =
                     subobject(statements, *element_x, *element_y, so_far);
-                !compared || so_far.deleted)
+                !compared || so_far.is_deleted)
                 return compared;
         }
         return done;
@@ -540,7 +540,7 @@ Checked ComparisonRules::subobject(ScratchFrame<Statement> &statements,
     if (!equal)
         return equal.failure();
     if (!*equal) {
-        so_far.deleted = true;
+        so_far.is_deleted = true;
         return done;
     }
     if (!so_far.equal) {
@@ -576,7 +576,7 @@ ComparisonRules::three_way_step(Expression x, Expression y, Compared &so_far)
         if (value)
             category = categories.of(value->type());
         if (!category)
-            so_far.deleted = true;
+            so_far.is_deleted = true;
         else if (*category < *so_far.common)
             so_far.common = *category;
         return Optional<Statement>();
@@ -595,7 +595,7 @@ ComparisonRules::three_way_step(Expression x, Expression y, Compared &so_far)
         value = *made;
     }
     if (!value) {
-        so_far.deleted = true;
+        so_far.is_deleted = true;
         return Optional<Statement>();
     }
     Type type = Type::of_class(returns);
@@ -794,7 +794,7 @@ Checked ComparisonRules::secondary(ScratchFrame<Statement> &statements,
         }
     }
     if (!result) {
-        so_far.deleted = true;
+        so_far.is_deleted = true;
         return done;
     }
     statements.append(new (context) ReturnNode(at, *result));

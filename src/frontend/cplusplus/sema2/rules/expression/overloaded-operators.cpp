@@ -465,6 +465,11 @@ Analysed<Expression> ExpressionRules::operator_call(
         rest.append(operands[1]);
     ScratchFrame<Expression> converted(context.scratch);
     Optional<Expression> call;
+    /* [over.match.oper]/2: "the operands are sequenced in the order
+       prescribed for the built-in operator" */
+    bool right_first =
+        operands.size() == 2 &&
+        OverloadResolution::is_assignment_operator(f.name().operator_token());
     /* [over.binary]/1: "If a member function is selected, the expression
        is interpreted as x . operator @ ( y )": the first operand is the
        object, the rest its arguments */
@@ -482,7 +487,8 @@ Analysed<Expression> ExpressionRules::operator_call(
             object = new (context) Materialize(object);
         object = to_member_class(object, f);
         Expression pointer = new (context) AddressOf(object.where(), object);
-        call = Expression(new (context) MemberCall(at, f, pointer, converted));
+        call = Expression(
+            new (context) MemberCall(at, f, pointer, converted, right_first));
     } else {
         /* "Otherwise, if a non-member function is selected, the expression
            is interpreted as operator @ ( x , y )" */
@@ -490,7 +496,8 @@ Analysed<Expression> ExpressionRules::operator_call(
                                      written, sequences, 0, &converted);
         if (!passed)
             return passed.failure();
-        call = Expression(new (context) CallExpression(at, f, converted));
+        call = Expression(new (context)
+                              CallExpression(at, f, converted, right_first));
     }
     /* [expr.const]/13: an overloaded operator's call may be immediate */
     if (f.constexpr_kind() != ConstexprKind::Consteval)

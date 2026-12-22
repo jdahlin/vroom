@@ -1085,6 +1085,14 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
        before the parameters ([abi:calls]: an sret pointer is apart from
        them, SPEC-vir.md 9.2) */
     Optional<Value> object_pointer;
+    uint32_t in_order = passed.size();
+    OwnedArray<Value> right;
+    if (e.is_right_first()) {
+        in_order--;
+        Expression last = *std::next(e.arguments().begin(), in_order);
+        pass_argument(last, parameter_types[in_order], passed[in_order], right,
+                      b);
+    }
     if (e.kind() == ExpressionKind::MemberCall)
         object_pointer = expression(e.object_pointer(), b);
     Value callee;
@@ -1119,7 +1127,12 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
        address */
     for (auto [argument, type, p] :
          std::views::zip(e.arguments(), parameter_types, passed))
-        pass_argument(argument, type, p, arguments, b);
+        if (in_order) {
+            in_order--;
+            pass_argument(argument, type, p, arguments, b);
+        }
+    for (Value piece : right)
+        arguments.append(piece);
     if (has_result && result.aggregate) {
         std::array<Value, 4> pieces{};
         b.call(callee, signature, arguments.data(), arguments.size(),
@@ -1260,7 +1273,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
             auto variable = object.named().as_variable();
             if (variable &&
                 variable->constant_state() == ConstantState::Constant &&
-                variable->is_constexpr()) {
+                variable->is_constexpr() && !variable->type().as_reference()) {
                 if (*scalar == Scalar::Ptr)
                     return address_value(variable->constant_value(), e.where(),
                                          b);

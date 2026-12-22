@@ -93,6 +93,28 @@ static bool reads_value(Expression e)
     }
 }
 
+/* the base class subobject of type `to` of the object `derived`, of type
+   `from`: the same complete object, from the base's place */
+Optional<Evaluator::Extent> Evaluator::base_extent(Optional<Extent> derived,
+                                                   Type from, Type to)
+{
+    auto class_ = from.as_class();
+    auto base = to.as_class();
+    if (!derived || !class_ || !base)
+        return none_value;
+    Class::BaseSubobjects subobjects = class_->find_base(*base);
+    if (subobjects.count != 1)
+        return none_value;
+    Extent made = *derived;
+    made.offset += static_cast<int64_t>(subobjects.first_offset);
+    made.type = to;
+    made.bound = 1;
+    made.index = 0;
+    made.last = false;
+    made.complete = false;
+    return made;
+}
+
 Optional<Evaluator::Extent> Evaluator::extent_of(Expression glvalue)
 {
     switch (glvalue.kind()) {
@@ -134,6 +156,9 @@ Optional<Evaluator::Extent> Evaluator::extent_of(Expression glvalue)
         if (glvalue.conversion() == ConversionKind::Identity ||
             glvalue.conversion() == ConversionKind::Qualification)
             return extent_of(glvalue.operand());
+        if (glvalue.conversion() == ConversionKind::DerivedToBase)
+            return base_extent(extent_of(glvalue.operand()),
+                               glvalue.operand().type(), glvalue.type());
         return none_value;
     default:
         return none_value;
@@ -176,6 +201,13 @@ Optional<Evaluator::Extent> Evaluator::pointer_extent(Expression pointer)
         case ConversionKind::Qualification:
         case ConversionKind::PointerToVoid:
             return pointer_extent(pointer.operand());
+        case ConversionKind::DerivedToBase: {
+            auto from = pointer.operand().type().as_pointer();
+            if (!from)
+                return none_value;
+            return base_extent(pointer_extent(pointer.operand()),
+                               from->pointee(), points->pointee());
+        }
         case ConversionKind::Pointer:
         case ConversionKind::PointerFromVoid: {
             auto found = pointer_extent(pointer.operand());

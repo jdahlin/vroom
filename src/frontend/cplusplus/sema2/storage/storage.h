@@ -231,6 +231,10 @@ struct Storage {
         struct Called {
             DeclarationIndex function;
             Run<ExpressionIndex> arguments;
+            /* [over.match.oper]/2: of an assignment's operator function,
+               the right operand is sequenced before the left
+               ([expr.ass]/1) */
+            bool right_first = false;
         };
         /* IndirectCall: the function pointer and the arguments */
         struct CalledThrough {

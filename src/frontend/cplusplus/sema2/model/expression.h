@@ -496,6 +496,9 @@ class Expression : public Handle<ExpressionIndex>
     Optional<BinaryOperator> compound_operator() const;
     /* [expr.call]/1: the function a Call or a MemberCall calls */
     Function called() const;
+    /* Call, MemberCall of an assignment's operator function: the last
+       argument is evaluated first ([expr.ass]/1) */
+    bool is_right_first() const;
     /* [expr.call]/2: a MemberCall's object, as a pointer to it (the value
        of `this` in the call, [class.this]/1) */
     Expression object_pointer() const;

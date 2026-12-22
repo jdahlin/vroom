@@ -1,10 +1,8 @@
 /*
  * type-transformation.h: [ext:clang_type_traits] clang's type
  * transformations ("Type Trait Primitives"), with which libc++ and
- * libstdc++ spell the transformations of <type_traits> ([meta.trans]):
- *
- *     clang-type-transformation:
- *         type-transformation-keyword ( type-id )
+ * libstdc++ spell the transformations of <type_traits> ([meta.trans]): a
+ * keyword and a parenthesized type-id, a type-specifier
  */
 #pragma once
 
