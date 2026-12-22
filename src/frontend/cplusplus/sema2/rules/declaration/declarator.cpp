@@ -506,7 +506,8 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     if (element.as_function_type())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of functions");
-    if (auto inner = element.as_array(); inner && !inner->has_bound())
+    if (auto inner = element.as_array();
+        inner && !inner->has_bound() && !inner->is_variable())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of arrays of unknown bound");
     if (!bound)
@@ -524,12 +525,24 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     /* [expr.const]/10: of an integral type, converted by integral
        promotions and conversions "other than narrowing conversions"
        ([dcl.init.list]/7.4: a negative value to an unsigned type is one);
-       an enumeration's or a class's conversion is not in the model yet */
-    if (!value->type().is_integral())
-        return context.not_yet(bound, "conv", "an array bound of this type");
+       of a class, a conversion function's, not in the model yet */
+    if (value->type().as_class())
+        return context.not_yet(bound, "conv", "an array bound of class type");
+    if (!value->type().is_integral() &&
+        (!value->type().is_enumeration() ||
+         value->type().is_scoped_enumeration())) {
+        if (!declared)
+            return context.ill_formed(bound, "dcl.array",
+                                      "array size is not an integral constant "
+                                      "expression");
+        return context.ill_formed(bound, "dcl.array",
+                                  "size of array has non-integer type '{}'",
+                                  value->type());
+    }
     Expression prvalue = *value;
     if (!prvalue.is_prvalue())
         prvalue = new (context) LvalueToRvalue{prvalue};
+    prvalue = ConversionRules(context).promote_enumeration(prvalue);
     InitializationRules initialization(context);
     auto constant = initialization.constant_value(prvalue);
     if (!constant)
@@ -744,6 +757,17 @@ Analysed<Type> DeclarationRules::function_type(SyntaxElement at, Type returns,
         return context.not_yet(at, "except.spec",
                                "a value-dependent exception specification of "
                                "a function type");
+    /* [dcl.fct.default]/3: "A default argument shall be specified only in
+       the parameter-declaration-clause of a function declaration" (clang's
+       words) */
+    Optional<Location> defaulted;
+    for (Parameter parameter : context.parameter_list(parameters))
+        if (parameter.has_default && !defaulted)
+            defaulted = parameter.where;
+    if (defaulted)
+        return context.ill_formed(*defaulted, "dcl.fct.default",
+                                  "default arguments can only be specified "
+                                  "for parameters in a function declaration");
     return context.function_type(returns, parameters);
 }
 
@@ -855,7 +879,7 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
             context, *context.parameter_list(*parameters).declarator_scope(),
             declarator_object(*parameters));
         Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
-        return type_id(written.trailing_return_type().type_id());
+        return type_id(written.trailing_return_type().type_id(), true);
     }();
     if (!returns) {
         context.drop_parameters(*parameters);
@@ -886,12 +910,14 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
 }
 
 /* [dcl.fct]/2: a trailing-return-type with auto alone; [dcl.spec.auto]/3:
-   a function's placeholder return type deduced from its return statements
-   is not analysed yet, nor a placeholder of anything else here */
+   a function's placeholder return type, deduced from its return
+   statements */
 Checked DeclarationRules::return_placeholder(const DeclSpecifiers &specifiers,
                                              const DeclaratorMeaning &meaning)
 {
-    if (meaning.trailing_return == static_cast<bool>(specifiers.placeholder))
+    if (!specifiers.placeholder && !meaning.trailing_return)
+        return done;
+    if (specifiers.placeholder && !specifiers.type_constraint)
         return done;
     if (meaning.function)
         context.drop_parameters(meaning.parameters);
@@ -899,8 +925,21 @@ Checked DeclarationRules::return_placeholder(const DeclSpecifiers &specifiers,
         return context.ill_formed(meaning.id, "dcl.fct",
                                   "a function with a trailing-return-type "
                                   "whose decl-specifier-seq is not auto");
-    return context.not_yet(specifiers.placeholder, "dcl.spec.auto",
-                           "a placeholder type");
+    return context.not_yet(specifiers.type_constraint, "dcl.spec.auto",
+                           "a constrained placeholder type here");
+}
+
+/* [dcl.spec.auto]/14: "A function declared with a return type that uses a
+   placeholder type shall not be virtual ([class.virtual])." */
+Checked
+DeclarationRules::placeholder_of_virtual(const DeclSpecifiers &specifiers,
+                                         const DeclaratorMeaning &meaning)
+{
+    if (!specifiers.virtual_ || !meaning.type.has_placeholder())
+        return done;
+    return context.ill_formed(specifiers.placeholder, "dcl.spec.auto",
+                              "function with deduced return type cannot be "
+                              "virtual");
 }
 
 /*
@@ -1046,6 +1085,7 @@ Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
                                                         Type type)
 {
     Restore<Optional<Scope>> of(context.default_argument_of, context.scope());
+    Restore<bool> analysing(context.in_default_argument, true);
     auto value = ExpressionRules(context).expression(written);
     if (!value || type.is_dependent() || value->is_type_dependent())
         return value;

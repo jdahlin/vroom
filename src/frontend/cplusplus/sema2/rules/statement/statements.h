@@ -18,39 +18,106 @@ class StatementRules
     /* [stmt.pre]/1 */
     Analysed<Statement> statement(syntax::Statement written);
     /* [stmt.block] */
-    Analysed<Statement> compound_statement(syntax::CompoundStatement written);
+    /* (`value`: of a statement expression, whose value its last
+       statement is) */
+    Analysed<Statement> compound_statement(syntax::CompoundStatement written,
+                                           bool value = false);
     /* [stmt.if]/2: a constexpr if's value, and the statement it is */
     Analysed<bool> constexpr_if_value(Expression condition);
     Statement constexpr_if_taken(Location at, Optional<Statement> init,
                                  Optional<Statement> taken);
+    /* [ext:gnu_statement_expressions], [ext:gnu_labels_as_values] */
+    Analysed<Expression> statement_expression(ParenthesizedOrThis written);
+    /* ... of `block`, whose last statement is its value */
+    Expression block_expression(Location at, Statement block);
+    /* [ext:gnu_statement_expressions]: `last`, the operand of a statement
+       expression's last statement, as its value */
+    Analysed<Expression> block_value(Expression last);
+    Analysed<Expression> label_address(GnuLabelAddress written);
+    Expression address_of_label(Location at, Name name);
+    /* what an instantiation makes again of its pattern's statements
+       ([temp.inst]) */
+    /* [stmt.switch]/2 */
+    Analysed<Expression> switch_condition(Location at, Expression condition);
+    Context::Nesting switch_nesting(Type type);
+    Analysed<Expression> case_constant(Expression written, Type type);
+    Checked distinct_cases(Statement body, Type type);
+    Checked jump_into_scope(Location written);
+    /* [stmt.label], [stmt.goto] (labels.cpp) */
+    Label label_named(Name name, Location at, bool address);
+    Analysed<Label> placed_label(Name name, Location at);
+    Statement jump_to(Location at, Label to);
+    Analysed<Statement> jump_through(Location at, Expression target);
+    Checked check_jumps();
+    /* [ext:clang_later_edition_features] (attributed-statement.cpp): [[assume(operand)]]; */
+    Analysed<Statement> assume(Location at, Expression operand, bool gnu);
+    /* [ext:gnu_asm_statements] (assembly-statement.cpp): a statement of `parts`, the
+       operands as written or substituted */
+    Analysed<Statement> assembly(Location at, const AssemblyForm &form,
+                                 const ScratchFrame<AssemblyPart> &parts);
 
   private:
+    Checked jump_allowed(const Context::PendingJump &jump, Label to);
+    Analysed<Statement> identifier_label(LabeledStatement written,
+                                         const syntax::LabelKind &parts);
+    Analysed<Statement> goto_statement(syntax::Jump written);
+    Analysed<Statement> assembly_statement(GnuAsmStatement written);
+    Analysed<Expression> assembly_operand(const AssemblyPart &part);
+    Analysed<Statement> computed_goto(GnuComputedGoto written);
+    Analysed<Statement> local_labels(GnuLocalLabelDeclaration written);
     /* [stmt.jump] */
     Analysed<Statement> jump_statement(syntax::Jump written);
     /* [stmt.return] */
     Analysed<Statement> return_statement(syntax::Jump written);
+
+  public:
+    Analysed<Statement> returned(Location at, Optional<Expression> value,
+                                 bool checked);
+
+  private:
     /* [stmt.select] */
     Analysed<Statement> selection_statement(SelectionStatement written);
-    Analysed<Statement> substatement(SyntaxElement written);
+    Analysed<Statement> substatement(SyntaxElement written,
+                                     ScopeEntry entry = ScopeEntry::Free);
+    Analysed<Statement> consteval_if(SelectionStatement written,
+                                     const syntax::SelectionParts &parts);
     Analysed<Statement> switch_statement(SelectionStatement written,
                                          syntax::SelectionParts parts);
-    Checked distinct_cases(Statement body, Type type);
     Analysed<Statement> labeled_statement(LabeledStatement written);
     /* [dcl.attr.grammar]/5: the attributes that appertain to a statement */
     Analysed<Statement> attributed_statement(AttributedStatement written);
     Checked fallthrough_precedes_label(Statement block, bool last);
     Checked fallthrough_not_last(Statement body);
     Failed fallthrough_misplaced(Statement fallthrough);
-    Checked jump_into_scope(LabeledStatement written);
-    Checked case_fits(SyntaxElement operand, Expression value,
-                      Type switch_type);
+    Checked case_fits(Location at, Expression value, Type switch_type);
     /* [stmt.iter] */
     Analysed<Statement> iteration_statement(IterationStatement written);
     Analysed<Statement> loop_body(SyntaxElement written);
+    Analysed<Statement>
+    range_for_statement(IterationStatement written,
+                        const syntax::IterationParts &parts);
+    Analysed<Statement> bound_range_for(Location at, Optional<Statement> init,
+                                        ForRangeDeclaration declaration,
+                                        const syntax::IterationParts &parts);
+    /* [stmt.pre]/6 */
     Analysed<Expression> bool_condition(SyntaxElement written);
+    struct Condition {
+        /* of one that is a declaration, the variable's */
+        Optional<Statement> declaration;
+        Expression value;
+    };
+    Analysed<Condition> condition(SyntaxElement written);
+    struct ConditionVariable {
+        Statement declaration;
+        /* its name, an lvalue */
+        Expression named;
+    };
+    Analysed<ConditionVariable> condition_variable(SyntaxElement written);
+    Statement after(Location at, Optional<Statement> init, Statement statement);
     Analysed<Statement> break_or_continue(syntax::Jump written, bool is_break);
     /* [stmt.expr] */
     Analysed<Statement> expression_statement(ExpressionStatement written);
+    Analysed<Statement> value_statement(ExpressionStatement written);
     void unused_result(Expression discarded);
     void unused_values(const ScratchFrame<Statement> &statements);
     /* [stmt.dcl] */

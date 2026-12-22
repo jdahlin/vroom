@@ -123,6 +123,11 @@ class TemplateRules
        instantiated when it is used so as to require it (odr-used, a
        constant's, or for the bound of its type) */
     Checked variable_named(Variable named);
+    /* [temp.inst]/4: a function chosen or named in an unevaluated operand
+       has its definition instantiated only where that matters: its return
+       type is deduced, or it is constexpr (a constant expression in the
+       operand may call it) */
+    Checked function_named(Function named);
     /* [temp.point]/7: the uses that waited for a definition later in the
        translation unit, at its end */
     void define_awaited();
@@ -224,6 +229,11 @@ class TemplateRules
                                   Declaration pattern, Declaration made,
                                   Type type);
 
+    /* [temp.point]/7: a point of instantiation of the destructors put
+       off by a class's instantiation may be the end of the translation
+       unit, where the classes they use are complete */
+    void define_implicitly_used();
+
   private:
     Equivalence equivalent_operands(Expression a, Expression b);
     /* [temp.deduct.type]/9: the arguments of the specialization `pattern`
@@ -231,6 +241,9 @@ class TemplateRules
     bool deduce_list(Specialization pattern,
                      CheckedSpan<const TemplateArgument> actual,
                      ScratchFrame<Deduced> &deduced);
+    /* a default template-argument invalid with the ones deduced is no
+       error, but a failed deduction */
+    bool deducing = false;
     /* the elements of the pack deduced, once it has been */
     OwnedArray<TemplateArgument> pack;
     bool pack_deduced = false;
@@ -289,6 +302,14 @@ class TemplateRules
                       CheckedSpan<const TemplateArgument> arguments,
                       OwnedArray<TemplateArgument> &deduced);
     /* [temp.deduct.call]/2-/4: P against A, of a call's argument */
+    bool deduce_from_list(Type parameter, Expression list,
+                          ScratchFrame<Deduced> &deduced);
+    bool deduce_bound(ArrayType array, Type argument,
+                      ScratchFrame<Deduced> &deduced);
+    bool participates(Type parameter, const ScratchFrame<Deduced> &deduced);
+    /* [temp.deduct.type]/10: a parameter type of a function type */
+    bool deduce_parameter(Type parameter, Type argument,
+                          ScratchFrame<Deduced> &deduced);
     bool deduce_from_argument(Type parameter, Expression argument,
                               ScratchFrame<Deduced> &deduced);
     /* [temp.deduct.type]/8: P against A, their forms matched */
@@ -428,6 +449,18 @@ class Substitution
     Analysed<Expression> condition(Expression pattern);
     Substituted<Type> specialization_type(SpecializationIndex written);
     Substituted<Type> member_type(Type qualifier, Name name);
+    bool deduces_return() const;
+    bool is_bound(Statement pattern, Variable e) const;
+    Checked bind(Statement pattern, Variable e);
+
+  public:
+    struct Deduced {
+        Type type;
+        Expression initializer;
+    };
+    Analysed<Deduced> deduced(Variable pattern);
+
+  private:
     Analysed<Expression> scoped_call(Expression callee, Location at,
                                      const ScratchFrame<Expression> &operands);
     Analysed<Expression> scoped_name(Expression pattern);
@@ -440,6 +473,10 @@ class Substitution
     Analysed<Optional<Expression>> trapped(Expression pattern);
     Analysed<Statement> declaration_statement(Statement pattern);
     Analysed<Optional<Statement>> optional(Optional<Statement> pattern);
+    Analysed<Optional<Statement>> substatement(Optional<Statement> pattern,
+                                               ScopeEntry entry);
+    Analysed<Optional<Expression>> case_constant(Optional<Expression> pattern);
+    Analysed<Statement> range_for(Statement pattern);
     Analysed<Optional<Expression>> optional(Optional<Expression> pattern);
 };
 

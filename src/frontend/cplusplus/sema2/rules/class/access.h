@@ -126,6 +126,9 @@ class AccessRules
     /* R occurs in a member or friend of class `n`
        ([class.access.base]/4) */
     bool in_member_or_friend(const Site &r, Class n) const;
+    static bool within_member_or_friend(Optional<Scope> from, Class n);
+    static bool within_derived(Optional<Scope> from, Class n,
+                               Optional<Class> object);
     /* [class.access]/1: `access` as a member of `n` permits a use at `r`;
        a protected one from a class P derived from `n` (when `object`: an
        object of P or of a class derived from it, [class.protected]/1) */

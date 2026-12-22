@@ -78,7 +78,7 @@ enum class MemberAccess : uint8_t {
 /* [ext:gnu_attributes]: a symbol's ELF visibility */
 enum class SymbolVisibility : uint8_t { Unsaid, Default, Hidden, Protected };
 
-/* [ext:gnu_attributes], [ext:gnu_asm_label]: what a function's or
+/* [ext:gnu_attributes], [ext:gnu_asm_labels]: what a function's or
    variable's declarations ask of its symbol beyond the standard */
 struct SymbolAttributes {
     /* __asm__("name"): the symbol's name in place of the mangled one */
@@ -90,8 +90,8 @@ struct SymbolAttributes {
     /* constructor(N), destructor(N): run before main, after it (0: the
        default priority) */
     uint16_t priority = 0;
-    bool constructor = false;
-    bool destructor = false;
+    bool before_main = false;
+    bool after_main = false;
     /* a definition elsewhere may replace it, or there may be none */
     bool weak = false;
     /* emitted though nothing refers to it */
@@ -131,8 +131,8 @@ struct SymbolAttributes {
             target = other.target;
         if (other.priority)
             priority = other.priority;
-        constructor = constructor || other.constructor;
-        destructor = destructor || other.destructor;
+        before_main = before_main || other.before_main;
+        after_main = after_main || other.after_main;
         weak = weak || other.weak;
         used = used || other.used;
         gnu_inline = gnu_inline || other.gnu_inline;

@@ -103,12 +103,9 @@ bool write_type(Type type, common::Buffer *out)
         print(out, "::vcc_claim::restrict_<");
     if (!write_unqualified(type.unqualified(), out))
         return false;
-    if (cv.const_)
-        print(out, ">");
-    if (cv.volatile_)
-        print(out, ">");
-    if (cv.restrict_)
-        print(out, ">");
+    for (bool wrapped : {cv.const_, cv.volatile_, cv.restrict_})
+        if (wrapped)
+            print(out, ">");
     return true;
 }
 
@@ -146,6 +143,17 @@ bool is_instantiated(Declaration d)
     if (auto class_ = d.as_class())
         return static_cast<bool>(class_->specialization());
     return false;
+}
+
+/* a variable the implementation declares: [dcl.struct.bind]/1's ("[]") or one
+   without a name at all */
+bool is_unnamed_variable(const SourceReader &source, Variable v)
+{
+    if (v.name() == Name(0))
+        return true;
+    size_t length = 0;
+    const char *text = source.spelling(v.name(), &length);
+    return length && text[0] == '[';
 }
 
 const char *lookup_kind(DeclarationKind kind)
@@ -207,6 +215,9 @@ void Context::write_declaration_claims(common::Buffer *out)
         const char *kind = "object";
         Optional<Type> type;
         if (auto variable = d.as_variable()) {
+            /* [dcl.struct.bind]: the unnamed variable of the bindings */
+            if (variable->binding() || is_unnamed_variable(*this, *variable))
+                continue;
             type = variable->type();
             /* [dcl.array]/8: the bound its initializer gives it, which was
                refused */

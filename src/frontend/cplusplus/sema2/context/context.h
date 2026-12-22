@@ -123,6 +123,11 @@ class Context : public Diagnostics
     {
         return Type::bound(storage, stored);
     }
+    /* [dcl.spec.auto]/1: the placeholder decltype(auto) */
+    Type decltype_auto()
+    {
+        return Type::decltype_auto(storage);
+    }
     /* [temp.dep.expr]/1: the type of a type-dependent expression */
     Type dependent_type()
     {
@@ -176,6 +181,10 @@ class Context : public Diagnostics
     {
         return {storage, index};
     }
+    Label label(LabelIndex index) const
+    {
+        return {storage, index};
+    }
     /* the expression at `index` (a variable length array's bound) */
     Expression expression(ExpressionIndex index) const
     {
@@ -204,11 +213,16 @@ class Context : public Diagnostics
     {
         return Type::qualified_in(storage, type, added);
     }
+    /* [basic.type.qualifier]/1, /3: `type` without its cv-qualifiers, an
+       array's its elements' */
+    Type unqualified(Type type);
     /* [dcl.ref]/1: a reference to `referred`, collapsed as [dcl.ref]/6 */
     Type reference_to(Type referred, bool lvalue)
     {
         return Type::reference_to(storage, referred, lvalue);
     }
+    /* [dcl.struct.bind]: the structured binding `variable` is `lvalue` */
+    void bind_variable(Variable variable, Expression lvalue);
     /* [dcl.init]: the variable's initializer, analysed after its point of
        declaration */
     void initialize_variable(Variable variable, Expression initializer);
@@ -217,14 +231,15 @@ class Context : public Diagnostics
     /* the index the next declaration will have: those made from here on
        compare greater or equal */
     DeclarationIndex next_declaration() const;
+    LabelIndex next_label() const;
     /* [stmt.break]/1, [stmt.cont]/1, [stmt.switch]/2: the statements
        being analysed a break, a continue or a case label is in */
     struct Nesting {
         uint32_t loops = 0;
         uint32_t breakable = 0;
-        /* a case label here belongs to the innermost switch, directly
-           (in its body, not in a nested if or loop) */
-        bool case_here = false;
+        /* [expr.const]/13: in an immediate function context ([ext:clang_later_edition_features]
+           if consteval) */
+        bool immediate = false;
         /* the innermost switch's promoted condition's type */
         Optional<Type> switch_type;
         /* the scope its body is entered from ([stmt.dcl]/3) */
@@ -233,6 +248,10 @@ class Context : public Diagnostics
            controlled statement, which the controlling statement's own
            block scope encloses */
         Optional<Scope> controlled;
+        /* [stmt.if]/2: in the discarded substatement of a constexpr if,
+           whose return statements deduce no return type
+           ([dcl.spec.auto]/3) */
+        bool discarded = false;
         /* [temp.dep.type]/1: the class template whose member is being
            defined outside it */
         Optional<Declaration> member_defined;
@@ -267,6 +286,39 @@ class Context : public Diagnostics
        region of the class it is a member of */
     Optional<Declaration> access_as;
     Optional<Scope> access_from;
+    /* [stmt.label]: the label of this name visible here, if one is
+       declared or used in the function so far; one made, of the function
+       or (`local`, [ext:gnu_local_labels]) of this block; its labeled
+       statement met, here; its address taken by && */
+    Optional<Label> find_label(Name name) const;
+    Label make_label(Name name, Location at, bool local);
+    void place_label(Label label, Location at);
+    void take_address(Label label);
+    /* [ext:gnu_asm_statements] */
+    Assembly make_assembly(const AssemblyForm &form,
+                           const ScratchFrame<AssemblyPart> &parts);
+    /* [dcl.asm]: the namespaces' asm-declarations, in order */
+    OwnedArray<StringUnits> file_assemblies;
+    /* [ext:gnu_statement_expressions]: jumps may not enter this scope */
+    void restrict_entry(ScopeEntry entry);
+    /* [stmt.dcl]/3: the jumps of the function's body so far, checked when
+       its last statement is met (labels.cpp) */
+    struct PendingJump {
+        Location at;
+        Scope from;
+        /* the declarations made before it precede this */
+        DeclarationIndex before;
+        /* none: a computed goto's */
+        Optional<Label> to;
+        /* an asm goto's */
+        bool assembly = false;
+    };
+    OwnedArray<PendingJump> pending_jumps;
+    /* the function's first jump, and first label, of them and of the
+       labels made */
+    uint32_t first_jump = 0;
+    OwnedArray<Label> function_labels;
+    uint32_t first_label = 0;
     /* [basic.scope.pdecl]/1: a variable whose placeholder type its
        initializer, being analysed, deduces: its name, declared before the
        initializer, in `scope` ([dcl.spec.auto]/11) */
@@ -278,6 +330,9 @@ class Context : public Diagnostics
     /* [dcl.fct.default]/9: the function parameter scope whose default
        argument is being analysed, in which no parameter is evaluated */
     Optional<Scope> default_argument_of;
+    /* [basic.scope.param]/1: the names of the parameters of the function
+       whose trailing requires-clause is read (ParameterNames) */
+    OwnedArray<Name> parameter_names;
     /* [temp.inst]/16: the instantiations being made, one inside another */
     uint32_t instantiation_depth = 0;
     /* [temp.constr.atomic]: the satisfaction checks under way */
@@ -394,14 +449,24 @@ class Context : public Diagnostics
     /* [basic.pre]/6: a new variable, declared in the current scope */
     Variable declare_variable(Location at, Name name, Type type,
                               VariableSpecifics specifics);
+    /* a member-declaration of `of` failed */
+    void lose_member(Class of)
+    {
+        get_record(of).lost_members = true;
+    }
     /* [dcl.pre]/11: a variable declared before (extern), defined */
-    void define_variable(Variable variable);
     /* [temp.static]/1: outside its class template */
     void define_outside(Variable variable, bool initialized);
     /* [temp.expl.spec]/14: an explicit specialization's own inline */
     void declare_inline(Variable variable, bool inline_);
     /* [dcl.constexpr]/1: its definition is constexpr */
     void declare_constexpr(Variable variable);
+    void define_variable(Variable variable, Location at, bool inline_);
+    /* [dcl.spec.auto]/1: its declared type, deduced by each instantiation */
+    void deduced_when_instantiated(Variable variable, Type declared);
+    /* [dcl.spec.auto]/3: the return type deduced for the function being
+       defined */
+    void deduce_return_type(Function function, Type deduced);
     /* [expr.const]/2: the evaluation of its initializer, `value` none
        when it is not a constant expression */
     void remember_constant(Variable variable, Optional<uint64_t> value);
@@ -480,6 +545,13 @@ class Context : public Diagnostics
        theirs: Function::explicitly, Class::explicitly) */
     uint32_t explicit_instantiation_count() const;
     Declaration explicit_instantiation(uint32_t i) const;
+    /* [temp.inst]/4: the destructors of instantiated classes and the default
+       constructors called implicitly, whose definitions are not
+       instantiated yet */
+    OwnedArray<Function> undefined_functions;
+    /* by declaration: whether a class's default constructor is used, its
+       own and its subobjects' noted above */
+    Table<DeclarationIndex, uint8_t> default_constructed;
     /* [temp.param]/13: a redeclaration's default template-arguments merged
        into the template's; [basic.def]: a definition of it */
     void redeclare_template(Template declared,
@@ -554,6 +626,13 @@ class Context : public Diagnostics
     }
     /* [namespace.qual]/2: "the set of all declarations of m in X", the
        declarations of this name in `region` alone */
+    /* the one declaration `d` as a lookup's result (a base class found by
+       its injected-class-name, [class.pre]/2) */
+    LookupResult lookup_of(Declaration d) const
+    {
+        /* (the bound ends the walk at any other of the name) */
+        return {d, d.index()};
+    }
     LookupResult lookup_in(Scope region, Name name) const
     {
         return LookupResult(region.introduction(name));
@@ -604,6 +683,8 @@ class Context : public Diagnostics
     /* [expr.context]/1: how many unevaluated operands enclose what is being
        analysed, held by a Restore */
     uint32_t unevaluated = 0;
+    /* [dcl.fct.default]: a default argument is being analysed */
+    bool in_default_argument = false;
     /* [class.mem]/10, [expr.prim.this]/2: the class whose default member
        initializer is being analysed, where `this` is of it */
     Optional<Class> enclosing_initializer_class() const
@@ -640,6 +721,7 @@ class Context : public Diagnostics
     alignas(16) std::array<std::array<unsigned char, 16 + 64>, 8> node_slots{};
     uint32_t next_node_slot = 0;
     friend class FunctionScope;
+    friend class OutsideFunction;
     friend class Specializations;
     friend class Function;
     friend class Class;
@@ -761,6 +843,29 @@ class EnteredScope
     Restore<Scope> current;
 };
 
+/* [basic.scope.param]/1: the function parameters' names in scope in a
+   trailing requires-clause, while it lives; their use is refused there */
+class ParameterNames
+{
+  public:
+    explicit ParameterNames(Context &context) : names(context.parameter_names)
+    {
+    }
+    ParameterNames(const ParameterNames &) = delete;
+    ParameterNames &operator=(const ParameterNames &) = delete;
+    ~ParameterNames()
+    {
+        names.clear();
+    }
+    void append(Name name)
+    {
+        names.append(name);
+    }
+
+  private:
+    OwnedArray<Name> &names;
+};
+
 /* [basic.scope.param], [dcl.fct.def.general]: while it lives, analysis is
    in the body of a function returning `return_type`, its parameters
    declared in the function parameter scope */
@@ -775,11 +880,21 @@ class FunctionScope
     FunctionScope(Context &context, Type return_type, ParameterList parameters,
                   Optional<Function> function, ParameterList names)
         : returns(context.return_type), function_(context.function_),
-          current(context.current), nesting(context.nesting, {})
+          current(context.current), nesting(context.nesting, {}),
+          jumps(context.first_jump, context.pending_jumps.size()),
+          labels(context.first_label, context.function_labels.size()),
+          entered(context)
     {
         context.enter_function(return_type, parameters, names);
         context.function_ = function;
     }
+    ~FunctionScope()
+    {
+        entered.pending_jumps.resize(entered.first_jump);
+        entered.function_labels.resize(entered.first_label);
+    }
+    FunctionScope(const FunctionScope &) = delete;
+    FunctionScope &operator=(const FunctionScope &) = delete;
 
   private:
     Restore<Optional<Type>> returns;
@@ -787,6 +902,22 @@ class FunctionScope
     Restore<Scope> current;
     /* (a function's body is in no loop nor switch) */
     Restore<Context::Nesting> nesting;
+    Restore<uint32_t> jumps, labels;
+    Context &entered;
+};
+
+/* while it lives, analysis is in no function (an unrelated context,
+   [meta.unary.prop]) */
+class OutsideFunction
+{
+  public:
+    explicit OutsideFunction(Context &context)
+        : function_(context.function_, none_value)
+    {
+    }
+
+  private:
+    Restore<Optional<Function>> function_;
 };
 
 /* [class.mem]/10: while it lives, a default member initializer of `of` is

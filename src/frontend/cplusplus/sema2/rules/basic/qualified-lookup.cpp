@@ -95,6 +95,14 @@ qualifier_lookup(Context &context, Name name, SyntaxElement at)
     for (Optional<Scope> region = context.scope(); region;
          region = region->enclosing()) {
         Optional<Declaration> found = region->find(name);
+        /* [class.member.lookup]: a class's bases' members too */
+        if (!found && region->owner() && region->owner()->as_class()) {
+            auto in = NameLookup(context).in_scope(*region, name,
+                                                   context.location(at));
+            if (!in)
+                return in.failure();
+            found = in->first();
+        }
         /* [namespace.def]/7: a namespace's inline namespace set's members
            are found as its own */
         if (!found && region->has_inline_namespaces() &&
@@ -249,6 +257,13 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written)
             context.note(found->where(), "'{}' declared here", name);
             return failed;
         }
+        /* [temp.inst]/2: a class template specialization named by a
+           typedef-name, its members looked up */
+        if (next->kind() == QualifiedRegion::Kind::Class)
+            if (Checked made =
+                    TemplateRules(context).complete(*next->owner()->as_class());
+                !made)
+                return made.failure();
         region = *next;
         /* [temp.inst]/2: a typedef-name of a class template's
            specialization, whose members are looked up */

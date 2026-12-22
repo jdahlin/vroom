@@ -73,6 +73,11 @@ class ConstantMemory
     {
         names[at] = none_value;
     }
+    /* the variable the object is, when it is one */
+    Optional<DeclarationIndex> named_by(uint32_t at) const
+    {
+        return names[at];
+    }
     /* the innermost object of `variable` from `base` on */
     Optional<uint32_t> named(DeclarationIndex variable, uint32_t base) const
     {
@@ -112,6 +117,21 @@ class ConstantMemory
     /* the blocks that outlive their evaluation: a constant variable's
        value and the temporaries it extends */
     uint32_t keep(uint32_t object);
+    /* [class.temporary]/6: the variable in whose initialization the block
+       was kept: a temporary's lifetime, and its symbol, are of it */
+    void own(uint32_t block, DeclarationIndex variable)
+    {
+        while (kept_owners.size() <= block)
+            kept_owners.append(none_value);
+        if (!kept_owners[block])
+            kept_owners[block] = variable;
+    }
+    Optional<DeclarationIndex> owner(uint32_t block) const
+    {
+        if (block >= kept_owners.size())
+            return none_value;
+        return kept_owners[block];
+    }
     ConstantView kept(uint32_t block)
     {
         return view(kept_bytes, kept_blocks[block]);
@@ -154,6 +174,7 @@ class ConstantMemory
     OwnedArray<uint32_t> places;
     OwnedArray<uint64_t> kept_bytes;
     OwnedArray<ConstantBlock> kept_blocks;
+    OwnedArray<Optional<DeclarationIndex>> kept_owners;
 };
 
 } // namespace cplusplus::sema2

@@ -123,8 +123,14 @@ class Class : public Declaration
     /* [basic.lookup.argdep]/4.3: its first friend (a cursor of
        Context::next_hidden_friend) */
     Optional<FriendIndex> first_friend() const;
+    /* the friend at `cursor` (first_friend() to begin with), which moves to
+       the next */
+    Optional<Declaration> next_friend(Optional<FriendIndex> &cursor) const;
     /* [class.pre]/1: the class-key of its first declaration */
     ClassKey key() const;
+    /* whether a member-declaration failed: a name not found in the class may
+       be its (no second error then) */
+    bool has_lost_members() const;
     /* [class.access]: the accesses its non-static data members have, as
        MemberAccess bits */
     uint8_t data_member_access() const;

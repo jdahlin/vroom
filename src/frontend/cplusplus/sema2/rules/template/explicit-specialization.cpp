@@ -434,10 +434,17 @@ DeclarationRules::specialized_static_member(const DeclaratorMeaning &meaning,
                                "an explicit specialization of a constexpr "
                                "member");
     context.declare_inline(*member, static_cast<bool>(specifiers.inline_));
+    /* (its array bound is its own, not what the template's definition
+       gave the member) */
+    auto own = meaning.type.as_array();
+    auto given = member->type().as_array();
+    if (own && given && member->explicitly() != Explicitly::Specialized &&
+        own->element() == given->element())
+        context.complete_variable_type(*member, meaning.type);
     Specializations(context).explicitly(*member, Explicitly::Specialized);
     if (!initializer) {
         auto same = variable_redeclaration(meaning.id, *member, meaning.type,
-                                           false, false);
+                                           false, false, false);
         if (!same)
             return same.failure();
         return variable_effects(*same, meaning.effects);
@@ -555,7 +562,8 @@ void DeclarationRules::specialized_member(const DeclaratorMeaning &meaning,
     ParameterList declared = context.parameter_list(meaning.parameters);
     for (Declaration d : found) {
         auto f = d.as_function();
-        if (!f || !d.instantiated_from() || !(f->return_type() == meaning.type))
+        if (!f || !d.instantiated_from() ||
+            !(f->declared_return_type() == meaning.type))
             continue;
         ParameterList of = f->parameters();
         if (!(of.object_qualifiers() == declared.object_qualifiers()) ||

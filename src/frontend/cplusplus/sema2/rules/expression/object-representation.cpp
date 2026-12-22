@@ -47,7 +47,7 @@ Analysed<Expression> ExpressionRules::bit_cast(Location at, Type to,
         return context.not_yet(at, "ext:clang_bit_cast",
                                "__builtin_bit_cast to a reference, array or "
                                "function type");
-    to = to.unqualified();
+    to = context.unqualified(to);
     if (Checked made = TemplateRules(context).complete(to); !made)
         return made.failure();
     if (!to.is_complete())
@@ -60,7 +60,7 @@ Analysed<Expression> ExpressionRules::bit_cast(Location at, Type to,
             return value.failure();
         operand = *value;
     }
-    Type from = operand.type().unqualified();
+    Type from = context.unqualified(operand.type());
     auto from_layout = context.layout(from);
     auto to_layout = context.layout(to);
     if (!from_layout || !to_layout)

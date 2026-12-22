@@ -1,0 +1,189 @@
+/*
+ * assembly-statement.cpp: [ext:gnu_asm_statements] (GCC manual 6.47, Using Assembly
+ * Language with C) an asm statement, whose operands the template names.
+ * Which constraints a target has, and whether an operand suits one, is the
+ * lowering's to say.
+ */
+#include "../../context/statement-nodes.h"
+#include "statements.h"
+#include "../../model/class.h"
+#include "../expression/expressions.h"
+#include "../initialization/initialization.h"
+#include "frontend/cplusplus/owned.h"
+
+#include <string.h>
+
+namespace cplusplus::sema2
+{
+
+/* whether `constraint` lets the operand be in memory alone: then it is the
+   lvalue itself, not its value ([impl.clang]) */
+static bool memory_alone(const Context &context, StringUnits constraint)
+{
+    bool memory = false;
+    for (uint32_t i = 0; i < constraint.count; i++) {
+        switch (static_cast<char>(context.code_unit(constraint, i))) {
+        /* (modifiers; arm64's "Ump" begins with U) */
+        case '=':
+        case '+':
+        case '&':
+        case '%':
+        case ',':
+        case 'U':
+        case 'p':
+            break;
+        case 'm':
+        case 'o':
+        case 'V':
+        case 'Q':
+            memory = true;
+            break;
+        default:
+            return false;
+        }
+    }
+    return memory;
+}
+
+Analysed<Statement> StatementRules::assembly_statement(GnuAsmStatement written)
+{
+    ScratchFrame<syntax::AssemblyItem> items(context.scratch);
+    syntax::AssemblyWords words = syntax::assembly_words(written, &items);
+    AssemblyForm form{.text = context.string_literal_units(words.text),
+                      .volatile_ = words.volatile_,
+                      .inline_ = words.inline_,
+                      .extended = words.extended};
+    ScratchFrame<AssemblyPart> parts(context.scratch);
+    for (syntax::AssemblyItem item : items) {
+        AssemblyPart part;
+        if (item.string)
+            part.constraint = context.string_literal_units(item.string);
+        if (item.name)
+            part.name = context.name(item.name);
+        switch (item.section) {
+        case 1:
+            part.kind = AssemblyPartKind::Output;
+            break;
+        case 2:
+            part.kind = AssemblyPartKind::Input;
+            break;
+        case 3:
+            part.kind = AssemblyPartKind::Clobber;
+            break;
+        default:
+            part.kind = AssemblyPartKind::Label;
+            part.label =
+                label_named(part.name, context.location(item.name), false);
+            break;
+        }
+        if (item.expression) {
+            auto operand = ExpressionRules(context).expression(item.expression);
+            if (!operand)
+                return operand.failure();
+            part.operand = *operand;
+        }
+        parts.append(part);
+    }
+    return assembly(context.location(written), form, parts);
+}
+
+/* an output is a modifiable lvalue; an input a prvalue, or, in memory, an
+   lvalue; a class's is an lvalue, whose bytes the lowering reads */
+Analysed<Expression> StatementRules::assembly_operand(const AssemblyPart &part)
+{
+    Expression operand = *part.operand;
+    if (operand.is_type_dependent())
+        return operand;
+    Location at = operand.where();
+    Type type = operand.type();
+    OwnedBuffer constraint;
+    context.characters(part.constraint, constraint.get());
+    common::buffer_append(constraint.get(), "", 1);
+    char first = *constraint.data();
+    /* [class.bit]/3: a bit-field has no address */
+    bool bit_field = operand.is_lvalue() && designated_bit_field(operand);
+    if (part.kind == AssemblyPartKind::Output) {
+        if (first != '=' && first != '+') {
+            return context.ill_formed(at, "ext:gnu_asm_statements",
+                                      "invalid output constraint '{}' in asm",
+                                      constraint.data());
+        }
+        if (!operand.is_lvalue() || type.as_function_type() || type.is_const())
+            return context.ill_formed(at, "ext:gnu_asm_statements",
+                                      "invalid lvalue in asm output");
+        if (bit_field && strpbrk(constraint.data(), "mogVQX"))
+            return context.ill_formed(at, "ext:gnu_asm_statements",
+                                      "reference to a bit-field in asm "
+                                      "output with a memory constraint "
+                                      "'{}'",
+                                      constraint.data());
+        return operand;
+    }
+    if (first == '=' || first == '+') {
+        return context.ill_formed(at, "ext:gnu_asm_statements",
+                                  "invalid input constraint '{}' in asm",
+                                  constraint.data());
+    }
+    if (type.is_void()) {
+        return context.ill_formed(at, "ext:gnu_asm_statements",
+                                  "invalid type '{}' in asm input for "
+                                  "constraint '{}'",
+                                  type, constraint.data());
+    }
+    if (bit_field && strpbrk(constraint.data(), "mogVQX"))
+        return context.ill_formed(at, "ext:gnu_asm_statements",
+                                  "reference to a bit-field in asm input "
+                                  "with a memory constraint '{}'",
+                                  constraint.data());
+    if (memory_alone(context, part.constraint)) {
+        if (operand.is_prvalue()) {
+            return context.ill_formed(
+                at, "ext:gnu_asm_statements",
+                "invalid lvalue in asm input for constraint '{}'",
+                constraint.data());
+        }
+        return operand;
+    }
+    if (type.as_class())
+        return operand;
+    return InitializationRules(context).pointer_value(operand);
+}
+
+Analysed<Statement>
+StatementRules::assembly(Location at, const AssemblyForm &form,
+                         const ScratchFrame<AssemblyPart> &written)
+{
+    ScratchFrame<AssemblyPart> parts(context.scratch);
+    for (AssemblyPart part : written) {
+        /* asm goto: a jump from here to each of its labels
+           ([stmt.dcl]/3) */
+        if (part.label)
+            context.pending_jumps.append({.at = at,
+                                          .from = context.scope(),
+                                          .before = context.next_declaration(),
+                                          .to = *part.label,
+                                          .assembly = true});
+        if (part.operand) {
+            /* (a list of a few, each compared with those before it) */
+            for (AssemblyPart other : parts)
+                if (!(part.name == Name(0)) && other.name == part.name) {
+                    Failed failed = context.ill_formed(
+                        part.operand->where(), "ext:gnu_asm_statements",
+                        "duplicate use of asm operand name \"{}\"", part.name);
+                    context.note(other.operand->where(),
+                                 "asm operand name \"{}\" first referenced "
+                                 "here",
+                                 part.name);
+                    return failed;
+                }
+            auto operand = assembly_operand(part);
+            if (!operand)
+                return operand.failure();
+            part.operand = *operand;
+        }
+        parts.append(part);
+    }
+    return new (context) AssemblyNode(at, context.make_assembly(form, parts));
+}
+
+} // namespace cplusplus::sema2

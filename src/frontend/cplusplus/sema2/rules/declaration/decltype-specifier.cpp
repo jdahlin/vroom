@@ -26,10 +26,20 @@ Analysed<Type> DeclarationRules::decltype_specifier(DecltypeSpecifier written)
     auto e = expressions.expression(operand);
     if (!e)
         return e.failure();
+    /* (its type alone would leave out whether E is valid with a template's
+       arguments, [temp.deduct]/8) */
+    if (e->kind() == ExpressionKind::Dependent &&
+        !(e->type() == context.dependent_type()))
+        return context.not_yet(operand, "temp.deduct",
+                               "decltype of this dependent expression");
     /* /1.3: "if E is an unparenthesized id-expression or an
        unparenthesized class member access, decltype(E) is the type of the
        entity named by E" */
     if (e->parentheses() == 0) {
+        /* (E1.E2 of a static member or enumerator, E1 evaluated first) */
+        if (e->kind() == ExpressionKind::Comma && !operand.is_token() &&
+            PostfixOperation::accepts(operand.kind()))
+            e = e->right();
         switch (e->kind()) {
         case ExpressionKind::Name:
             if (auto variable = e->named().as_variable())

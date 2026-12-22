@@ -22,6 +22,67 @@
 namespace cplusplus::sema2
 {
 
+/* [basic.types]/10: "A type is a literal type if it is: cv void; or a
+   scalar type; or a reference type; or an array of literal type; or a
+   possibly cv-qualified class type that has all of the following
+   properties: it has a constexpr destructor, it is either a closure type,
+   an aggregate type, or has at least one constexpr constructor or
+   constructor template ... that is not a copy or move constructor, if it
+   is a union, at least one of its non-static data members is of
+   non-volatile literal type, and if it is not a union, all of its
+   non-static data members and base classes are of non-volatile literal
+   types" */
+static bool is_literal(Context &context, Type type)
+{
+    while (auto array = type.as_array())
+        type = array->element();
+    auto c = type.as_class();
+    if (!c)
+        return true;
+    if (auto destructor = c->provided_destructor();
+        destructor && destructor->constexpr_kind() == ConstexprKind::None)
+        return false;
+    bool constructible =
+        c->is_aggregate() || !c->has_constructors() ||
+        (c->default_constructor() && c->default_constructor_is_implicit());
+    for (Declaration d : context.lookup_in(
+             c->members(), Name::constructor_of(Declaration(*c).name()))) {
+        if (auto t = d.as_template(); t && t->pattern())
+            d = *t->pattern();
+        auto constructor = d.as_function();
+        if (!constructor ||
+            constructor->constexpr_kind() == ConstexprKind::None)
+            continue;
+        bool copies = false;
+        if (constructor->parameters().size() == 1)
+            if (auto reference =
+                    (*constructor->parameters().begin()).type.as_reference())
+                copies = context.unqualified(reference->referred()) ==
+                         Type::of_class(*c);
+        constructible = constructible || !copies;
+    }
+    if (!constructible)
+        return false;
+    for (BaseClass base : c->bases())
+        if (!is_literal(context, Type::of_class(base.base)))
+            return false;
+    bool union_ = c->key() == ClassKey::Union;
+    bool any = false;
+    bool every = true;
+    for (Declaration d : c->members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        bool literal = !member->type().is_volatile() &&
+                       is_literal(context, member->type());
+        any = any || literal;
+        every = every && literal;
+    }
+    if (union_)
+        return any || c->is_empty();
+    return every;
+}
+
 static Optional<TypeTraitKind> trait_named(const char *s, size_t n)
 {
     for (const TraitSpelling &k : type_trait_names)
@@ -319,7 +380,7 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
     /* [basic.types]/10: void, a scalar, a reference, an array of literal
        type, a literal class (of the model, its members' types are) */
     case TypeTraitKind::IsLiteral:
-        return !function;
+        return !function && is_literal(context, u);
     /* [dcl.init.aggr]/1: an array, or a class with "no user-declared or
        inherited constructors", "no private or protected direct non-static
        data members" and "no virtual, private, or protected direct base

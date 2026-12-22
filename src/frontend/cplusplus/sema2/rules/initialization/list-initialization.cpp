@@ -1,7 +1,9 @@
 /*
- * list-initialization.cpp: [dcl.init.list] and [dcl.init.aggr] of an
- * object of class type: an aggregate's members from the elements, or a
- * constructor's arguments.
+ * list-initialization.cpp: [dcl.init.list] an object or reference
+ * initialized from a braced-init-list.  The list is analysed first
+ * (braced_list: each clause once, whatever type it is then given to), then
+ * given to a type (list_initialize); an aggregate's elements are
+ * aggregate-initialization.cpp's.
  */
 #include "initialization.h"
 #include "../template/templates.h"
@@ -9,265 +11,389 @@
 #include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
 #include "../overload/implicit-conversion-sequence.h"
+#include <string.h>
 
 namespace cplusplus::sema2
 {
 
-static bool braced(SyntaxElement item)
+/* [dcl.init]/1: an initializer-clause: an assignment-expression or a
+   braced-init-list */
+Analysed<Expression> InitializationRules::clause(SyntaxElement written)
 {
-    return !item.is_token() && BracedInitList::accepts(item.kind());
+    if (!written.is_token() && BracedInitList::accepts(written.kind()))
+        return braced_list(BracedInitList(written));
+    return ExpressionRules(context).expression(written);
 }
 
-/* [dcl.init.list]/3: "List-initialization of an object or reference of
-   type T is defined as follows", of a class */
-Analysed<Expression> InitializationRules::class_list_initialize(
-    Type destination, Class c, const ScratchFrame<SyntaxElement> &items,
-    SyntaxElement at, bool copy)
+/* [ext:gnu_designated_initializers]: an array designator's index */
+Analysed<uint32_t> InitializationRules::designator_index(SyntaxElement written)
 {
-    for (SyntaxElement item : items)
-        if (item.is(PreprocessingOpOrPunc::Ellipsis))
-            return context.not_yet(item, "temp.variadic", "a pack expansion");
-    if (Checked made = TemplateRules(context).complete(destination); !made)
+    auto index = ExpressionRules(context).expression(written);
+    if (!index)
+        return index.failure();
+    if (index->is_type_dependent() || index->is_value_dependent())
+        return context.not_yet(written, "dcl.init.aggr",
+                               "a dependent array designator");
+    auto value = pointer_value(*index);
+    if (!value)
+        return value.failure();
+    if (!value->type().is_integral())
+        return context.not_yet(written, "dcl.init.aggr",
+                               "an array designator of this type");
+    auto known = constant_value(*value);
+    if (!known)
+        return known.failure();
+    if (!*known)
+        return context.ill_formed(written, "dcl.init.aggr",
+                                  "expression is not an integral constant "
+                                  "expression");
+    if (**known > UINT32_MAX)
+        return context.not_yet(written, "dcl.init.aggr",
+                               "an array designator this large");
+    return static_cast<uint32_t>(**known);
+}
+
+Analysed<Expression>
+InitializationRules::designated_clause(SyntaxElement designation,
+                                       Expression clause)
+{
+    ScratchFrame<syntax::DesignatorParts> parts(context.scratch);
+    syntax::list_designators(designation, &parts);
+    if (parts.size() != 1)
+        return context.not_yet(designation, "dcl.init.aggr",
+                               "a designation of several designators");
+    syntax::DesignatorParts one = parts[0];
+    DesignatedElement element{.member = Name(0)};
+    if (one.identifier) {
+        element.member = context.name(one.identifier);
+        return new (context) DesignatedNode(designation, clause, element);
+    }
+    element.array = true;
+    auto first = designator_index(one.first);
+    if (!first)
+        return first.failure();
+    element.first = *first;
+    element.last = *first;
+    if (one.last) {
+        auto last = designator_index(one.last);
+        if (!last)
+            return last.failure();
+        element.last = *last;
+        if (element.last < element.first)
+            return context.ill_formed(designation, "dcl.init.aggr",
+                                      "array designator range [{}, {}] is "
+                                      "empty",
+                                      common::Int128{element.first},
+                                      common::Int128{element.last});
+    }
+    return new (context) DesignatedNode(designation, clause, element);
+}
+
+Analysed<Expression> InitializationRules::braced_list(BracedInitList list)
+{
+    ScratchFrame<syntax::ListClause> written(context.scratch);
+    syntax::list_clauses(SyntaxRef(list), &written);
+    ScratchFrame<Expression> clauses(context.scratch);
+    for (syntax::ListClause one : written) {
+        if (one.expansion)
+            return context.not_yet(one.item, "temp.variadic",
+                                   "a pack expansion");
+        auto value = clause(one.item);
+        if (!value)
+            return value.failure();
+        if (one.designation) {
+            value = designated_clause(one.designation, *value);
+            if (!value)
+                return value.failure();
+        }
+        clauses.append(*value);
+    }
+    return new (context) BracedListNode(list, clauses);
+}
+
+Analysed<Expression> InitializationRules::list_initialize(Type destination,
+                                                          BracedInitList list,
+                                                          bool copy)
+{
+    auto analysed = braced_list(list);
+    if (!analysed)
+        return analysed.failure();
+    /* (a scalar's elements too many: clang at the variable's name) */
+    if (entity.kind == InitializedEntity::Kind::Variable &&
+        destination.is_scalar() && analysed->argument_count() > 1)
+        return excess_elements(analysed->where());
+    return list_initialize(destination, *analysed, copy);
+}
+
+/* [dcl.init.list]/5, [support.initlist]: E, when `type` is a
+   specialization std::initializer_list<E> */
+Optional<Type> InitializationRules::initializer_list_element(Type type) const
+{
+    auto c = type.as_class();
+    if (!c)
+        return none_value;
+    auto specialization = c->specialization();
+    if (!specialization || specialization->argument_count() != 1 ||
+        specialization->argument(0).kind != TemplateArgumentKind::Type)
+        return none_value;
+    Declaration of = specialization->of();
+    size_t length = 0;
+    const char *spelled = context.spelling(of.name(), &length);
+    if (length != 16 || memcmp(spelled, "initializer_list", 16) != 0)
+        return none_value;
+    /* (std's, or an inline namespace's of std) */
+    Scope region = of.scope();
+    while (auto owner = region.owner()) {
+        auto in = owner->as_namespace();
+        if (!in)
+            return none_value;
+        spelled = context.spelling(owner->name(), &length);
+        if (length == 3 && !memcmp(spelled, "std", 3))
+            return specialization->argument_type(0);
+        if (!in->is_inline())
+            return none_value;
+        region = owner->scope();
+    }
+    return none_value;
+}
+
+/* /3: "List-initialization of an object or reference of type T is defined
+   as follows" */
+Analysed<Expression> InitializationRules::list_initialize(Type destination,
+                                                          Expression list,
+                                                          bool copy)
+{
+    /* [temp.inst]/2: an object of the class is initialized */
+    if (Checked made = complete(destination); !made)
         return made.failure();
-    if (!destination.is_complete())
-        return context.not_yet(at, "dcl.init.list",
+    /* [temp.dep.expr]: made at instantiation */
+    if (destination.is_dependent() || list.is_type_dependent()) {
+        DependentForm form = DependentForm::Construct;
+        uint8_t op = 1;
+        if (copy) {
+            form = DependentForm::Initialize;
+            op = static_cast<uint8_t>(entity.kind);
+        }
+        return ExpressionRules(context).made_dependent(
+            list.where(), form, op, CheckedSpan<const Expression>(&list, 1),
+            destination);
+    }
+    uint32_t count = list.argument_count();
+    auto c = destination.as_class();
+    if (c && !destination.is_complete())
+        return context.not_yet(list.where(), "dcl.init.list",
                                "list-initialization of an incomplete class");
-    if (c.is_aggregate()) {
+    Optional<Expression> single;
+    bool designated = false;
+    for (Expression clause : list.arguments())
+        designated = designated || clause.kind() == ExpressionKind::Designated;
+    if (count == 1 && !designated &&
+        list.argument(0).kind() != ExpressionKind::BracedList)
+        single = list.argument(0);
+    if (destination.as_reference())
+        return reference_list_initialize(destination, list, single, copy);
+    if (c && c->is_aggregate()) {
         /* /3.2: "If T is an aggregate class and the initializer list has a
            single element of type cv U, where U is T or a class derived
            from T, the object is initialized from that element (by
            copy-initialization for copy-list-initialization, or by
            direct-initialization for direct-list-initialization)." */
-        Optional<Expression> first;
-        if (items.size() == 1 && !braced(items[0])) {
-            auto value = ExpressionRules(context).expression(items[0]);
-            if (!value)
-                return value.failure();
-            Type source = value->type();
-            if (source.unqualified() == Type::of_class(c) ||
-                derived_to_base(source, Type::of_class(c)))
-                return copy_initialize(destination, *value);
-            first = *value;
-        }
+        if (single &&
+            (context.unqualified(single->type()) == Type::of_class(*c) ||
+             derived_to_base(single->type(), Type::of_class(*c))))
+            return copy_initialize(destination, *single);
+        /* (a library's initializer_list that is an aggregate: [impl.clang]
+           /3.6 all the same) */
+        if (auto element = initializer_list_element(destination);
+            element && !designated && count > 0)
+            return initializer_list_object(*c, *element, list);
         /* /3.4: "Otherwise, if T is an aggregate, aggregate initialization
            is performed ([dcl.init.aggr])." */
-        return aggregate_initialize(c, items, at, first);
+        ListCursor cursor{.list = list};
+        return aggregate_class(*c, cursor, false);
     }
-    /* /3.6: "Otherwise, if the initializer list has no elements and T is a
-       class type with a default constructor, the object is
-       value-initialized"; [dcl.init]/8.1: by its default constructor
-       when it is user-provided */
-    if (items.empty() && !c.has_constructors())
-        return context.not_yet(at, "dcl.init",
-                               "value-initialization of a class");
-    /* /3.7: "Otherwise, if T is a class type, constructors are considered.
-       The applicable constructors are enumerated and the best one is
-       chosen through overload resolution ([over.match], [over.match.list])"
-       (std::initializer_list constructors are not analysed yet) */
-    ScratchFrame<Expression> arguments(context.scratch);
-    for (SyntaxElement item : items) {
-        if (braced(item))
-            return context.not_yet(item, "over.match.list",
-                                   "a braced-init-list as a constructor's "
-                                   "argument");
-        auto value = ExpressionRules(context).expression(item);
+    if (destination.as_array()) {
+        /* /3.3: "Otherwise, if T is a character array and the initializer
+           list has a single element that is an appropriately-typed string
+           literal ([dcl.init.string]), initialization is performed as
+           described in that section." */
+        if (single && initializes_from_string(destination, *single))
+            return string_initialize(destination, *single);
+        ListCursor cursor{.list = list};
+        return aggregate_array(destination, cursor, false);
+    }
+    /* /3.1: "If the braced-init-list contains a
+       designated-initializer-list, T shall be an aggregate class." */
+    if (designated)
+        return context.ill_formed(
+            list.argument(0).where(), "dcl.init.list",
+            "initialization of non-aggregate type '{}' with a designated "
+            "initializer list",
+            destination);
+    if (c) {
+        /* /3.5: "Otherwise, if the initializer list has no elements and T
+           is a class type with a default constructor, the object is
+           value-initialized."; /3.6: "Otherwise, if T is a specialization
+           of std::initializer_list<E>, the object is constructed as
+           described below." */
+        if (auto element = initializer_list_element(destination))
+            return initializer_list_object(*c, *element, list);
+        return class_list_initialize(*c, list, copy);
+    }
+    /* /3.11: "Otherwise, if the initializer list has no elements, the
+       object is value-initialized." */
+    if (count == 0)
+        return value_initialize(destination, list.where());
+    /* /3.12: "Otherwise, the program is ill-formed." */
+    if (count != 1)
+        return context.ill_formed(list.where(), "dcl.init.list",
+                                  "excess elements in scalar initializer");
+    /* (`int i = {{1}}`: [over.ics.list]/9 has it only as clang does, with
+       a warning) */
+    if (!single)
+        return context.not_yet(list.where(), "dcl.init.list",
+                               "a braced-init-list for a scalar in a "
+                               "braced-init-list");
+    /* /3.8: "Otherwise, if T is an enumeration with a fixed underlying type
+       ([dcl.enum]), the initializer-list has a single element v, and the
+       initialization is direct-list-initialization, the object is
+       initialized with the value T(v) ([expr.type.conv]); if a narrowing
+       conversion is required to convert v to the underlying type of T,
+       the program is ill-formed." */
+    if (auto enumeration = destination.as_enumeration();
+        enumeration && !copy && enumeration->has_fixed_underlying_type() &&
+        single->type().is_arithmetic()) {
+        auto value = pointer_value(*single);
         if (!value)
             return value.failure();
-        arguments.append(*value);
+        Type underlying = Type::fundamental(destination.representation());
+        if (Checked checked = check_narrowing(underlying, *value); !checked)
+            return checked.failure();
+        return ExpressionRules(context).explicit_conversion(
+            single->where(), destination, *single, WrittenCast::Functional);
     }
-    /* (clang's errors are at what is initialized) */
-    SyntaxElement initialized = entity.written;
-    if (!initialized)
-        initialized = at;
-    auto made = construct(initialized, c, arguments, true);
-    if (!made || made->kind() != ExpressionKind::Construct)
-        return made;
-    /* [over.match.list]/1: "In copy-list-initialization, if an explicit
-       constructor is chosen, the initialization is ill-formed." */
-    if (copy && made->called().is_explicit())
-        return context.ill_formed(initialized, "over.match.list",
-                                  "chosen constructor is explicit in "
-                                  "copy-initialization");
-    /* "If a narrowing conversion (see below) is required to convert any of
-       the arguments, the program is ill-formed." */
-    uint32_t i = 0;
-    /* (named: gcc's -Wdangling-reference on a temporary's range) */
-    Function called = made->called();
-    ParameterList parameters = called.parameters();
-    for (Parameter parameter : parameters) {
-        /* (the rest take their default arguments) */
-        if (i == arguments.size())
-            break;
-        Expression argument = arguments[i++];
-        if (!parameter.type.is_arithmetic() || !argument.type().is_arithmetic())
-            continue;
-        auto converted = pointer_value(argument);
+    /* /3.9: "Otherwise, if the initializer list has a single element of
+       type E and either T is not a reference type or its referenced type
+       is reference-related to E, the object or reference is initialized
+       from that element ...; if a narrowing conversion (see below) is
+       required to convert the element to T, the program is ill-formed." */
+    return list_element(destination, *single);
+}
+
+/* /3.9 of a reference, and /3.10: "Otherwise, if T is a reference type, a
+   prvalue of the type referenced by T is generated.  The prvalue
+   initializes its result object by copy-list-initialization.  The prvalue
+   is then used to direct-initialize the reference." */
+Analysed<Expression> InitializationRules::reference_list_initialize(
+    Type destination, Expression list, Optional<Expression> single, bool copy)
+{
+    (void)copy;
+    ReferenceType reference = *destination.as_reference();
+    Type referred = reference.referred();
+    if (single) {
+        Type from = single->type();
+        bool related =
+            context.unqualified(referred) == context.unqualified(from) ||
+            derived_to_base(from, referred);
+        if (related)
+            return bind_reference(reference, *single);
+    }
+    if (reference.is_lvalue() && !referred.is_const())
+        return context.ill_formed(list.where(), "dcl.init.list",
+                                  "non-const lvalue reference to type '{}' "
+                                  "cannot bind to an initializer list "
+                                  "temporary",
+                                  referred);
+    auto value = list_initialize(referred, list, true);
+    if (!value)
+        return value.failure();
+    /* (an array of unknown bound: of the list's elements) */
+    if (referred.as_array())
+        referred = value->type();
+    if (!value->is_prvalue())
+        return *value;
+    return new (context) Materialize(*value, referred);
+}
+
+/* [dcl.init.list]/5: "An object of type std::initializer_list<E> is
+   constructed from an initializer list as if the implementation generated
+   and materialized ([conv.rval]) a prvalue of type "array of N const E",
+   where N is the number of elements in the initializer list.  Each element
+   of that array is copy-initialized with the corresponding element of the
+   initializer list, and the std::initializer_list<E> object is constructed
+   to refer to that array."  The object is modelled as the initialization
+   of the library class's two members ([support.initlist]: a pointer and a
+   length) */
+Analysed<Expression>
+InitializationRules::initializer_list_object(Class c, Type element,
+                                             Expression list)
+{
+    Location at = list.where();
+    ScratchFrame<Declaration> members(context.scratch);
+    for (Declaration d : c.members())
+        if (d.as_data_member())
+            members.append(d);
+    Optional<PointerType> begin;
+    if (members.size() == 2)
+        begin = members[0].as_data_member()->type().as_pointer();
+    if (!begin || !members[1].as_data_member()->type().is_integral() ||
+        !(context.unqualified(begin->pointee()) ==
+          context.unqualified(element)))
+        return context.not_yet(at, "support.initlist",
+                               "a std::initializer_list of other members than "
+                               "a pointer and a length");
+    uint32_t count = list.argument_count();
+    ScratchFrame<Expression> elements(context.scratch);
+    for (uint32_t i = 0; i < count; i++) {
+        Expression clause = list.argument(i);
+        Analysed<Expression> value(clause);
+        if (clause.kind() == ExpressionKind::BracedList)
+            value = list_initialize(element, clause, true);
+        else
+            value = list_element(element, clause);
+        if (!value)
+            return value.failure();
+        elements.append(*value);
+    }
+    Type pointer = begin->type().unqualified();
+    Type length = members[1].as_data_member()->type().unqualified();
+    ScratchFrame<Expression> listed(context.scratch);
+    if (count == 0) {
+        auto null = value_initialize(pointer, at);
+        if (!null)
+            return null.failure();
+        listed.append(*null);
+    } else {
+        Type array = context.array_of(
+            context.qualified(element, {.const_ = true}), count);
+        Expression made =
+            new (context) ArrayInitialization(at, array, elements);
+        listed.append(new (context) ConversionExpression(
+            new (context) Materialize(made), pointer,
+            ConversionKind::BackingArray));
+    }
+    listed.append(new (context) LiteralExpression(at, length, count,
+                                                  LiteralCategory::Integer));
+    return new (context) AggregateInitialization(at, c, listed);
+}
+
+/* /3.9: an object from a list's single element, narrowing checked */
+Analysed<Expression> InitializationRules::list_element(Type destination,
+                                                       Expression value)
+{
+    if (destination.as_reference())
+        return copy_initialize(destination, value);
+    Type source = value.type();
+    if (source.is_arithmetic() || source.is_enumeration() ||
+        source.as_pointer() || source.as_array() || source.as_function_type()) {
+        auto converted = pointer_value(value);
         if (!converted)
             return converted.failure();
-        if (Checked checked = check_narrowing(parameter.type, *converted);
-            !checked)
+        auto checked = check_narrowing(destination, *converted);
+        if (!checked)
             return checked.failure();
     }
-    return made;
-}
-
-/* [dcl.init.aggr]/3: "When an aggregate is initialized by an initializer
-   list as specified in [dcl.init.list], ... the explicitly initialized
-   elements of the aggregate are the first n elements of the aggregate,
-   where n is the number of elements in the initializer list"; /5: "For
-   a non-union aggregate, each element that is not an explicitly
-   initialized element is initialized as follows: If the element has a
-   default member initializer ([class.mem]), the element is initialized
-   from that initializer.  Otherwise, if the element is not a reference,
-   the element is copy-initialized from an empty initializer list" */
-Analysed<Expression> InitializationRules::aggregate_initialize(
-    Class c, const ScratchFrame<SyntaxElement> &items, SyntaxElement at,
-    Optional<Expression> first)
-{
-    if (c.key() == ClassKey::Union)
-        return union_initialize(c, items, at, first);
-    if (c.bases().begin() != c.bases().end())
-        return context.not_yet(at, "dcl.init.aggr",
-                               "aggregate initialization of a class with "
-                               "base classes");
-    OwnedArray<Expression> elements;
-    uint32_t i = 0;
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        Optional<Expression> analysed;
-        if (i == 0)
-            analysed = first;
-        Analysed<Expression> element =
-            aggregate_member(*member, at, i, items, analysed);
-        if (i < items.size())
-            i++;
-        if (!element)
-            return element.failure();
-        elements.append(*element);
-    }
-    /* /3: "the number of elements in the initializer list ... shall not
-       exceed the number of elements in the aggregate" (clang's words) */
-    if (i < items.size())
-        return context.ill_formed(items[i], "dcl.init.aggr",
-                                  "excess elements in struct initializer");
-    ScratchFrame<Expression> listed(context.scratch);
-    for (Expression element : elements)
-        listed.append(element);
-    return new (context) AggregateInitialization(at, c, listed);
-}
-
-/* [dcl.init.aggr]/3.2: "If the initializer list is a brace-enclosed
-   initializer-list, the explicitly initialized elements of the aggregate
-   are the first n elements of the aggregate", a union's one; /5: "If the
-   aggregate is a union and the initializer list is empty, then if any
-   variant member has a default member initializer, that member is
-   initialized from its default member initializer; otherwise, the first
-   member of the union (if any) is copy-initialized from an empty
-   initializer list" */
-Analysed<Expression> InitializationRules::union_initialize(
-    Class c, const ScratchFrame<SyntaxElement> &items, SyntaxElement at,
-    Optional<Expression> first)
-{
-    /* [dcl.init.aggr]/19: "When a union is initialized with an
-       initializer list, there shall not be more than one explicitly
-       initialized element" (clang's words) */
-    if (items.size() > 1)
-        return context.ill_formed(items[1], "dcl.init.aggr",
-                                  "excess elements in union initializer");
-    Optional<DataMember> initialized;
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        if (items.empty() && member->default_initializer()) {
-            initialized = *member;
-            break;
-        }
-        if (!initialized)
-            initialized = *member;
-    }
-    ScratchFrame<Expression> listed(context.scratch);
-    if (initialized) {
-        Analysed<Expression> element =
-            aggregate_member(*initialized, at, 0, items, first);
-        if (!element)
-            return element.failure();
-        listed.append(*element);
-        return new (context)
-            AggregateInitialization(at, c, *initialized, listed);
-    }
-    if (!items.empty()) {
-        return context.ill_formed(items[0], "dcl.init.aggr",
-                                  "excess elements in union initializer");
-    }
-    return new (context) AggregateInitialization(at, c, listed);
-}
-
-/* [dcl.init.aggr]/4.2: "Otherwise, the element is copy-initialized from
-   the corresponding initializer-clause or is initialized with the
-   brace-or-equal-initializer of the corresponding
-   designated-initializer-clause.  If that initializer is of the form
-   assignment-expression or = assignment-expression and a narrowing
-   conversion ([dcl.init.list]) is required to convert the expression,
-   the program is ill-formed." */
-Analysed<Expression>
-InitializationRules::aggregate_element(DataMember member, SyntaxElement item,
-                                       Optional<Expression> analysed)
-{
-    Type type = member.type();
-    if (type.as_array())
-        return context.not_yet(item, "dcl.init.aggr",
-                               "aggregate initialization of an array member");
-    if (braced(item))
-        return list_initialize(type, BracedInitList(item), true);
-    if (!analysed) {
-        auto value = ExpressionRules(context).expression(item);
-        if (!value)
-            return value.failure();
-        analysed = *value;
-    }
-    Optional<Expression> value = analysed;
-    /* /4.2's note: "If the initializer-clause is an expression ... the
-       element is initialized from it"; a subaggregate's elements without
-       braces ([dcl.init.aggr]/16, brace elision) are not analysed yet */
-    auto inner = type.as_class();
-    auto given = value->type().as_class();
-    bool same_class =
-        inner && given && Type::of_class(*given) == Type::of_class(*inner);
-    if (inner && !same_class && !derived_to_base(value->type(), type))
-        return context.not_yet(item, "dcl.init.aggr", "brace elision");
-    if (type.as_class())
-        return copy_initialize(type, *value);
-    return list_element(type, *value);
-}
-
-Analysed<Expression> InitializationRules::aggregate_member(
-    DataMember member, SyntaxElement at, uint32_t i,
-    const ScratchFrame<SyntaxElement> &items, Optional<Expression> analysed)
-{
-    if (i < items.size())
-        return aggregate_element(member, items[i], analysed);
-    if (auto initializer = member.default_initializer()) {
-        if (Checked used = ConstantExpressionRules(context).default_initialized(
-                member, context.enclosing_function());
-            !used)
-            return used.failure();
-        return *initializer;
-    }
-    Type type = member.type();
-    if (type.as_array())
-        return context.not_yet(at, "dcl.init.aggr",
-                               "an array member initialized by an empty "
-                               "initializer list");
-    if (auto inner = type.as_class()) {
-        ScratchFrame<SyntaxElement> none(context.scratch);
-        return class_list_initialize(type, *inner, none, at, true);
-    }
-    /* [dcl.init.list]/3.11: "if the initializer list has no elements, the
-       object is value-initialized" */
-    return value_initialize(type, context.location(at));
+    return copy_initialize(destination, value);
 }
 
 } // namespace cplusplus::sema2

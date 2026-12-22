@@ -266,6 +266,14 @@ Analysed<Expression> ExpressionRules::pointer_operation(Location at,
            class template specialization's implicitly instantiated */
         if (Checked made = TemplateRules(context).complete(pointee); !made)
             return made.failure();
+        Type element = pointee;
+        while (auto inner = element.as_array()) {
+            if (inner->is_variable())
+                return context.not_yet(at, "ext:clang_vla",
+                                       "arithmetic on a pointer to a "
+                                       "variable length array");
+            element = inner->element();
+        }
         if (!context.layout(pointee))
             return context.ill_formed(at, "expr.add",
                                       "arithmetic on a pointer to an "
@@ -360,7 +368,15 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
     auto sum = pointer_operation(at, BinaryOperator::Add, *a, *b);
     if (!sum)
         return sum.failure();
-    return built_in_address_or_indirection(at, true, *sum);
+    auto element = built_in_address_or_indirection(at, true, *sum);
+    /* [expr.sub]/1: "in the case of an array operand, the result is an
+       lvalue if that operand is an lvalue and an xvalue otherwise" */
+    if (!element || element->kind() != ExpressionKind::Indirection ||
+        !((left.type().as_array() && !left.is_lvalue()) ||
+          (right.type().as_array() && !right.is_lvalue())))
+        return element;
+    return new (context) Indirection(at, element->operand(), element->type(),
+                                     ValueCategory::Xvalue);
 }
 
 /* clang: "invalid operands to binary expression ('A' and 'B')", of the

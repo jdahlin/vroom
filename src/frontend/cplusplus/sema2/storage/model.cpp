@@ -59,6 +59,8 @@ Expression Expression::operand() const
     if (record.kind == ExpressionKind::Noexcept ||
         record.kind == ExpressionKind::ConstantProbe)
         return {*home, record.payload.noexcept_.operand};
+    if (record.kind == ExpressionKind::Designated)
+        return {*home, record.payload.designated.clause};
     if (record.kind == ExpressionKind::Constant ||
         record.kind == ExpressionKind::OffsetOf)
         return {*home, record.payload.evaluated.invocation};
@@ -198,7 +200,8 @@ static Run<ExpressionIndex> call_arguments(const Storage &home,
         return record.payload.call_through.arguments;
     if (record.kind == ExpressionKind::MemberCall ||
         record.kind == ExpressionKind::Construct ||
-        record.kind == ExpressionKind::Aggregate)
+        record.kind == ExpressionKind::Aggregate ||
+        record.kind == ExpressionKind::BracedList)
         return record.payload.call.arguments;
     return record.of(ExpressionKind::Call).call.arguments;
 }
@@ -224,6 +227,13 @@ Expression Expression::argument(uint32_t i) const
     i += arguments_after_object(*home, slot);
     check_element(i < arguments.count);
     return {*home, home->expression_lists[arguments.first.after(i)]};
+}
+
+DesignatedElement Expression::designator() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::Designated)
+        .designated.element;
 }
 
 DependentForm Expression::dependent_form() const
@@ -376,6 +386,10 @@ bool Expression::is_value_dependent() const
     case ExpressionKind::VariableTemplateId:
     case ExpressionKind::Requires:
         return true;
+    /* (one of a template is made again by each instantiation, which has
+       its variables) */
+    case ExpressionKind::StatementExpression:
+        return home->expressions[slot].payload.block.templated;
     default:
         break;
     }
@@ -474,7 +488,8 @@ Optional<Expression> Statement::operand() const
 {
     return handle<Expression>(
         *home, home->statements[slot]
-                   .of(StatementKind::Return, StatementKind::Expression)
+                   .of(StatementKind::Return, StatementKind::Expression,
+                       StatementKind::ComputedGoto, StatementKind::Assume)
                    .operand);
 }
 
@@ -496,9 +511,19 @@ loop_of(const Storage::StatementRecord &s)
 Optional<Statement> Statement::init_statement() const
 {
     const Storage::StatementRecord &s = home->statements[slot];
+    if (s.condition_declared)
+        return none_value;
     if (s.kind != StatementKind::If)
         return handle<Statement>(*home, loop_of(s).init);
     return handle<Statement>(*home, s.of(StatementKind::If).selection.init);
+}
+
+Optional<Statement> Statement::condition_declaration() const
+{
+    const Storage::StatementRecord &s = home->statements[slot];
+    if (!s.condition_declared)
+        return none_value;
+    return handle<Statement>(*home, loop_of(s).init);
 }
 
 Optional<Expression> Statement::loop_condition() const
@@ -508,7 +533,10 @@ Optional<Expression> Statement::loop_condition() const
 
 Statement Statement::body() const
 {
-    return {*home, loop_of(home->statements[slot]).body};
+    const Storage::StatementRecord &s = home->statements[slot];
+    if (s.kind == StatementKind::RangeFor)
+        return {*home, s.payload.ranged.body};
+    return {*home, loop_of(s).body};
 }
 
 Optional<Expression> Statement::increment() const
@@ -516,18 +544,130 @@ Optional<Expression> Statement::increment() const
     return handle<Expression>(*home, loop_of(home->statements[slot]).increment);
 }
 
+bool Statement::is_default() const
+{
+    return !home->statements[slot].of(StatementKind::Case).labeled.value;
+}
+
+Optional<Expression> Statement::case_expression() const
+{
+    return handle<Expression>(
+        *home, home->statements[slot].of(StatementKind::Case).labeled.value);
+}
+
+Optional<Expression> Statement::case_last_expression() const
+{
+    return handle<Expression>(
+        *home, home->statements[slot].of(StatementKind::Case).labeled.last);
+}
+
+/* (a dependent one has no value yet) */
+static Optional<uint64_t> literal_value(Optional<Expression> e)
+{
+    if (!e || e->kind() != ExpressionKind::Literal)
+        return none_value;
+    return e->value();
+}
+
 Optional<uint64_t> Statement::case_value() const
 {
-    const auto &l = home->statements[slot].of(StatementKind::Case).labeled;
-    if (l.is_default)
-        return none_value;
-    return (static_cast<uint64_t>(l.high) << 32) | l.low;
+    return literal_value(case_expression());
+}
+
+Optional<uint64_t> Statement::case_last() const
+{
+    return literal_value(case_last_expression());
 }
 
 Statement Statement::labeled() const
 {
+    const Storage::StatementRecord &s = home->statements[slot];
+    if (s.kind == StatementKind::Case)
+        return {*home, s.payload.labeled.statement};
+    return {*home, *s.of(StatementKind::Label, StatementKind::LocalLabel,
+                         StatementKind::Label)
+                        .marked.statement};
+}
+
+Assembly Statement::assembly() const
+{
+    return {*home, home->statements[slot].of(StatementKind::Assembly).assembly};
+}
+
+AssemblyForm Assembly::form() const
+{
+    return home->assemblies[slot].form;
+}
+
+uint32_t Assembly::part_count() const
+{
+    return home->assemblies[slot].count;
+}
+
+AssemblyPart Assembly::part(uint32_t i) const
+{
+    const Storage::AssemblyRecord &whole = home->assemblies[slot];
+    check_element(i < whole.count);
+    const Storage::AssemblyPartRecord &part =
+        home->assembly_parts[whole.first.after(i)];
+    return {.kind = part.kind,
+            .name = part.name,
+            .constraint = part.constraint,
+            .operand = handle<Expression>(*home, part.operand),
+            .label = handle<Label>(*home, part.label)};
+}
+
+Label Statement::label() const
+{
+    return {*home, home->statements[slot]
+                       .of(StatementKind::Label, StatementKind::LocalLabel,
+                           StatementKind::Goto)
+                       .marked.label};
+}
+
+Expression Statement::range() const
+{
     return {*home,
-            home->statements[slot].of(StatementKind::Case).labeled.statement};
+            home->statements[slot].of(StatementKind::RangeFor).ranged.range};
+}
+
+Variable Statement::range_variable() const
+{
+    return {*home,
+            home->statements[slot].of(StatementKind::RangeFor).ranged.variable};
+}
+
+Type Statement::range_declared_type() const
+{
+    return Expression(*home, home->statements[slot]
+                                 .of(StatementKind::RangeFor)
+                                 .ranged.declared)
+        .type();
+}
+
+Name Label::name() const
+{
+    return home->labels[slot].name;
+}
+
+Location Label::where() const
+{
+    return home->labels[slot].where;
+}
+
+Optional<Scope> Label::scope() const
+{
+    return handle<Scope>(*home, home->labels[slot].scope);
+}
+
+DeclarationIndex Label::declared_before() const
+{
+    return *home->labels[slot].before;
+}
+
+bool Label::address_taken() const
+{
+    return home->labels[slot].address_taken;
 }
 
 Expression Statement::condition() const
@@ -672,6 +812,42 @@ variable_record(const Storage &storage, DeclarationIndex declaration)
 {
     return storage
         .variables[storage.declarations[declaration].detail.variable_record()];
+}
+
+Type Function::declared_return_type() const
+{
+    if (auto declared = record().declared_return)
+        return Type::bound(*home, *declared);
+    return return_type();
+}
+
+bool Function::has_undeduced_return() const
+{
+    return !record().declared_return && return_type().has_placeholder();
+}
+
+bool Function::is_templated() const
+{
+    if (specialization() || instantiated_from())
+        return false;
+    for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
+        if (s->kind() == ScopeKind::TemplateParameters)
+            return true;
+        auto owner = s->owner();
+        if (!owner)
+            continue;
+        if (auto c = owner->as_class();
+            c && (c->specialization() || Declaration(*c).instantiated_from()))
+            return false;
+    }
+    return false;
+}
+
+Type Variable::declared_type() const
+{
+    if (auto written = record().placeholder)
+        return Type::bound(*home, *written);
+    return type();
 }
 
 Type Function::return_type() const
@@ -865,6 +1041,8 @@ bool Function::is_constructor() const
 Optional<Expression> Function::member_initializer(Declaration target) const
 {
     const auto &stored = record();
+    if (stored.initialized.count == 0)
+        return none_value;
     for (auto [variable, initializer] :
          std::views::zip(home->variable_lists.run(stored.initialized.first,
                                                   stored.initialized.count),
@@ -925,10 +1103,15 @@ uint64_t Variable::constant_value() const
     return record().value;
 }
 
+Optional<Expression> Variable::binding() const
+{
+    return handle<Expression>(*home, record().binding);
+}
+
 bool Variable::is_potentially_constant() const
 {
     Type t = type();
-    if (t.as_reference())
+    if (t.as_reference() || record().binding)
         return false;
     if (is_constexpr())
         return true;
@@ -986,6 +1169,13 @@ BuiltinId Function::builtin() const
 bool Function::is_main() const
 {
     return record().main;
+}
+
+Location Variable::definition_where() const
+{
+    if (auto at = record().defined_at)
+        return *at;
+    return where();
 }
 
 Type Variable::type() const
@@ -1056,6 +1246,19 @@ Optional<Expression> Expression::measured_operand() const
     if (!measured.of_expression)
         return none_value;
     return Expression(*home, measured.of.operand);
+}
+
+Statement Expression::body() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::StatementExpression)
+                       .block.body};
+}
+
+Label Expression::label() const
+{
+    return {*home,
+            home->expressions[slot].of(ExpressionKind::LabelAddress).label};
 }
 
 Type Expression::measured_type() const
@@ -1153,6 +1356,11 @@ ScopeKind Scope::kind() const
     return home->scopes[slot].kind;
 }
 
+ScopeEntry Scope::entry() const
+{
+    return home->scopes[slot].entry;
+}
+
 Optional<Scope> Scope::enclosing() const
 {
     return handle<Scope>(*home, home->scopes[slot].enclosing);
@@ -1240,6 +1448,20 @@ LookupResult::Iterator &LookupResult::Iterator::operator++()
     if (at && bound && !(*at).precedes(*bound))
         at = none_value;
     return *this;
+}
+
+bool LookupResult::has_non_static_member_function() const
+{
+    for (Declaration d : *this) {
+        Optional<Function> f = d.as_function();
+        /* [temp.mem]/1: a member function template, by its pattern */
+        if (auto t = d.as_template())
+            if (auto pattern = t->pattern())
+                f = pattern->as_function();
+        if (f && f->object_class())
+            return true;
+    }
+    return false;
 }
 
 LookupResult LookupResult::declared_before(DeclarationIndex limit) const
@@ -1427,6 +1649,16 @@ bool Class::is_friend(Declaration d) const
             return true;
     }
     return false;
+}
+
+Optional<Declaration> Class::next_friend(Optional<FriendIndex> &cursor) const
+{
+    if (!cursor)
+        return none_value;
+    const FriendRecord &record = home->friends[*cursor];
+    Declaration befriended(*home, record.friend_);
+    cursor = record.next;
+    return befriended;
 }
 
 bool Declaration::is_hidden() const
@@ -1657,6 +1889,11 @@ Optional<DataMember> Declaration::as_data_member() const
 Scope Class::members() const
 {
     return {*home, record().members};
+}
+
+bool Class::has_lost_members() const
+{
+    return record().lost_members;
 }
 
 ClassKey Class::key() const
@@ -1993,6 +2230,34 @@ Type Type::dependent(Storage &storage)
     CompoundTypeIndex made =
         storage.compound_types.intern({.kind = CompoundKind::Dependent});
     return bound(storage, StoredType::compound(made));
+}
+
+Type Type::decltype_auto(Storage &storage)
+{
+    CompoundTypeIndex made =
+        storage.compound_types.intern({.kind = CompoundKind::DecltypeAuto});
+    return bound(storage, StoredType::compound(made));
+}
+
+bool Type::is_decltype_auto() const
+{
+    auto record = stored_.compound_record();
+    return record &&
+           home->compound_types[*record].kind == CompoundKind::DecltypeAuto;
+}
+
+bool Type::has_placeholder() const
+{
+    if (is_placeholder() || is_decltype_auto())
+        return true;
+    if (auto pointer = as_pointer())
+        return pointer->pointee().has_placeholder();
+    if (auto reference = as_reference())
+        return reference->referred().has_placeholder();
+    if (auto array = as_array())
+        return array->element().has_placeholder();
+    auto function = as_function_type();
+    return function && function->return_type().has_placeholder();
 }
 
 bool Type::is_dependent() const

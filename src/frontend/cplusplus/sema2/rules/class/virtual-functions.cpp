@@ -105,6 +105,10 @@ Checked DeclarationRules::virtual_function(SyntaxElement id, Function f,
         /* [class.virtual]/8: "The return type of an overriding function
            shall be either identical to the return type of the overridden
            function or covariant with the classes of the functions" */
+        if (f.declared_return_type().has_placeholder())
+            return context.ill_formed(id, "dcl.spec.auto",
+                                      "function with deduced return type "
+                                      "cannot be virtual");
         Type mine = f.return_type();
         Type theirs = overridden->return_type();
         if (!(mine == theirs)) {

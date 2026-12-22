@@ -48,6 +48,13 @@ template <typename Analyse>
 Analysed<Optional<Expression>> well_formed(Context &context, Analyse analyse)
 {
     Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
+    /* "Access checking is performed as if in a context unrelated to" the
+       types */
+    Scope global = context.scope();
+    while (auto around = global.enclosing())
+        global = *around;
+    EnteredScope unrelated(context, global);
+    OutsideFunction no_member(context);
     Diagnostics::Trap trap(context);
     uint32_t refused = context.refusals();
     Analysed<Expression> made = analyse();
@@ -78,7 +85,8 @@ bool calls_only_trivial(Expression e)
     case ExpressionKind::Construct:
         return false;
     case ExpressionKind::ValueInitialize:
-        return e.type().as_class()->has_trivial_default_constructor();
+        return !e.type().as_class() ||
+               e.type().as_class()->has_trivial_default_constructor();
     default:
         break;
     }
@@ -158,11 +166,6 @@ ExpressionRules::direct_initialization(Location at,
         arguments.append(declared_value(context, at, types[i]));
     if (c)
         return well_formed(context, [&]() -> Analysed<Expression> {
-            /* (a copy of its own class or a derived one's object) */
-            if (arguments.size() == 1 && arguments[0].type().as_class() &&
-                !c->has_constructors())
-                return initialization.copy_initialize(unqualified(destination),
-                                                      arguments[0]);
             return initialization.construct(SyntaxElement{}, at, *c, arguments);
         });
     if (given > 1 || (given == 0 && destination.as_reference()))

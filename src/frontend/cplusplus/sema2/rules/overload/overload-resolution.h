@@ -62,6 +62,8 @@ class OverloadResolution
         written_arguments = &list;
     }
     /* [over.match.viable]: a candidate function */
+    /* [over.match.viable]/2: a candidate has parameters for the arguments */
+    bool takes_the_arguments() const;
     void consider(Function candidate);
     /* [over.match.viable]/2 of a call's one function type (as clang: too
        few at the closing parenthesis, too many at the first argument past
@@ -96,6 +98,7 @@ class OverloadResolution
     Analysed<bool>
     built_in_is_better(Function best,
                        const ScratchFrame<ConversionSequence> &sequences);
+    Checked rank(ScratchFrame<ConversionSequence> &sequences);
     bool viable_by_count(Function f) const;
     /* clang's word for a candidate in its notes */
     const char *candidate_kind() const

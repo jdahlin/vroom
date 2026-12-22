@@ -275,6 +275,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     if (defined.key() == ClassKey::Union && initializers.size() > 1)
         return context.ill_formed(initializers[1].initializer, "class.union",
                                   "initializing multiple members of union");
+    /* (before the initializers and bodies, whose calls use them) */
     if (!nested) {
         deferred_default_arguments(defined, defaults);
         deferred_exceptions(exceptions);
@@ -359,6 +360,13 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
         return class_named(syntax::class_key(written), written.identifier(),
                            *key, false);
     }
+    /* [basic.scope.pdecl]/7.2: "the identifier is declared in the smallest
+       namespace or block scope that contains the declaration" */
+    Scope region = context.scope();
+    while (!declaration_alone && region.kind() != ScopeKind::Namespace &&
+           !region.is_block())
+        region = *region.enclosing();
+    EnteredScope declared_in(context, region);
     return class_named(syntax::class_key(written), written.identifier(), *key,
                        false);
 }
@@ -706,8 +714,10 @@ void DeclarationRules::member_declaration(
                          .placeholder_allowed = true};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    !declarators.empty(), flags);
-    if (!type)
+    if (!type) {
+        context.lose_member(*context.scope().owner()->as_class());
         return;
+    }
     /* [class.mem]/13: "The optional attribute-specifier-seq in a
        member-declaration appertains to each of the entities declared by
        the member-declarators" (none: checked here) */
@@ -842,6 +852,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         if (!not_constinit(flags))
             return;
     if (meaning->function) {
+        if (!placeholder_of_virtual(flags, *meaning))
+            return;
         auto declared = member_function(*meaning, type, flags.constexpr_,
                                         static_, virtuals);
         if (declared &&
@@ -881,6 +893,13 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     if (!(asked.without_alignment() == SymbolAttributes()) &&
         !no_effects(context, meaning->effects))
         return;
+    /* [dcl.spec.auto]/6: "A program that uses a placeholder type in a context not
+       explicitly allowed in this subclause is ill-formed." */
+    if (type.has_placeholder()) {
+        context.ill_formed(flags.placeholder, "dcl.spec.auto",
+                           "'auto' not allowed in non-static class member");
+        return;
+    }
     auto member_declared = data_member(
         meaning->id, type, flags.storage.kind == StorageClass::Mutable);
     if (member_declared && asked.asks_alignment()) {
@@ -1480,6 +1499,13 @@ void DeclarationRules::deferred_default_arguments(
                 members.append(*pattern->as_function());
         }
     }
+    /* (a friend definition's are in the class's complete-class context,
+       too) */
+    Optional<FriendIndex> cursor = of.first_friend();
+    while (auto befriended = of.next_friend(cursor))
+        if (auto function = befriended->as_function();
+            function && !function->member_of())
+            members.append(*function);
     for (Function function : members) {
         uint32_t i = 0;
         for (Parameter parameter : function.parameters()) {

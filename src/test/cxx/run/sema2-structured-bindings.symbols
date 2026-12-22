@@ -1,0 +1,19 @@
+_GLOBAL__sub_I_sema2_structured_bindings.cpp local
+_Z1fI4BaseEiT_ weak comdat
+_Z2mkv global
+_ZDC2ga2gb2gcE global
+_ZN1CC2ERKS_ weak comdat
+_ZN1CC2Ei weak comdat
+_ZN1CD2Ev weak comdat
+_ZN1N1TC2Ev weak comdat
+_ZN1N3getILm0EEEDaONS_1TE weak comdat
+_ZN1N3getILm0EEERDaRNS_1TE weak comdat
+_ZN1N3getILm1EEEDaONS_1TE weak comdat
+_ZN1N3getILm1EEERDaRNS_1TE weak comdat
+_ZN1Q3arrE global
+_ZN1QDC1u1vEE global
+_ZN1QDC2qa2qbEE global
+__cxx_global_var_init local
+gp global
+main global
+once global

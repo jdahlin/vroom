@@ -53,6 +53,8 @@ struct Claims {
     Corpus corpus;
     Array<SourceFile> files;
     char *intended = nullptr;
+    /* the checkout and its slash, which intended's places leave out */
+    char *root = nullptr;
 };
 Claims claims;
 
@@ -157,7 +159,11 @@ bool runs_meet(const Array<Claim> &a, int a0, int a1, const Array<Claim> &b,
 
 bool is_intended(const Claim &c)
 {
-    char *row = text_format("\n%s\t%s\t", c.place, c.says);
+    const char *place = c.place;
+    size_t root = strlen(claims.root);
+    if (!strncmp(place, claims.root, root))
+        place += root;
+    char *row = text_format("\n%s\t%s\t", place, c.says);
     bool found = strstr(claims.intended, row) != nullptr;
     free(row);
     return found;
@@ -218,6 +224,7 @@ char *judge_file(void *, const Instance &instance)
 {
     SourceFile &s = claims.files.v[instance.index];
     std::array<std::array<Array<Claim>, part_count>, 2> rows;
+    char *why = nullptr;
     for (size_t side = 0; side < 2; side++) {
         Array<char *> args;
         for (char *a : s.file->args)
@@ -232,11 +239,13 @@ char *judge_file(void *, const Instance &instance)
         char *diagnostics = nullptr, *out = nullptr;
         compile_capture(s.file->directory, args.v, args.n, &diagnostics, &out);
         claims_read(out, rows[side]);
+        /* (its claims are lost, which is no agreement) */
+        if (side && strstr(diagnostics, "internal error"))
+            why = text_dup("internal error with -fsema2: no claims compared\n");
         free(diagnostics);
         free(out);
         free(args.v);
     }
-    char *why = nullptr;
     for (int part = 1; part < static_cast<int>(Part::Places); part++)
         compare(rows[0][static_cast<size_t>(part)],
                 rows[1][static_cast<size_t>(part)],
@@ -252,6 +261,7 @@ int run_sema2_claims(const Host &h, const Options &o)
     char *path =
         text_format("%s/src/test/cxx/sema2/claims-intended.tsv", h.source_root);
     size_t length = 0;
+    claims.root = text_format("%s/", h.source_root);
     claims.intended =
         text_format("\n%s", text_or_empty(file_text(path, &length)));
     free(path);

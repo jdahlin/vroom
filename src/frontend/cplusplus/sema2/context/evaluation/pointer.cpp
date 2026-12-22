@@ -25,6 +25,7 @@ Optional<Type> Evaluator::root_type(ConstantAddress at) const
     case Base::Null:
     case Base::Function:
     case Base::VirtualTable:
+    case Base::Label:
         break;
     }
     return none_value;

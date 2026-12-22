@@ -34,6 +34,8 @@ enum class AttributeSubject : uint8_t {
 enum class AttributeMeaning : uint8_t {
     /* [dcl.attr.fallthrough] */
     Fallthrough,
+    /* C++23's assume ([ext:clang_later_edition_features]) */
+    Assume,
     /* it changes nothing generated or laid out: a diagnostic, a hint to
        an optimizer or a tool ([dcl.attr.grammar]/6 for an
        implementation's) */
@@ -92,7 +94,7 @@ struct AttributeEffects {
 [[nodiscard]] Checked no_effects(Context &context,
                                  const AttributeEffects &effects);
 
-/* [ext:gnu_asm_label], [ext:gnu_attributes]: the asm label and the
+/* [ext:gnu_asm_labels], [ext:gnu_attributes]: the asm label and the
    attributes `written` after a declarator ({}: none), added to `effects` */
 [[nodiscard]] Checked gnu_declarator(Context &context, SyntaxElement written,
                                      AttributeEffects &effects);

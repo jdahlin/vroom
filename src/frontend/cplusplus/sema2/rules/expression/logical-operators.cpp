@@ -174,20 +174,31 @@ ExpressionRules::conditional_operation(ConditionalOperation written)
             dependent_operation(written, DependentForm::Conditional, 0,
                                 *condition, *if_true, *if_false))
         return *dependent;
-    auto converted = contextually_converted(parts.condition(), *condition);
+    return conditional_values(
+        context.location(written),
+        context.location(syntax::conditional_question(written)), *condition,
+        *if_true, *if_false);
+}
+
+/* the same of operands analysed already, the ? at `question` */
+Analysed<Expression> ExpressionRules::conditional_values(Location at,
+                                                         Location question,
+                                                         Expression condition,
+                                                         Expression if_true,
+                                                         Expression if_false)
+{
+    auto converted = contextually_converted(condition.where(), condition);
     if (!converted)
         return converted.failure();
     if (!*converted)
-        return not_contextually_bool(context.location(parts.condition()),
-                                     *condition);
-    Type t = if_true->type();
-    Type f = if_false->type();
+        return not_contextually_bool(condition.where(), condition);
+    Type t = if_true.type();
+    Type f = if_false.type();
     /* /2: "If either the second or the third operand has type void, one of
        the following shall hold: ... (2.2) Both the second and the third
        operands have type void; the result is of type void and is a
        prvalue" (a throw-expression is not analysed yet) */
     if (t.is_void() || f.is_void()) {
-        SyntaxElement question = syntax::conditional_question(written);
         if (!t.is_void())
             return context.ill_formed(question, "expr.cond",
                                       "right operand to ? is void, but left "
@@ -199,30 +210,30 @@ ExpressionRules::conditional_operation(ConditionalOperation written)
                                       "operand is of type '{}'",
                                       f);
         return new (context)
-            ConditionalChoice(written, **converted, *if_true, *if_false);
+            ConditionalChoice(at, **converted, if_true, if_false);
     }
     /* /5: "If the second and third operands are glvalues of the same value
        category and have the same type, the result is of that type and
        value category" */
-    if (if_true->category() == if_false->category() && !if_true->is_prvalue() &&
+    if (if_true.category() == if_false.category() && !if_true.is_prvalue() &&
         t == f) {
         if (t.as_class())
-            return context.not_yet(written, "expr.cond",
+            return context.not_yet(at, "expr.cond",
                                    "a conditional of class glvalues");
         return new (context)
-            ConditionalChoice(written, **converted, *if_true, *if_false);
+            ConditionalChoice(at, **converted, if_true, if_false);
     }
     if (t.as_class() || f.as_class())
-        return context.not_yet(written, "expr.cond",
+        return context.not_yet(at, "expr.cond",
                                "a conditional of a class operand");
     /* /7: "Lvalue-to-rvalue, array-to-pointer, and function-to-pointer
        standard conversions are performed on the second and third
        operands." */
     InitializationRules initialization(context);
-    auto a = initialization.pointer_value(*if_true);
+    auto a = initialization.pointer_value(if_true);
     if (!a)
         return a.failure();
-    auto b = initialization.pointer_value(*if_false);
+    auto b = initialization.pointer_value(if_false);
     if (!b)
         return b.failure();
     Type x = a->type().unqualified();
@@ -231,7 +242,7 @@ ExpressionRules::conditional_operation(ConditionalOperation written)
        is of that type and the result object is initialized using the
        selected operand" */
     if (x == y && !x.as_pointer())
-        return new (context) ConditionalChoice(written, **converted, *a, *b);
+        return new (context) ConditionalChoice(at, **converted, *a, *b);
     /* /7.4: "One or both of the second and third operands have
        pointer-to-member type; pointer to member conversions ([conv.mem]),
        function pointer conversions ([conv.fctptr]), and qualification
@@ -240,12 +251,11 @@ ExpressionRules::conditional_operation(ConditionalOperation written)
     if (x.as_member_pointer() || y.as_member_pointer()) {
         Expression l = *a;
         Expression r = *b;
-        auto composite = composite_member_pointer(
-            context.location(syntax::conditional_question(written)), l, r);
+        auto composite = composite_member_pointer(at, l, r);
         if (!composite)
             return composite.failure();
         if (*composite)
-            return new (context) ConditionalChoice(written, **converted, l, r);
+            return new (context) ConditionalChoice(at, **converted, l, r);
     }
     /* /7.2: "The second and third operands have arithmetic or enumeration
        type; the usual arithmetic conversions are performed to bring them
@@ -260,12 +270,11 @@ ExpressionRules::conditional_operation(ConditionalOperation written)
         arithmetic = false;
     if (!arithmetic) {
         if (x.as_pointer() || y.as_pointer())
-            return context.not_yet(written, "expr.cond",
+            return context.not_yet(at, "expr.cond",
                                    "a conditional of pointer operands");
-        return context.ill_formed(syntax::conditional_question(written),
-                                  "expr.cond",
+        return context.ill_formed(question, "expr.cond",
                                   "incompatible operand types ('{}' and '{}')",
-                                  if_true->type(), if_false->type());
+                                  if_true.type(), if_false.type());
     }
     ConversionRules conversions(context);
     Expression l = conversions.promote_enumeration(*a);
@@ -274,9 +283,8 @@ ExpressionRules::conditional_operation(ConditionalOperation written)
     if (!common)
         return common.failure();
     if (auto unmodelled = unmodelled_floating(common->fundamental_type()))
-        return context.not_yet(written, "expr.arith.conv",
-                               unmodelled->operation);
-    return new (context) ConditionalChoice(written, **converted, l, r);
+        return context.not_yet(at, "expr.arith.conv", unmodelled->operation);
+    return new (context) ConditionalChoice(at, **converted, l, r);
 }
 
 } // namespace cplusplus::sema2

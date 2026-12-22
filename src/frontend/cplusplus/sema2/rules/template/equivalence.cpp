@@ -242,10 +242,10 @@ Equivalence TemplateRules::equivalent(Template a, Template b)
         return Equivalence::Different;
     Function fa = *pa->as_function();
     Function fb = *pb->as_function();
-    return equivalent(FunctionSignature{.returns = fa.return_type(),
+    return equivalent(FunctionSignature{.returns = fa.declared_return_type(),
                                         .parameters = fa.parameters(),
                                         .constraints = a.constraints()},
-                      FunctionSignature{.returns = fb.return_type(),
+                      FunctionSignature{.returns = fb.declared_return_type(),
                                         .parameters = fb.parameters(),
                                         .constraints = b.constraints()});
 }

@@ -14,6 +14,14 @@ namespace cplusplus::sema2
    there), each with its inline namespace set */
 Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
 {
+    /* [basic.scope.param]/1: it hides what the scopes around declare */
+    bool parameter = false;
+    for (Name declared : context.parameter_names)
+        parameter = parameter || declared == name;
+    if (parameter)
+        return context.not_yet(at, "basic.scope.param",
+                               "a function parameter named in a trailing "
+                               "requires-clause");
     for (Optional<Scope> region = context.scope(); region;
          region = region->enclosing()) {
         /* /10: "a name used in the function declarator and not part

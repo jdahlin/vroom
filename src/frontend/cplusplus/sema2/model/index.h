@@ -20,7 +20,7 @@ template <typename Tag> inline constexpr bool made_in_runs = false;
 
 template <typename I, typename Record> class Table;
 class DeclarationDetail;
-class NameIndex;
+template <typename Declared> class RegionNames;
 class TypeInterner;
 class ConstantAddress;
 
@@ -58,7 +58,7 @@ template <typename Tag> class Index
        declaration's detail (storage.h) */
     template <typename I, typename Record> friend class Table;
     friend class DeclarationDetail;
-    friend class NameIndex;
+    template <typename Declared> friend class RegionNames;
     friend class TypeInterner;
     friend class SpecializationKeys;
     friend struct MemberPointerValue;
@@ -87,6 +87,10 @@ using DeclarationIndex = Index<struct DeclarationTag>;
 using ScopeIndex = Index<struct ScopeTag>;
 using ExpressionIndex = Index<struct ExpressionTag>;
 using StatementIndex = Index<struct StatementTag>;
+using LabelIndex = Index<struct LabelTag>;
+using AssemblyIndex = Index<struct AssemblyTag>;
+struct AssemblyPartTag;
+using AssemblyPartIndex = Index<AssemblyPartTag>;
 struct ParameterTag;
 using ParameterIndex = Index<ParameterTag>;
 struct BaseTag;
@@ -117,6 +121,7 @@ template <typename Element>
 inline constexpr bool made_in_runs<ListTag<Element>> = true;
 template <> inline constexpr bool made_in_runs<ParameterTag> = true;
 template <> inline constexpr bool made_in_runs<BaseTag> = true;
+template <> inline constexpr bool made_in_runs<AssemblyPartTag> = true;
 template <> inline constexpr bool made_in_runs<DependentBaseTag> = true;
 template <> inline constexpr bool made_in_runs<TemplateParameterTag> = true;
 template <typename Element> struct Run {

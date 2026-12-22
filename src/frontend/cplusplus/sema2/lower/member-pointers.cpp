@@ -21,7 +21,7 @@ namespace cplusplus::sema2
 using codegen::gen::Binary;
 using codegen::gen::Compare;
 using codegen::gen::FunctionBuilder;
-using codegen::gen::Label;
+using BlockLabel = codegen::gen::Label;
 using codegen::gen::Place;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
@@ -170,21 +170,11 @@ void Lowering::member_function_pointer(Expression e, Value at,
         member_function_pointer(e.right(), at, b);
         return;
     case ExpressionKind::Conditional: {
-        Value condition = expression(e.condition(), b);
-        Label if_true = b.label();
-        Label if_false = b.label();
-        Label joined = b.label();
-        b.branch_if(condition, if_true, if_false);
-        b.place(if_true);
-        uint32_t mark = live.size();
-        member_function_pointer(e.if_true(), at, b);
-        evaluated_on_one_path(mark, e.if_true().where());
-        b.branch(joined);
-        b.place(if_false);
-        member_function_pointer(e.if_false(), at, b);
-        evaluated_on_one_path(mark, e.if_false().where());
-        b.branch(joined);
-        b.place(joined);
+        ConditionalPaths paths = begin_conditional(e, b);
+        for (bool first : {true, false}) {
+            member_function_pointer(conditional_arm(e, paths, first, b), at, b);
+            end_conditional_arm(paths, first, b);
+        }
         return;
     }
     default:
@@ -228,8 +218,8 @@ Value Lowering::converted_data_member(Expression e, FunctionBuilder &b)
         return offset;
     Value slot = b.slot(8, 8);
     b.store(word_at(slot), offset);
-    Label adjust = b.label();
-    Label joined = b.label();
+    BlockLabel adjust = b.label();
+    BlockLabel joined = b.label();
     b.branch_if(
         b.compare(Compare::Ne, offset, b.integer(vir::Type::I64, -1), false),
         adjust, joined);
@@ -331,8 +321,8 @@ Value Lowering::member_function_callee(Expression access, Value &object,
     Place plain = word_at(pointer);
     plain.scalar = Scalar::Ptr;
     b.store(callee, b.load(plain));
-    Label virtual_ = b.label();
-    Label joined = b.label();
+    BlockLabel virtual_ = b.label();
+    BlockLabel joined = b.label();
     Value marked = b.binary(Binary::And, mark, one, false, false);
     b.branch_if(
         b.compare(Compare::Ne, marked, b.integer(vir::Type::I64, 0), false),

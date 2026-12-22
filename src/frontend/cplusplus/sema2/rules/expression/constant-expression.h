@@ -67,6 +67,10 @@ class ConstantExpressionRules
     Analysed<Expression> invoked(Location place, Expression call, Function f);
     [[gnu::cold, gnu::noinline]] void note(const EvaluationResult &result,
                                            Optional<Type> declared);
+    template <typename... Arguments>
+    void note_at(const EvaluationResult &result, const char *pattern,
+                 const Arguments &...arguments);
+    void note_calls();
     [[gnu::cold, gnu::noinline]] void note_fault(const EvaluationResult &result,
                                                  Optional<Type> declared);
     [[gnu::cold, gnu::noinline]] void

@@ -147,6 +147,19 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(Location op,
     /* [impl.sema2]: a member whose declaration was refused */
     if (found.empty() && refused_member(context, *class_, name))
         return context.refused_quietly();
+    /* [temp.dep.type]/6.3: a member access of the current instantiation,
+       which has a dependent base class, that names no member of it: looked
+       up again at instantiation */
+    if (found.empty() && class_->dependent_base_count())
+        return MemberLookup{.object = object,
+                            .member = written,
+                            .place = member,
+                            .name = name,
+                            .found = {},
+                            .arrow = false,
+                            .dependent = true};
+    if (found.empty() && class_->has_lost_members())
+        return Failed{Failure::Diagnosed};
     if (found.empty())
         return context.ill_formed(member, "expr.ref",
                                   "no member named '{}' in '{}'", name,
@@ -183,6 +196,35 @@ ExpressionRules::member_expression(const MemberLookup &member)
                 member.place, *data_member, *member.object.type().as_class());
             !checked)
             return checked.failure();
+    /* /6.1: "If E2 is a static data member and the type of E2 is
+       T, then E1.E2 is an lvalue; the expression designates the named
+       member of the class"; /6.5: "If E2 is a member enumerator and the
+       type of E2 is T, the expression E1.E2 is a prvalue" (E1 evaluated
+       all the same, /1) */
+    Optional<Expression> named;
+    if (auto variable = member.found.first()->as_variable())
+        named = Expression(new (context) VariableName(member.place, *variable));
+    else if (auto enumerator = member.found.first()->as_enumerator())
+        named =
+            Expression(new (context) EnumeratorName(member.place, *enumerator));
+    if (named) {
+        /* (in an instantiation its definition's access held, [temp.res]) */
+        if (member.member)
+            if (Checked checked = AccessRules(context).accessible_found(
+                    member.member, member.found);
+                !checked)
+                return checked.failure();
+        /* (an object named, or *this, has nothing to evaluate) */
+        Expression object = member.object;
+        while (object.kind() == ExpressionKind::Member &&
+               !object.type().is_volatile())
+            object = object.object();
+        if (object.kind() == ExpressionKind::Name ||
+            (object.kind() == ExpressionKind::Indirection &&
+             object.operand().kind() == ExpressionKind::This))
+            return *named;
+        return new (context) CommaResult(member.place, member.object, *named);
+    }
     if (!data_member)
         return context.not_yet(member.place, "expr.ref",
                                "a member other than a non-static data "
@@ -242,7 +284,7 @@ Expression ExpressionRules::to_member_class(Expression object,
    a class X, the expression this is a prvalue of type "pointer to
    cv-qualifier-seq X" between the optional cv-qualifier-seq and the end
    of the function-definition, member-declarator, or declarator." */
-Analysed<Expression> ExpressionRules::this_expression(SyntaxElement at)
+Analysed<Expression> ExpressionRules::this_expression(Location at)
 {
     Optional<Type> object = this_object();
     if (!object)
@@ -276,7 +318,7 @@ Optional<Type> ExpressionRules::this_object()
    ([expr.ref]) using (*this) ([class.this]) as the postfix-expression to
    the left of the . operator."  The object `*this`, or clang's error
    where there is no `this` */
-Analysed<Expression> ExpressionRules::implicit_object(SyntaxElement at,
+Analysed<Expression> ExpressionRules::implicit_object(Location at,
                                                       Declaration member)
 {
     Optional<Class> class_;

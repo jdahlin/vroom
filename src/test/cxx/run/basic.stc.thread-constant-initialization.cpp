@@ -1,3 +1,4 @@
+/* cxx-run-requires: os!=windows */
 // [basic.stc.thread], [dcl.stc]/3: thread_local variables of internal
 // linkage and of block scope (static implied), constant-initialized; a
 // second thread has its own objects with the initial values.

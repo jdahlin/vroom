@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "../basic/qualified-lookup.h"
 #include "../../context/context.h"
 #include "../../syntax/syntax.h"
 #include <array>
@@ -96,6 +97,8 @@ class ExpressionRules
                                  const ScratchFrame<SyntaxElement> &written);
     /* noexcept(operand), its operand analysed */
     Analysed<Expression> noexcept_of(Location at, Expression operand);
+    /* [impl.clang]: `e` has a side effect or calls a function, which may */
+    static bool may_have_side_effects(Context &context, Expression e);
 
     /* [temp.dep.expr]: the operation `form` (`op`) of `operands`, kept
        for instantiation when one of them is type-dependent; none when
@@ -123,6 +126,8 @@ class ExpressionRules
   private:
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
     friend class Substitution;
+    /* [stmt.ranged]: the operators and calls it is written with */
+    friend class RangeForRules;
     /* (a constructor's call passes its arguments as a call does) */
     friend class InitializationRules;
     friend class DeclarationRules;
@@ -231,6 +236,10 @@ class ExpressionRules
                                          BinaryOperands parts);
     /* [expr.cond] */
     Analysed<Expression> conditional_operation(ConditionalOperation written);
+    Analysed<Expression> conditional_values(Location at, Location question,
+                                            Expression condition,
+                                            Expression if_true,
+                                            Expression if_false);
     Checked consider_operator(OverloadResolution &resolution,
                               TemplateRules &templates, Declaration d,
                               const ScratchFrame<Expression> &operands);
@@ -338,6 +347,10 @@ class ExpressionRules
                                                 Expression operand, Type to);
     /* [expr.call] */
     Analysed<Expression> function_call(PostfixOperationCall written);
+    Expression
+    dependent_qualified_call(SyntaxElement at, SyntaxElement identifier,
+                             Name name, const QualifiedRegion &region,
+                             const ScratchFrame<Expression> &arguments);
     Expression dependent_call(SyntaxElement at, Expression callee,
                               const ScratchFrame<Expression> &arguments);
     Analysed<MemberLookup> member_lookup(PostfixOperationMemberAccess written);
@@ -345,10 +358,10 @@ class ExpressionRules
     Expression data_member_access(Location at, Expression object,
                                   DataMember member, bool arrow);
     /* [expr.prim.this] */
-    Analysed<Expression> this_expression(SyntaxElement at);
+    Analysed<Expression> this_expression(Location at);
     /* [class.mfct.non-static]/3: the object *this a member's name in a
        member function implies */
-    Analysed<Expression> implicit_object(SyntaxElement at, Declaration member);
+    Analysed<Expression> implicit_object(Location at, Declaration member);
     Expression to_member_class(Expression object, Declaration member);
     /* [over.call.func]/2: a call of the member functions `found` for
        `object` (a glvalue of class type) */
@@ -357,7 +370,8 @@ class ExpressionRules
         SyntaxElement callee, Location place, Name name, Expression object,
         LookupResult found, const ScratchFrame<Expression> &arguments,
         const ScratchFrame<SyntaxElement> &written, Location closing,
-        Optional<SyntaxElement> specified = none_value);
+        Optional<SyntaxElement> specified = none_value,
+        Optional<CheckedSpan<const TemplateArgument>> substituted = none_value);
     using ExplicitEnds = std::array<uint32_t, 16>;
     /* (in an end: the arguments are none of this template's,
        [temp.deduct]/2) */

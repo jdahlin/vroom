@@ -49,8 +49,14 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
     auto class_ = type.as_class();
     if (!class_)
         return false;
+    for (BaseClass b : class_->bases())
+        if (!fields_of(Type::of_class(b.base), base + b.offset, out))
+            return false;
     for (Declaration d : class_->members()) {
         auto member = d.as_data_member();
+        /* (an unnamed bit-field is ignored, as clang does) */
+        if (member && member->bit_width() && member->name() == Name(0))
+            continue;
         if (member && !fields_of(member->type(), base + member->offset(), out))
             return false;
     }
@@ -66,13 +72,23 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
     if (!held_in_memory(type))
         return false;
     /* [abi:non-trivial-parameters]: a class non-trivial for the purposes of calls
-       is passed and returned through memory, not lowered yet */
-    if (auto c = type.as_class(); c && c->is_nontrivial_for_calls())
-        return false;
+       is passed by the address of an object of the caller's, its result
+       made where a hidden pointer says (Microsoft's rules not yet) */
     auto layout = context.layout(type);
     if (!layout)
         return false;
     out.aggregate = true;
+    if (auto c = type.as_class(); c && c->is_nontrivial_for_calls()) {
+        if (back_end.windows())
+            return false;
+        out.by_address = !result;
+        out.passing = {.kind = Passing::Kind::Memory,
+                       .size = layout->size,
+                       .align = layout->alignment};
+        if (result)
+            out.passing.kind = Passing::Kind::Result;
+        return true;
+    }
     /* [abi:calls] Windows x64: a class of 1, 2, 4 or 8 bytes in one
        integer register, any other by the address of a copy (a result
        through a pointer in rcx), whatever its members (ported from
@@ -138,7 +154,9 @@ void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
     if (!out.parameters_passed)
         return;
     for (const Passed &p : out.parameters) {
-        if (p.aggregate)
+        if (p.by_address)
+            out.signature.parameter(Scalar::Ptr);
+        else if (p.aggregate)
             out.signature.parameter(p.passing);
         else
             out.signature.parameter(p.scalar);
@@ -164,13 +182,14 @@ Value Lowering::temporary(Type type, FunctionBuilder &b)
    the destination object" (a call's result is made there, [stmt.return]);
    a glvalue's copy is its bytes ([class.copy.ctor]/14: trivial) */
 void Lowering::initialize_object(Expression initializer, Value at,
-                                 FunctionBuilder &b)
+                                 bool extended, FunctionBuilder &b)
 {
     if (points_to_member_function(initializer.type())) {
         member_function_pointer(initializer, at, b);
         return;
     }
-    ObjectLayout layout = *context.layout(initializer.type());
+    Type type = initializer.type();
+    ObjectLayout layout = *context.layout(type);
     if (initializer.is_call() ||
         initializer.kind() == ExpressionKind::Construct) {
         (void)call(initializer, b, at);
@@ -178,15 +197,17 @@ void Lowering::initialize_object(Expression initializer, Value at,
     }
     switch (initializer.kind()) {
     case ExpressionKind::Aggregate:
-        initialize_aggregate(initializer, at, b);
+        if (type.as_array())
+            initialize_array(initializer, at, extended, b);
+        else
+            initialize_aggregate(initializer, at, extended, b);
         return;
     /* [dcl.init]/8.2: zero-initialized ([dcl.init]/6.2: each member and
        base, padding as zero bits), then default-initialized */
-    case ExpressionKind::ValueInitialize: {
-        zero_initialize(initializer.type(), at, b);
-        default_initialize(*initializer.type().as_class(), at, b);
+    case ExpressionKind::ValueInitialize:
+        zero_initialize(type, at, b);
+        default_initialize(type, at, b);
         return;
-    }
     case ExpressionKind::BitCast:
         bit_cast_object(initializer, at, b);
         return;
@@ -195,7 +216,14 @@ void Lowering::initialize_object(Expression initializer, Value at,
         copy_constant(static_cast<uint32_t>(initializer.constant()), at,
                       initializer.where(), b);
         return;
+    case ExpressionKind::StatementExpression:
+        (void)statement_expression(initializer, b, at);
+        return;
     case ExpressionKind::LvalueToRvalue: {
+        if (type.as_array()) {
+            copy_array(initializer, at, b);
+            return;
+        }
         Value from = address(initializer.operand(), b);
         b.copy(at, layout.alignment, from,
                alignment_of(initializer.operand(), layout.alignment),
@@ -203,10 +231,19 @@ void Lowering::initialize_object(Expression initializer, Value at,
         /* [class.copy.ctor]/14: the subobjects are copied; the virtual
            table pointer is the new object's class's (a base subobject's
            copy, [class.cdtor]/4) */
-        if (auto c = initializer.type().as_class(); c && c->is_polymorphic())
+        if (auto c = type.as_class(); c && c->is_polymorphic())
             store_vtable_pointer(*c, at, b);
         return;
     }
+    /* [expr.comma]/1: "The type and value of the result are the type and
+       value of the right operand" */
+    case ExpressionKind::Comma:
+        discarded(initializer.left(), b);
+        initialize_object(initializer.right(), at, false, b);
+        return;
+    case ExpressionKind::Conditional:
+        initialize_conditional(initializer, at, b);
+        return;
     default:
         refuse(initializer.where(), "dcl.init",
                "lowering this initializer of an object of class type");
