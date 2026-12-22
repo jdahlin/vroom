@@ -396,6 +396,16 @@ class Substitution
     Analysed<Expression> condition(Expression pattern);
     Substituted<Type> specialization_type(SpecializationIndex written);
     Substituted<Type> member_type(Type qualifier, Name name);
+    bool deduces_return() const;
+
+  public:
+    struct Deduced {
+        Type type;
+        Expression initializer;
+    };
+    Analysed<Deduced> deduced(Variable pattern);
+
+  private:
     Analysed<Expression> scoped_call(Expression callee, Location at,
                                      const ScratchFrame<Expression> &operands);
     Analysed<Expression> scoped_name(Expression pattern);

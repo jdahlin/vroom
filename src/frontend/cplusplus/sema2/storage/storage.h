@@ -489,6 +489,9 @@ struct Storage {
         Explicitly explicitly{};
         /* [class.friend]: its friends, a list through FriendRecord::next */
         Optional<FriendIndex> friends;
+        /* a member-declaration was diagnosed or refused: a member may be
+           missing */
+        bool lost_members = false;
         ClassKey key{};
         /* the MemberAccess bits of its non-static data members */
         uint8_t data_member_access = 0;
@@ -611,6 +614,9 @@ struct Storage {
     };
     struct FunctionRecord {
         StoredType return_type;
+        /* [dcl.spec.auto]/3: the declared one, with a placeholder, once
+           return_type is deduced */
+        Optional<StoredType> declared_return;
         FunctionParameters parameters, definition_parameters;
         Optional<ScopeIndex> parameter_scope;
         ConstexprKind constexpr_kind{};
@@ -679,6 +685,9 @@ struct Storage {
         /* [temp.spec]/4: of a variable template's specialization */
         Optional<SpecializationIndex> specialization;
         uint64_t value = 0;
+        /* [dcl.spec.auto]/1: the declared type of a templated variable that
+           each instantiation deduces (`type` is dependent) */
+        Optional<StoredType> placeholder;
         /* [basic.def]: where it is defined, when declared before */
         Optional<Location> defined_at;
     };

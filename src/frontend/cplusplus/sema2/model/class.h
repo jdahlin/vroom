@@ -125,6 +125,9 @@ class Class : public Declaration
     Optional<FriendIndex> first_friend() const;
     /* [class.pre]/1: the class-key of its first declaration */
     ClassKey key() const;
+    /* whether a member-declaration failed: a name not found in the class may
+       be its (no second error then) */
+    bool has_lost_members() const;
     /* [class.access]: the accesses its non-static data members have, as
        MemberAccess bits */
     uint8_t data_member_access() const;

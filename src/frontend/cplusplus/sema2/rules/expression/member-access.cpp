@@ -158,6 +158,8 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(Location op,
                             .found = {},
                             .arrow = false,
                             .dependent = true};
+    if (found.empty() && class_->has_lost_members())
+        return Failed{Failure::Diagnosed};
     if (found.empty())
         return context.ill_formed(member, "expr.ref",
                                   "no member named '{}' in '{}'", name,

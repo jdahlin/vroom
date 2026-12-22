@@ -639,6 +639,23 @@ void Context::define_variable(Variable variable, Location at, bool inline_)
     storage.declarations[variable.index()].defined = true;
 }
 
+void Context::deduced_when_instantiated(Variable variable, Type declared)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .placeholder = declared.stored();
+}
+
+void Context::deduce_return_type(Function function, Type deduced)
+{
+    auto &record = storage.functions[storage.declarations[function.index()]
+                                         .detail.function_record()];
+    record.declared_return = record.return_type;
+    record.return_type = deduced.stored();
+    return_type = deduced;
+}
+
 void Context::complete_variable_type(Variable variable, Type completed)
 {
     storage

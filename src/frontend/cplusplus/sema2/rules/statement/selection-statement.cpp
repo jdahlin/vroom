@@ -57,11 +57,23 @@ StatementRules::selection_statement(SelectionStatement written)
     Context::Nesting inner = context.nesting;
     inner.case_here = false;
     context.constant_condition = false;
+    /* [stmt.if]/2: "the value of the converted condition is ... the other
+       substatement ... is a discarded statement" */
+    Optional<bool> taken_first;
+    if (parts.qualifier && !condition->is_value_dependent()) {
+        auto held = constexpr_if_value(*condition);
+        if (!held)
+            return held.failure();
+        taken_first = *held;
+    }
+    bool discarded = inner.discarded;
+    inner.discarded = discarded || (taken_first && !*taken_first);
     Restore<Context::Nesting> nesting(context.nesting, inner);
     auto then = substatement(parts.then);
     if (!then)
         return then.failure();
     Optional<Statement> otherwise;
+    context.nesting.discarded = discarded || (taken_first && *taken_first);
     if (parts.otherwise) {
         auto analysed = substatement(parts.otherwise);
         if (!analysed)
@@ -71,16 +83,11 @@ StatementRules::selection_statement(SelectionStatement written)
     Location at = context.location(written);
     if (!parts.qualifier)
         return new (context) IfNode(at, init, *condition, *then, otherwise);
-    /* [stmt.if]/2: "the value of the converted condition is ... the other
-       substatement ... is a discarded statement" */
-    if (condition->is_value_dependent())
+    if (!taken_first)
         return new (context)
             IfNode(at, init, *condition, *then, otherwise, true);
-    auto held = constexpr_if_value(*condition);
-    if (!held)
-        return held.failure();
     Optional<Statement> taken = otherwise;
-    if (*held)
+    if (*taken_first)
         taken = *then;
     return constexpr_if_taken(at, init, taken);
 }

@@ -116,6 +116,11 @@ class Context : public Diagnostics
     {
         return Type::bound(storage, stored);
     }
+    /* [dcl.spec.auto]/1: the placeholder decltype(auto) */
+    Type decltype_auto()
+    {
+        return Type::decltype_auto(storage);
+    }
     /* [temp.dep.expr]/1: the type of a type-dependent expression */
     Type dependent_type()
     {
@@ -208,6 +213,10 @@ class Context : public Diagnostics
            controlled statement, which the controlling statement's own
            block scope encloses */
         Optional<Scope> controlled;
+        /* [stmt.if]/2: in the discarded substatement of a constexpr if,
+           whose return statements deduce no return type
+           ([dcl.spec.auto]/3) */
+        bool discarded = false;
         /* [temp.dep.type]/1: the class template whose member is being
            defined outside it */
         Optional<Declaration> member_defined;
@@ -320,8 +329,18 @@ class Context : public Diagnostics
     /* [basic.pre]/6: a new variable, declared in the current scope */
     Variable declare_variable(Location at, Name name, Type type,
                               VariableSpecifics specifics);
+    /* a member-declaration of `of` failed */
+    void lose_member(Class of)
+    {
+        get_record(of).lost_members = true;
+    }
     /* [dcl.pre]/11: a variable declared before (extern), defined */
     void define_variable(Variable variable, Location at, bool inline_);
+    /* [dcl.spec.auto]/1: its declared type, deduced by each instantiation */
+    void deduced_when_instantiated(Variable variable, Type declared);
+    /* [dcl.spec.auto]/3: the return type deduced for the function being
+       defined */
+    void deduce_return_type(Function function, Type deduced);
     /* [expr.const]/2: the evaluation of its initializer, `value` none
        when it is not a constant expression */
     void remember_constant(Variable variable, Optional<uint64_t> value);

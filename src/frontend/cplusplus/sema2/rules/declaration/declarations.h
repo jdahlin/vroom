@@ -131,6 +131,8 @@ struct DeclSpecifiers {
        declaration may have one (a simple-declaration's variables) */
     bool placeholder_allowed = false;
     SyntaxElement placeholder;
+    /* [dcl.type.auto.deduct]/6: its type-constraint, if any */
+    SyntaxElement type_constraint;
     /* [dcl.spec.auto]/7: the type the first declarator deduced
        (each declarator is analysed through a const view of these) */
     mutable Optional<Type> first_deduced;
@@ -248,7 +250,22 @@ class DeclarationRules
     /* [temp.pre] */
     void template_declaration(syntax::TemplateDeclaration written);
     /* [dcl.name]/1: the type a type-id names */
-    Analysed<Type> type_id(SyntaxElement written);
+    /* [dcl.type.auto.deduct]/4: U, the type that replaces the
+       placeholder, and T', the variable's type: T with U for it */
+    struct Deduction {
+        Type replacement, completed;
+    };
+    Analysed<Deduction> deduced_type(Location at, Optional<Name> variable,
+                                     Type declared, Expression initial);
+    /* [dcl.spec.auto]/3: a function's return type, deduced */
+    Analysed<Type> deduce_return(Function f, Location at,
+                                 Optional<Expression> operand);
+    Checked finish_return_deduction(Function f);
+    Checked return_deduced(Location at, Function f);
+    /* [dcl.type.decltype]/1 */
+    Type decltype_of(Expression e);
+    /* (placeholder: a trailing-return-type may have one) */
+    Analysed<Type> type_id(SyntaxElement written, bool placeholder = false);
     /* [temp.arg]: the template-arguments `written` (of
        template_argument_items) for `of`'s parameters, appended to `out`
        (`first`: the count of the first parameters' arguments, already its last) */
@@ -279,6 +296,8 @@ class DeclarationRules
                                bool composed);
     Checked return_placeholder(const DeclSpecifiers &specifiers,
                                const DeclaratorMeaning &meaning);
+    Checked placeholder_of_virtual(const DeclSpecifiers &specifiers,
+                                   const DeclaratorMeaning &meaning);
 
   private:
     /* [dcl.spec]: the type the decl-specifier-seq specifies */
@@ -382,13 +401,16 @@ class DeclarationRules
     Analysed<Expression> placeholder_initializer(SyntaxElement id,
                                                  SyntaxElement placeholder,
                                                  SyntaxElement initializer);
-    /* [dcl.type.auto.deduct]/4: U, the type that replaces the
-       placeholder, and T', the variable's type: T with U for it */
-    struct Deduction {
-        Type replacement, completed;
-    };
+    Analysed<Type> deduced_list_type(Location at, Expression list);
+    [[gnu::cold]] Failed not_deduced(Location at, Optional<Name> variable,
+                                     Type declared, Expression initial);
+    Checked constraint_of_placeholder(SyntaxElement written, Type deduced);
     Analysed<Deduction> deduced_type(SyntaxElement id, Type declared,
-                                     Expression initial);
+                                     Expression initial)
+    {
+        return deduced_type(context.location(id), context.name(id), declared,
+                            initial);
+    }
     /* [dcl.stc]: a redeclaration of a variable */
     Analysed<Variable> variable_redeclaration(SyntaxElement id,
                                               Variable earlier, Type type,

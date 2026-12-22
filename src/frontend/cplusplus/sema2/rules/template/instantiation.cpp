@@ -18,6 +18,7 @@
 #include "../../context/specializations.h"
 #include "../../context/expression-nodes.h"
 #include "../class/special-members.h"
+#include "../declaration/declarations.h"
 #include "../initialization/initialization.h"
 
 namespace cplusplus::sema2
@@ -264,7 +265,7 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
                                       .name = written.name});
     }
     used.define(context, *made, named, parameter_scope);
-    return done;
+    return DeclarationRules(context).finish_return_deduction(used);
 }
 
 bool TemplateRules::enclose(Template of, Substitution &substitution)
@@ -428,14 +429,24 @@ Analysed<Variable> TemplateRules::variable_specialization(
                                "type");
     Variable pattern = *declared->as_variable();
     Substitution substitution(context, pattern.where(), of.depth(), kept);
-    auto type_substituted = substitution.type(pattern.type());
-    if (!type_substituted)
-        return type_substituted.failure();
-    if (!*type_substituted)
-        return context.ill_formed(at, "temp.inst",
-                                  "a variable template's type invalid with "
-                                  "its arguments");
-    Type type = **type_substituted;
+    Type type = pattern.type();
+    Optional<Expression> converted_initializer;
+    if (pattern.declared_type().has_placeholder()) {
+        auto deduced = substitution.deduced(pattern);
+        if (!deduced)
+            return deduced.failure();
+        type = deduced->type;
+        converted_initializer = deduced->initializer;
+    } else {
+        auto type_substituted = substitution.type(pattern.type());
+        if (!type_substituted)
+            return type_substituted.failure();
+        if (!*type_substituted)
+            return context.ill_formed(at, "temp.inst",
+                                      "a variable template's type invalid with "
+                                      "its arguments");
+        type = **type_substituted;
+    }
     Variable made =
         context.declare_hidden_variable(of.scope(), at, pattern.name(), type,
                                         {.duration = StorageDuration::Static,
@@ -448,7 +459,11 @@ Analysed<Variable> TemplateRules::variable_specialization(
     Optional<Expression> initializer = pattern.initializer();
     if (!initializer)
         return made;
-    auto value = substitution.expression(*initializer);
+    Analysed<Expression> value(*initializer);
+    if (converted_initializer)
+        value = *converted_initializer;
+    else
+        value = substitution.expression(*initializer);
     if (!value)
         return value.failure();
     Expression initial = *value;
@@ -461,7 +476,8 @@ Analysed<Variable> TemplateRules::variable_specialization(
         initial = *converted;
     }
     if (made.is_constexpr()) {
-        auto constant = initialization.is_constant(initial);
+        auto constant =
+            initialization.is_constant_object(initial.type(), initial);
         if (!constant)
             return constant.failure();
         if (!*constant)
@@ -883,10 +899,20 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
     /* [temp.inst]/3: a static data member's declaration; its in-class
        initializer with it (clang's: the value a constant use reads) */
     if (auto variable = member.as_variable()) {
-        auto type_substituted = substitution.type(variable->type());
-        if (!type_substituted)
-            return type_substituted.failure();
-        Optional<Type> type = *type_substituted;
+        Optional<Type> type;
+        Optional<Expression> converted_initializer;
+        if (variable->declared_type().has_placeholder()) {
+            auto deduced = substitution.deduced(*variable);
+            if (!deduced)
+                return deduced.failure();
+            type = deduced->type;
+            converted_initializer = deduced->initializer;
+        } else {
+            auto type_substituted = substitution.type(variable->type());
+            if (!type_substituted)
+                return type_substituted.failure();
+            type = *type_substituted;
+        }
         if (!type)
             return context.ill_formed(at, "temp.inst",
                                       "a static data member's type invalid "
@@ -905,7 +931,11 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         Optional<Expression> initializer = variable->initializer();
         if (!initializer)
             return done;
-        auto value = substitution.expression(*initializer);
+        Analysed<Expression> value(*initializer);
+        if (converted_initializer)
+            value = *converted_initializer;
+        else
+            value = substitution.expression(*initializer);
         if (!value)
             return value.failure();
         Expression initial = *value;
@@ -921,7 +951,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             initial = *converted;
         }
         if (declared.is_constexpr()) {
-            auto constant = initialization.is_constant(initial);
+            auto constant =
+                initialization.is_constant_object(initial.type(), initial);
             if (!constant)
                 return constant.failure();
             if (!*constant)

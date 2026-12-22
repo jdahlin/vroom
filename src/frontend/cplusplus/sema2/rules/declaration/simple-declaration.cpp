@@ -278,12 +278,9 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
             return function_declarator(made, parts, specifiers);
         }
     }
-    /* [dcl.spec.auto]/3: a function's placeholder return type,
-       deduced from its return statements, is not analysed yet */
-    if (specifiers.placeholder && !meaning->trailing_return &&
-        (meaning->function || type.as_function_type()))
-        return context.not_yet(specifiers.placeholder, "dcl.spec.auto",
-                               "a function's placeholder return type");
+    if (meaning->function && specifiers.type_constraint)
+        return context.not_yet(specifiers.type_constraint, "dcl.spec.auto",
+                               "a constrained placeholder return type");
     if (meaning->function)
         return function_declarator(*meaning, parts, specifiers);
     /* [dcl.stc]/8: "The mutable specifier shall appear only in the
@@ -474,7 +471,7 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
             continue;
         /* [over.load]/2.1: "Function declarations that differ only in the
            return type ... cannot be overloaded" */
-        if (!(function->return_type() == returns))
+        if (!(function->declared_return_type() == returns))
             return context.ill_formed(id, "over.load",
                                       "functions that differ only in their "
                                       "return type cannot be overloaded");
@@ -510,7 +507,7 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
        declared: this declaration introduces its name */
     if (auto hidden =
             context.hidden_friend(context.scope(), name, parameters)) {
-        if (!(hidden->return_type() == returns))
+        if (!(hidden->declared_return_type() == returns))
             return context.ill_formed(id, "over.load",
                                       "functions that differ only in their "
                                       "return type cannot be overloaded");
@@ -670,6 +667,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     /* [dcl.type.auto.deduct]/2.1: a variable's placeholder is replaced by
        the type deduced from its initializer, analysed once, here */
     Optional<Expression> deduced_from;
+    Optional<Type> deduced_later;
     if (specifiers.placeholder) {
         Restore<Optional<Context::Deducing>> deducing(
             context.deducing, Context::Deducing{.name = context.name(id),
@@ -696,8 +694,16 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                 "as '{}' in declaration of '{}'",
                 *specifiers.first_deduced, context.name(specifiers.first_id),
                 deduced->replacement, context.name(id));
+        if (Checked checked = constraint_of_placeholder(
+                specifiers.type_constraint, deduced->replacement);
+            !checked)
+            return checked.failure();
         specifiers.first_deduced = deduced->replacement;
         specifiers.first_id = id;
+        /* [temp.dep.expr]/3: the variable of a type-dependent initializer is
+           deduced by each instantiation, from the initializer as it is */
+        if (deduced->completed.is_dependent())
+            deduced_later = type;
         type = deduced->completed;
         deduced_from = *initial;
     }
@@ -917,6 +923,11 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
              .defined = defines,
              .inline_ = inline_});
     }
+    if (deduced_later) {
+        context.deduced_when_instantiated(*defined, *deduced_later);
+        context.initialize_variable(*defined, *deduced_from);
+        return *defined;
+    }
     /* [class.dtor]/15: a variable's definition potentially invokes its
        destructor */
     if (defines && !extern_) {
@@ -1010,7 +1021,8 @@ Checked DeclarationRules::in_class_initializer(SyntaxElement id, Type type,
         constexpr_.kind != ConstexprKind::None)
         return done;
     /* ([temp.res]/8: a dependent type is judged at instantiation) */
-    if (type.is_dependent() && (type.is_const() || type.as_array()))
+    if (type.is_dependent() && (type.is_const() || type.as_array() ||
+                                type == context.dependent_type()))
         return done;
     if (!type.is_const() || type.is_volatile())
         return context.ill_formed(id, "class.static.data",

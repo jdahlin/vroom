@@ -604,8 +604,10 @@ void DeclarationRules::member_declaration(
                          .placeholder_allowed = true};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    !declarators.empty(), flags);
-    if (!type)
+    if (!type) {
+        context.lose_member(*context.scope().owner()->as_class());
         return;
+    }
     /* [class.mem]/13: "The optional attribute-specifier-seq in a
        member-declaration appertains to each of the entities declared by
        the member-declarators" (none: checked here) */
@@ -727,6 +729,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         return;
     }
     if (meaning->function) {
+        if (!placeholder_of_virtual(flags, *meaning))
+            return;
         auto declared = member_function(*meaning, type, flags.constexpr_,
                                         static_, virtuals);
         if (declared &&
@@ -756,6 +760,13 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         context.ill_formed(flags.inline_, "dcl.inline",
                            "'inline' can only appear on functions and "
                            "non-local variables");
+        return;
+    }
+    /* [dcl.spec.auto]/6: "A program that uses a placeholder type in a context not
+       explicitly allowed in this subclause is ill-formed." */
+    if (type.has_placeholder()) {
+        context.ill_formed(flags.placeholder, "dcl.spec.auto",
+                           "'auto' not allowed in non-static class member");
         return;
     }
     auto member_declared = data_member(

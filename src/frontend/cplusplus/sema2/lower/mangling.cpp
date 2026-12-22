@@ -851,6 +851,15 @@ void Mangler::type(Type written)
 {
     CvQualifiers cv = written.qualifiers();
     bool qualified = cv.any() && !written.as_array();
+    /* [abi:mangling-builtin]: Da is auto, Dc is decltype(auto) */
+    if (written.is_placeholder() && !qualified) {
+        writer.write(itanium::Terminal::DaAutoType);
+        return;
+    }
+    if (written.is_decltype_auto() && !qualified) {
+        writer.write(itanium::Terminal::DcDecltypeAutoType);
+        return;
+    }
     if (written.form() == TypeForm::Fundamental && !qualified) {
         writer.write(builtin(written.fundamental_type()));
         return;

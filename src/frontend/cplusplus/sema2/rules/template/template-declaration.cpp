@@ -778,7 +778,32 @@ void DeclarationRules::templated_simple_declaration(
        as it depends on no parameter, the pattern's, which each
        specialization's is substituted from ([temp.inst]/7) */
     Optional<Expression> initial;
-    if (parts.initializer) {
+    Optional<Type> deduced_later;
+    if (declared_type.has_placeholder()) {
+        /* [dcl.type.auto.deduct]/2.2: deduced here, or by each
+           specialization when the initializer is type-dependent */
+        auto analysed = placeholder_initializer(
+            meaning->id, specifiers.placeholder, parts.initializer);
+        if (!analysed)
+            return;
+        auto deduced = deduced_type(meaning->id, declared_type, *analysed);
+        if (!deduced)
+            return;
+        initial = *analysed;
+        if (deduced->completed.is_dependent())
+            deduced_later = declared_type;
+        declared_type = deduced->completed;
+        if (!deduced_later) {
+            InitializationRules initialization(
+                context, {.kind = InitializedEntity::Kind::Variable,
+                          .written = meaning->id});
+            auto made =
+                initialization.copy_initialize(declared_type, *analysed);
+            if (!made)
+                return;
+            initial = *made;
+        }
+    } else if (parts.initializer) {
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Variable,
                       .written = meaning->id});
@@ -800,6 +825,8 @@ void DeclarationRules::templated_simple_declaration(
          .defined = true,
          .inline_ = specifiers.inline_ ||
                     specifiers.constexpr_.kind != ConstexprKind::None});
+    if (deduced_later)
+        context.deduced_when_instantiated(pattern, *deduced_later);
     if (initial)
         context.initialize_variable(pattern, *initial);
     declared->set_pattern(context, pattern);

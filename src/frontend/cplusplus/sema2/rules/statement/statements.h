@@ -29,6 +29,12 @@ class StatementRules
     Analysed<Statement> jump_statement(syntax::Jump written);
     /* [stmt.return] */
     Analysed<Statement> return_statement(syntax::Jump written);
+
+  public:
+    Analysed<Statement> returned(Location at, Optional<Expression> value,
+                                 bool checked);
+
+  private:
     /* [stmt.select] */
     Analysed<Statement> selection_statement(SelectionStatement written);
     Analysed<Statement> substatement(SyntaxElement written);

@@ -308,7 +308,8 @@ DeclarationRules::named_specialization(const DeclaratorMeaning &meaning,
         return named;
     for (Declaration d : *found) {
         auto f = d.as_function();
-        if (!f || !d.instantiated_from() || !(f->return_type() == meaning.type))
+        if (!f || !d.instantiated_from() ||
+            !(f->declared_return_type() == meaning.type))
             continue;
         ParameterList of = f->parameters();
         auto theirs = of.begin();

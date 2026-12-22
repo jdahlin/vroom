@@ -111,6 +111,8 @@ Substituted<Type> Substitution::type(Type pattern)
         /* (of an array, its elements', [basic.type.qualifier]/3) */
         return made(context.qualified(argument_type, cv));
     }
+    if (unqualified.is_decltype_auto())
+        return made(pattern);
     if (auto pointer = unqualified.as_pointer()) {
         auto pointee = type(pointer->pointee());
         if (!pointee)
@@ -949,6 +951,46 @@ Substitution::optional(Optional<Expression> pattern)
     return Optional<Expression>(*made);
 }
 
+/* [dcl.spec.auto]/12: the return type of the function instantiated is
+   deduced from the return statements made */
+bool Substitution::deduces_return() const
+{
+    auto f = context.enclosing_function();
+    return f && f->declared_return_type().has_placeholder();
+}
+
+/* [dcl.spec.auto]/1: a variable whose placeholder type this instantiation
+   deduces: its type, and its initializer converted to it */
+Analysed<Substitution::Deduced> Substitution::deduced(Variable pattern)
+{
+    Location at = pattern.where();
+    auto written = type(pattern.declared_type());
+    if (!written)
+        return written.failure();
+    if (!*written)
+        return context.ill_formed(at, "temp.inst",
+                                  "a type invalid with the template's "
+                                  "arguments");
+    auto value = expression(*pattern.initializer());
+    if (!value)
+        return value.failure();
+    auto found = DeclarationRules(context).deduced_type(at, pattern.name(),
+                                                        **written, *value);
+    if (!found)
+        return found.failure();
+    /* ([temp.mem]: within an enclosing template still) */
+    if (found->completed.is_dependent())
+        return context.not_yet(at, "temp.inst",
+                               "a placeholder type still dependent once "
+                               "instantiated");
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable, .place = at});
+    auto converted = initialization.copy_initialize(found->completed, *value);
+    if (!converted)
+        return converted.failure();
+    return Deduced{.type = found->completed, .initializer = *converted};
+}
+
 Analysed<Statement> Substitution::statement(Statement pattern)
 {
     Location at = pattern.where();
@@ -970,6 +1012,8 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         auto operand = optional(pattern.operand());
         if (!operand)
             return operand.failure();
+        if (pattern.kind() == StatementKind::Return && deduces_return())
+            return StatementRules(context).returned(at, *operand, false);
         if (pattern.kind() == StatementKind::Return)
             return new (context) ReturnNode(at, *operand);
         return new (context) ExpressionStatementNode(at, *operand);
@@ -1082,6 +1126,21 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
 {
     ScratchFrame<Variable> made(context.scratch);
     for (Variable variable : pattern.variables()) {
+        if (variable.declared_type().has_placeholder()) {
+            auto found = deduced(variable);
+            if (!found)
+                return found.failure();
+            Variable instance = context.declare_variable(
+                variable.where(), variable.name(), found->type,
+                {.duration = variable.storage_duration(),
+                 .constexpr_ = variable.is_constexpr(),
+                 .internal = false,
+                 .defined = true});
+            rename(variable, instance);
+            context.initialize_variable(instance, found->initializer);
+            made.append(instance);
+            continue;
+        }
         auto declared_substituted = type(variable.type());
         if (!declared_substituted)
             return declared_substituted.failure();

@@ -333,6 +333,10 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                                "function");
     if (Checked checked = not_deleted(identifier, *function); !checked)
         return checked.failure();
+    if (Checked deduced = DeclarationRules(context).return_deduced(
+            context.location(identifier), *function);
+        !deduced)
+        return deduced.failure();
     return new (context) FunctionName(identifier, *function);
 }
 

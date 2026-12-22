@@ -638,6 +638,42 @@ variable_record(const Storage &storage, DeclarationIndex declaration)
         .variables[storage.declarations[declaration].detail.variable_record()];
 }
 
+Type Function::declared_return_type() const
+{
+    if (auto declared = record().declared_return)
+        return Type::bound(*home, *declared);
+    return return_type();
+}
+
+bool Function::has_undeduced_return() const
+{
+    return !record().declared_return && return_type().has_placeholder();
+}
+
+bool Function::is_templated() const
+{
+    if (specialization() || instantiated_from())
+        return false;
+    for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
+        if (s->kind() == ScopeKind::TemplateParameters)
+            return true;
+        auto owner = s->owner();
+        if (!owner)
+            continue;
+        if (auto c = owner->as_class();
+            c && (c->specialization() || Declaration(*c).instantiated_from()))
+            return false;
+    }
+    return false;
+}
+
+Type Variable::declared_type() const
+{
+    if (auto written = record().placeholder)
+        return Type::bound(*home, *written);
+    return type();
+}
+
 Type Function::return_type() const
 {
     return Type::bound(*home, record().return_type);
@@ -1528,6 +1564,11 @@ Scope Class::members() const
     return {*home, record().members};
 }
 
+bool Class::has_lost_members() const
+{
+    return record().lost_members;
+}
+
 ClassKey Class::key() const
 {
     return record().key;
@@ -1840,6 +1881,34 @@ Type Type::dependent(Storage &storage)
     CompoundTypeIndex made =
         storage.compound_types.intern({.kind = CompoundKind::Dependent});
     return bound(storage, StoredType::compound(made));
+}
+
+Type Type::decltype_auto(Storage &storage)
+{
+    CompoundTypeIndex made =
+        storage.compound_types.intern({.kind = CompoundKind::DecltypeAuto});
+    return bound(storage, StoredType::compound(made));
+}
+
+bool Type::is_decltype_auto() const
+{
+    auto record = stored_.compound_record();
+    return record &&
+           home->compound_types[*record].kind == CompoundKind::DecltypeAuto;
+}
+
+bool Type::has_placeholder() const
+{
+    if (is_placeholder() || is_decltype_auto())
+        return true;
+    if (auto pointer = as_pointer())
+        return pointer->pointee().has_placeholder();
+    if (auto reference = as_reference())
+        return reference->referred().has_placeholder();
+    if (auto array = as_array())
+        return array->element().has_placeholder();
+    auto function = as_function_type();
+    return function && function->return_type().has_placeholder();
 }
 
 bool Type::is_dependent() const

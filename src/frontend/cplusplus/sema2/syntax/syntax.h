@@ -966,6 +966,15 @@ template <typename Out> void list_clauses(SyntaxRef node, Out *out)
     }
 }
 
+/* [dcl.spec.auto]: a placeholder-type-specifier's decltype ( auto ) */
+inline bool is_decltype_auto(PlaceholderTypeSpecifier written)
+{
+    bool found = false;
+    for (SyntaxElement e : written.elements())
+        found = found || e.is(StandardKeyword::Decltype);
+    return found;
+}
+
 /*
  * [dcl.init.aggr]:
  *

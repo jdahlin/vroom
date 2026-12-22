@@ -253,6 +253,10 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         out.append_integer(parameter->index, false);
     } else if (auto enumeration = type.as_enumeration()) {
         d.append_qualified_name(out, *enumeration);
+    } else if (type.is_placeholder()) {
+        out.append("auto");
+    } else if (type.is_decltype_auto()) {
+        out.append("decltype(auto)");
     } else if (type.fundamental_type() == FundamentalType::StdNullptrT) {
         out.append("std::nullptr_t");
     } else {

@@ -665,7 +665,7 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
     for (Parameter parameter : context.parameter_list(*parameters))
         named = named || parameter.name;
     Restore<bool> later(context.after_first_parameter, named);
-    auto returns = type_id(written.trailing_return_type().type_id());
+    auto returns = type_id(written.trailing_return_type().type_id(), true);
     if (!returns) {
         context.drop_parameters(*parameters);
         return returns.failure();
@@ -685,12 +685,14 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
 }
 
 /* [dcl.fct]/2: a trailing-return-type with auto alone; [dcl.spec.auto]/3:
-   a function's placeholder return type deduced from its return statements
-   is not analysed yet, nor a placeholder of anything else here */
+   a function's placeholder return type, deduced from its return
+   statements */
 Checked DeclarationRules::return_placeholder(const DeclSpecifiers &specifiers,
                                              const DeclaratorMeaning &meaning)
 {
-    if (meaning.trailing_return == static_cast<bool>(specifiers.placeholder))
+    if (!specifiers.placeholder && !meaning.trailing_return)
+        return done;
+    if (specifiers.placeholder && !specifiers.type_constraint)
         return done;
     if (meaning.function)
         context.drop_parameters(meaning.parameters);
@@ -698,8 +700,21 @@ Checked DeclarationRules::return_placeholder(const DeclSpecifiers &specifiers,
         return context.ill_formed(meaning.id, "dcl.fct",
                                   "a function with a trailing-return-type "
                                   "whose decl-specifier-seq is not auto");
-    return context.not_yet(specifiers.placeholder, "dcl.spec.auto",
-                           "a placeholder type");
+    return context.not_yet(specifiers.type_constraint, "dcl.spec.auto",
+                           "a constrained placeholder type here");
+}
+
+/* [dcl.spec.auto]/14: "A function declared with a return type that uses a
+   placeholder type shall not be virtual ([class.virtual])." */
+Checked
+DeclarationRules::placeholder_of_virtual(const DeclSpecifiers &specifiers,
+                                         const DeclaratorMeaning &meaning)
+{
+    if (!specifiers.virtual_ || !meaning.type.has_placeholder())
+        return done;
+    return context.ill_formed(specifiers.placeholder, "dcl.spec.auto",
+                              "function with deduced return type cannot be "
+                              "virtual");
 }
 
 /*

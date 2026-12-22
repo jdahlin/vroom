@@ -304,6 +304,12 @@ ExpressionRules::function_call(PostfixOperationCall written)
         auto looked_up = NameLookup(context).unqualified(context.name(id), id);
         if (!looked_up)
             return looked_up.failure();
+        /* [temp.names]/8: a variable template's, an object called through */
+        if (auto first = looked_up->first())
+            if (auto t = first->as_template();
+                t && t->templated() == DeclarationKind::Variable)
+                return call_through(written, none_value, arguments,
+                                    written_arguments);
         return template_id_call(written, name_written, *looked_up,
                                 !parenthesized, context.scope(), arguments,
                                 written_arguments);

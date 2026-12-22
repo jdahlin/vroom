@@ -5,6 +5,7 @@
  */
 #include "overload-resolution.h"
 #include "best-choice.h"
+#include "../declaration/declarations.h"
 #include "../template/templates.h"
 #include <ranges>
 
@@ -477,6 +478,9 @@ Analysed<Function> OverloadResolution::best_viable_function(
         return chosen;
     if (Checked defined = TemplateRules(context).define(*chosen); !defined)
         return defined.failure();
+    if (Checked deduced = DeclarationRules(context).return_deduced(at, *chosen);
+        !deduced)
+        return deduced.failure();
     return chosen;
 }
 
