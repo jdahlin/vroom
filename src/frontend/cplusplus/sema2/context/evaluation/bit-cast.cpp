@@ -50,19 +50,19 @@ bool Evaluator::castable(Expression at, Type type, bool from)
     for (BaseClass base : c->bases())
         if (!castable(at, Type::of_class(base.base), from))
             return false;
+    bool every = true;
     for (Declaration d : c->members()) {
         auto member = d.as_data_member();
-        if (!member)
+        if (!member || !every)
             continue;
         if (member->type().as_reference()) {
             (void)stated(at, "bit_cast of a type with a reference member is "
                              "not allowed in a constant expression");
             return false;
         }
-        if (!castable(at, member->type(), from))
-            return false;
+        every = castable(at, member->type(), from);
     }
-    return true;
+    return every;
 }
 
 /* the bytes of a place that holds a value, from its offset */
@@ -88,6 +88,18 @@ static uint8_t value_bits(const ValuePlace &place, uint32_t i)
     return static_cast<uint8_t>(bits >> (i * 8));
 }
 
+/* the source of the bit_cast `e` failed: a read of an uninitialized object
+   that is the source itself is the cast's failure, noted at the source */
+bool Evaluator::no_source(Expression e)
+{
+    if (failure.violation == Violation::Uninitialized &&
+        failure.at->where() == e.operand().where()) {
+        failure.place = e.operand().where();
+        failure.at = e;
+    }
+    return false;
+}
+
 /* [bit.cast]/2: "Each bit of the value representation of the result is
    equal to the corresponding bit in the object representation of from.
    Padding bits of the result are unspecified.  For the result and each
@@ -103,7 +115,7 @@ bool Evaluator::bit_cast(ConstantAddress place, Expression e)
     if (from.is_prvalue()) {
         source = make(from.where(), from.type());
         if (!source || !initialize(source.address(), from.type(), from))
-            return false;
+            return no_source(e);
     } else {
         source = locate(from);
         if (!source || !ready(source.address(), from))
@@ -112,7 +124,7 @@ bool Evaluator::bit_cast(ConstantAddress place, Expression e)
         Evaluated copied = make(from.where(), from.type());
         if (!copied ||
             !copy(copied.address(), source.address(), from.type(), from))
-            return false;
+            return no_source(e);
         source = copied;
     }
     auto read = view(source.address());

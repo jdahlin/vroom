@@ -292,6 +292,24 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
     if (auto complex = type.as_complex()) {
         out.append("_Complex ");
         out.append(fundamental_name(complex->part().fundamental_type()));
+    } else if (auto vector = type.as_vector()) {
+        /* clang: "__attribute__((__vector_size__(4 * sizeof(int)))) int",
+           "int __attribute__((ext_vector_type(4)))" */
+        DiagnosticText element;
+        spell(d, element, vector->element(), DiagnosticText());
+        if (!vector->is_extended()) {
+            out.append("__attribute__((__vector_size__(");
+            out.append_integer(vector->lanes(), false);
+            out.append(" * sizeof(");
+            out.append(element);
+            out.append(")))) ");
+            out.append(element);
+        } else {
+            out.append(element);
+            out.append(" __attribute__((ext_vector_type(");
+            out.append_integer(vector->lanes(), false);
+            out.append(")))");
+        }
     } else if (auto dependent = type.as_dependent_name()) {
         /* clang: "typename T::type" */
         out.append("typename ");

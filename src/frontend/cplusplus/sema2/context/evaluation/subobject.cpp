@@ -75,6 +75,8 @@ class SubobjectSearch
             return in_array(*array, base, offset);
         if (auto c = type.as_class())
             return in_class(*c, base, offset);
+        if (auto vector = type.as_vector())
+            return in_vector(*vector, base, offset);
         return false;
     }
 
@@ -102,6 +104,17 @@ class SubobjectSearch
             return true;
         found.union_ -= skipped;
         return false;
+    }
+    /* [ext:gnu_vector_size]: a lane, no element of an array */
+    bool in_vector(VectorType vector, uint32_t base, uint32_t offset)
+    {
+        auto layout = context.layout(vector.element());
+        if (!layout || !same_object_type(vector.element(), target) ||
+            offset % layout->size || offset / layout->size >= vector.lanes())
+            return false;
+        found.first = base + offset;
+        found.count = 1U;
+        return true;
     }
     bool in_class(Class c, uint32_t base, uint32_t offset)
     {
@@ -173,11 +186,11 @@ static bool holds_value(Type type)
     for (BaseClass base : c->bases())
         if (holds_value(Type::of_class(base.base)))
             return true;
+    bool holds = false;
     for (Declaration d : c->members())
-        if (auto member = d.as_data_member();
-            member && holds_value(member->type()))
-            return true;
-    return false;
+        if (auto member = d.as_data_member())
+            holds = holds || holds_value(member->type());
+    return holds;
 }
 
 static bool has_mutable(Type type)
@@ -190,12 +203,13 @@ static bool has_mutable(Type type)
     for (BaseClass base : c->bases())
         if (has_mutable(Type::of_class(base.base)))
             return true;
+    bool found = false;
     for (Declaration d : c->members())
-        if (auto member = d.as_data_member();
-            member && ((member->is_mutable() && holds_value(member->type())) ||
-                       has_mutable(member->type())))
-            return true;
-    return false;
+        if (auto member = d.as_data_member())
+            found = found ||
+                    (member->is_mutable() && holds_value(member->type())) ||
+                    has_mutable(member->type());
+    return found;
 }
 
 bool reads_mutable(const Context &context, Type root, uint32_t offset,
@@ -221,21 +235,21 @@ bool reads_mutable(const Context &context, Type root, uint32_t offset,
                           offset - static_cast<uint32_t>(base.offset), target))
             return true;
     }
+    bool reads = false;
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
-        if (!member || member->type().as_reference())
+        if (reads || !member || member->type().as_reference())
             continue;
         auto layout = context.layout(member->type());
         if (!layout || offset < member->offset() ||
             offset >= member->offset() + layout->size)
             continue;
-        if ((member->is_mutable() && holds_value(member->type())) ||
-            reads_mutable(context, member->type(),
-                          offset - static_cast<uint32_t>(member->offset()),
-                          target))
-            return true;
+        reads = (member->is_mutable() && holds_value(member->type())) ||
+                reads_mutable(context, member->type(),
+                              offset - static_cast<uint32_t>(member->offset()),
+                              target);
     }
-    return false;
+    return reads;
 }
 
 } // namespace cplusplus::sema2

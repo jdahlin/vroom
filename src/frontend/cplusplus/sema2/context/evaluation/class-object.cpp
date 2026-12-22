@@ -78,7 +78,14 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
     }
     auto c = type.as_class();
     auto array = type.as_array();
-    if (!c && !array) {
+    auto vector = type.as_vector();
+    if (vector) {
+        bool made = false;
+        bool whole = vector_lanes(place, *vector, init, made);
+        if (made)
+            return whole;
+    }
+    if (!c && !array && !vector) {
         /* ([dcl.init.list]/6: the array lives as long as the object) */
         Evaluated scalar;
         if (init.kind() == ExpressionKind::Conversion &&

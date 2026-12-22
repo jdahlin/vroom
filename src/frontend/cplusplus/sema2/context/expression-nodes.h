@@ -620,6 +620,44 @@ struct ArrayInitialization : ExpressionNode {
     }
 };
 
+/* [ext:gnu_vector_size]: a vector of `type`, its lanes initialized
+   by `lanes`, prvalues of its element type; the lanes after them 0 */
+struct VectorInitialization : ExpressionNode {
+    template <class At>
+    VectorInitialization(At at, Type type,
+                         const ScratchFrame<Expression> &lanes)
+        : ExpressionNode(at, type, ValueCategory::Prvalue,
+                         ExpressionKind::Aggregate, {.call = {}})
+    {
+        record.payload.call.arguments = made_in().listed(lanes.span());
+    }
+};
+
+/* [ext:gnu_vector_size]: lane `index` of `vector`, a glvalue whose
+   cv-qualification and category it has */
+struct VectorElementNode : ExpressionNode {
+    template <class At>
+    VectorElementNode(At at, Expression vector, Expression index, Type element)
+        : ExpressionNode(
+              at, element, vector.category(), ExpressionKind::VectorElement,
+              {.sequenced = {.left = vector.index(), .right = index.index()}})
+    {
+    }
+};
+
+/* [ext:gnu_vector_size]: `op` of `operands`, a prvalue of `result` */
+struct VectorOperationNode : ExpressionNode {
+    template <class At>
+    VectorOperationNode(At at, VectorOperator op, Type result,
+                        CheckedSpan<const Expression> operands)
+        : ExpressionNode(at, result, ValueCategory::Prvalue,
+                         ExpressionKind::VectorOperation,
+                         {.vector = {.op = op}})
+    {
+        record.payload.vector.operands = made_in().listed(operands);
+    }
+};
+
 /* [dcl.init.string], [class.copy.ctor]/14.1: an array of type `array`
    that is given the elements of the array `glvalue` designates (of a
    string-literal shorter than it: then zeros) */

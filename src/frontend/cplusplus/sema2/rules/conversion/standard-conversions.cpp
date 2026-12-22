@@ -501,15 +501,28 @@ Analysed<Optional<Expression>> ConversionRules::arithmetic(Expression value,
         return kind.failure();
     if (!*kind)
         return Optional<Expression>();
-    return Optional<Expression>(
-        apply(value, destination, {.operation = **kind}));
+    auto converted = apply(value, destination, {.operation = **kind});
+    if (!converted)
+        return converted.failure();
+    return Optional<Expression>(*converted);
 }
 
-Expression ConversionRules::apply(Expression prvalue, Type destination,
-                                  StandardConversion classified)
+Analysed<Expression> ConversionRules::apply(Expression prvalue,
+                                            Type destination,
+                                            StandardConversion classified)
 {
     if (classified.operation == ConversionKind::Identity)
         return prvalue;
+    /* (the scalar is converted to the lanes' type first) */
+    if (classified.operation == ConversionKind::VectorSplat) {
+        auto lane = arithmetic(prvalue, destination.as_vector()->element());
+        if (!lane)
+            return lane.failure();
+        if (!*lane)
+            return context.not_yet(prvalue.where(), "ext:clang_ext_vector_type",
+                                   "a vector of this scalar");
+        prvalue = **lane;
+    }
     return new (context) ConversionExpression(
         prvalue, destination.unqualified(), classified.operation);
 }
@@ -534,6 +547,8 @@ ConversionRules::sequence(Expression value, Type destination)
         from = context.pointer_to(value.type());
     if (from == destination)
         return Optional<StandardConversion>(StandardConversion{});
+    if (from.as_vector() || destination.as_vector())
+        return vector_sequence(from, destination);
     if ((from.is_arithmetic() || from.is_enumeration()) &&
         (destination.is_arithmetic() || destination.is_enumeration()))
         return classify(value, destination);
@@ -563,6 +578,32 @@ ConversionRules::sequence(Expression value, Type destination)
     if (destination.as_member_pointer())
         return classify_member_pointer(value, from, destination);
     return Optional<StandardConversion>();
+}
+
+/* [impl.clang]: a vector converts to another of its size, its bytes
+   (Context::vector_bits_convert), a scalar to an extended vector, in every
+   lane; nothing else converts to a vector, nor a vector to anything else */
+Optional<StandardConversion> ConversionRules::vector_sequence(Type from,
+                                                              Type destination)
+{
+    auto x = from.as_vector();
+    auto y = destination.as_vector();
+    StandardConversion classified;
+    if (x && y) {
+        if (!context.vector_bits_convert(from, destination))
+            return none_value;
+        classified.operation = ConversionKind::VectorBits;
+        classified.compatible_vectors = x->is_extended() != y->is_extended() &&
+                                        x->element() == y->element() &&
+                                        x->lanes() == y->lanes();
+    } else if (y && y->is_extended() &&
+               (from.is_arithmetic() || from.is_unscoped_enumeration())) {
+        classified.operation = ConversionKind::VectorSplat;
+    } else {
+        return none_value;
+    }
+    classified.rank = conversion_rank(classified.operation);
+    return classified;
 }
 
 Analysed<Expression> ConversionRules::promote(Expression prvalue)

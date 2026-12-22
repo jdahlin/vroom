@@ -240,6 +240,10 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
             return initializer_list_object(*c, *element, list);
         return class_list_initialize(*c, list, copy);
     }
+    if (destination.as_vector() && count > 0) {
+        ListCursor cursor{.list = list};
+        return vector_lanes(destination, cursor, false);
+    }
     /* /3.11: "Otherwise, if the initializer list has no elements, the
        object is value-initialized." */
     if (count == 0)

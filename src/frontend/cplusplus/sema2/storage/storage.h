@@ -313,6 +313,11 @@ struct Storage {
             ExpressionIndex left, right;
             bool and_ = false;
         };
+        /* VectorOperation: the operator and its operands */
+        struct VectorOperands {
+            Run<ExpressionIndex> operands;
+            VectorOperator op{};
+        };
         /* Conditional: the condition and the operands */
         struct Choice {
             ExpressionIndex condition, if_true, if_false;
@@ -403,6 +408,7 @@ struct Storage {
             Required requirement;
             Sequenced sequenced;
             Choice choice;
+            VectorOperands vector;
             Named name;
             Converted lvalue_to_rvalue;
             Called call;
@@ -791,8 +797,8 @@ struct Storage {
         ConstexprKind constexpr_kind{};
         Optional<StatementIndex> body;
         bool main : 1 = false;
-        /* the compiler-declared builtin it is: its row of builtin_table,
-           counted from 1 (0: none) */
+        /* the compiler-declared builtin it is: its row of builtin_table and
+           then x86_builtin_table, counted from 1 (0: none) */
         uint16_t builtin = 0;
         bool inline_ : 1 = false;
         bool static_member : 1 = false;

@@ -1,0 +1,29 @@
+_Z2shILi0ELi1ELi6ELi7EEDv4_iS0_S0_ weak comdat
+_Z2shILi0ELi4ELi1ELi5EEDv4_iS0_S0_ weak comdat
+_Z2shILi2ELi3ELi0ELi1EEDv4_iS0_S0_ weak comdat
+_Z2shILi3ELi2ELi1ELi0EEDv4_iS0_S0_ weak comdat
+_Z3fltIDv2_dEvT_S1_ weak comdat
+_Z3fltIDv4_fEvT_S1_ weak comdat
+_Z4intsIDv16_aEvPKcT_S3_S3_ weak comdat
+_Z4intsIDv16_hEvPKcT_S3_S3_ weak comdat
+_Z4intsIDv2_xEvPKcT_S3_S3_ weak comdat
+_Z4intsIDv2_yEvPKcT_S3_S3_ weak comdat
+_Z4intsIDv4_iEvPKcT_S3_S3_ weak comdat
+_Z4intsIDv4_jEvPKcT_S3_S3_ weak comdat
+_Z4intsIDv8_iEvPKcT_S3_S3_ weak comdat
+_Z4intsIDv8_sEvPKcT_S3_S3_ weak comdat
+_Z4intsIDv8_tEvPKcT_S3_S3_ weak comdat
+_Z4showIDv16_aEvPKcT_ weak comdat
+_Z4showIDv16_hEvPKcT_ weak comdat
+_Z4showIDv2_dEvPKcT_ weak comdat
+_Z4showIDv2_iEvPKcT_ weak comdat
+_Z4showIDv2_xEvPKcT_ weak comdat
+_Z4showIDv2_yEvPKcT_ weak comdat
+_Z4showIDv4_fEvPKcT_ weak comdat
+_Z4showIDv4_iEvPKcT_ weak comdat
+_Z4showIDv4_jEvPKcT_ weak comdat
+_Z4showIDv8_iEvPKcT_ weak comdat
+_Z4showIDv8_sEvPKcT_ weak comdat
+_Z4showIDv8_tEvPKcT_ weak comdat
+main global
+one global

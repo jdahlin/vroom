@@ -11,7 +11,9 @@
 #include <stdint.h>
 
 #include "codegen/gen.h"
+#include "codegen/x86-stencil.h"
 #include "frontend/c/cc.h"
+#include "frontend/cplusplus/optional.h"
 #include "frontend/cplusplus/owned.h"
 
 namespace cc
@@ -66,6 +68,40 @@ class BackEnd
     }
     vir::Target target() const;
     bool has_popcount(Symbol function);
+    /* the widest vector register the function uses, and the widest with
+       integer instructions, in bytes (x86-64: 0 without SSE2) */
+    struct VectorRegisters {
+        uint32_t bytes = 16;
+        uint32_t integer_bytes = 16;
+    };
+    VectorRegisters vector_registers(Symbol function);
+    bool has_x86_feature(Symbol function, const char *name);
+    /* a builtin that is x86-64 code of the back end's: its record, the
+       operands its code reads from the block FunctionBuilder::stencil()
+       gives it (the others are constants in it), and the one operator it
+       is, if it is one; none: the back end has no such builtin */
+    struct Stencil {
+        uint32_t record = 0;
+        uint32_t in_block = 0;
+        ::codegen::X86Operator op;
+    };
+    /* a vector of `lanes`, or 0, a scalar; none: void */
+    struct InstructionType {
+        Optional<codegen::gen::Scalar> lane;
+        uint32_t lanes = 0;
+    };
+    struct InstructionOperand {
+        InstructionType type;
+        Optional<int64_t> constant;
+    };
+    Optional<Stencil> stencil(const char *name, InstructionType result,
+                              const OwnedArray<InstructionOperand> &operands,
+                              Symbol function);
+    /* ... of an elementwise builtin, whose operands give its type */
+    Optional<Stencil>
+    generic_stencil(const char *name,
+                    const OwnedArray<InstructionOperand> &operands,
+                    Symbol function);
     bool windows() const;
     /* [basic.stc.thread]: the address of this thread's `object`, one
        defined here */
@@ -101,6 +137,8 @@ class BackEnd
         CheckedSpan<const char> name, constraint;
         /* what a register or memory operand is named by: its size */
         codegen::gen::Scalar scalar = codegen::gen::Scalar::I64;
+        /* ... or a vector of 16 bytes */
+        bool vector = false;
     };
     struct AssemblyText {
         CheckedSpan<const char> text;

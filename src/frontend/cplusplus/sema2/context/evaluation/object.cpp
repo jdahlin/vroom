@@ -583,6 +583,8 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
         whole.unions = 0;
         return load_bytes(glvalue, whole, at, held, none_value);
     }
+    case ExpressionKind::VectorElement:
+        return locate_lane(glvalue, extend);
     case ExpressionKind::MemberPointerAccess:
         return locate_through_pointer(glvalue);
     case ExpressionKind::Indirection: {
@@ -793,6 +795,8 @@ Evaluated Evaluator::assign(Expression e, uint64_t &before)
     Expression object = e.assigned_object();
     if (auto c = object.type().as_class())
         return assign_class(e, *c);
+    if (object.type().as_vector())
+        return assign_vector(e);
     Expression operand = e.assigned_operand();
     Evaluated right = prvalue(operand);
     if (!right)

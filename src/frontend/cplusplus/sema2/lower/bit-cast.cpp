@@ -32,7 +32,7 @@ void Lowering::bit_cast_object(Expression e, Value at, FunctionBuilder &b)
                result.size);
         return;
     }
-    if (from.type().as_class()) {
+    if (from.type().as_class() || from.type().as_vector()) {
         if (source.alignment <= result.alignment) {
             initialize_object(from, at, false, b);
             return;
@@ -65,7 +65,7 @@ Value Lowering::bit_cast(Expression e, FunctionBuilder &b)
     Value held;
     if (from.is_prvalue()) {
         held = b.slot(source.size, source.alignment);
-        if (from.type().as_class()) {
+        if (from.type().as_class() || from.type().as_vector()) {
             initialize_object(from, held, false, b);
         } else if (auto scalar = scalar_of(from.type())) {
             b.store(

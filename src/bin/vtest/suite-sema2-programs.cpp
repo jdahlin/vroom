@@ -43,6 +43,7 @@ struct Program {
 struct Programs {
     Array<Program> list;
     char *expectation = nullptr; /* the file's text, "\n" first */
+    char *sources = nullptr;     /* the checkout's src/, "/" last */
 };
 Programs programs;
 
@@ -57,6 +58,7 @@ void expectation_load(const Host &h)
     size_t length = 0;
     const char *text = text_or_empty(file_text(path, &length));
     programs.expectation = text_format("\n%s", text);
+    programs.sources = text_format("%s/src/", h.source_root);
     free(path);
 }
 
@@ -105,6 +107,18 @@ char *line_with(const char *text, const char *what)
     return text_format("%.*s", static_cast<int>(strcspn(begin, "\n")), begin);
 }
 
+/* `line`, a file under src/ at its start named from there: the expectation
+   file is one for every checkout */
+char *from_sources(char *line)
+{
+    size_t length = strlen(programs.sources);
+    if (!line || strncmp(line, programs.sources, length) != 0)
+        return line;
+    char *rest = text_dup(line + length);
+    free(line);
+    return rest;
+}
+
 /* the arguments of a compile the driver reads: not vtest's own */
 Array<char *> driver_arguments(const Compile &c)
 {
@@ -136,7 +150,7 @@ void compile_one(Program &p, const Compile &c)
         p.detail = subclause_of(refusal);
         return;
     }
-    char *internal = line_with(diagnostics, "(compiling ");
+    char *internal = from_sources(line_with(diagnostics, "(compiling "));
     if (status != 1 || internal) {
         p.fate = Fate::Crash;
         p.detail = internal;
@@ -145,7 +159,7 @@ void compile_one(Program &p, const Compile &c)
         return;
     }
     p.fate = Fate::Rejects;
-    p.detail = line_with(diagnostics, "error: ");
+    p.detail = from_sources(line_with(diagnostics, "error: "));
     if (!p.detail)
         p.detail = text_dup("failed with no error");
 }

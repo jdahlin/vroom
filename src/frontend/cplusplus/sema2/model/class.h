@@ -383,5 +383,12 @@ class DataMember : public Declaration
    access of one, or an assignment to one ([expr.ass]/1: "The result in all
    cases is a bit-field if the left operand is a bit-field") */
 Optional<DataMember> designated_bit_field(Expression lvalue);
+/* ... a data member declared with a typedef-name of another alignment than
+   its type's (SymbolAttributes::alias_alignment) */
+bool designates_realigned(Expression lvalue);
+
+/* [ext:gnu_vector_size]: the glvalue designates a lane, which no reference
+   is bound to */
+bool designates_lane(Expression glvalue);
 
 } // namespace cplusplus::sema2

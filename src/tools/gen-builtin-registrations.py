@@ -389,6 +389,25 @@ SEMA2_FAMILIES |= {'SyncFetchAndMin': ('SyncFetchAndMin',),
                    'SyncFetchAndMax': ('SyncFetchAndMax',),
                    'SyncFetchAndUMin': ('SyncFetchAndMin',),
                    'SyncFetchAndUMax': ('SyncFetchAndMax',)}
+# clang's operations on vectors, lane by lane or over the lanes, most of them
+# of scalars too (vector-builtins.cpp)
+SEMA2_FAMILIES |= {
+    'ShuffleVector': ('ShuffleVector', 2, 255),
+    'NontemporalStore': ('NontemporalStore', 2, 2),
+    'NontemporalLoad': ('NontemporalLoad', 1, 1),
+    'NondetermenisticValue': ('NondeterministicValue', 1, 1),
+    'ElementwiseFma': ('ElementwiseFma', 3, 3),
+    'ElementwiseFshl': ('ElementwiseFshl', 3, 3),
+    'ElementwiseFshr': ('ElementwiseFshr', 3, 3),
+    'ElementwiseCtlz': ('ElementwiseClzg', 1, 2),
+    'ElementwiseCttz': ('ElementwiseCtzg', 1, 2),
+}
+SEMA2_FAMILIES |= {f'Elementwise{op}': (f'Elementwise{op}', 1, 1)
+                   for op in ('Abs', 'Bitreverse', 'Popcount', 'Sqrt')}
+SEMA2_FAMILIES |= {f'Elementwise{op}': (f'Elementwise{op}', 2, 2)
+                   for op in ('Max', 'Min', 'AddSat', 'SubSat')}
+SEMA2_FAMILIES |= {f'Reduce{op}': (f'Reduce{op}', 1, 1)
+                   for op in ('Add', 'Mul', 'And', 'Or', 'Xor', 'Max', 'Min')}
 # (a sized form's record is the generic one's name and N; the size is in the
 # spelling's end)
 SEMA2_SIZED = {'Sync' + name for name in (
@@ -537,10 +556,11 @@ def generate_sema2(reader):
                  '.id = BuiltinId::VaArg, .least = 1, .most = 1, '
                  '.custom_checked = true},'))
     rows += sema2_families(records, {name for name, _ in rows})
+    x86_rows = sema2_x86_rows(reader)
     # (in order of their spellings, which a call's name is looked up by)
     rows = [text for _, text in sorted(rows)]
     ids = ['Library', *(entry[1] for entry in SEMA2_BUILTINS)]
-    ids.append('VaArg')
+    ids += ['VaArg', 'X86']
     ids += (family[0] for family in SEMA2_FAMILIES.values())
     ids = list(dict.fromkeys(ids))
     # (BuiltinId is uint8_t, None its first)
@@ -595,12 +615,83 @@ struct BuiltinDescriptor {{
     bool noreturn_ = false;
     /* the C library's function it calls, or "" */
     const char *library = "";
+    /* an x86-64 instruction's builtin (X86): its result and parameters in
+       the letters of frontend/x86-instructions.inc */
+    const char *signature = "";
 }};
 
 /* in order of the spellings */
 inline constexpr std::array builtin_table = {{
 {chr(10).join(rows)}
 }};
+/* x86-64's (sema2-x86-builtins.h) */
+inline constexpr uint32_t x86_builtin_count = {len(x86_rows)};
+
+}} // namespace cplusplus::sema2
+'''
+
+
+# the x86 fences, which clang's records give no operand
+# ... made by the front end's lowering, and the two <immintrin.h> calls that
+# have no code yet (refused where a function that is emitted calls them)
+SEMA2_X86_MORE = {
+    'crc32qi': 'uuC', 'crc32hi': 'uuh', 'crc32si': 'uuu', 'crc32di': 'WWW',
+    'addcarryx_u64': 'CCWW*W', 'xbegin': 'i', 'prefetchi': 'vPu',
+}
+SEMA2_X86_FENCES = ('__builtin_ia32_lfence', '__builtin_ia32_mfence',
+                    '__builtin_ia32_sfence')
+
+
+def sema2_x86_rows(reader):
+    """x86-64's builtins the back end has code for: the instructions of
+    generate_x86, the stencils and the registry's own"""
+    signatures = dict(re.findall(
+        r'X86_INSTRUCTION\("(\w+)", "([^"]*)"', generate_x86(reader)))
+    names = (SRC / 'include/frontend/x86-stencil-names.inc').read_text()
+    signatures |= {'__builtin_' + name: signature_ for name, signature_ in
+                   re.findall(r'X86_STENCIL\("(\w+)", "([^"]*)"', names)}
+    registry = (SRC / 'frontend/c/builtins-registry.cpp').read_text()
+    signatures |= dict(re.findall(
+        r'\.name = "(__builtin_ia32_\w+)",[^{}]*?\.sig = "([^"]*)"', registry))
+    signatures |= {'__builtin_ia32_' + name: signature_
+                   for name, signature_ in SEMA2_X86_MORE.items()}
+    constant = {row['spelling']
+                for filename in ('BuiltinsX86.td', 'BuiltinsX86_64.td')
+                for row in read_table(reader, filename)
+                if 'Constexpr' in row['attributes']}
+    rows = []
+    for name, signature_ in sorted(signatures.items()):
+        if name in SEMA2_X86_FENCES:
+            rows.append(f'    BuiltinDescriptor{{.spelling = "{name}", '
+                        '.id = BuiltinId::ThreadFence, .nothrow = true, '
+                        '.signature = "v"},')
+            continue
+        # (a letter each, but for * and ^, a pointer to the next, and the
+        # digits, a vector of the next's lanes)
+        count = len(re.sub(r'[*^0-9]', '', signature_)) - 1
+        constexpr = '.constexpr_ = true, ' if name in constant else ''
+        rows.append(f'    BuiltinDescriptor{{.spelling = "{name}", '
+                    f'.id = BuiltinId::X86, .least = {count}, '
+                    f'.most = {count}, .nothrow = true, {constexpr}'
+                    f'.signature = "{signature_}"}},')
+    return rows
+
+
+def generate_sema2_x86(reader):
+    return f'''{GENERATED}
+/* sema2's builtins that are x86-64 instructions, in order of the
+   spellings: what the back end has code for. */
+#pragma once
+
+#include "frontend/sema2-builtins.h"
+
+namespace cplusplus::sema2
+{{
+
+inline constexpr std::array x86_builtin_table = {{
+{chr(10).join(sema2_x86_rows(reader))}
+}};
+static_assert(x86_builtin_table.size() == x86_builtin_count);
 
 }} // namespace cplusplus::sema2
 '''
@@ -833,6 +924,8 @@ def main():
             args.output_root / 'frontend/stdc-builtins.inc': generate_stdc(args.reader),
             args.output_root / 'frontend/cxx-builtins.inc': generate_cxx(args.reader),
             args.output_root / 'frontend/sema2-builtins.h': generate_sema2(args.reader),
+            args.output_root / 'frontend/sema2-x86-builtins.h':
+                generate_sema2_x86(args.reader),
             args.output_root / 'frontend/c/target-builtins.inc': generate_targets(args.reader),
             args.output_root / 'frontend/c/builtin-stubs.inc': generate_stubs(args.reader),
             args.output_root / 'frontend/x86-instructions.inc': generate_x86(args.reader),

@@ -50,6 +50,8 @@ class AssemblyLowering
         vir::Type type = vir::Type::Void;
         /* asm goto: the slot the register goes through, and its register */
         codegen::gen::Value slot;
+        /* a vector of 16 bytes, of `type` */
+        bool whole = false;
         uint32_t slot_reg = no_register;
         bool is_result() const
         {
@@ -82,6 +84,9 @@ class AssemblyLowering
     bool immediate_operand(Operand &made);
     bool register_operand(Operand &made);
     bool bytes_operand(Operand &made);
+    bool vector_operand(Operand &made);
+    codegen::gen::Value read_place(const Operand &o);
+    codegen::gen::Value slot_value(const Operand &o);
     bool matching_value(Operand &made);
     bool output_slots();
     void add_word(uint32_t operand, uint32_t reg, Kind kind, uint32_t bits);

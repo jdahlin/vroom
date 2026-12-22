@@ -43,9 +43,24 @@ static bool complex_part(FundamentalType part)
     }
 }
 
+/* [dcl.spec]/1; [ext:gnu_vector_size]: a vector attribute among the
+   specifiers is of the type they name (the cv-qualifiers the vector's) */
 Analysed<Type>
 DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
-                                     Optional<DeclSpecifiers &> specifiers)
+                                     Optional<DeclSpecifiers &> specifiers,
+                                     Optional<uint32_t &> alias_alignment)
+{
+    AttributeEffects::VectorSize vector;
+    auto type = specified_type(written, declarators, specifiers, vector,
+                               alias_alignment);
+    if (!type)
+        return type;
+    return vector_type(context, vector, *type);
+}
+
+Analysed<Type> DeclarationRules::specified_type(
+    SyntaxRef written, bool declarators, Optional<DeclSpecifiers &> specifiers,
+    AttributeEffects::VectorSize &vector, Optional<uint32_t &> alias_alignment)
 {
     SimpleTypeKeywords keywords;
     /* [dcl.type.cv]/1: the cv-qualifiers among the specifiers */
@@ -71,9 +86,17 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
         if (specifier.is_node() &&
             specifier.is(SyntaxKind::AttributeSpecifierSeq,
                          SyntaxKind::AttributeSpecifier)) {
-            if (Checked checked =
-                    attributes(context, specifier, AttributeSubject::Type);
+            AttributeEffects on_type;
+            Optional<AttributeEffects &> effects;
+            if (has_vector_size(context, specifier))
+                effects = on_type;
+            if (Checked checked = attributes(context, specifier,
+                                             AttributeSubject::Type, effects);
                 !checked)
+                return checked.failure();
+            if (effects)
+                vector = on_type.take_vector();
+            if (Checked checked = no_effects(context, on_type); !checked)
                 return checked.failure();
             continue;
         }
@@ -100,11 +123,18 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                     continue;
             }
             Optional<AttributeEffects &> effects;
+            AttributeEffects on_type;
             if (specifiers)
                 effects = specifiers->effects;
+            else if (has_vector_size(context, specifier))
+                effects = on_type;
             if (Checked checked = attributes(
                     context, specifier, AttributeSubject::Declared, effects);
                 !checked)
+                return checked.failure();
+            if (effects && effects->vector.at)
+                vector = effects->take_vector();
+            if (Checked checked = no_effects(context, on_type); !checked)
                 return checked.failure();
             continue;
         }
@@ -205,7 +235,7 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             continue;
         }
         if (specifier.is_identifier()) {
-            auto found = type_name(specifier);
+            auto found = type_name(specifier, alias_alignment);
             if (!found)
                 return found.failure();
             named = *found;
@@ -504,9 +534,23 @@ static Optional<Type> predeclared_type(Context &context,
     return context.builtin_va_list(context.location(identifier));
 }
 
+Analysed<Type> DeclarationRules::aliased_type(SyntaxElement identifier,
+                                              Declaration alias,
+                                              Optional<uint32_t &> alignment)
+{
+    if (uint32_t asked = alias.symbol_attributes().alias_alignment) {
+        if (!alignment)
+            return context.not_yet(identifier, "ext:gnu_attributes",
+                                   "this use of a type of another alignment");
+        *alignment = asked;
+    }
+    return *alias.as_type_alias();
+}
+
 /* [dcl.type.simple]/1: a type-name, an identifier; [class.name]/1: a
    class-name, found by unqualified name lookup ([basic.lookup.unqual]/1) */
-Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
+Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
+                                           Optional<uint32_t &> alignment)
 {
     auto looked_up =
         NameLookup(context).unqualified(context.name(identifier), identifier);
@@ -549,7 +593,7 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
         if (aliased->as_complex())
             return context.not_yet(identifier, "ext:gnu_complex",
                                    "a complex type");
-        return *aliased;
+        return aliased_type(identifier, *found, alignment);
     }
     /* [namespace.udecl]/20: "the name introduced by the using-declaration is
        treated as a typedef-name" */
@@ -694,8 +738,8 @@ DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
                                    "closing brace");
         return Type::of_enumeration(*enumeration);
     }
-    if (auto aliased = found->as_type_alias())
-        return *aliased;
+    if (found->as_type_alias())
+        return aliased_type(identifier, *found, none_value);
     return context.ill_formed(identifier, "dcl.type.simple",
                               "a type-name that names no type");
 }

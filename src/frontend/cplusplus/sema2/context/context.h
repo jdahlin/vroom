@@ -169,6 +169,19 @@ class Context : public Diagnostics
     {
         return Type::complex_of(storage, part);
     }
+    /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: `lanes` of
+       `element` */
+    Type vector_of(Type element, uint32_t lanes, bool extended)
+    {
+        return Type::vector_of(storage, element.unqualified(), lanes, extended);
+    }
+    /* ... `size` value-dependent: a GNU vector's bytes, an extended one's
+       lanes */
+    Type dependent_vector_of(Type element, Expression size, bool extended)
+    {
+        return Type::dependent_vector_of(storage, element.unqualified(),
+                                         size.index(), extended);
+    }
     /* [dcl.fct]/5: "any parameter of type 'array of T' or of function
        type T is adjusted to be 'pointer to T'" (the element keeps its cv:
        `const int a[2]` is a `const int *`) */
@@ -693,6 +706,15 @@ class Context : public Diagnostics
        for an incomplete type, a function type, and one the model does
        not lay out */
     Optional<ObjectLayout> layout(Type type) const;
+    Optional<ObjectLayout> vector_layout(VectorType vector) const;
+    /* [ext:gnu_attributes] aligned: `natural`, or the least alignment a
+       typedef-name of `type` has: what a pointer whose declared type is not
+       known may point to */
+    uint32_t weakest_alignment(Type type, uint32_t natural) const;
+    /* [impl.clang] -flax-vector-conversions=all: a value of the vector type
+       `from` initializes the other vector type `to`, its bytes: of as many
+       bytes, and not both extended */
+    bool vector_bits_convert(Type from, Type to) const;
     /* [class.access]: a non-static data member of `c` has `access` */
     void data_member_accessed(Class c, MemberAccess access);
     /* [class.access]/1: `member` has `access`, given by an
@@ -916,11 +938,19 @@ class Context : public Diagnostics
     Optional<Type> object;
     Optional<Class> va_list_class;
     /* (in step with builtin_table) */
-    std::array<Optional<Function>, builtin_table.size()> builtin_functions;
+    std::array<Optional<Function>, builtin_table.size() + x86_builtin_count>
+        builtin_functions;
     LibraryNames library_names_made;
     bool library_names_known = false;
     /* (a custom-checked builtin's further signatures) */
     OwnedArray<Function> builtin_overloads;
+    /* [ext:gnu_attributes] aligned: the types of typedef-names of another
+       alignment than their types' */
+    struct RealignedType {
+        StoredType type;
+        uint32_t alignment = 0;
+    };
+    OwnedArray<RealignedType> realigned;
     /* std, declared for std::__va_list alone: a namespace-definition of
        std reveals it */
     Optional<Namespace> implicit_std;

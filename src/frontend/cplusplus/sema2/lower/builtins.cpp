@@ -8,6 +8,7 @@
 #include <limits>
 #include "builtin-code.h"
 #include "lowering.h"
+#include "x86-builtins.h"
 
 namespace cplusplus::sema2
 {
@@ -742,59 +743,28 @@ Value Lowering::variadic_argument(Expression e, FunctionBuilder &b,
     return object;
 }
 
-/* the functions <immintrin.h> declares and defines nowhere: clang's
-   builtins of the header's names */
-struct HeaderInstruction {
-    const char *name = "";
-    /* the instruction ("": one with operands, not lowered yet) */
-    const char *text = "";
-};
-static constexpr std::array<HeaderInstruction, 13> header_instructions = {{
-    {.name = "_mm_pause", .text = "pause"},
-    {.name = "_mm_lfence", .text = "lfence"},
-    {.name = "_mm_mfence", .text = "mfence"},
-    {.name = "_mm_sfence", .text = "sfence"},
-    {.name = "_mm_clflush"},
-    {.name = "_m_prefetch"},
-    {.name = "_m_prefetchw"},
-    {.name = "_mm_setcsr"},
-    {.name = "_mm_getcsr"},
-    {.name = "__rdtsc"},
-    {.name = "__cpuid"},
-    {.name = "__cpuidex"},
-    {.name = "_xgetbv"},
-}};
-
-bool Lowering::header_instruction(Expression e, FunctionBuilder &b)
+/* a function <immintrin.h> declares and defines nowhere: clang's builtin of
+   that name; none: `e` calls no such function */
+Optional<Value> Lowering::header_instruction(Expression e, FunctionBuilder &b)
 {
     Function f = e.called();
     if (back_end.target() != vir::Target::X8664linux || f.body() ||
         !Declaration(f).has_c_language_linkage())
-        return false;
+        return none_value;
     size_t length = 0;
     const char *name = context.spelling(f.name(), &length);
-    Optional<HeaderInstruction> found;
-    for (HeaderInstruction known : header_instructions)
-        if (strlen(known.name) == length && !memcmp(known.name, name, length))
-            found = known;
-    if (!found)
-        return false;
-    if (!*found->text) {
-        refuse(e.where(), "expr.call",
-               "a function of the x86 headers that is an instruction");
-        return true;
-    }
-    OwnedArray<BackEnd::AssemblyOperand> operands;
-    OwnedArray<CheckedSpan<const char>> clobbers;
-    OwnedArray<uint32_t> targets;
-    BackEnd::AssemblyText text{.text = {found->text, strlen(found->text)},
-                               .volatile_ = true,
-                               .extended = true};
-    uint32_t statement = back_end.assembly(text, operands, clobbers, targets);
-    /* (no result, no input, nothing clobbered) */
-    std::array<uint32_t, 4> words{};
-    b.inline_assembly(statement, words.data(), words.size(), vir::Type::Void);
-    return true;
+    std::string_view whole(name, length);
+    if (auto made = X86Builtins(*this, b).instruction(whole, e))
+        return made;
+    static constexpr std::array<std::string_view, 3> others = {
+        "__cpuid", "__cpuidex", "_xgetbv"};
+    for (std::string_view known : others)
+        if (whole == known) {
+            refuse(e.where(), "expr.call",
+                   "a function of the x86 headers that is an instruction");
+            return b.integer(vir::Type::I32, 0);
+        }
+    return none_value;
 }
 
 /* [impl.clang]: the operation of a builtin function's call */
@@ -804,6 +774,8 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
     BuiltinId id = e.called().builtin();
     if (id == BuiltinId::VaArg)
         return variadic_argument(e, b, into);
+    if (id == BuiltinId::X86)
+        return X86Builtins(*this, b).call(e, into);
     Value none = b.integer(vir::Type::I32, 0);
     /* (no operand of these is evaluated) */
     if (id == BuiltinId::Assume)

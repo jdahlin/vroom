@@ -179,6 +179,10 @@ ExpressionRules::member_lookup(Location op, SyntaxElement written,
                                   "did you mean to use '->'?",
                                   type);
     }
+    /* [ext:clang_ext_vector_type]: the name is one of lanes */
+    if (auto vector = type.as_vector(); vector && vector->is_extended())
+        return MemberLookup{
+            .object = object, .place = member, .name = name, .arrow = arrow};
     auto class_ = type.as_class();
     if (!class_)
         return not_a_class(op, type);
@@ -264,6 +268,8 @@ ExpressionRules::member_expression(const MemberLookup &member)
     if (member.dependent)
         return new (context) DependentMemberNode(member.place, member.object,
                                                  member.name, member.arrow);
+    if (member.object.type().as_vector())
+        return vector_component(member.place, member.object, member.name);
     auto data_member = member.found.first()->as_data_member();
     if (data_member)
         if (Checked checked = AccessRules(context).accessible(

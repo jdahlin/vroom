@@ -34,7 +34,7 @@ static bool trivially_copyable(Context &context, Type type)
         type = array->element();
     if (auto c = type.as_class())
         return SpecialMemberRules(context).is_trivially_copyable(*c);
-    return type.is_scalar();
+    return type.is_scalar() || type.as_vector();
 }
 
 /* [bit.cast]/1: the types of one size and trivially copyable; of the

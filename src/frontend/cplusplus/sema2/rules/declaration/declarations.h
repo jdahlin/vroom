@@ -160,6 +160,8 @@ struct DeclSpecifiers {
     /* [ext:gnu_attributes]: what GNU's attributes among the specifiers ask
        of each entity declared */
     AttributeEffects effects;
+    /* ... aligned of the typedef-name the type is */
+    uint32_t alias_alignment = 0;
 };
 
 /* [class.virtual]: what a member function's declaration says of its
@@ -418,7 +420,14 @@ class DeclarationRules
        parse keeps from them what they cannot hold) */
     Analysed<Type>
     decl_specifier_seq(SyntaxRef written, bool declarators = true,
-                       Optional<DeclSpecifiers &> specifiers = none_value);
+                       Optional<DeclSpecifiers &> specifiers = none_value,
+                       Optional<uint32_t &> alias_alignment = none_value);
+    /* `alias_alignment`: where the declaration may have a typedef-name of
+       another alignment than its type's, that (aliased_type) */
+    Analysed<Type> specified_type(SyntaxRef written, bool declarators,
+                                  Optional<DeclSpecifiers &> specifiers,
+                                  AttributeEffects::VectorSize &vector,
+                                  Optional<uint32_t &> alias_alignment);
     /* [dcl.decl], [dcl.meaning] */
     /* `composed`: `specified` is no longer the decl-specifier-seq's type
        but one an enclosing declarator made of it ([dcl.ref]/6 collapses
@@ -495,7 +504,8 @@ class DeclarationRules
     Checked variable_effects(Variable variable,
                              const AttributeEffects &effects);
     /* [dcl.typedef]/1, /2: `id` declared as a typedef-name of `type` */
-    Checked declare_typedef_name(SyntaxElement id, Type type);
+    Checked declare_typedef_name(SyntaxElement id, Type type,
+                                 uint32_t alignment = 0);
     [[gnu::cold, gnu::noinline]] Failed
     static_assert_failed(StaticAssertDeclaration written, Expression condition);
     [[gnu::cold, gnu::noinline]] Failed incomplete_variable(SyntaxElement id,
@@ -681,7 +691,12 @@ class DeclarationRules
                                  SyntaxElement identifier,
                                  SimpleTemplateId template_id, bool typename_);
     /* [dcl.type.simple]: the class a type-name names */
-    Analysed<Type> type_name(SyntaxElement identifier);
+    Analysed<Type> type_name(SyntaxElement identifier,
+                             Optional<uint32_t &> alignment = none_value);
+    /* the type of a typedef-name; one whose alignment is not its type's
+       only where `alignment` takes it ([ext:gnu_attributes] aligned) */
+    Analysed<Type> aliased_type(SyntaxElement identifier, Declaration alias,
+                                Optional<uint32_t &> alignment);
     /* [class.pre]: the class a declaration of this name declares, new or
        redeclared */
     Analysed<Class> class_named(SyntaxElement key_at, SyntaxElement id,

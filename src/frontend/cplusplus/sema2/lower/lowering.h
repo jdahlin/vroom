@@ -59,8 +59,8 @@ class Lowering
        order */
     void translation_unit(const char *main_path);
 
-    /* an object of `type` is handled by its address: of class type, or a
-       pointer to member function (two words) */
+    /* an object of `type` is handled by its address: of class type, a
+       vector, or a pointer to member function (two words) */
     bool held_in_memory(Type type) const;
 
   private:
@@ -102,6 +102,18 @@ class Lowering
                               OwnedArray<cc::RawRelocation> &relocations);
     /* [ext:gnu_asm_statements] (inline-assembly.cpp) */
     friend class AssemblyLowering;
+    /* [ext:gnu_vector_size] (vectors.cpp) */
+    friend class VectorLowering;
+    friend class X86Builtins;
+    /* the function whose code is made */
+    Optional<Symbol> building;
+    /* ... whose parameters' types are those its declaration writes, not
+       made of a template's */
+    bool parameters_as_written = false;
+    bool vector_passed_as(VectorType vector, bool result,
+                          codegen::gen::Passing &out) const;
+    codegen::gen::Value assign_vector(Expression e,
+                                      codegen::gen::FunctionBuilder &b);
     /* [abi:calls]: how an argument or a result of a type is passed: a
        scalar, or an object of class type as the target classifies it */
     struct Passed {
@@ -114,7 +126,8 @@ class Lowering
     };
     /* [impl.clang]: `e` calls a function of the x86 headers that is one
        instruction, emitted here */
-    bool header_instruction(Expression e, codegen::gen::FunctionBuilder &b);
+    Optional<codegen::gen::Value>
+    header_instruction(Expression e, codegen::gen::FunctionBuilder &b);
     void pass_argument(Expression argument, Type type, const Passed &p,
                        OwnedArray<codegen::gen::Value> &arguments,
                        codegen::gen::FunctionBuilder &b);
@@ -236,7 +249,8 @@ class Lowering
     codegen::gen::Value local_slot(Variable v, codegen::gen::Scalar scalar,
                                    codegen::gen::FunctionBuilder &b);
     static uint32_t alignment_in(DataMember member, uint32_t wanted);
-    static uint32_t alignment_of(Expression e, uint32_t wanted);
+    uint32_t alignment_of(Expression e, uint32_t wanted) const;
+    uint32_t pointee_alignment(Expression e, uint32_t wanted) const;
     void aligned_object(DataMember member);
     codegen::gen::Value address(Expression e, codegen::gen::FunctionBuilder &b);
     Symbol string_symbol(Expression literal);
@@ -416,6 +430,8 @@ class Lowering
     Optional<codegen::gen::Value> last_old_left;
     /* the function being lowered may use popcnt */
     bool popcount_instruction = false;
+    BackEnd::VectorRegisters vectors;
+    void function_features(Symbol symbol);
     /* the function being lowered, and the names of its static locals so
        far ([abi:mangling-scope]'s discriminators) */
     Optional<Function> lowered;

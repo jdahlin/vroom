@@ -7,6 +7,7 @@
  * function-body.cpp).
  */
 #include "lowering.h"
+#include "vectors.h"
 #include "../model/class.h"
 
 #include <algorithm>
@@ -34,6 +35,20 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
     if (points_to_member_function(type) && held_in_memory(type)) {
         out.append({.offset = base, .scalar = Scalar::I64});
         out.append({.offset = base + 8, .scalar = Scalar::I64});
+        return true;
+    }
+    /* [ext:gnu_vector_size]: a whole register ([abi:calls]) */
+    if (auto vector = type.as_vector()) {
+        auto layout = context.layout(type);
+        bool wide = back_end.target() == vir::Target::X8664linux && layout &&
+                    (layout->size == 32 || layout->size == 64);
+        if (!layout || is_bool_vector(*vector) ||
+            !scalar_of(vector->element()) ||
+            (layout->size != 16 && layout->size != 8 && !wide))
+            return false;
+        out.append({.offset = base,
+                    .scalar = Scalar::I64,
+                    .vector = static_cast<uint8_t>(layout->size)});
         return true;
     }
     if (auto array = type.as_array()) {
@@ -75,6 +90,10 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
        calls is passed by the address of the caller's temporary, returned in
        an object the caller provides (known: the analysis asked of each
        function's and call's types) */
+    if (auto vector = type.as_vector()) {
+        out.aggregate = true;
+        return vector_passed_as(*vector, result, out.passing);
+    }
     Optional<bool> nontrivial = false;
     if (auto c = type.as_class())
         nontrivial = c->is_nontrivial_for_calls();
@@ -134,9 +153,9 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
             fields[j] = fields[j - 1];
             fields[j - 1] = moved;
         }
-    return codegen::gen::classify(back_end.target(), fields.data(),
-                                  fields.size(), layout->size,
-                                  layout->alignment, result, out.passing);
+    return codegen::gen::classify(
+        back_end.target(), fields.data(), fields.size(), layout->size,
+        layout->alignment, result, out.passing, vectors.bytes);
 }
 
 void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
@@ -213,6 +232,33 @@ void Lowering::initialize_object(Expression initializer, Value at,
         return;
     }
     Type type = initializer.type();
+    if (type.as_vector()) {
+        /* (an assignment's operands, emitted before its object) */
+        Optional<Value> held;
+        if (assignment && assignment->operand == initializer)
+            held = assignment->right;
+        else if (initializer.kind() == ExpressionKind::Assigned && assignment)
+            held = assignment->old_left;
+        uint32_t alignment = context.layout(type)->alignment;
+        VectorLowering code(*this, b);
+        if (held) {
+            code.copy(at, alignment, *held, alignment,
+                      context.layout(type)->size);
+            return;
+        }
+        if (initializer.kind() == ExpressionKind::LvalueToRvalue) {
+            Expression from = initializer.operand();
+            if (from.type().is_volatile())
+                refuse(initializer.where(), "ext:gnu_vector_size",
+                       "lowering a read of a volatile vector");
+            Value source = address(from, b);
+            code.copy(at, alignment, source, alignment_of(from, alignment),
+                      context.layout(type)->size);
+            return;
+        }
+        if (code.initialize(initializer, at))
+            return;
+    }
     ObjectLayout layout = *context.layout(type);
     if (initializer.kind() == ExpressionKind::Construct) {
         (void)call(initializer, b, at, base);

@@ -29,6 +29,13 @@ bool SourceReader::is_error(DiagnosticId id, Location at) const
            severity == DiagnosticSeverity::Fatal;
 }
 
+bool SourceReader::in_system_header(Location at) const
+{
+    return severities && severities->files &&
+           severities->files->in_system_header(tokens.location(at.token) +
+                                               severities->location_base);
+}
+
 SourcePosition SourceReader::position(Location at) const
 {
     return tokens.position(at.token);
@@ -101,6 +108,34 @@ Location SourceReader::location(SyntaxElement written) const
 uint8_t SourceReader::alignment_limit(SyntaxRef written) const
 {
     return tokens.layout_pragma_at(written.first_token());
+}
+
+bool SourceReader::writes_bits(Location at) const
+{
+    std::array<char, 64> text{};
+    common::Buffer spelled{};
+    buffer_fixed(&spelled, text.data(), text.size());
+    (void)tokens.spelling(at.token, &spelled);
+    return text[0] == '0' && text[1];
+}
+
+Optional<Name> SourceReader::target_features(SyntaxRef written,
+                                             Optional<Name> own)
+{
+    uint32_t pragma = tokens.target_pragma_at(written.first_token());
+    if (!pragma)
+        return own;
+    OwnedBuffer features;
+    const char *text = tokens.files.target_strings.data() + pragma - 1;
+    common::buffer_append(features.get(), text, strlen(text));
+    if (own) {
+        size_t length = 0;
+        const char *asked = spelling(*own, &length);
+        common::buffer_append(features.get(), ",", 1);
+        common::buffer_append(features.get(), asked, length);
+    }
+    common::buffer_append(features.get(), "", 1);
+    return name_of(features.data());
 }
 
 Location SourceReader::location(SyntaxRef written) const
@@ -358,6 +393,16 @@ SourceReader::fundamental_layout(FundamentalType type) const
 bool SourceReader::has_float128() const
 {
     return tokens.files.behavior.long_double_fraction_bits == 63;
+}
+
+bool SourceReader::vector_alignment_uncapped() const
+{
+    return tokens.files.behavior.vector_alignment_uncapped;
+}
+
+bool SourceReader::is_x86_64() const
+{
+    return tokens.files.behavior.x86_64;
 }
 
 VaListForm SourceReader::va_list_form() const

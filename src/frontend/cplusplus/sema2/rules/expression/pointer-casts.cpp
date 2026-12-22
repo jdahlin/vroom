@@ -49,6 +49,7 @@ const char *cast_spelling(WrittenCast kinds)
         return "functional-style cast";
     case WrittenCast::Notation:
     case WrittenCast::Implicit:
+    case WrittenCast::ConvertVector:
         break;
     }
     return "C-style cast";
@@ -387,6 +388,9 @@ Analysed<Expression> ExpressionRules::reference_cast(Location at,
             return no_reference_cast(at, kinds, operand, to);
         return bound_temporary(at, to, operand);
     }
+    if (designates_lane(operand))
+        return context.not_yet(at, "ext:gnu_vector_size",
+                               "a cast of a vector's lane to a reference");
     if (designated_bit_field(operand)) {
         if (same && to.is_lvalue() && !referred.qualifiers().const_)
             return context.ill_formed(

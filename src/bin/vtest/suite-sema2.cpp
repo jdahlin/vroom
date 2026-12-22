@@ -4,8 +4,8 @@
  * src/scripts/fetch-testsuites.sh llvm) and src/test/cxx/sema.  Clang's answers are the recorded
  * src/test/cxx/sema/clang-oracle.tsv (the lines where clang reported an error); no clang runs.  A run
  * is an oracle line whose last -std= is C++20 (c++20, gnu++20, c++2a, gnu++2a, as cxx-sema --by-std
- * counts them), compiled with `v++ -std=MODE -fsyntax-only -fsema2` and the line's -D and -U
- * options.  Its outcome:
+ * counts them), compiled with `v++ -std=MODE -fsyntax-only -fsema2 -funsigned-char` (as on
+ * arm64 Linux, the oracle's target) and the line's -D and -U options.  Its outcome:
  *
  *   agree      no refusal, and the error lines are clang's
  *   not-yet    sema2 refused something (has no rule yet): the first refused subclause is recorded
@@ -191,8 +191,8 @@ char *run_directory(const Run &r)
 void run_one(Run &r)
 {
     Array<char *> args = run_options(r);
-    for (const char *option :
-         {"-fsyntax-only", "-fsema2", "-fno-color-diagnostics"})
+    for (const char *option : {"-funsigned-char", "-fsyntax-only", "-fsema2",
+                               "-fno-color-diagnostics"})
         args.add() = text_dup(option);
     args.add() = r.path;
     char *diagnostics = nullptr;

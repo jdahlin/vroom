@@ -284,6 +284,9 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
         return new (context) ArrayInitialization(at, destination, elements);
     }
     Type type = destination.unqualified();
+    /* [ext:gnu_vector_size]: 0 in every lane */
+    if (type.as_vector())
+        return new (context) ValueInitialized(at, type);
     if (type.as_pointer() || type.as_member_pointer()) {
         Expression zero = new (context)
             LiteralExpression(at, Type::fundamental(FundamentalType::Int), 0,
@@ -746,6 +749,15 @@ InitializationRules::converted_value(Type destination, Expression initializer)
         value->type().is_integral() && value->is_null_pointer_constant())
         return new (context) ConversionExpression(
             *value, destination.unqualified(), ConversionKind::NullPointer);
+    if (destination.as_vector() || value->type().as_vector()) {
+        ConversionRules conversions(context);
+        auto classified = conversions.sequence(*value, destination);
+        if (!classified)
+            return classified.failure();
+        if (!*classified)
+            return no_conversion(destination, initializer);
+        return conversions.apply(*value, destination, **classified);
+    }
     auto converted = ConversionRules(context).arithmetic(*value, destination);
     if (!converted)
         return converted.failure();
@@ -968,6 +980,11 @@ void InitializationRules::warn_changed_value(Type destination,
        narrower type's are within the wider's: the same bits are the same
        value) */
     if (before == after)
+        return;
+    /* (clang takes 0xff and 0377 for the bits of a narrower type) */
+    if (converted.operand().kind() == ExpressionKind::Literal && to_signed &&
+        context.writes_bits(converted.operand().where()) &&
+        !(before >> context.width(to)))
         return;
     context.warning(initializer.where(), "constant-conversion",
                     "implicit conversion from '{}' to '{}' changes value "
@@ -1234,6 +1251,10 @@ InitializationRules::bind_reference(ReferenceType reference,
         compatible = OverloadedAddress(context).compatible(t2, t1);
     if (to_base && compatible)
         return bind_to_base(reference, initializer);
+    if (!initializer.is_prvalue() && designates_realigned(initializer))
+        return context.not_yet(initializer.where(), "ext:gnu_attributes",
+                               "a reference to a data member whose type has "
+                               "another alignment");
     /* [class.bit]/3: "A non-const reference shall not bind to a
        bit-field"; a const one is bound to a temporary (5.4.2) */
     if (!initializer.is_prvalue())
@@ -1245,6 +1266,14 @@ InitializationRules::bind_reference(ReferenceType reference,
                                           field->name());
             return temporary_bound(t1, initializer);
         }
+    if (!initializer.is_prvalue() && designates_lane(initializer)) {
+        if (reference.is_lvalue() && (!cv1.const_ || cv1.volatile_))
+            return context.ill_formed(initializer.where(),
+                                      "ext:gnu_vector_size",
+                                      "non-const reference cannot bind to "
+                                      "vector element");
+        return temporary_bound(t1, initializer);
+    }
     /* 5.1: an lvalue reference and an lvalue initializer, T1
        reference-compatible with T2: "the reference is bound to the
        initializer expression lvalue" */
@@ -1369,7 +1398,7 @@ InitializationRules::convert_argument(Type parameter, Expression argument,
         return copy_initialize(parameter, argument);
     if (sequence.reference) {
         if (sequence.temporary || argument.is_prvalue() ||
-            designated_bit_field(argument))
+            designated_bit_field(argument) || designates_lane(argument))
             return bind_reference(*parameter.as_reference(), argument);
         return argument;
     }
@@ -1380,10 +1409,10 @@ InitializationRules::convert_argument(Type parameter, Expression argument,
         if (Checked checked = pointer_base_conversion(*value, parameter);
             !checked)
             return checked.failure();
-    Expression converted =
+    auto converted =
         ConversionRules(context).apply(*value, parameter, sequence.conversion);
-    if (parameter.is_arithmetic())
-        warn_changed_value(parameter, argument, converted);
+    if (converted && parameter.is_arithmetic())
+        warn_changed_value(parameter, argument, *converted);
     return converted;
 }
 
@@ -1520,6 +1549,12 @@ void InitializationRules::check_full_expression(Expression full)
    full-expression) */
 Optional<uint64_t> InitializationRules::warn_operations(Expression e)
 {
+    /* (a vector is no one value) */
+    if (e.type().as_vector()) {
+        for (Expression operand : e.operands())
+            (void)warn_operations(operand);
+        return none_value;
+    }
     switch (e.kind()) {
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::Dependent:
@@ -1543,6 +1578,9 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
     case ExpressionKind::OffsetOf:
+        /* (no value yet in a template) */
+        if (e.is_value_dependent())
+            return none_value;
         return e.value();
     case ExpressionKind::LvalueToRvalue:
         if (e.operand().kind() == ExpressionKind::Name) {
@@ -1586,6 +1624,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::Construct:
     case ExpressionKind::Aggregate:
     case ExpressionKind::BracedList:
+    case ExpressionKind::VectorOperation:
         if (e.kind() == ExpressionKind::MemberCall)
             (void)warn_operations(e.object_pointer());
         for (Expression argument : e.arguments())
@@ -1650,6 +1689,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::Logical:
     case ExpressionKind::Comma:
     case ExpressionKind::MemberPointerAccess:
+    case ExpressionKind::VectorElement:
         (void)warn_operations(e.left());
         (void)warn_operations(e.right());
         return none_value;

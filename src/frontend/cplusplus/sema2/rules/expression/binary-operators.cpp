@@ -155,7 +155,8 @@ Analysed<Expression> ExpressionRules::built_in_binary(Location at,
                                                       Expression left,
                                                       Expression right)
 {
-    if (op == BinaryOperator::ThreeWay)
+    bool vectors = left.type().as_vector() || right.type().as_vector();
+    if (op == BinaryOperator::ThreeWay && !vectors)
         return three_way(at, left, right);
     InitializationRules initialization(context);
     auto a = initialization.pointer_value(left);
@@ -164,6 +165,8 @@ Analysed<Expression> ExpressionRules::built_in_binary(Location at,
     auto b = initialization.pointer_value(right);
     if (!b)
         return b.failure();
+    if (vectors)
+        return vector_binary(at, op, *a, *b);
     Type x = a->type().unqualified();
     Type y = b->type().unqualified();
     Type null = Type::fundamental(FundamentalType::StdNullptrT);
@@ -376,6 +379,8 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
     if (right.type().as_class())
         return context.ill_formed(at, "expr.sub",
                                   "array subscript is not an integer");
+    if (left.type().as_vector())
+        return vector_element(at, left, right);
     InitializationRules initialization(context);
     auto a = initialization.pointer_value(left);
     if (!a)

@@ -186,6 +186,16 @@ entity_attributes(Context &context, SyntaxElement leading,
     if (meaning.function && effects.symbol.asks_alignment())
         return context.not_yet(effects.at, "ext:gnu_attributes",
                                "an aligned function");
+    if (AttributeEffects::VectorSize vector = meaning.effects.take_vector();
+        vector.at) {
+        if (meaning.function)
+            return context.not_yet(vector.at, "ext:gnu_vector_size",
+                                   "a vector attribute of a function");
+        auto type = vector_type(context, vector, meaning.type);
+        if (!type)
+            return type.failure();
+        meaning.type = *type;
+    }
     if (!effects.mode)
         return meaning;
     if (meaning.function)
@@ -1130,7 +1140,9 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
                                   "C++2b");
     /* (no typedef, constexpr or consteval: [dcl.typedef]/1,
        [dcl.constexpr]/1) */
-    auto type = decl_specifier_seq(written.decl_specifier_seq());
+    uint32_t alias_alignment = 0;
+    auto type = decl_specifier_seq(written.decl_specifier_seq(), true,
+                                   none_value, alias_alignment);
     if (!type)
         return type.failure();
     /* (an unnamed parameter is where its omitted declarator would be) */
@@ -1193,6 +1205,14 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
         !checked)
         return checked;
     parameter.type = context.adjusted_parameter(parameter.type);
+    /* (a pointer to it, whose accesses the lowering makes with that
+       alignment: Lowering::alignment_of) */
+    if (alias_alignment) {
+        auto pointer = parameter.type.as_pointer();
+        if (!pointer || !(pointer->pointee() == *type))
+            return context.not_yet(written, "ext:gnu_attributes",
+                                   "this use of a type of another alignment");
+    }
     if (id) {
         Name name = context.name(id);
         /* [basic.scope.declarative]/4: two parameters of one name are two
@@ -1207,12 +1227,16 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
         parameter.name = name;
         /* [basic.scope.param]/1, [basic.scope.pdecl]/1: in scope after its
            declarator, before its default argument */
-        (void)context.declare_variable(parameter.where, name, parameter.type,
-                                       {.duration = StorageDuration::Automatic,
-                                        .constexpr_ = false,
-                                        .internal = false,
-                                        .defined = true,
-                                        .inline_ = false});
+        Variable declared =
+            context.declare_variable(parameter.where, name, parameter.type,
+                                     {.duration = StorageDuration::Automatic,
+                                      .constexpr_ = false,
+                                      .internal = false,
+                                      .defined = true,
+                                      .inline_ = false});
+        SymbolAttributes of_pointee;
+        of_pointee.alias_alignment = alias_alignment;
+        declared.add_symbol_attributes(context, of_pointee);
     }
     if (parts.equal) {
         parameter.has_default = true;

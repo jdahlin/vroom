@@ -643,15 +643,62 @@ bool Mangler::substitution(Declaration entity)
     return false;
 }
 
+/* a type made of a dependent expression, or that may be: an array's bound,
+   a vector's size, a template argument */
+static bool may_name_expression(Type type)
+{
+    while (!type.as_array()) {
+        type = type.unqualified();
+        if (auto pointer = type.as_pointer())
+            type = pointer->pointee();
+        else if (auto reference = type.as_reference())
+            type = reference->referred();
+        else
+            break;
+    }
+    return type.is_instantiation_dependent() && !type.as_template_parameter();
+}
+
+bool Mangler::same_encoding(Type a, Type b)
+{
+    if (a.qualifiers() != b.qualifiers() || a.form() != b.form())
+        return false;
+    OwnedBuffer of_a, of_b;
+    Mangler first(context, of_a.get());
+    first.in_full = true;
+    first.type(a);
+    Mangler second(context, of_b.get());
+    second.in_full = true;
+    second.type(b);
+    return of_a.size() == of_b.size() &&
+           !memcmp(of_a.data(), of_b.data(), of_a.size());
+}
+
 /* (the types of one storage are interned: equal types are one stored
-   value) */
+   value, but those of an expression, one for each place it is written) */
 bool Mangler::substitution(Type written)
 {
+    if (in_full)
+        return false;
     size_t number = 0;
     for (const Candidate &candidate : candidates) {
         if (candidate.is_type && candidate.type == written.stored()) {
             writer.substitution(number);
             return true;
+        }
+        number++;
+    }
+    if (!may_name_expression(written))
+        return false;
+    number = 0;
+    for (const Candidate &candidate : candidates) {
+        if (candidate.is_type) {
+            Type earlier = context.bound_type(candidate.type);
+            if (may_name_expression(earlier) &&
+                same_encoding(earlier, written)) {
+                writer.substitution(number);
+                return true;
+            }
         }
         number++;
     }
@@ -1053,6 +1100,24 @@ void Mangler::compound_type(Type written)
     if (auto complex = written.as_complex()) {
         writer.write(itanium::Terminal::CComplexPair);
         type(complex->part());
+        return;
+    }
+    /* [abi:mangle.vector-type]:
+     *
+     *     <type> ::= <vector-type>
+     *     <vector-type> ::= Dv <positive dimension number> _ <extended element type>
+     *                   ::= Dv [<dimension expression>] _ <element type>
+     *
+     * (either kind of vector the same, [impl.clang])
+     */
+    if (auto vector = written.as_vector()) {
+        writer.write(itanium::Terminal::DvVector);
+        if (vector->has_dependent_size())
+            expression(context.expression(vector->dependent_size()));
+        else
+            writer.number(vector->lanes());
+        writer.write(itanium::Terminal::Underscore);
+        type(vector->element());
         return;
     }
     if (auto reference = written.as_reference()) {

@@ -94,7 +94,15 @@ Checked DeclarationRules::close_layout(Class defined)
                                "a packed polymorphic class");
     for (Declaration d : defined.members()) {
         auto member = d.as_data_member();
-        if (!member || !member->bit_width())
+        if (!member)
+            continue;
+        /* (a packed class gives its members the alignment 1 whatever their
+           types') */
+        if (member->symbol_attributes().alias_alignment && !of_class.packed)
+            return context.not_yet(member->where(), "ext:gnu_attributes",
+                                   "a data member whose type has another "
+                                   "alignment");
+        if (!member->bit_width())
             continue;
         if (of_class.alignment_limit || of_class.packed ||
             member->symbol_attributes().packed)
@@ -847,13 +855,21 @@ void DeclarationRules::member_declaration(
         declarators.append(gnu);
     DeclSpecifiers flags{.attributes = written.attribute_specifier_seq(),
                          .placeholder_allowed = true};
-    auto type = decl_specifier_seq(written.decl_specifier_seq(),
-                                   !declarators.empty(), flags);
+    auto type =
+        decl_specifier_seq(written.decl_specifier_seq(), !declarators.empty(),
+                           flags, flags.alias_alignment);
     if (!type) {
         Class of = *context.scope().owner()->as_class();
         context.lose_member(of);
         if (syntax::may_change_layout(written))
             context.member_refused(of);
+        return;
+    }
+    if (flags.alias_alignment &&
+        (declarators.empty() || flags.friend_ || flags.typedef_ ||
+         flags.storage.kind == StorageClass::Static)) {
+        context.not_yet(written, "ext:gnu_attributes",
+                        "this use of a type of another alignment");
         return;
     }
     /* [class.mem]/13: "The optional attribute-specifier-seq in a
@@ -942,6 +958,11 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
                            "non-local variables");
         return;
     }
+    if (parts.bit_field && flags.alias_alignment) {
+        context.not_yet(member, "ext:gnu_attributes",
+                        "this use of a type of another alignment");
+        return;
+    }
     if (parts.bit_field) {
         if (!attributes(context, flags.attributes,
                         AttributeSubject::DataMember) ||
@@ -960,6 +981,12 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     auto meaning = declarator(parts.declarator, type);
     if (!meaning)
         return;
+    if (flags.alias_alignment &&
+        (meaning->function || !(meaning->type == type))) {
+        context.not_yet(meaning->id, "ext:gnu_attributes",
+                        "this use of a type of another alignment");
+        return;
+    }
     meaning = through_function_type(*meaning);
     if (!return_placeholder(flags, *meaning) ||
         !member_storage(flags.storage, meaning->function))
@@ -1053,6 +1080,11 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
                            asked, type))
             return;
         member_declared->add_symbol_attributes(context, asked);
+    }
+    if (member_declared && flags.alias_alignment) {
+        SymbolAttributes of_type;
+        of_type.alias_alignment = flags.alias_alignment;
+        member_declared->add_symbol_attributes(context, of_type);
     }
     /* [class.mem]/10: "A brace-or-equal-initializer shall appear only in
        the declaration of a data member" (it is its default member

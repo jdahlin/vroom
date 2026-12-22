@@ -348,6 +348,11 @@ Checked ConstantExpressionRules::definition(Function f, Statement body)
         return done;
     failed = none_value;
     EvaluationResult result = evaluator.definition(f, body);
+    /* ([impl.clang]: a bit_cast of an uninitialized object counts, another
+       read of one does not) */
+    if (result.violation == Violation::Uninitialized &&
+        result.at->kind() != ExpressionKind::BitCast)
+        return done;
     switch (result.violation) {
     /* (a later declaration, or a larger limit, can make it constant) */
     case Violation::None:
@@ -374,10 +379,12 @@ Checked ConstantExpressionRules::definition(Function f, Statement body)
     case Violation::ElementRange:
         break;
     }
-    Failed never =
-        context.ill_formed(f.where(), "dcl.constexpr",
-                           "constexpr function never produces a constant "
-                           "expression");
+    const char *kind = "function";
+    if (f.is_constructor())
+        kind = "constructor";
+    Failed never = context.ill_formed(
+        f.where(), "dcl.constexpr",
+        "constexpr {} never produces a constant expression", kind);
     note(result, none_value);
     return never;
 }

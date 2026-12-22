@@ -155,6 +155,17 @@ Equivalence TemplateRules::equivalent(Type a, Type b)
                                 context.expression(ab->dependent_bound()));
         return both(bounds, equivalent(aa->element(), ab->element()));
     }
+    if (auto va = a.as_vector()) {
+        auto vb = b.as_vector();
+        if (!vb || va->is_extended() != vb->is_extended() ||
+            va->has_dependent_size() != vb->has_dependent_size())
+            return Equivalence::Different;
+        Equivalence sizes = same_if(va->lanes() == vb->lanes());
+        if (va->has_dependent_size())
+            sizes = equivalent(context.expression(va->dependent_size()),
+                               context.expression(vb->dependent_size()));
+        return both(sizes, equivalent(va->element(), vb->element()));
+    }
     if (auto fa = a.as_function_type()) {
         auto fb = b.as_function_type();
         if (!fb || !(fa->qualifiers() == fb->qualifiers()))
@@ -173,9 +184,9 @@ Equivalence TemplateRules::equivalent(Type a, Type b)
         return result;
     }
     /* (b of a form a is not) */
-    if (b.as_pointer() || b.as_member_pointer() || b.as_reference() ||
-        b.as_array() || b.as_function_type() || a.as_template_parameter() ||
-        b.as_template_parameter())
+    if (b.as_vector() || b.as_pointer() || b.as_member_pointer() ||
+        b.as_reference() || b.as_array() || b.as_function_type() ||
+        a.as_template_parameter() || b.as_template_parameter())
         return Equivalence::Different;
     /* [temp.dep.type]: typename Q::name, Q and the name */
     auto ta = a.as_transformation();
