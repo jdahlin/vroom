@@ -1282,7 +1282,9 @@ void DeclarationRules::member_declarator(SyntaxElement member,
         return;
     }
     if (parts.bit_field) {
-        if (!not_virtual_member(flags))
+        if (!not_member_function(flags) || !not_constinit(flags) ||
+            !not_thread_local(flags) ||
+            !member_storage(context, flags.storage, false))
             return;
         own.merge(flags.effects);
         if (!attributes(context, flags.attributes, AttributeSubject::DataMember,
@@ -1321,7 +1323,7 @@ void DeclarationRules::member_declarator(SyntaxElement member,
         meaning->declared(true, flags.storage.kind == StorageClass::Static));
     if (!meaning)
         return;
-    if (!meaning->function && !not_virtual_member(flags))
+    if (!meaning->function && !not_member_function(flags))
         return;
     if (!constructor_specifiers(flags, *meaning))
         return;
@@ -1542,19 +1544,6 @@ Checked DeclarationRules::check_bit_field(Location at, Name name, Type type,
     return done;
 }
 
-/* [dcl.fct.spec]/2: a data member, a bit-field too, is not virtual */
-Checked DeclarationRules::not_virtual_member(const DeclSpecifiers &flags)
-{
-    if (flags.virtual_)
-        return context.ill_formed(flags.virtual_, "dcl.fct.spec",
-                                  "'virtual' can only appear on non-static "
-                                  "member functions");
-    return done;
-}
-
-/* [class.bit]/2: "A declaration for a bit-field that omits the identifier
-   declares an unnamed bit-field. Unnamed bit-fields are not members and
-   cannot be initialized" */
 Checked
 DeclarationRules::unnamed_bit_field(const syntax::MemberDeclaratorParts &parts,
                                     Type type, const DeclSpecifiers &flags,

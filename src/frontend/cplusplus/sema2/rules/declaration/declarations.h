@@ -604,6 +604,14 @@ class DeclarationRules
                               bool first);
     DeclaratorMeaning through_function_type(const DeclaratorMeaning &meaning);
     /* [dcl.constinit]/1: a function is not declared constinit */
+    /* what only some declarations may have: each form asks for those it may
+       not (simple-declaration.cpp).  virtual, explicit and friend are a
+       member-declaration's functions'; constinit, thread_local and mutable a
+       variable's or a data member's */
+    Checked not_member_function(const DeclSpecifiers &specifiers);
+    Checked not_mutable(const DeclSpecifiers &specifiers, SyntaxElement at);
+    Checked reference_initialized(SyntaxElement id, Type type,
+                                  bool initialized);
     Checked not_constinit(const DeclSpecifiers &specifiers);
     /* `specifier`, a thread_local, __thread or _Thread_local, as written */
     const char *thread_word(SyntaxElement specifier) const;
@@ -1014,7 +1022,6 @@ class DeclarationRules
     Analysed<Optional<int64_t>> width_value(Location at, Expression prvalue);
 
   private:
-    Checked not_virtual_member(const DeclSpecifiers &flags);
     Checked unnamed_bit_field(const syntax::MemberDeclaratorParts &parts,
                               Type type, const DeclSpecifiers &flags,
                               const SymbolAttributes &asked);

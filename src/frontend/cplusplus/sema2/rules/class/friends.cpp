@@ -56,6 +56,8 @@ void DeclarationRules::friend_declaration(
                            storage_class_spelling(flags.storage.kind));
         return;
     }
+    if (!not_constinit(flags))
+        return;
     bool of_type = !flags.typeless;
     for (SyntaxElement member : declarators)
         of_type = of_type || syntax::qualified_or_template_declarator_id(
