@@ -30,6 +30,11 @@
 namespace cplusplus::sema2
 {
 
+/* [dcl.fct.def.default]/1: `function`, a member of `of`, defaulted in
+   its class */
+static Analysed<Function> defaulted_comparison(Context &context,
+                                               Function function);
+
 Analysed<Function>
 DeclarationRules::function_definition(syntax::FunctionDefinition written,
                                       bool head)
@@ -238,7 +243,7 @@ Analysed<Function> DeclarationRules::function_defined(
        it is a member or friend of, defaulted after its first declaration */
     if (written.function_body().defaulted() &&
         ComparisonRules::is_comparison(function->name()))
-        return defaulted_comparison(*function);
+        return defaulted_comparison(context, *function);
     if (written.function_body().defaulted() && redeclared &&
         function->object_class())
         return defaulted_after_declaration(written.function_body(), *function,
@@ -487,7 +492,9 @@ static Checked constexpr_subobjects(Context &context, Function destructor)
     return done;
 }
 
-Checked DeclarationRules::subobject_destructors(Class c)
+/* [class.dtor]/15: the destructors a destructor of `c` invokes are
+   accessible */
+static Checked subobject_destructors(Context &context, Class c)
 {
     AccessRules access(context);
     for (Declaration d : c.members())
@@ -661,7 +668,8 @@ DeclarationRules::defaulted_definition(syntax::FunctionBody written,
 /* [class.compare.default]/1, [dcl.fct.def.default]/5: "defined at the point
    where it is explicitly defaulted; if such a function is implicitly
    defined as deleted, the program is ill-formed" */
-Analysed<Function> DeclarationRules::defaulted_comparison(Function function)
+static Analysed<Function> defaulted_comparison(Context &context,
+                                               Function function)
 {
     Optional<Class> of = function.object_class();
     for (Parameter parameter : function.parameters()) {
@@ -723,7 +731,7 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
     }
     bool destructor = function.name().is_destructor();
     if (destructor && !pattern)
-        if (Checked checked = subobject_destructors(of); !checked)
+        if (Checked checked = subobject_destructors(context, of); !checked)
             return checked.failure();
     /* [class.dtor]/7, [dcl.fct.def.default]/5 */
     if (destructor && !pattern)
@@ -791,7 +799,8 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     /* [class.dtor]/14, /15: a destructor invokes its members' and bases'
        destructors, which are accessible from it */
     if (defined && defined->name().is_destructor())
-        if (Checked checked = subobject_destructors(*defined->object_class());
+        if (Checked checked =
+                subobject_destructors(context, *defined->object_class());
             !checked)
             return checked.failure();
     if (defined && defined->name().is_destructor())

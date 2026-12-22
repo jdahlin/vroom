@@ -13,9 +13,9 @@ namespace cplusplus::sema2
    namespace-alias-definition, during the lookup for a namespace-name or
    for a name in a nested-name-specifier only namespace names are
    considered." (clang's words when there is none) */
-Analysed<Namespace>
-DeclarationRules::namespace_name(NestedNameSpecifier qualifier,
-                                 SyntaxElement identifier)
+static Analysed<Namespace> namespace_name(Context &context,
+                                          NestedNameSpecifier qualifier,
+                                          SyntaxElement identifier)
 {
     Name name = context.name(identifier);
     Analysed<LookupResult> found{LookupResult()};
@@ -50,8 +50,8 @@ Checked DeclarationRules::using_directive(UsingDirective written)
     if (!attributes(context, written.attribute_specifier_seq(),
                     AttributeSubject::Namespace))
         return context.refused_quietly();
-    auto nominated =
-        namespace_name(written.nested_name_specifier(), written.identifier());
+    auto nominated = namespace_name(context, written.nested_name_specifier(),
+                                    written.identifier());
     if (!nominated)
         return nominated.failure();
     context.nominate(*nominated);
@@ -75,7 +75,8 @@ DeclarationRules::namespace_alias_definition(NamespaceAliasDefinition written)
     NestedNameSpecifier qualifier;
     if (auto named = written.qualified_namespace_specifier())
         qualifier = named.nested_name_specifier();
-    auto target = namespace_name(qualifier, syntax::aliased_namespace(written));
+    auto target =
+        namespace_name(context, qualifier, syntax::aliased_namespace(written));
     if (!target)
         return target.failure();
     Name name = context.name(identifier);

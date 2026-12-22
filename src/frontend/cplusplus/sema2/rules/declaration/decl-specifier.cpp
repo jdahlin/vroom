@@ -63,6 +63,11 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     return atomic_qualified(atomic, *made);
 }
 
+/* [dcl.stc]/1 */
+static Checked storage_class_specifier(Context &context,
+                                       SyntaxElement specifier,
+                                       Optional<DeclSpecifiers &> specifiers);
+
 Analysed<Type> DeclarationRules::specified_type(
     SyntaxRef written, bool declarators, Optional<DeclSpecifiers &> specifiers,
     AttributeEffects::VectorSize &vector, SyntaxElement &atomic,
@@ -272,7 +277,7 @@ Analysed<Type> DeclarationRules::specified_type(
         case StandardKeyword::Extern:
         case StandardKeyword::Mutable:
             if (Checked checked =
-                    storage_class_specifier(specifier, specifiers);
+                    storage_class_specifier(context, specifier, specifiers);
                 !checked)
                 return checked.failure();
             continue;
@@ -586,9 +591,11 @@ static Optional<Type> predeclared_type(Context &context,
     return context.builtin_va_list(context.location(identifier));
 }
 
-Analysed<Type> DeclarationRules::aliased_type(SyntaxElement identifier,
-                                              Declaration alias,
-                                              Optional<uint32_t &> alignment)
+/* the type of a typedef-name; one whose alignment is not its type's
+   only where `alignment` takes it ([ext:gnu_attributes] aligned) */
+static Analysed<Type> aliased_type(Context &context, SyntaxElement identifier,
+                                   Declaration alias,
+                                   Optional<uint32_t &> alignment)
 {
     if (uint32_t asked = alias.symbol_attributes().alias_alignment) {
         if (!alignment)
@@ -684,7 +691,7 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier,
         if (aliased->as_complex())
             return context.not_yet(identifier, "ext:gnu_complex",
                                    "a complex type");
-        return aliased_type(identifier, *found, alignment);
+        return aliased_type(context, identifier, *found, alignment);
     }
     /* [namespace.udecl]/20: "the name introduced by the using-declaration is
        treated as a typedef-name" */
@@ -843,7 +850,7 @@ DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
         return Type::of_enumeration(*enumeration);
     }
     if (found->as_type_alias())
-        return aliased_type(identifier, *found, none_value);
+        return aliased_type(context, identifier, *found, none_value);
     return context.ill_formed(identifier, "dcl.type.simple",
                               "a type-name that names no type");
 }
@@ -1077,9 +1084,9 @@ DeclarationRules::thread_specifier(SyntaxElement specifier,
 
 /* [dcl.stc]/1: "At most one storage-class-specifier shall appear in a
    given decl-specifier-seq" (one with typedef: a syntax error) */
-Checked
-DeclarationRules::storage_class_specifier(SyntaxElement specifier,
-                                          Optional<DeclSpecifiers &> specifiers)
+static Checked storage_class_specifier(Context &context,
+                                       SyntaxElement specifier,
+                                       Optional<DeclSpecifiers &> specifiers)
 {
     /* [dcl.stc]/4, /5: no static or extern "function parameters" (nor
        mutable: /8) */

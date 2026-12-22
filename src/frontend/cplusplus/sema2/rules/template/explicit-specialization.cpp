@@ -13,6 +13,10 @@
 namespace cplusplus::sema2
 {
 
+static Analysed<LookupResult> class_specialized(Context &context,
+                                                NestedNameSpecifier qualifier,
+                                                Name name, SyntaxElement at);
+
 /* /16: `earlier`, a member template the class's instantiation declared,
    still has the class template's definition, which the explicit
    specialization being analysed replaces */
@@ -208,7 +212,7 @@ Checked DeclarationRules::explicit_class_specialization(
 {
     SyntaxElement name_written = id.template_id().name();
     Name name = context.name(name_written);
-    auto found = class_specialized(qualifier, name, name_written);
+    auto found = class_specialized(context, qualifier, name, name_written);
     if (!found)
         return found.failure();
     Optional<Template> of;
@@ -294,9 +298,9 @@ Checked DeclarationRules::explicit_class_specialization(
 
 /* the declarations of `name`, looked up where the nested-name-specifier
    nominates, if there is one ([basic.lookup.qual]) */
-Analysed<LookupResult>
-DeclarationRules::class_specialized(NestedNameSpecifier qualifier, Name name,
-                                    SyntaxElement at)
+static Analysed<LookupResult> class_specialized(Context &context,
+                                                NestedNameSpecifier qualifier,
+                                                Name name, SyntaxElement at)
 {
     if (!qualifier)
         return NameLookup(context).unqualified(name, at);
@@ -320,7 +324,7 @@ Checked DeclarationRules::explicit_member_class_specialization(
     NestedNameSpecifier qualifier, SyntaxElement id)
 {
     Name name = context.name(id);
-    auto found = class_specialized(qualifier, name, id);
+    auto found = class_specialized(context, qualifier, name, id);
     if (!found)
         return found.failure();
     Optional<Class> declared;

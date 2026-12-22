@@ -154,6 +154,7 @@ class EnumerationDefinition
     unsigned positive_bits = 0, negative_bits = 0;
 };
 
+
 Analysed<Type> DeclarationRules::enum_specifier(EnumSpecifier written)
 {
     syntax::EnumHeadParts head = syntax::enum_head_parts(written);

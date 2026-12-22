@@ -70,6 +70,25 @@ class DeferredHeadAccess
     uint32_t first;
 };
 
+static Checked explicitly_instantiated_of(Context &context, Declaration member,
+                                          SyntaxElement at, bool definition);
+static Checked explicitly_instantiated_class(Context &context, Class c,
+                                             SyntaxElement at, bool definition);
+static Checked explicitly_instantiated_member(Context &context, Variable v,
+                                              bool definition);
+static Checked function_template_alone(Context &context,
+                                       const DeclaratorMeaning &meaning,
+                                       const TemplateConstraints &constraints);
+static Checked static_outside_class(Context &context,
+                                    const DeclSpecifiers &specifiers);
+static Checked template_default_arguments(Context &context,
+                                          const DeclaratorMeaning &meaning,
+                                          Optional<Template> earlier);
+static Checked template_redeclared(Context &context, Template declared,
+                                   Function pattern,
+                                   const DeclSpecifiers &specifiers,
+                                   bool first);
+
 void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
 {
     /* [temp.pre]/6: "A template, a template explicit specialization, or a
@@ -452,7 +471,7 @@ DeclarationRules::member_function_template_declared(
     bool static_ = specifiers.storage.kind == StorageClass::Static;
     if (specifiers.friend_ && !specifiers.typedef_ &&
         specifiers.storage.kind == StorageClass::None && meaning->function &&
-        function_template_alone(*meaning, constraints))
+        function_template_alone(context, *meaning, constraints))
         return friend_function_template(*meaning, region, parameters,
                                         constraints, specifiers, definition);
     if (specifiers.typedef_ || specifiers.friend_ ||
@@ -472,7 +491,7 @@ DeclarationRules::member_function_template_declared(
                            meaning->parameters.object_qualifiers());
         return none_value;
     }
-    if (!function_template_alone(*meaning, constraints))
+    if (!function_template_alone(context, *meaning, constraints))
         return none_value;
     if (!static_overload_allowed(*meaning, parameters, static_))
         return none_value;
@@ -500,8 +519,8 @@ DeclarationRules::member_function_template_declared(
 
 /* [ext:gnu_attributes]: the visibility an explicit instantiation asks for
    its symbols */
-void DeclarationRules::add_visibility(Declaration declared,
-                                      const AttributeEffects &effects)
+static void add_visibility(Context &context, Declaration declared,
+                           const AttributeEffects &effects)
 {
     SymbolAttributes asked;
     asked.visibility = effects.symbol.visibility;
@@ -624,10 +643,11 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
                 if (c->explicitly() != Explicitly::Specialized) {
                     result = may_instantiate(d, *c, c->explicitly(), qualified,
                                              definition);
-                    add_visibility(*c, specifiers.effects);
+                    add_visibility(context, *c, specifiers.effects);
                 }
                 if (result)
-                    result = explicitly_instantiated_class(*c, d, definition);
+                    result = explicitly_instantiated_class(context, *c, d,
+                                                           definition);
                 return;
             }
             result = explicitly_instantiated_function(d, *type, specifiers,
@@ -662,9 +682,8 @@ Checked DeclarationRules::may_instantiate(SyntaxElement at, Declaration named,
 }
 
 /* [temp.explicit]/10, /11: `member` of an explicitly instantiated class */
-Checked DeclarationRules::explicitly_instantiated_of(Declaration member,
-                                                     SyntaxElement at,
-                                                     bool definition)
+static Checked explicitly_instantiated_of(Context &context, Declaration member,
+                                          SyntaxElement at, bool definition)
 {
     TemplateRules templates(context);
     Specializations published(context);
@@ -682,7 +701,7 @@ Checked DeclarationRules::explicitly_instantiated_of(Declaration member,
         if (Checked made = templates.define(*e); !made)
             return made.failure();
     if (auto v = member.as_variable())
-        if (Checked made = explicitly_instantiated_member(*v, definition);
+        if (Checked made = explicitly_instantiated_member(context, *v, definition);
             !made)
             return made.failure();
     Optional<Declaration> from = member.instantiated_from();
@@ -692,7 +711,7 @@ Checked DeclarationRules::explicitly_instantiated_of(Declaration member,
         nested && from && from->as_class() && from->as_class()->is_defined() &&
         nested->explicitly() != Explicitly::Specialized) {
         if (Checked made =
-                explicitly_instantiated_class(*nested, at, definition);
+                explicitly_instantiated_class(context, *nested, at, definition);
             !made)
             return made.failure();
         return done;
@@ -729,9 +748,8 @@ Checked DeclarationRules::explicitly_instantiated_of(Declaration member,
    template specialization and is an explicit instantiation definition of
    only those members that have been defined at the point of
    instantiation" */
-Checked DeclarationRules::explicitly_instantiated_class(Class c,
-                                                        SyntaxElement at,
-                                                        bool definition)
+static Checked explicitly_instantiated_class(Context &context, Class c,
+                                             SyntaxElement at, bool definition)
 {
     TemplateRules templates(context);
     /* [temp.explicit]/12: the class instantiated first */
@@ -767,7 +785,7 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
     /* (each member's errors are its own) */
     Failures failed;
     for (Declaration member : c.members())
-        failed.add(explicitly_instantiated_of(member, at, definition));
+        failed.add(explicitly_instantiated_of(context, member, at, definition));
     Specializations published(context);
     Explicitly declared = Explicitly::InstantiatedElsewhere;
     if (definition)
@@ -781,8 +799,8 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
 }
 
 /* the static data member `v` with its class */
-Checked DeclarationRules::explicitly_instantiated_member(Variable v,
-                                                         bool definition)
+static Checked explicitly_instantiated_member(Context &context, Variable v,
+                                              bool definition)
 {
     Optional<Declaration> from = v.instantiated_from();
     if (!from || !from->as_variable() || !from->is_defined() ||
@@ -852,9 +870,9 @@ Checked DeclarationRules::explicitly_instantiated_function(
                 member = found->as_variable();
         if (member && member->instantiated_from() &&
             member->type() == meaning->type) {
-            add_visibility(*member, specifiers.effects);
-            if (Checked made =
-                    explicitly_instantiated_member(*member, definition);
+            add_visibility(context, *member, specifiers.effects);
+            if (Checked made = explicitly_instantiated_member(context, *member,
+                                                              definition);
                 !made)
                 return made;
             /* /7: the definition "shall be present", here or later */
@@ -899,7 +917,7 @@ Checked DeclarationRules::explicitly_instantiated_function(
                             static_cast<bool>(qualified_id), definition);
         !may)
         return may;
-    add_visibility(*chosen, specifiers.effects);
+    add_visibility(context, *chosen, specifiers.effects);
     /* /14: "An explicit instantiation declaration shall not name a
        specialization of a template with internal linkage." */
     if (!definition && chosen->has_internal_linkage())
@@ -1356,7 +1374,7 @@ void DeclarationRules::templated_simple_declaration(
             return;
         }
         if (!function_template_storage(specifiers) ||
-            !function_template_alone(*meaning, constraints))
+            !function_template_alone(context, *meaning, constraints))
             return;
         /* (the templated declarations are recovery points, as
            declaration()'s: a failure is reported, the next one analysed) */
@@ -1367,7 +1385,8 @@ void DeclarationRules::templated_simple_declaration(
         bool first = !declared->pattern();
         Function pattern = function_pattern(*declared, *meaning,
                                             specifiers.constexpr_.kind, false);
-        if (!template_redeclared(*declared, pattern, specifiers, first))
+        if (!template_redeclared(context, *declared, pattern, specifiers,
+                                 first))
             return;
         /* [dcl.inline]/2: and so each specialization */
         if (specifiers.inline_)
@@ -1405,7 +1424,7 @@ DeclarationRules::static_member_definition(syntax::SimpleDeclaration written,
         return context.not_yet(written, "temp.static",
                                "a member's definition with these "
                                "specifiers");
-    if (Checked checked = static_outside_class(specifiers); !checked)
+    if (Checked checked = static_outside_class(context, specifiers); !checked)
         return checked.failure();
     auto nominated = declarator_qualifier(id);
     if (!nominated)
@@ -1450,7 +1469,8 @@ DeclarationRules::static_member_definition(syntax::SimpleDeclaration written,
 
 /* [class.static.data]/1: static is the member-declaration's, not of the
    definition outside the class ([impl.clang]'s message) */
-Checked DeclarationRules::static_outside_class(const DeclSpecifiers &specifiers)
+static Checked static_outside_class(Context &context,
+                                    const DeclSpecifiers &specifiers)
 {
     if (specifiers.storage.kind != StorageClass::Static)
         return done;
@@ -1472,7 +1492,7 @@ DeclarationRules::function_template_storage(const DeclSpecifiers &specifiers)
                                   "a mutable function");
     if (qualified_declarator && context.scope().enclosing()->owner() &&
         context.scope().enclosing()->owner()->as_class())
-        return static_outside_class(specifiers);
+        return static_outside_class(context, specifiers);
     return done;
 }
 
@@ -1480,10 +1500,9 @@ DeclarationRules::function_template_storage(const DeclSpecifiers &specifiers)
    internal linkage, as its specializations; [dcl.stc]/6: each declaration
    of it implies the same (one without static keeps the first's);
    [dcl.constexpr]/1: and the same constexpr or consteval */
-Checked DeclarationRules::template_redeclared(Template declared,
-                                              Function pattern,
-                                              const DeclSpecifiers &specifiers,
-                                              bool first)
+static Checked template_redeclared(Context &context, Template declared,
+                                   Function pattern,
+                                   const DeclSpecifiers &specifiers, bool first)
 {
     if (!first && pattern.constexpr_kind() != specifiers.constexpr_.kind)
         return context.ill_formed(pattern.where(), "dcl.constexpr",
@@ -1505,9 +1524,10 @@ Checked DeclarationRules::template_redeclared(Template declared,
    template, or alias template has a default template-argument, each
    subsequent template-parameter shall either have a default
    template-argument supplied or be a template parameter pack." */
-Checked DeclarationRules::defaults_in_order(
-    const ScratchFrame<TemplateParameter> &parameters,
-    Optional<Template> earlier)
+static Checked
+defaults_in_order(Context &context,
+                  const ScratchFrame<TemplateParameter> &parameters,
+                  Optional<Template> earlier = none_value)
 {
     /* (each part's errors are its own) */
     Failures failed;
@@ -1815,7 +1835,7 @@ void DeclarationRules::function_template_definition(
                         "no function");
         return;
     }
-    if (!function_template_alone(*meaning, constraints))
+    if (!function_template_alone(context, *meaning, constraints))
         return;
     auto declared =
         function_template_named(*meaning, parameters, constraints, true);
@@ -1834,7 +1854,7 @@ void DeclarationRules::function_template_definition(
     bool first = !declared->pattern();
     Function pattern =
         function_pattern(*declared, *meaning, specifiers.constexpr_.kind, true);
-    if (!template_redeclared(*declared, pattern, specifiers, first))
+    if (!template_redeclared(context, *declared, pattern, specifiers, first))
         return;
     /* [dcl.inline]/2: and so each specialization */
     if (specifiers.inline_)
@@ -1903,7 +1923,8 @@ static bool same_parameter_types(ParameterList here, ParameterList there)
    (through its compound types) that the mangler has no production for is
    refused here, where the function template is declared, not met while
    lowering (context/encodable.h) */
-Checked DeclarationRules::signature_encodable(Type type, SyntaxElement at)
+static Checked signature_encodable(Context &context, Type type,
+                                   SyntaxElement at)
 {
     if (encodable(context, type))
         return done;
@@ -1912,14 +1933,17 @@ Checked DeclarationRules::signature_encodable(Type type, SyntaxElement at)
                            "dependent expression");
 }
 
-Checked DeclarationRules::function_template_alone(
-    const DeclaratorMeaning &meaning, const TemplateConstraints &constraints)
+static Checked function_template_alone(Context &context,
+                                       const DeclaratorMeaning &meaning,
+                                       const TemplateConstraints &constraints)
 {
-    if (Checked checked = signature_encodable(meaning.type, meaning.id);
+    if (Checked checked =
+            signature_encodable(context, meaning.type, meaning.id);
         !checked)
         return checked;
     for (Parameter parameter : context.parameter_list(meaning.parameters))
-        if (Checked checked = signature_encodable(parameter.type, meaning.id);
+        if (Checked checked =
+                signature_encodable(context, parameter.type, meaning.id);
             !checked)
             return checked;
     /* [abi:mangle.template-arg]: its constraints are part of its
@@ -1975,7 +1999,7 @@ Analysed<Template> DeclarationRules::template_named(
             previous = Declaration(*befriended);
         }
     if (!previous) {
-        if (Checked checked = defaults_in_order(parameters); !checked)
+        if (Checked checked = defaults_in_order(context, parameters); !checked)
             return checked.failure();
         Template declared = context.declare_template(context.location(id), name,
                                                      templated, parameters);
@@ -2028,7 +2052,8 @@ Analysed<Template> DeclarationRules::template_named(
                                       "a template parameter given a default "
                                       "argument twice");
     }
-    if (Checked checked = defaults_in_order(parameters, *earlier); !checked)
+    if (Checked checked = defaults_in_order(context, parameters, *earlier);
+        !checked)
         return checked.failure();
     context.redeclare_template(*earlier, parameters, definition);
     context.access_as = *earlier;
@@ -2138,7 +2163,7 @@ Analysed<Template> DeclarationRules::function_template_named(
         if (same == Equivalence::Same)
             earlier = t;
     }
-    if (Checked checked = template_default_arguments(meaning, earlier);
+    if (Checked checked = template_default_arguments(context, meaning, earlier);
         !checked)
         return checked.failure();
     if (earlier && earlier->is_hidden() && !befriended_in)
@@ -2241,9 +2266,9 @@ Checked DeclarationRules::template_overloads_by_object(
    by its first declaration alone (a later one is kept for functions only),
    "each parameter subsequent to a parameter with a default argument" having
    one, or being a pack or expanded from one */
-Checked
-DeclarationRules::template_default_arguments(const DeclaratorMeaning &meaning,
-                                             Optional<Template> earlier)
+static Checked
+template_default_arguments(Context &context, const DeclaratorMeaning &meaning,
+                           Optional<Template> earlier = none_value)
 {
     bool defaulted = false;
     for (Parameter parameter : context.parameter_list(meaning.parameters)) {
