@@ -686,7 +686,12 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
         return initializer;
     if (auto c = initializer.type().as_class())
         return class_copy(*c, initializer);
-    return prvalue(initializer);
+    /* (only these two are read through; asked here, the common conversion
+       costs one call less) */
+    ExpressionKind kind = initializer.kind();
+    if (kind == ExpressionKind::Conditional || kind == ExpressionKind::Comma)
+        return prvalue(initializer);
+    return new (context) LvalueToRvalue{initializer};
 }
 
 /* [dcl.init]/17.6.2: an object of class `c` copied from an object of it or
@@ -1120,7 +1125,8 @@ Analysed<Expression> InitializationRules::prvalue(Expression e)
     /* [basic.def.odr]/5: the conversion applied to a conditional is its
        operands', so that one that names a constant does not odr-use it,
        and a bit-field is read as the operand chosen is */
-    if (e.kind() == ExpressionKind::Conditional) {
+    ExpressionKind kind = e.kind();
+    if (kind == ExpressionKind::Conditional) {
         std::array arms = {e.if_true(), e.if_false()};
         for (Expression &arm : arms) {
             if (arm.kind() == ExpressionKind::Throw)
@@ -1137,7 +1143,7 @@ Analysed<Expression> InitializationRules::prvalue(Expression e)
     }
     /* (a comma's right operand may be such a conditional: the read is
        through both) */
-    if (e.kind() == ExpressionKind::Comma && designates_bit_field(e) &&
+    if (kind == ExpressionKind::Comma && designates_bit_field(e) &&
         !designated_bit_field(e)) {
         auto right = prvalue(e.right());
         if (!right)

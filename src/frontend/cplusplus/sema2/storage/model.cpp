@@ -3195,14 +3195,17 @@ bool DataMember::is_pod_for_layout() const
 
 Optional<DataMember> designated_bit_field(Expression lvalue)
 {
-    while (lvalue.kind() == ExpressionKind::Assignment ||
-           (lvalue.kind() == ExpressionKind::Comma && !lvalue.is_prvalue())) {
-        if (lvalue.kind() == ExpressionKind::Assignment)
+    /* (the kind asked once a step: every read of an lvalue comes here) */
+    ExpressionKind kind = lvalue.kind();
+    while (kind == ExpressionKind::Assignment ||
+           (kind == ExpressionKind::Comma && !lvalue.is_prvalue())) {
+        if (kind == ExpressionKind::Assignment)
             lvalue = lvalue.assigned_object();
         else
             lvalue = lvalue.right();
+        kind = lvalue.kind();
     }
-    if (lvalue.kind() != ExpressionKind::Member)
+    if (kind != ExpressionKind::Member)
         return none_value;
     DataMember member = lvalue.accessed_member();
     if (!member.bit_width())

@@ -1430,6 +1430,7 @@ Analysed<Expression> Substitution::expression(Expression pattern)
        looked up by the call) */
     bool call = pattern.kind() == ExpressionKind::Dependent &&
                 pattern.dependent_form() == DependentForm::Call;
+    bool conditional = pattern.kind() == ExpressionKind::Conditional;
     for (Expression child : pattern.operands()) {
         if (child.kind() == ExpressionKind::UnresolvedName ||
             ((child.kind() == ExpressionKind::DependentMember ||
@@ -1451,8 +1452,7 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         changed = changed || !(*made == child);
         substituted.append(*made);
         if ((assignment && child == pattern.assigned_operand()) ||
-            (pattern.kind() == ExpressionKind::Conditional &&
-             pattern.common_operand() == child))
+            (conditional && pattern.common_operand() == child))
             shared = SharedOperand{.from = child, .to = *made};
     }
     return of_operands(pattern, substituted, changed);
