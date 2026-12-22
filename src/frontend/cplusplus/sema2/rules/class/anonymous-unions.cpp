@@ -84,8 +84,12 @@ Checked DeclarationRules::anonymous_object(Type type,
         context.location(at), Name(0), type.unqualified(), false);
     c.become_anonymous(context, object);
     failed.add(bind_anonymous(c, what));
-    if (failed)
+    /* (bound, its errors aside: no layout for the class of an ill-formed
+       member) */
+    if (failed) {
+        context.member_refused(*owner->as_class());
         return failed.failed();
+    }
     /* [class.union.anon]/4: "At most one variant member of a union may have a
        default member initializer." (clang's words are the enclosing union's) */
     if (object.has_variant_initializer())
