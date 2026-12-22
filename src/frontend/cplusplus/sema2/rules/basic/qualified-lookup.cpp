@@ -141,6 +141,20 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
     return *named->region;
 }
 
+/* how many of `of`'s arguments the simple-template-id `written` has, the
+   rest its default ones (a pack's: all) */
+static uint8_t written_arguments(Context &context, Template of,
+                                 SyntaxElement written)
+{
+    for (TemplateParameter parameter : of.parameters())
+        if (parameter.pack)
+            return WrittenQualifier().arguments;
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    template_argument_items(SimpleTemplateId(written).template_id().arguments(),
+                            &items);
+    return static_cast<uint8_t>(items.size());
+}
+
 Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written)
 {
     ScratchFrame<SyntaxElement> names(context.scratch);
@@ -216,6 +230,7 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written)
                argument names a dependent type */
             if (named->is_dependent()) {
                 dependent = *named;
+                before.arguments = written_arguments(context, *of, component);
                 continue;
             }
             if (!named->as_class())

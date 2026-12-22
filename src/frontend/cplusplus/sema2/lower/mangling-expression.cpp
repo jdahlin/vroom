@@ -258,7 +258,9 @@ void Mangler::unresolved_scope(Type qualifier, WrittenQualifier before)
         Specialization s = context.specialization(*written);
         qualifier_levels(s.of().scope(), before.levels);
         source_name(s.of().name());
-        written_args(s);
+        written_args(s, 0, before.arguments);
+    } else if (auto class_ = innermost.as_class(); class_ && before.levels) {
+        qualifier_levels(class_->members(), before.levels);
     } else {
         levels = !members.empty();
         if (levels)
@@ -524,7 +526,7 @@ void Mangler::requires_expression(Expression e)
    nothing is its value, a <expr-primary> */
 void Mangler::measured(Expression e)
 {
-    if (!e.is_value_dependent()) {
+    if (!e.is_value_dependent() && !e.counts_pack()) {
         expr_primary(e.type(), e.value());
         return;
     }

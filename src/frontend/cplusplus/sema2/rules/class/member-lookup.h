@@ -37,7 +37,9 @@ class MemberLookupRules
     }
 
   private:
-    Analysed<ClassLookup> lookup_set(Class c, Name name, Location at);
+    struct LookupSet;
+    static bool is_hidden(const LookupSet &set, uint32_t hidden);
+    void lookup_set(Class c, Name name, LookupSet &set);
     Context &context;
 };
 

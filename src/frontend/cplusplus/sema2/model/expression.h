@@ -27,6 +27,9 @@ struct FunctionParameters;
 struct WrittenQualifier {
     uint8_t levels = 0;
     bool global = false;
+    /* the template arguments written in the last name (the others are
+       default arguments) */
+    uint8_t arguments = 0xff;
     /* (one that names its type otherwise, by a typedef-name) */
     static constexpr uint8_t Unnamed = 0xff;
 };
@@ -424,6 +427,9 @@ class Expression : public Handle<ExpressionIndex>
     /* [expr.sizeof]/5: sizeof..., of the pack `measured_type` or
        `measured_operand` names */
     bool counts_pack() const;
+    /* ... of a pack an enclosing template's arguments made known, kept for
+       the symbols that name it ([impl.clang]) */
+    bool counted_pack() const;
     Optional<Expression> measured_operand() const;
     /* a StatementExpression's block; a LabelAddress's label */
     Statement body() const;

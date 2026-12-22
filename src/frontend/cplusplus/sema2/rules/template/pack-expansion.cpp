@@ -423,6 +423,8 @@ Analysed<Expression> Substitution::fold(Expression pattern)
    */
 Analysed<Expression> Substitution::pack_count(Expression pattern)
 {
+    if (pattern.counted_pack())
+        return pattern;
     OwnedArray<UnexpandedPack> named;
     if (auto operand = pattern.measured_operand())
         unexpanded_packs(context, *operand, named);
@@ -438,9 +440,7 @@ Analysed<Expression> Substitution::pack_count(Expression pattern)
     for (uint32_t i = 0; i < expanding->count; i++)
         expands = expands || element_expands(named, i);
     if (!expands)
-        return new (context)
-            SizeOf(at, pattern.type(), expanding->count, false, none_value,
-                   Type::fundamental(FundamentalType::Char));
+        return new (context) PackCount(at, pattern, expanding->count);
     /* (sizeof...(T), T the pack U... of another template) */
     if (expanding->count != 1 || pattern.measured_operand())
         return context.not_yet(at, "expr.sizeof",

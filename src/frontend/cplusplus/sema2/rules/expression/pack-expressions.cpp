@@ -136,10 +136,12 @@ Analysed<Expression> ExpressionRules::sizeof_pack(SyntaxElement written,
                 new (context) VariableName(identifier, *variable);
             return new (context) PackCount(at, size, value, value.type());
         }
-        if (auto t = named->as_template(); t && t->parameter_position())
-            return context.not_yet(written, "expr.sizeof",
-                                   "sizeof... of a template template-parameter "
-                                   "pack");
+        /* (a template template-parameter pack: by its place alone) */
+        if (auto t = named->as_template();
+            t && t->parameter_position() && t->parameter_position()->pack)
+            return new (context) PackCount(
+                at, size, none_value,
+                context.template_parameter_type(*t->parameter_position()));
     }
     if (!named)
         return context.ill_formed(identifier, "basic.lookup.unqual",

@@ -69,7 +69,8 @@ class Mangler
     bool is_exempt(Declaration entity) const;
     void mangled_name(Declaration entity);
     void encoding(Declaration entity);
-    void specialization_encoding(Specialization specialization);
+    void specialization_encoding(Specialization specialization,
+                                 Optional<Function> inheriting = {});
     /* (`constrained`: a function template's, its parameters'
        type-constraints and its requires-clause written too; `from`: the
        arguments before it left out) */
@@ -78,7 +79,9 @@ class Mangler
                        uint32_t from = 0);
     /* [impl.clang]: of a template-id in an expression, the arguments as
        written, those of a pack not J <template-arg>* E */
-    void written_args(Specialization written, uint32_t from = 0);
+    /* (`count`: those written, the rest default arguments) */
+    void written_args(Specialization written, uint32_t from = 0,
+                      uint32_t count = UINT32_MAX);
     void template_arg(TemplateArgument argument, bool exact = false);
     /* (mangling-value.cpp) */
     void value_argument(Type of, uint64_t value, bool exact);
@@ -95,6 +98,9 @@ class Mangler
     void template_name(Template of);
     void template_parameter(TemplateParameterPosition position);
     void write_parameter(TemplateParameterPosition position);
+    void template_param_decl(const TemplateParameter &parameter);
+    bool takes_parameters_of(Template parameter,
+                             const TemplateArgument &argument) const;
     TemplateParameterPosition
     encoded_position(TemplateParameterPosition position) const;
     /* a constraint, of the template declared and not of the member template
@@ -188,6 +194,8 @@ class Mangler
         /* (none: a component that is no candidate for another) */
         Optional<DeclarationIndex> declaration;
         StoredType type;
+        /* (written in a constraint, where parameters have levels) */
+        bool leveled = false;
         /* a template template-parameter's name */
         Optional<TemplateParameterPosition> parameter;
     };

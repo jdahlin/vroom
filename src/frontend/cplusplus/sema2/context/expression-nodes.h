@@ -579,6 +579,15 @@ struct PackCount : SizeOf {
     {
         record.payload.measured.pack = true;
     }
+    /* `pattern`, its pack one of `count` elements */
+    template <class At>
+    PackCount(At at, Expression pattern, uint32_t count)
+        : SizeOf(at, pattern.type(), count, false, pattern.measured_operand(),
+                 pattern.measured_type())
+    {
+        record.payload.measured.pack = true;
+        record.payload.measured.counted = true;
+    }
 };
 
 /* [class.ctor]/2, [dcl.init]/17.6.2: the constructor `constructor` of

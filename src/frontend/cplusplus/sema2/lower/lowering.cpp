@@ -1713,6 +1713,19 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
             refuse(e.where(), "conv.lval", "reading an object of this type");
             return b.integer(vir::Type::I32, 0);
         }
+        /* [basic.def.odr]/4: o.v, v a static data member usable in constant
+           expressions, needs no object v */
+        Expression read = e.operand();
+        while (read.kind() == ExpressionKind::Comma)
+            read = read.right();
+        if (read != e.operand() && read.kind() == ExpressionKind::Name)
+            if (auto variable = read.named().as_variable();
+                variable && !variable->type().as_reference())
+                if (auto known =
+                        modelled_value(e, folding.evaluate_read(read))) {
+                    discarded(e.operand(), b);
+                    return constant_value(*scalar, *known, b);
+                }
         /* a constexpr variable's value needs no object */
         if (e.operand().kind() == ExpressionKind::Name) {
             auto variable = e.operand().named().as_variable();

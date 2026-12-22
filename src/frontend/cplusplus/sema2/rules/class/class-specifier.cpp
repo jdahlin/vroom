@@ -13,6 +13,7 @@
  * alone, with no declarator, is analysed; a class named as the type of
  * something is refused.
  */
+#include "abstract-classes.h"
 #include "access.h"
 #include "../declaration/declarations.h"
 #include "../template/templates.h"
@@ -264,6 +265,13 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
        type (or complete type) at the closing } of the class-specifier." */
     SpecialMemberRules(context).inherit_constructors(defined);
     context.define_class(defined);
+    /* (a static data member of the class itself, declared before the class
+       was complete; a recovery point) */
+    for (Declaration d : defined.members())
+        if (auto member = d.as_variable())
+            if (abstract_class(member->type()) == Optional<Class>(defined))
+                (void)not_abstract(context, member->where(), member->type(),
+                                   AbstractUse::Variable);
     /* [dcl.align]/5 (its layout has the stricter of the two) */
     if (Checked aligned =
             strict_enough(context, defined.where(), defined.symbol_attributes(),
@@ -1519,6 +1527,10 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
     if (!type.is_complete() && !type.is_instantiation_dependent() && !around)
         return context.ill_formed(id, "class.mem",
                                   "a data member of an incomplete type");
+    if (Checked checked = not_abstract(context, context.location(id), type,
+                                       AbstractUse::DataMember);
+        !checked)
+        return checked.failure();
     Name name = context.name(id);
     /* ([class.mem]/21 forbids the class's name only once it has a
        user-declared constructor: none is analysed yet) */

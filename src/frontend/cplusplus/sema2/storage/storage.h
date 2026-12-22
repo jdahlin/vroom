@@ -294,6 +294,8 @@ struct Storage {
             bool of_expression;
             /* [expr.sizeof]/5: sizeof...(what), a pack */
             bool pack = false;
+            /* ... whose elements are counted, `value` */
+            bool counted = false;
         };
         /* Assignment: the object, its new value, and of a compound
            assignment the operator */

@@ -431,6 +431,8 @@ bool Expression::is_value_dependent() const
     /* "sizeof unary-expression", "sizeof ( type-id )", "alignof (
        type-id )" of a type-dependent expression or dependent type */
     case ExpressionKind::SizeOf:
+        if (counted_pack())
+            return false;
         return counts_pack() || measured_type().is_instantiation_dependent();
     /* [temp.dep.constexpr]/2.2: an enumerator of a template's definition
        (its enumeration is another in each instantiation; a body's own, whose
@@ -1324,6 +1326,11 @@ bool Expression::measures_alignment() const
 bool Expression::counts_pack() const
 {
     return home->expressions[slot].of(ExpressionKind::SizeOf).measured.pack;
+}
+
+bool Expression::counted_pack() const
+{
+    return home->expressions[slot].of(ExpressionKind::SizeOf).measured.counted;
 }
 
 Optional<Expression> Expression::measured_operand() const

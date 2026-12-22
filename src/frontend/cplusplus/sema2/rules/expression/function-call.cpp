@@ -154,6 +154,17 @@ static bool instantiation_decides(const LookupResult &found,
     return decides;
 }
 
+/* whether a lookup found one function alone, a non-static member */
+static bool names_one_member(const LookupResult &found)
+{
+    uint32_t count = 0;
+    for (Declaration d : found)
+        if (d.as_function() || d.as_template())
+            count++;
+    return count == 1 && found.first()->as_function() &&
+           found.has_non_static_member_function();
+}
+
 /* [temp.dep.type]/1, /7.1: the current instantiation is a dependent type
    (an argument of it makes a call's name dependent, [temp.dep]/2: its
    associated entities are the specialization's); the pattern class, by
@@ -366,6 +377,19 @@ ExpressionRules::function_call(PostfixOperationCall written)
         if (dependent_arguments && !parenthesized &&
             (found.empty() || found.first()->as_function() ||
              found.first()->as_template())) {
+            /* [class.mfct.non-static]/3: (*this).name in a signature, whose
+               symbol says so ([impl.clang]: of the one function there is) */
+            if (names_one_member(found) && !context.enclosing_function() &&
+                implies_object(*found.first())) {
+                Location at = context.location(name_written);
+                auto object = implicit_object(at, *found.first());
+                if (!object)
+                    return object.failure();
+                return dependent_call(
+                    written.node,
+                    new (context) DependentMemberNode(at, *object, name, false),
+                    arguments);
+            }
             Expression unresolved = new (context)
                 UnresolvedNameNode(name_written, name, context.scope(),
                                    context.next_declaration());

@@ -126,7 +126,7 @@ Mangler::Referent Mangler::referent(ConstantAddress address,
 void Mangler::value_argument(Type of, uint64_t value, bool exact)
 {
     bool compound = static_cast<bool>(of.as_class());
-    if (of.as_pointer())
+    if (of.as_pointer() || of.as_member_pointer())
         compound = value != 0;
     if (auto reference = of.as_reference()) {
         Referent to =
@@ -160,6 +160,22 @@ void Mangler::scalar_value(Type of, uint64_t value, bool exact)
 {
     if (of.is_floating_point()) {
         floating(of, value);
+        return;
+    }
+    /* (not null: its member's address, ad L _Z <encoding> E) */
+    if (auto designator = of.as_member_pointer(); designator && value) {
+        Declaration member = context.member_of_value(value);
+        Optional<Type> named;
+        if (auto function = member.as_function())
+            named = context.type_of(*function);
+        if (auto data = member.as_data_member())
+            named = data->type();
+        if (exact && named && !(*named == designator->member_type())) {
+            writer.write(itanium::Terminal::CvCast);
+            type(of);
+        }
+        writer.write(itanium::OperatorName::AdAddressOf);
+        entity_reference(member);
         return;
     }
     auto pointer = of.as_pointer();

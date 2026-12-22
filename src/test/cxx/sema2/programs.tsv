@@ -52,6 +52,7 @@ abi.mangle-requires-enumerator	compiles
 abi.mangle-requires-parameters	not-yet	class.mfct
 abi.mangle-subscript-enumerator-qualified-cast	not-yet	abi:expressions
 abi.mangle-substituted-pack	compiles
+abi.mangle-template-within-itself	compiles
 abi.mangle-unnamed-enumeration	not-yet	abi:mangling-scope
 abi.mangle-unresolved-name-levels	compiles
 abi.mangle-unresolved-written-arguments	compiles
@@ -2370,6 +2371,7 @@ sema2-integral-conversions	compiles
 sema2-list-initialization	compiles
 sema2-local-variables	compiles
 sema2-logical-operators	compiles
+sema2-lookup-hidden-bases	compiles
 sema2-lookup-one-type	compiles
 sema2-loops	compiles
 sema2-main-falls-off	compiles
@@ -2949,7 +2951,7 @@ template-template-argument-relaxed	compiles
 template-template-default-two-templates	compiles
 template-template-param-default	compiles
 template-template-parameter-order	compiles
-template-template-parameter-pack	not-yet	expr.sizeof
+template-template-parameter-pack	compiles
 template-template-parameters	compiles
 template-template-qualified-member	not-yet	temp.arg.template
 template-template-shift-close	compiles

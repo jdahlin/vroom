@@ -112,6 +112,8 @@ class Evaluator
     /* a prvalue's value (one of class type: none, only whether it has
        one) */
     EvaluationResult evaluate(Expression prvalue);
+    /* ... that a read of the variable `name` names is */
+    EvaluationResult evaluate_read(Expression name);
     /* [impl.clang]: does __builtin_constant_p's operand have a value, the
        const floating variables read too */
     EvaluationResult probe_operand(Expression prvalue);

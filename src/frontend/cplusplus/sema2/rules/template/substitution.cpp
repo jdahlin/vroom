@@ -11,6 +11,7 @@
  * sema1 analysed the syntax again under a binding (sema/instantiation.cpp);
  * only its order and limits are kept (instantiation.cpp here).
  */
+#include "../class/abstract-classes.h"
 #include "../../context/statement-nodes.h"
 #include "../../context/specializations.h"
 #include "templates.h"
@@ -92,7 +93,7 @@ Substituted<Type> Substitution::type(Type pattern)
         if (!item)
             return item.failure();
         if (!*item || (*item)->as_reference() || (*item)->is_void() ||
-            (*item)->as_function_type())
+            (*item)->as_function_type() || abstract_class(**item))
             return invalid();
         if (array->has_dependent_bound()) {
             auto bound = trapped(context.expression(array->dependent_bound()));
@@ -1146,9 +1147,13 @@ Analysed<Expression> Substitution::callee(Expression pattern)
             return qualifier.failure();
         if (!*qualifier)
             return invalid_arguments(at);
-        return new (context)
-            DependentScopeNameNode(at, **qualifier, pattern.unresolved_name(),
-                                   pattern.written_qualifier());
+        /* (a class that a template-id named is one more level written) */
+        WrittenQualifier written = pattern.written_qualifier();
+        if ((*qualifier)->as_class() &&
+            pattern.scoped_qualifier().as_dependent_specialization())
+            written.levels++;
+        return new (context) DependentScopeNameNode(
+            at, **qualifier, pattern.unresolved_name(), written);
     }
     if (pattern.kind() != ExpressionKind::UnresolvedName)
         return pattern;

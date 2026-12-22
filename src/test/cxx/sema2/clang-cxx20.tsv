@@ -396,7 +396,7 @@ SemaCXX/cxx2a-three-way-comparison.cpp	not-yet	expr.spaceship
 SemaCXX/cxx2a-user-defined-literals.cpp	not-yet	over.literal
 SemaCXX/cxx2a-virtual-base-used.cpp	agree
 SemaCXX/cxx2b-consteval-propagate.cpp	not-yet	temp.names
-SemaCXX/cxx2b-deducing-this-compat.cpp	not-yet	dcl.spec.auto
+SemaCXX/cxx2b-deducing-this-compat.cpp	not-yet	stmt.pre
 SemaCXX/cxx2b-p2266-disable-with-msvc-compat.cpp	not-yet	namespace.unnamed
 SemaCXX/cxx2d-defaulted-postfix-operators.cpp	not-parsed
 SemaCXX/cxx98-compat.cpp	not-yet	stmt.pre

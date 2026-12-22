@@ -192,6 +192,12 @@ EvaluationResult Evaluator::definition(Function f, Statement body)
     });
 }
 
+EvaluationResult Evaluator::evaluate_read(Expression name)
+{
+    return outermost(
+        [&] { return variable_value(name, *name.named().as_variable()); });
+}
+
 EvaluationResult Evaluator::evaluate_result(Expression call)
 {
     if (!call.is_prvalue() || !call.type().as_class())

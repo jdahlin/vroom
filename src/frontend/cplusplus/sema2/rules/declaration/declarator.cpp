@@ -16,6 +16,7 @@
  * ([dcl.meaning] is the meaning of a declarator)
  */
 #include "../../syntax/packs.h"
+#include "../class/abstract-classes.h"
 #include "declarations.h"
 #include "../template/templates.h"
 #include "../../context/unexpanded.h"
@@ -533,6 +534,14 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
         inner && !inner->has_bound() && !inner->is_variable())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of arrays of unknown bound");
+    /* [class.abstract]/2: no object of an abstract class is an element */
+    SyntaxElement at = bracket;
+    if (declared)
+        at = declared;
+    if (Checked checked = not_abstract(context, context.location(at), element,
+                                       AbstractUse::ArrayElement);
+        !checked)
+        return checked.failure();
     if (!bound)
         return context.array_of(element, Optional<uint32_t>());
     /* [dcl.array]/1: N is "a converted constant expression of type
@@ -1175,6 +1184,12 @@ Analysed<bool> DeclarationRules::parameter_declaration(
                                      AttributeSubject::Parameter);
         !checked)
         return checked.failure();
+    /* (C++23's [dcl.fct]/6, no grammar of C++20: the parse keeps `this`) */
+    if (SyntaxElement object = syntax::explicit_object(written))
+        return context.ill_formed(object, "dcl.fct",
+                                  "explicit object parameters are "
+                                  "incompatible with C++ standards before "
+                                  "C++2b");
     /* (no typedef, constexpr or consteval: [dcl.typedef]/1,
        [dcl.constexpr]/1) */
     auto type = decl_specifier_seq(written.decl_specifier_seq());

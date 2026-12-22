@@ -158,8 +158,11 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
         auto mb = b.measured_operand();
         if (a.measures_alignment() != b.measures_alignment() ||
             a.counts_pack() != b.counts_pack() ||
+            a.counted_pack() != b.counted_pack() ||
             ma.has_value() != mb.has_value())
             return Equivalence::Different;
+        if (a.counted_pack())
+            return both(types, same_if(a.value() == b.value()));
         if (ma)
             return equivalent(context, *ma, *mb);
         return equivalent(context, a.measured_type(), b.measured_type());
