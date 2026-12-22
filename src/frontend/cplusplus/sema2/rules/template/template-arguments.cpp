@@ -656,16 +656,25 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
                                    "an alias template used in its own "
                                    "declaration");
         /* [temp.names]/7: its constraints hold, checked before the alias
-           is replaced (a dependent one's obligation is not kept yet) */
+           is replaced; a dependent one's are kept, as the specialization
+           written, with the template's obligations (elsewhere than in a
+           declaration that keeps them they are not yet) */
         if (of.constraint()) {
+            bool dependent = false;
             for (TemplateArgument argument : analysed)
-                if (context.is_dependent(argument))
-                    return context.not_yet(written, "temp.names",
-                                           "a constrained alias template "
-                                           "with dependent arguments");
-            if (Checked checked = TemplateRules(context).constraints_hold(
-                    of, analysed.span(), context.location(written));
-                !checked)
+                dependent = dependent || context.is_dependent(argument);
+            if (dependent && !context.collecting_obligations)
+                return context.not_yet(written, "temp.names",
+                                       "a constrained alias template with "
+                                       "dependent arguments here");
+            if (dependent)
+                context.obligations.append(
+                    {.type =
+                         Specializations(context).written(of, analysed.span()),
+                     .default_of = {}});
+            else if (Checked checked = TemplateRules(context).constraints_hold(
+                         of, analysed.span(), context.location(written));
+                     !checked)
                 return checked.failure();
         }
         /* [temp.alias]/3: the arguments the type does not keep are still

@@ -708,8 +708,26 @@ Substitution::template_type(Template of, ScratchFrame<TemplateArgument> &given)
         return made(Specializations(context).written(of, given.span()));
     /* [temp.arg.template]/1: an alias template as the argument: the type
        its template-id is ([temp.alias]/2) */
-    if (of.templated() == DeclarationKind::TypeAlias)
+    if (of.templated() == DeclarationKind::TypeAlias) {
+        /* [temp.names]/7, [temp.deduct]/8: a constraint the arguments do
+           not satisfy makes no type */
+        if (of.constraint() &&
+            !TemplateRules(context).is_dependent(of, given)) {
+            OwnedArray<TemplateArgument> copied;
+            for (TemplateArgument argument : given)
+                copied.append(argument);
+            Diagnostics::Trap trap(context);
+            Checked checked = TemplateRules(context).constraints_hold(
+                of, {copied.data(), copied.size()}, point);
+            if (!checked && checked.failure().why == Failure::Diagnosed) {
+                trap.answered();
+                return invalid();
+            }
+            if (!checked)
+                return checked.failure();
+        }
         return TemplateRules(context).aliased_type(of, given.span(), point);
+    }
     /* (an argument of a parameter this substitution leaves: still
        dependent, [temp.dep.type]/9.6) */
     if (TemplateRules(context).is_dependent(of, given))

@@ -101,7 +101,7 @@ alias-of-variably-modified-member-pointer	not-yet	ext:clang_vla
 alias-pack-dependent-decltype	compiles
 alias-pack-dependent-nested-name	compiles
 alias-template-argument-not-dependent	compiles
-alias-template-constrained-dependent	not-yet	temp.names
+alias-template-constrained-dependent	compiles
 alias-template-cv	compiles
 alias-template-deduction-general	not-yet	over.match.class.deduct
 alias-template-dependent-length-in-body	not-yet	lex.name
@@ -2368,6 +2368,7 @@ sema2-constexpr-calls	compiles
 sema2-constexpr-classes	compiles
 sema2-constexpr-references	compiles
 sema2-constexpr-statements	compiles
+sema2-constrained-alias-signature	compiles
 sema2-constructor-template	compiles
 sema2-constructors	compiles
 sema2-conversion-choice	compiles
