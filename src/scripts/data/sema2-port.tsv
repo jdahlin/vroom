@@ -3395,16 +3395,16 @@ sema/template/member-template.cpp:SemanticAnalysis::member_template_call	171	tem
 sema/template/member-template.cpp:SemanticAnalysis::member_template_candidates	28	templates	unclassified
 sema/template/member-template.cpp:SemanticAnalysis::static_member_call	38	templates	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::at_least_as_specialized	213	template-deduction	unclassified
-sema/template/partial-ordering.cpp:SemanticAnalysis::atoms_subsume	25	template-deduction	unclassified
+sema/template/partial-ordering.cpp:SemanticAnalysis::atoms_subsume	25	template-deduction	replaced	rules/template/constraint-order.cpp	ConstraintOrder::entails: the forms are taken apart as compared, no normal form lists
 sema/template/partial-ordering.cpp:SemanticAnalysis::class_at_least_as_specialized	158	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::concept_argument_mapping	15	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::concept_atoms	36	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::conjoin_atom	11	template-deduction	unclassified
-sema/template/partial-ordering.cpp:SemanticAnalysis::constraint_atoms	87	template-deduction	unclassified
+sema/template/partial-ordering.cpp:SemanticAnalysis::constraint_atoms	87	template-deduction	replaced	rules/template/constraint-order.cpp	ConstraintOrder::normalize: a tree with parameter mappings, not packed atom numbers
 sema/template/partial-ordering.cpp:SemanticAnalysis::constraint_mapping	43	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::constraint_member_concept	14	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::constraint_qualifier	23	template-deduction	unclassified
-sema/template/partial-ordering.cpp:SemanticAnalysis::constraint_subsumption_order	13	template-deduction	unclassified
+sema/template/partial-ordering.cpp:SemanticAnalysis::constraint_subsumption_order	13	template-deduction	ported	rules/template/constraint-order.cpp
 sema/template/partial-ordering.cpp:SemanticAnalysis::conversion_template_order	55	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::deduced_to_same_position	13	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::dependent_member_type	6	template-deduction	unclassified
