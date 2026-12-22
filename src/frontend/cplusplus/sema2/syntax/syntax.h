@@ -744,6 +744,14 @@ inline OperatorFunctionId operator_declarator_id(SyntaxElement id)
     return {id};
 }
 
+/* [over.literal]/1: a declarator-id that is a literal-operator-id */
+inline LiteralOperatorId literal_declarator_id(SyntaxElement id)
+{
+    if (!id || id.is_token() || !LiteralOperatorId::accepts(id.kind()))
+        return {};
+    return {id};
+}
+
 /* [class.conv.fct]/1: a declarator-id that is a conversion-function-id,
    alone or after a nested-name-specifier */
 inline ConversionFunctionId conversion_declarator_id(SyntaxElement id)

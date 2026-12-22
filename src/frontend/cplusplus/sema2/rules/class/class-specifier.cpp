@@ -1922,7 +1922,7 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
             context.drop_parameters(meaning.parameters);
             return checked.failure();
         }
-    if (name.is_operator())
+    if (name.is_operator() || name.is_literal_operator())
         if (Checked checked = operator_function(context.location(id), name,
                                                 parameters, true, static_);
             !checked) {

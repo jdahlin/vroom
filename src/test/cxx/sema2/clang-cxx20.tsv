@@ -83,7 +83,7 @@ CXX/drs/cwg23xx.cpp	not-parsed
 CXX/drs/cwg2406.cpp	agree
 CXX/drs/cwg24xx.cpp	not-yet	dcl.pre
 CXX/drs/cwg2504.cpp	not-yet	class.inhctor.init
-CXX/drs/cwg25xx.cpp	not-yet	over.literal
+CXX/drs/cwg25xx.cpp	not-yet	namespace.udecl
 CXX/drs/cwg26xx.cpp	not-parsed
 CXX/drs/cwg273.cpp	not-yet	expr.call
 CXX/drs/cwg2771.cpp	agree
@@ -265,7 +265,7 @@ SemaCXX/builtin-type-order.cpp	not-yet	dcl.pre
 SemaCXX/builtin-type-order.cpp#2	not-yet	dcl.pre
 SemaCXX/builtin_vectorelements.cpp	not-yet	stmt.pre
 SemaCXX/c99.cpp	not-parsed
-SemaCXX/char8_t.cpp	not-yet	over.literal
+SemaCXX/char8_t.cpp	not-yet	dcl.typedef
 SemaCXX/co_await-ast.cpp	agree
 SemaCXX/co_await-range-for.cpp	not-parsed
 SemaCXX/compare-function-pointer.cpp	agree
@@ -366,7 +366,7 @@ SemaCXX/cxx20-lambda-decltype-this.cpp#2	agree
 SemaCXX/cxx20-p0388-unbound-ary.cpp	agree
 SemaCXX/cxx20-using-enum.cpp	not-parsed
 SemaCXX/cxx20-warn-dangling-paren-list-agg-init.cpp	not-yet	dcl.init
-SemaCXX/cxx23-assume.cpp	not-yet	ext:clang_later_edition_features
+SemaCXX/cxx23-assume.cpp	not-yet	stmt.pre
 SemaCXX/cxx2a-adl-only-template-id.cpp	not-parsed
 SemaCXX/cxx2a-compat.cpp	not-parsed
 SemaCXX/cxx2a-consteval-default-params.cpp	not-yet	expr.const
@@ -393,7 +393,7 @@ SemaCXX/cxx2a-nttp-printing.cpp	agree
 SemaCXX/cxx2a-pointer-to-const-ref-member.cpp	agree
 SemaCXX/cxx2a-template-lambdas.cpp	not-yet	expr.prim.lambda.capture
 SemaCXX/cxx2a-three-way-comparison.cpp	agree
-SemaCXX/cxx2a-user-defined-literals.cpp	not-yet	over.literal
+SemaCXX/cxx2a-user-defined-literals.cpp	agree
 SemaCXX/cxx2a-virtual-base-used.cpp	agree
 SemaCXX/cxx2b-consteval-propagate.cpp	not-yet	expr.const
 SemaCXX/cxx2b-deducing-this-compat.cpp	not-yet	stmt.pre
@@ -566,9 +566,9 @@ SemaCXX/warn-unsafe-buffer-usage-in-libc-call-subgroups.cpp#5	agree
 SemaCXX/warn-unsafe-buffer-usage-in-static-sized-array-unsafe.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-in-static-sized-array.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-libc-functions-inline-namespace.cpp	agree
-SemaCXX/warn-unsafe-buffer-usage-libc-functions.cpp	not-yet	dcl.ptr
-SemaCXX/warn-unsafe-buffer-usage-libc-functions.cpp#2	not-yet	dcl.ptr
-SemaCXX/warn-unsafe-buffer-usage-libc-functions.cpp#3	not-yet	dcl.ptr
+SemaCXX/warn-unsafe-buffer-usage-libc-functions.cpp	not-yet	dcl.attr.grammar
+SemaCXX/warn-unsafe-buffer-usage-libc-functions.cpp#2	not-yet	dcl.attr.grammar
+SemaCXX/warn-unsafe-buffer-usage-libc-functions.cpp#3	not-yet	dcl.attr.grammar
 SemaCXX/warn-unsafe-buffer-usage-main-argv.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-main-argv.cpp#2	agree
 SemaCXX/warn-unsafe-buffer-usage-multi-decl-fixits-test.cpp	agree

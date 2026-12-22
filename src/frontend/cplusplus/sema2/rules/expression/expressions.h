@@ -147,6 +147,8 @@ class ExpressionRules
     /* [expr.call]/1: a call of `target`, no function's name, at `place`
        (`callee` when it is written); the parentheses at `parenthesis` and
        `end` */
+    /* [lex.ext] (literal.cpp) */
+    Analysed<Expression> user_defined_literal(SyntaxElement token);
     Analysed<Expression> call_of(SyntaxElement callee, Location place,
                                  Location parenthesis, Location end,
                                  Expression target,

@@ -1554,9 +1554,9 @@ late-overload-after-template	compiles
 lazy-base-specialization-order	compiles
 lazy-class-instantiation	compiles
 leading-attributes	compiles
-lex.ext-floating-literal-long-double	not-yet	over.literal
-lex.ext-literal-operators-of-several-namespaces	not-yet	over.literal
-lex.ext-raw-literal-operator	not-yet	over.literal
+lex.ext-floating-literal-long-double	compiles
+lex.ext-literal-operators-of-several-namespaces	compiles
+lex.ext-raw-literal-operator	not-yet	lex.ext
 lex.name-builtin-in-reopened-namespace	compiles
 libcxx-namespace-attributes	compiles
 libcxx-standard-attributes	compiles
@@ -1570,9 +1570,9 @@ list-class-without-constructor-candidate	compiles
 list-constructors	compiles
 list-init-several-ilist	compiles
 list-to-array-ranking	compiles
-literal-operator-auto-return	not-yet	over.literal
-literal-operator-keyword-suffix	not-yet	over.literal
-literal-operator-standard-suffixes	not-yet	over.literal
+literal-operator-auto-return	compiles
+literal-operator-keyword-suffix	compiles
+literal-operator-standard-suffixes	compiles
 literal-type-constructor-template	compiles
 llvm-2003-05-14-array-init	compiles
 llvm-2003-06-08-BaseType	compiles
@@ -2003,7 +2003,7 @@ old-static-cast-hierarchy	compiles
 old-static-local-object	compiles
 old-static-locals	compiles
 old-std-forward-fold	compiles
-old-string-literals	not-yet	over.literal
+old-string-literals	compiles
 old-template-arg-u64	compiles
 old-template-args2	compiles
 old-template-id-as-value	compiles
@@ -2018,7 +2018,7 @@ old-tn-member-templates	compiles
 old-ttp-patterns-vdtor	compiles
 old-typedef-unnamed-linkage	compiles
 old-union-converting-assign	compiles
-old-using-operator	not-yet	over.literal
+old-using-operator	not-yet	namespace.udecl
 old-value-init-braces	compiles
 old-value-init-scalars	compiles
 old-value-init	compiles
@@ -2091,7 +2091,7 @@ over.ics.ref.conv-op-prvalue	compiles
 over.ics.ref.pointer-to-member	compiles
 over.ics.user-generic-lambda-to-function-pointer	compiles
 over.inc.template	compiles
-over.literal.class-nttp	not-yet	over.literal
+over.literal.class-nttp	compiles
 over.load.constructor-trailing-requires	compiles
 over.match.best-conversion-function-to-class	compiles
 over.match.best-exact-constructor	not-yet	temp.constr.atomic
@@ -2558,6 +2558,7 @@ sema2-trivial-abi-calls	compiles
 sema2-type-traits	compiles
 sema2-union-copies	compiles
 sema2-unnamed-class	compiles
+sema2-user-defined-literals	compiles
 sema2-using-declaration	compiles
 sema2-value-initialization	compiles
 sema2-variable-template-object	compiles
@@ -2776,7 +2777,7 @@ temp-names-default-arg-alignof	compiles
 temp-names-dependent-template-id-type-name	compiles
 temp-names-function-template-id-address	compiles
 temp-names-less-than	compiles
-temp-names-literal-operator-template	not-yet	over.literal
+temp-names-literal-operator-template	compiles
 temp-names-member-template-call	compiles
 temp-names-nested-name-template-id	compiles
 temp-names-nontype-argument-expression	compiles
@@ -3149,7 +3150,7 @@ unrestricted-union-member	compiles
 unsafe-buffer-usage-attribute	compiles
 unused-member-instantiates-ill-formed	compiles
 unused-member-needs	compiles
-user-defined-literals	not-yet	over.literal
+user-defined-literals	compiles
 user-sqrt-not-folded	compiles
 using-access-friend-of-intervening-base	compiles
 using-access-through-derived	compiles

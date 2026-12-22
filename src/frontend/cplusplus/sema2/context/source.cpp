@@ -258,11 +258,50 @@ Name SourceReader::name(SyntaxElement identifier)
     if (!identifier.is_token() &&
         ConversionFunctionId::accepts(identifier.kind()))
         return Name::conversion_function();
+    if (!identifier.is_token() &&
+        LiteralOperatorId::accepts(identifier.kind())) {
+        /* [over.literal]/1: operator "" X, or operator ""X */
+        LiteralOperatorId written(identifier);
+        SyntaxElement suffix = written.suffix_identifier();
+        if (!suffix.is_token())
+            suffix = written.literal();
+        std::array<char, 256> text{};
+        common::Buffer spelled{};
+        buffer_fixed(&spelled, text.data(), text.size());
+        size_t n = tokens.spelling(suffix.token(), &spelled);
+        size_t from = n;
+        while (from > 0 && text[from - 1] != '"')
+            from--;
+        return literal_operator_name({text.data() + from, n - from});
+    }
     /* [class.dtor]/1: ~ class-name, a destructor's name */
     if (!identifier.is_token() && DestructorTypeId::accepts(identifier.kind()))
         return Name::destructor_of(
             name(DestructorTypeId(identifier).identifier()));
     return Name(tokens.identifier(identifier.token()));
+}
+
+Name SourceReader::literal_operator_name(std::string_view suffix)
+{
+    std::array<char, 264> text{'o', 'p', 'e', 'r', 'a',
+                               't', 'o', 'r', '"', '"'};
+    constexpr size_t prefix = 10;
+    size_t n = std::min(suffix.size(), text.size() - prefix);
+    std::copy_n(suffix.data(), n, text.data() + prefix);
+    return Name::literal_operator(
+        Name(tokens.files.identifiers.intern(text.data(), prefix + n) + 1));
+}
+
+size_t SourceReader::literal_suffix_offset(SyntaxElement literal) const
+{
+    return tokens.files.value_of(tokens[literal.token()]).ud_suffix_offset;
+}
+
+ConstantValue SourceReader::long_double_of(std::string_view digits) const
+{
+    return ConstantValue::of_bits(common::softfloat_parse_with_precision(
+        digits.data(), digits.size(),
+        tokens.files.behavior.long_double_fraction_bits));
 }
 
 Name SourceReader::name_of(const char *spelled)

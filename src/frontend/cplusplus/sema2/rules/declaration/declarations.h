@@ -430,6 +430,8 @@ class DeclarationRules
     Checked named_types(SyntaxElement id, Type returns,
                         ParameterList parameters);
     /* [over.oper]: an operator function's declaration */
+    Checked literal_operator(Location id, ParameterList parameters,
+                             bool member);
     Checked operator_function(Location id, Name name, ParameterList parameters,
                               bool member, bool static_);
     /* ... /7: a parameter of class or enumeration type, or a reference */

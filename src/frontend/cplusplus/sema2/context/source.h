@@ -6,6 +6,8 @@
  */
 #pragma once
 
+#include <string_view>
+
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -117,6 +119,14 @@ class SourceReader
     Name name(SyntaxElement identifier);
     /* ... the name spelled `spelled`: a declaration the compiler makes */
     Name name_of(const char *spelled);
+    /* [over.literal]/1: the name of the literal operators of `suffix` */
+    Name literal_operator_name(std::string_view suffix);
+    /* [lex.ext]/1: where a user-defined-literal's ud-suffix begins in its
+       spelling */
+    size_t literal_suffix_offset(SyntaxElement literal) const;
+    /* [lex.fcon]: the long double of a floating-point-literal spelled
+       `digits`, without separators or suffix */
+    ConstantValue long_double_of(std::string_view digits) const;
     /* the name's identifier as written, NUL terminated, and its length */
     const char *spelling(Name name, size_t *length) const;
     /* a token as written, into `out`; its length */

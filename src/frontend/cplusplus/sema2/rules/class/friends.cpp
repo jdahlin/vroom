@@ -511,7 +511,7 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
     if (name.is_allocation())
         return context.not_yet(id, "class.free",
                                "a friend allocation function");
-    if (name.is_operator())
+    if (name.is_operator() || name.is_literal_operator())
         if (Checked checked = operator_function(context.location(id), name,
                                                 parameters, false, false);
             !checked)

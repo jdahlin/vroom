@@ -126,6 +126,12 @@ void write_name(const SourceReader &source, Name name, common::Buffer *out)
     size_t length = 0;
     const char *text = source.spelling(name, &length);
     /* (the claims' names are one token) */
+    /* (a literal operator's claim is by its keyword, as the other
+       analysis's) */
+    if (name.is_literal_operator()) {
+        print(out, "operator");
+        return;
+    }
     if (name.is_allocation())
         length = 8; /* operator */
     if (name.is_destructor())

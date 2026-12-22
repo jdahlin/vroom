@@ -630,7 +630,7 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
                 id, name, returns, parameters, static_, specifiers.inline_);
             !checked)
             return checked.failure();
-    if (name.is_operator())
+    if (name.is_operator() || name.is_literal_operator())
         if (Checked checked = operator_function(context.location(id), name,
                                                 parameters, member, false);
             !checked)

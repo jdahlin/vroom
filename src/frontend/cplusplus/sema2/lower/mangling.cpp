@@ -1654,6 +1654,14 @@ void Mangler::unqualified_name_without_tags(Declaration entity)
         writer.write(operator_name(f.name(), operands));
         return;
     }
+    /* "::= li <source-name>  # literal operator" */
+    if (entity.name().is_literal_operator()) {
+        size_t length = 0;
+        const char *spelled = context.spelling(entity.name(), &length);
+        writer.write(itanium::Terminal::LiLiteralOperator);
+        writer.source_name(spelled + 10, length - 10);
+        return;
+    }
     /* "::= cv <type>  # (cast)", a conversion function's */
     if (entity.name().is_conversion()) {
         writer.write(itanium::Terminal::CvCast);

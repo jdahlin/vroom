@@ -992,6 +992,8 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
             return context.not_yet(op, "over.oper", "this operator function");
         id = op;
     }
+    if (LiteralOperatorId literal = syntax::literal_declarator_id(d1))
+        id = literal;
     if (ConversionFunctionId conversion =
             syntax::conversion_declarator_id(d1)) {
         auto type = conversion_type(conversion);
@@ -1007,7 +1009,8 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
     bool template_id = reads_template_id() && id && syntax::is_template_id(id);
     if (!id || (!id.is_identifier() && !syntax::destructor_declarator_id(id) &&
                 !syntax::operator_declarator_id(id) &&
-                !syntax::conversion_declarator_id(id) && !template_id)) {
+                !syntax::conversion_declarator_id(id) &&
+                !syntax::literal_declarator_id(id) && !template_id)) {
         auto function = function_type(whole, specified, parameters);
         context.drop_parameters(parameters);
         if (!function)

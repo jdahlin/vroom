@@ -58,6 +58,16 @@ class Name
     {
         return operator_of(PreprocessingOpOrPunc::Count);
     }
+    /* [over.literal]/1: the name of the literal operators of a suffix,
+       `spelled` the identifier operator""X (no program's) */
+    static constexpr Name literal_operator(Name spelled)
+    {
+        return Name(spelled.identifier | literal_bit);
+    }
+    constexpr bool is_literal_operator() const
+    {
+        return (identifier & literal_bit) != 0;
+    }
     constexpr bool is_operator() const
     {
         return (identifier & operator_bit) != 0;
@@ -71,7 +81,8 @@ class Name
     constexpr bool is_identifier() const
     {
         return (identifier & (constructor_bit | destructor_bit | operator_bit |
-                              conversion_bit | allocation_bit)) == 0;
+                              conversion_bit | allocation_bit | literal_bit)) ==
+               0;
     }
     /* [basic.stc.dynamic]/2: the names of the allocation and deallocation
        functions, operator new and operator delete, and of the arrays'
@@ -109,7 +120,8 @@ class Name
        or itself */
     constexpr Name identifier_name() const
     {
-        return Name(identifier & ~(constructor_bit | destructor_bit));
+        return Name(identifier &
+                    ~(constructor_bit | destructor_bit | literal_bit));
     }
     friend constexpr bool operator==(Name a, Name b)
     {
@@ -131,6 +143,7 @@ class Name
     static constexpr uint32_t operator_bit = 0x20000000U;
     static constexpr uint32_t allocation_bit = 0x10000000U;
     static constexpr uint32_t conversion_bit = 0x08000000U;
+    static constexpr uint32_t literal_bit = 0x04000000U;
     static constexpr uint32_t delete_bit = 2;
     uint32_t identifier = 0;
 };
