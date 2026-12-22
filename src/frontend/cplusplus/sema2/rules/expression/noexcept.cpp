@@ -26,10 +26,13 @@ namespace cplusplus::sema2
 struct OperandEffects {
     bool throwing = false;
     bool side_effects = false;
+    /* a function called, or a statement expression run */
+    bool calls = false;
     void add(OperandEffects inner)
     {
         throwing = throwing || inner.throwing;
         side_effects = side_effects || inner.side_effects;
+        calls = calls || inner.calls;
     }
 };
 static OperandEffects effects(Expression e);
@@ -37,6 +40,12 @@ static OperandEffects effects(Expression e);
 bool ExpressionRules::potentially_throwing(Expression e)
 {
     return effects(e).throwing;
+}
+
+bool ExpressionRules::may_have_side_effects(Expression e)
+{
+    OperandEffects found = effects(e);
+    return found.side_effects || found.calls;
 }
 
 /* [except.spec]/7: the implicit default constructor of `c` is
@@ -106,6 +115,10 @@ struct StatementEffects {
             if (auto declared = s.condition_declaration())
                 (*this)(*declared);
             break;
+        case StatementKind::Assembly:
+            for (AssemblyPart part : s.assembly().parts())
+                add(part.operand);
+            break;
         default:
             break;
         }
@@ -147,6 +160,7 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::MemberCall:
     case ExpressionKind::Construct:
         found.throwing = !e.called().parameters().non_throwing();
+        found.calls = true;
         if (e.kind() == ExpressionKind::MemberCall)
             found.add(effects(e.object_pointer()));
         for (Expression argument : e.arguments())
@@ -157,11 +171,13 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::StatementExpression: {
         StatementEffects statements;
         statements(e.body());
+        statements.found.calls = true;
         return statements.found;
     }
     /* [dcl.init]/8.2: the implicit default constructor's */
     case ExpressionKind::ValueInitialize:
         found.throwing = default_construction_throws(*e.type().as_class());
+        found.calls = true;
         return found;
     /* [dcl.init.aggr]: its elements' */
     case ExpressionKind::Aggregate:
@@ -173,6 +189,7 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::IndirectCall:
         found = effects(e.callee());
         found.throwing = !e.callee_type().is_noexcept();
+        found.calls = true;
         for (Expression argument : e.arguments())
             found.add(effects(argument));
         return found;
@@ -198,7 +215,9 @@ static OperandEffects effects(Expression e)
         found.add(effects(e.if_false()));
         return found;
     case ExpressionKind::PostIncrement:
-        return effects(e.operand());
+        found = effects(e.operand());
+        found.side_effects = true;
+        return found;
     case ExpressionKind::Assignment:
         found.side_effects = true;
         found.add(effects(e.assigned_object()));

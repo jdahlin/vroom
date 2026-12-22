@@ -89,6 +89,12 @@ Statement StatementRules::jump_to(Location at, Label to)
    const void * ([impl.clang]) */
 Analysed<Statement> StatementRules::computed_goto(GnuComputedGoto written)
 {
+    /* [impl.clang]: no statement of a constexpr function */
+    if (auto function = context.enclosing_function();
+        function && function->constexpr_kind() != ConstexprKind::None)
+        return context.ill_formed(written, "dcl.constexpr",
+                                  "statement not allowed in constexpr "
+                                  "function");
     auto target = ExpressionRules(context).expression(
         syntax::computed_goto_operand(written));
     if (!target)

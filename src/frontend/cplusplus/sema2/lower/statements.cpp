@@ -87,13 +87,19 @@ Symbol Lowering::label_symbol(Label label, Location at)
     if (lowered && lowered->name().is_destructor())
         refuse(at, "ext:gnu_labels_as_values",
                "lowering a label's address in a destructor");
+    return back_end.label_address(label_number(label));
+}
+
+/* the code generator's label for it, of this copy of the function */
+uint32_t Lowering::label_number(Label label)
+{
     LoweredLabel &entry = lowered_label(label);
-    if (!entry.symbol) {
+    if (!entry.number) {
         size_t length = 0;
         const char *name = context.spelling(label.name(), &length);
-        entry.symbol = back_end.label(name, length);
+        entry.number = back_end.label(name, length);
     }
-    return *entry.symbol;
+    return *entry.number;
 }
 
 /* [ext:gnu_statement_expressions]: the statements, then the last one's

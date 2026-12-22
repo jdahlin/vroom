@@ -69,6 +69,8 @@ class ExpressionRules
         return contextually_converted(context.location(at), e);
     }
     Failed not_contextually_bool(SyntaxElement at, Expression e);
+    /* [impl.clang]: `e` has a side effect or calls a function, which may */
+    static bool may_have_side_effects(Expression e);
 
     /* [temp.dep.expr]: the operation `form` (`op`) of `operands`, kept
        for instantiation when one of them is type-dependent; none when

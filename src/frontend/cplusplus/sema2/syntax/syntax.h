@@ -463,6 +463,65 @@ void local_label_identifiers(GnuLocalLabelDeclaration s, Out *out)
         else if (!e.is_token())
             local_label_identifiers(GnuLocalLabelDeclaration(e), out);
 }
+/* [ext:gnu_asm]: what an asm statement is written of */
+struct AssemblyWords {
+    bool volatile_ = false, inline_ = false, extended = false;
+    /* the template's string-literal */
+    SyntaxElement text;
+};
+/* one gnu-asm-operand, clobber or label, of the section `section` (1
+   outputs, 2 inputs, 3 clobbers, 4 labels) */
+struct AssemblyItem {
+    uint32_t section = 0;
+    /* an operand's [name], a label */
+    SyntaxElement name;
+    /* a constraint or clobber's string-literal */
+    SyntaxElement string;
+    SyntaxElement expression;
+};
+/* the statement read, each of its items appended to `out` ("::" begins two
+   sections) */
+template <typename Out>
+AssemblyWords assembly_words(GnuAsmStatement s, Out *out)
+{
+    AssemblyWords words;
+    uint32_t section = 0;
+    bool open = false;
+    for (SyntaxElement e : s.elements()) {
+        if (e.is(PreprocessingOpOrPunc::LeftParenthesis)) {
+            open = true;
+        } else if (!open) {
+            words.volatile_ =
+                words.volatile_ || e.is(StandardKeyword::Volatile);
+            words.inline_ = words.inline_ || e.is(StandardKeyword::Inline);
+        } else if (e.is(PreprocessingOpOrPunc::RightParenthesis)) {
+            break;
+        } else if (!words.text) {
+            words.text = e;
+        } else if (e.is(PreprocessingOpOrPunc::Colon)) {
+            section++;
+        } else if (e.is(PreprocessingOpOrPunc::ColonColon)) {
+            section += 2;
+        } else if (!e.is_token()) {
+            SyntaxRef operand(e);
+            AssemblyItem item{.section = section};
+            uint32_t first = 0;
+            if (operand[0].is(PreprocessingOpOrPunc::LeftBracket)) {
+                item.name = operand[1];
+                first = 3;
+            }
+            item.string = operand[first];
+            item.expression = operand[first + 2];
+            out->append(item);
+        } else if (section == 4 && e.is_identifier()) {
+            out->append({.section = section, .name = e});
+        } else if (section == 3 && !e.is(PreprocessingOpOrPunc::Comma)) {
+            out->append({.section = section, .string = e});
+        }
+    }
+    words.extended = section != 0;
+    return words;
+}
 /* [ext:gnu_labels_as_values]: the identifier of && identifier */
 inline SyntaxElement addressed_label(GnuLabelAddress e)
 {

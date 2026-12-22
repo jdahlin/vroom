@@ -424,6 +424,8 @@ struct Storage {
                 Optional<ExpressionIndex> value, last;
                 StatementIndex statement;
             } labeled;
+            /* Assembly */
+            AssemblyIndex assembly;
             /* Label, Goto, LocalLabel: the label, and the statement after
                it */
             struct Marked {
@@ -445,18 +447,11 @@ struct Storage {
                 uint32_t written;
             } assertion;
         } payload;
-        const Payload &of(StatementKind expected) const
+        /* (of any of the kinds that share a payload) */
+        template <typename... Kinds>
+        const Payload &of(StatementKind expected, Kinds... others) const
         {
-            if (kind != expected) [[unlikely]]
-                VBUG("a statement's payload read as another kind's");
-            return payload;
-        }
-        /* of any of the kinds that share a payload */
-        const Payload &of(StatementKind expected, StatementKind or_,
-                          StatementKind or_third) const
-        {
-            if (kind != expected && kind != or_ && kind != or_third)
-                [[unlikely]]
+            if (kind != expected && (... && (kind != others))) [[unlikely]]
                 VBUG("a statement's payload read as another kind's");
             return payload;
         }
@@ -514,6 +509,19 @@ struct Storage {
         Optional<ScopeIndex> scope;
         Optional<DeclarationIndex> before;
         bool address_taken = false;
+    };
+    /* [ext:gnu_asm]: AssemblyPart's */
+    struct AssemblyPartRecord {
+        AssemblyPartKind kind{};
+        Name name{0};
+        StringUnits constraint{};
+        Optional<ExpressionIndex> operand;
+        Optional<LabelIndex> label;
+    };
+    struct AssemblyRecord {
+        AssemblyForm form;
+        AssemblyPartIndex first;
+        uint32_t count = 0;
     };
     struct NamespaceRecord {
         ScopeIndex members;
@@ -733,6 +741,8 @@ struct Storage {
     Table<DeclarationIndex, DeclarationRecord> declarations;
     NameIndex names;
     Table<LabelIndex, LabelRecord> labels;
+    Table<AssemblyIndex, AssemblyRecord> assemblies;
+    Table<AssemblyPartIndex, AssemblyPartRecord> assembly_parts;
     LabelNames label_names;
     Table<FunctionRecordIndex, FunctionRecord> functions;
     Table<ParameterIndex, ParameterRecord> parameters;

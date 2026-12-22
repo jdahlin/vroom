@@ -1162,6 +1162,30 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         return statements.jump_to(
             at, statements.label_named(pattern.label().name(), at, false));
     }
+    case StatementKind::Assume: {
+        auto operand = expression(*pattern.operand());
+        if (!operand)
+            return operand.failure();
+        return StatementRules(context).assume(at, *operand, false);
+    }
+    case StatementKind::Assembly: {
+        StatementRules statements(context);
+        Assembly assembly = pattern.assembly();
+        ScratchFrame<AssemblyPart> parts(context.scratch);
+        for (AssemblyPart part : assembly.parts()) {
+            if (part.operand) {
+                auto operand = expression(*part.operand);
+                if (!operand)
+                    return operand.failure();
+                part.operand = *operand;
+            }
+            if (part.label)
+                part.label =
+                    statements.label_named(part.label->name(), at, false);
+            parts.append(part);
+        }
+        return statements.assembly(at, assembly.form(), parts);
+    }
     case StatementKind::ComputedGoto: {
         auto target = expression(*pattern.operand());
         if (!target)

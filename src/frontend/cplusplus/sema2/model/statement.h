@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "assembly.h"
 #include "expression.h"
 #include "label.h"
 #include "variable.h"
@@ -45,6 +46,11 @@ enum class StatementKind : uint8_t {
     /* [stmt.goto]; [ext:gnu_labels_as_values]: goto * expression */
     Goto,
     ComputedGoto,
+    /* [ext:cxx23]: [[assume(E)]]; its operand() E, converted to bool and
+       without side effects */
+    Assume,
+    /* [ext:gnu_asm]: asm ( ... ) ; its assembly() */
+    Assembly,
     /* [dcl.attr.fallthrough]: a null statement of the attribute
        fallthrough, which directly precedes a case label */
     Fallthrough,
@@ -104,6 +110,7 @@ class Statement : public Handle<StatementIndex>
     Statement labeled() const;
     /* the label of a Label, a LocalLabel or a Goto */
     sema2::Label label() const;
+    sema2::Assembly assembly() const;
     /* a RangeFor's for-range-initializer, the variable its
        for-range-declaration declares and the type it declares it with */
     Expression range() const;

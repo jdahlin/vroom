@@ -71,6 +71,14 @@ struct ExpressionStatementNode : StatementNode {
     }
 };
 
+/* [ext:cxx23]: [[assume(operand)]]; */
+struct AssumeNode : StatementNode {
+    AssumeNode(Location at, Expression operand)
+        : StatementNode(at, StatementKind::Assume, {.operand = operand.index()})
+    {
+    }
+};
+
 /* [temp.res]/8: a static_assert-declaration of a value-dependent
    condition, `written` its syntax node */
 struct StaticAssertNode : StatementNode {
@@ -196,6 +204,15 @@ struct IfNode : StatementNode {
                                        .otherwise = index_of(otherwise)}})
     {
         record.constant = is_constexpr;
+    }
+};
+
+/* [ext:gnu_asm] */
+struct AssemblyNode : StatementNode {
+    AssemblyNode(Location at, Assembly assembly)
+        : StatementNode(at, StatementKind::Assembly,
+                        {.assembly = assembly.index()})
+    {
     }
 };
 

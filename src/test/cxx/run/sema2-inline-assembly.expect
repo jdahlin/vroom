@@ -1,0 +1,3 @@
+vtest-expect exit=0
+bits221 file77 add7 named40 memory42 low0 high3 zero1 nonzero0 doubled4 a2 b1 
+~1 neg-1 ~1 00 ~1 pos1 out8 out0-5 t8 tl10 e-3 

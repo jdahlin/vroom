@@ -1,7 +1,7 @@
 /*
  * attributed-statement.cpp: [stmt.pre]/1 a statement's
- * attribute-specifier-seq: [dcl.attr.fallthrough] and
- * [dcl.attr.likelihood] (an attribute the implementation does not know
+ * attribute-specifier-seq: [dcl.attr.fallthrough], [dcl.attr.likelihood]
+ * and C++23's assume (an attribute the implementation does not know
  * the parser left out, as clang ignores it).
  *
  *     statement:
@@ -11,6 +11,7 @@
 #include "../../context/statement-nodes.h"
 #include "statements.h"
 #include "../declaration/attributes.h"
+#include "../expression/expressions.h"
 
 namespace cplusplus::sema2
 {
@@ -18,12 +19,14 @@ namespace cplusplus::sema2
 namespace
 {
 
-/* the attributes of a statement: fallthrough, as written first, and the
-   first that is not a statement's */
+/* the attributes of a statement: fallthrough, as written first, assume,
+   and the first that is neither */
 struct StatementAttributes {
     Context &context;
     SyntaxElement fallthrough;
     SyntaxElement other;
+    syntax::SyntaxAttribute assume{};
+    bool several_assumptions = false;
 
     void operator()(const syntax::SyntaxAttribute &a)
     {
@@ -33,6 +36,11 @@ struct StatementAttributes {
                 fallthrough = a.name;
             return;
         }
+        if (found && found->meaning == AttributeMeaning::Assume) {
+            several_assumptions = !!assume.name;
+            assume = a;
+            return;
+        }
         if (!other && a.other)
             other = a.other;
         if (!other)
@@ -40,7 +48,44 @@ struct StatementAttributes {
     }
 };
 
+/* a null statement: ; */
+bool is_null_statement(SyntaxElement written)
+{
+    bool null_statement = false;
+    syntax::Statement(written).visit(Overloaded{
+        [&](syntax::Statement) {},
+        [&](ExpressionStatement e) {
+            null_statement = !syntax::expression_statement_operand(e);
+        },
+    });
+    return null_statement;
+}
+
 } // namespace
+
+/* [ext:cxx23] C++23's [dcl.attr.assume]: its expression, contextually
+   converted to bool, is not evaluated: checked in a constant evaluation
+   alone.  [impl.clang]: one that may have side effects is ignored */
+Analysed<Statement> StatementRules::assume(Location at, Expression operand,
+                                           bool gnu)
+{
+    ExpressionRules expressions(context);
+    auto converted = expressions.contextually_converted(at, operand);
+    if (!converted)
+        return converted.failure();
+    if (!*converted)
+        return context.ill_formed(operand.where(), "conv",
+                                  "value of type '{}' is not contextually "
+                                  "convertible to 'bool'",
+                                  operand.type());
+    if (!ExpressionRules::may_have_side_effects(**converted))
+        return new (context) AssumeNode(at, **converted);
+    if (!gnu)
+        context.warning(operand.where(), "assume",
+                        "assumption is ignored because it contains "
+                        "(potential) side-effects");
+    return new (context) ExpressionStatementNode(at, none_value);
+}
 
 Analysed<Statement>
 StatementRules::attributed_statement(AttributedStatement written)
@@ -58,6 +103,28 @@ StatementRules::attributed_statement(AttributedStatement written)
     /* ([dcl.attr.likelihood]/1's likely with unlikely in one
        attribute-specifier-seq is the parser's to reject: they change
        nothing generated here) */
+    if (seen.assume.name) {
+        syntax::SyntaxAttribute assumed = seen.assume;
+        if (!is_null_statement(parts.statement))
+            return context.ill_formed(assumed.name, "ext:cxx23",
+                                      "'assume' attribute only applies to "
+                                      "empty statements");
+        if (seen.several_assumptions || seen.fallthrough)
+            return context.not_yet(assumed.name, "ext:cxx23",
+                                   "several assumptions of one statement");
+        if (!assumed.arguments)
+            return context.ill_formed(assumed.name, "ext:cxx23",
+                                      "'assume' attribute takes one argument");
+        SyntaxElement only = syntax::attribute_only_argument(assumed.arguments);
+        /* (the parser keeps GNU's arguments as tokens) */
+        if (!only)
+            return context.not_yet(assumed.name, "ext:cxx23",
+                                   "this argument of 'assume'");
+        auto operand = ExpressionRules(context).expression(only);
+        if (!operand)
+            return operand.failure();
+        return assume(context.location(written), *operand, assumed.gnu);
+    }
     if (!seen.fallthrough)
         return statement(syntax::Statement(parts.statement));
     /* [dcl.attr.fallthrough]/1: "A fallthrough statement may only appear
@@ -67,15 +134,7 @@ StatementRules::attributed_statement(AttributedStatement written)
         return context.ill_formed(seen.fallthrough, "dcl.attr.fallthrough",
                                   "fallthrough annotation is outside switch "
                                   "statement");
-    bool null_statement = false;
-    syntax::Statement(parts.statement)
-        .visit(Overloaded{
-            [&](syntax::Statement) {},
-            [&](ExpressionStatement e) {
-                null_statement = !syntax::expression_statement_operand(e);
-            },
-        });
-    if (!null_statement)
+    if (!is_null_statement(parts.statement))
         return context.ill_formed(seen.fallthrough, "dcl.attr.fallthrough",
                                   "'fallthrough' attribute only applies to "
                                   "empty statements");
@@ -94,6 +153,7 @@ static Optional<Statement> pending_fallthrough(Statement s)
     case StatementKind::Fallthrough:
         return s;
     case StatementKind::Case:
+    case StatementKind::Label:
         return pending_fallthrough(s.labeled());
     case StatementKind::Compound: {
         Optional<Statement> last;
@@ -136,7 +196,10 @@ Checked StatementRules::fallthrough_precedes_label(Statement block, bool last)
 {
     Optional<Statement> pending;
     for (Statement s : block.statements()) {
-        if (pending && s.kind() != StatementKind::Case)
+        Statement next = s;
+        while (next.kind() == StatementKind::Label)
+            next = next.labeled();
+        if (pending && next.kind() != StatementKind::Case)
             return fallthrough_misplaced(*pending);
         pending = pending_fallthrough(s);
     }

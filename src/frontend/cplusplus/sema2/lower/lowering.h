@@ -43,6 +43,8 @@ class Lowering
     void translation_unit();
 
   private:
+    /* [ext:gnu_asm] (inline-assembly.cpp) */
+    friend class AssemblyLowering;
     /* [abi:calls]: how an argument or a result of a type is passed: a
        scalar, or an object of class type as the target classifies it */
     struct Passed {
@@ -253,8 +255,9 @@ class Lowering
         uint32_t mark = 0;
         bool placed = false;
         codegen::gen::Label at;
-        /* [ext:gnu_labels_as_values]: its address's */
-        Optional<Symbol> symbol;
+        /* the code generator's, of one whose address is taken or an asm
+           goto names */
+        Optional<uint32_t> number;
     };
     Table<LabelIndex, LoweredLabel> labels;
     uint32_t function_serial = 0;
@@ -268,6 +271,7 @@ class Lowering
     OwnedArray<PendingGoto> pending_gotos;
     LoweredLabel &lowered_label(Label label);
     Symbol label_symbol(Label label, Location at);
+    uint32_t label_number(Label label);
     codegen::gen::Value
     statement_expression(Expression e, codegen::gen::FunctionBuilder &b,
                          Optional<codegen::gen::Value> into = none_value);

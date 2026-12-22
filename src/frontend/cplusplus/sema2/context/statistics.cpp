@@ -108,6 +108,8 @@ void Context::print_statistics(int fd, const Measurement &analysis) const
                 storage.names.size(), room, size_t{12}, growths);
     }
     table(fd, "labels", storage.labels);
+    table(fd, "assemblies", storage.assemblies);
+    table(fd, "assembly parts", storage.assembly_parts);
     table(fd, "namespaces", storage.namespaces);
     table(fd, "templates", storage.templates);
     table(fd, "classes", storage.classes);

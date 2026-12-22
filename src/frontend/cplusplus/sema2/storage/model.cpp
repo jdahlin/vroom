@@ -440,11 +440,11 @@ Location Statement::where() const
 
 Optional<Expression> Statement::operand() const
 {
-    return handle<Expression>(*home, home->statements[slot]
-                                         .of(StatementKind::Return,
-                                             StatementKind::Expression,
-                                             StatementKind::ComputedGoto)
-                                         .operand);
+    return handle<Expression>(
+        *home, home->statements[slot]
+                   .of(StatementKind::Return, StatementKind::Expression,
+                       StatementKind::ComputedGoto, StatementKind::Assume)
+                   .operand);
 }
 
 /* (a loop's or a switch's: the record is one of those kinds) */
@@ -541,6 +541,34 @@ Statement Statement::labeled() const
     return {*home, *s.of(StatementKind::Label, StatementKind::LocalLabel,
                          StatementKind::Label)
                         .marked.statement};
+}
+
+Assembly Statement::assembly() const
+{
+    return {*home, home->statements[slot].of(StatementKind::Assembly).assembly};
+}
+
+AssemblyForm Assembly::form() const
+{
+    return home->assemblies[slot].form;
+}
+
+uint32_t Assembly::part_count() const
+{
+    return home->assemblies[slot].count;
+}
+
+AssemblyPart Assembly::part(uint32_t i) const
+{
+    const Storage::AssemblyRecord &whole = home->assemblies[slot];
+    check_element(i < whole.count);
+    const Storage::AssemblyPartRecord &part =
+        home->assembly_parts[whole.first.after(i)];
+    return {.kind = part.kind,
+            .name = part.name,
+            .constraint = part.constraint,
+            .operand = handle<Expression>(*home, part.operand),
+            .label = handle<Label>(*home, part.label)};
 }
 
 Label Statement::label() const

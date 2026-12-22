@@ -1,6 +1,7 @@
 /*
  * lowering.cpp: sema2's model to VIR and the back end's symbols.
  */
+#include "inline-assembly.h"
 #include "lowering.h"
 #include "mangling.h"
 
@@ -110,6 +111,12 @@ void Lowering::translation_unit()
        specializations, used or not (first: a use finds the symbol) */
     for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++)
         explicit_instantiation(context.explicit_instantiation(i));
+    /* [dcl.asm] */
+    for (StringUnits text : context.file_assemblies) {
+        OwnedBuffer characters;
+        context.characters(text, characters.get());
+        back_end.file_assembly({characters.data(), characters.size()});
+    }
     scope(context.global_scope(), false);
     scope(context.global_scope(), true);
     /* (a function lowered may use another inline one: the list grows as
@@ -144,6 +151,13 @@ Symbol Lowering::implicit_member(Class c, bool destructor)
     for (const ImplicitMember &made : implicit_members)
         if (made.of == c && made.destructor == destructor)
             return made.symbol;
+    /* ([abi:mangling.named]: an unnamed member class's <unnamed-type-name>
+       is not written yet) */
+    if (c.name() == Name(0)) {
+        refuse(c.where(), "abi:mangling.named",
+               "the name of an unnamed class's member");
+        return back_end.inline_function("", 0);
+    }
     OwnedBuffer name;
     Mangler(context, name.get()).implicit_member_symbol(c, destructor);
     Symbol made = back_end.inline_function(name.data(), name.size());
@@ -535,10 +549,15 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
             b.indirect_branch(target);
         return;
     }
+    case StatementKind::Assembly:
+        AssemblyLowering(*this, b, s).statement();
+        return;
     case StatementKind::RangeFor:
         VBUG("a template's range-based for lowered");
     /* [dcl.attr.fallthrough]: a null statement */
     case StatementKind::Fallthrough:
+    /* (never evaluated: a hint) */
+    case StatementKind::Assume:
         return;
     case StatementKind::Break:
         jump_out(true, b);

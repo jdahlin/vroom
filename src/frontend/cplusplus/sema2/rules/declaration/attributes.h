@@ -34,6 +34,8 @@ enum class AttributeSubject : uint8_t {
 enum class AttributeMeaning : uint8_t {
     /* [dcl.attr.fallthrough] */
     Fallthrough,
+    /* C++23's assume ([ext:cxx23]) */
+    Assume,
     /* it changes nothing generated or laid out: a diagnostic, a hint to
        an optimizer or a tool ([dcl.attr.grammar]/6 for an
        implementation's) */

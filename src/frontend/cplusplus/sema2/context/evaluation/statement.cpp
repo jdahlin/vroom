@@ -307,6 +307,20 @@ Evaluator::Flow Evaluator::execute(Statement s)
         return {.jump = Jump::Break};
     case StatementKind::Continue:
         return {.jump = Jump::Continue};
+    /* C++23's [dcl.attr.assume]/2: an assumption that would be false is
+       undefined behavior; one that has no value here is no constant
+       expression either ([impl.clang]) */
+    case StatementKind::Assume: {
+        uint32_t mark = memory.top();
+        Evaluated assumed = full(*s.operand());
+        if (!assumed)
+            return failed();
+        if (!assumed.value) {
+            (void)stated(*s.operand(), "assumption evaluated to false");
+            return failed();
+        }
+        return leave(mark, {});
+    }
     /* [dcl.attr.fallthrough]: a null statement; [dcl.pre]/6: it declares
        nothing */
     case StatementKind::Fallthrough:
@@ -315,6 +329,8 @@ Evaluator::Flow Evaluator::execute(Statement s)
     /* ([ext:cxx23]) a goto statement is no part of a constant
        expression */
     case StatementKind::Goto:
+    /* ([dcl.constexpr]/3.3: nor is an asm-definition) */
+    case StatementKind::Assembly:
     case StatementKind::ComputedGoto:
         if (frame.call)
             (void)stated(*frame.call,

@@ -260,6 +260,27 @@ void Context::place_label(Label label, Location at)
     record.before = storage.declarations.next();
 }
 
+Assembly Context::make_assembly(const AssemblyForm &form,
+                                const ScratchFrame<AssemblyPart> &parts)
+{
+    AssemblyPartIndex first = storage.assembly_parts.next();
+    for (AssemblyPart part : parts) {
+        Storage::AssemblyPartRecord record{.kind = part.kind,
+                                           .name = part.name,
+                                           .constraint = part.constraint,
+                                           .operand = none_value,
+                                           .label = none_value};
+        if (part.operand)
+            record.operand = part.operand->index();
+        if (part.label)
+            record.label = part.label->index();
+        storage.assembly_parts.append(record);
+    }
+    return {storage,
+            storage.assemblies.append(
+                {.form = form, .first = first, .count = parts.size()})};
+}
+
 void Context::take_address(Label label)
 {
     storage.labels[label.index()].address_taken = true;

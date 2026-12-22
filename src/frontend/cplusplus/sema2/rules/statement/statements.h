@@ -49,12 +49,20 @@ class StatementRules
     Statement jump_to(Location at, Label to);
     Analysed<Statement> jump_through(Location at, Expression target);
     Checked check_jumps();
+    /* [ext:cxx23] (attributed-statement.cpp): [[assume(operand)]]; */
+    Analysed<Statement> assume(Location at, Expression operand, bool gnu);
+    /* [ext:gnu_asm] (assembly-statement.cpp): a statement of `parts`, the
+       operands as written or substituted */
+    Analysed<Statement> assembly(Location at, const AssemblyForm &form,
+                                 const ScratchFrame<AssemblyPart> &parts);
 
   private:
     Checked jump_allowed(const Context::PendingJump &jump, Label to);
     Analysed<Statement> identifier_label(LabeledStatement written,
                                          const syntax::LabelKind &parts);
     Analysed<Statement> goto_statement(syntax::Jump written);
+    Analysed<Statement> assembly_statement(GnuAsmStatement written);
+    Analysed<Expression> assembly_operand(const AssemblyPart &part);
     Analysed<Statement> computed_goto(GnuComputedGoto written);
     Analysed<Statement> local_labels(GnuLocalLabelDeclaration written);
     /* [stmt.jump] */

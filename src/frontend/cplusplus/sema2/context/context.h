@@ -232,6 +232,11 @@ class Context : public Diagnostics
     Label make_label(Name name, Location at, bool local);
     void place_label(Label label, Location at);
     void take_address(Label label);
+    /* [ext:gnu_asm] */
+    Assembly make_assembly(const AssemblyForm &form,
+                           const ScratchFrame<AssemblyPart> &parts);
+    /* [dcl.asm]: the namespaces' asm-declarations, in order */
+    OwnedArray<StringUnits> file_assemblies;
     /* [ext:gnu_statement_expressions]: jumps may not enter this scope */
     void restrict_entry(ScopeEntry entry);
     /* [stmt.dcl]/3: the jumps of the function's body so far, checked when

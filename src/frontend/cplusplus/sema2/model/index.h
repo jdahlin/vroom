@@ -87,6 +87,9 @@ using ScopeIndex = Index<struct ScopeTag>;
 using ExpressionIndex = Index<struct ExpressionTag>;
 using StatementIndex = Index<struct StatementTag>;
 using LabelIndex = Index<struct LabelTag>;
+using AssemblyIndex = Index<struct AssemblyTag>;
+struct AssemblyPartTag;
+using AssemblyPartIndex = Index<AssemblyPartTag>;
 struct ParameterTag;
 using ParameterIndex = Index<ParameterTag>;
 struct BaseTag;
@@ -115,6 +118,7 @@ template <typename Element>
 inline constexpr bool made_in_runs<ListTag<Element>> = true;
 template <> inline constexpr bool made_in_runs<ParameterTag> = true;
 template <> inline constexpr bool made_in_runs<BaseTag> = true;
+template <> inline constexpr bool made_in_runs<AssemblyPartTag> = true;
 template <> inline constexpr bool made_in_runs<DependentBaseTag> = true;
 template <> inline constexpr bool made_in_runs<TemplateParameterTag> = true;
 template <typename Element> struct Run {
