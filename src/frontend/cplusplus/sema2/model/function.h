@@ -288,10 +288,10 @@ class Function : public Declaration
        decided with the class's subobjects) */
     void mark_defaulted_in(Context &context, Class of);
     /* [class.compare.default]/1: a comparison operator function defaulted
-       on its first declaration; /4: once defined, implicitly constexpr or
+       (inline when on its `first` declaration); /4: once defined, implicitly constexpr or
        not; [except.spec]/7: implicitly non-throwing when no
        noexcept-specifier is written */
-    void mark_defaulted_comparison(Context &context);
+    void mark_defaulted_comparison(Context &context, bool first);
     void define_comparison(Context &context, bool constexpr_,
                            bool non_throwing);
     /* [dcl.spec.auto]/10: its return type deduced from its return

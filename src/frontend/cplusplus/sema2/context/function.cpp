@@ -100,12 +100,12 @@ void Function::deduce_return_type(Context &context, Type deduced)
     record.return_type = deduced.stored();
 }
 
-void Function::mark_defaulted_comparison(Context &context)
+void Function::mark_defaulted_comparison(Context &context, bool first)
 {
     context.get_declaration(*this).defined = true;
     auto &record = mutable_record(context);
     record.defaulted = true;
-    record.inline_ = true;
+    record.inline_ = record.inline_ || first;
 }
 
 void Function::define_comparison(Context &context, bool constexpr_,
@@ -114,7 +114,8 @@ void Function::define_comparison(Context &context, bool constexpr_,
     auto &record = mutable_record(context);
     if (!constexpr_)
         record.constexpr_kind = ConstexprKind::None;
-    else if (record.constexpr_kind == ConstexprKind::None)
+    /* ([dcl.fct.def.default]/3: implicitly, on its first declaration) */
+    else if (record.constexpr_kind == ConstexprKind::None && record.inline_)
         record.constexpr_kind = ConstexprKind::Constexpr;
     if (!record.parameters.noexcept_written)
         record.parameters.non_throwing = non_throwing;

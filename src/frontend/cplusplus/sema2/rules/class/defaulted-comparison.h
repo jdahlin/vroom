@@ -24,8 +24,10 @@ class ComparisonRules
        relational operator's name */
     static bool is_comparison(Name name);
     /* /1: `function`, defaulted in the class `of` (a member or a friend of
-       it), is what a defaulted comparison operator function shall be */
-    Checked declared(Function function, Class of);
+       it), is what a defaulted comparison operator function shall be;
+       inline when that is its `first` declaration
+       ([dcl.fct.def.default]/3) */
+    Checked declared(Function function, Class of, bool first = true);
     /* /5: the == operator functions declared implicitly for the defaulted
        <=> of `of`, whose member-specification ends */
     Checked declare_equality(Class of);

@@ -162,7 +162,8 @@ bool ComparisonRules::is_comparison(Name name)
    having one parameter of type const C& ..., or a friend of C having
    either two parameters of type const C& or two parameters of type C"
    (clang's words) */
-Checked ComparisonRules::declared(Function function, Class of)
+Checked ComparisonRules::declared(Function function, Class of,
+                                  bool first_declaration)
 {
     Location where = function.where();
     const char *kind = kind_of(function.name());
@@ -207,7 +208,7 @@ Checked ComparisonRules::declared(Function function, Class of)
                                   "return type for defaulted {} must be "
                                   "'bool', not '{}'",
                                   kind, returns);
-    function.mark_defaulted_comparison(context);
+    function.mark_defaulted_comparison(context, first_declaration);
     return done;
 }
 
@@ -255,14 +256,14 @@ Checked ComparisonRules::declare_equality(Class of)
                 from.constexpr_kind(), false);
             context.member_accessed(made, from.member_access(),
                                     from.access_written());
-            made.mark_defaulted_comparison(context);
+            made.mark_defaulted_comparison(context, true);
             continue;
         }
         Function made = context.declare_hidden_function(
             from.scope(), from.where(), equality, bool_, parameters,
             from.constexpr_kind());
         context.befriend(of, made);
-        made.mark_defaulted_comparison(context);
+        made.mark_defaulted_comparison(context, true);
     }
     return done;
 }
@@ -428,11 +429,12 @@ Checked ComparisonRules::definition(Function function, Class of,
    of reference type or C has variant members" */
 bool ComparisonRules::forbids_comparison(Class of)
 {
+    bool forbids = false;
     for (Declaration d : of.members())
         if (auto member = d.as_data_member())
-            if (member->type().as_reference() || of.key() == ClassKey::Union)
-                return true;
-    return false;
+            forbids = forbids || member->type().as_reference() ||
+                      of.key() == ClassKey::Union;
+    return forbids;
 }
 
 /* [class.compare.default]/3: `x` op `y`, contextually converted to bool
@@ -707,7 +709,11 @@ ComparisonRules::synthesized(Expression x, Expression y, Class returns)
     auto if_less = categories.value(at, returns, "less");
     if (!if_less)
         return if_less.failure();
-    auto if_equal = categories.value(at, returns, "equivalent");
+    /* (clang names the strong category's member equal here) */
+    const char *equal_name = "equivalent";
+    if (*category == ComparisonCategory::Strong)
+        equal_name = "equal";
+    auto if_equal = categories.value(at, returns, equal_name);
     if (!if_equal)
         return if_equal.failure();
     Expression ordered =
@@ -735,7 +741,10 @@ Checked ComparisonRules::finish_three_way(ScratchFrame<Statement> &statements,
             return strong.failure();
         from = *strong;
     }
-    auto equal = categories.value(at, from, "equivalent");
+    const char *equal_name = "equivalent";
+    if (categories.of(Type::of_class(from)) == ComparisonCategory::Strong)
+        equal_name = "equal";
+    auto equal = categories.value(at, from, equal_name);
     if (!equal)
         return equal.failure();
     auto value = converted(*equal, returns);

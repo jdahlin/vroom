@@ -448,7 +448,7 @@ Analysed<Function> DeclarationRules::defaulted_comparison(Function function)
                                   "friend of '{}'",
                                   *of);
     ComparisonRules comparison(context, *of);
-    if (Checked declared = comparison.declared(function, *of); !declared)
+    if (Checked declared = comparison.declared(function, *of, false); !declared)
         return declared.failure();
     if (Checked defined = comparison.define(function, *of); !defined)
         return defined.failure();
