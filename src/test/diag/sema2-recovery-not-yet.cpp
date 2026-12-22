@@ -228,3 +228,28 @@ template <class T> struct Explicit {
     void two() { T::neither(); }
 };
 template struct Explicit<int>;
+
+/* every operand of an asm, both substatements of an if consteval, and
+   every name and member of a structured binding */
+void operands(int a, int b)
+{
+    asm("" : "bad"(a), "=r"(1) : "=r"(b), "r"(nothing_here));
+    if consteval {
+        REFUSE(A);
+    } else {
+        REFUSE(B);
+    }
+}
+class Sealed {
+    int hidden;
+    int secret;
+};
+struct Twice {
+    int x, y, z;
+};
+void bindings(Sealed s, Twice t)
+{
+    auto [p, q] = s;
+    int u, v;
+    auto [u, v, w] = t;
+}

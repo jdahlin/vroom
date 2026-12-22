@@ -75,3 +75,15 @@ sema2-recovery-not-yet.cpp:227:18: error: 'int' is not a class, namespace, or en
 sema2-recovery-not-yet.cpp:230:10: note: in instantiation of member function 'Explicit::one' requested here
 sema2-recovery-not-yet.cpp:228:18: error: 'int' is not a class, namespace, or enumeration [basic.lookup.qual]
 sema2-recovery-not-yet.cpp:230:10: note: in instantiation of member function 'Explicit::two' requested here
+sema2-recovery-not-yet.cpp:236:47: error: use of undeclared identifier 'nothing_here' [basic.lookup.unqual]
+sema2-recovery-not-yet.cpp:236:20: error: invalid output constraint 'bad' in asm [ext:gnu_asm_statements]
+sema2-recovery-not-yet.cpp:236:29: error: invalid lvalue in asm output [ext:gnu_asm_statements]
+sema2-recovery-not-yet.cpp:236:39: error: invalid input constraint '=r' in asm [ext:gnu_asm_statements]
+sema2-recovery-not-yet.cpp:238:17: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:240:17: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
+sema2-recovery-not-yet.cpp:252:11: error: 'hidden' is a private member of 'Sealed' [class.access]
+sema2-recovery-not-yet.cpp:244:9: note: implicitly declared private here
+sema2-recovery-not-yet.cpp:252:14: error: 'secret' is a private member of 'Sealed' [class.access]
+sema2-recovery-not-yet.cpp:245:9: note: implicitly declared private here
+sema2-recovery-not-yet.cpp:254:11: error: redefinition of 'u' [basic.scope.declarative]
+sema2-recovery-not-yet.cpp:254:14: error: redefinition of 'v' [basic.scope.declarative]

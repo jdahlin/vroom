@@ -845,6 +845,9 @@ class DeclarationRules
     Checked bind_members(Variable e, Class c,
                          const VariableSpecifics &specifics,
                          const ScratchFrame<BoundName> &names);
+    Checked bind_tuple_element(Variable e, Type type,
+                               const VariableSpecifics &specifics,
+                               BoundName name, uint32_t i);
     Checked bind_tuple(Variable e, Type type,
                        const VariableSpecifics &specifics,
                        const ScratchFrame<BoundName> &names);

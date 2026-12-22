@@ -141,6 +141,8 @@ StatementRules::consteval_if(SelectionStatement written,
     BlockScope block(context);
     std::array<Optional<Statement>, 2> made;
     std::array<SyntaxElement, 2> substatements = {parts.then, parts.otherwise};
+    /* (each substatement's errors are its own) */
+    Failures failed;
     for (uint32_t i = 0; i < 2; i++) {
         if (!substatements[i])
             continue;
@@ -150,10 +152,14 @@ StatementRules::consteval_if(SelectionStatement written,
         inner.immediate = inner.immediate || (i == 0) != negated;
         Restore<Context::Nesting> nesting(context.nesting, inner);
         auto analysed = substatement(substatements[i], ScopeEntry::ConstexprIf);
-        if (!analysed)
-            return analysed.failure();
+        if (!analysed) {
+            failed.add(analysed.failure());
+            continue;
+        }
         made[i] = *analysed;
     }
+    if (failed)
+        return failed.failed();
     if (negated)
         std::swap(made[0], made[1]);
     if (!made[0])

@@ -60,6 +60,7 @@ Analysed<Type> DeclarationRules::bound_names(Written written, Type type,
     BoundNames found{.context = context, .names = *names};
     syntax::StructuredBindingParts parts =
         syntax::structured_binding_parts(written, &found);
+    Failures failed;
     for (uint32_t i = 0; i < names->size(); i++) {
         BoundName bound = (*names)[i];
         /* [basic.scope.declarative]/4: one entity of a name in the region */
@@ -67,9 +68,12 @@ Analysed<Type> DeclarationRules::bound_names(Written written, Type type,
         for (uint32_t k = 0; k < i; k++)
             again = again || (*names)[k].name == bound.name;
         if (again)
-            return context.ill_formed(bound.where, "basic.scope.declarative",
-                                      "redefinition of '{}'", bound.name);
+            failed.add(context.ill_formed(bound.where,
+                                          "basic.scope.declarative",
+                                          "redefinition of '{}'", bound.name));
     }
+    if (failed)
+        return failed.failed();
     if (parts.lvalue_reference || parts.rvalue_reference)
         return context.reference_to(type, parts.lvalue_reference);
     return type;
@@ -403,15 +407,16 @@ Checked DeclarationRules::bind_members(Variable e, Class c,
             !checked)
             return checked.failure();
     ExpressionRules expressions(context);
+    /* (each member's errors are its own) */
+    Failures failed;
     for (uint32_t i = 0; i < names.size(); i++) {
         DataMember member = members[i];
-        if (Checked checked =
-                AccessRules(context).accessible(names[i].where, member, c);
-            !checked)
-            return checked.failure();
-        if (member.bit_width())
-            return context.not_yet(names[i].where, "dcl.struct.bind",
-                                   "a structured binding of a bit-field");
+        failed.add(AccessRules(context).accessible(names[i].where, member, c));
+        if (member.bit_width()) {
+            failed.add(context.not_yet(names[i].where, "dcl.struct.bind",
+                                       "a structured binding of a bit-field"));
+            continue;
+        }
         Expression named =
             expressions.data_member_access(at, object, member, false);
         Type bound = named.type();
@@ -419,6 +424,8 @@ Checked DeclarationRules::bind_members(Variable e, Class c,
             bound = member.type();
         declare_binding(names[i], bound, named, specifics);
     }
+    if (failed)
+        return failed.failed();
     return done;
 }
 
@@ -546,47 +553,57 @@ Checked DeclarationRules::bind_tuple(Variable e, Type type,
         return context.not_yet(e.where(), "dcl.struct.bind",
                                "a tuple-like type of static storage "
                                "duration");
-    uint32_t i = 0;
-    for (BoundName name : names) {
-        Location at = name.where;
-        std::array<TemplateArgument, 2> arguments = {
-            context.value_argument(Type::fundamental(context.size_type()),
-                                   ConstantValue::of(i)),
-            TemplateArgument::of_type(type)};
-        auto member = trait_member(at, "tuple_element", "type",
-                                   {arguments.data(), arguments.size()});
-        if (!member)
-            return member.failure();
-        Optional<Type> element;
-        if (*member)
-            element = (*member)->as_type_alias();
-        if (!element)
-            return context.ill_formed(at, "dcl.struct.bind",
-                                      "cannot bind type '{}': "
-                                      "std::tuple_element<{}, {}>::type does "
-                                      "not name a type",
-                                      type, common::Int128{i}, type);
-        /* /4: "e is an lvalue if the type of the entity e is an lvalue
-           reference and an xvalue otherwise." */
-        Expression object = new (context) VariableName(at, e);
-        auto reference = e.type().as_reference();
-        if (!reference || !reference->is_lvalue())
-            object = new (context) XvalueOf(object);
-        auto initializer = tuple_get(object, i);
-        if (!initializer)
-            return initializer.failure();
-        Type held = context.reference_to(*element, initializer->is_lvalue());
-        InitializationRules initialization(
-            context, {.kind = InitializedEntity::Kind::Variable, .place = at});
-        auto value = initialization.copy_initialize(held, *initializer);
-        if (!value)
-            return value.failure();
-        Variable r = unnamed_variable(at, held, specifics);
-        context.initialize_variable(r, *value);
-        declare_binding(name, *element, new (context) VariableName(at, r),
-                        specifics);
-        i++;
-    }
+    /* (each element is its own type's) */
+    Failures failed;
+    for (uint32_t i = 0; i < names.size(); i++)
+        failed.add(bind_tuple_element(e, type, specifics, names[i], i));
+    if (failed)
+        return failed.failed();
+    return done;
+}
+
+/* /4: the name bound to element `i` of the tuple-like `e` */
+Checked DeclarationRules::bind_tuple_element(Variable e, Type type,
+                                             const VariableSpecifics &specifics,
+                                             BoundName name, uint32_t i)
+{
+    Location at = name.where;
+    std::array<TemplateArgument, 2> arguments = {
+        context.value_argument(Type::fundamental(context.size_type()),
+                               ConstantValue::of(i)),
+        TemplateArgument::of_type(type)};
+    auto member = trait_member(at, "tuple_element", "type",
+                               {arguments.data(), arguments.size()});
+    if (!member)
+        return member.failure();
+    Optional<Type> element;
+    if (*member)
+        element = (*member)->as_type_alias();
+    if (!element)
+        return context.ill_formed(at, "dcl.struct.bind",
+                                  "cannot bind type '{}': "
+                                  "std::tuple_element<{}, {}>::type does "
+                                  "not name a type",
+                                  type, common::Int128{i}, type);
+    /* /4: "e is an lvalue if the type of the entity e is an lvalue
+       reference and an xvalue otherwise." */
+    Expression object = new (context) VariableName(at, e);
+    auto reference = e.type().as_reference();
+    if (!reference || !reference->is_lvalue())
+        object = new (context) XvalueOf(object);
+    auto initializer = tuple_get(object, i);
+    if (!initializer)
+        return initializer.failure();
+    Type held = context.reference_to(*element, initializer->is_lvalue());
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable, .place = at});
+    auto value = initialization.copy_initialize(held, *initializer);
+    if (!value)
+        return value.failure();
+    Variable r = unnamed_variable(at, held, specifics);
+    context.initialize_variable(r, *value);
+    declare_binding(name, *element, new (context) VariableName(at, r),
+                    specifics);
     return done;
 }
 

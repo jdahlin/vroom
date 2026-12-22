@@ -66,10 +66,10 @@ class StatementRules
     Checked check_jumps(bool complete);
     /* [ext:clang_later_edition_features] (attributed-statement.cpp): [[assume(operand)]]; */
     Analysed<Statement> assume(Location at, Expression operand, bool gnu);
-    /* [ext:gnu_asm_statements] (assembly-statement.cpp): a statement of `parts`, the
+    /* [ext:gnu_asm_statements] (assembly-statement.cpp): a statement of `written`, the
        operands as written or substituted */
     Analysed<Statement> assembly(Location at, const AssemblyForm &form,
-                                 const ScratchFrame<AssemblyPart> &parts);
+                                 const ScratchFrame<AssemblyPart> &written);
 
     /* [except.pre]/1: the handlers of `handler_seq` for `body`, a
        try-block's or a function-try-block's */
