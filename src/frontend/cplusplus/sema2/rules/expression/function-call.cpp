@@ -1383,23 +1383,24 @@ Analysed<bool> ExpressionRules::pass_arguments(
                   .written = callee,
                   .place = place});
     uint32_t at = 0;
-    /* each parameter's initialization is independent of the others' */
+    /* a refused initialization says nothing of the others'; a diagnosed one
+       makes the function not viable, reported once ([over.match.viable]/4) */
     Failures failures;
     for (; at < parameters.size(); at++) {
         /* (overload resolution chose it: the rest are defaulted) */
         if (at >= arguments.size()) {
             auto given = default_argument_of(*called, at);
             if (!given) {
-                if (context.is_trapping())
-                    return given.failure();
                 failures.add(given);
+                if (context.is_trapping() || given.diagnosed())
+                    return failures.failed();
                 continue;
             }
             auto value = initialization.copy_initialize(parameters[at], *given);
             if (!value) {
-                if (context.is_trapping())
-                    return value.failure();
                 failures.add(value);
+                if (context.is_trapping() || value.diagnosed())
+                    return failures.failed();
                 continue;
             }
             converted->append(*value);
@@ -1411,9 +1412,9 @@ Analysed<bool> ExpressionRules::pass_arguments(
             auto value =
                 initialization.copy_initialize(parameters[at], arguments[at]);
             if (!value) {
-                if (context.is_trapping())
-                    return value.failure();
                 failures.add(value);
+                if (context.is_trapping() || value.diagnosed())
+                    return failures.failed();
                 continue;
             }
             converted->append(*value);
@@ -1422,9 +1423,9 @@ Analysed<bool> ExpressionRules::pass_arguments(
         auto value = initialization.convert_argument(
             parameters[at], arguments[at], chosen[first + at]);
         if (!value) {
-            if (context.is_trapping())
-                return value.failure();
             failures.add(value);
+            if (context.is_trapping() || value.diagnosed())
+                return failures.failed();
             continue;
         }
         converted->append(*value);
@@ -1432,9 +1433,9 @@ Analysed<bool> ExpressionRules::pass_arguments(
     for (; at < arguments.size(); at++) {
         auto value = ellipsis_argument(place, arguments[at]);
         if (!value) {
-            if (context.is_trapping())
-                return value.failure();
             failures.add(value);
+            if (context.is_trapping() || value.diagnosed())
+                return failures.failed();
             continue;
         }
         converted->append(*value);

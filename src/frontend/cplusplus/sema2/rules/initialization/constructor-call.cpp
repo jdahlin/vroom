@@ -318,7 +318,8 @@ Analysed<Expression> InitializationRules::constructor_call(
                   .from_list = list_arguments});
     initialization.tried = tried;
     ScratchFrame<Expression> converted(context.scratch);
-    /* each parameter's initialization is independent of the others' */
+    /* a refused initialization says nothing of the others'; a diagnosed one
+       makes the function not viable, reported once ([over.match.viable]/4) */
     Failures failures;
     uint32_t parameters = 0;
     for (auto [i, parameter] :
@@ -333,9 +334,9 @@ Analysed<Expression> InitializationRules::constructor_call(
             value =
                 ExpressionRules(context).default_argument_of(constructor, i);
         if (!value) {
-            if (context.is_trapping())
-                return value.failure();
             failures.add(value);
+            if (context.is_trapping() || value.diagnosed())
+                return failures.failed();
             continue;
         }
         if (sequences.empty() || !given)
@@ -344,9 +345,9 @@ Analysed<Expression> InitializationRules::constructor_call(
             value = initialization.convert_argument(parameter.type,
                                                     arguments[i], sequences[i]);
         if (!value) {
-            if (context.is_trapping())
-                return value.failure();
             failures.add(value);
+            if (context.is_trapping() || value.diagnosed())
+                return failures.failed();
             continue;
         }
         converted.append(*value);
@@ -355,9 +356,9 @@ Analysed<Expression> InitializationRules::constructor_call(
         auto value =
             ExpressionRules(context).ellipsis_argument(at, arguments[i]);
         if (!value) {
-            if (context.is_trapping())
-                return value.failure();
             failures.add(value);
+            if (context.is_trapping() || value.diagnosed())
+                return failures.failed();
             continue;
         }
         converted.append(*value);

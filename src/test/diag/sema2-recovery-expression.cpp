@@ -54,9 +54,14 @@ void casts()
     A(REFUSED, REFUSED);
 }
 
+/* a call no conversion makes viable is reported once */
+struct R {
+    R(int, int);
+};
 void conversions(int *p)
 {
     f(p, 1, p);
+    R r(p, p);
 }
 
 /* [temp.deduct]/7: a substitution stops at its first failure */
