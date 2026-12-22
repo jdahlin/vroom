@@ -14,6 +14,10 @@
 namespace cplusplus::sema2
 {
 
+/* [abi:mangling-operator]: the code of a built-in operator */
+itanium::OperatorName operator_of(BinaryOperator op);
+itanium::OperatorName operator_of(UnaryOperator op);
+
 class Mangler
 {
   public:
@@ -177,6 +181,12 @@ class Mangler
     Optional<Function> signature_of;
     bool in_parameters = false;
     uint32_t prototypes = 0;
+    /* [impl.clang]: clang's enable_if */
+    void enable_if_qualifier(Function f);
+    static bool is_condition_primary(Expression e);
+    void condition(Expression converted);
+    void sizeof_value(Expression e, Type type);
+    void parameter(Variable of);
     /* [abi:mangle.name] */
     /* (`dependent`: the template's dependent simple-template-id, of a
        function template's signature) */
@@ -251,6 +261,8 @@ class Mangler
     OwnedArray<Candidate> candidates;
     /* same_encoding's: no <substitution> is written */
     bool in_full = false;
+    /* the function whose enable_if is written */
+    Optional<Function> condition_of;
 };
 
 } // namespace cplusplus::sema2

@@ -1,0 +1,8 @@
+sema2-gnu-attributes-ill-formed.cpp:7:20: error: 'Trait' cannot be specialized: use Trait2 [temp.expl.spec]
+sema2-gnu-attributes-ill-formed.cpp:8:27: error: 'Trait' cannot be specialized: use Trait2 [temp.expl.spec]
+sema2-gnu-attributes-ill-formed.cpp:12:20: error: 'Declared' cannot be specialized [temp.expl.spec]
+sema2-gnu-attributes-ill-formed.cpp:20:18: error: 'function' cannot be specialized [temp.expl.spec]
+sema2-gnu-attributes-ill-formed.cpp:25:26: error: tls_model must be "global-dynamic", "local-dynamic", "initial-exec" or "local-exec" [ext:gnu_attributes]
+sema2-gnu-attributes-ill-formed.cpp:26:16: error: 'tls_model' attribute only applies to thread-local variables [ext:gnu_attributes]
+sema2-gnu-attributes-ill-formed.cpp:30:23: error: 'alignas' must be specified on definition if it is specified on any declaration [dcl.align]
+sema2-gnu-attributes-ill-formed.cpp:32:23: error: redeclaration has different alignment requirement [dcl.align]

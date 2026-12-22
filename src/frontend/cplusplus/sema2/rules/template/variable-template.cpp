@@ -142,7 +142,8 @@ Checked DeclarationRules::variable_template(
              .internal = static_ && !member,
              .defined = defines,
              .inline_ = inline_ || constexpr_,
-             .constinit_ = static_cast<bool>(specifiers.constinit_)});
+             .constinit_ = static_cast<bool>(specifiers.constinit_),
+             .thread_ = specifiers.thread_storage()});
         declared->set_pattern(context, *pattern);
         if (pattern->has_internal_linkage())
             declared->mark_internal(context);
@@ -282,7 +283,8 @@ Checked DeclarationRules::explicit_variable(
              .internal = false,
              .defined = defines,
              .inline_ = static_cast<bool>(specifiers.inline_),
-             .constinit_ = static_cast<bool>(specifiers.constinit_)});
+             .constinit_ = static_cast<bool>(specifiers.constinit_),
+             .thread_ = specifiers.thread_storage()});
         published.add(of, arguments, *made);
         published.explicitly(*made, Explicitly::Specialized);
     }
@@ -414,7 +416,8 @@ Analysed<Variable> TemplateRules::variable_specialization(
          .internal = pattern.has_internal_linkage(),
          .defined = pattern.is_defined(),
          .inline_ = pattern.is_inline(),
-         .constinit_ = pattern.is_constinit()});
+         .constinit_ = pattern.is_constinit(),
+         .thread_ = pattern.thread_storage()});
     published.add(of, own, made);
     context.instantiated_from(made, pattern);
     /* (a template defined after this use: [temp.point]/7) */

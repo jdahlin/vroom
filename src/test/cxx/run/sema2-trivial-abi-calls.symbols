@@ -1,0 +1,34 @@
+_Z4givei global
+_Z4hold6Holder global
+_Z4makei global
+_Z4take5OwnerS_ global
+_Z5large5Largei global
+_Z6eitherb global
+_ZN3LogD2Ev weak comdat
+_ZN3Pad1gEv weak comdat
+_ZN3PadC2Ev weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN5LargeD2Ev weak comdat
+_ZN5OwnerC2EOS_ weak comdat
+_ZN5OwnerC2ERKS_ weak comdat
+_ZN5OwnerC2Ei weak comdat
+_ZN5OwnerD2Ev weak comdat
+_ZN6HolderC2ERKS_ weak comdat
+_ZN6HolderD2Ev weak comdat
+_ZN7DefaultC2E5Owner weak comdat
+_ZN7Derived1fE5Owner weak comdat
+_ZN7DerivedC2E5Owner weak comdat
+_ZN7DerivedD0Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZTV3Pad weak comdat
+_ZTV4Base weak comdat
+_ZTV7Derived weak comdat
+_ZThn16_N7Derived1fE5Owner weak comdat
+_ZThn16_N7DerivedD0Ev weak comdat
+_ZThn16_N7DerivedD1Ev weak comdat
+_ZZ4mainENK3$_0clE5Owner local
+_Znwm5Owner global
+buffer global
+main global

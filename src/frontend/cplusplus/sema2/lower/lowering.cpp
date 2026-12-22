@@ -166,7 +166,8 @@ void Lowering::translation_unit(const char *main_path)
     uint32_t next_constructor = 0;
     uint32_t next_thunk = 0;
     uint32_t next_destroyer = 0;
-    bool initialized = false;
+    uint32_t next_initializer = 0;
+    uint32_t next_thread = 0;
     /* (each a copy: a body may append to its list) */
     for (;;) {
         if (next < inline_used.size()) {
@@ -190,18 +191,23 @@ void Lowering::translation_unit(const char *main_path)
             terminating_body();
         } else if (noop && !noop_defined) {
             noop_coroutine_body();
-        } else if (next_implicit == implicit_members.size()) {
-            if (initialized)
-                break;
-            /* (once every function is lowered: one may be the first use of
-               a variable initialized dynamically) */
-            dynamic_initialization(main_path);
-            initialized = true;
-        } else {
+        } else if (next_implicit < implicit_members.size()) {
             ImplicitMember member = implicit_members[next_implicit++];
             implicit_member_body(member);
+        } else if (next_thread < thread_variables.size()) {
+            thread_wrapper(thread_variables[next_thread++]);
+        } else if (next_initializer < dynamic_initializers.size()) {
+            /* (an initializer may be the first use of a function, and that
+               of another variable initialized dynamically) */
+            if (!dynamic_initializers[next_initializer].lowered)
+                dynamic_initializer(next_initializer);
+            next_initializer++;
+        } else {
+            break;
         }
     }
+    dynamic_initialization(main_path);
+    thread_initialization();
 }
 
 /* the explicit specializations and instantiations of variables and the
@@ -315,6 +321,7 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     vtt_value = none_value;
     if (!parameters.empty())
         vtt_value = b.parameter(1, Scalar::Ptr);
+    instrument(member.symbol, b);
     /* [class.cdtor]/4: the destructor's own class's virtual functions */
     if (member.destructor) {
         store_vtable_pointers(member.of, *this_value, vtt_value, b);
@@ -342,6 +349,9 @@ void Lowering::finish_body(Location at, Symbol symbol, vir::Function &built,
     }
     codegen::gen::NamedBlocks named;
     b.take_named_blocks(named);
+    named.stack_object = stack_object;
+    named.unprotected =
+        lowered && asked_of(*lowered).asks(SymbolRequest::NoStackProtector);
     back_end.function_body(symbol, built, named);
 }
 
@@ -479,6 +489,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
         vtt_value = b.parameter(1, Scalar::Ptr);
     if (passed_parameters)
         parameter_slots(f, passed, first_parameter, b);
+    instrument(symbol, b);
     /* [class.base.init]/13: a constructor initializes the bases, then the
        members, before its compound-statement */
     bool function_try = body->kind() == StatementKind::Try && member;
@@ -501,6 +512,10 @@ void Lowering::function(Function f, Optional<Symbol> as)
             refuse(f.where(), "abi:rtti-layout",
                    "the run-time library's fundamental type_info objects");
     }
+    /* (an object returned in registers that has a destructor: the variable
+       returned is made where they are loaded from, not copied) */
+    if (result.aggregate && !result_object && !trivially_destructible(returns))
+        result_object = temporary(returns, b);
     if (result_object)
         find_elided_variables(*body);
     if (f.name().is_destructor() && !function_try)
@@ -604,7 +619,7 @@ void Lowering::parameter_slots(Function f, const OwnedArray<Passed> &passed,
     for (auto [parameter, p, pieces] : std::views::zip(
              f.definition_parameters(), std::views::drop(passed, implicit),
              std::views::drop(first, implicit))) {
-        if (!parameter.name)
+        if (!parameter.name && !destroyed_by_callee(parameter.type))
             continue;
         /* an object of class type: the caller's copy in memory, or a
            frame object the pieces (none of an empty class's) are stored
@@ -620,6 +635,10 @@ void Lowering::parameter_slots(Function f, const OwnedArray<Passed> &passed,
             } else {
                 object = incoming[pieces];
             }
+            if (destroyed_by_callee(parameter.type))
+                live.append({.of = parameter.type, .at = object});
+            if (!parameter.name)
+                continue;
             locals[(*variable).index()] = object;
             ++variable;
             continue;
@@ -848,6 +867,8 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
             named && is_elided(*named)) {
             leave(b, true);
             std::array<Value, 4> pieces{};
+            if (p.kind == Passing::Kind::Registers && !failed)
+                b.load_pieces(p, at, p.align, pieces.data());
             if (!failed)
                 b.return_pieces(p, pieces.data());
             return;
@@ -874,6 +895,25 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
     leave(b);
     if (!failed)
         b.return_value(b.to_piece(value, scalar));
+}
+
+/* -ftrivial-auto-var-init=zero: an automatic variable whose value is not a
+   constant is zeros before its initialization, as clang does it */
+bool Lowering::zeroed_first(Variable v) const
+{
+    return back_end.zeroes_variables() &&
+           !asked_of(v).asks(SymbolRequest::Uninitialized);
+}
+
+/* ... `bytes` taken from the stack */
+Value Lowering::zeroed_allocation(Value bytes, FunctionBuilder &b)
+{
+    Value at = b.stack_allocate(bytes);
+    if (!back_end.zeroes_variables())
+        return at;
+    std::array<Value, 3> given = {at, b.integer(vir::Type::I32, 0), bytes};
+    (void)runtime_call("memset", {given.data(), 3}, Scalar::Ptr, false, b);
+    return at;
 }
 
 /* [basic.stc.auto]: a local variable's object, a slot of the frame */
@@ -908,6 +948,9 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
         else
             object = object_slot(v, b);
         locals[v.index()] = object;
+        if (auto layout = context.layout(v.type());
+            layout->size && zeroed_first(v))
+            b.fill(object, layout->alignment, 0, layout->size);
         /* [dcl.init]/7: default-initialized by the default constructor, or
            of an indeterminate value (/12) */
         if (auto initializer = v.initializer())
@@ -925,6 +968,8 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
         return;
     }
     Value slot = local_slot(v, *scalar, b);
+    if (zeroed_first(v))
+        b.fill(slot, scalar_bytes(*scalar), 0, scalar_bytes(*scalar));
     if (auto initializer = v.initializer())
         initialize(v.type(), *initializer, slot, true, b);
     end_full_expression(mark, b);
@@ -944,7 +989,7 @@ void Lowering::constant_local(Variable v, FunctionBuilder &b)
             return;
         }
         copy_constant(static_cast<uint32_t>(v.constant_value()), object,
-                      v.where(), b);
+                      v.where(), b, context.layout(type)->size);
         if (!trivially_destructible(type))
             live.append({.of = type, .at = object});
         return;
@@ -1256,7 +1301,10 @@ void Lowering::variable_length_array(Variable v, ArrayType array,
     /* ([ext:clang_vla]: the array ends with its block, or a jump past
        it) */
     live.append({.of = none_value, .at = b.stack_save()});
-    locals[v.index()] = b.stack_allocate(bytes);
+    if (zeroed_first(v))
+        locals[v.index()] = zeroed_allocation(bytes, b);
+    else
+        locals[v.index()] = b.stack_allocate(bytes);
 }
 
 /* the value an object of `type` is initialized with: a reference's is
@@ -1488,12 +1536,20 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     /* [over.match.oper]/2: an assignment written as an operator evaluates
        its right operand, the last argument, first ([expr.ass]/1) */
     OwnedArray<Value> right;
+    uint32_t mark = live.size();
     if (e.right_first() && !parameter_types.empty())
         pass_argument(e.argument(e.arguments().size() - 1),
                       parameter_types[parameter_types.size() - 1],
                       passed[passed.size() - 1], right, b);
     if (e.kind() == ExpressionKind::MemberCall)
         object_pointer = expression(e.object_pointer(), b);
+    /* (clang reports the calls left after optimization) */
+    if (named && asked_of(*named).asks(SymbolRequest::CallDiagnosed)) {
+        refuse(e.where(), "ext:gnu_attributes",
+               "a call of a function declared with 'error' or 'warning' "
+               "attribute");
+        return b.integer(vir::Type::Ptr, 0);
+    }
     Value callee;
     if (named && named->is_virtual() &&
         e.kind() == ExpressionKind::MemberCall && !e.is_qualified_call())
@@ -1564,6 +1620,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
             signature.parameter(p.scalar, true);
         pass_argument(argument, type, p, arguments, b);
     }
+    hand_over(mark);
     /* [except.spec]/6.1: the function called, or the pointer's type */
     if (named)
         before_call(!non_throwing(*named), b);
@@ -1595,6 +1652,20 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     return b.from_piece(value, result_scalar);
 }
 
+bool Lowering::destroyed_by_callee(Type type) const
+{
+    auto c = type.as_class();
+    return c && c->has_nontrivial_destructor() &&
+           !c->is_nontrivial_for_calls().value_or(true);
+}
+
+void Lowering::hand_over(uint32_t mark)
+{
+    for (uint32_t i = mark; i < live.size(); i++)
+        if (live[i].argument && live[i].kind == LiveObject::Kind::Object)
+            retire(i);
+}
+
 /* [expr.call]/7: a parameter of type `type` initialized with `argument`: its
    value, or the pieces or the address of an object made for it */
 void Lowering::pass_argument(Expression argument, Type type, const Passed &p,
@@ -1611,6 +1682,11 @@ void Lowering::pass_argument(Expression argument, Type type, const Passed &p,
        the full-expression */
     if (p.by_address && !trivially_destructible(type))
         live.append({.of = type, .at = object});
+    else if (destroyed_by_callee(type))
+        live.append({.of = type,
+                     .at = object,
+                     .unwinding_only = true,
+                     .argument = true});
     if (p.by_address)
         object = b.to_piece(object, Scalar::Ptr);
     if (p.passing.kind != Passing::Kind::Registers) {
@@ -1695,6 +1771,14 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
             back_end.align(made, asked.alignment);
     if (asked.used && entity.is_defined())
         back_end.keep(made);
+    back_end.requests(made, asked);
+    auto variable = entity.as_variable();
+    if (asked.asks(SymbolRequest::Retain) && variable &&
+        variable->is_thread_local())
+        refuse(entity.where(), "ext:gnu_attributes",
+               "a thread_local variable the linker retains");
+    if (asked.tls_model != ThreadModel::Unsaid)
+        back_end.thread_model(made, asked.tls_model);
     if (asked.section) {
         const char *name = context.spelling(*asked.section, &length);
         back_end.section(made, name, length);
@@ -1705,8 +1789,6 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
     }
     if (asked.always_inline)
         back_end.always_inline(made);
-    if (asked.noinline)
-        back_end.noinline(made);
     if (entity.is_defined() && (asked.before_main || asked.after_main))
         back_end.run_at(made, asked.before_main, asked.after_main,
                         asked.priority);
@@ -2188,15 +2270,18 @@ void Lowering::discarded_conditional(Expression e, FunctionBuilder &b)
 
 /* [expr.cond]/6 of a class: the chosen operand initializes the object */
 void Lowering::initialize_conditional(Expression e, Value at,
-                                      FunctionBuilder &b)
+                                      FunctionBuilder &b,
+                                      Optional<BaseSubobject> base,
+                                      bool overlapping)
 {
     if (auto chosen = chosen_operand(e)) {
-        initialize_object(*chosen, at, false, b);
+        initialize_object(*chosen, at, false, b, base, overlapping);
         return;
     }
     ConditionalPaths paths = begin_conditional(e, b);
     for (bool first : {true, false}) {
-        initialize_object(conditional_arm(e, paths, first, b), at, false, b);
+        initialize_object(conditional_arm(e, paths, first, b), at, false, b,
+                          base, overlapping);
         end_conditional_arm(paths, first, b);
     }
 }
@@ -2622,6 +2707,9 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
         if (variable->type().as_reference() && lasting &&
             variable->constant_state() == ConstantState::Constant)
             return address_value(variable->constant_value(), e.where(), b);
+        if (variable->is_thread_local())
+            if (auto own = thread_object(*variable, b))
+                return *own;
         Value at = variable_address(*variable, e.where(), b);
         /* [dcl.ref]: a reference's object holds the address of the one it
            refers to */
@@ -2856,6 +2944,97 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
     return access.address;
 }
 
+/* the scalar of the most bytes, at most `left`, that one access reads */
+static Scalar piece_of(uint32_t left)
+{
+    if (left >= 8)
+        return Scalar::U64;
+    if (left >= 4)
+        return Scalar::U32;
+    if (left >= 2)
+        return Scalar::U16;
+    return Scalar::U8;
+}
+
+/* [ext:gnu_attributes]: a packed bit-field's value: the bytes that hold its
+   bits, which may be nine at any address and no others, joined */
+Value Lowering::packed_bit_field_value(DataMember field, Value at,
+                                       bool is_volatile, FunctionBuilder &b)
+{
+    using codegen::gen::Binary;
+    auto word = [&b](uint64_t value) {
+        return b.integer(vir::Type::I64, static_cast<int64_t>(value));
+    };
+    uint32_t bytes = (uint32_t{field.bit_shift()} + field.bit_width() + 7) / 8;
+    Value joined = word(0);
+    for (uint32_t from = 0; from < bytes;) {
+        Scalar scalar = piece_of(bytes - from);
+        Value piece = b.convert(b.load({.address = b.offset(at, from),
+                                        .scalar = scalar,
+                                        .align = 1,
+                                        .is_volatile = is_volatile}),
+                                scalar, Scalar::U64);
+        if (from == 0 && field.bit_shift())
+            piece = b.binary(Binary::Shr, piece, word(field.bit_shift()), false,
+                             false);
+        if (from)
+            piece = b.binary(Binary::Shl, piece,
+                             word(from * 8 - field.bit_shift()), false, false);
+        joined = b.binary(Binary::Or, joined, piece, false, false);
+        from += scalar_bytes(scalar);
+    }
+    if (uint32_t above = 64 - field.bit_width()) {
+        joined = b.binary(Binary::Shl, joined, word(above), false, false);
+        joined =
+            b.binary(Binary::Shr, joined, word(above),
+                     context.is_signed(field.type().representation()), false);
+    }
+    return b.convert(joined, Scalar::I64, *scalar_of(field.type()));
+}
+
+void Lowering::store_packed_bit_field(DataMember field, Value at, Value value,
+                                      bool is_volatile, FunctionBuilder &b)
+{
+    using codegen::gen::Binary;
+    auto word = [&b](uint64_t bits) {
+        return b.integer(vir::Type::I64, static_cast<int64_t>(bits));
+    };
+    uint32_t bytes = (uint32_t{field.bit_shift()} + field.bit_width() + 7) / 8;
+    uint64_t ones = ~uint64_t{0} >> (64 - field.bit_width());
+    Value given = b.binary(
+        Binary::And, b.convert(value, *scalar_of(field.type()), Scalar::U64),
+        word(ones), false, false);
+    for (uint32_t from = 0; from < bytes;) {
+        Scalar scalar = piece_of(bytes - from);
+        uint64_t whole = ~uint64_t{0} >> (64 - scalar_bytes(scalar) * 8);
+        uint64_t held = ones;
+        Value piece = given;
+        if (from == 0) {
+            held <<= field.bit_shift();
+            if (field.bit_shift())
+                piece = b.binary(Binary::Shl, piece, word(field.bit_shift()),
+                                 false, false);
+        } else {
+            uint32_t below = from * 8 - field.bit_shift();
+            held >>= below;
+            piece = b.binary(Binary::Shr, piece, word(below), false, false);
+        }
+        held &= whole;
+        const codegen::gen::Place access = {.address = b.offset(at, from),
+                                            .scalar = scalar,
+                                            .align = 1,
+                                            .is_volatile = is_volatile};
+        if (held != whole) {
+            Value old = b.convert(b.load(access), scalar, Scalar::U64);
+            old = b.binary(Binary::And, old, word(whole & ~held), false, false);
+            piece = b.binary(Binary::And, piece, word(held), false, false);
+            piece = b.binary(Binary::Or, piece, old, false, false);
+        }
+        b.store(access, b.convert(piece, Scalar::U64, scalar));
+        from += scalar_bytes(scalar);
+    }
+}
+
 /* [abi:class-types]: a bit-field's bits in the unit of its type, from
    bit_shift(): the unit shifted left to put its last bit at the top, then
    right (arithmetically when the type is signed) to put its first at the
@@ -2863,6 +3042,8 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
 Value Lowering::bit_field_value(DataMember field, Value unit, bool is_volatile,
                                 FunctionBuilder &b)
 {
+    if (field.is_packed_bit_field())
+        return packed_bit_field_value(field, unit, is_volatile, b);
     Scalar scalar = *scalar_of(field.type());
     vir::Type t = codegen::gen::scalar_type(scalar);
     /* (the shifts are of the value's type: a unit narrower than int is
@@ -2890,6 +3071,10 @@ Value Lowering::bit_field_value(DataMember field, Value unit, bool is_volatile,
 void Lowering::store_bit_field(DataMember field, Value unit, Value value,
                                bool is_volatile, FunctionBuilder &b)
 {
+    if (field.is_packed_bit_field()) {
+        store_packed_bit_field(field, unit, value, is_volatile, b);
+        return;
+    }
     Scalar scalar = *scalar_of(field.type());
     vir::Type t = codegen::gen::scalar_type(scalar);
     const codegen::gen::Place access = {.address = unit,
@@ -2991,14 +3176,9 @@ Value Lowering::variable_address(Variable v, Location at, FunctionBuilder &b)
 {
     if (auto slot = locals[v.index()])
         return *slot;
-    if (v.is_thread_local() && !v.is_defined()) {
-        refuse(at, "basic.stc.thread",
-               "a thread_local variable defined elsewhere");
-        return b.integer(vir::Type::Ptr, 0);
-    }
     auto symbol = variable_symbol(v);
     if (symbol && v.is_thread_local())
-        return back_end.thread_address(*symbol, b);
+        return back_end.thread_address(*symbol, v.is_defined(), b);
     if (symbol)
         return b.symbol_address(symbol->reference());
     /* (why it has none was reported with its definition) */

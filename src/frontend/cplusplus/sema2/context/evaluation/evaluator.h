@@ -147,6 +147,14 @@ class Evaluator
     /* [expr.const]/13: the value of an immediate invocation, kept: of a
        prvalue of class type the block of its object */
     EvaluationResult evaluate_result(Expression call);
+    /* [ext:gnu_attributes]: the value of an enable_if's `condition`, a
+       prvalue of type bool, with the variables of `scope` the parameters
+       initialized with `arguments`, one each (none: not known), which are
+       of the types `parameters` */
+    EvaluationResult
+    condition(Expression condition, Optional<Scope> scope,
+              ParameterList parameters,
+              CheckedSpan<const Optional<Expression>> arguments);
     /* a call the last evaluation failed in: the arguments, of integral
        types, are `count` traced values from `first` on */
     struct TracedCall {
@@ -435,6 +443,7 @@ class Evaluator
     static Optional<Extent> base_extent(Optional<Extent> derived, Type from,
                                         Type to);
     Optional<Extent> extent_of(Expression glvalue);
+    Optional<Extent> value_extent(ConstantAddress at, Type root, Type pointee);
     Optional<Extent> pointer_extent(Expression pointer);
     Evaluated object_size(Expression call);
     Evaluated unknown_size(Expression call, Expression pointer, uint64_t kind);

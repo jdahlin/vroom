@@ -594,16 +594,6 @@ static int analyse_translation_unit(
             dprintf(o->errfd, "vcc: error: -fsema2 has no prefix yet\n");
             return 1;
         }
-        if (co->instrument) {
-            dprintf(o->errfd, "vcc: error: -fsema2 does not analyse "
-                              "-finstrument-functions yet\n");
-            return 1;
-        }
-        if (co->autozero) {
-            dprintf(o->errfd, "vcc: error: -fsema2 does not analyse "
-                              "-ftrivial-auto-var-init yet\n");
-            return 1;
-        }
         Optional<cc::Context &> unit;
         if (co->emit)
             unit = *cc::ast_builder_open(p, co);

@@ -1,0 +1,38 @@
+_Z4loudIiET_S0_ weak comdat
+_Z4pairl global
+_Z4reald global
+_Z5largel global
+_Z5quietIiET_S0_ weak comdat
+_Z7inlinedi weak comdat
+_ZL10unbalanced local
+_ZL4left local
+_ZL5depth local
+_ZL6reportPKc local
+_ZL7current local
+_ZL7entered local
+_ZN6Member4loudEv weak comdat
+_ZN6Member5quietEv weak comdat
+_ZN6MemberC2ERKS_ weak comdat
+_ZN6MemberC2Ev weak comdat
+_ZN6MemberD2Ev weak comdat
+_ZN7Derived4loudEv weak comdat
+_ZN7DerivedC1Ev weak comdat
+_ZN7DerivedD1Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZN7VirtualC2Ev weak comdat
+_ZN7VirtualD0Ev weak comdat
+_ZN7VirtualD2Ev weak comdat
+_ZN8ImplicitC2ERKS_ weak comdat
+_ZN8ImplicitC2Ev weak comdat
+_ZN8ImplicitD2Ev weak comdat
+_ZTT7Derived weak comdat
+_ZTV6Member weak comdat
+_ZTV7Derived weak comdat
+_ZTV7Virtual weak comdat
+_ZTv0_n24_N7Derived4loudEv weak comdat
+_ZZ4mainEN3$_08__invokeEi local
+_ZZ4mainENK3$_0clEi local
+_ZZ4mainENK3$_0cvPFiiEEv local
+__cyg_profile_func_enter global
+__cyg_profile_func_exit global
+main global

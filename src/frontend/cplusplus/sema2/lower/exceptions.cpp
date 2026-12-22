@@ -49,12 +49,24 @@ void Lowering::begin_function(bool terminates)
     terminate_block = none_value;
     terminate_pad = none_value;
     function_terminates = terminates;
+    stack_object = false;
     cleaning_up = false;
     unwinding_depth = none_value;
     subobjects_from = 0;
     subobjects_destroyed = false;
     caught_object = none_value;
     failed = false;
+}
+
+/* ([impl.clang]: of every function with a declaration, implicit ones too) */
+void Lowering::instrument(Symbol self, FunctionBuilder &b)
+{
+    if (!back_end.instruments_functions() ||
+        (lowered && asked_of(*lowered).asks(SymbolRequest::NoInstrument)))
+        return;
+    b.instrument(runtime_function("__cyg_profile_func_enter").reference(),
+                 runtime_function("__cyg_profile_func_exit").reference(),
+                 self.reference());
 }
 
 Symbol Lowering::runtime_function(const char *name)

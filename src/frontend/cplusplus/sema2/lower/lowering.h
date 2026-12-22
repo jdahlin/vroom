@@ -100,7 +100,7 @@ class Lowering
                            codegen::gen::FunctionBuilder &b);
     void null_data_members(Type type, uint64_t base,
                            OwnedArray<uint64_t> &out) const;
-    void zero_initialize(Type type, codegen::gen::Value at,
+    void zero_initialize(Type type, uint64_t size, codegen::gen::Value at,
                          codegen::gen::FunctionBuilder &b);
     void zero_contents(Symbol symbol, Type type);
     void member_pointer_bytes(Type type, uint8_t *bytes, uint32_t offset,
@@ -133,6 +133,11 @@ class Lowering
        instruction, emitted here */
     Optional<codegen::gen::Value>
     header_instruction(Expression e, codegen::gen::FunctionBuilder &b);
+    /* [impl.clang] trivial_abi: a parameter of class `type` with a
+       destructor, passed by its bytes: the function called destroys it */
+    bool destroyed_by_callee(Type type) const;
+    /* ... which a call after the arguments made since `mark` does */
+    void hand_over(uint32_t mark);
     void pass_argument(Expression argument, Type type, const Passed &p,
                        OwnedArray<codegen::gen::Value> &arguments,
                        codegen::gen::FunctionBuilder &b);
@@ -172,14 +177,16 @@ class Lowering
        `at` initialized by `initializer`, a prvalue of the type;
        `extended`: the temporaries bound to references in it live as long
        as it does ([class.temporary]/6); `base`: at `at` is not a complete
-       object but a base class subobject */
+       object but a base class subobject; `overlapping`: it is a
+       potentially-overlapping member, its tail padding another's too */
     void initialize_object(Expression initializer, codegen::gen::Value at,
                            bool extended, codegen::gen::FunctionBuilder &b,
-                           Optional<BaseSubobject> base = none_value);
+                           Optional<BaseSubobject> base = none_value,
+                           bool overlapping = false);
     /* ... an object of any type */
     void initialize(Type type, Expression initializer, codegen::gen::Value at,
                     bool extended, codegen::gen::FunctionBuilder &b,
-                    uint32_t alignment = 16);
+                    uint32_t alignment = 16, bool overlapping = false);
     void initialize_member(DataMember member, Expression initializer,
                            codegen::gen::Value at, bool extended,
                            codegen::gen::FunctionBuilder &b);
@@ -251,6 +258,9 @@ class Lowering
     void default_initialize(Class c, codegen::gen::Value at,
                             codegen::gen::FunctionBuilder &b,
                             Optional<BaseSubobject> base = none_value);
+    bool zeroed_first(Variable v) const;
+    codegen::gen::Value zeroed_allocation(codegen::gen::Value bytes,
+                                          codegen::gen::FunctionBuilder &b);
     void local_variable(Variable v, codegen::gen::FunctionBuilder &b);
     void variable_length_array(Variable v, ArrayType array,
                                codegen::gen::FunctionBuilder &b);
@@ -283,7 +293,7 @@ class Lowering
     codegen::gen::Value address_value(uint64_t bits, Location at,
                                       codegen::gen::FunctionBuilder &b);
     void copy_constant(uint32_t block, codegen::gen::Value to, Location at,
-                       codegen::gen::FunctionBuilder &b);
+                       codegen::gen::FunctionBuilder &b, uint64_t size);
     codegen::gen::Value variable_address(Variable v, Location at,
                                          codegen::gen::FunctionBuilder &b);
     codegen::gen::Value initial_value(Type type, Expression initializer,
@@ -337,7 +347,8 @@ class Lowering
         uint32_t mark = 0, second_mark = 0;
     };
     void initialize_conditional(Expression e, codegen::gen::Value at,
-                                codegen::gen::FunctionBuilder &b);
+                                codegen::gen::FunctionBuilder &b,
+                                Optional<BaseSubobject> base, bool overlapping);
     ConditionalPaths begin_conditional(Expression e,
                                        codegen::gen::FunctionBuilder &b);
     Expression conditional_arm(Expression e, ConditionalPaths &paths,
@@ -351,6 +362,12 @@ class Lowering
     codegen::gen::Value assign(Expression e, codegen::gen::FunctionBuilder &b);
     /* [class.bit]: the value of `field`, whose unit is at `unit`, and its
        assignment */
+    codegen::gen::Value
+    packed_bit_field_value(DataMember field, codegen::gen::Value at,
+                           bool is_volatile, codegen::gen::FunctionBuilder &b);
+    void store_packed_bit_field(DataMember field, codegen::gen::Value at,
+                                codegen::gen::Value value, bool is_volatile,
+                                codegen::gen::FunctionBuilder &b);
     codegen::gen::Value bit_field_value(DataMember field,
                                         codegen::gen::Value unit,
                                         bool is_volatile,
@@ -423,13 +440,38 @@ class Lowering
                                          codegen::gen::FunctionBuilder &b);
     ObjectLinkage object_linkage(Variable v) const;
     void namespace_object(Variable v);
+    /* [basic.stc.thread]: a thread_local variable of namespace scope or
+       class, which code may initialize or destroy: reached through its
+       wrapper function (thread-storage.cpp) */
+    struct ThreadVariable {
+        Variable of;
+        Symbol object, wrapper;
+        /* what initializes it: none where nothing does */
+        Optional<Symbol> initializer;
+        bool defined = false;
+    };
+    Optional<ThreadVariable> thread_variable(Variable v) const;
+    bool declare_thread_variable(Variable v, ObjectLinkage linkage,
+                                 bool initialized);
+    Optional<codegen::gen::Value>
+    thread_object(Variable v, codegen::gen::FunctionBuilder &b);
+    void thread_wrapper(ThreadVariable variable);
+    void thread_initialization();
+    codegen::gen::Value static_address(Symbol object, ObjectLinkage linkage,
+                                       codegen::gen::FunctionBuilder &b) const;
+    void thread_static_local(Variable v, Symbol guard, bool initialize_it,
+                             const OwnedBuffer &name, ObjectLinkage linkage,
+                             codegen::gen::FunctionBuilder &b);
+    void call_each(const OwnedArray<Symbol> &functions,
+                   codegen::gen::FunctionBuilder &b);
+    OwnedArray<ThreadVariable> thread_variables;
     void static_local(Variable v, codegen::gen::FunctionBuilder &b);
     void begin_generated();
     bool end_generated(Symbol symbol, vir::Function &built, Location at,
                        codegen::gen::FunctionBuilder &b);
     Symbol generated_function(const char *prefix, bool &made);
     void register_destruction(Type type, Location where, codegen::gen::Value at,
-                              codegen::gen::FunctionBuilder &b);
+                              bool thread, codegen::gen::FunctionBuilder &b);
     struct ArrayDestroyer {
         Symbol symbol;
         Type type;
@@ -540,6 +582,9 @@ class Lowering
         bool throws = false;
         /* [class.temporary]/6: lives with the reference bound to it */
         bool extended = false;
+        /* the argument of a call not made yet, which the function called
+           destroys (destroyed_by_callee) */
+        bool argument = false;
         /* made on one path only: whether it was */
         Optional<codegen::gen::Value> flag;
         /* the function's result object ([class.copy.elision]/1.1) */
@@ -559,6 +604,8 @@ class Lowering
         Symbol object;
         bool initialize = false;
         bool guarded = false;
+        /* one for each thread, by its wrapper instead */
+        bool thread = false;
         bool lowered = false;
         /* its __cxx_global_var_init, once lowered */
         Optional<Symbol> function;
@@ -818,6 +865,9 @@ class Lowering
     /* [except.spec]/5: an exception leaving the function calls
        std::terminate */
     bool function_terminates = false;
+    /* an array or class object among its variables, which -fstack-protector
+       guards */
+    bool stack_object = false;
     /* [except.terminate]/1.1, /1.5: what is lowered runs while an exception
        is handled: one it throws calls std::terminate */
     bool cleaning_up = false;
@@ -830,6 +880,9 @@ class Lowering
     Optional<BackEnd::ExceptionSymbols> exception_symbols;
     /* a function's state above and the objects', made empty for the next */
     void begin_function(bool terminates);
+    /* -finstrument-functions: the hooks around the body begun, of symbol
+       `self` */
+    void instrument(Symbol self, codegen::gen::FunctionBuilder &b);
     /* its landing pads and cleanups written, its last code */
     void finish_unwinding(Location at, codegen::gen::FunctionBuilder &b);
     /* the next call may throw (or not): where it unwinds to */

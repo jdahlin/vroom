@@ -242,6 +242,10 @@ class Context : public Diagnostics
         return {storage, index};
     }
     /* the expression at `index` (a variable length array's bound) */
+    Scope scope_at(ScopeIndex index) const
+    {
+        return {storage, index};
+    }
     Expression expression(ExpressionIndex index) const
     {
         return {storage, index};
@@ -472,6 +476,9 @@ class Context : public Diagnostics
     /* ... or a substitution of one is under way: the declarations met are
        the specialization's, no longer the template's */
     bool instantiating = false;
+    /* a class has asked for trivial_abi: what follows from it for another
+       is looked for only then */
+    bool has_trivial_abi = false;
     /* [temp.res]/8: a template's definition is being analysed, whose types
        and names may depend on its parameters */
     bool in_template() const;
@@ -536,6 +543,20 @@ class Context : public Diagnostics
     exception_specification(const ExceptionSpecification &known);
     void set_exception_specification(ExceptionSpecificationIndex at,
                                      const ExceptionSpecification &known);
+    /* [ext:gnu_attributes]: an enable_if, in no list yet (its `same`: of
+       none earlier, itself) */
+    EnableIfIndex enable_if(EnableIf made, bool first_of_its_kind);
+    const EnableIf &enable_if(EnableIfIndex at) const
+    {
+        return storage.enable_ifs[at];
+    }
+    /* the last of those that are the first of their condition (`other`:
+       the one before) */
+    Optional<EnableIfIndex> last_condition() const
+    {
+        return storage.last_condition;
+    }
+    void set_conditions(Function function, EnableIfIndex first);
     ParameterList parameter_list(FunctionParameters list) const
     {
         return {storage, list};
@@ -751,12 +772,14 @@ class Context : public Diagnostics
        instantiated": those of the classes a program makes objects of are,
        at its end ([impl.clang]).  `c` is one, and so are its bases and its
        members' classes; they are listed in the order marked */
+    /* [intro.object]/7: a data member of it is potentially-overlapping */
+    void mark_overlapping_member(Class c);
     /* [class.mem]/10: a member of it has a default member initializer */
     void mark_member_initialized(Class c);
     /* [special]/1: `c`'s implicit copy and move members are declared from
        here on; false: they were */
     bool mark_copies_declared(Class c);
-    void set_nontrivial_for_calls(Class c, bool nontrivial);
+    void set_class_calls(Class c, ClassCalls calls);
     void set_plain(Class c, bool plain);
     void mark_constructed(Class c, Location at, bool destroyed = true);
     uint32_t constructed_count() const;

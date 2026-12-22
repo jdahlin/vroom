@@ -14,6 +14,7 @@
 #include "../initialization/initialization.h"
 #include "../overload/overload-resolution.h"
 #include "../template/templates.h"
+#include "special-members.h"
 
 namespace cplusplus::sema2
 {
@@ -384,6 +385,10 @@ Checked ComparisonRules::define(Function function, Class of)
             "defaulted definition of {} cannot be declared constexpr because "
             "it invokes a non-constexpr comparison function",
             kind_of(function.name()));
+    SpecialMemberRules special(context);
+    special.prepare_calls(function);
+    if (Checked checked = special.parameters_destroyed(function); !checked)
+        return checked;
     function.define(context, body, named, parameter_scope);
     function.define_comparison(context, calls.constexpr_, !calls.throwing);
     return done;

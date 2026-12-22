@@ -90,6 +90,55 @@ enum class MemberAccess : uint8_t {
 /* [ext:gnu_attributes]: a symbol's ELF visibility */
 enum class SymbolVisibility : uint8_t { Unsaid, Default, Hidden, Protected };
 
+/* [ext:gnu_attributes] tls_model: how a thread_local variable's address is
+   computed, each stronger than the one before */
+enum class ThreadModel : uint8_t {
+    Unsaid,
+    GlobalDynamic,
+    LocalDynamic,
+    InitialExec,
+    LocalExec,
+};
+
+/* [ext:gnu_attributes]: what an attribute without a value asks of the code
+   generator, or of the calls of a function: bits of
+   SymbolAttributes::requests */
+enum class SymbolRequest : uint16_t {
+    /* no call of it is inlined (noinline, noipa) */
+    Noinline = 1,
+    /* ... and no call in it is made a jump: what vcc has of "no
+       optimization" for one function */
+    Optnone = 2,
+    /* a call of it may return again, as setjmp's */
+    ReturnsTwice = 4,
+    /* a call of it is never a jump; no call in it is */
+    NotTailCalled = 8,
+    DisableTailCalls = 16,
+    /* no canary under -fstack-protector */
+    NoStackProtector = 32,
+    /* error, warning: a diagnostic of each call that is left */
+    CallDiagnosed = 64,
+    /* --gc-sections keeps it (a function or variable) */
+    Retain = 128,
+    /* Windows: defined in a DLL */
+    Imported = 256,
+    /* exclude_from_explicit_instantiation: an explicit instantiation of
+       its class leaves it implicit (a class's too) */
+    Excluded = 512,
+    /* no hooks under -finstrument-functions */
+    NoInstrument = 1024,
+    /* uninitialized: a local variable -ftrivial-auto-var-init leaves alone */
+    Uninitialized = 2048,
+    /* unavailable: a use of it is ill-formed */
+    Unavailable = 4096,
+};
+/* those only a function takes */
+inline constexpr uint16_t function_requests = static_cast<uint16_t>(
+    ~(static_cast<unsigned>(SymbolRequest::Retain) |
+      static_cast<unsigned>(SymbolRequest::Excluded) |
+      static_cast<unsigned>(SymbolRequest::Unavailable) |
+      static_cast<unsigned>(SymbolRequest::Uninitialized)));
+
 /* [ext:gnu_attributes], [ext:gnu_asm_labels]: what a function's or
    variable's declarations ask of its symbol beyond the standard */
 struct SymbolAttributes {
@@ -112,12 +161,19 @@ struct SymbolAttributes {
     bool gnu_inline = false;
     /* its calls are inlined whatever the optimization */
     bool always_inline = false;
-    /* its calls are never inlined */
-    bool noinline = false;
     /* overloadable: its name is mangled though its linkage is C's */
     bool overloadable = false;
     /* a call of it throws nothing (its type does not say so) */
     bool nothrow = false;
+    uint16_t requests = 0;
+    /* tls_model("NAME"): of a thread_local variable */
+    ThreadModel tls_model = ThreadModel::Unsaid;
+    /* no_specializations, no_specializations("message"): of a class or
+       function template */
+    bool no_specializations = false;
+    Optional<Name> no_specializations_message;
+    /* unavailable("message") */
+    Optional<Name> unavailable_message;
     SymbolVisibility visibility = SymbolVisibility::Unsaid;
     /* type_visibility: of a class's virtual tables and type_info alone */
     SymbolVisibility type_visibility = SymbolVisibility::Unsaid;
@@ -135,11 +191,24 @@ struct SymbolAttributes {
     /* #pragma pack(N) where a class is defined: the most a member is
        aligned to in bytes (0: no limit) */
     uint8_t alignment_limit = 0;
+    /* [dcl.attr.nouniqueaddr]: a non-static data member's */
+    bool no_unique_address = false;
+    /* [ext:gnu_attributes] trivial_abi: a class's, passed by its bytes
+       whatever its copies and destructor do */
+    bool trivial_abi = false;
     /* [ext:gnu_attributes] aligned of a typedef-name whose type has another
        alignment: the typedef-name's; of a data member, that of the
        typedef-name its type was written as */
     uint32_t alias_alignment = 0;
 
+    bool asks(SymbolRequest request) const
+    {
+        return requests & static_cast<uint16_t>(request);
+    }
+    void take_back(SymbolRequest request)
+    {
+        requests &= static_cast<uint16_t>(~static_cast<unsigned>(request));
+    }
     /* the attributes of another declaration of the entity added */
     void merge(const SymbolAttributes &other)
     {
@@ -157,9 +226,16 @@ struct SymbolAttributes {
         used = used || other.used;
         gnu_inline = gnu_inline || other.gnu_inline;
         always_inline = always_inline || other.always_inline;
-        noinline = noinline || other.noinline;
         overloadable = overloadable || other.overloadable;
         nothrow = nothrow || other.nothrow;
+        requests |= other.requests;
+        if (other.tls_model != ThreadModel::Unsaid)
+            tls_model = other.tls_model;
+        no_specializations = no_specializations || other.no_specializations;
+        if (other.no_specializations_message)
+            no_specializations_message = other.no_specializations_message;
+        if (other.unavailable_message)
+            unavailable_message = other.unavailable_message;
         if (other.visibility != SymbolVisibility::Unsaid)
             visibility = other.visibility;
         if (other.type_visibility != SymbolVisibility::Unsaid)
@@ -171,6 +247,8 @@ struct SymbolAttributes {
         packed = packed || other.packed;
         if (other.alignment_limit)
             alignment_limit = other.alignment_limit;
+        no_unique_address = no_unique_address || other.no_unique_address;
+        trivial_abi = trivial_abi || other.trivial_abi;
         if (other.alias_alignment)
             alias_alignment = other.alias_alignment;
     }
@@ -243,6 +321,10 @@ class Declaration : public Handle<DeclarationIndex>
     /* [ext:gnu_attributes]: what is asked of a function's or variable's
        symbol */
     SymbolAttributes symbol_attributes() const;
+    /* ... of it or of what it is instantiated from */
+    bool asks(SymbolRequest request) const;
+    /* unavailable("message") of it or of what it is instantiated from */
+    Optional<Name> unavailable_message() const;
     /* ... `added` to it (context/function.cpp) */
     void add_symbol_attributes(Context &context,
                                const SymbolAttributes &added) const;

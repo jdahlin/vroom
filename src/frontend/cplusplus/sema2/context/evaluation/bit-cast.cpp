@@ -83,9 +83,10 @@ static uint8_t value_bits(const ValuePlace &place, uint32_t i)
     if (place.kind != ValuePlace::Kind::BitField)
         return 0xff;
     uint32_t first = place.member->bit_shift();
-    uint64_t bits = ((uint64_t{2} << (place.member->bit_width() - 1)) - 1)
-                    << first;
-    return static_cast<uint8_t>(bits >> (i * 8));
+    uint64_t bits = (uint64_t{2} << (place.member->bit_width() - 1)) - 1;
+    if (i * 8 >= first)
+        return static_cast<uint8_t>(bits >> (i * 8 - first));
+    return static_cast<uint8_t>(bits << first >> (i * 8));
 }
 
 /* the source of the bit_cast `e` failed: a read of an uninitialized object

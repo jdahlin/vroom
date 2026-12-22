@@ -16,9 +16,12 @@ static bool may_need_destruction(Type type)
 }
 
 /* the bytes of `type` that are its own: a base class subobject's tail
-   padding may be another's ([abi:class-types]) */
+   padding may be another's ([abi:class-types]), and an empty object's
+   byte */
 static uint32_t own_size(const Context &context, Type type)
 {
+    if (auto c = type.as_class(); c && c->is_empty())
+        return 0;
     if (auto c = type.as_class())
         return static_cast<uint32_t>(c->data_size());
     if (auto layout = context.layout(type))

@@ -89,6 +89,10 @@ Analysed<Expression> ExpressionRules::measure(Location at, Location written,
     Type type = operand;
     if (auto reference = type.as_reference())
         type = reference->referred();
+    /* [expr.alignof]/3: "When alignof is applied to an array type, the
+       result is the alignment of the element type." */
+    while (alignof_ && type.as_array())
+        type = type.as_array()->element();
     /* clang: "invalid application of 'sizeof' to a function type" */
     if (type.as_function_type())
         return context.ill_formed(at, label,

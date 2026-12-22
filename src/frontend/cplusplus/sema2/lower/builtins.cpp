@@ -969,7 +969,7 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
                 refuse(e.where(), "expr",
                        "lowering __builtin_alloca where a variable length "
                        "array is in scope");
-        return b.stack_allocate(values[0]);
+        return zeroed_allocation(values[0], b);
     case BuiltinId::CoroutineResume:
     case BuiltinId::CoroutineDestroy:
     case BuiltinId::CoroutineDone:

@@ -17,6 +17,8 @@
 #include "frontend/cplusplus/owned.h"
 #include "../model/declaration.h"
 
+#include "../model/declaration.h"
+
 namespace cc
 {
 struct Context;
@@ -51,15 +53,45 @@ class Symbol
    that defines it ([abi:vague]) */
 /* (Vague: dropped when nothing here uses it; Instantiated: an explicit
    instantiation's, as weak but kept) */
-/* (InternalThread, VagueThread: an object for each thread) */
+/* (those with Thread: an object for each thread) */
 enum class ObjectLinkage : uint8_t {
     External,
     Internal,
     Vague,
     Instantiated,
+    ExternalThread,
     InternalThread,
-    VagueThread
+    VagueThread,
+    InstantiatedThread
 };
+
+constexpr bool is_per_thread(ObjectLinkage linkage)
+{
+    return linkage >= ObjectLinkage::ExternalThread;
+}
+
+/* `linkage`, of an object for each thread */
+constexpr ObjectLinkage per_thread(ObjectLinkage linkage)
+{
+    switch (linkage) {
+    case ObjectLinkage::External:
+        return ObjectLinkage::ExternalThread;
+    case ObjectLinkage::Internal:
+        return ObjectLinkage::InternalThread;
+    case ObjectLinkage::Vague:
+        return ObjectLinkage::VagueThread;
+    case ObjectLinkage::Instantiated:
+        return ObjectLinkage::InstantiatedThread;
+    default:
+        return linkage;
+    }
+}
+
+constexpr bool is_vague(ObjectLinkage linkage)
+{
+    return linkage == ObjectLinkage::Vague ||
+           linkage == ObjectLinkage::VagueThread;
+}
 
 class BackEnd
 {
@@ -104,9 +136,12 @@ class BackEnd
                     const OwnedArray<InstructionOperand> &operands,
                     Symbol function);
     bool windows() const;
-    /* [basic.stc.thread]: the address of this thread's `object`, one
-       defined here */
-    codegen::gen::Value thread_address(Symbol object,
+    /* [basic.stc.thread]: the run-time support of thread_local variables is
+       the Itanium ABI's, not Windows' or Darwin's */
+    bool thread_runtime() const;
+    /* [basic.stc.thread]: the address of this thread's `object`, `defined`
+       here or in another translation unit */
+    codegen::gen::Value thread_address(Symbol object, bool defined,
                                        codegen::gen::FunctionBuilder &b) const;
     /* -frtti (clang's default): type_info objects, which the virtual
        tables point to ([abi:rtti]) */
@@ -114,6 +149,9 @@ class BackEnd
     /* [except]: exceptions unwind through this unit's functions (the
        Itanium C++ ABI's; Microsoft's are not lowered) */
     bool exceptions() const;
+    /* -finstrument-functions, -ftrivial-auto-var-init=zero */
+    bool instruments_functions() const;
+    bool zeroes_variables() const;
     /* the personality routine, __cxa_begin_catch and std::terminate */
     struct ExceptionSymbols {
         Symbol personality, begin_catch, terminate;
@@ -188,7 +226,6 @@ class BackEnd
     /* a call of `function` is replaced by its body at every level, or at
        none */
     void always_inline(Symbol function);
-    void noinline(Symbol function);
     /* `member` is kept or dropped with the COMDAT group of `name`'s (ELF) */
     void in_group(Symbol member, const char *name, size_t length);
     /* COMDAT groups may hold a function of this unit alone and its entry in
@@ -201,11 +238,19 @@ class BackEnd
     /* -fvisibility=, -fvisibility-inlines-hidden */
     SymbolVisibility default_visibility() const;
     bool hides_inlines() const;
+    /* its calls inlined nowhere; a call of it returns again; its calls, or
+       those in it, are never jumps; --gc-sections keeps it (the
+       SymbolRequest of each) */
+    void requests(Symbol symbol, const SymbolAttributes &asked);
+    void thread_model(Symbol object, ThreadModel model);
     void run_at(Symbol function, bool first, bool last, uint32_t priority);
     /* a variable of `size` bytes and `alignment` defined in another
        translation unit */
     Symbol declared_bytes(const char *name, size_t length, uint64_t size,
-                          uint32_t alignment);
+                          uint32_t alignment, bool thread = false);
+    /* a function another translation unit may define: its address is null
+       if none does */
+    Symbol weak_function(const char *name, size_t length);
     /* a variable of `size` bytes and `alignment`, in read-only memory when
        `constant`: zeros, until contents() gives it its bytes and the
        addresses stored in it (after its symbol: they may be its own) */

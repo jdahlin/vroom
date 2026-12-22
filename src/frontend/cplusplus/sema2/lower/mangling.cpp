@@ -476,6 +476,7 @@ void Mangler::encoding(Declaration entity)
         }
     name(entity);
     if (auto function = entity.as_function()) {
+        enable_if_qualifier(*function);
         bare_function_type(*function);
         requires_clause(function->trailing_requires_clause());
     }
@@ -539,6 +540,7 @@ void Mangler::specialization_encoding(Specialization specialization,
     template_args(specialization, constrained);
     if (nested)
         writer.write(itanium::Terminal::EEnd);
+    enable_if_qualifier(made);
     /* (a generic closure type's: its pattern is the operator()'s) */
     if (named.name().is_conversion() && !pattern.name().is_conversion()) {
         bare_function_type(named);

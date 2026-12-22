@@ -56,6 +56,11 @@ Checked TemplateRules::exception_needed(Function used)
     return made;
 }
 
+Checked TemplateRules::instantiate_conditions(Function used)
+{
+    return instantiate_definition(used, Needed::Conditions);
+}
+
 Checked TemplateRules::define(Function used)
 {
     if (Checked known = exception_needed(used); !known)
@@ -458,6 +463,8 @@ Checked TemplateRules::instantiate_needed(Substitution &substitution,
 {
     if (needed == Needed::Definition)
         return instantiate_body(substitution, used, pattern);
+    if (needed == Needed::Conditions)
+        return substituted_conditions(substitution, used, pattern);
     return instantiate_exception(substitution, used, pattern);
 }
 
@@ -566,6 +573,61 @@ Checked TemplateRules::instantiate_exception(Substitution &substitution,
     }
     }
     context.set_exception_specification(at, made);
+    return done;
+}
+
+Checked TemplateRules::substituted_conditions(Substitution &substitution,
+                                              Function used, Function pattern)
+{
+    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    EnteredScope template_scope(context, pattern.scope());
+    ParameterList named = pattern.parameters();
+    OwnedArray<uint32_t> counts;
+    if (Checked counted = substitution.parameter_counts(
+            named, used.declared_parameters().count, counts);
+        !counted)
+        return counted;
+    FunctionScope scope(
+        context, used.return_type(), used.parameters(), used,
+        context.parameter_list(named_parameters(used, named, counts)));
+    ExpressionRules expressions(context);
+    OwnedArray<EnableIf> made;
+    for (auto at = pattern.declared_parameters().conditions; at;
+         at = context.enable_if(*at).next) {
+        EnableIf asked = context.enable_if(*at);
+        if (asked.dependent) {
+            if (asked.parameters) {
+                bind_parameters(substitution, named,
+                                context.scope_at(*asked.parameters), counts);
+                asked.parameters = context.scope().index();
+            }
+            Expression written = context.expression(asked.condition);
+            auto value = substitution.expression(written);
+            if (!value)
+                return value.failure();
+            auto converted =
+                expressions.contextually_converted(written.where(), *value);
+            if (!converted)
+                return converted.failure();
+            if (!*converted)
+                return expressions.not_contextually_bool(written.where(),
+                                                         *value);
+            asked.condition = (*converted)->index();
+            asked.dependent = (*converted)->is_type_dependent() ||
+                              (*converted)->is_value_dependent();
+            if (asked.dependent)
+                return context.not_yet(written.where(), "ext:gnu_attributes",
+                                       "an enable_if condition still "
+                                       "dependent");
+        }
+        made.append(asked);
+    }
+    Optional<EnableIfIndex> next;
+    for (uint32_t i = made.size(); i-- > 0;) {
+        made[i].next = next;
+        next = context.enable_if(made[i], false);
+    }
+    context.set_conditions(used, *next);
     return done;
 }
 
@@ -699,6 +761,10 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
     /* (its parameters as the definition names them, the variables of
        `parameter_scope`, which lowering reads by name) */
     SpecialMemberRules(context).prepare_calls(used);
+    if (Checked checked =
+            SpecialMemberRules(context).parameters_destroyed(used);
+        !checked)
+        return checked;
     if (used.name().is_destructor())
         if (Checked chosen = AllocationRules(context).destructor_deallocation(
                 *used.object_class(), used.where());
@@ -797,69 +863,81 @@ Checked TemplateRules::defined_from(Substitution &substitution, Class pattern,
     return done;
 }
 
+/* (every member's errors are reported) */
 Checked TemplateRules::define_local_members(Substitution &substitution,
                                             Class made)
 {
-    Specializations published(context);
+    Checked all = done;
     for (Declaration member : made.members()) {
-        if (auto nested = member.as_class();
-            nested && nested->instantiated_from()) {
-            if (Checked completed = complete(*nested); !completed)
-                return completed;
-            if (Checked defined = define_local_members(substitution, *nested);
-                !defined)
-                return defined;
-            continue;
-        }
-        /* (now: it may name what the body declares) */
-        if (auto data = member.as_data_member();
-            data && data->initializer_instantiation() == Instantiation::Used) {
-            if (Checked made_ = member_initializer(substitution, *data); !made_)
-                return made_;
-            continue;
-        }
-        auto function = member.as_function();
-        auto from = member.instantiated_from();
-        /* [impl.clang]: its default arguments and exception specification
-           with it, not once they are needed ([temp.inst]/4, /14) */
-        if (function && from && !function->is_deleted()) {
-            uint32_t i = 0;
-            for (Parameter parameter : function->parameters()) {
-                uint32_t at = i++;
-                if (!parameter.default_argument)
-                    continue;
-                Restore<uint32_t> evaluated(context.unevaluated, 0);
-                auto value =
-                    substitution.expression(*parameter.default_argument);
-                if (!value)
-                    return value.failure();
-                context.set_default_argument(*function, at, *value);
-            }
-            /* (the template's own, if ill-formed, was reported) */
-            if (from->as_function()->parameters().exception_state() !=
-                ExceptionState::Diagnosed)
-                if (Checked known = exception_needed(*function); !known)
-                    return known;
-        }
-        if (!function || !from || function->is_deleted() || function->body() ||
-            function->instantiation() != Instantiation::NotBegun)
-            continue;
-        Function pattern = *from->as_function();
-        if (!pattern.body())
-            continue;
-        if (Checked known = exception_needed(*function); !known)
-            return known;
-        published.instantiation(*function, Instantiation::Defining);
-        Checked defined = instantiate_body(substitution, *function, pattern);
-        if (!defined) {
-            Instantiation state = Instantiation::Unsupported;
-            if (defined.failure().why == Failure::Diagnosed)
-                state = Instantiation::Diagnosed;
-            published.instantiation(*function, state);
+        Checked defined = define_local_member(substitution, member);
+        if (!defined && defined.failure().why != Failure::Diagnosed)
             return defined;
-        }
-        published.instantiation(*function, Instantiation::Defined);
+        if (!defined)
+            all = defined;
     }
+    return all;
+}
+
+Checked TemplateRules::define_local_member(Substitution &substitution,
+                                           Declaration member)
+{
+    Specializations published(context);
+    if (auto nested = member.as_class();
+        nested && nested->instantiated_from()) {
+        if (Checked completed = complete(*nested); !completed)
+            return completed;
+        if (Checked defined = define_local_members(substitution, *nested);
+            !defined)
+            return defined;
+        return done;
+    }
+    /* (now: it may name what the body declares) */
+    if (auto data = member.as_data_member();
+        data && data->initializer_instantiation() == Instantiation::Used) {
+        if (Checked made_ = member_initializer(substitution, *data); !made_)
+            return made_;
+        return done;
+    }
+    auto function = member.as_function();
+    auto from = member.instantiated_from();
+    /* [impl.clang]: its default arguments and exception specification
+       with it, not once they are needed ([temp.inst]/4, /14) */
+    if (function && from && !function->is_deleted()) {
+        uint32_t i = 0;
+        for (Parameter parameter : function->parameters()) {
+            uint32_t at = i++;
+            if (!parameter.default_argument)
+                continue;
+            Restore<uint32_t> evaluated(context.unevaluated, 0);
+            auto value = substitution.expression(*parameter.default_argument);
+            if (!value)
+                return value.failure();
+            context.set_default_argument(*function, at, *value);
+        }
+        /* (the template's own, if ill-formed, was reported) */
+        if (from->as_function()->parameters().exception_state() !=
+            ExceptionState::Diagnosed)
+            if (Checked known = exception_needed(*function); !known)
+                return known;
+    }
+    if (!function || !from || function->is_deleted() || function->body() ||
+        function->instantiation() != Instantiation::NotBegun)
+        return done;
+    Function pattern = *from->as_function();
+    if (!pattern.body())
+        return done;
+    if (Checked known = exception_needed(*function); !known)
+        return known;
+    published.instantiation(*function, Instantiation::Defining);
+    Checked defined = instantiate_body(substitution, *function, pattern);
+    if (!defined) {
+        Instantiation state = Instantiation::Unsupported;
+        if (defined.failure().why == Failure::Diagnosed)
+            state = Instantiation::Diagnosed;
+        published.instantiation(*function, state);
+        return defined;
+    }
+    published.instantiation(*function, Instantiation::Defined);
     return done;
 }
 
@@ -1543,9 +1621,10 @@ Checked TemplateRules::instantiate_alignment(Substitution &substitution,
                                              Declaration made, Type type)
 {
     SymbolAttributes of_pattern = pattern.symbol_attributes();
-    if (!of_pattern.asks_alignment())
+    if (!of_pattern.asks_alignment() && !of_pattern.trivial_abi)
         return done;
     SymbolAttributes asked;
+    asked.trivial_abi = of_pattern.trivial_abi;
     asked.alignas_ = of_pattern.alignas_;
     asked.alignment = of_pattern.alignment;
     asked.packed = of_pattern.packed;
@@ -1659,6 +1738,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                                 member.access_written());
         context.data_member_accessed(made, member.member_access());
         context.instantiated_from(declared, member);
+        if (member.symbol_attributes().no_unique_address)
+            declared.mark_overlapping(context);
         if (data->anonymous_class()) {
             type->as_class()->become_anonymous(context, declared);
             if (Checked bound = DeclarationRules(context).bind_anonymous(
@@ -1870,7 +1951,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
              .defined = !later && variable->is_defined() &&
                         !variable->is_defined_outside(),
              .inline_ = variable->is_inline() || variable->is_constexpr(),
-             .constinit_ = variable->is_constinit()});
+             .constinit_ = variable->is_constinit(),
+             .thread_ = variable->thread_storage()});
         context.member_accessed(declared, member.member_access(),
                                 member.access_written());
         context.instantiated_from(declared, member);

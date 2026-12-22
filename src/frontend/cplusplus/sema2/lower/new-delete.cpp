@@ -165,6 +165,7 @@ Value Lowering::allocate(Expression e, Value size, uint64_t alignment,
     if (parameters.size() == placement + 2)
         given.append(word(alignment, b));
     uint32_t start = e.placement_start();
+    uint32_t mark = live.size();
     for (uint32_t i = 0; i < placement; i++) {
         Expression argument = e.operand(start + i);
         Type type = types[given.size()];
@@ -172,6 +173,14 @@ Value Lowering::allocate(Expression e, Value size, uint64_t alignment,
         if (type.as_class()) {
             value = temporary(type, b);
             initialize_object(argument, value, false, b);
+            Passed p;
+            bool handed = destroyed_by_callee(type);
+            if (handed || (passed_as(type, false, p) && p.by_address &&
+                           !trivially_destructible(type)))
+                live.append({.of = type,
+                             .at = value,
+                             .unwinding_only = handed,
+                             .argument = handed});
         } else {
             value = initial_value(type, argument, b);
         }
@@ -179,6 +188,7 @@ Value Lowering::allocate(Expression e, Value size, uint64_t alignment,
         if (keep)
             deallocation_arguments.append(value);
     }
+    hand_over(mark);
     return call_with(f, given, b);
 }
 
@@ -485,6 +495,10 @@ void Lowering::destructor_body(const DestructorBody &body)
     Class c = body.of;
     begin_function(!destruction_throws(c));
     Value object = b.parameter(0, Scalar::Ptr);
+    lowered = none_value;
+    if (auto declared = c.destructor())
+        lowered = *declared;
+    instrument(body.symbol, b);
     vtt_value = none_value;
     if (body.deleting)
         free_object(c, object, b);

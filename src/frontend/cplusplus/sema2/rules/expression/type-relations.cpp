@@ -265,6 +265,14 @@ Analysed<bool> ExpressionRules::layout_compatible(Location at, Type a, Type b)
             continue;
         if (i == left.size() || left[i].bit_width() != member->bit_width())
             return false;
+        /* [class.mem]/22: "either both entities are declared with the
+           no_unique_address attribute or neither is" ([impl.clang] and with
+           the same alignment-specifiers, as CWG2583 has it) */
+        SymbolAttributes one = left[i].symbol_attributes();
+        SymbolAttributes other = member->symbol_attributes();
+        if (one.no_unique_address != other.no_unique_address ||
+            one.alignment != other.alignment)
+            return false;
         auto same = layout_compatible(at, left[i++].type(), member->type());
         if (!same || !*same)
             return same;

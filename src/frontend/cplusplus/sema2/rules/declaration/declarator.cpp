@@ -18,6 +18,7 @@
 #include "../../syntax/packs.h"
 #include "../class/abstract-classes.h"
 #include "../class/local-class.h"
+#include "../overload/enable-if.h"
 #include "declarations.h"
 #include "../../syntax/lambda-expression.h"
 #include "../template/templates.h"
@@ -188,6 +189,7 @@ entity_attributes(Context &context, SyntaxElement leading,
     if (Checked checked = attributes(context, leading, subject, effects);
         !checked)
         return checked.failure();
+    uint32_t before_declarator = effects.condition_count;
     if (Checked checked =
             attributes(context, meaning.attributes, subject, effects);
         !checked)
@@ -196,6 +198,14 @@ entity_attributes(Context &context, SyntaxElement leading,
     if (Checked checked = gnu_declarator(context, gnu, effects); !checked)
         return checked.failure();
     meaning.effects = effects;
+    if (effects.condition_count)
+        if (Checked checked = EnableIfRules(context).declared(
+                effects, before_declarator, meaning);
+            !checked)
+            return checked.failure();
+    if (!meaning.function && effects.symbol.asks(SymbolRequest::Unavailable))
+        return context.not_yet(effects.at, "ext:gnu_attributes",
+                               "an unavailable variable, data member or type");
     /* [dcl.align]/1 */
     if (meaning.function && effects.symbol.alignas_)
         return context.ill_formed(effects.at, "dcl.align",

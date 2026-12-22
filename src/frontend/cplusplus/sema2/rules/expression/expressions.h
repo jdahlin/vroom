@@ -561,6 +561,9 @@ class ExpressionRules
                                          SyntaxElement list);
     Analysed<Optional<ConversionKind>> enumeration_cast(Expression value,
                                                         Type result);
+    /* [over.over]/1: an overload set `set` cast to `to` */
+    Analysed<Expression> overloaded_operand(Location at, Type to,
+                                            Expression set, WrittenCast kinds);
     Analysed<Expression> explicit_conversion(Location at, Type to,
                                              Expression operand,
                                              WrittenCast kinds);

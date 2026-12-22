@@ -163,7 +163,11 @@ bool is_intended(const Claim &c)
     size_t root = strlen(claims.root);
     if (!strncmp(place, claims.root, root))
         place += root;
-    char *row = text_format("\n%s\t%s\t", place, c.says);
+    /* (a name's row says a place too) */
+    const char *says = c.says;
+    if (!strncmp(says, claims.root, root))
+        says += root;
+    char *row = text_format("\n%s\t%s\t", place, says);
     bool found = strstr(claims.intended, row) != nullptr;
     free(row);
     return found;

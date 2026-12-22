@@ -374,12 +374,24 @@ Checked DeclarationRules::variable_effects(Variable variable,
 {
     const SymbolAttributes &asked = effects.symbol;
     if (asked.before_main || asked.after_main || asked.target ||
-        asked.gnu_inline || asked.nothrow)
+        asked.gnu_inline || asked.nothrow || asked.no_specializations ||
+        (asked.requests & function_requests))
         return no_effects(context, effects);
+    if (asked.tls_model != ThreadModel::Unsaid && !variable.is_thread_local())
+        return context.ill_formed(effects.at, "ext:gnu_attributes",
+                                  "'tls_model' attribute only applies to "
+                                  "thread-local variables");
     /* (an automatic variable has no symbol; register's asm label names a
        machine register) */
-    if (variable.storage_duration() != StorageDuration::Static &&
-        !(asked.without_alignment() == SymbolAttributes()))
+    bool automatic = variable.storage_duration() != StorageDuration::Static;
+    SymbolAttributes of_symbol = asked.without_alignment();
+    if (automatic)
+        of_symbol.take_back(SymbolRequest::Uninitialized);
+    else if (asked.asks(SymbolRequest::Uninitialized))
+        context.warning(context.location(effects.at), "ignored-attributes",
+                        "'uninitialized' attribute only applies to local "
+                        "variables");
+    if (automatic && !(of_symbol == SymbolAttributes()))
         return no_effects(context, effects);
     if (asked.asks_alignment()) {
         if (auto array = variable.type().as_array();
@@ -436,6 +448,16 @@ Checked DeclarationRules::not_constinit(const DeclSpecifiers &specifiers)
                               "declarations");
 }
 
+/* (clang's words) */
+Checked DeclarationRules::not_thread_local(const DeclSpecifiers &specifiers)
+{
+    if (!specifiers.thread_)
+        return done;
+    return context.ill_formed(specifiers.thread_, "dcl.stc",
+                              "'{}' is only allowed on variable declarations",
+                              thread_word(specifiers.thread_));
+}
+
 /* a function declarator's declaration */
 Checked
 DeclarationRules::function_declarator(const DeclaratorMeaning &meaning,
@@ -475,7 +497,11 @@ Checked DeclarationRules::noreturn_declared(const DeclaratorMeaning &meaning,
     /* [dcl.attr.noreturn]/1: "The first declaration of a function shall
        specify the noreturn attribute if any declaration of that function
        specifies the noreturn attribute." */
-    function.add_symbol_attributes(context, meaning.effects.symbol);
+    SymbolAttributes asked = meaning.effects.symbol;
+    /* ([impl.clang]: the first declaration's alone) */
+    if (!first)
+        asked.no_specializations = false;
+    function.add_symbol_attributes(context, asked);
     if (has_nonnull(context, leading) ||
         has_nonnull(context, meaning.attributes))
         function.mark_nonnull(context);
@@ -524,11 +550,8 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
     SyntaxElement id = meaning.id;
     ConstexprSpecifier constexpr_ = specifiers.constexpr_;
     bool static_ = specifiers.storage.kind == StorageClass::Static;
-    /* [dcl.stc]/1 (clang's words) */
-    if (specifiers.thread_)
-        return context.ill_formed(specifiers.thread_, "dcl.stc",
-                                  "'thread_local' is only allowed on "
-                                  "variable declarations");
+    if (Checked checked = not_thread_local(specifiers); !checked)
+        return checked.failure();
     /* [dcl.stc]/8: mutable only on a non-static data member */
     if (specifiers.storage.kind == StorageClass::Mutable)
         return context.ill_formed(specifiers.storage.at, "dcl.stc",
@@ -1234,6 +1257,18 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                                       "thread-local declaration of '{}' "
                                       "follows non-thread-local declaration",
                                       name);
+        /* [ext:gnu_thread_local]: nor another kind (clang's words) */
+        if (specifiers.thread_storage() != earlier->thread_storage()) {
+            const char *own = "static";
+            const char *before = "dynamic";
+            if (specifiers.thread_storage() == ThreadStorage::Dynamic)
+                std::swap(own, before);
+            return context.ill_formed(
+                id, "ext:gnu_thread_local",
+                "thread-local declaration of '{}' with {} initialization "
+                "follows declaration with {} initialization",
+                name, own, before);
+        }
         auto again = variable_redeclaration(
             id, *earlier, type, static_ && !class_member, defines,
             constexpr_.kind != ConstexprKind::None);
@@ -1253,6 +1288,13 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
            declared static, has static storage duration; [basic.stc.auto]/1:
            another of block scope, automatic */
         StorageDuration duration = StorageDuration::Static;
+        /* [ext:gnu_thread_local]: __thread implies nothing */
+        if (block && !static_ &&
+            specifiers.thread_storage() == ThreadStorage::Static)
+            return context.ill_formed(specifiers.thread_,
+                                      "ext:gnu_thread_local",
+                                      "'{}' variables must have global storage",
+                                      thread_word(specifiers.thread_));
         /* (/3: "When thread_local is applied to a variable of block scope
            the storage-class-specifier static is implied if no other
            storage-class-specifier appears in the decl-specifier-seq") */
@@ -1269,7 +1311,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
              .defined = defines,
              .inline_ = inline_,
              .constinit_ = static_cast<bool>(specifiers.constinit_),
-             .thread_ = static_cast<bool>(specifiers.thread_)});
+             .thread_ = specifiers.thread_storage()});
     }
     if (deduced_later) {
         context.deduced_when_instantiated(*defined, *deduced_later);
@@ -1367,6 +1409,13 @@ Analysed<Variable> DeclarationRules::destroyed(SyntaxElement id,
     Type element = defined.type();
     while (auto array = element.as_array())
         element = array->element();
+    /* [ext:gnu_thread_local] (clang's words) */
+    if (auto c = element.as_class();
+        c && c->has_nontrivial_destructor() &&
+        defined.thread_storage() == ThreadStorage::Static)
+        return context.ill_formed(id, "ext:gnu_thread_local",
+                                  "type of thread-local variable has "
+                                  "non-trivial destruction");
     if (auto c = element.as_class())
         if (Checked checked = AccessRules(context).destructor_accessible(
                 id, *c, AccessRules::Destroyed::Variable);

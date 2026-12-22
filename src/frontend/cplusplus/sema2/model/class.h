@@ -15,6 +15,11 @@
 namespace cplusplus::sema2
 {
 
+/* [abi:non-trivial-parameters]: how an object of a class is passed and
+   returned: by its bytes or through memory; Unsettled: its copy and move
+   members were not looked at; Unknown: no rule here says ([impl.clang]) */
+enum class ClassCalls : uint8_t { Unsettled, Trivial, Nontrivial, Unknown };
+
 /* [class.pre]/1: class-key */
 enum class ClassKey : uint8_t {
     Class,
@@ -300,6 +305,7 @@ class Class : public Declaration
     /* [class.prop]/9 ([meta.unary.prop] is_empty): no non-static data
        member, and only empty base classes */
     bool is_empty() const;
+    bool has_overlapping_members() const;
     /* [class.union]: how many union objects one of it has, itself, its
        bases' and its members' (constant evaluation keeps the active member
        of each) */
@@ -407,6 +413,15 @@ class DataMember : public Declaration
     /* [class.union.anon]/1: the anonymous union (or struct) it is the object
        of */
     Optional<Class> anonymous_class() const;
+    /* [intro.object]/7: "a non-static data member of class type declared
+       with the no_unique_address attribute" is potentially-overlapping:
+       others may lie in its tail padding, or in all of an empty one */
+    bool is_overlapping() const;
+    void mark_overlapping(Context &context) const;
+    /* [ext:gnu_attributes]: a bit-field of a packed class, packed or aligned
+       itself, or under #pragma pack: at any bit, so that its bits may be in more
+       bytes than its type's; offset() is its first byte then */
+    bool is_packed_bit_field() const;
     /* [class.dtor]/14: a destructor destroys the "non-variant" members:
        nothing of an anonymous union */
     bool is_anonymous_union() const;

@@ -110,7 +110,9 @@ Equivalence TemplateRules::equivalent(const FunctionSignature &a,
 {
     if (a.parameters.size() != b.parameters.size() ||
         a.parameters.variadic() != b.parameters.variadic() ||
-        !(a.parameters.object_qualifiers() == b.parameters.object_qualifiers()))
+        !(a.parameters.object_qualifiers() ==
+          b.parameters.object_qualifiers()) ||
+        !a.parameters.same_conditions(b.parameters))
         return Equivalence::Different;
     Equivalence result = equivalent(a.returns, b.returns);
     result = both(result, equivalent(a.constraints, b.constraints));

@@ -4,6 +4,7 @@
  * sema2's overload sets.
  */
 #include "overloaded-address.h"
+#include "enable-if.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
 #include "../expression/expressions.h"
@@ -58,6 +59,9 @@ Analysed<Expression> OverloadedAddress::named(Expression set, Function f)
     }
     /* [temp.inst]/4: used, so defined (an ill-formed definition is
        reported once; the name is not, [impl.clang]) */
+    if (Checked checked = EnableIfRules(context).addressable(set.where(), f);
+        !checked)
+        return checked.failure();
     if (Checked defined = TemplateRules(context).use(f, set.where());
         !defined && defined.failure().why != Failure::Diagnosed)
         return defined.failure();
@@ -114,7 +118,27 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
             return satisfied.failure();
         if (!*satisfied)
             continue;
-        left.append(*f);
+        if (EnableIfRules::has_conditions(*f)) {
+            auto enabled = EnableIfRules(context).always_enabled(*f);
+            if (!enabled)
+                return enabled.failure();
+            if (!*enabled)
+                continue;
+        }
+        /* ([impl.clang]: of two, the one its conditions make better) */
+        bool worse = false;
+        OwnedArray<Function> kept;
+        for (Function other : left) {
+            int order = EnableIfRules(context).order(other, *f);
+            worse = worse || order > 0;
+            if (order >= 0)
+                kept.append(other);
+        }
+        left.resize(0);
+        for (Function other : kept)
+            left.append(other);
+        if (!worse)
+            left.append(*f);
     }
     auto found =
         ConstraintOrder(context).most_constrained({left.data(), left.size()});
@@ -141,6 +165,10 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
             *t, wanted, {specified.data(), specified.size()});
         if (!made)
             return made.failure();
+        if (*made && EnableIfRules::has_conditions(**made))
+            return context.not_yet(set.where(), "over.over",
+                                   "the address of a specialization with "
+                                   "enable_if conditions");
         if (*made && compatible(context.type_of(**made), wanted->type()))
             selected.append(**made);
     }

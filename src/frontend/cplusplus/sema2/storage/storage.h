@@ -750,6 +750,8 @@ struct Storage {
         bool primary_virtual : 1 = false;
         /* [class.dtor]/16: Class::deallocation's (`deallocation`, below) */
         UsualParameters deallocation_parameters;
+        /* [intro.object]/7: a data member of it is potentially-overlapping */
+        bool overlapping_members : 1 = false;
         /* [class.ctor]: how many constructors it declares, and its default
            constructor among them ([class.default.ctor]/1: "a constructor
            for which each parameter that is not a function parameter pack
@@ -791,7 +793,7 @@ struct Storage {
            and its defaulted ones known; [abi:non-trivial-parameters]:
            then, it is non-trivial for the purposes of calls */
         bool copies_declared : 1 = false;
-        bool nontrivial_calls : 1 = false;
+        ClassCalls calls : 2 = ClassCalls::Unsettled;
         /* its copies and assignments are its bytes' and call nothing the
            program declared (known: found once) */
         bool plain_known : 1 = false;
@@ -911,6 +913,8 @@ struct Storage {
         /* a guide's own: the constructor, or constructor template, whose
            constraints are its too */
         Optional<DeclarationIndex> guide_of;
+        /* [ext:gnu_attributes]: a class template's, of the template itself */
+        Optional<SymbolAttributesIndex> attributes;
     };
     /* [temp.spec]/4: a specialization: of `of`, for `arguments`, the
        declaration made */
@@ -1030,7 +1034,7 @@ struct Storage {
         bool mutable_ = false;
         /* [dcl.constinit] */
         bool constinit_ = false;
-        bool thread_ = false;
+        ThreadStorage thread_ = ThreadStorage::None;
         StorageDuration duration{};
         /* its initializer's constant value, once evaluated; of a
            non-static data member, its offset in bytes in its class
@@ -1068,6 +1072,8 @@ struct Storage {
     Table<SymbolAttributesIndex, SymbolAttributes> symbol_attributes;
     Table<ExceptionSpecificationIndex, ExceptionSpecification>
         exception_specifications;
+    Table<EnableIfIndex, EnableIf> enable_ifs;
+    Optional<EnableIfIndex> last_condition;
     Table<ExpressionIndex, ExpressionRecord> expressions;
     Table<StatementIndex, StatementRecord> statements;
     List<StatementIndex> statement_lists;

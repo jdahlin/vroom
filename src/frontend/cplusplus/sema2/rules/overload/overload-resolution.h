@@ -21,6 +21,9 @@ struct Candidate {
     bool reversed = false;
     /* [over.match.class.deduct]: it is a guide */
     GuideKind guide = GuideKind::None;
+    /* [ext:gnu_attributes]: the message of the enable_if condition that
+       makes it not viable */
+    Optional<Name> disabled;
 };
 
 class OverloadResolution
@@ -144,6 +147,9 @@ class OverloadResolution
                        const ScratchFrame<ConversionSequence> &sequences);
     bool viable_by_count(Function f) const;
     Checked check_constraints();
+    /* [ext:gnu_attributes]: the enable_if conditions of the candidates that
+       have a sequence for each argument */
+    Checked check_conditions(const ScratchFrame<ConversionSequence> &sequences);
     /* clang's word for a candidate in its notes */
     const char *candidate_kind() const
     {
@@ -177,6 +183,8 @@ class OverloadResolution
        `sequences` is better than that of row `f2` */
     int inherited_order(Function f1, Function f2) const;
     void candidate_note(Function f);
+    /* clang: "candidate disabled: MESSAGE" */
+    [[gnu::cold]] void disabled_note(const Candidate &c);
     bool better(const ScratchFrame<ConversionSequence> &sequences, uint32_t f1,
                 uint32_t f2);
     /* [over.match.viable]/3: row `f` has an implicit conversion sequence
@@ -221,6 +229,8 @@ class OverloadResolution
     const ScratchFrame<SyntaxElement> *written_arguments = {};
     bool operator_form = false;
     bool of_guides = false;
+    /* a viable candidate has enable_if conditions */
+    bool conditional = false;
     Optional<std::array<Type, 2>> built_in_types;
     Optional<Candidate> selected;
     /* every candidate considered (the viable ones are chosen from them

@@ -25,6 +25,8 @@ struct Evaluator::Extent {
     bool designates = true;
     /* the subobject ends where the complete object does */
     bool last = true;
+    /* the subobject is one the address of a value does not tell */
+    bool untold = false;
 };
 
 /* `member` ends its class: no data member is declared after it */
@@ -165,6 +167,31 @@ Optional<Evaluator::Extent> Evaluator::extent_of(Expression glvalue)
     }
 }
 
+/* what `at`, a pointer to `pointee` into an object of type `root`, points
+   to */
+Optional<Evaluator::Extent> Evaluator::value_extent(ConstantAddress at,
+                                                    Type root, Type pointee)
+{
+    auto layout = context.layout(root);
+    if (!layout)
+        return none_value;
+    Extent made = {
+        .whole = layout->size, .offset = at.offset(), .type = pointee};
+    if (!at.offset() && !at.is_past_end() && same_object_type(root, pointee))
+        return made;
+    made.complete = false;
+    FoundSubobject found;
+    auto element = context.layout(pointee);
+    if (!element || !array_of(at, pointee, found) || !found.count) {
+        made.untold = true;
+        return made;
+    }
+    made.bound = *found.count;
+    made.index = (made.offset - int64_t{found.first}) /
+                 static_cast<int64_t>(element->size);
+    return made;
+}
+
 Optional<Evaluator::Extent> Evaluator::pointer_extent(Expression pointer)
 {
     auto points = pointer.type().as_pointer();
@@ -254,21 +281,14 @@ Optional<Evaluator::Extent> Evaluator::pointer_extent(Expression pointer)
     case ExpressionKind::LvalueToRvalue: {
         /* a pointer whose value is known */
         Evaluated known = prvalue(pointer);
-        bool names = known && known.address().base() == Base::Variable;
-        if (!names && pointer.kind() != ExpressionKind::LvalueToRvalue)
+        Optional<Type> root;
+        if (known)
+            root = root_type(known.address());
+        if (!root && pointer.kind() != ExpressionKind::LvalueToRvalue)
             return none_value;
-        if (!names)
+        if (!root)
             break;
-        Variable variable =
-            *context.declaration(known.address().declaration()).as_variable();
-        auto layout = context.layout(variable.type());
-        if (!layout)
-            return none_value;
-        return Extent{.whole = layout->size,
-                      .offset = known.address().offset(),
-                      .type = points->pointee(),
-                      .complete = false,
-                      .designates = false};
+        return value_extent(known.address(), *root, points->pointee());
     }
     default:
         return none_value;
@@ -313,6 +333,8 @@ Evaluated Evaluator::object_size(Expression call)
        asked for, not a maximum */
     bool closest = (kind.value & 1) != 0;
     bool minimum = (kind.value & 2) != 0;
+    if (closest && found->untold)
+        return unsupported(call, "the object size of this pointer's value");
     if (!closest || found->complete || !found->designates) {
         if ((closest && minimum && !found->complete) || !end)
             return unknown_size(call, pointer, kind.value);

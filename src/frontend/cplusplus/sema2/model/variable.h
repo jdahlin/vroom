@@ -16,6 +16,11 @@ namespace cplusplus::sema2
    thread or dynamic one yet) */
 enum class StorageDuration : uint8_t { Automatic, Static };
 
+/* [basic.stc.thread]: one object for each thread, declared thread_local; or
+   [ext:gnu_thread_local], [ext:clang_c11_thread_local] __thread or
+   _Thread_local, whose initialization is constant and destruction trivial */
+enum class ThreadStorage : uint8_t { None, Static, Dynamic };
+
 /* what a variable's declaration says of it */
 struct VariableSpecifics {
     /* [basic.stc.static]/1, [basic.stc.auto]/1 */
@@ -30,9 +35,9 @@ struct VariableSpecifics {
     bool inline_ = false;
     /* [dcl.constinit]/1 */
     bool constinit_ = false;
-    /* [basic.stc.thread]: with one object for each thread (`duration` is
-       Static: its name, linkage and initialization are such a one's) */
-    bool thread_ = false;
+    /* (`duration` is Static: its name, linkage and initialization are such
+       a one's) */
+    ThreadStorage thread_ = ThreadStorage::None;
 };
 
 /* [expr.const]/2: what the evaluation of a variable's initializer has
@@ -76,6 +81,7 @@ class Variable : public Declaration
     bool is_constinit() const;
     /* [basic.stc.thread]/1: declared thread_local */
     bool is_thread_local() const;
+    ThreadStorage thread_storage() const;
     /* [dcl.inline]/3: an inline variable, of one address in every
        translation unit (/6) */
     bool is_inline() const;

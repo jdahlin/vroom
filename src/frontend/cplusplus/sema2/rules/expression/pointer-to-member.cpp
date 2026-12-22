@@ -6,6 +6,7 @@
  * from sema/expression/pointer-to-member-operator.cpp and
  * pointer-to-member-conversions.cpp.
  */
+#include "../overload/enable-if.h"
 #include "expressions.h"
 #include "constant-expression.h"
 #include "../basic/qualified-lookup.h"
@@ -131,6 +132,9 @@ ExpressionRules::member_address(Location at, Location name,
         return checked.failure();
     if (Checked usable = not_deleted(name, *function); !usable)
         return usable.failure();
+    if (Checked checked = EnableIfRules(context).addressable(at, *function);
+        !checked)
+        return checked.failure();
     /* [expr.const]/13: an immediate function's address waits */
     if (function->constexpr_kind() == ConstexprKind::Consteval)
         return context.not_yet(at, "expr.const",

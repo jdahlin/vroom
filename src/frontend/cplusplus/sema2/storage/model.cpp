@@ -1207,10 +1207,26 @@ bool operator==(ParameterList a, ParameterList b)
            a.list.object_ref == b.list.object_ref && a.same_types(b);
 }
 
+bool ParameterList::same_conditions(ParameterList b) const
+{
+    Optional<EnableIfIndex> mine = list.conditions;
+    Optional<EnableIfIndex> other = b.list.conditions;
+    while (mine && other) {
+        const EnableIf &one = home->enable_ifs[*mine];
+        const EnableIf &two = home->enable_ifs[*other];
+        if (!(one.same == two.same))
+            return false;
+        mine = one.next;
+        other = two.next;
+    }
+    return !mine && !other;
+}
+
 bool ParameterList::same_types(ParameterList b) const
 {
     const ParameterList &a = *this;
-    if (a.list.count != b.list.count || a.list.variadic != b.list.variadic)
+    if (a.list.count != b.list.count || a.list.variadic != b.list.variadic ||
+        !a.same_conditions(b))
         return false;
     ParameterList::Iterator other = b.begin();
     for (Parameter parameter : a) {
@@ -1266,9 +1282,28 @@ SymbolAttributes Declaration::symbol_attributes() const
         asked = home->classes[detail.class_record()].attributes;
     else if (kind() == DeclarationKind::Namespace)
         asked = home->namespaces[detail.namespace_record()].attributes;
+    else if (kind() == DeclarationKind::Template)
+        asked = home->templates[detail.template_record()].attributes;
     if (!asked)
         return {};
     return home->symbol_attributes[*asked];
+}
+
+bool Declaration::asks(SymbolRequest request) const
+{
+    bool asked = symbol_attributes().asks(request);
+    if (auto from = instantiated_from())
+        asked = asked || from->symbol_attributes().asks(request);
+    return asked;
+}
+
+Optional<Name> Declaration::unavailable_message() const
+{
+    Optional<Name> message = symbol_attributes().unavailable_message;
+    auto from = instantiated_from();
+    if (!message && from)
+        message = from->symbol_attributes().unavailable_message;
+    return message;
 }
 
 bool Function::is_noreturn() const
@@ -1394,6 +1429,11 @@ bool Variable::is_constexpr() const
 }
 
 bool Variable::is_thread_local() const
+{
+    return record().thread_ != ThreadStorage::None;
+}
+
+ThreadStorage Variable::thread_storage() const
 {
     return record().thread_;
 }
@@ -2698,10 +2738,23 @@ bool Class::is_pod_for_layout() const
 
 bool Class::is_empty() const
 {
-    bool empty = data_member_access() == 0 && !is_dynamic();
+    if (is_dynamic() || (data_member_access() && !has_overlapping_members()))
+        return false;
+    bool empty = true;
     for (BaseClass direct : bases())
         empty = empty && direct.base.is_empty();
+    /* ([impl.clang]: a member that takes no bytes of its own) */
+    if (data_member_access())
+        for (Declaration d : members())
+            if (auto member = d.as_data_member())
+                empty = empty && member->is_overlapping() &&
+                        member->type().as_class()->is_empty();
     return empty;
+}
+
+bool Class::has_overlapping_members() const
+{
+    return record().overlapping_members;
 }
 
 bool Class::has_constructors() const
@@ -2859,10 +2912,20 @@ bool Class::is_aggregate() const
 Optional<bool> Class::is_nontrivial_for_calls() const
 {
     const auto &stored = record();
+    switch (stored.calls) {
+    case ClassCalls::Trivial:
+        return false;
+    case ClassCalls::Nontrivial:
+        return true;
+    case ClassCalls::Unknown:
+        return none_value;
+    case ClassCalls::Unsettled:
+        break;
+    }
     if (stored.nontrivial_destructor)
         return true;
     if (stored.copies_declared)
-        return stored.nontrivial_calls;
+        return false;
     if (stored.copy_constructor_declared || stored.nontrivial_copy ||
         stored.assignment_declared)
         return none_value;
@@ -3039,6 +3102,21 @@ Type DataMember::element_type() const
     while (auto array = element.as_array())
         element = array->element();
     return element;
+}
+
+bool DataMember::is_overlapping() const
+{
+    return symbol_attributes().no_unique_address && type().as_class();
+}
+
+bool DataMember::is_packed_bit_field() const
+{
+    if (!bit_width())
+        return false;
+    if (symbol_attributes().packed || symbol_attributes().alignment)
+        return true;
+    SymbolAttributes of_class = scope().owner()->symbol_attributes();
+    return of_class.packed || of_class.alignment_limit;
 }
 
 bool DataMember::is_pod_for_layout() const

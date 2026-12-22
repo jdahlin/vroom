@@ -270,10 +270,9 @@ Analysed<Type> DeclarationRules::specified_type(
             continue;
         /* [dcl.stc]/1: with static or extern, or alone */
         case StandardKeyword::ThreadLocal:
-            if (!specifiers || !specifiers->thread_allowed)
-                return context.not_yet(specifier, "basic.stc.thread",
-                                       "thread_local");
-            specifiers->thread_ = specifier;
+            if (Checked checked = thread_specifier(specifier, specifiers);
+                !checked)
+                return checked.failure();
             continue;
         /* [diff.cpp17.dcl.dcl]/1: register is no storage-class-specifier
            since C++17 (an unused keyword, [lex.key]) */
@@ -365,6 +364,12 @@ Analysed<Type> DeclarationRules::specified_type(
         default:
             break;
         }
+        if (specifier.extension_keyword() == ExtensionKeyword::C11ThreadLocal) {
+            if (Checked checked = thread_specifier(specifier, specifiers);
+                !checked)
+                return checked.failure();
+            continue;
+        }
         /* [ext:gnu_restrict]: __restrict among the specifiers qualifies
            the pointer a typedef-name names */
         if (specifier.extension_keyword() == ExtensionKeyword::Restrict) {
@@ -411,6 +416,10 @@ Analysed<Type> DeclarationRules::specified_type(
         return context.ill_formed(written, "dcl.typedef",
                                   "typedef combined with constexpr or "
                                   "consteval");
+    if (specifiers && specifiers->typedef_ && specifiers->thread_)
+        return context.ill_formed(specifiers->thread_, "dcl.typedef",
+                                  "typedef cannot be '{}'",
+                                  thread_word(specifiers->thread_));
     if (specifiers && specifiers->typedef_ && specifiers->constinit_)
         return context.ill_formed(specifiers->constinit_, "dcl.constinit",
                                   "typedef cannot be constinit");
@@ -988,6 +997,53 @@ Optional<FundamentalType> SimpleTypeKeywords::type() const
     if (i == table_14.size())
         return none_value;
     return table_14[i].type;
+}
+
+ThreadStorage DeclSpecifiers::thread_storage() const
+{
+    if (!thread_)
+        return ThreadStorage::None;
+    if (thread_.is(StandardKeyword::ThreadLocal))
+        return ThreadStorage::Dynamic;
+    return ThreadStorage::Static;
+}
+
+const char *DeclarationRules::thread_word(SyntaxElement specifier) const
+{
+    if (specifier.is(StandardKeyword::ThreadLocal))
+        return "thread_local";
+    OwnedBuffer written;
+    if (context.spelling(specifier, written.get()) == strlen("__thread"))
+        return "__thread";
+    return "_Thread_local";
+}
+
+/* [dcl.stc]/1: thread_local; [ext:gnu_thread_local],
+   [ext:clang_c11_thread_local]: __thread, _Thread_local (clang's words) */
+Checked
+DeclarationRules::thread_specifier(SyntaxElement specifier,
+                                   Optional<DeclSpecifiers &> specifiers)
+{
+    if (!specifiers)
+        return context.ill_formed(specifier, "dcl.stc",
+                                  "'{}' is only allowed on variable "
+                                  "declarations",
+                                  thread_word(specifier));
+    if (!specifiers->thread_allowed)
+        return context.not_yet(specifier, "basic.stc.thread",
+                               "thread storage duration here");
+    if (specifiers->thread_) {
+        if (strcmp(thread_word(specifiers->thread_), thread_word(specifier)))
+            return context.ill_formed(specifier, "dcl.stc",
+                                      "cannot combine with previous '{}' "
+                                      "declaration specifier",
+                                      thread_word(specifiers->thread_));
+        context.warning(context.location(specifier), "duplicate-decl-specifier",
+                        "duplicate '{}' declaration specifier",
+                        thread_word(specifier));
+    }
+    specifiers->thread_ = specifier;
+    return done;
 }
 
 /* [dcl.stc]/1: "At most one storage-class-specifier shall appear in a

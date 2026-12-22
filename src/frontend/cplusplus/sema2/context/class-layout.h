@@ -58,7 +58,8 @@ class ClassLayout
     uint32_t limited(uint32_t wanted) const;
     ObjectLayout member_layout(DataMember member, ObjectLayout natural) const;
     bool place_member(DataMember member);
-    void place_bit_field(DataMember member, ObjectLayout layout);
+    void place_overlapping(DataMember member, ObjectLayout layout);
+    void place_bit_field(DataMember member, ObjectLayout natural);
     void finalize();
     /* the first offset from `start`, stepping by `step`, where a
        component of class `type` (`count` of them, `stride` apart: an
@@ -81,6 +82,9 @@ class ClassLayout
     uint64_t data_bits = 0;
     /* sizeof(C) so far: an empty base placed past dsize(C) grows it alone */
     uint64_t size = 0;
+    /* the end of the potentially-overlapping members with their tail
+       padding, which others may use but sizeof(C) covers */
+    uint64_t padded_size = 0;
     uint32_t alignment = 1;
     /* nvsize(C) and nvalign(C), once the virtual bases are next */
     uint64_t nonvirtual_size = 0;

@@ -807,6 +807,10 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
         if (Checked checked = LocalClassRules(context).definition(f, *body);
             !checked)
             return checked.failure();
+        if (Checked checked =
+                SpecialMemberRules(context).parameters_destroyed(f);
+            !checked)
+            return checked.failure();
         f.define(context, *body, parameters, parameter_scope);
         if (returns && f.constexpr_kind() == ConstexprKind::Constexpr &&
             (!f.object_class() || f.is_constructor()) && !f.specialization())

@@ -160,10 +160,11 @@ struct DeclSpecifiers {
     /* [dcl.type.class.deduct]/1: `placeholder` may be a class template's
        name (a variable's type, a new-expression's) */
     bool class_template_allowed = false;
-    /* [basic.stc.thread]: thread_local, where it is written, in a
-       declaration that may have it (a simple-declaration) */
+    /* [basic.stc.thread]: thread_local, __thread or _Thread_local, where it
+       is written, in a declaration that may have it */
     bool thread_allowed = false;
     SyntaxElement thread_;
+    ThreadStorage thread_storage() const;
     SyntaxElement placeholder;
     /* [dcl.type.auto.deduct]/6: its type-constraint, if any */
     SyntaxElement type_constraint;
@@ -733,6 +734,12 @@ class DeclarationRules
     DeclaratorMeaning through_function_type(const DeclaratorMeaning &meaning);
     /* [dcl.constinit]/1: a function is not declared constinit */
     Checked not_constinit(const DeclSpecifiers &specifiers);
+    /* `specifier`, a thread_local, __thread or _Thread_local, as written */
+    const char *thread_word(SyntaxElement specifier) const;
+    Checked thread_specifier(SyntaxElement specifier,
+                             Optional<DeclSpecifiers &> specifiers);
+    /* [dcl.stc]/1: nor thread_local, nor a non-static data member */
+    Checked not_thread_local(const DeclSpecifiers &specifiers);
     Checked function_declarator(const DeclaratorMeaning &meaning,
                                 const syntax::InitDeclaratorParts &parts,
                                 const DeclSpecifiers &specifiers);
@@ -902,7 +909,11 @@ class DeclarationRules
                                              DeclSpecifiers &specifiers);
     void declared_explicit(Function declared, const DeclSpecifiers &specifiers);
     [[nodiscard]] Checked class_attributes(syntax::ClassSpecifier written,
-                                           AttributeEffects &effects);
+                                           AttributeEffects &effects,
+                                           Optional<Template> pattern_of);
+    Checked template_attributes(SyntaxElement at, Template of, bool definition,
+                                AttributeEffects &effects);
+    Checked may_specialize(SyntaxElement at, Template of);
     Analysed<Type> elaborated_class(syntax::ElaboratedClassSpecifier written,
                                     bool declaration_alone);
     Analysed<Optional<Type>>
@@ -1101,7 +1112,9 @@ class DeclarationRules
     Checked base_clause(Class derived, BaseClause written);
     Analysed<Type> base_class(const syntax::BaseSpecifierParts &parts);
     Checked bit_field(const syntax::MemberDeclaratorParts &parts, Type type,
-                      const DeclSpecifiers &flags);
+                      const DeclSpecifiers &flags,
+                      const SymbolAttributes &asked);
+    Checked bit_field_effects(const AttributeEffects &effects);
     /* [class.union.anon] (rules/class/anonymous-unions.cpp): the unnamed
        object of `type`, the class of the class-specifier
        `specifiers.anonymous`: a member of the class being defined, or a

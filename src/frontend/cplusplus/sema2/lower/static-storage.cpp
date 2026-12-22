@@ -67,16 +67,15 @@ Value Lowering::static_temporary(Expression materialized, FunctionBuilder &b)
     const OwnedBuffer &name = temporary_name();
     Symbol object = back_end.object(name.data(), name.size(), layout.size,
                                     layout.alignment, false, naming_linkage);
-    Value at = b.symbol_address(object.reference());
+    Value at = static_address(object, naming_linkage, b);
     initialize(type, materialized.operand(), at, true, b);
-    register_destruction(type, materialized.where(), at, b);
+    register_destruction(type, materialized.where(), at,
+                         is_per_thread(naming_linkage), b);
     return at;
 }
 
-ObjectLinkage Lowering::object_linkage(Variable v) const
+static ObjectLinkage name_linkage(Variable v)
 {
-    if (v.is_thread_local())
-        return ObjectLinkage::InternalThread;
     if (has_local_symbol(v))
         return ObjectLinkage::Internal;
     /* [temp.explicit]/2 */
@@ -96,6 +95,13 @@ ObjectLinkage Lowering::object_linkage(Variable v) const
     return ObjectLinkage::External;
 }
 
+ObjectLinkage Lowering::object_linkage(Variable v) const
+{
+    if (v.is_thread_local())
+        return per_thread(name_linkage(v));
+    return name_linkage(v);
+}
+
 /* [basic.start.static]/1: a namespace-scope variable or static data member
    defined here */
 void Lowering::variable(Variable v)
@@ -112,8 +118,8 @@ void Lowering::variable(Variable v)
        scope, too ([depr.static.constexpr]), is an object of every unit
        with that declaration) */
     bool outside = v.is_defined_outside() && !v.instantiated_from();
-    if (constant && !v.symbol_attributes().used && !outside &&
-        linkage == ObjectLinkage::Vague)
+    bool used = asked_of(v).used;
+    if (constant && !used && !outside && is_vague(linkage))
         return;
     /* [dcl.pre]/11: an extern declaration defines nothing (its symbol is
        made when it is read) */
@@ -121,7 +127,7 @@ void Lowering::variable(Variable v)
         return;
     /* (one of this unit alone gets its object where it is used, unless
        making it runs code) */
-    if (has_local_symbol(v) && constant_object(v) && !outside)
+    if (!used && has_local_symbol(v) && constant_object(v) && !outside)
         return;
     namespace_object(v);
     auto made = symbols[v.index()];
@@ -152,13 +158,6 @@ bool Lowering::constant_object(Variable v)
    that runs before main when it has one */
 void Lowering::namespace_object(Variable v)
 {
-    /* (its wrapper function is exported, too: not made yet) */
-    if (v.is_thread_local() && !v.has_internal_linkage()) {
-        context.not_yet(v.where(), "basic.stc.thread",
-                        "lowering a thread_local variable with external "
-                        "linkage");
-        return;
-    }
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(v);
     ObjectLinkage linkage = object_linkage(v);
@@ -167,20 +166,20 @@ void Lowering::namespace_object(Variable v)
         return;
     symbol_attributes(v, *symbols[v.index()]);
     bool dynamic = made == StaticInitialization::Dynamic;
-    if (!dynamic && (trivially_destructible(v.type()) || v.is_constexpr()))
+    bool by_code =
+        dynamic || (!trivially_destructible(v.type()) && !v.is_constexpr());
+    if (v.is_thread_local() && !declare_thread_variable(v, linkage, by_code))
         return;
-    if (v.is_thread_local()) {
-        context.not_yet(v.where(), "basic.stc.thread",
-                        "lowering a thread_local variable initialized or "
-                        "destroyed by code");
+    if (!by_code)
         return;
-    }
     dynamic_initializers.append(
         {.of = v,
          .object = *symbols[v.index()],
          .initialize = dynamic,
-         .guarded = linkage == ObjectLinkage::Vague ||
-                    linkage == ObjectLinkage::Instantiated});
+         .guarded = is_vague(linkage) ||
+                    linkage == ObjectLinkage::Instantiated ||
+                    linkage == ObjectLinkage::InstantiatedThread,
+         .thread = is_per_thread(linkage)});
 }
 
 /* a function `void name()` of the back end's, local to the object file:
@@ -212,6 +211,7 @@ bool Lowering::end_generated(Symbol symbol, vir::Function &built, Location at,
     }
     codegen::gen::NamedBlocks named;
     b.take_named_blocks(named);
+    named.stack_object = stack_object;
     back_end.function_body(symbol, built, named);
     return true;
 }
@@ -233,12 +233,19 @@ Symbol Lowering::generated_function(const char *prefix, bool &made)
 }
 
 /* [basic.start.term]/3, [abi:dso-dtor]: the object of type `type` at `at`
-   destroyed at exit: __cxa_atexit(destructor, object, &__dso_handle) */
+   destroyed at exit: __cxa_atexit(destructor, object, &__dso_handle); a
+   thread's (/2), at the thread's: __cxa_thread_atexit, of the same
+   parameters */
 void Lowering::register_destruction(Type type, Location where, Value at,
-                                    FunctionBuilder &b)
+                                    bool thread, FunctionBuilder &b)
 {
     if (trivially_destructible(type))
         return;
+    if (thread && !back_end.thread_runtime()) {
+        refuse(where, "basic.stc.thread",
+               "the destruction of a thread_local variable on this target");
+        return;
+    }
     Symbol destructor;
     if (auto c = type.as_class()) {
         destructor = destructor_symbol(*c, true);
@@ -254,7 +261,10 @@ void Lowering::register_destruction(Type type, Location where, Value at,
     std::array<Value, 3> arguments = {
         b.symbol_address(destructor.reference()), at,
         b.symbol_address(dso_handle->reference())};
-    runtime_call("__cxa_atexit", {arguments.data(), 3}, Scalar::I32, false, b);
+    const char *function = "__cxa_atexit";
+    if (thread)
+        function = "__cxa_thread_atexit";
+    runtime_call(function, {arguments.data(), 3}, Scalar::I32, false, b);
 }
 
 /* the function of an array's destruction, given to __cxa_atexit */
@@ -277,6 +287,8 @@ void Lowering::initialize_static(Variable v, Symbol object, bool initialize_it,
                                  FunctionBuilder &b)
 {
     Value at = b.symbol_address(object.reference());
+    if (v.is_thread_local())
+        at = back_end.thread_address(object, true, b);
     if (initialize_it) {
         uint32_t mark = live.size();
         if (auto initializer = v.initializer())
@@ -285,7 +297,7 @@ void Lowering::initialize_static(Variable v, Symbol object, bool initialize_it,
             default_initialize(v.type(), at, b);
         end_full_expression(mark, b);
     }
-    register_destruction(v.type(), v.where(), at, b);
+    register_destruction(v.type(), v.where(), at, v.is_thread_local(), b);
 }
 
 /* [abi:guards]: `v`'s guard variable, eight bytes */
@@ -351,6 +363,8 @@ void Lowering::dynamic_initializer(uint32_t i)
     Restore<ObjectLinkage> linked(naming_linkage, ObjectLinkage::Internal);
     if (d.guarded)
         naming_linkage = object_linkage(d.of);
+    else if (d.thread)
+        naming_linkage = per_thread(naming_linkage);
     /* [basic.start.dynamic]/1: an inline variable's or a
        specialization's, once in the program ([abi:guards]) */
     if (d.guarded) {
@@ -360,7 +374,7 @@ void Lowering::dynamic_initializer(uint32_t i)
                             visibilities.of_entity(d.of, asked_of(d.of)));
         if (back_end.elf())
             back_end.in_group(guarding, own_name.data(), own_name.size());
-        Value guard = b.symbol_address(guarding.reference());
+        Value guard = static_address(guarding, naming_linkage, b);
         const codegen::gen::Place first = {
             .address = guard, .scalar = Scalar::U8, .align = 8};
         BlockLabel done_ = b.label();
@@ -378,7 +392,7 @@ void Lowering::dynamic_initializer(uint32_t i)
         return;
     /* [impl.clang]: a guarded one is in the group of its variable, run at
        the start by an entry there: the linker keeps one unit's */
-    if (d.guarded && back_end.elf()) {
+    if (d.guarded && !d.thread && back_end.elf()) {
         back_end.in_group(symbol, own_name.data(), own_name.size());
         back_end.run_at(symbol, true, false, 0);
         return;
@@ -393,8 +407,6 @@ void Lowering::dynamic_initializer(uint32_t i)
    .init_array runs before main (/5 allows it) */
 void Lowering::dynamic_initialization(const char *main_path)
 {
-    if (dynamic_initializers.empty())
-        return;
     codegen::gen::Signature signature;
     OwnedArray<Symbol> calls;
     /* [basic.start.dynamic]/3: in the order of the definitions (a
@@ -407,8 +419,9 @@ void Lowering::dynamic_initialization(const char *main_path)
     for (uint32_t i = 0; i < dynamic_initializers.size(); i++) {
         if (!dynamic_initializers[i].lowered)
             dynamic_initializer(i);
-        if (auto function = dynamic_initializers[i].function)
-            calls.append(*function);
+        const DynamicInitializer &d = dynamic_initializers[i];
+        if (d.function && !d.thread)
+            calls.append(*d.function);
     }
     if (calls.empty())
         return;
@@ -432,12 +445,7 @@ void Lowering::dynamic_initialization(const char *main_path)
     FunctionBuilder b(&built, back_end.target(), start.reference(), signature,
                       back_end.windows());
     begin_generated();
-    for (Symbol s : calls) {
-        codegen::gen::Signature none;
-        Value nothing;
-        (void)b.call(b.symbol_address(s.reference()), none, &nothing, 0,
-                     Scalar::I32, false);
-    }
+    call_each(calls, b);
     (void)end_generated(start, built, dynamic_initializers[0].of.where(), b);
 }
 
@@ -470,12 +478,10 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
                   (made_where_used(*lowered) ||
                    lowered->explicitly() == Explicitly::Instantiated);
     ObjectLinkage linkage = ObjectLinkage::Internal;
-    if (v.is_thread_local() && shared)
-        linkage = ObjectLinkage::VagueThread;
-    else if (v.is_thread_local())
-        linkage = ObjectLinkage::InternalThread;
-    else if (shared)
+    if (shared)
         linkage = ObjectLinkage::Vague;
+    if (v.is_thread_local())
+        linkage = per_thread(linkage);
     /* (a constructor's body is lowered twice, C1 and C2: one object) */
     Optional<StaticLocal> earlier_body;
     for (const StaticLocal &made : guarded_locals)
@@ -501,18 +507,16 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
             return;
         if (!dynamic && (trivially_destructible(v.type()) || v.is_constexpr()))
             return;
-        if (v.is_thread_local()) {
-            refuse(v.where(), "basic.stc.thread",
-                   "lowering a thread_local variable initialized or "
-                   "destroyed by code");
-            return;
-        }
         earlier_body = StaticLocal{.of = v,
                                    .guard = guard_variable(name, linkage),
                                    .initialize = dynamic};
         guarded_locals.append(*earlier_body);
     }
     StaticLocal local = *earlier_body;
+    if (v.is_thread_local()) {
+        thread_static_local(v, local.guard, local.initialize, name, linkage, b);
+        return;
+    }
     Value guard = b.symbol_address(local.guard.reference());
     /* (the four bytes the first is in: the targets are little-endian) */
     Value seen =
@@ -574,9 +578,16 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
         }
         OwnedBuffer name;
         Mangler(context, name.get()).symbol(v);
-        symbols[v.index()] = back_end.declared_bytes(
-            name.data(), name.size(), layout->size, layout->alignment);
+        symbols[v.index()] =
+            back_end.declared_bytes(name.data(), name.size(), layout->size,
+                                    layout->alignment, v.is_thread_local());
         symbol_attributes(v, *symbols[v.index()]);
+        /* [dcl.constinit]/1: another unit's declared constinit "has static
+           initialization" */
+        if (v.thread_storage() == ThreadStorage::Dynamic &&
+            (!v.is_constinit() || !trivially_destructible(object)))
+            (void)declare_thread_variable(v, ObjectLinkage::ExternalThread,
+                                          true);
         return symbols[v.index()];
     }
     /* (a block's: its declaration is lowered before its uses) */

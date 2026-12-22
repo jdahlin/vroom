@@ -432,13 +432,118 @@ void SpecialMemberRules::declare_copies(Class c)
         usable++;
         nontrivial = nontrivial || !f->is_defaulted() || !f->is_trivial();
     }
-    context.set_nontrivial_for_calls(c, nontrivial || !usable);
+    nontrivial = nontrivial || !usable;
+    if (context.has_trivial_abi && nontrivial) {
+        settle_trivial_abi(c, usable != 0);
+        return;
+    }
+    ClassCalls calls = ClassCalls::Trivial;
+    if (nontrivial)
+        calls = ClassCalls::Nontrivial;
+    context.set_class_calls(c, calls);
+}
+
+/* the class passes by its bytes for trivial_abi, its own or that of a class
+   it holds an object of */
+static bool passes_by_attribute(Class c)
+{
+    if (c.is_nontrivial_for_calls().value_or(true))
+        return false;
+    bool found = Declaration(c).symbol_attributes().trivial_abi;
+    for (BaseClass base : c.bases())
+        found = found || passes_by_attribute(base.base);
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto of = member->element_type().as_class())
+                found = found || passes_by_attribute(*of);
+    return found;
+}
+
+/* what the subobjects of `c` say of how it is passed */
+SpecialMemberRules::SubobjectCalls SpecialMemberRules::subobject_calls(Class c)
+{
+    SubobjectCalls out;
+    for (BaseClass base : c.bases())
+        out.add(*this, base.base);
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto of = member->element_type().as_class())
+                out.add(*this, *of);
+    return out;
+}
+
+void SpecialMemberRules::SubobjectCalls::add(SpecialMemberRules &rules,
+                                             Class of)
+{
+    rules.prepare_calls(Type::of_class(of));
+    auto nontrivial = of.is_nontrivial_for_calls();
+    unknown = unknown || !nontrivial;
+    trivial = trivial && !nontrivial.value_or(true);
+    by_attribute = by_attribute || passes_by_attribute(of);
+}
+
+/* [impl.clang], [abi:non-trivial-parameters]: trivial_abi makes a class
+   trivial for the purposes of calls, unless it is dynamic, holds an object
+   of a class that is not, or has no copy or move constructor (`usable`)
+   left: dropped then, with a warning.  A class that holds an object of such
+   a class and provides no copy, move or destructor of its own is as its
+   subobjects are */
+void SpecialMemberRules::settle_trivial_abi(Class c, bool usable)
+{
+    bool asked = Declaration(c).symbol_attributes().trivial_abi;
+    SubobjectCalls subobjects = subobject_calls(c);
+    bool may_be_trivial = usable && !c.is_dynamic();
+    bool applies = may_be_trivial && subobjects.trivial;
+    if (asked && applies) {
+        context.set_class_calls(c, ClassCalls::Trivial);
+        return;
+    }
+    auto destructor = c.provided_destructor();
+    bool provided = destructor && !destructor->is_deleted();
+    for (Declaration d : c.members())
+        if (auto f = d.as_function(); f && f->is_constructor() &&
+                                      !f->is_deleted() && !f->is_defaulted() &&
+                                      copy_member(*f, c))
+            provided = true;
+    if (asked && !c.specialization() && !Declaration(c).instantiated_from())
+        context.warning(c.where(), "ignored-attributes",
+                        "'trivial_abi' cannot be applied to '{}'",
+                        Type::of_class(c));
+    ClassCalls calls = ClassCalls::Nontrivial;
+    if (!provided && may_be_trivial) {
+        if (applies && subobjects.by_attribute)
+            calls = ClassCalls::Trivial;
+        else if (asked || subobjects.unknown)
+            /* ([impl.clang]: the members it was given before the attribute
+               was dropped are trivial for calls, and it is passed as its
+               subobjects are: a call that passes one is refused) */
+            calls = ClassCalls::Unknown;
+    }
+    context.set_class_calls(c, calls);
+}
+
+/* [impl.clang]: a function that destroys its parameters potentially invokes
+   their destructors where it is defined */
+Checked SpecialMemberRules::parameters_destroyed(Function f)
+{
+    if (!context.has_trivial_abi)
+        return done;
+    for (Parameter parameter : f.parameters())
+        if (auto c = parameter.type.as_class();
+            c && c->has_nontrivial_destructor() &&
+            !c->is_nontrivial_for_calls().value_or(true))
+            if (Checked checked = AccessRules(context).destructor_accessible(
+                    parameter.where, *c, AccessRules::Destroyed::Variable);
+                !checked)
+                return checked;
+    return done;
 }
 
 void SpecialMemberRules::prepare_calls(Type type)
 {
     if (auto c = type.as_class())
-        if (!c->is_nontrivial_for_calls())
+        if (!c->is_nontrivial_for_calls() ||
+            (context.has_trivial_abi && c->has_nontrivial_destructor()))
             declare_copies(*c);
 }
 

@@ -587,6 +587,16 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
     }
     Specializations published(context);
     for (Declaration member : c.members()) {
+        /* [ext:gnu_attributes]: left implicit; a virtual one the class's
+           table needs */
+        if (member.asks(SymbolRequest::Excluded)) {
+            auto f = member.as_function();
+            if (!definition || !f || !f->is_virtual() || f->is_pure())
+                continue;
+            if (Checked defined = templates.define(*f); !defined)
+                return defined.failure();
+            continue;
+        }
         if (auto v = member.as_variable())
             if (Checked made = explicitly_instantiated_member(*v, definition);
                 !made)
@@ -1076,7 +1086,8 @@ void DeclarationRules::templated_simple_declaration(
         }
     }
     DeferredAccessCheck access(context);
-    DeclSpecifiers specifiers{.placeholder_allowed = true};
+    DeclSpecifiers specifiers{.placeholder_allowed = true,
+                              .thread_allowed = true};
     auto type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!type)
@@ -1176,7 +1187,8 @@ DeclarationRules::static_member_definition(syntax::SimpleDeclaration written,
     DeferredAccessCheck access(context);
     DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
                               .placeholder_allowed = true,
-                              .class_template_allowed = true};
+                              .class_template_allowed = true,
+                              .thread_allowed = true};
     auto type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!type)
@@ -1249,10 +1261,8 @@ Checked DeclarationRules::static_outside_class(const DeclSpecifiers &specifiers)
 Checked
 DeclarationRules::function_template_storage(const DeclSpecifiers &specifiers)
 {
-    if (specifiers.thread_)
-        return context.ill_formed(specifiers.thread_, "dcl.stc",
-                                  "'thread_local' is only allowed on "
-                                  "variable declarations");
+    if (Checked checked = not_thread_local(specifiers); !checked)
+        return checked;
     if (specifiers.storage.kind == StorageClass::Mutable)
         return context.ill_formed(specifiers.storage.at, "dcl.stc",
                                   "a mutable function");
@@ -1362,6 +1372,7 @@ void DeclarationRules::class_template(
                                                  parameters, constraints);
                     },
                     [&](SimpleTemplateId id) {
+                        Restore<SyntaxElement> among(class_among, specifiers);
                         (void)partial_class_specialization(s, id, parameters,
                                                            constraints);
                     },
@@ -1393,8 +1404,19 @@ void DeclarationRules::class_template(
                                 "this elaborated-type-specifier");
                 return;
             }
-            (void)template_named(s.identifier(), DeclarationKind::Class,
-                                 parameters, constraints, false);
+            AttributeEffects effects;
+            if (!attributes(context, s.attribute_specifier_seq(),
+                            AttributeSubject::Class, effects))
+                return;
+            auto declared =
+                template_named(s.identifier(), DeclarationKind::Class,
+                               parameters, constraints, false);
+            if (!declared)
+                return;
+            if (!template_attributes(s, *declared, false, effects))
+                return;
+            if (!(effects.symbol == SymbolAttributes()))
+                (void)no_effects(context, effects);
         },
     });
 }

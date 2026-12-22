@@ -17,7 +17,7 @@
 namespace cplusplus::sema2
 {
 
-static itanium::OperatorName operator_of(BinaryOperator op)
+itanium::OperatorName operator_of(BinaryOperator op)
 {
     static constexpr auto names = std::to_array<itanium::OperatorName>({
         itanium::OperatorName::MlMultiply,
@@ -40,7 +40,7 @@ static itanium::OperatorName operator_of(BinaryOperator op)
     return names[static_cast<uint32_t>(op)];
 }
 
-static itanium::OperatorName operator_of(UnaryOperator op)
+itanium::OperatorName operator_of(UnaryOperator op)
 {
     static constexpr auto names = std::to_array<itanium::OperatorName>({
         itanium::OperatorName::PsUnaryPlus,

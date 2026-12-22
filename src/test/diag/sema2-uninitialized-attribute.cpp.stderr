@@ -1,0 +1,2 @@
+sema2-uninitialized-attribute.cpp:4:16: warning: 'uninitialized' attribute only applies to local variables [-Wignored-attributes]
+sema2-uninitialized-attribute.cpp:7:20: warning: 'uninitialized' attribute only applies to local variables [-Wignored-attributes]

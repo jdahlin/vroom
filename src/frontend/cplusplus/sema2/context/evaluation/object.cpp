@@ -102,6 +102,44 @@ bool Evaluator::active(const ConstantView &in, ConstantAddress place,
                place.union_path();
 }
 
+/* [class.bit]: the bits of `member` in `bytes`, which begin with its first
+   one's byte: up to nine of a packed one's */
+static uint32_t bit_field_bytes(DataMember member)
+{
+    return (uint32_t{member.bit_shift()} + member.bit_width() + 7) / 8;
+}
+
+static uint64_t bit_field_bits(const uint8_t *bytes, DataMember member)
+{
+    uint64_t bits = bytes[0] >> std::min<uint32_t>(member.bit_shift(), 8);
+    for (uint32_t i = 1; i < bit_field_bytes(member); i++) {
+        int32_t place = static_cast<int32_t>(i * 8) - member.bit_shift();
+        if (place >= 0)
+            bits |= uint64_t{bytes[i]} << place;
+        else
+            bits |= uint64_t{bytes[i]} >> std::min(-place, 8);
+    }
+    return bits & low_bits(member.bit_width());
+}
+
+static void set_bit_field_bits(uint8_t *bytes, DataMember member, uint64_t bits)
+{
+    uint64_t ones = low_bits(member.bit_width());
+    for (uint32_t i = 0; i < bit_field_bytes(member); i++) {
+        int32_t place = static_cast<int32_t>(i * 8) - member.bit_shift();
+        uint64_t mask = 0;
+        uint64_t part = 0;
+        if (place >= 0) {
+            mask = ones >> place;
+            part = bits >> place;
+        } else if (place > -8) {
+            mask = ones << -place;
+            part = bits << -place;
+        }
+        bytes[i] = static_cast<uint8_t>((bytes[i] & ~mask) | (part & mask));
+    }
+}
+
 Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
                                 ConstantAddress place, Type type,
                                 Optional<DataMember> bit_field)
@@ -110,7 +148,10 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
     uint32_t offset = place.offset();
     if (!size)
         return unsupported(at, "a value of this type");
-    if (offset + size > from.size)
+    uint32_t read = size;
+    if (bit_field)
+        read = bit_field_bytes(*bit_field);
+    if (offset + read > from.size)
         return stated(at, "read of dereferenced one-past-the-end pointer is "
                           "not allowed in a constant expression");
     /* [class.union]/2: only the active member is within its lifetime (its
@@ -118,14 +159,16 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
     if (from.unions && !bit_field && !active(from, place, type))
         return inactive(at, from, place);
     uint32_t kept = std::min(size, 8U);
-    uint64_t raw = raw_bytes(from.bytes + offset, kept);
-    uint64_t mask = raw_bytes(from.mask + offset, kept);
+    uint64_t raw = 0;
+    uint64_t mask = 0;
     uint64_t wanted = low_bits(kept * 8);
     if (bit_field) {
-        raw >>= bit_field->bit_shift();
-        mask >>= bit_field->bit_shift();
+        raw = bit_field_bits(from.bytes + offset, *bit_field);
+        mask = bit_field_bits(from.mask + offset, *bit_field);
         wanted = low_bits(bit_field->bit_width());
-        raw &= wanted;
+    } else {
+        raw = raw_bytes(from.bytes + offset, kept);
+        mask = raw_bytes(from.mask + offset, kept);
     }
     if ((mask & wanted) != wanted) {
         /* [expr.const]/5.9 ([dcl.stc]/8): a mutable member of a constant
@@ -330,20 +373,18 @@ bool Evaluator::store(Expression at, ConstantAddress to, Type type,
         return false;
     }
     auto place = view(to);
-    if (!place || to.offset() + size > place->size) {
+    uint32_t written = size;
+    if (bit_field)
+        written = bit_field_bytes(*bit_field);
+    if (!place || to.offset() + written > place->size) {
         (void)violated(Violation::OutsideLifetime, at);
         return false;
     }
     uint8_t *bytes = place->bytes + to.offset();
     uint8_t *mask = place->mask + to.offset();
     if (bit_field) {
-        uint64_t bits = low_bits(bit_field->bit_width())
-                        << bit_field->bit_shift();
-        uint64_t unit = raw_bytes(bytes, size);
-        unit = (unit & ~bits) | (stored << bit_field->bit_shift() & bits);
-        memcpy(bytes, &unit, size);
-        unit = raw_bytes(mask, size) | bits;
-        memcpy(mask, &unit, size);
+        set_bit_field_bits(bytes, *bit_field, stored);
+        set_bit_field_bits(mask, *bit_field, ~uint64_t{0});
         return true;
     }
     if (type.representation() == FundamentalType::Float)
@@ -924,12 +965,21 @@ Evaluated Evaluator::constant_address(uint64_t bits, Expression at,
     case Base::Label:
         return value(a);
     case Base::Object: {
+        /* (each thread has its own: [expr.const]/11 "an object with static
+           storage duration", and so of what a thread_local variable
+           extends) */
+        Optional<Variable> own;
+        if (initializing)
+            own = context.declaration(initializing->variable).as_variable();
+        bool per_thread = own && own->is_thread_local();
+        if (per_thread && a.same_object(object))
+            return violated(Violation::PointerToVariable, at, *own);
         if (self && a.same_object(object))
             return value(a.in(ConstantAddress::of_variable(*self)));
         auto place = memory.find(a.number());
         if (!place)
             return violated(Violation::OutsideLifetime, at);
-        if (!memory[*place].extended)
+        if (!memory[*place].extended || per_thread)
             return stated(at, temporary);
         Type type = context.bound_type(memory[*place].block.type);
         /* [impl.clang] ([expr.const]/2 has no such rule before CWG2828): a
@@ -987,9 +1037,8 @@ Evaluated Evaluator::kept_value(ConstantAddress place, Type type, Expression at,
         const uint8_t *mask = from.mask + found.offset;
         bool whole = true;
         if (found.member) {
-            uint64_t bits = low_bits(found.member->bit_width())
-                            << found.member->bit_shift();
-            whole = (raw_bytes(mask, size) & bits) == bits;
+            whole = bit_field_bits(mask, *found.member) ==
+                    low_bits(found.member->bit_width());
         } else {
             for (uint32_t i = 0; i < size; i++)
                 whole = whole && mask[i] == 0xff;

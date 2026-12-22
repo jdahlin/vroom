@@ -109,6 +109,28 @@ ExpressionRules::enumeration_cast(Expression value, Type result)
     return Optional<ConversionKind>();
 }
 
+/* [over.over]/1.6: the target is "an explicit type conversion", which names
+   [expr.type.conv], [expr.static.cast] and [expr.cast]: a reinterpret_cast's
+   operand is chosen without one (/3: a template-id of one function) */
+Analysed<Expression> ExpressionRules::overloaded_operand(Location at, Type to,
+                                                         Expression set,
+                                                         WrittenCast kinds)
+{
+    OverloadedAddress addresses(context);
+    if (kinds != WrittenCast::Reinterpret)
+        return addresses.resolved(set, to);
+    auto alone = addresses.alone(set);
+    if (!alone || alone->kind() != ExpressionKind::OverloadSet)
+        return alone;
+    Failed failed = context.ill_formed(at, "over.over",
+                                       "reinterpret_cast cannot resolve "
+                                       "overloaded function '{}' to type '{}'",
+                                       set.unresolved_name(), to);
+    for (uint32_t i = set.overload_count(); i > 0; i--)
+        context.note(set.overload(i - 1).where(), "candidate function");
+    return failed;
+}
+
 /* [expr.cast]/4: "The conversions performed by" a static_cast or a
    reinterpret_cast (each alone, or followed by a const_cast) "can be
    performed using the cast notation"; `kinds` says which a cast may
@@ -133,7 +155,7 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
         return dynamic_cast_value(at, to, operand);
     /* [over.over]/1: the target can be "an explicit type conversion" */
     if (OverloadedAddress::to_resolve(operand, to)) {
-        auto chosen = OverloadedAddress(context).resolved(operand, to);
+        auto chosen = overloaded_operand(at, to, operand, kinds);
         if (!chosen)
             return chosen.failure();
         operand = *chosen;

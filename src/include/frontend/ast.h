@@ -45,6 +45,8 @@ enum {
         << 3, /* currently prevents the new sibling-call transformation */
     CcAttributeFlagNodebug = 1u
         << 4, /* clang's nodebug (AstSymbolFlagNodebug) */
+    CcAttributeFlagRetain = 1u
+        << 5, /* ELF: in a section of its own, SHF_GNU_RETAIN */
 };
 
 /*

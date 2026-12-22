@@ -4,6 +4,7 @@
  * and sema/class/conversion-function.cpp.
  */
 #include "user-conversion.h"
+#include "enable-if.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
 #include "../declaration/declarations.h"
@@ -146,6 +147,13 @@ Checked UserConversionRules::functions(Expression a, Type to, Yields yields,
         ConversionSequence first = ranking.implicit_object(a, *f);
         if (first.form == ConversionSequence::Form::Bad)
             continue;
+        if (EnableIfRules::has_conditions(*f)) {
+            auto enabled = EnableIfRules(context).always_enabled(*f);
+            if (!enabled)
+                return enabled.failure();
+            if (!*enabled)
+                continue;
+        }
         bool lvalue = result.category() == ValueCategory::Lvalue;
         bool function = static_cast<bool>(result.type().as_function_type());
         if ((yields == Yields::Lvalue && !lvalue) ||
@@ -195,8 +203,14 @@ Analysed<bool> UserConversionRules::better(const Candidate &a,
     /* /2.4, /2.5 */
     auto t1 = OverloadResolution::template_of(a.function);
     auto t2 = OverloadResolution::template_of(b.function);
-    if (!t1 && !t2)
-        return ConstraintOrder(context).compare(a.function, b.function) < 0;
+    if (!t1 && !t2) {
+        int constrained =
+            ConstraintOrder(context).compare(a.function, b.function);
+        if (constrained != 0)
+            return constrained < 0;
+        return a.by_constructor == b.by_constructor &&
+               EnableIfRules(context).order(a.function, b.function) > 0;
+    }
     if (!t2)
         return false;
     if (!t1)

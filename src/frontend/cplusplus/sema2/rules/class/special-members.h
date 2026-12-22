@@ -116,6 +116,15 @@ class SpecialMemberRules
        operators declared implicitly where the class declares none, and
        what its defaulted ones are; done once, by what may use one */
     void declare_copies(Class c);
+    struct SubobjectCalls {
+        bool trivial = true;
+        bool unknown = false;
+        bool by_attribute = false;
+        void add(SpecialMemberRules &rules, Class of);
+    };
+    SubobjectCalls subobject_calls(Class c);
+    void settle_trivial_abi(Class c, bool usable);
+    Checked parameters_destroyed(Function f);
     /* an object of `c` is copied and assigned as its bytes, whatever the
        argument: it declares no constructor template, copy or move member
        or destructor, and its subobjects' classes are plain too */
