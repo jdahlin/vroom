@@ -28,6 +28,10 @@
 namespace cplusplus::sema2
 {
 
+/* [ext:clang_builtin_templates] */
+enum class BuiltinTemplate : uint8_t { MakeIntegerSeq, TypePackElement };
+inline constexpr size_t builtin_template_count = 2;
+
 /* analysis's state: the translation unit's source and diagnostics (its
    bases, diagnostics.h), the model it builds, and where analysis is */
 /* [dcl.enum]/5, /7, /8: what an enumeration is at its closing brace:
@@ -607,6 +611,11 @@ class Context : public Diagnostics
     FunctionParameters parameters_of(FunctionType type, Location at);
     /* [impl.clang]: the function of `builtin`, declared on first use of
        these types, found by no name lookup */
+    /* [ext:clang_builtin_templates]: the hidden template of the builtin
+       template named `name` (none: no such one), declared when first
+       named; and which one `of` is */
+    Optional<Template> builtin_template(Name name, Location at);
+    Optional<BuiltinTemplate> builtin_template_of(Template of) const;
     Function builtin_function(const BuiltinDescriptor &builtin, Location at,
                               Name name, Type returns,
                               CheckedSpan<const Type> parameters);
@@ -1353,6 +1362,8 @@ class Context : public Diagnostics
     Optional<Class> initializer_class;
     Optional<Type> object;
     Optional<Class> va_list_class;
+    /* (in step with BuiltinTemplate) */
+    std::array<Optional<Template>, builtin_template_count> builtin_templates;
     /* (in step with builtin_table) */
     std::array<Optional<Function>, builtin_table.size() + x86_builtin_count>
         builtin_functions;

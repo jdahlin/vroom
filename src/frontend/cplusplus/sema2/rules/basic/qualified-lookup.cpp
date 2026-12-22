@@ -249,6 +249,22 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                 return checked.failure();
         if (!found && region)
             return not_found_in(context, id, *region, "member");
+        /* [ext:clang_builtin_templates]: __make_integer_seq<...>:: */
+        if (!found && template_id && context.is_reserved(name)) {
+            auto named = DeclarationRules(context).builtin_template_id(
+                SimpleTemplateId(component));
+            if (!named)
+                return named.failure();
+            if (named->is_dependent()) {
+                dependent = *named;
+                continue;
+            }
+            auto within = region_of_type(context, component, *named);
+            if (!within)
+                return within.failure();
+            region = *within;
+            continue;
+        }
         if (!found)
             return context.ill_formed(id, "basic.lookup.qual",
                                       "use of undeclared identifier '{}'",

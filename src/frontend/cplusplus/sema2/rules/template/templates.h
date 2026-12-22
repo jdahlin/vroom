@@ -299,6 +299,13 @@ class TemplateRules
        dependent member of the current instantiation" */
     bool is_dependent(Template of,
                       const ScratchFrame<TemplateArgument> &arguments) const;
+    /* [ext:clang_builtin_templates]: the type the builtin template `of`'s
+       template-id with `given` is (builtin-templates.cpp) */
+    Analysed<Type> builtin_template_type(BuiltinTemplate which, Template of,
+                                         ScratchFrame<TemplateArgument> &given,
+                                         Location at);
+    Analysed<uint64_t> builtin_count(Type type, TemplateArgument argument,
+                                     Location at);
     /* [temp.alias]/2: the type the alias template `of`'s template-id
        with `arguments` is (none: invalid with them) */
     Substituted<Type>

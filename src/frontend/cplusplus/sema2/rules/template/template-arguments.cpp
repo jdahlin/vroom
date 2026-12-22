@@ -580,8 +580,7 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written)
     /* [lex.name]/3: a reserved name no declaration has is the
        implementation's (clang's builtin templates, __make_integer_seq) */
     if (!found && context.is_reserved(context.name(name)))
-        return context.not_yet(name, "lex.name",
-                               "a builtin template of the implementation");
+        return builtin_template_id(written);
     if (!of)
         return context.ill_formed(name, "temp.names", "'{}' is not a template",
                                   context.name(name));
@@ -628,6 +627,52 @@ bool TemplateRules::is_dependent(
     for (TemplateArgument argument : arguments)
         dependent = dependent || context.is_dependent(argument);
     return dependent;
+}
+
+/* [ext:clang_builtin_templates]: a template-id of a builtin template, its
+   arguments read by their written forms (__make_integer_seq's first is a
+   template's name) */
+Analysed<Type> DeclarationRules::builtin_template_id(SimpleTemplateId written)
+{
+    SimpleTemplateIdTemplateId id = written.template_id();
+    SyntaxElement name = id.name();
+    auto builtin =
+        context.builtin_template(context.name(name), context.location(name));
+    if (!builtin)
+        return context.not_yet(name, "lex.name",
+                               "a builtin template of the implementation");
+    BuiltinTemplate which = *context.builtin_template_of(*builtin);
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    template_argument_items(id.arguments(), &items);
+    ScratchFrame<TemplateArgument> given(context.scratch);
+    for (SyntaxElement argument : items) {
+        SyntaxElement ellipsis;
+        if (argument.is(PreprocessingOpOrPunc::Ellipsis)) {
+            ellipsis = argument;
+        } else if (given.empty() && which == BuiltinTemplate::MakeIntegerSeq) {
+            auto named = template_template_argument(argument);
+            if (!named)
+                return named.failure();
+            given.append(*named);
+        } else {
+            if (Checked checked =
+                    template_argument(none_value, 0, argument, true, given);
+                !checked)
+                return checked.failure();
+            ellipsis = syntax::expanded_type_id(argument).ellipsis;
+        }
+        if (!ellipsis)
+            continue;
+        TemplateArgument expanded = given.back();
+        if (!has_unexpanded_pack(context, expanded))
+            return context.ill_formed(ellipsis, "temp.variadic",
+                                      "pack expansion does not contain any "
+                                      "unexpanded parameter packs");
+        expanded.expansion = true;
+        given.set(given.size() - 1, expanded);
+    }
+    return TemplateRules(context).builtin_template_type(
+        which, *builtin, given, context.location(written));
 }
 
 Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,

@@ -365,6 +365,7 @@ class DeclarationRules
     Analysed<Type> decltype_specifier(DecltypeSpecifier written);
     /* [temp.names]/1: the class a class template's template-id names */
     Analysed<Type> template_id_type(SimpleTemplateId written);
+    Analysed<Type> builtin_template_id(SimpleTemplateId written);
     Analysed<Type> template_id_type(SimpleTemplateId written, Template of);
     /* [dcl.type.simple]: the type one simple-type-specifier names (of
        [expr.type.conv]) */

@@ -640,6 +640,33 @@ Function Context::declare_hidden_function(Scope target, Location at, Name name,
     return {storage, made};
 }
 
+Optional<Template> Context::builtin_template(Name name, Location at)
+{
+    static constexpr std::array<std::string_view, builtin_template_count>
+        spelled{"__make_integer_seq", "__type_pack_element"};
+    size_t length = 0;
+    const char *written = spelling(name, &length);
+    for (size_t i = 0; i < spelled.size(); i++) {
+        if (std::string_view(written, length) != spelled[i])
+            continue;
+        if (!builtin_templates[i]) {
+            ScratchFrame<TemplateParameter> none(scratch);
+            builtin_templates[i] = declare_hidden_template(
+                global, at, name, DeclarationKind::TypeAlias, none);
+        }
+        return builtin_templates[i];
+    }
+    return none_value;
+}
+
+Optional<BuiltinTemplate> Context::builtin_template_of(Template of) const
+{
+    for (size_t i = 0; i < builtin_templates.size(); i++)
+        if (builtin_templates[i] && *builtin_templates[i] == of)
+            return static_cast<BuiltinTemplate>(i);
+    return none_value;
+}
+
 Function Context::builtin_function(const BuiltinDescriptor &builtin,
                                    Location at, Name name, Type returns,
                                    CheckedSpan<const Type> parameters)

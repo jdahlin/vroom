@@ -336,7 +336,7 @@ SemaCXX/coroutine_handle-address-return-type.cpp	agree
 SemaCXX/coroutines.cpp	not-parsed
 SemaCXX/coroutines.cpp#2	not-parsed
 SemaCXX/crash-GH10518.cpp	agree
-SemaCXX/crash-GH49103-2.cpp	not-yet	lex.name
+SemaCXX/crash-GH49103-2.cpp	not-yet	temp.arg
 SemaCXX/crash-GH67914.cpp	not-parsed
 SemaCXX/crash-GH76228.cpp	not-yet	dcl.init
 SemaCXX/crash-GH78388.cpp	not-parsed
@@ -601,7 +601,7 @@ SemaCXX/warn-zero-nullptr-cxx20.cpp	agree
 SemaCXX/wasm-refs-and-tables.cpp	not-parsed
 SemaCXX/zero-length-arrays.cpp	not-yet	ext:gnu_zero_length_array
 SemaTemplate/GH161657.cpp	agree
-SemaTemplate/GH164330.cpp	not-yet	lex.name
+SemaTemplate/GH164330.cpp	not-yet	class.base.init
 SemaTemplate/GH176155.cpp	agree
 SemaTemplate/GH71595.cpp	not-yet	temp.friend
 SemaTemplate/GH75426.cpp	not-yet	temp.friend
@@ -663,7 +663,7 @@ SemaTemplate/subst-into-subst.cpp	agree
 SemaTemplate/temp_arg_nontype_arg_type.cpp	agree
 SemaTemplate/temp_arg_nontype_cxx20.cpp	not-yet	ext:gnu_complex
 SemaTemplate/temp_arg_nontype_ref.cpp	not-yet	temp.class.spec
-SemaTemplate/temp_arg_string_printing.cpp	not-yet	lex.name
+SemaTemplate/temp_arg_string_printing.cpp	not-yet	ext:gnu_compound_literals
 SemaTemplate/temp_arg_template_p0522.cpp	not-yet	temp.arg.template
 SemaTemplate/temp_explicit.cpp	not-yet	class.pre
 SemaTemplate/template-args-deduction-aggregates.cpp	agree

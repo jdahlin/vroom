@@ -35,7 +35,7 @@ abi.mangle-inline-variable-closure-argument	compiles
 abi.mangle-lambda-constraint	not-yet	temp.inst
 abi.mangle-local-enumeration	not-yet	abi:mangling-scope
 abi.mangle-local-in-constructor	compiles
-abi.mangle-make-integer-seq-braced	not-yet	lex.name
+abi.mangle-make-integer-seq-braced	compiles
 abi.mangle-member-of-decltype-alias	compiles
 abi.mangle-member-of-type-transformation	compiles
 abi.mangle-member-template-call	compiles
@@ -104,7 +104,7 @@ alias-template-argument-not-dependent	compiles
 alias-template-constrained-dependent	compiles
 alias-template-cv	compiles
 alias-template-deduction-general	not-yet	over.match.class.deduct
-alias-template-dependent-length-in-body	not-yet	lex.name
+alias-template-dependent-length-in-body	compiles
 alias-template-functional-cast	compiles
 alias-template-names-argument-closure	compiles
 alias-template-nontype-pack	compiles
@@ -1228,7 +1228,7 @@ expr.typeid-static-type-and-constant-address	not-yet	expr.const
 expr.unary.noexcept-temporary-destructor	compiles
 expr.unary.noexcept.member-pointer	compiles
 ext-clang-builtin-thread-pointer	not-yet	lex.name
-ext-clang-type-pack-element-cv	not-yet	lex.name
+ext-clang-type-pack-element-cv	compiles
 ext-vector-bool-reduce	compiles
 ext-vector-bool	compiles
 ext-vector-component	compiles
@@ -1301,7 +1301,7 @@ float-conversion-quiets-snan	not-yet	expr.const
 float128-literal-and-cast	compiles
 float16-constant-folding	compiles
 fold-lookahead-template-arguments	compiles
-fold-many-temporaries	not-yet	lex.name
+fold-many-temporaries	compiles
 folded-array-bound	compiles
 for-range-attribute	compiles
 forced-include-names	compiles
@@ -1592,8 +1592,8 @@ long-double-libm	compiles
 long-double-literal-narrowing	compiles
 lookup-past-horizon-goes-outward	compiles
 loop-bound-reload-fold	compiles
-make-integer-seq-dependent-length-expression	not-yet	lex.name
-make-integer-seq	not-yet	lex.name
+make-integer-seq-dependent-length-expression	compiles
+make-integer-seq	compiles
 make-signedness	not-yet	dcl.pre
 mangle-alias-decltype-bindings	compiles
 mangle-alias-expansion	compiles
@@ -1617,7 +1617,7 @@ mangle-dependent-argument-operators	compiles
 mangle-dependent-array-bound	compiles
 mangle-dependent-braced-type	compiles
 mangle-dependent-casts	compiles
-mangle-dependent-integer-seq	not-yet	lex.name
+mangle-dependent-integer-seq	compiles
 mangle-dependent-logical-operators	compiles
 mangle-dependent-nested-member-value	compiles
 mangle-explicit-instantiation-pack	compiles
@@ -2328,6 +2328,7 @@ sema2-boolean-conversions	compiles
 sema2-boolean-pointer	compiles
 sema2-boolean-static	compiles
 sema2-builtin-invoke	compiles
+sema2-builtin-templates	compiles
 sema2-builtins-arithmetic	compiles
 sema2-builtins-core	compiles
 sema2-builtins-memory	compiles
@@ -3123,7 +3124,7 @@ trivially-copyable-template-assignment	compiles
 trivially-equality-comparable-user-operator	not-yet	ext:clang_type_traits
 two-function-parameter-packs	compiles
 type-constraint-trailing-pack	compiles
-type-pack-element	not-yet	lex.name
+type-pack-element	compiles
 type-traits-class-properties	not-yet	ext:clang_type_traits
 type-traits-relocatable	not-yet	ext:clang_type_traits
 typedef-aligned-below-scalar	not-yet	ext:gnu_attributes

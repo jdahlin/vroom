@@ -650,7 +650,9 @@ Analysed<bool> Substitution::substituted_arguments(
             return false;
         made.append(**substituted);
     }
-    if (leading || (!expanded && !named))
+    /* (a builtin template has no parameters to arrange them among) */
+    if (leading || (!expanded && !named) ||
+        context.builtin_template_of(named.value_or(of.of())))
         return true;
     return TemplateRules(context).arranged(named.value_or(of.of()), made,
                                            point);
@@ -706,6 +708,19 @@ Substitution::template_type(Template of, ScratchFrame<TemplateArgument> &given)
 {
     if (of.parameter_position())
         return made(Specializations(context).written(of, given.span()));
+    if (auto builtin = context.builtin_template_of(of)) {
+        Diagnostics::Trap trap(context);
+        auto applied = TemplateRules(context).builtin_template_type(
+            *builtin, of, given, point);
+        if (!applied && applied.failure().why == Failure::Diagnosed &&
+            trap.sprung()) {
+            trap.answered();
+            return invalid();
+        }
+        if (!applied)
+            return applied.failure();
+        return made(*applied);
+    }
     /* [temp.arg.template]/1: an alias template as the argument: the type
        its template-id is ([temp.alias]/2) */
     if (of.templated() == DeclarationKind::TypeAlias) {
