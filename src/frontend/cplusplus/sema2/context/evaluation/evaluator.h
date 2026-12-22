@@ -28,6 +28,22 @@ enum class EvaluationPurpose : uint8_t {
     /* the initial value of an object of static storage duration: as
        Language, and also what clang computes though /5 forbids it */
     StaticObject,
+    /* [impl.clang]: what clang writes into an object of static storage
+       duration that no constant expression initializes: as a condition of
+       the code's, and numbers as pointers and addresses as integers */
+    StaticData,
+};
+
+/* the bytes [impl.clang]'s fold made of an initializer, zeros where
+   nothing was given, and the addresses among them */
+struct StaticData {
+    OwnedArray<uint8_t> bytes;
+    struct Address {
+        uint32_t offset = 0;
+        ConstantAddress at;
+        Location where;
+    };
+    OwnedArray<Address> addresses;
 };
 
 enum class EvaluationStatus : uint8_t {
@@ -135,6 +151,9 @@ class Evaluator
     /* [impl.clang]: does __builtin_constant_p's operand have a value, the
        const floating variables read too */
     EvaluationResult probe_operand(Expression prvalue);
+    /* [impl.clang]: `init` as the object of `type`, when every part folds
+       (StaticData); false: code is to initialize it */
+    bool static_data(Expression init, Type type, struct StaticData &made);
     /* [dcl.constexpr]/6: the one evaluation of a function without
        parameters, at its definition */
     EvaluationResult definition(Function f, Statement body);
@@ -488,6 +507,31 @@ class Evaluator
         return {.jump = Jump::Failed};
     }
 
+    bool fold_part(Expression e, Type type, uint64_t offset,
+                   struct StaticData &made);
+    bool fold_value(Expression e, Type type, uint64_t offset,
+                    struct StaticData &made);
+    EvaluationResult fold_leaf(Expression e);
+    /* [impl.clang]: a pointer may be a number (StaticData) */
+    bool numbers() const
+    {
+        return purpose == EvaluationPurpose::StaticData;
+    }
+    ConstantAddress number_address(uint64_t number)
+    {
+        if (!number)
+            return {};
+        return ConstantAddress::of_number(memory.number_index(number));
+    }
+    /* the number a pointer to no object is */
+    Optional<uint64_t> number_of(ConstantAddress at) const
+    {
+        if (at.is_null())
+            return uint64_t{0};
+        if (at.base() != Base::Null)
+            return none_value;
+        return memory.number_at(at.number() - 1);
+    }
     bool folding() const
     {
         return purpose == EvaluationPurpose::Folding;

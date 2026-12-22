@@ -184,6 +184,15 @@ Evaluated Evaluator::conversion(Expression e)
         Evaluated operand = prvalue(e.operand());
         if (!operand)
             return operand;
+        /* [impl.clang]: static data keeps a pointer that is a number */
+        if (numbers() && e.conversion() == ConversionKind::IntegralToPointer)
+            return value(number_address(operand.value));
+        if (numbers()) {
+            if (auto number = number_of(operand.address()))
+                return value(
+                    context.integral_value(*number, e.type().representation()));
+            return violated(Violation::None, e);
+        }
         /* [impl.clang]: what __builtin_constant_p folds keeps an address
            as a number, which the model does not */
         if (operand.value != 0 && reads_floating)

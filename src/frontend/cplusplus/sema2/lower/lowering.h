@@ -237,15 +237,8 @@ class Lowering
                             codegen::gen::FunctionBuilder &b);
     bool constant_object(Variable v);
     /* (constants.cpp) */
-    struct StaticBytes {
-        OwnedArray<uint8_t> bytes;
-        OwnedArray<cc::RawRelocation> relocations;
-    };
-    Optional<int64_t> folded_number(Expression e);
-    Optional<int64_t> folded_place(Expression e);
-    Optional<int64_t> folded_arithmetic(Expression e);
-    bool fold_static(Expression e, Type type, uint64_t offset,
-                     StaticBytes &made);
+    bool relocate(const StaticData &made,
+                  OwnedArray<cc::RawRelocation> &relocations);
     void initialize_base(Class base, codegen::gen::Value at,
                          const BaseSubobject &subobject,
                          Optional<Function> constructor,
@@ -329,8 +322,6 @@ class Lowering
         int64_t value = 0;
     };
     OwnedArray<LateConstant> late_constants;
-    bool address_number(Variable v, Expression e, const OwnedBuffer &name,
-                        ObjectLinkage linkage);
     codegen::gen::Value no_value(Type type, codegen::gen::FunctionBuilder &b);
     Optional<int64_t> decided(Expression condition);
     codegen::gen::Value tested(Expression condition,

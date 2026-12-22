@@ -54,6 +54,13 @@ Evaluated Evaluator::pointer_sum(Expression at, Type pointer,
 {
     if (!elements)
         return value(from);
+    if (numbers() && number_of(from)) {
+        auto layout = context.layout(pointer.as_pointer()->pointee());
+        if (!layout || !layout->size)
+            return violated(Violation::None, at);
+        return value(number_address(
+            *number_of(from) + static_cast<uint64_t>(elements) * layout->size));
+    }
     if (from.is_null())
         return stated(at, "cannot perform pointer arithmetic on null pointer");
     Type element = pointer.as_pointer()->pointee();
@@ -89,13 +96,16 @@ Evaluated Evaluator::pointer_difference(Expression at, Type pointer,
 {
     if (left.same_place(right))
         return value(0);
-    if (!left.same_object(right))
+    bool numbered = numbers() && number_of(left) && number_of(right);
+    if (!numbered && !left.same_object(right))
         return stated(at, "subtracted pointers are not elements of the same "
                           "array");
     auto layout = context.layout(pointer.as_pointer()->pointee());
     if (!layout || !layout->size)
         return unsupported(at, "a difference of these pointers");
     int64_t bytes = int64_t{left.offset()} - right.offset();
+    if (numbered)
+        bytes = static_cast<int64_t>(*number_of(left) - *number_of(right));
     return value(
         static_cast<uint64_t>(bytes / static_cast<int64_t>(layout->size)));
 }

@@ -461,7 +461,8 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
         /* (a constexpr variable has no object to read: its initializer is
            a constant expression, which lowering's fold evaluates as one) */
         Restore<EvaluationPurpose> as(purpose);
-        if (variable.is_constexpr())
+        /* (nor does static data's fold publish a number) */
+        if (variable.is_constexpr() || numbers())
             purpose = EvaluationPurpose::Language;
         Restore<bool> dynamic(dynamic_initializer,
                               folded && variable.storage_duration() ==
@@ -649,10 +650,14 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
         if (!object)
             return object;
         ConstantAddress at = object.address();
+        DataMember member = glvalue.accessed_member();
+        /* [impl.clang] offsetof's idiom: a member of a number */
+        if (numbers() && number_of(at) && !member.bit_width() &&
+            !member.type().as_reference())
+            return value(number_address(*number_of(at) + member.offset()));
         if (at.is_null() || at.is_past_end())
             return stated(glvalue, "cannot access field of null pointer or "
                                    "of one past the end of an object");
-        DataMember member = glvalue.accessed_member();
         at = member_place(at, member);
         auto reference = member.type().as_reference();
         if (!reference)
@@ -686,7 +691,7 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
         return locate_through_pointer(glvalue);
     case ExpressionKind::Indirection: {
         Evaluated pointer = prvalue(glvalue.operand());
-        if (pointer && !pointer.value)
+        if (pointer && !pointer.value && !numbers())
             return stated(glvalue, "dereferencing a null pointer is not "
                                    "allowed in a constant expression");
         return pointer;

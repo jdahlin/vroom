@@ -6,6 +6,8 @@ cast global
 distance global
 early global
 elements global
+fa global
+fv global
 m1 global
 main global
 mixed global

@@ -137,6 +137,21 @@ class ConstantMemory
         return view(kept_bytes, kept_blocks[block]);
     }
 
+    /* [impl.clang] a pointer that is a number (static data's fold), by
+       its index; equal numbers have one */
+    uint32_t number_index(uint64_t number)
+    {
+        for (uint32_t i = 0; i < numbers.size(); i++)
+            if (numbers[i] == number)
+                return i;
+        numbers.append(number);
+        return numbers.size() - 1;
+    }
+    uint64_t number_at(uint32_t i) const
+    {
+        return numbers[i];
+    }
+
     /* one evaluation inside another (a variable's initializer) leaves the
        serials alone; the outermost starts them again */
     uint32_t evaluations = 0;
@@ -175,6 +190,7 @@ class ConstantMemory
     OwnedArray<uint64_t> kept_bytes;
     OwnedArray<ConstantBlock> kept_blocks;
     OwnedArray<Optional<DeclarationIndex>> kept_owners;
+    OwnedArray<uint64_t> numbers;
 };
 
 } // namespace cplusplus::sema2

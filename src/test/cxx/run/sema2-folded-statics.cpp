@@ -10,6 +10,9 @@ struct N { int w; int *member; };
 struct M { int *p; };
 struct A { unsigned long long a; };
 struct B { int w; int bits : 4; int *p; };
+struct F { int w; float x; double y; bool set; int *p; };
+extern F fv;
+extern F fa[3];
 extern int elements[4];
 extern int *cast;
 extern long long distance;
@@ -35,6 +38,11 @@ int seen()
     if (mixed.w != 2 || mixed.bits != 2 ||
         mixed.p != reinterpret_cast<int *>(8192))
         return 6;
+    /* (a float beside a part that folds is its own four bytes) */
+    if (fv.w != 2 || fv.x != 1.5f || fv.y != 5.0 || !fv.set)
+        return 7;
+    if (fa[0].x != 3.5f || fa[1].x != 0 || __builtin_signbit(fa[2].x) == 0)
+        return 8;
     return 0;
 }
 int *cast = reinterpret_cast<int *>(4096ull * f());
@@ -45,4 +53,8 @@ N nb = {f(), &static_cast<S *>(nullptr)->member};
 M m1 = {reinterpret_cast<int *>(8192)};
 A ad = {reinterpret_cast<unsigned long long>(&elements[2])};
 B mixed = {f(), f(), reinterpret_cast<int *>(4096ull * f())};
+F fv = {f(), 1.5f, 2.5 * f(), true, reinterpret_cast<int *>(4096ull * f())};
+F fa[3] = {{f(), 3.5f, 0, false, reinterpret_cast<int *>(4096ull * f())},
+           {},
+           {0, -0.0f}};
 int main() { return early; }

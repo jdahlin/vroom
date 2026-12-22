@@ -142,6 +142,10 @@ void Lowering::objects_named(Expression folded)
     case ExpressionKind::Unary:
         objects_named(folded.operand());
         return;
+    case ExpressionKind::Aggregate:
+        for (Expression element : folded.arguments())
+            objects_named(element);
+        return;
     case ExpressionKind::Binary:
         objects_named(folded.left());
         objects_named(folded.right());

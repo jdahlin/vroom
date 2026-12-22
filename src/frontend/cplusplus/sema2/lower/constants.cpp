@@ -173,254 +173,21 @@ void Lowering::contents(Symbol symbol, ConstantView kept, Location at)
                                                            relocations.size()));
 }
 
-/* [impl.clang]: the number an integer is, or a pointer to no object (one
-   made of an integer, or into an object at null, offsetof's idiom): what
-   clang folds though no constant expression ([expr.const]/5.15) */
-Optional<int64_t> Lowering::folded_number(Expression e)
+/* the addresses among `made`'s bytes as relocations; none: one has no
+   symbol (refused) */
+bool Lowering::relocate(const StaticData &made,
+                        OwnedArray<cc::RawRelocation> &relocations)
 {
-    bool pointer = static_cast<bool>(e.type().as_pointer());
-    if (e.is_prvalue() && !pointer)
-        if (auto known = decided(e))
-            return known;
-    switch (e.kind()) {
-    case ExpressionKind::Conversion: {
-        Expression operand = e.operand();
-        switch (e.conversion()) {
-        case ConversionKind::NullPointer:
-            /* ([conv.ptr]/1: a call that returns std::nullptr_t is made) */
-            if (!folded_number(operand))
-                return none_value;
-            return 0;
-        case ConversionKind::Identity:
-        case ConversionKind::Qualification:
-        case ConversionKind::Pointer:
-        case ConversionKind::PointerFromVoid:
-        case ConversionKind::PointerToVoid:
-            return folded_number(operand);
-        case ConversionKind::Integral:
-        case ConversionKind::IntegralToPointer:
-        case ConversionKind::PointerToIntegral:
-            break;
-        default:
-            return none_value;
-        }
-        auto number = folded_number(operand);
-        if (!number)
-            return none_value;
-        /* (a pointer is as wide as unsigned long long) */
-        FundamentalType from = FundamentalType::UnsignedLongLongInt;
-        FundamentalType to = FundamentalType::UnsignedLongLongInt;
-        if (!operand.type().as_pointer())
-            from = operand.type().representation();
-        if (!pointer)
-            to = e.type().representation();
-        return static_cast<int64_t>(
-            context.converted_value(static_cast<uint64_t>(*number), from, to)
-                .value);
-    }
-    case ExpressionKind::AddressOf:
-        return folded_place(e.operand());
-    case ExpressionKind::Binary:
-        return folded_arithmetic(e);
-    default:
-        return none_value;
-    }
-}
-
-/* ... the number the address of the glvalue `e` is */
-Optional<int64_t> Lowering::folded_place(Expression e)
-{
-    if (e.kind() == ExpressionKind::Indirection)
-        return folded_number(e.operand());
-    if (e.kind() != ExpressionKind::Member)
-        return none_value;
-    DataMember member = e.accessed_member();
-    if (member.bit_width())
-        return none_value;
-    Optional<int64_t> object;
-    if (e.object().type().as_pointer())
-        object = folded_number(e.object());
-    else
-        object = folded_place(e.object());
-    if (!object)
-        return none_value;
-    return *object + static_cast<int64_t>(member.offset());
-}
-
-/* ... a sum or difference of such numbers, pointers counting elements */
-Optional<int64_t> Lowering::folded_arithmetic(Expression e)
-{
-    BinaryOperator op = e.binary_operator();
-    if (op != BinaryOperator::Add && op != BinaryOperator::Subtract)
-        return none_value;
-    auto left = folded_number(e.left());
-    if (!left)
-        return none_value;
-    auto right = folded_number(e.right());
-    if (!right)
-        return none_value;
-    auto x = e.left().type().unqualified().as_pointer();
-    auto y = e.right().type().unqualified().as_pointer();
-    int64_t size = 1;
-    if (x || y) {
-        auto pointer = x;
-        if (!pointer)
-            pointer = y;
-        auto layout = context.layout(pointer->pointee());
-        if (!layout || !layout->size)
-            return none_value;
-        size = static_cast<int64_t>(layout->size);
-    }
-    if (x && y)
-        return (*left - *right) / size;
-    int64_t a = *left;
-    int64_t b = *right;
-    if (x)
-        b *= size;
-    if (y)
-        a *= size;
-    int64_t made = a + b;
-    if (op == BinaryOperator::Subtract)
-        made = a - b;
-    if (e.type().as_pointer())
-        return made;
-    return static_cast<int64_t>(
-        context
-            .converted_value(static_cast<uint64_t>(made),
-                             FundamentalType::UnsignedLongLongInt,
-                             e.type().representation())
-            .value);
-}
-
-/* [impl.clang]: the object of an aggregate no constant expression
-   initializes, when every element folds: `type`'s bytes at `offset` of
-   `made`, and the addresses among them; false: the code initializes it */
-bool Lowering::fold_static(Expression e, Type type, uint64_t offset,
-                           StaticBytes &made)
-{
-    if (e.kind() == ExpressionKind::ValueInitialize)
-        return is_zero_initializer(e);
-    if (auto array = type.as_array()) {
-        if (e.kind() != ExpressionKind::Aggregate || !e.argument_count())
+    for (const StaticData::Address &address : made.addresses) {
+        auto target = designated_symbol(address.at, address.where);
+        if (!target)
             return false;
-        auto layout = context.layout(array->element());
-        uint32_t given = e.argument_count();
-        for (uint64_t i = 0; i < array->bound(); i++) {
-            Expression element = e.argument(
-                static_cast<uint32_t>(std::min<uint64_t>(i, given - 1)));
-            /* (the elements past the initializers, of zeros, are there) */
-            if (i >= given && is_zero_initializer(element))
-                break;
-            if (!fold_static(element, array->element(),
-                             offset + i * layout->size, made))
-                return false;
-        }
-        return true;
+        relocations.append({.offset = address.offset,
+                            .reference = target->reference(),
+                            .addend = address.at.offset(),
+                            .size = 8,
+                            .image_relative = false});
     }
-    if (auto c = type.as_class()) {
-        if (e.kind() != ExpressionKind::Aggregate ||
-            c->key() == ClassKey::Union || !c->bases().empty())
-            return false;
-        uint32_t i = 0;
-        for (Declaration d : c->members()) {
-            auto member = d.as_data_member();
-            if (!member || (member->bit_width() && member->name() == Name(0)))
-                continue;
-            if (i == e.argument_count())
-                break;
-            Expression element = e.argument(i++);
-            uint64_t at = offset + member->offset();
-            if (!member->bit_width()) {
-                if (!fold_static(element, member->type(), at, made))
-                    return false;
-                continue;
-            }
-            auto number = folded_number(element);
-            if (!number)
-                return false;
-            auto bits = static_cast<uint64_t>(*number);
-            for (uint32_t k = 0; k < member->bit_width(); k++) {
-                uint64_t bit = member->bit_shift() + uint64_t{k};
-                made.bytes[at + bit / 8] |=
-                    static_cast<uint8_t>((bits >> k & 1) << bit % 8);
-            }
-        }
-        return true;
-    }
-    auto scalar = scalar_of(type);
-    if (!scalar || type.as_member_pointer())
-        return false;
-    uint32_t size = scalar_bytes(*scalar);
-    /* an address: a pointer's, or one converted to an integer as wide */
-    Expression address = e;
-    while (address.kind() == ExpressionKind::Conversion &&
-           (address.conversion() == ConversionKind::Integral ||
-            address.conversion() == ConversionKind::PointerToIntegral ||
-            address.conversion() == ConversionKind::Identity) &&
-           size == 8)
-        address = address.operand();
-    if (address.type().as_pointer()) {
-        EvaluationResult result = conditions.evaluate_condition(address);
-        if (result.status == EvaluationStatus::Value) {
-            ConstantAddress pointed = ConstantAddress::from_value(result.value);
-            if (pointed.is_null())
-                return true;
-            if (pointed.base() == ConstantAddress::Base::Object)
-                return false;
-            auto target = designated_symbol(pointed, address.where());
-            if (!target)
-                return false;
-            made.relocations.append({.offset = static_cast<uint32_t>(offset),
-                                     .reference = target->reference(),
-                                     .addend = pointed.offset(),
-                                     .size = 8,
-                                     .image_relative = false});
-            return true;
-        }
-    }
-    auto number = folded_number(e);
-    if (!number)
-        return false;
-    int64_t held = *number;
-    memcpy(made.bytes.data() + offset, &held, size);
-    return true;
-}
-
-/* [impl.clang]: a constant address converted to an integer as wide
-   ([expr.reinterpret.cast]/4) is data, a relocation, though no constant
-   expression */
-bool Lowering::address_number(Variable v, Expression e, const OwnedBuffer &name,
-                              ObjectLinkage linkage)
-{
-    while (e.kind() == ExpressionKind::Conversion &&
-           (e.conversion() == ConversionKind::Integral ||
-            e.conversion() == ConversionKind::Identity) &&
-           context.layout(e.type())->size == 8)
-        e = e.operand();
-    if (e.kind() != ExpressionKind::Conversion ||
-        e.conversion() != ConversionKind::PointerToIntegral ||
-        context.layout(e.type())->size != 8 ||
-        context.layout(v.type())->size != 8)
-        return false;
-    EvaluationResult result = initialization.evaluate(e.operand());
-    if (result.status != EvaluationStatus::Value)
-        return false;
-    ConstantAddress address = ConstantAddress::from_value(result.value);
-    if (address.is_null() || address.base() == ConstantAddress::Base::Object)
-        return false;
-    auto target = designated_symbol(address, e.where());
-    if (!target)
-        return false;
-    cc::RawRelocation relocation{.offset = 0,
-                                 .reference = target->reference(),
-                                 .addend = address.offset(),
-                                 .size = 8,
-                                 .image_relative = false};
-    std::array<uint8_t, 8> bytes{};
-    symbols[v.index()] =
-        back_end.object(name.data(), name.size(), 8, 8, false, linkage);
-    back_end.contents(*symbols[v.index()], bytes.data(), bytes.size(),
-                      CheckedSpan<const cc::RawRelocation>(&relocation, 1));
     return true;
 }
 
@@ -456,11 +223,17 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
             return StaticInitialization::Constant;
         }
     auto initializer = v.initializer();
+    /* (a pointer that is a number) */
+    StaticData folded;
     if (initializer && scalar && *scalar == Scalar::Ptr && !type.as_reference())
-        if (auto number = folded_number(*initializer)) {
-            symbols[v.index()] =
-                back_end.defined_object(name.data(), name.size(), *scalar,
-                                        *number, type.is_const(), linkage);
+        if (conditions.static_data(*initializer, type, folded) &&
+            folded.addresses.empty()) {
+            uint64_t number = 0;
+            memcpy(&number, folded.bytes.data(), folded.bytes.size());
+            symbols[v.index()] = back_end.defined_object(
+                name.data(), name.size(), *scalar, static_cast<int64_t>(number),
+                type.is_const(), linkage);
+            objects_named(*initializer);
             return StaticInitialization::Constant;
         }
     /* [dcl.init]/7: (an array of) a class whose default constructor is
@@ -488,36 +261,36 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
                                 "lowering this constexpr variable's object");
                 return StaticInitialization::Refused;
             }
-            if (scalar && *scalar != Scalar::Ptr) {
-                /* [impl.clang]: data, too, when it is constant to an
-                   evaluation that is not manifestly one ([meta.const.eval]) */
-                if (auto known = folded_number(*initializer)) {
+            /* [impl.clang]: data, too, when it folds */
+            if (!type.as_reference() &&
+                conditions.static_data(*initializer, type, folded)) {
+                OwnedArray<cc::RawRelocation> relocations;
+                if (!relocate(folded, relocations))
+                    return StaticInitialization::Refused;
+                objects_named(*initializer);
+                if (scalar && *scalar != Scalar::Ptr && relocations.empty()) {
+                    uint64_t bits = 0;
+                    memcpy(&bits, folded.bytes.data(), folded.bytes.size());
+                    int64_t known = held_value(type, bits);
                     symbols[v.index()] = back_end.defined_object(
-                        name.data(), name.size(), *scalar, *known,
+                        name.data(), name.size(), *scalar, known,
                         type.is_const(), linkage);
                     if (type.is_const() && !type.is_volatile())
-                        late_constants.append({.of = v, .value = *known});
+                        late_constants.append({.of = v, .value = known});
                     return StaticInitialization::Constant;
                 }
-                if (address_number(v, *initializer, name, linkage))
-                    return StaticInitialization::Constant;
+                symbols[v.index()] =
+                    back_end.object(name.data(), name.size(), layout.size,
+                                    layout.alignment, false, linkage);
+                back_end.contents(*symbols[v.index()], folded.bytes.data(),
+                                  folded.bytes.size(),
+                                  CheckedSpan<const cc::RawRelocation>(
+                                      relocations.data(), relocations.size()));
+                return StaticInitialization::Constant;
             }
             symbols[v.index()] =
                 back_end.object(name.data(), name.size(), layout.size,
                                 layout.alignment, false, linkage);
-            if (!scalar && !type.as_reference()) {
-                StaticBytes made;
-                made.bytes.resize(layout.size);
-                memset(made.bytes.data(), 0, layout.size);
-                if (fold_static(*initializer, type, 0, made)) {
-                    back_end.contents(
-                        *symbols[v.index()], made.bytes.data(),
-                        made.bytes.size(),
-                        CheckedSpan<const cc::RawRelocation>(
-                            made.relocations.data(), made.relocations.size()));
-                    return StaticInitialization::Constant;
-                }
-            }
             zero_contents(*symbols[v.index()], type);
             return StaticInitialization::Dynamic;
         }
