@@ -12,6 +12,7 @@
 #include "../basic/main-function.h"
 #include "../initialization/initialization.h"
 #include "../class/access.h"
+#include "../../context/expression-nodes.h"
 #include "../../context/restore.h"
 
 namespace cplusplus::sema2
@@ -170,6 +171,9 @@ Failed DeclarationRules::incomplete_variable(SyntaxElement id, Type type)
                                       "type needs an explicit size or an "
                                       "initializer");
         incomplete = array->element();
+        if (auto inner = incomplete.as_array(); inner && inner->is_variable())
+            return context.not_yet(id, "ext:clang_vla",
+                                   "an array of variable length arrays");
     }
     return context.ill_formed(id, "basic.def",
                               "variable has incomplete type '{}'", incomplete);
@@ -646,13 +650,12 @@ Checked DeclarationRules::constexpr_variable(SyntaxElement id, Type type,
        shall be initialized" (every type of the model but void, refused
        before, is a literal type) */
     /* (an object of class type is initialized by its default constructor,
-       [dcl.init]/7: not analysed yet for a constexpr one) */
+       [dcl.init]/7) */
+    Type element = type;
+    while (auto array = element.as_array())
+        element = array->element();
     if (constexpr_.kind == ConstexprKind::Constexpr && !initialized &&
-        type.as_class())
-        return context.not_yet(id, "dcl.constexpr",
-                               "a constexpr object of class type "
-                               "default-initialized");
-    if (constexpr_.kind == ConstexprKind::Constexpr && !initialized) {
+        !element.as_class() && !type.is_dependent()) {
         return context.ill_formed(
             id, "dcl.constexpr", "a constexpr variable without an initializer");
     }
@@ -798,7 +801,18 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     /* [dcl.init]/7: "If a program calls for the
        default-initialization of an object of a const-qualified type T, T
        shall be a const-default-constructible class type" */
-    if (defines && !initializer && type.is_const()) {
+    /* (a constexpr object is const, [dcl.constexpr]/10; a dependent type's
+       is judged at instantiation; a static data member defined after its
+       initializer in the class has that one, [class.static.data]/4) */
+    if (constexpr_.kind == ConstexprKind::Constexpr)
+        type = context.qualified(type, {.const_ = true});
+    bool in_class = false;
+    if (class_member && !static_member_declaration)
+        if (auto declared = context.scope().find(context.name(id)))
+            if (auto member = declared->as_variable())
+                in_class = static_cast<bool>(member->initializer());
+    if (defines && !initializer && type.is_const() && !type.is_dependent() &&
+        !in_class) {
         Type element = type;
         while (auto array = element.as_array())
             element = array->element();
@@ -818,11 +832,6 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                                       "of const type '{}'",
                                       type);
     }
-    /* [dcl.constexpr]/10: "A constexpr specifier used in an object
-       declaration declares the object as const" (before its linkage and
-       an earlier declaration's type are compared) */
-    if (constexpr_.kind == ConstexprKind::Constexpr)
-        type = context.qualified(type, {.const_ = true});
     /* [basic.link]/3.2: a namespace-scope name has internal linkage when
        it is "a non-template variable of non-volatile const-qualified type,
        unless it is declared in the scope of a module interface unit ...
@@ -839,8 +848,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                 earlier && earlier->is_constexpr() &&
                 constexpr_.kind == ConstexprKind::Constexpr)
                 return *earlier;
-    if (Checked checked = constexpr_variable(id, type, constexpr_,
-                                             static_cast<bool>(initializer));
+    if (Checked checked =
+            constexpr_variable(id, type, constexpr_, initializer || in_class);
         !checked)
         return checked.failure();
     if (Checked checked = parameter_not_redeclared(id); !checked)
@@ -884,8 +893,9 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
             return context.not_yet(specifiers.inline_, "dcl.inline",
                                    "an inline redeclaration of a variable "
                                    "not declared inline");
-        auto again = variable_redeclaration(id, *earlier, type,
-                                            static_ && !class_member, defines);
+        auto again = variable_redeclaration(
+            id, *earlier, type, static_ && !class_member, defines,
+            constexpr_.kind != ConstexprKind::None);
         if (!again || !defines)
             return again;
         defined = *again;
@@ -923,17 +933,32 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        object is default-initialized." (/7: an object of class type by its
        default constructor) */
     if (!initializer) {
-        auto c = type.as_class();
-        if (!c || !defines || extern_)
+        if (!defines || extern_ || in_class || type.is_dependent() ||
+            type.as_reference())
             return *defined;
         InitializationRules initialization(
             context,
             {.kind = InitializedEntity::Kind::Variable, .written = id});
-        auto made = initialization.default_initialize(id, *c);
+        auto made =
+            initialization.default_initialize(id, context.location(id), type);
         if (!made)
             return made.failure();
-        if (*made)
-            context.initialize_variable(*defined, **made);
+        /* (an implicit default constructor is no expression: of a constexpr
+           object, whose members it must all initialize, it makes what
+           value-initialization does) */
+        if (!*made && defined->is_constexpr())
+            made = Optional<Expression>(
+                new (context) ValueInitialized(context.location(id), type));
+        if (!*made)
+            return *defined;
+        if (defined->is_constexpr()) {
+            auto constant = initialization.is_constant_object(type, **made);
+            if (!constant)
+                return constant.failure();
+            if (!*constant)
+                return not_constant(id, initialization, **made, type);
+        }
+        context.initialize_variable(*defined, **made);
         return *defined;
     }
     InitializationRules initialization(
@@ -945,6 +970,14 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         initial_value(initialization, type, deduced_from, initializer);
     if (!value)
         return value.failure();
+    /* [dcl.array]/7, [dcl.init.string]/1, [dcl.init.aggr]/9: an array of
+       unknown bound has the bound its initializer gives it */
+    if (auto array = type.as_array();
+        array && !array->has_bound() && value->type().as_array()) {
+        context.complete_variable_type(
+            *defined, context.qualified(value->type(), type.qualifiers()));
+        type = defined->type();
+    }
     /* [dcl.constexpr]/10: "the full-expression of the initialization shall
        be a constant expression" */
     /* [temp.res]/8: a value-dependent initializer is checked in each
@@ -952,12 +985,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     bool dependent = value->is_type_dependent() ||
                      value->is_value_dependent() || type.is_dependent();
     if (defined->is_constexpr() && !dependent) {
-        Analysed<bool> constant(false);
-        if (defined->type().as_class())
-            constant =
-                initialization.is_constant_object(defined->type(), *value);
-        else
-            constant = initialization.is_constant(*value);
+        auto constant =
+            initialization.is_constant_object(defined->type(), *value);
         if (!constant)
             return constant.failure();
         if (!*constant)
@@ -979,6 +1008,9 @@ Checked DeclarationRules::in_class_initializer(SyntaxElement id, Type type,
 {
     if (!static_member_declaration || !initializer ||
         constexpr_.kind != ConstexprKind::None)
+        return done;
+    /* ([temp.res]/8: a dependent type is judged at instantiation) */
+    if (type.is_dependent() && (type.is_const() || type.as_array()))
         return done;
     if (!type.is_const() || type.is_volatile())
         return context.ill_formed(id, "class.static.data",
@@ -1043,7 +1075,8 @@ Type DeclarationRules::earlier_bound(SyntaxElement id, Type type)
    before, as the same variable (the one declared first) */
 Analysed<Variable>
 DeclarationRules::variable_redeclaration(SyntaxElement id, Variable earlier,
-                                         Type type, bool static_, bool defines)
+                                         Type type, bool static_, bool defines,
+                                         bool constexpr_)
 {
     /* [dcl.stc]/6: "each declaration declaring the same variable name ...
        shall imply the same linkage": static after one that is not, or none
@@ -1078,8 +1111,14 @@ DeclarationRules::variable_redeclaration(SyntaxElement id, Variable earlier,
     if (defines && earlier.is_defined())
         return context.ill_formed(id, "basic.def.odr",
                                   "redefinition of a variable");
-    if (defines)
-        context.define_variable(earlier);
+    if (defines) {
+        /* [dcl.constexpr]/1: a static data member any declaration of which
+           is constexpr is inline */
+        bool member =
+            earlier.scope().owner() && earlier.scope().owner()->as_class();
+        context.define_variable(earlier, context.location(id),
+                                member && constexpr_);
+    }
     return earlier;
 }
 } // namespace cplusplus::sema2

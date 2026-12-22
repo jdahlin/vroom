@@ -40,7 +40,7 @@ Analysis::Analysis(const SyntaxTree &tree, TokenStream &tokens,
 
 Analysis::~Analysis() = default;
 
-uint32_t Analysis::finish(Optional<cc::Context &> unit)
+uint32_t Analysis::finish(Optional<cc::Context &> unit, const char *main_path)
 {
     State &s = *state;
     SyntaxScope views(s.syntax);
@@ -54,7 +54,7 @@ uint32_t Analysis::finish(Optional<cc::Context &> unit)
         return s.context.errors();
     BackEnd back_end(*unit);
     Lowering lowering(s.context, back_end);
-    lowering.translation_unit();
+    lowering.translation_unit(main_path);
     if (s.statistics)
         dprintf(s.errfd, "sema2-statistics: constant-visits\t%llu\n",
                 static_cast<unsigned long long>(lowering.constant_visits()));

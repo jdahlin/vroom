@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "../basic/qualified-lookup.h"
 #include "../../context/context.h"
 #include "../../syntax/syntax.h"
 #include <array>
@@ -178,6 +179,11 @@ class ExpressionRules
     Checked consider_operator(OverloadResolution &resolution,
                               TemplateRules &templates, Declaration d,
                               const ScratchFrame<Expression> &operands);
+    /* [over.match.oper]/3: whether lookup of operator@ of the operands
+       finds a function */
+    Analysed<bool>
+    has_operator_function(SyntaxElement at, PreprocessingOpOrPunc op,
+                          const ScratchFrame<Expression> &operands);
     /* [over.match.oper]: the operator `op` written at `at`, of an operand
        of class type, as the call of the operator function overload
        resolution chooses; none when there is no candidate */
@@ -249,6 +255,10 @@ class ExpressionRules
                                                 Expression operand, Type to);
     /* [expr.call] */
     Analysed<Expression> function_call(PostfixOperationCall written);
+    Expression
+    dependent_qualified_call(SyntaxElement at, SyntaxElement identifier,
+                             Name name, const QualifiedRegion &region,
+                             const ScratchFrame<Expression> &arguments);
     Expression dependent_call(SyntaxElement at, Expression callee,
                               const ScratchFrame<Expression> &arguments);
     Analysed<MemberLookup> member_lookup(PostfixOperationMemberAccess written);
@@ -256,10 +266,10 @@ class ExpressionRules
     Expression data_member_access(Location at, Expression object,
                                   DataMember member, bool arrow);
     /* [expr.prim.this] */
-    Analysed<Expression> this_expression(SyntaxElement at);
+    Analysed<Expression> this_expression(Location at);
     /* [class.mfct.non-static]/3: the object *this a member's name in a
        member function implies */
-    Analysed<Expression> implicit_object(SyntaxElement at, Declaration member);
+    Analysed<Expression> implicit_object(Location at, Declaration member);
     Expression to_member_class(Expression object, Declaration member);
     /* [over.call.func]/2: a call of the member functions `found` for
        `object` (a glvalue of class type) */

@@ -107,10 +107,12 @@ static OperandEffects effects(Expression e)
         return found;
     /* [dcl.init]/8.2: the implicit default constructor's */
     case ExpressionKind::ValueInitialize:
-        found.throwing = default_construction_throws(*e.type().as_class());
+        if (auto c = e.type().as_class())
+            found.throwing = default_construction_throws(*c);
         return found;
     /* [dcl.init.aggr]: its elements' */
     case ExpressionKind::Aggregate:
+    case ExpressionKind::BracedList:
         for (Expression element : e.arguments())
             found.add(effects(element));
         return found;
@@ -128,6 +130,7 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::Indirection:
     case ExpressionKind::Unary:
     case ExpressionKind::Materialize:
+    case ExpressionKind::Designated:
         return effects(e.operand());
     case ExpressionKind::Member:
         return effects(e.object());

@@ -363,6 +363,8 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
     case ExpressionKind::Construct:
     case ExpressionKind::ValueInitialize:
     case ExpressionKind::Aggregate:
+    case ExpressionKind::BracedList:
+    case ExpressionKind::Designated:
     case ExpressionKind::Assignment:
     case ExpressionKind::Assigned:
     case ExpressionKind::PostIncrement:

@@ -93,6 +93,9 @@ class Evaluator
        to run, which is not evaluated yet ([expr.const]/13: an immediate
        invocation is the constructor's call alone) */
     EvaluationResult object(Type type, Expression init, bool destroyed = true);
+    /* the values of the scalars of that object, in the order of its bases
+       and members; false when it is not constant or one has no value */
+    bool object_values(Type type, Expression init, OwnedArray<uint64_t> &out);
     /* the nodes asked for, of -fcxx-sema2-statistics */
     uint64_t visits() const
     {
@@ -169,6 +172,8 @@ class Evaluator
     EvaluationResult aggregate(uint32_t slot, Class c, Expression init);
     EvaluationResult construct(uint32_t slot, Expression init);
     EvaluationResult default_initialize(uint32_t slot, Class c, Expression at);
+    /* the serials of the temporaries made */
+    OwnedArray<uint32_t> temporaries;
     EvaluationResult member_initializers(Function f, Class c, uint32_t slot,
                                          Expression at);
     EvaluationResult destroy(uint32_t slot, Class c);

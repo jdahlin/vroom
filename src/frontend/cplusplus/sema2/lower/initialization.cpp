@@ -1,0 +1,447 @@
+/*
+ * initialization.cpp: [dcl.init] objects initialized and destroyed by the
+ * code of a function: of any type, arrays element by element, and the
+ * temporaries whose lifetime a reference extends ([class.temporary]/6).
+ * Ported from vir-build's initialize.cpp and cleanup.cpp.
+ */
+#include "lowering.h"
+#include "../model/class.h"
+#include "../context/restore.h"
+#include <algorithm>
+#include <ranges>
+
+namespace cplusplus::sema2
+{
+
+using codegen::gen::Binary;
+using codegen::gen::Compare;
+using codegen::gen::FunctionBuilder;
+using codegen::gen::Label;
+using codegen::gen::Scalar;
+using codegen::gen::Value;
+
+bool Lowering::trivially_default_constructible(Type type)
+{
+    while (auto array = type.as_array())
+        type = array->element();
+    auto c = type.as_class();
+    return !c || c->has_trivial_default_constructor();
+}
+
+bool Lowering::trivially_destructible(Type type)
+{
+    while (auto array = type.as_array())
+        type = array->element();
+    auto c = type.as_class();
+    return !c || !c->has_nontrivial_destructor();
+}
+
+/* the initializer leaves nothing but zero bytes: elements it repeats are
+   filled at once */
+bool Lowering::is_zero_initializer(Expression e)
+{
+    switch (e.kind()) {
+    case ExpressionKind::Literal:
+        return e.value() == 0;
+    case ExpressionKind::Conversion:
+        return e.conversion() == ConversionKind::NullPointer &&
+               e.operand().kind() == ExpressionKind::Literal;
+    case ExpressionKind::ValueInitialize:
+        return trivially_default_constructible(e.type());
+    case ExpressionKind::Aggregate:
+        for (Expression element : e.arguments())
+            if (!is_zero_initializer(element))
+                return false;
+        return true;
+    default:
+        return false;
+    }
+}
+
+Value Lowering::element_address(Value at, uint64_t offset, FunctionBuilder &b)
+{
+    if (!offset)
+        return at;
+    return b.offset(at, static_cast<int64_t>(offset));
+}
+
+/* a loop over the elements `first` to `count` of the array at `at`, each
+   of `size` bytes, in reverse order when `reverse`: the caller builds the
+   body on `element`, then ends it */
+Lowering::ElementLoop Lowering::begin_elements(Value at, uint64_t first,
+                                               uint64_t count, uint64_t size,
+                                               bool reverse, FunctionBuilder &b)
+{
+    ElementLoop loop{
+        .offset = {.address = b.slot(8, 8), .scalar = Scalar::I64, .align = 8},
+        .test = b.label(),
+        .end = b.label(),
+        .size = size,
+        .reverse = reverse};
+    uint64_t start = first * size;
+    uint64_t stop = count * size;
+    if (reverse) {
+        start = count * size;
+        stop = first * size;
+    }
+    b.store(loop.offset,
+            b.integer(vir::Type::I64, static_cast<int64_t>(start)));
+    b.place(loop.test);
+    Value offset = b.load(loop.offset);
+    Label body = b.label();
+    b.branch_if(b.compare(Compare::Ne, offset,
+                          b.integer(vir::Type::I64, static_cast<int64_t>(stop)),
+                          false),
+                body, loop.end);
+    b.place(body);
+    if (reverse) {
+        offset = b.binary(Binary::Sub, offset,
+                          b.integer(vir::Type::I64, static_cast<int64_t>(size)),
+                          false, false);
+        b.store(loop.offset, offset);
+    }
+    loop.element = b.offset(at, offset);
+    return loop;
+}
+
+void Lowering::end_elements(const ElementLoop &loop, FunctionBuilder &b)
+{
+    if (!loop.reverse) {
+        Value next =
+            b.binary(Binary::Add, b.load(loop.offset),
+                     b.integer(vir::Type::I64, static_cast<int64_t>(loop.size)),
+                     false, false);
+        b.store(loop.offset, next);
+    }
+    if (!b.is_terminated())
+        b.branch(loop.test);
+    b.place(loop.end);
+}
+
+/* [dcl.init]/17: the object of type `type` at `at` from `initializer`, a
+   value of the type or the glvalue a reference is bound to; `extended`:
+   a temporary bound to a reference in it lives as long as the object */
+void Lowering::initialize(Type type, Expression initializer, Value at,
+                          bool extended, FunctionBuilder &b)
+{
+    if (type.as_class() || type.as_array()) {
+        initialize_object(initializer, at, extended, b);
+        return;
+    }
+    Optional<Scalar> scalar = scalar_of(type);
+    if (!scalar) {
+        refuse(initializer.where(), "dcl.init",
+               "lowering the initialization of an object of this type");
+        return;
+    }
+    Value value;
+    if (!type.as_reference())
+        value = expression(initializer, b);
+    else if (extended)
+        value = extended_address(initializer, b);
+    else
+        value = address(initializer, b);
+    b.store({.address = at,
+             .scalar = *scalar,
+             .align = scalar_bytes(*scalar),
+             .is_volatile = type.is_volatile()},
+            value);
+}
+
+/* [class.temporary]/6: "The temporary object to which the reference is
+   bound or the temporary object that is the complete object of a
+   subobject to which the reference is bound persists for the lifetime of
+   the reference if the glvalue to which the reference is bound was
+   obtained through one of the following": a temporary materialization
+   conversion, a member or array element of one, a conversion to a base,
+   a comma's right operand, a conditional's operands */
+Value Lowering::extended_address(Expression e, FunctionBuilder &b)
+{
+    switch (e.kind()) {
+    case ExpressionKind::Materialize:
+        return materialize(e, true, b);
+    case ExpressionKind::Conversion:
+        if (e.conversion() != ConversionKind::DerivedToBase)
+            break;
+        return element_address(extended_address(e.operand(), b),
+                               e.operand()
+                                   .type()
+                                   .as_class()
+                                   ->find_base(*e.type().as_class())
+                                   .first_offset,
+                               b);
+    case ExpressionKind::Member:
+        if (e.accessed_member().type().as_reference())
+            break;
+        return element_address(extended_address(e.object(), b),
+                               e.accessed_member().offset(), b);
+    case ExpressionKind::Comma:
+        discarded(e.left(), b);
+        return extended_address(e.right(), b);
+    case ExpressionKind::Conditional: {
+        uint32_t mark = live.size();
+        Value value = address(e, b);
+        if (live.size() != mark)
+            refuse(e.where(), "class.temporary",
+                   "lowering the lifetime extension of a conditional's "
+                   "temporary");
+        return value;
+    }
+    default:
+        break;
+    }
+    return address(e, b);
+}
+
+/* [conv.rval]/1: the temporary object a prvalue initializes; its address.
+   [class.temporary]/4: destroyed at the end of the full-expression, or
+   (`extended`) with the reference bound to it */
+Value Lowering::materialize(Expression e, bool extended, FunctionBuilder &b)
+{
+    Type type = e.type();
+    if (!context.layout(type)) {
+        refuse(e.where(), "conv.rval", "lowering a temporary of this type");
+        return b.integer(vir::Type::Ptr, 0);
+    }
+    if (extended && static_owner)
+        return static_temporary(e, b);
+    Value object = temporary(type, b);
+    initialize(type, e.operand(), object, extended, b);
+    if (!trivially_destructible(type))
+        live.append({.of = type, .at = object, .extended = extended});
+    return object;
+}
+
+/* [dcl.init]/7: "To default-initialize an object of type T means: ... If T
+   is an array type, each element is default-initialized." */
+void Lowering::default_initialize(Type type, Value at, FunctionBuilder &b)
+{
+    if (trivially_default_constructible(type))
+        return;
+    if (auto c = type.as_class()) {
+        default_initialize(*c, at, b);
+        return;
+    }
+    ArrayType array = *type.as_array();
+    ElementLoop loop = begin_elements(
+        at, 0, array.bound(), context.layout(array.element())->size, false, b);
+    default_initialize(array.element(), loop.element, b);
+    end_elements(loop, b);
+}
+
+/* [class.dtor]/14, [dcl.init]: an array's elements "in the reverse order of
+   the completion of their constructor" */
+void Lowering::destroy(Type type, Value at, FunctionBuilder &b)
+{
+    if (trivially_destructible(type))
+        return;
+    if (auto c = type.as_class()) {
+        destroy(*c, at, b);
+        return;
+    }
+    ArrayType array = *type.as_array();
+    ElementLoop loop = begin_elements(
+        at, 0, array.bound(), context.layout(array.element())->size, true, b);
+    destroy(array.element(), loop.element, b);
+    end_elements(loop, b);
+}
+
+static bool holds_reference(Type type)
+{
+    while (auto array = type.as_array())
+        type = array->element();
+    if (type.as_reference())
+        return true;
+    auto c = type.as_class();
+    if (!c)
+        return false;
+    for (BaseClass base : c->bases())
+        if (holds_reference(Type::of_class(base.base)))
+            return true;
+    bool found = false;
+    for (Declaration d : c->members())
+        if (auto member = d.as_data_member())
+            found = found || holds_reference(member->type());
+    return found;
+}
+
+/* [dcl.init.aggr]/3, /5: an array's elements in order, the last
+   initializer for every element from its place on */
+void Lowering::initialize_array(Expression aggregate, Value at, bool extended,
+                                FunctionBuilder &b)
+{
+    ArrayType array = *aggregate.type().as_array();
+    Type element = array.element();
+    auto layout = context.layout(element);
+    if (!layout) {
+        refuse(aggregate.where(), "dcl.init.aggr",
+               "lowering an array of this type");
+        return;
+    }
+    uint64_t bound = array.bound();
+    uint32_t given = aggregate.argument_count();
+    for (uint32_t i = 0; i < given; i++) {
+        Expression initializer = aggregate.argument(i);
+        uint64_t rest = bound - i;
+        if (failed)
+            return;
+        if (i + 1 < given || rest <= 1) {
+            if (rest)
+                initialize(element, initializer,
+                           element_address(at, i * layout->size, b), extended,
+                           b);
+            continue;
+        }
+        if (is_zero_initializer(initializer)) {
+            b.fill(element_address(at, i * layout->size, b), layout->alignment,
+                   0, rest * layout->size);
+            continue;
+        }
+        /* (each element's references need temporaries of their own) */
+        if (extended && holds_reference(element)) {
+            for (uint64_t k = i; k < bound && !failed; k++)
+                initialize(element, initializer,
+                           element_address(at, k * layout->size, b), true, b);
+            continue;
+        }
+        ElementLoop loop = begin_elements(at, i, bound, layout->size, false, b);
+        uint32_t mark = live.size();
+        initialize(element, initializer, loop.element, false, b);
+        /* [class.temporary]/5: "the destruction of every temporary created
+           in a default argument is sequenced before the construction of
+           the next array element, if any" */
+        end_full_expression(mark, b);
+        end_elements(loop, b);
+    }
+}
+
+/* [dcl.init.string]/1, /3: the literal's elements, then zeros;
+   [class.copy.ctor]/14.1: an array member copied (of trivial copies: the
+   analysis refuses others) */
+void Lowering::copy_array(Expression copy, Value at, FunctionBuilder &b)
+{
+    ObjectLayout to = *context.layout(copy.type());
+    ObjectLayout from = *context.layout(copy.operand().type());
+    uint64_t copied = std::min(from.size, to.size);
+    Value source = address(copy.operand(), b);
+    b.copy(at, to.alignment, source, from.alignment, copied);
+    if (copied < to.size)
+        b.fill(element_address(at, copied, b), from.alignment, 0,
+               to.size - copied);
+}
+
+/* [class.temporary]/4 of an operand evaluated on one path only: the
+   temporaries `arm` made since `mark` get a flag that says whether they
+   were made; true when there are any */
+bool Lowering::flag_conditional_temporaries(uint32_t mark, FunctionBuilder &b)
+{
+    for (uint32_t i = mark; i < live.size(); i++) {
+        if (live[i].flag)
+            continue;
+        Value flag = b.slot(1, 1);
+        b.store({.address = flag, .scalar = Scalar::Bool, .align = 1},
+                b.integer(vir::Type::I32, 1));
+        live[i].flag = flag;
+    }
+    return live.size() != mark;
+}
+
+/* ... on the other path none of them was */
+void Lowering::clear_conditional_flags(uint32_t mark, uint32_t end,
+                                       FunctionBuilder &b)
+{
+    for (uint32_t i = mark; i < end; i++)
+        b.store({.address = *live[i].flag, .scalar = Scalar::Bool, .align = 1},
+                b.integer(vir::Type::I32, 0));
+}
+
+void Lowering::destroy_object(const LiveObject &object, FunctionBuilder &b)
+{
+    if (!object.flag) {
+        destroy(object.of, object.at, b);
+        return;
+    }
+    Label made = b.label();
+    Label joined = b.label();
+    b.branch_if(
+        b.load({.address = *object.flag, .scalar = Scalar::Bool, .align = 1}),
+        made, joined);
+    b.place(made);
+    destroy(object.of, object.at, b);
+    b.branch(joined);
+    b.place(joined);
+}
+
+/* [class.temporary]/4: the temporaries made since `mark` destroyed, in
+   the reverse order of their construction ([class.temporary]/5), but for
+   those whose lifetime a reference extends, which stay */
+void Lowering::end_full_expression(uint32_t mark, FunctionBuilder &b)
+{
+    if (!b.is_terminated())
+        for (uint32_t i = live.size(); i > mark; i--) {
+            LiveObject object = live[i - 1];
+            if (!object.extended)
+                destroy_object(object, b);
+        }
+    uint32_t kept = mark;
+    for (uint32_t i = mark; i < live.size(); i++)
+        if (live[i].extended)
+            live[kept++] = live[i];
+    live.resize(kept);
+}
+
+/* [class.base.init]/9, /13 and [dcl.init.aggr]: a bit-field given its
+   value, another member initialized in place */
+void Lowering::initialize_member(DataMember member, Expression initializer,
+                                 Value at, bool extended, FunctionBuilder &b)
+{
+    if (!member.bit_width()) {
+        initialize(member.type(), initializer, at, extended, b);
+        return;
+    }
+    store_bit_field(member, at, expression(initializer, b),
+                    member.type().is_volatile(), b);
+}
+
+/* [dcl.init.aggr]/4.2: "the element is copy-initialized from the
+   corresponding initializer-clause", in order: the direct bases, then the
+   members */
+void Lowering::initialize_aggregate(Expression aggregate, Value at,
+                                    bool extended, FunctionBuilder &b)
+{
+    Class c = *aggregate.type().as_class();
+    uint32_t count = aggregate.argument_count();
+    uint32_t i = 0;
+    for (BaseClass base : c.bases()) {
+        if (i == count)
+            return;
+        initialize_object(aggregate.argument(i++),
+                          element_address(at, base.offset, b), extended, b);
+    }
+    Restore<Optional<Value>> outer(this_value);
+    Optional<Value> enclosing = this_value;
+    /* [dcl.init.aggr]/5: a union's one element initializes its first
+       member, or the one whose default member initializer it is */
+    bool union_ = c.key() == ClassKey::Union;
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member || (member->bit_width() && member->name() == Name(0)))
+            continue;
+        if (i == count || failed)
+            return;
+        if (union_ && !(d == *aggregate.declaration()))
+            continue;
+        Expression element = aggregate.argument(i++);
+        /* a default member initializer's `this` is the aggregate's
+           ([class.mem]/9); an element's is the enclosing function's */
+        this_value = enclosing;
+        if (auto initializer = member->default_initializer();
+            initializer && *initializer == element)
+            this_value = at;
+        initialize_member(*member, element,
+                          element_address(at, member->offset(), b), extended,
+                          b);
+    }
+}
+
+} // namespace cplusplus::sema2

@@ -1118,7 +1118,7 @@ Analysed<Template> DeclarationRules::template_named(
         return context.ill_formed(id, "basic.scope.declarative",
                                   "redefinition as a different kind of "
                                   "entity");
-    if (!same_template_head(*earlier, parameters))
+    if (same_template_head(*earlier, parameters) != Equivalence::Same)
         return context.not_yet(id, "temp.over.link",
                                "a redeclaration with another template-head");
     /* [temp.over.link]/6: its constraints too (the first declaration's
@@ -1243,13 +1243,14 @@ Equivalence DeclarationRules::equivalent_function_template(
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
 {
-    if (!same_template_head(earlier, parameters))
-        return Equivalence::Different;
+    Equivalence heads = same_template_head(earlier, parameters);
+    if (heads == Equivalence::Different)
+        return heads;
     Optional<Declaration> pattern = earlier.pattern();
     if (!pattern || !pattern->as_function())
         return Equivalence::Different;
     Function f = *pattern->as_function();
-    return TemplateRules(context).equivalent(
+    Equivalence signatures = TemplateRules(context).equivalent(
         FunctionSignature{.returns = f.return_type(),
                           .parameters = f.parameters(),
                           .object = f.object_qualifiers(),
@@ -1259,23 +1260,36 @@ Equivalence DeclarationRules::equivalent_function_template(
                               context.parameter_list(meaning.parameters),
                           .object = meaning.parameters.object_cv,
                           .constraints = constraints});
-}
-
-/* [temp.over.link]/6: "corresponding template-parameters are equivalent"
-   (kind and pack alone so far: a non-type parameter's type is int) */
-static bool equivalent_parameters(TemplateParameter a, TemplateParameter b)
-{
-    return a.kind == b.kind && a.pack == b.pack;
+    if (signatures == Equivalence::Same)
+        return heads;
+    return signatures;
 }
 
 /* [temp.over.link]/6: "Two template-heads are equivalent if their
    template-parameter-lists have the same length, corresponding
-   template-parameters are equivalent" */
-bool DeclarationRules::same_template_head(
+   template-parameters are equivalent" (of one kind, both packs or none,
+   a non-type one's types equivalent) */
+Equivalence DeclarationRules::same_template_head(
     Template earlier, const ScratchFrame<TemplateParameter> &parameters)
 {
-    return std::ranges::equal(parameters, earlier.parameters(),
-                              equivalent_parameters);
+    if (earlier.parameter_count() != parameters.size())
+        return Equivalence::Different;
+    Equivalence result = Equivalence::Same;
+    uint32_t i = 0;
+    for (TemplateParameter b : parameters) {
+        TemplateParameter a = earlier.parameter(i++);
+        if (a.kind != b.kind || a.pack != b.pack)
+            return Equivalence::Different;
+        if (a.kind != TemplateParameterKind::NonType)
+            continue;
+        Equivalence types = TemplateRules(context).equivalent(
+            context.bound_type(a.type), context.bound_type(b.type));
+        if (types == Equivalence::Different)
+            return types;
+        if (types == Equivalence::Unknown)
+            result = types;
+    }
+    return result;
 }
 
 } // namespace cplusplus::sema2

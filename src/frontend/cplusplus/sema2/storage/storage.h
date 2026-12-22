@@ -325,6 +325,11 @@ struct Storage {
             RequirementKind kind;
             bool noexcept_, constrained;
         };
+        /* Designated: the clause and its designator */
+        struct DesignatedClause {
+            ExpressionIndex clause;
+            DesignatedElement element;
+        };
         /* TemplateParameterValue: the parameter's position, packed */
         struct ParameterValue {
             uint32_t position;
@@ -334,6 +339,7 @@ struct Storage {
             StringUnits string;
             DependentOperation dependent;
             Unresolved unresolved;
+            DesignatedClause designated;
             ScopedName scoped;
             ParameterValue parameter;
             Requirements requires_;
@@ -673,6 +679,8 @@ struct Storage {
         /* [temp.spec]/4: of a variable template's specialization */
         Optional<SpecializationIndex> specialization;
         uint64_t value = 0;
+        /* [basic.def]: where it is defined, when declared before */
+        Optional<Location> defined_at;
     };
     Table<ExpressionIndex, ExpressionRecord> expressions;
     Table<StatementIndex, StatementRecord> statements;

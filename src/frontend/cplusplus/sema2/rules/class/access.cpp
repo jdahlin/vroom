@@ -215,7 +215,9 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
         return done;
     /* [class.protected]/1: of a non-static member through its object */
     Optional<Class> object;
-    if (!member.as_class() && !member.as_enumerator())
+    Declaration target = LookupEntry(member).target();
+    auto function = target.as_function();
+    if (target.as_data_member() || (function && function->object_class()))
         object = naming;
     if (named_accessible(here(), member, naming, object))
         return done;

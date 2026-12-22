@@ -443,7 +443,8 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     if (element.as_function_type())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of functions");
-    if (auto inner = element.as_array(); inner && !inner->has_bound())
+    if (auto inner = element.as_array();
+        inner && !inner->has_bound() && !inner->is_variable())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of arrays of unknown bound");
     if (!bound)

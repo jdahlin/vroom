@@ -119,13 +119,16 @@ Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
             at, DependentForm::Binary, static_cast<uint8_t>(op), left, right))
         return *dependent;
     /* [over.match.oper]/2 (below) */
-    if (left.type().as_class() || right.type().as_class()) {
+    bool of_class = left.type().as_class() || right.type().as_class();
+    if (of_class || left.type().is_enumeration() ||
+        right.type().is_enumeration()) {
         auto called = overloaded_operator(at, binary_token(op), left, right);
         if (!called)
             return called.failure();
         if (*called)
             return **called;
-        return invalid_operands(at, left, right);
+        if (of_class)
+            return invalid_operands(at, left, right);
     }
     return binary_values(context.location(at), op, left, right);
 }
@@ -268,6 +271,14 @@ Analysed<Expression> ExpressionRules::pointer_operation(Location at,
            class template specialization's implicitly instantiated */
         if (Checked made = TemplateRules(context).complete(pointee); !made)
             return made.failure();
+        Type element = pointee;
+        while (auto inner = element.as_array()) {
+            if (inner->is_variable())
+                return context.not_yet(at, "ext:clang_vla",
+                                       "arithmetic on a pointer to a "
+                                       "variable length array");
+            element = inner->element();
+        }
         if (!context.layout(pointee))
             return context.ill_formed(at, "expr.add",
                                       "arithmetic on a pointer to an "
@@ -362,7 +373,15 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
     auto sum = pointer_operation(at, BinaryOperator::Add, *a, *b);
     if (!sum)
         return sum.failure();
-    return address_or_indirection(at, true, *sum);
+    auto element = address_or_indirection(at, true, *sum);
+    /* [expr.sub]/1: "in the case of an array operand, the result is an
+       lvalue if that operand is an lvalue and an xvalue otherwise" */
+    if (!element || element->kind() != ExpressionKind::Indirection ||
+        !((left.type().as_array() && !left.is_lvalue()) ||
+          (right.type().as_array() && !right.is_lvalue())))
+        return element;
+    return new (context) Indirection(at, element->operand(), element->type(),
+                                     ValueCategory::Xvalue);
 }
 
 /* clang: "invalid operands to binary expression ('A' and 'B')", of the

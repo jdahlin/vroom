@@ -77,6 +77,11 @@ class SourceReader
     Location location_after(SyntaxRef written) const;
     /* a node's last token (a call's closing parenthesis) */
     Location last_location(SyntaxRef written) const;
+    /* `a` is written before `b` in the translation unit */
+    static bool precedes(Location a, Location b)
+    {
+        return a.token < b.token;
+    }
     /* the file, line and column of a place */
     SourcePosition position(Location at) const;
     /* [basic.pre]/4: the name an identifier is a use of */

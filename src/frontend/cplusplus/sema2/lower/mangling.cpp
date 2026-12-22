@@ -381,9 +381,11 @@ void Mangler::expression(Expression e)
         expression(e.operand());
         return;
     }
-    if (!encodable_expression(e) && !encodable_constraint(context, e))
-        VBUG("an expression the analysis lets into a signature has no "
-             "production");
+    if (!encodable_expression(e) && !encodable_constraint(context, e)) {
+        context.not_yet(e.where(), "abi:mangle.expression",
+                        "this expression in a mangled name");
+        return;
+    }
     static constexpr auto binary = std::to_array<itanium::OperatorName>({
         itanium::OperatorName::MlMultiply,
         itanium::OperatorName::DvDivide,
@@ -523,7 +525,13 @@ void Mangler::nested_name(Declaration entity,
         if (cv.const_)
             writer.write(itanium::Terminal::KConstQualifier);
     }
-    prefix(*entity.scope().owner());
+    auto owner = entity.scope().owner();
+    if (!owner) {
+        context.not_yet(entity.where(), "abi:mangling-scope",
+                        "a local class or enumeration in a mangled name");
+        return;
+    }
+    prefix(*owner);
     entity_name(entity, dependent);
     writer.write(itanium::Terminal::EEnd);
 }
@@ -549,6 +557,11 @@ void Mangler::prefix(Declaration enclosing)
     }
     if (substitution(enclosing))
         return;
+    if (!region.is_global() && !region.owner()) {
+        context.not_yet(enclosing.where(), "abi:mangling-scope",
+                        "a local class in a mangled name");
+        return;
+    }
     if (!region.is_global())
         prefix(*region.owner());
     entity_name(enclosing);
@@ -651,6 +664,11 @@ void Mangler::unqualified_name(Declaration entity)
        name, by its operator and (of + - * &) whether it is unary */
     if (entity.name().is_operator()) {
         writer.write(operator_name(*entity.as_function()));
+        return;
+    }
+    if (entity.name() == Name(0)) {
+        context.not_yet(entity.where(), "abi:mangling-unnamed",
+                        "an unnamed class or enumeration in a mangled name");
         return;
     }
     source_name(entity.name());

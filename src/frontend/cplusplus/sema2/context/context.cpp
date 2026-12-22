@@ -388,8 +388,14 @@ Function Context::declare_hidden_function(Scope target, Location at, Name name,
                                           FunctionParameters parameters,
                                           ConstexprKind constexpr_kind)
 {
+    /* [basic.start.main]/1: "a global function called main", befriended
+       before its definition */
+    size_t length = 0;
+    const char *spelled = spelling(name, &length);
+    bool main =
+        target.is_global() && length == 4 && !memcmp(spelled, "main", 4);
     FunctionRecordIndex record =
-        function_record(returns, parameters, false, constexpr_kind);
+        function_record(returns, parameters, main, constexpr_kind);
     DeclarationIndex made = create(
         name, at, {.detail = DeclarationDetail::function(record)}, target);
     hide(made);
@@ -624,8 +630,12 @@ void Context::end_constant(Variable variable,
         .constant = ConstantState::Unknown;
 }
 
-void Context::define_variable(Variable variable)
+void Context::define_variable(Variable variable, Location at, bool inline_)
 {
+    auto &record = storage.variables[storage.declarations[variable.index()]
+                                         .detail.variable_record()];
+    record.defined_at = at;
+    record.inline_ = record.inline_ || inline_;
     storage.declarations[variable.index()].defined = true;
 }
 
@@ -740,6 +750,24 @@ void Context::instantiated_from(Declaration made, Declaration pattern)
             pattern.index();
 }
 
+Type Context::unqualified(Type type)
+{
+    auto array = type.as_array();
+    if (!array)
+        return type.unqualified();
+    if (!type.qualifiers().any())
+        return type;
+    Type element = unqualified(array->element());
+    if (array->has_bound())
+        return array_of(element, array->bound());
+    if (array->is_variable())
+        return variable_array_of(element, expression(array->variable_bound()));
+    if (array->has_dependent_bound())
+        return dependent_array_of(element,
+                                  expression(array->dependent_bound()));
+    return array_of(element, none_value);
+}
+
 /* (the children's places in a record of each kind, in their order) */
 Expression Context::rebuilt(Expression e,
                             CheckedSpan<const Expression> operands, Type type,
@@ -762,6 +790,13 @@ Expression Context::rebuilt(Expression e,
             *shape.list = listed(tail);
     } else {
         check_element(operands.size() == shape.field_count);
+    }
+    /* (a list is dependent as long as a clause is) */
+    if (r.kind == ExpressionKind::BracedList) {
+        r.type = Type::fundamental(FundamentalType::Void).stored();
+        for (Expression clause : operands)
+            if (clause.is_type_dependent())
+                r.type = dependent_type().stored();
     }
     return {storage, storage.expressions.append(r)};
 }
@@ -1089,7 +1124,7 @@ Optional<ObjectLayout> Context::layout(Type type) const
     }
     if (type.as_function_type())
         return none_value;
-    return fundamental_layout(type.fundamental_type());
+    return fundamental_layout(type.representation());
 }
 
 void Context::member_accessed(Declaration member, MemberAccess access,

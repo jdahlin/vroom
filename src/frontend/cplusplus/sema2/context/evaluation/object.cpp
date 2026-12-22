@@ -107,6 +107,8 @@ Evaluator::Located Evaluator::temporary(Expression materialize)
                                               "a temporary of this type")};
     uint32_t slot = bindings->size();
     push_object(*count, {}, false);
+    if (*count)
+        temporaries.append((*bindings)[slot].serial);
     EvaluationResult result = initialize(slot, prvalue.type(), prvalue);
     if (result.status != EvaluationStatus::Value)
         return {.failure = result};
@@ -132,8 +134,17 @@ Evaluator::Located Evaluator::designated(uint64_t value, Expression at) const
         return {.failure = violation_of(Violation::NullDereference, at)};
     uint32_t slot = static_cast<uint32_t>(value) - 1;
     if (!bindings || slot >= bindings->size() ||
-        (*bindings)[slot].serial != value >> 32)
+        (*bindings)[slot].serial != value >> 32) {
+        /* [class.temporary]/6.1: a temporary bound to a parameter lives
+           until the end of the call's full-expression; here it ends with
+           the call */
+        for (uint32_t serial : temporaries)
+            if (serial == value >> 32)
+                return {.failure = unsupported_object(
+                            at.where(), "a temporary that outlives the call "
+                                        "it is an argument of")};
         return {.failure = violation_of(Violation::Expired, at)};
+    }
     return {.slot = slot};
 }
 

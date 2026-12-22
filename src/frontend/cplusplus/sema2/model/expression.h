@@ -77,19 +77,28 @@ enum class ExpressionKind : uint8_t {
     Construct,       /* [class.ctor]/2, [dcl.init]/17.6.2: a constructor's call
                        for the object the prvalue initializes, a prvalue
                        of class type (called(), arguments()) */
-    Aggregate,       /* [dcl.init.aggr]: an aggregate class's object
+    Aggregate,       /* [dcl.init.aggr]: an aggregate's object
                        initialized from a braced-init-list, a prvalue of
-                       the class: each of its non-static data members'
-                       initializer, in order (arguments(); the omitted
-                       ones' default member initializer or empty
-                       initializer list's) */
-    Materialize,     /* [conv.rval]: a prvalue of class type made into a
-                       temporary object, which it initializes, an xvalue
-                       (the operand() is the prvalue) */
+                       its type: each element's initializer, in order
+                       (arguments(); the omitted ones' default member
+                       initializer or empty initializer list's): a
+                       class's direct bases, then its non-static data
+                       members; of an array, the last one initializes
+                       every element from its place on */
+    Materialize,     /* [conv.rval]: a prvalue made into a temporary
+                       object, which it initializes, an xvalue (the
+                       operand() is the prvalue) */
     ValueInitialize, /* [dcl.init]/8.2: an object of a class without a
                         user-provided default constructor zero-initialized
                         and then default-initialized, a prvalue of the
-                        class */
+                        class; an array of scalars zero-initialized */
+    BracedList,      /* [dcl.init]/1: a braced-init-list not yet given to
+                        an object: its clauses, each an expression, a
+                        BracedList or a Designated (arguments()); of type
+                        void, or the dependent type when a clause is
+                        type-dependent */
+    Designated,      /* [dcl.init.aggr]/3.1: a BracedList's clause with a
+                        designator (designator(), operand()) */
     Logical,         /* [expr.log.and], [expr.log.or]: && or || of two bool
                         prvalues, the right evaluated only when the left
                         does not decide, a bool prvalue */
@@ -254,6 +263,16 @@ enum class ConversionKind : uint8_t {
                            subobject, a glvalue of the same category */
 };
 
+/* [dcl.init.aggr]/3.1: what a designator names: a member, or
+   ([ext:gnu_designated_initializers]) an array's elements `first` to
+   `last` */
+struct DesignatedElement {
+    Name member;
+    uint32_t first = 0;
+    uint32_t last = 0;
+    bool array = false;
+};
+
 class Expression : public Handle<ExpressionIndex>
 {
     SEMA2_HANDLE_OPTIONAL(Expression)
@@ -355,7 +374,9 @@ class Expression : public Handle<ExpressionIndex>
        type) */
     bool is_type_dependent() const
     {
-        return type().is_dependent();
+        /* (a cast to a reference whose operand's type decides what it is:
+           no other expression has a reference type, [expr.type]/1) */
+        return type().is_dependent() || type().as_reference();
     }
     /* [temp.dep.constexpr]: a value-dependent expression: a template
        parameter's value, or an expression made of one or of a
@@ -396,6 +417,8 @@ class Expression : public Handle<ExpressionIndex>
     bool requirement_noexcept() const;
     Optional<Expression> requirement_constraint() const;
     bool is_dependent_arrow() const;
+    /* a Designated's designator */
+    DesignatedElement designator() const;
     /* (a Binary's, a Logical's or a Comma's operands) */
     Expression left() const;
     Expression right() const;
@@ -427,12 +450,8 @@ class Expression : public Handle<ExpressionIndex>
     /* [expr.call]/7: a call's arguments (of a MemberCall, after its
        object), each converted to its parameter's
        type (or passed through the ellipsis, /12), in order */
-
-  private:
     uint32_t argument_count() const;
     Expression argument(uint32_t i) const;
-
-  public:
     using Arguments = Positions<Expression, Expression, &Expression::argument,
                                 &Expression::argument_count>;
     Arguments arguments() const

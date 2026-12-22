@@ -392,7 +392,8 @@ class DeclarationRules
     /* [dcl.stc]: a redeclaration of a variable */
     Analysed<Variable> variable_redeclaration(SyntaxElement id,
                                               Variable earlier, Type type,
-                                              bool static_, bool defines);
+                                              bool static_, bool defines,
+                                              bool constexpr_);
     /* [dcl.stc]/5, /8: a member's (false: refused or ill-formed) */
     Checked member_storage(StorageClassSpecifier storage, bool function);
     /* [dcl.stc]/1 */
@@ -626,8 +627,9 @@ class DeclarationRules
                         const ScratchFrame<TemplateParameter> &parameters,
                         const TemplateConstraints &constraints);
     /* [temp.over.link]/6 */
-    bool same_template_head(Template earlier,
-                            const ScratchFrame<TemplateParameter> &parameters);
+    Equivalence
+    same_template_head(Template earlier,
+                       const ScratchFrame<TemplateParameter> &parameters);
 
     /* [dcl.meaning]/1, [namespace.memdef]/2: the scope of the namespace a
        qualified declarator-id's nested-name-specifier nominates, which
@@ -663,6 +665,9 @@ class DeclarationRules
     bool names_constructor(const DeclaratorMeaning &meaning);
     /* [class.base.init]: a constructor's ctor-initializer, if written */
     Checked ctor_initializer(Function constructor, CtorInitializer written);
+    Analysed<Declaration>
+    initialized_subobject(Class of, const syntax::MemInitializerParts &parts);
+    Checked delegation_ends(Function constructor, Class of);
     Checked mem_initializer(Class of, const syntax::MemInitializerParts &parts,
                             OwnedArray<Declaration> &initialized,
                             OwnedArray<Expression> &initializers);

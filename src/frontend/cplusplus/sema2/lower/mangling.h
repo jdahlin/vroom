@@ -15,7 +15,7 @@ namespace cplusplus::sema2
 class Mangler
 {
   public:
-    Mangler(const Context &context, common::Buffer *out)
+    Mangler(Context &context, common::Buffer *out)
         : context(context), out(out), writer(out)
     {
     }
@@ -105,7 +105,7 @@ class Mangler
     bool is_std(Scope region) const;
     bool is_std(Declaration entity) const;
 
-    const Context &context;
+    Context &context;
     common::Buffer *out;
     itanium::Writer writer;
     /* [abi:mangling-compression]: the substitution candidates, in the order

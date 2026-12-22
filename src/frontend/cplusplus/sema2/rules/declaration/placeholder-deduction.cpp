@@ -83,7 +83,7 @@ static Type decayed(Context &context, Type argument)
         return context.pointer_to(array->element());
     if (argument.as_function_type())
         return context.pointer_to(argument);
-    return argument.unqualified();
+    return context.unqualified(argument);
 }
 
 /* [temp.deduct.call]/4: U, of a deduced A that P's cv-qualifiers
@@ -93,7 +93,7 @@ static Type without(Context &context, Type a, CvQualifiers of_p)
     CvQualifiers left = a.qualifiers();
     left.const_ = left.const_ && !of_p.const_;
     left.volatile_ = left.volatile_ && !of_p.volatile_;
-    return context.qualified(a.unqualified(), left);
+    return context.qualified(context.unqualified(a), left);
 }
 
 /* [dcl.type.auto.deduct]/4: T' from T and E, U deduced as from the call

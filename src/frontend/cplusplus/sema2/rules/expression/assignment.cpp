@@ -117,7 +117,7 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
     auto left = expression(parts.left);
     if (!left)
         return left.failure();
-    auto right = expression(parts.right);
+    auto right = InitializationRules(context).clause(parts.right);
     if (!right)
         return right.failure();
     uint8_t compound = 0;
@@ -134,10 +134,12 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
         DeclaredAssignments declared;
         if (auto c = left->type().as_class())
             declared = SpecialMemberRules::declared_assignments(*c);
-        bool implicit =
-            !op.compound && left->type().as_class() &&
-            left->type().unqualified() == right->type().unqualified() &&
-            !declared.copy && !declared.move && !declared.defaulted;
+        /* (/8: a braced-init-list initializes the operator's parameter) */
+        bool of_class = right->kind() == ExpressionKind::BracedList ||
+                        context.unqualified(left->type()) ==
+                            context.unqualified(right->type());
+        bool implicit = !op.compound && left->type().as_class() && of_class &&
+                        !declared.copy && !declared.move && !declared.defaulted;
         if (implicit)
             return class_assignment(context.location(parts.op), *left, *right);
         if (!op.compound && left->type().as_class() && !declared.any &&
@@ -157,6 +159,16 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
             return **called;
         return context.not_yet(parts.op, "over.match.oper",
                                "an assignment of an operand of class type");
+    }
+    /* (a compound assignment alone has a non-member candidate of an
+       enumeration: [over.ass]/1) */
+    if (op.compound &&
+        (left->type().is_enumeration() || right->type().is_enumeration())) {
+        auto called = overloaded_operator(parts.op, op.token, *left, *right);
+        if (!called)
+            return called.failure();
+        if (*called)
+            return **called;
     }
     return assignment_values(context.location(parts.op), op.compound, *left,
                              *right);
@@ -180,6 +192,18 @@ ExpressionRules::assignment_values(Location at,
         return context.not_yet(at, "expr.ass",
                                "an assignment to a reference's type");
     Type target = type.unqualified();
+    /* /8: "The meaning of x = {v}, where T is the scalar type of the
+       expression x, is that of x = T{v}.  The meaning of x = {} is
+       x = T{}" (clang: of x op= {v} likewise) */
+    if (right.kind() == ExpressionKind::BracedList) {
+        auto made = InitializationRules(
+                        context, {.kind = InitializedEntity::Kind::Temporary,
+                                  .place = at})
+                        .list_initialize(target, right, false);
+        if (!made)
+            return made.failure();
+        right = *made;
+    }
     /* [expr.ass]/1: "The right operand is sequenced before the left
        operand": its value apart, computed first */
     auto operand = InitializationRules(context).pointer_value(right);
@@ -262,10 +286,11 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
     Type parameter = context.reference_to(
         context.qualified(type.unqualified(), CvQualifiers{.const_ = true}),
         true);
-    auto bound = InitializationRules(context).bind_reference(
-        *parameter.as_reference(), right);
+    auto bound = InitializationRules(context).copy_initialize(parameter, right);
     if (!bound)
         return bound.failure();
+    if (right.kind() == ExpressionKind::BracedList)
+        right = *bound;
     return new (context)
         AssignmentExpression(at, left, right, *bound, none_value);
 }

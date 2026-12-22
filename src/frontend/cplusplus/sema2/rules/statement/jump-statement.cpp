@@ -49,24 +49,17 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
         return context.ill_formed(at, "stmt.return",
                                   "a return statement without an operand "
                                   "in a function that does not return void");
-    bool braced = false;
-    if (!operand.is_token())
-        InitializerClause(operand).visit(Overloaded{
-            [&](InitializerClause) {},
-            [&](BracedInitList) { braced = true; },
-        });
-    if (braced)
-        return context.not_yet(operand, "dcl.init.list",
-                               "a braced-init-list operand");
-
-    ExpressionRules expressions(context);
     uint32_t binaries = context.binary_count();
-    auto value = expressions.expression(operand);
+    auto value = InitializationRules(context).clause(operand);
     if (!value)
         return value.failure();
+    if (value->kind() == ExpressionKind::BracedList && returns.is_void())
+        return context.ill_formed(at, "stmt.return",
+                                  "void function must not return a value");
     /* "A return statement with an operand of type void shall be used only
        in a function whose return type is cv void." */
-    if (value->type().is_void()) {
+    if (value->type().is_void() &&
+        value->kind() != ExpressionKind::BracedList) {
         if (returns.is_void())
             return new (context) ReturnNode(at, *value);
         return context.ill_formed(operand, "stmt.return",

@@ -53,6 +53,8 @@ Expression Expression::operand() const
     if (record.kind == ExpressionKind::Noexcept ||
         record.kind == ExpressionKind::ConstantProbe)
         return {*home, record.payload.noexcept_.operand};
+    if (record.kind == ExpressionKind::Designated)
+        return {*home, record.payload.designated.clause};
     return {*home,
             record.of(ExpressionKind::LvalueToRvalue).lvalue_to_rvalue.glvalue};
 }
@@ -183,7 +185,8 @@ static Run<ExpressionIndex> call_arguments(const Storage &home,
         return record.payload.call_through.arguments;
     if (record.kind == ExpressionKind::MemberCall ||
         record.kind == ExpressionKind::Construct ||
-        record.kind == ExpressionKind::Aggregate)
+        record.kind == ExpressionKind::Aggregate ||
+        record.kind == ExpressionKind::BracedList)
         return record.payload.call.arguments;
     return record.of(ExpressionKind::Call).call.arguments;
 }
@@ -209,6 +212,13 @@ Expression Expression::argument(uint32_t i) const
     i += arguments_after_object(*home, slot);
     check_element(i < arguments.count);
     return {*home, home->expression_lists[arguments.first.after(i)]};
+}
+
+DesignatedElement Expression::designator() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::Designated)
+        .designated.element;
 }
 
 DependentForm Expression::dependent_form() const
@@ -373,8 +383,13 @@ bool Expression::is_value_dependent() const
                if_true().is_value_dependent() ||
                if_false().is_value_dependent();
     case ExpressionKind::ConstantProbe:
+    case ExpressionKind::Designated:
+    case ExpressionKind::Materialize:
         return operand().is_value_dependent();
     case ExpressionKind::Call:
+    case ExpressionKind::Construct:
+    case ExpressionKind::Aggregate:
+    case ExpressionKind::BracedList:
         for (Expression argument : arguments())
             if (argument.is_value_dependent())
                 return true;
@@ -752,6 +767,8 @@ bool Function::is_constructor() const
 Optional<Expression> Function::member_initializer(Declaration target) const
 {
     const auto &stored = record();
+    if (stored.initialized.count == 0)
+        return none_value;
     for (auto [variable, initializer] :
          std::views::zip(home->variable_lists.run(stored.initialized.first,
                                                   stored.initialized.count),
@@ -863,6 +880,13 @@ BuiltinId Function::builtin() const
 bool Function::is_main() const
 {
     return record().main;
+}
+
+Location Variable::definition_where() const
+{
+    if (auto at = record().defined_at)
+        return *at;
+    return where();
 }
 
 Type Variable::type() const
@@ -1091,6 +1115,20 @@ LookupResult::Iterator &LookupResult::Iterator::operator++()
     if (at && bound && !(*at).precedes(*bound))
         at = none_value;
     return *this;
+}
+
+bool LookupResult::has_non_static_member_function() const
+{
+    for (Declaration d : *this) {
+        Optional<Function> f = d.as_function();
+        /* [temp.mem]/1: a member function template, by its pattern */
+        if (auto t = d.as_template())
+            if (auto pattern = t->pattern())
+                f = pattern->as_function();
+        if (f && f->object_class())
+            return true;
+    }
+    return false;
 }
 
 LookupResult LookupResult::declared_before(DeclarationIndex limit) const

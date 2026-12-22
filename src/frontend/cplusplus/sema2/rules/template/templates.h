@@ -195,6 +195,11 @@ class TemplateRules
        (false: of no such class) */
     bool enclose(Template of, Substitution &substitution);
 
+    /* [temp.point]/8: a point of instantiation of the destructors put
+       off by a class's instantiation may be the end of the translation
+       unit, where the classes they use are complete */
+    void define_implicitly_used();
+
   private:
     Equivalence equivalent_operands(Expression a, Expression b);
     /* [temp.deduct.type]/9: the arguments of the specialization `pattern`
@@ -202,6 +207,9 @@ class TemplateRules
     bool deduce_list(Specialization pattern,
                      CheckedSpan<const TemplateArgument> actual,
                      ScratchFrame<Deduced> &deduced);
+    /* a default template-argument invalid with the ones deduced is no
+       error, but a failed deduction */
+    bool deducing = false;
     /* the elements of the pack deduced, once it has been */
     OwnedArray<TemplateArgument> pack;
     bool pack_deduced = false;
@@ -246,6 +254,14 @@ class TemplateRules
                       CheckedSpan<const TemplateArgument> arguments,
                       OwnedArray<TemplateArgument> &deduced);
     /* [temp.deduct.call]/2-/4: P against A, of a call's argument */
+    bool deduce_from_list(Type parameter, Expression list,
+                          ScratchFrame<Deduced> &deduced);
+    bool deduce_bound(ArrayType array, Type argument,
+                      ScratchFrame<Deduced> &deduced);
+    bool participates(Type parameter, const ScratchFrame<Deduced> &deduced);
+    /* [temp.deduct.type]/10: a parameter type of a function type */
+    bool deduce_parameter(Type parameter, Type argument,
+                          ScratchFrame<Deduced> &deduced);
     bool deduce_from_argument(Type parameter, Expression argument,
                               ScratchFrame<Deduced> &deduced);
     /* [temp.deduct.type]/8: P against A, their forms matched */

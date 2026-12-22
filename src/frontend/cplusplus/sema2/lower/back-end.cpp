@@ -311,4 +311,41 @@ Symbol BackEnd::declared_bytes(const char *name, size_t length, uint64_t size,
     return Symbol(s);
 }
 
+Symbol BackEnd::defined_image(const OwnedBuffer &name,
+                              CheckedSpan<const uint8_t> bytes,
+                              uint32_t alignment,
+                              CheckedSpan<const cc::RawRelocation> relocations,
+                              bool constant, ObjectLinkage linkage)
+{
+    int storage = 0;
+    uint32_t flags = 0;
+    object_linkage(linkage, storage, flags);
+    cc::AstQualifiedType type = bytes_type(unit, bytes.size());
+    if (constant)
+        type =
+            cc::ast_builder_type_qualified(&unit, type, cc::AstQualifierConst);
+    uint32_t s =
+        cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name.data(),
+                               name.size(), type, storage, flags, 0);
+    cc::ast_builder_symbol_align(&unit, s, alignment);
+    object_image(Symbol(s), bytes, relocations);
+    cc::ast_builder_toplevel(&unit, s);
+    return Symbol(s);
+}
+
+void BackEnd::object_image(Symbol object, CheckedSpan<const uint8_t> bytes,
+                           CheckedSpan<const cc::RawRelocation> relocations)
+{
+    cc::ast_builder_symbol_raw_data(&unit, object.reference(), bytes.data(),
+                                    bytes.size(), relocations.data(),
+                                    relocations.size());
+}
+
+Symbol BackEnd::start_function(const char *name, size_t length)
+{
+    Symbol made = defined_function(name, length, true);
+    cc::ast_builder_symbol_constructor(&unit, made.reference());
+    return made;
+}
+
 } // namespace cplusplus::sema2

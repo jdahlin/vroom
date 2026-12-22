@@ -94,6 +94,29 @@ EvaluationResult Evaluator::object(Type type, Expression init, bool destroyed)
     });
 }
 
+bool Evaluator::object_values(Type type, Expression init,
+                              OwnedArray<uint64_t> &out)
+{
+    auto count = slot_count(type);
+    auto c = type.as_class();
+    if (!count || !c || c->has_nontrivial_destructor())
+        return false;
+    return with_objects([&] {
+        uint32_t slot = bindings->size();
+        push_object(*count, {}, false);
+        bool known = !failed(initialize(slot, type, init));
+        for (uint32_t i = 0; known && i < *count; i++) {
+            Binding binding = (*bindings)[slot + i];
+            /* (an empty class's slot has none) */
+            if (!binding.initialized && *count > 1)
+                known = false;
+            out.append(binding.value);
+        }
+        bindings->truncate(slot);
+        return known;
+    });
+}
+
 EvaluationResult Evaluator::initialize(uint32_t slot, Type type,
                                        Expression init)
 {
@@ -159,9 +182,6 @@ EvaluationResult Evaluator::initialize(uint32_t slot, Type type,
    union, one member from the first) */
 EvaluationResult Evaluator::aggregate(uint32_t slot, Class c, Expression init)
 {
-    if (c.bases().begin() != c.bases().end())
-        return unsupported_class(init.where(),
-                                 "aggregate initialization with base classes");
     bool union_ = c.key() == ClassKey::Union;
     mark_union(slot, c);
     /* (a default member initializer's `this` is the aggregate's,
@@ -169,9 +189,23 @@ EvaluationResult Evaluator::aggregate(uint32_t slot, Class c, Expression init)
     uint64_t object = designator(slot);
     Expression::Arguments elements = init.arguments();
     auto element = elements.begin();
+    /* [dcl.init.aggr]/2.2: "the direct base classes in declaration order,
+       followed by the direct non-static data members" */
+    for (BaseClass base : c.bases()) {
+        if (element == elements.end())
+            break;
+        auto at = base_slot(c, base.base);
+        if (!at)
+            return unsupported_class(init.where(), "a base of this class");
+        EvaluationResult result =
+            initialize(slot + *at, Type::of_class(base.base), *element);
+        if (failed(result))
+            return result;
+        ++element;
+    }
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
-        if (!member)
+        if (!member || (member->bit_width() && member->name() == Name(0)))
             continue;
         if (element == elements.end())
             break;
@@ -250,6 +284,9 @@ EvaluationResult Evaluator::default_initialize(uint32_t slot, Class c,
 EvaluationResult Evaluator::member_initializers(Function f, Class c,
                                                 uint32_t slot, Expression at)
 {
+    /* /6: a delegating constructor's target initializes the object */
+    if (auto delegated = f.member_initializer(c))
+        return initialize(slot, delegated->type(), *delegated);
     for (BaseClass base : c.bases()) {
         auto offset = base_slot(c, base.base);
         if (!offset)

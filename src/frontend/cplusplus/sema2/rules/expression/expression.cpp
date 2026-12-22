@@ -286,7 +286,8 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
        (*this).name, named in the object's class ([class.access.base]/5,
        [class.protected]/1) */
     if (auto data_member = found.first()->as_data_member()) {
-        auto object = implicit_object(identifier, *data_member);
+        auto object =
+            implicit_object(context.location(identifier), *data_member);
         if (!object)
             return object.failure();
         if (auto naming = object->type().as_class(); unqualified && naming)
@@ -476,14 +477,14 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
        functions, then the operator is assumed to be the built-in
        operator" (sema2 declares no operator function yet: none is
        viable) */
-    if (operand->type().as_class()) {
+    if (operand->type().as_class() || operand->type().is_enumeration()) {
         auto called =
             overloaded_operator(op, unary_token(op), *operand, none_value);
         if (!called)
             return called.failure();
         if (*called)
             return **called;
-        if (star)
+        if (star && operand->type().as_class())
             return context.ill_formed(op, "expr.unary.op",
                                       "indirection requires pointer operand "
                                       "('{}' invalid)",
@@ -559,7 +560,7 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
        function, or none: with no conversion function, no built-in
        candidate takes it ([over.unary]/1: "@x" as "x.operator@()" or
        "operator@(x)") */
-    if (operand->type().as_class()) {
+    if (operand->type().as_class() || operand->type().is_enumeration()) {
         SyntaxElement token = syntax::unary_operator(written);
         auto called = overloaded_operator(token, unary_token(token), *operand,
                                           none_value);
@@ -567,10 +568,11 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
             return called.failure();
         if (*called)
             return **called;
-        return context.ill_formed(token, "expr.unary.op",
-                                  "invalid argument type '{}' to unary "
-                                  "expression",
-                                  operand->type());
+        if (operand->type().as_class())
+            return context.ill_formed(token, "expr.unary.op",
+                                      "invalid argument type '{}' to unary "
+                                      "expression",
+                                      operand->type());
     }
     return unary_values(context.location(syntax::unary_operator(written)), op,
                         *operand);
@@ -638,7 +640,7 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
         return id_expression(token);
     switch (token.keyword()) {
     case StandardKeyword::This:
-        return this_expression(token);
+        return this_expression(context.location(token));
     case StandardKeyword::Nullptr:
     case StandardKeyword::True:
     case StandardKeyword::False:

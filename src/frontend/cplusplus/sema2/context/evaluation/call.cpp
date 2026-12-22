@@ -177,7 +177,13 @@ EvaluationResult Evaluator::invoke(Expression call, Function f, Statement body,
             return unsupported_call(call, "the constant evaluation of a call "
                                           "with these arguments");
         }
-        push_object(*slot_count((*parameter).type), {}, false);
+        auto slots = slot_count((*parameter).type);
+        if (!slots) {
+            bindings->truncate(base);
+            return unsupported_call(call, "the constant evaluation of a call "
+                                          "with an argument of this type");
+        }
+        push_object(*slots, {}, false);
     }
     uint32_t end = bindings->size();
     uint32_t at = first;

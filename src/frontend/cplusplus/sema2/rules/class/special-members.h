@@ -79,6 +79,13 @@ class SpecialMemberRules
     must_initialize(Function constructor, Class of,
                     const UninitializedSubobject &missing);
 
+    /* [temp.inst]/4: the default constructors that initialize the bases and
+       members of `of` that `initialized` does not name are used (or that
+       of `c`): instantiated classes' are to be defined */
+    void use_default_constructors(Class of,
+                                  CheckedSpan<const Declaration> initialized);
+    void use_default_constructor(Class c);
+
     static DeclaredAssignments declared_assignments(Class c);
     /* [class.copy.assign]/7, /9: the implicit copy assignment operator of
        `c` (which declares no copy or move assignment operator) */

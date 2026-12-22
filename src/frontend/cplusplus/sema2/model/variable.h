@@ -49,6 +49,8 @@ class Variable : public Declaration
     }
     /* [dcl.pre]/9: the type its decl-specifiers and declarator describe */
     Type type() const;
+    /* [basic.def]: where it is defined (where(): first declared) */
+    Location definition_where() const;
     /* [dcl.init]: the value its initializer gives it; none: it is
        default-initialized ([dcl.init]/12) */
     Optional<Expression> initializer() const;
