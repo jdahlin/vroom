@@ -842,6 +842,22 @@ Acceptance:
 - Tests demonstrate the missing recovery behaviour.
 - Changes in reachable refusals can be measured.
 
+Status (2026-12-22): measured with SR1.
+
+- `sizeof(Analysed<T>)`: 32 bytes for the handle types (`Type`,
+  `Expression`, `Statement`, `Declaration`, ...), 3 for `Analysed<Done>`
+  and `Analysed<bool>`.  With a 32-bit identity beside `Failure`, the
+  handle results stay 32 and `Done` and `bool` become 8.
+- Consequential refusals: with `this type trait` stubbed (331 distinct
+  sites in the 978 `vtest sema2` runs, the most frequent refusal), 2 other
+  sites of 2117 go away and none appear.  One gap only; a stub that
+  answers `false` may not lead where the rule would.
+- Baseline: `vtest sema2` 552 agree, 326 not yet, 2581 refusals in the
+  tests' files; `sema2-programs` 3096 compile, 312 not yet, 1 rejected;
+  `sema2-claims` one layout difference (typedef-aligned-class-name).
+- Not done: a performance and memory baseline of successful analysis
+  (SR1 changes only what runs after a failure).
+
 ### SR1. Continue after unsupported statements
 
 Extend compound statement recovery.
@@ -869,6 +885,29 @@ Acceptance:
 - Following declarations remain analysable.
 - No invalid function body reaches lowering.
 - Existing successful analysis is unchanged.
+
+Status (2026-12-22): done.
+
+- A block goes on after a refused statement of any kind.  Where the
+  refusals were lost, by statements after them in the same block:
+  simple-declaration 996, expression-statement 642, selection 174,
+  static_assert 101, kept as tokens 92, compound 76 (`vtest sema2` and
+  `sema2-programs`).
+- A refused `if`, `while` or `for` condition (not a declaration, not
+  `constexpr`) and a refused first substatement leave the other parts
+  analysed; a refused try block's handlers and a statement expression's
+  last value too.
+- `keeps_going` still stops a block at a diagnosed `jump`,
+  attributed, `co_return`, `static_assert`, using, alias or asm statement,
+  as long as nothing was refused.
+- Still hidden: a function-try-block's handlers after a refused body, what
+  follows a refused `switch` condition, range-for range or `for`
+  init-statement, and independent operands (SR5).
+- `vtest sema2`: 2581 -> 2960 refusals in the tests' files, outcomes
+  unchanged.
+- Expected cascade until SR4: what a refused declaration would have
+  declared without a name of its own (an anonymous union's members) is
+  diagnosed as undeclared.
 
 ### SR2. Failure identity and propagation
 

@@ -152,8 +152,14 @@ StatementRules::iteration_statement(IterationStatement written)
     if (parts.keyword == StandardKeyword::While) {
         BlockScope block(context);
         auto tested = condition(parts.condition);
-        if (!tested)
+        if (!tested) {
+            /* (the body for its own refusals, unless the condition
+               declares what it uses) */
+            if (tested.unsupported() &&
+                !parts.condition.is(SyntaxKind::Condition))
+                (void)loop_body(parts.body);
             return tested.failure();
+        }
         auto body = loop_body(parts.body);
         if (!body)
             return body.failure();
@@ -174,16 +180,23 @@ StatementRules::iteration_statement(IterationStatement written)
     Optional<Statement> declared;
     if (parts.condition) {
         auto analysed = condition(parts.condition);
-        if (!analysed)
+        if (!analysed) {
+            if (analysed.unsupported() &&
+                !parts.condition.is(SyntaxKind::Condition))
+                (void)loop_body(parts.body);
             return analysed.failure();
+        }
         tested = (*analysed).value;
         declared = (*analysed).declaration;
     }
     Optional<Expression> increment;
     if (parts.increment) {
         auto analysed = ExpressionRules(context).expression(parts.increment);
-        if (!analysed)
+        if (!analysed) {
+            if (analysed.unsupported() && !declared)
+                (void)loop_body(parts.body);
             return analysed.failure();
+        }
         increment = *analysed;
     }
     auto body = loop_body(parts.body);

@@ -39,13 +39,13 @@ Analysed<Statement> StatementRules::try_block(TryBlock written)
         if (analysed) {
             body = *analysed;
         } else {
-            /* (the handlers of an ill-formed one are read for their errors) */
-            if (analysed.failure().why == Failure::Diagnosed)
-                (void)guarded(context.location(written),
-                              new (context) CompoundNode(
-                                  context.location(written),
-                                  ScratchFrame<Statement>(context.scratch)),
-                              written.handler_seq());
+            /* (the handlers of a failed one are read for their errors and
+               refusals) */
+            (void)guarded(context.location(written),
+                          new (context) CompoundNode(
+                              context.location(written),
+                              ScratchFrame<Statement>(context.scratch)),
+                          written.handler_seq());
             return analysed.failure();
         }
     }

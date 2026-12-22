@@ -57,8 +57,17 @@ StatementRules::selection_statement(SelectionStatement written)
     Restore<bool> constant(context.constant_condition,
                            static_cast<bool>(parts.qualifier));
     auto analysed = condition(parts.condition);
-    if (!analysed)
+    if (!analysed) {
+        /* (the substatements for their own refusals, unless which of them
+           is discarded, or what the condition declares, is unknown) */
+        if (analysed.unsupported() && !parts.qualifier &&
+            !parts.condition.is(SyntaxKind::Condition)) {
+            (void)substatement(parts.then);
+            if (parts.otherwise)
+                (void)substatement(parts.otherwise);
+        }
         return analysed.failure();
+    }
     Expression tested = (*analysed).value;
     /* /3: the condition's variable, as the init-statement's, is made once:
        the init-statement is then in a block around the statement */
@@ -87,16 +96,20 @@ StatementRules::selection_statement(SelectionStatement written)
     inner.discarded = discarded || (taken_first && !*taken_first);
     Restore<Context::Nesting> nesting(context.nesting, inner);
     auto then = substatement(parts.then, entry);
-    if (!then)
+    if (!then && !then.unsupported())
         return then.failure();
     Optional<Statement> otherwise;
     context.nesting.discarded = discarded || (taken_first && *taken_first);
     if (parts.otherwise) {
         auto second = substatement(parts.otherwise, entry);
-        if (!second)
+        /* (a refused first substatement decides how the if failed) */
+        if (!second && then)
             return second.failure();
-        otherwise = *second;
+        if (second)
+            otherwise = *second;
     }
+    if (!then)
+        return then.failure();
     Location at = context.location(written);
     if (!parts.qualifier)
         return after(at, outer,
