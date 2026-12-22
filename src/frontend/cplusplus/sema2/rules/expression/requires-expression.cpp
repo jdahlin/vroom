@@ -105,14 +105,22 @@ ExpressionRules::requires_expression(RequiresExpression written)
         }
     }
     ScratchFrame<Expression> requirements(context.scratch);
+    /* the requirements are independent of each other */
+    Failures failures;
     for (cplusplus::Requirement r :
          written.requirement_body().requirement_seq().requirements()) {
         auto made = requirement(r);
-        if (!made)
-            return made.failure();
+        if (!made) {
+            if (context.is_trapping())
+                return made.failure();
+            failures.add(made);
+            continue;
+        }
         requirements.append(*made);
         dependent = dependent || dependent_requirement(context, *made);
     }
+    if (failures)
+        return failures.failed();
     Expression made = new (context)
         RequiresNode(written, requirements.span(), parameters, context.scope());
     if (dependent)

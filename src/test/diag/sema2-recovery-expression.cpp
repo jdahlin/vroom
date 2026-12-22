@@ -78,3 +78,38 @@ void conversions(int *p)
 template <class T> decltype(T::missing + T::other) trapped(int);
 template <class T> int trapped(long);
 int chosen = trapped<int>(0);
+
+/* a braced argument no function takes is reported once */
+struct S {
+    int a, b;
+};
+void take(S);
+void elements(int *p)
+{
+    take({p, p});
+    int array[] = {p, p};
+}
+
+template <class... T> void fold(T... t)
+{
+    (t + ... + REFUSED);
+    (REFUSED + ... + REFUSED);
+}
+
+void rules(S *s, int S::*m)
+{
+    REFUSED.*REFUSED;
+    bool r = requires {
+        REFUSED;
+        REFUSED;
+    };
+    typedef float A __attribute__((matrix_type(2, 2)));
+    __builtin_va_arg(REFUSED, A);
+    __builtin_bit_cast(A, REFUSED);
+}
+
+void captures()
+{
+    int x = 0;
+    auto l = [a = REFUSED, b = REFUSED, &missing] {};
+}

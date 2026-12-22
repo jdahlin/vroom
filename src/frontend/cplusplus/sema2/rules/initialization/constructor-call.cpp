@@ -774,6 +774,7 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
     /* (named: gcc's -Wdangling-reference on a temporary's range) */
     Function called = made->called();
     ParameterList parameters = called.parameters();
+    Failures failures;
     for (Parameter parameter : parameters) {
         /* (the rest take their default arguments) */
         if (i == arguments.size())
@@ -782,12 +783,19 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
         if (!parameter.type.is_arithmetic() || !argument.type().is_arithmetic())
             continue;
         auto converted = pointer_value(argument);
+        Checked checked = done;
         if (!converted)
-            return converted.failure();
-        if (Checked checked = check_narrowing(parameter.type, *converted);
-            !checked)
-            return checked.failure();
+            checked = converted.failure();
+        else
+            checked = check_narrowing(parameter.type, *converted);
+        if (!checked) {
+            if (context.is_trapping())
+                return checked.failure();
+            failures.add(checked);
+        }
     }
+    if (failures)
+        return failures.failed();
     return made;
 }
 

@@ -75,11 +75,14 @@ Analysed<Expression>
 ExpressionRules::convert_vector(ClangConvertvectorExpression written)
 {
     auto operand = expression(syntax::converted_vector(written));
-    if (!operand)
+    if (!operand && context.is_trapping())
         return operand.failure();
     auto to = DeclarationRules(context).type_id(written.type_id());
-    if (!to)
-        return to.failure();
+    Failures failures;
+    failures.add(operand);
+    failures.add(to);
+    if (failures)
+        return failures.failed();
     Location at = context.location(written);
     std::array operands = {*operand};
     if (to->is_dependent() || operand->is_type_dependent())

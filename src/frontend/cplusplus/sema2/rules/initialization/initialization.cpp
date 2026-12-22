@@ -186,15 +186,26 @@ InitializationRules::parenthesized_array(Type type, Location at,
     if (values.size() == 1 && initializes_from_string(type, values[0]))
         return string_initialize(type, values[0]);
     ScratchFrame<Expression> elements(context.scratch);
+    Failures failures;
     for (Expression given : values) {
         if (array.has_bound() && elements.size() == array.bound())
             return context.ill_formed(given.where(), "dcl.init",
                                       "excess elements in array initializer");
         auto value = copy_initialize(array.element(), given);
-        if (!value)
-            return value.failure();
-        elements.append(*value);
+        if (!value) {
+            failures.add(value);
+            if (!goes_on(value.failure()))
+                return failures.failed();
+        }
+        /* (a failed one keeps its place among the bound's: the list is
+           discarded) */
+        if (value)
+            elements.append(*value);
+        else
+            elements.append(given);
     }
+    if (failures)
+        return failures.failed();
     if (!array.has_bound())
         type = context.array_of(array.element(), elements.size());
     else if (elements.size() < array.bound()) {
@@ -226,6 +237,7 @@ Analysed<Expression> InitializationRules::parenthesized_aggregate(
         return context.ill_formed(values[elements.size()].where(), "dcl.init",
                                   "excess elements in struct initializer");
     ScratchFrame<Expression> listed(context.scratch);
+    Failures failures;
     for (uint32_t i = 0; i < elements.size(); i++) {
         Type type = element_type(elements[i]);
         Analysed<Expression> value(Failed{Failure::Diagnosed});
@@ -245,10 +257,16 @@ Analysed<Expression> InitializationRules::parenthesized_aggregate(
         } else {
             value = omitted_element(elements[i], at);
         }
-        if (!value)
-            return value.failure();
+        if (!value) {
+            failures.add(value);
+            if (!goes_on(value.failure()))
+                return failures.failed();
+            continue;
+        }
         listed.append(*value);
     }
+    if (failures)
+        return failures.failed();
     return new (context) AggregateInitialization(at, c, listed);
 }
 
