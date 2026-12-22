@@ -237,38 +237,38 @@ abi/itanium/mangling/types.cpp:ItaniumMangler::typename_head_of_written	29	abi-i
 abi/itanium/mangling/types.cpp:ItaniumMangler::typename_of_written	86	abi-itanium	unclassified
 abi/itanium/mangling/types.cpp:ItaniumMangler::va_list_type	12	abi-itanium	unclassified
 abi/itanium/mangling/types.cpp:ItaniumMangler::vector_type	10	abi-itanium	unclassified
-abi/microsoft/layout.cpp:align_checked	8	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:bases_in_layout_order	10	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:class_layout	32	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:class_layout_first	302	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:class_layout_general	118	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:empty_extent	14	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:empty_extent_unmodelled	17	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:empty_record	4	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:ends_with_zero_sized	27	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:has_bit_field_or_aligned_member	13	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:has_empty_base	11	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:has_empty_subobject	17	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:holds_no_bytes	28	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:inheritance_bases	14	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:leads_with_zero_sized	15	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:microsoft_class_layout	12	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:microsoft_class_layout_apply	28	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:microsoft_member_pointer_layout	10	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:scalar_layout	45	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:type_has_empty_subobject	11	abi-microsoft	unclassified
-abi/microsoft/layout.cpp:type_layout	105	abi-microsoft	unclassified
-abi/microsoft/mangling.cpp:MicrosoftNames::write	17	abi-microsoft	unclassified
-abi/microsoft/mangling.cpp:microsoft_class	35	abi-microsoft	unclassified
-abi/microsoft/mangling.cpp:microsoft_enum	23	abi-microsoft	unclassified
-abi/microsoft/mangling.cpp:microsoft_fundamental	45	abi-microsoft	unclassified
-abi/microsoft/mangling.cpp:microsoft_indirection	67	abi-microsoft	unclassified
-abi/microsoft/mangling.cpp:microsoft_named_type	9	abi-microsoft	unclassified
-abi/microsoft/mangling.cpp:microsoft_operator	73	abi-microsoft	unclassified
-abi/microsoft/mangling.cpp:microsoft_parameters	52	abi-microsoft	unclassified
-abi/microsoft/mangling.cpp:microsoft_result	22	abi-microsoft	unclassified
-abi/microsoft/mangling.cpp:microsoft_symbol_name	154	abi-microsoft	unclassified
-abi/microsoft/mangling.cpp:microsoft_type_encoding	39	abi-microsoft	unclassified
+abi/microsoft/layout.cpp:align_checked	8	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:bases_in_layout_order	10	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:class_layout	32	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:class_layout_first	302	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:class_layout_general	118	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:empty_extent	14	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:empty_extent_unmodelled	17	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:empty_record	4	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:ends_with_zero_sized	27	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:has_bit_field_or_aligned_member	13	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:has_empty_base	11	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:has_empty_subobject	17	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:holds_no_bytes	28	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:inheritance_bases	14	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:leads_with_zero_sized	15	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:microsoft_class_layout	12	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:microsoft_class_layout_apply	28	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:microsoft_member_pointer_layout	10	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:scalar_layout	45	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:type_has_empty_subobject	11	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/layout.cpp:type_layout	105	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/mangling.cpp:MicrosoftNames::write	17	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/mangling.cpp:microsoft_class	35	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/mangling.cpp:microsoft_enum	23	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/mangling.cpp:microsoft_fundamental	45	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/mangling.cpp:microsoft_indirection	67	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/mangling.cpp:microsoft_named_type	9	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/mangling.cpp:microsoft_operator	73	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/mangling.cpp:microsoft_parameters	52	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/mangling.cpp:microsoft_result	22	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/mangling.cpp:microsoft_symbol_name	154	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
+abi/microsoft/mangling.cpp:microsoft_type_encoding	39	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
 abi/names/names.cpp:AbiNames::construction_vtable	6	abi-itanium	unclassified
 abi/names/names.cpp:AbiNames::guard_variable	4	abi-itanium	unclassified
 abi/names/names.cpp:AbiNames::reference_temporary	5	abi-itanium	unclassified
@@ -1706,21 +1706,21 @@ sema/declaration/attribute-specifier.cpp:attribute_without_effect	65	declaration
 sema/declaration/attribute-specifier.cpp:does_not_apply	20	declarations-lookup	unclassified
 sema/declaration/attribute-specifier.cpp:gnu_attribute_without_effect	7	declarations-lookup	unclassified
 sema/declaration/attribute-specifier.cpp:preserve_flag	13	declarations-lookup	unclassified
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::await_expression	19	coroutines	unclassified
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::await_of	122	coroutines	unclassified
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::call_may_throw	22	coroutines	unclassified
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::class_of_operand	7	coroutines	unclassified
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_allocation	73	coroutines	unclassified
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_finish	18	coroutines	unclassified
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_member_call	65	coroutines	unclassified
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_return	50	coroutines	unclassified
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_start	307	coroutines	unclassified
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::nothrow_allocation_declared	23	coroutines	unclassified
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::promise_object	6	coroutines	unclassified
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::promise_static_call	51	coroutines	unclassified
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::required_member_call	11	coroutines	unclassified
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::yield_expression	33	coroutines	unclassified
-sema/declaration/coroutine-definition.cpp:name_of	6	coroutines	unclassified
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::await_expression	19	coroutines	missing		co_await, co_yield and co_return refuse
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::await_of	122	coroutines	missing		co_await, co_yield and co_return refuse
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::call_may_throw	22	coroutines	missing		co_await, co_yield and co_return refuse
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::class_of_operand	7	coroutines	missing		co_await, co_yield and co_return refuse
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_allocation	73	coroutines	missing		co_await, co_yield and co_return refuse
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_finish	18	coroutines	missing		co_await, co_yield and co_return refuse
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_member_call	65	coroutines	missing		co_await, co_yield and co_return refuse
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_return	50	coroutines	missing		co_await, co_yield and co_return refuse
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_start	307	coroutines	missing		co_await, co_yield and co_return refuse
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::nothrow_allocation_declared	23	coroutines	missing		co_await, co_yield and co_return refuse
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::promise_object	6	coroutines	missing		co_await, co_yield and co_return refuse
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::promise_static_call	51	coroutines	missing		co_await, co_yield and co_return refuse
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::required_member_call	11	coroutines	missing		co_await, co_yield and co_return refuse
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::yield_expression	33	coroutines	missing		co_await, co_yield and co_return refuse
+sema/declaration/coroutine-definition.cpp:name_of	6	coroutines	missing		co_await, co_yield and co_return refuse
 sema/declaration/decl-specifier.cpp:SemanticAnalysis::base_member_type_access	24	declarations-lookup	unclassified
 sema/declaration/decl-specifier.cpp:SemanticAnalysis::class_specifier_before	11	declarations-lookup	unclassified
 sema/declaration/decl-specifier.cpp:SemanticAnalysis::decl_specifier_seq	1161	declarations-lookup	unclassified
@@ -3409,7 +3409,7 @@ sema/template/partial-ordering.cpp:SemanticAnalysis::conversion_template_order	5
 sema/template/partial-ordering.cpp:SemanticAnalysis::deduced_to_same_position	13	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::dependent_member_type	6	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::fold_atom	35	template-deduction	unclassified
-sema/template/partial-ordering.cpp:SemanticAnalysis::fold_subsumes	18	template-deduction	unclassified
+sema/template/partial-ordering.cpp:SemanticAnalysis::fold_subsumes	18	template-deduction	out-of-scope		C++26 fold expanded constraints
 sema/template/partial-ordering.cpp:SemanticAnalysis::function_template_atoms	30	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::function_template_order	218	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::function_type_at_least_as_specialized	25	template-deduction	unclassified
