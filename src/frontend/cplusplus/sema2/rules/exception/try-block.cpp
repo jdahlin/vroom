@@ -108,14 +108,102 @@ DeclarationRules::exception_declaration(syntax::ExceptionDeclaration written)
    incomplete type, other than" cv void*; /2: an array or function type is
    adjusted; /15: the variable is copy-initialized from the exception
    object */
+Analysed<StatementRules::Caught> StatementRules::caught(Location at, Type type,
+                                                        Optional<Name> name)
+{
+    /* [temp.res]/8: a dependent one is decided at instantiation, by the type
+       as written */
+    if (type.is_dependent()) {
+        Caught made{.type = type, .variable = none_value};
+        if (name)
+            made.variable = caught_variable(at, *name, type);
+        return made;
+    }
+    auto reference = type.as_reference();
+    if (reference && !reference->is_lvalue())
+        return context.ill_formed(at, "except.handle",
+                                  "cannot catch exceptions by rvalue "
+                                  "reference");
+    if (!reference)
+        type = context.adjusted_parameter(type);
+    Type object = type;
+    if (reference)
+        object = reference->referred();
+    auto pointer = object.as_pointer();
+    Type complete = object;
+    if (pointer)
+        complete = pointer->pointee();
+    if (Checked made = TemplateRules(context).complete(complete); !made)
+        return made.failure();
+    bool to_void = pointer && complete.is_void();
+    if (!to_void && !complete.as_function_type() &&
+        (complete.is_void() || !complete.is_complete())) {
+        const char *how = "";
+        if (pointer)
+            how = "pointer to ";
+        else if (reference)
+            how = "reference to ";
+        return context.ill_formed(at, "except.handle",
+                                  "cannot catch {}incomplete type '{}'", how,
+                                  complete);
+    }
+    auto c = object.as_class();
+    if (c && !reference) {
+        const std::array asked = {Type::of_class(*c)};
+        auto abstract = ExpressionRules(context).trait_value(
+            at, TypeTraitKind::IsAbstract, {asked.data(), 1});
+        if (!abstract)
+            return abstract.failure();
+        if (abstract->value() != 0)
+            return context.ill_formed(at, "class.abstract",
+                                      "variable type '{}' is an abstract "
+                                      "class",
+                                      object.unqualified());
+    }
+    Caught made{.type = object.unqualified(), .variable = none_value};
+    /* (an unnamed object of class type is copied and destroyed too) */
+    if (!name && (!c || reference || !c->is_nontrivial_for_calls()))
+        return made;
+    Expression exception = new (context) CaughtObject(at, object);
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable,
+                  .written = {},
+                  .place = at});
+    auto initial = initialization.copy_initialize(type, exception);
+    if (!initial)
+        return initial.failure();
+    if (c && !reference)
+        if (Checked checked = AccessRules(context).destructor_accessible(
+                at, *c, AccessRules::Destroyed::Variable);
+            !checked)
+            return checked.failure();
+    Name declared = Name(0);
+    if (name)
+        declared = *name;
+    made.variable = caught_variable(at, declared, type);
+    context.initialize_variable(*made.variable, *initial);
+    return made;
+}
+
+/* the variable of an exception-declaration, in the handler's scope */
+Variable StatementRules::caught_variable(Location at, Name name, Type type)
+{
+    return context.declare_variable(at, name, type,
+                                    {.duration = StorageDuration::Automatic,
+                                     .constexpr_ = false,
+                                     .internal = false,
+                                     .defined = true,
+                                     .inline_ = false});
+}
+
+/* [except.handle]/1, in the block scope of its exception-declaration */
 Analysed<Statement> StatementRules::handler(syntax::Handler written, bool last)
 {
     Location at = context.location(SyntaxElement(written));
     bool function = context.scope().kind() != ScopeKind::Block;
     BlockScope block(context);
     syntax::ExceptionDeclaration declaration = written.exception_declaration();
-    Optional<Type> caught;
-    Optional<Variable> variable;
+    Caught what;
     if (syntax::catches_all(declaration)) {
         /* /5: "If present, a ... handler shall be the last handler for its
            try block." */
@@ -127,115 +215,48 @@ Analysed<Statement> StatementRules::handler(syntax::Handler written, bool last)
             DeclarationRules(context).exception_declaration(declaration);
         if (!declared)
             return declared.failure();
-        Type type = declared->type;
-        if (type.is_dependent())
-            return context.not_yet(declaration, "except.handle",
-                                   "a handler of dependent type");
-        auto reference = type.as_reference();
-        if (reference && !reference->is_lvalue())
-            return context.ill_formed(declaration, "except.handle",
-                                      "cannot catch exceptions by rvalue "
-                                      "reference");
-        if (!reference)
-            type = context.adjusted_parameter(type);
-        Type object = type;
-        if (reference)
-            object = reference->referred();
-        auto pointer = object.as_pointer();
-        Type complete = object;
-        if (pointer)
-            complete = pointer->pointee();
-        if (Checked made = TemplateRules(context).complete(complete); !made)
-            return made.failure();
-        bool to_void = pointer && complete.is_void();
-        if (!to_void && !complete.as_function_type() &&
-            (complete.is_void() || !complete.is_complete())) {
-            const char *how = "";
-            if (pointer)
-                how = "pointer to ";
-            else if (reference)
-                how = "reference to ";
-            return context.ill_formed(declaration, "except.handle",
-                                      "cannot catch {}incomplete type '{}'",
-                                      how, complete);
-        }
-        auto c = object.as_class();
-        if (c && !reference) {
-            const std::array asked = {Type::of_class(*c)};
-            auto abstract = ExpressionRules(context).trait_value(
-                at, TypeTraitKind::IsAbstract, {asked.data(), 1});
-            if (!abstract)
-                return abstract.failure();
-            if (abstract->value() != 0)
-                return context.ill_formed(declaration, "class.abstract",
-                                          "variable type '{}' is an abstract "
-                                          "class",
-                                          object.unqualified());
-        }
-        caught = object.unqualified();
+        Location place = context.location(declaration);
+        Optional<Name> name;
         if (declared->id) {
-            Name name = context.name(declared->id);
+            place = context.location(declared->id);
+            name = context.name(declared->id);
             /* [basic.scope.block]/2: a parameter of the function is not
                redeclared in the outermost block of a handler of its
                function-try-block */
-            Location place = context.location(declared->id);
             if (function)
-                if (auto previous = context.scope().enclosing()->find(name)) {
+                if (auto previous = context.scope().enclosing()->find(*name)) {
                     Failed failed =
-                        context.ill_formed(declared->id, "basic.scope.block",
-                                           "redefinition of '{}'", name);
+                        context.ill_formed(place, "basic.scope.block",
+                                           "redefinition of '{}'", *name);
                     context.note(previous->where(),
                                  "previous definition is here");
                     return failed;
                 }
-            Expression exception = new (context) CaughtObject(place, object);
-            InitializationRules initialization(
-                context, {.kind = InitializedEntity::Kind::Variable,
-                          .written = declared->id});
-            auto initial = initialization.copy_initialize(type, exception);
-            if (!initial)
-                return initial.failure();
-            if (c && !reference)
-                if (Checked checked =
-                        AccessRules(context).destructor_accessible(
-                            place, *c, AccessRules::Destroyed::Variable);
-                    !checked)
-                    return checked.failure();
-            Variable made = context.declare_variable(
-                place, name, type,
-                {.duration = StorageDuration::Automatic,
-                 .constexpr_ = false,
-                 .internal = false,
-                 .defined = true,
-                 .inline_ = false});
-            context.initialize_variable(made, *initial);
-            variable = made;
-        } else if (c && !reference && c->is_nontrivial_for_calls()) {
-            /* (an unnamed one is copied and destroyed too) */
-            return context.not_yet(declaration, "except.handle",
-                                   "an unnamed handler catching a class by "
-                                   "value");
         }
+        auto made = caught(place, declared->type, name);
+        if (!made)
+            return made.failure();
+        what = *made;
     }
     /* [basic.scope.block]/2: the names of the exception-declaration are not
        redeclared in the handler's outermost block; without one, those of
        the parameters */
     Context::Nesting inner = context.nesting;
-    if (variable || function)
+    if (what.variable || function)
         inner.controlled = context.scope();
     Restore<Context::Nesting> nesting(context.nesting, inner);
-    if (variable) {
+    if (what.variable) {
         BlockScope controlled(context);
         context.nesting.controlled = context.scope();
         auto body = compound_statement(written.compound_statement());
         if (!body)
             return body.failure();
-        return new (context) HandlerNode(at, caught, variable, *body);
+        return new (context) HandlerNode(at, what.type, what.variable, *body);
     }
     auto body = compound_statement(written.compound_statement());
     if (!body)
         return body.failure();
-    return new (context) HandlerNode(at, caught, variable, *body);
+    return new (context) HandlerNode(at, what.type, what.variable, *body);
 }
 
 } // namespace cplusplus::sema2

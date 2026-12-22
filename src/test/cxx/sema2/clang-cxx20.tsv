@@ -138,7 +138,7 @@ CXX/expr/expr.prim/expr.prim.id/p3.cpp	not-yet	expr.prim.id.unqual
 CXX/expr/expr.prim/expr.prim.id/p4.cpp	not-yet	class.mfct
 CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.capture/p17.cpp	not-yet	dcl.decl
 CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.capture/p5.cpp	agree
-CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.closure/p3.cpp	not-yet	expr.prim.lambda
+CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.closure/p3.cpp	not-yet	temp.constr.decl
 CXX/expr/expr.prim/expr.prim.lambda/p23.cpp	not-parsed
 CXX/expr/expr.prim/expr.prim.lambda/p4-cxx14.cpp	not-yet	dcl.spec.auto
 CXX/expr/expr.prim/expr.prim.req/compound-requirement.cpp	not-yet	temp.inst
@@ -604,7 +604,7 @@ SemaTemplate/GH161657.cpp	not-yet	dcl.init
 SemaTemplate/GH164330.cpp	not-yet	lex.name
 SemaTemplate/GH176155.cpp	not-yet	dcl.spec.auto
 SemaTemplate/GH71595.cpp	not-yet	temp.friend
-SemaTemplate/GH75426.cpp	not-yet	expr.prim.lambda
+SemaTemplate/GH75426.cpp	not-yet	dcl.meaning
 SemaTemplate/PR77189.cpp	not-yet	dcl.spec.auto
 SemaTemplate/aggregate-deduction-candidate.cpp	not-yet	temp.names
 SemaTemplate/alias-template-nondependent.cpp	not-yet	expr.type.conv

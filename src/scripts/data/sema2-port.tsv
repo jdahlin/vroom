@@ -166,8 +166,8 @@ abi/itanium/mangling/names.cpp:ItaniumMangler::source_name	9	abi-itanium	unclass
 abi/itanium/mangling/names.cpp:ItaniumMangler::unqualified_name	7	abi-itanium	unclassified
 abi/itanium/mangling/names.cpp:ItaniumMangler::unqualified_name_without_tags	123	abi-itanium	unclassified
 abi/itanium/mangling/names.cpp:ItaniumMangler::unscoped_name	6	abi-itanium	unclassified
-abi/itanium/mangling/scopes.cpp:ItaniumMangler::closure_numbered	18	abi-itanium	unclassified
-abi/itanium/mangling/scopes.cpp:ItaniumMangler::closure_type_name	122	abi-itanium	unclassified
+abi/itanium/mangling/scopes.cpp:ItaniumMangler::closure_numbered	18	abi-itanium	ported	lower/mangling.cpp
+abi/itanium/mangling/scopes.cpp:ItaniumMangler::closure_type_name	122	abi-itanium	ported	lower/mangling.cpp
 abi/itanium/mangling/scopes.cpp:ItaniumMangler::default_argument_scope	13	abi-itanium	unclassified
 abi/itanium/mangling/scopes.cpp:ItaniumMangler::explicit_head	13	abi-itanium	unclassified
 abi/itanium/mangling/scopes.cpp:ItaniumMangler::keep_local_entity_ordinal	10	abi-itanium	unclassified
@@ -179,8 +179,8 @@ abi/itanium/mangling/scopes.cpp:ItaniumMangler::local_name_scope	20	abi-itanium	
 abi/itanium/mangling/scopes.cpp:ItaniumMangler::translation_unit_number	30	abi-itanium	unclassified
 abi/itanium/mangling/scopes.cpp:enclosing_function	9	abi-itanium	unclassified
 abi/itanium/mangling/scopes.cpp:next_enclosing_function	10	abi-itanium	unclassified
-abi/itanium/mangling/scopes.cpp:same_lambda_parameter	24	abi-itanium	unclassified
-abi/itanium/mangling/scopes.cpp:same_lambda_signature	13	abi-itanium	unclassified
+abi/itanium/mangling/scopes.cpp:same_lambda_parameter	24	abi-itanium	ported	lower/mangling.cpp
+abi/itanium/mangling/scopes.cpp:same_lambda_signature	13	abi-itanium	ported	lower/mangling.cpp
 abi/itanium/mangling/scopes.cpp:visible_local_class	23	abi-itanium	unclassified
 abi/itanium/mangling/symbols.cpp:ItaniumMangler::anonymous_union_variable	9	abi-itanium	unclassified
 abi/itanium/mangling/symbols.cpp:ItaniumMangler::encoding	56	abi-itanium	unclassified
@@ -1274,19 +1274,19 @@ parser/declaration/attribute-names.h:find_standard_attribute	8	model	unclassifie
 parser/declaration/attribute-names.h:name_is	4	model	unclassified
 parser/declaration/attribute-names.h:one_of	9	model	unclassified
 parser/statement/ambiguity-resolution.h:Parser::declaration_or_expression	55	model	unclassified
-sema/basic/allocation-functions.cpp:SemanticAnalysis::align_val_type	12	new-delete	unclassified
-sema/basic/allocation-functions.cpp:SemanticAnalysis::allocation_builtin	30	new-delete	unclassified
-sema/basic/allocation-functions.cpp:SemanticAnalysis::allocation_function_declaration	173	new-delete	unclassified
-sema/basic/allocation-functions.cpp:SemanticAnalysis::allocation_names_spelled	21	new-delete	unclassified
-sema/basic/allocation-functions.cpp:SemanticAnalysis::declare_implicit_allocation_function	37	new-delete	unclassified
-sema/basic/allocation-functions.cpp:SemanticAnalysis::destroying_delete_tag	15	new-delete	unclassified
-sema/basic/allocation-functions.cpp:SemanticAnalysis::implicit_aligned_allocation_functions	42	new-delete	unclassified
-sema/basic/allocation-functions.cpp:SemanticAnalysis::implicit_allocation_functions	42	new-delete	unclassified
-sema/basic/allocation-functions.cpp:SemanticAnalysis::invalid_allocation_function	6	new-delete	unclassified
-sema/basic/allocation-functions.cpp:SemanticAnalysis::named_in_std	12	new-delete	unclassified
-sema/basic/allocation-functions.cpp:SemanticAnalysis::usual_global_allocation	38	new-delete	unclassified
-sema/basic/allocation-functions.cpp:find_declared_overload	12	new-delete	unclassified
-sema/basic/allocation-functions.cpp:sema::Function::reserved_placement	16	new-delete	unclassified
+sema/basic/allocation-functions.cpp:SemanticAnalysis::align_val_type	12	new-delete	ported	rules/basic/allocation-functions.cpp
+sema/basic/allocation-functions.cpp:SemanticAnalysis::allocation_builtin	30	new-delete	ported	rules/basic/allocation-functions.cpp
+sema/basic/allocation-functions.cpp:SemanticAnalysis::allocation_function_declaration	173	new-delete	ported	rules/basic/allocation-functions.cpp
+sema/basic/allocation-functions.cpp:SemanticAnalysis::allocation_names_spelled	21	new-delete	ported	rules/basic/allocation-functions.cpp
+sema/basic/allocation-functions.cpp:SemanticAnalysis::declare_implicit_allocation_function	37	new-delete	ported	rules/basic/allocation-functions.cpp
+sema/basic/allocation-functions.cpp:SemanticAnalysis::destroying_delete_tag	15	new-delete	ported	rules/basic/allocation-functions.cpp
+sema/basic/allocation-functions.cpp:SemanticAnalysis::implicit_aligned_allocation_functions	42	new-delete	ported	rules/basic/allocation-functions.cpp
+sema/basic/allocation-functions.cpp:SemanticAnalysis::implicit_allocation_functions	42	new-delete	ported	rules/basic/allocation-functions.cpp
+sema/basic/allocation-functions.cpp:SemanticAnalysis::invalid_allocation_function	6	new-delete	ported	rules/basic/allocation-functions.cpp
+sema/basic/allocation-functions.cpp:SemanticAnalysis::named_in_std	12	new-delete	ported	rules/basic/allocation-functions.cpp
+sema/basic/allocation-functions.cpp:SemanticAnalysis::usual_global_allocation	38	new-delete	ported	rules/basic/allocation-functions.cpp
+sema/basic/allocation-functions.cpp:find_declared_overload	12	new-delete	ported	rules/basic/allocation-functions.cpp
+sema/basic/allocation-functions.cpp:sema::Function::reserved_placement	16	new-delete	ported	rules/basic/allocation-functions.cpp
 sema/basic/fundamental-types.cpp:ImplementationDefinedBehavior::for_edition	15	declarations-lookup	unclassified
 sema/basic/fundamental-types.cpp:SemanticAnalysis::behavior	4	declarations-lookup	unclassified
 sema/basic/fundamental-types.cpp:fundamental_type_is_signed	21	declarations-lookup	unclassified
@@ -2068,11 +2068,11 @@ sema/exception/noexcept-specifier.cpp:SemanticAnalysis::pointer_exceptions_super
 sema/exception/noexcept-specifier.cpp:SemanticAnalysis::resolved_exceptions	14	exceptions	unclassified
 sema/exception/noexcept-specifier.cpp:SemanticAnalysis::same_exceptions	15	exceptions	unclassified
 sema/exception/noexcept-specifier.cpp:exception_type_core	6	exceptions	unclassified
-sema/exception/try-block.cpp:SemanticAnalysis::entry_label	27	exceptions	unclassified
-sema/exception/try-block.cpp:SemanticAnalysis::function_handlers	7	exceptions	unclassified
-sema/exception/try-block.cpp:SemanticAnalysis::handler	119	exceptions	unclassified
-sema/exception/try-block.cpp:SemanticAnalysis::handlers	36	exceptions	unclassified
-sema/exception/try-block.cpp:SemanticAnalysis::try_block	36	exceptions	unclassified
+sema/exception/try-block.cpp:SemanticAnalysis::entry_label	27	exceptions	partial	rules/exception/try-block.cpp	a jump into a try-block is refused
+sema/exception/try-block.cpp:SemanticAnalysis::function_handlers	7	exceptions	ported	rules/exception/try-block.cpp
+sema/exception/try-block.cpp:SemanticAnalysis::handler	119	exceptions	ported	rules/exception/try-block.cpp
+sema/exception/try-block.cpp:SemanticAnalysis::handlers	36	exceptions	ported	rules/exception/try-block.cpp
+sema/exception/try-block.cpp:SemanticAnalysis::try_block	36	exceptions	ported	rules/exception/try-block.cpp
 sema/expression/assignment-expression.cpp:SemanticAnalysis::assignment	61	expressions	unclassified
 sema/expression/assignment-expression.cpp:SemanticAnalysis::assignment_of	166	expressions	unclassified
 sema/expression/assignment-expression.cpp:SemanticAnalysis::braced_assignment	40	expressions	unclassified
@@ -2110,9 +2110,9 @@ sema/expression/cast-expression.cpp:SemanticAnalysis::pointer_conversion	98	expr
 sema/expression/cast-expression.cpp:SemanticAnalysis::reference_by_conversion_function	37	expressions	unclassified
 sema/expression/cast-expression.cpp:SemanticAnalysis::reference_cast	279	expressions	unclassified
 sema/expression/cast-expression.cpp:cast_rule_of	21	expressions	unclassified
-sema/expression/closure-type.cpp:SemanticAnalysis::closure_class	39	lambdas	unclassified
-sema/expression/closure-type.cpp:SemanticAnalysis::closure_conversion	201	lambdas	unclassified
-sema/expression/closure-type.cpp:SemanticAnalysis::generic_closure_conversion	122	lambdas	unclassified
+sema/expression/closure-type.cpp:SemanticAnalysis::closure_class	39	lambdas	partial	rules/expression/closure-conversion.cpp	the conversion function itself is not emitted; variadic refused
+sema/expression/closure-type.cpp:SemanticAnalysis::closure_conversion	201	lambdas	partial	rules/expression/closure-conversion.cpp	the conversion function itself is not emitted; variadic refused
+sema/expression/closure-type.cpp:SemanticAnalysis::generic_closure_conversion	122	lambdas	partial	rules/expression/closure-conversion.cpp	the conversion function itself is not emitted; variadic refused
 sema/expression/constant-evaluation.cpp:FoldingRead::FoldingRead	10	constant-evaluation	unclassified
 sema/expression/constant-evaluation.cpp:FoldingRead::~FoldingRead	5	constant-evaluation	unclassified
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::accessed_member	34	constant-evaluation	unclassified
@@ -2315,14 +2315,14 @@ sema/expression/constant-expression.cpp:integer_holds	13	constant-evaluation	unc
 sema/expression/constant-expression.cpp:integer_kept_exactly	10	constant-evaluation	unclassified
 sema/expression/constant-expression.cpp:integer_value	7	constant-evaluation	unclassified
 sema/expression/constant-expression.cpp:integer_wrap	19	constant-evaluation	unclassified
-sema/expression/delete-expression.cpp:SemanticAnalysis::array_cookie	37	new-delete	unclassified
-sema/expression/delete-expression.cpp:SemanticAnalysis::delete_expression	359	new-delete	unclassified
-sema/expression/delete-expression.cpp:SemanticAnalysis::usual_deallocation	181	new-delete	unclassified
-sema/expression/destructor-call.cpp:SemanticAnalysis::called_destructor	16	new-delete	unclassified
-sema/expression/destructor-call.cpp:SemanticAnalysis::destructor_call	290	new-delete	unclassified
-sema/expression/destructor-call.cpp:SemanticAnalysis::destructor_id	9	new-delete	unclassified
-sema/expression/destructor-call.cpp:SemanticAnalysis::destructor_type_name	80	new-delete	unclassified
-sema/expression/destructor-call.cpp:SemanticAnalysis::scalar_type	8	new-delete	unclassified
+sema/expression/delete-expression.cpp:SemanticAnalysis::array_cookie	37	new-delete	ported	rules/expression/delete-expression.cpp
+sema/expression/delete-expression.cpp:SemanticAnalysis::delete_expression	359	new-delete	ported	rules/expression/delete-expression.cpp
+sema/expression/delete-expression.cpp:SemanticAnalysis::usual_deallocation	181	new-delete	ported	rules/expression/delete-expression.cpp
+sema/expression/destructor-call.cpp:SemanticAnalysis::called_destructor	16	new-delete	partial	rules/expression/destructor-call.cpp	refused: a name with a dependent qualifier
+sema/expression/destructor-call.cpp:SemanticAnalysis::destructor_call	290	new-delete	partial	rules/expression/destructor-call.cpp	refused: a name with a dependent qualifier
+sema/expression/destructor-call.cpp:SemanticAnalysis::destructor_id	9	new-delete	partial	rules/expression/destructor-call.cpp	refused: a name with a dependent qualifier
+sema/expression/destructor-call.cpp:SemanticAnalysis::destructor_type_name	80	new-delete	partial	rules/expression/destructor-call.cpp	refused: a name with a dependent qualifier
+sema/expression/destructor-call.cpp:SemanticAnalysis::scalar_type	8	new-delete	partial	rules/expression/destructor-call.cpp	refused: a name with a dependent qualifier
 sema/expression/expression.cpp:SemanticAnalysis::binary128_conversion	24	expressions	unclassified
 sema/expression/expression.cpp:SemanticAnalysis::binary128_or_complex	7	expressions	unclassified
 sema/expression/expression.cpp:SemanticAnalysis::expression	123	expressions	unclassified
@@ -2356,42 +2356,42 @@ sema/expression/id-expression.cpp:SemanticAnalysis::qualified_template_id	81	exp
 sema/expression/id-expression.cpp:SemanticAnalysis::using_naming_class	7	expressions	unclassified
 sema/expression/id-expression.cpp:seh_builtin_spelled	7	expressions	unclassified
 sema/expression/id-expression.cpp:spelled_as	4	expressions	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::bind_init_captures	38	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::capture_type	44	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::capture_variable	57	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::captured_by_name	8	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::captured_entity	46	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::captured_this	59	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::closure_member	15	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::closure_object	50	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::copy_array	35	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::enclosing_capture_type	70	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::enclosing_captures_before	15	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::implicit_captures	178	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::init_capture	97	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::lambda_captures_of	17	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::lambda_introducer	144	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::local_reachable	23	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::make_data_member	14	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::odr_use_in_statement	34	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::pack_capture	16	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::reference_entity	5	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::resolve_not_odr_usable_uses	29	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::resolve_pending_uses	45	lambdas	unclassified
-sema/expression/lambda-capture.cpp:SemanticAnalysis::variable_capture	87	lambdas	unclassified
-sema/expression/lambda-expression.cpp:SemanticAnalysis::clang_block_literal	88	lambdas	unclassified
-sema/expression/lambda-expression.cpp:SemanticAnalysis::current_lambda	7	lambdas	unclassified
-sema/expression/lambda-expression.cpp:SemanticAnalysis::generic_lambda	129	lambdas	unclassified
-sema/expression/lambda-expression.cpp:SemanticAnalysis::invented_parameter_count	8	lambdas	unclassified
-sema/expression/lambda-expression.cpp:SemanticAnalysis::lambda_body	71	lambdas	unclassified
-sema/expression/lambda-expression.cpp:SemanticAnalysis::lambda_call_type	174	lambdas	unclassified
-sema/expression/lambda-expression.cpp:SemanticAnalysis::lambda_constraint	17	lambdas	unclassified
-sema/expression/lambda-expression.cpp:SemanticAnalysis::lambda_default_arguments	62	lambdas	unclassified
-sema/expression/lambda-expression.cpp:SemanticAnalysis::lambda_expression	25	lambdas	unclassified
-sema/expression/lambda-expression.cpp:SemanticAnalysis::lambda_expression_analysed	351	lambdas	unclassified
-sema/expression/lambda-expression.cpp:SemanticAnalysis::lambda_gnu_attributes	6	lambdas	unclassified
-sema/expression/lambda-expression.cpp:SemanticAnalysis::lambda_specialization	58	lambdas	unclassified
-sema/expression/lambda-expression.cpp:SemanticAnalysis::names_init_capture	20	lambdas	unclassified
+sema/expression/lambda-capture.cpp:SemanticAnalysis::bind_init_captures	38	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::capture_type	44	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::capture_variable	57	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::captured_by_name	8	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::captured_entity	46	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::captured_this	59	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::closure_member	15	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::closure_object	50	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::copy_array	35	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::enclosing_capture_type	70	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::enclosing_captures_before	15	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::implicit_captures	178	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::init_capture	97	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::lambda_captures_of	17	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::lambda_introducer	144	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::local_reachable	23	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::make_data_member	14	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::odr_use_in_statement	34	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::pack_capture	16	lambdas	missing		waits for function parameter packs
+sema/expression/lambda-capture.cpp:SemanticAnalysis::reference_entity	5	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::resolve_not_odr_usable_uses	29	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::resolve_pending_uses	45	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-capture.cpp:SemanticAnalysis::variable_capture	87	lambdas	partial	rules/expression/lambda-capture.cpp	refused: packs, variable length arrays, entities captured first by an instantiation
+sema/expression/lambda-expression.cpp:SemanticAnalysis::clang_block_literal	88	lambdas	missing		clang's blocks extension
+sema/expression/lambda-expression.cpp:SemanticAnalysis::current_lambda	7	lambdas	partial	rules/expression/lambda-expression.cpp	refused: static, constraints of a closure type with a numbered name or in a template
+sema/expression/lambda-expression.cpp:SemanticAnalysis::generic_lambda	129	lambdas	partial	rules/expression/lambda-expression.cpp	refused: static, constraints of a closure type with a numbered name or in a template
+sema/expression/lambda-expression.cpp:SemanticAnalysis::invented_parameter_count	8	lambdas	partial	rules/expression/lambda-expression.cpp	refused: static, constraints of a closure type with a numbered name or in a template
+sema/expression/lambda-expression.cpp:SemanticAnalysis::lambda_body	71	lambdas	partial	rules/expression/lambda-expression.cpp	refused: static, constraints of a closure type with a numbered name or in a template
+sema/expression/lambda-expression.cpp:SemanticAnalysis::lambda_call_type	174	lambdas	partial	rules/expression/lambda-expression.cpp	refused: static, constraints of a closure type with a numbered name or in a template
+sema/expression/lambda-expression.cpp:SemanticAnalysis::lambda_constraint	17	lambdas	partial	rules/expression/lambda-expression.cpp	refused: static, constraints of a closure type with a numbered name or in a template
+sema/expression/lambda-expression.cpp:SemanticAnalysis::lambda_default_arguments	62	lambdas	partial	rules/expression/lambda-expression.cpp	refused: static, constraints of a closure type with a numbered name or in a template
+sema/expression/lambda-expression.cpp:SemanticAnalysis::lambda_expression	25	lambdas	partial	rules/expression/lambda-expression.cpp	refused: static, constraints of a closure type with a numbered name or in a template
+sema/expression/lambda-expression.cpp:SemanticAnalysis::lambda_expression_analysed	351	lambdas	partial	rules/expression/lambda-expression.cpp	refused: static, constraints of a closure type with a numbered name or in a template
+sema/expression/lambda-expression.cpp:SemanticAnalysis::lambda_gnu_attributes	6	lambdas	partial	rules/expression/lambda-expression.cpp	refused: static, constraints of a closure type with a numbered name or in a template
+sema/expression/lambda-expression.cpp:SemanticAnalysis::lambda_specialization	58	lambdas	partial	rules/expression/lambda-expression.cpp	refused: static, constraints of a closure type with a numbered name or in a template
+sema/expression/lambda-expression.cpp:SemanticAnalysis::names_init_capture	20	lambdas	partial	rules/expression/lambda-expression.cpp	refused: static, constraints of a closure type with a numbered name or in a template
 sema/expression/member-access.cpp:SemanticAnalysis::ext_vector_component	54	expressions	unclassified
 sema/expression/member-access.cpp:SemanticAnalysis::ext_vector_components	103	expressions	unclassified
 sema/expression/member-access.cpp:SemanticAnalysis::function_this	56	expressions	unclassified
@@ -2413,12 +2413,12 @@ sema/expression/member-access.cpp:SemanticAnalysis::vector_element	8	expressions
 sema/expression/member-access.cpp:modifying_operator	21	expressions	unclassified
 sema/expression/member-access.cpp:spelled	4	expressions	unclassified
 sema/expression/member-access.cpp:swizzle_lane	10	expressions	unclassified
-sema/expression/new-expression.cpp:SemanticAnalysis::allocation_functions	95	new-delete	unclassified
-sema/expression/new-expression.cpp:SemanticAnalysis::new_expression	935	new-delete	unclassified
-sema/expression/new-expression.cpp:SemanticAnalysis::new_type_id	71	new-delete	unclassified
-sema/expression/new-expression.cpp:SemanticAnalysis::parenthesized_array_type_id	36	new-delete	unclassified
-sema/expression/new-expression.cpp:SemanticAnalysis::placement_argument_saved	10	new-delete	unclassified
-sema/expression/new-expression.cpp:SemanticAnalysis::placement_deallocation	119	new-delete	unclassified
+sema/expression/new-expression.cpp:SemanticAnalysis::allocation_functions	95	new-delete	partial	rules/expression/new-expression.cpp	refused: elements for an array, a bound of class type, placement deallocation templates
+sema/expression/new-expression.cpp:SemanticAnalysis::new_expression	935	new-delete	partial	rules/expression/new-expression.cpp	refused: elements for an array, a bound of class type, placement deallocation templates
+sema/expression/new-expression.cpp:SemanticAnalysis::new_type_id	71	new-delete	partial	rules/expression/new-expression.cpp	refused: elements for an array, a bound of class type, placement deallocation templates
+sema/expression/new-expression.cpp:SemanticAnalysis::parenthesized_array_type_id	36	new-delete	partial	rules/expression/new-expression.cpp	refused: elements for an array, a bound of class type, placement deallocation templates
+sema/expression/new-expression.cpp:SemanticAnalysis::placement_argument_saved	10	new-delete	partial	rules/expression/new-expression.cpp	refused: elements for an array, a bound of class type, placement deallocation templates
+sema/expression/new-expression.cpp:SemanticAnalysis::placement_deallocation	119	new-delete	partial	rules/expression/new-expression.cpp	refused: elements for an array, a bound of class type, placement deallocation templates
 sema/expression/pointer-to-member-conversions.cpp:SemanticAnalysis::is_member_function_pointer	6	expressions	unclassified
 sema/expression/pointer-to-member-conversions.cpp:SemanticAnalysis::is_member_pointer	4	expressions	unclassified
 sema/expression/pointer-to-member-conversions.cpp:SemanticAnalysis::member_pointer_along_path	22	expressions	unclassified
@@ -2438,7 +2438,7 @@ sema/expression/postfix-expression.cpp:SemanticAnalysis::converts_to_element	20	
 sema/expression/postfix-expression.cpp:SemanticAnalysis::copy_candidate_wins	103	expressions	unclassified
 sema/expression/postfix-expression.cpp:SemanticAnalysis::deduced_class	580	expressions	unclassified
 sema/expression/postfix-expression.cpp:SemanticAnalysis::deduction_failure_undecided	27	expressions	unclassified
-sema/expression/postfix-expression.cpp:SemanticAnalysis::dynamic_cast_to_reference	64	expressions	unclassified
+sema/expression/postfix-expression.cpp:SemanticAnalysis::dynamic_cast_to_reference	64	expressions	partial	rules/expression/dynamic-cast.cpp	refused: an rvalue reference to a base
 sema/expression/postfix-expression.cpp:SemanticAnalysis::ellipsis_argument	149	expressions	unclassified
 sema/expression/postfix-expression.cpp:SemanticAnalysis::expanded_pack_size	22	expressions	unclassified
 sema/expression/postfix-expression.cpp:SemanticAnalysis::explicit_argument_position	17	expressions	unclassified
@@ -2461,7 +2461,7 @@ sema/expression/postfix-expression.cpp:SemanticAnalysis::template_callee	42	expr
 sema/expression/postfix-expression.cpp:SemanticAnalysis::template_callee_parts	178	expressions	unclassified
 sema/expression/postfix-expression.cpp:SemanticAnalysis::template_candidates	148	expressions	unclassified
 sema/expression/postfix-expression.cpp:SemanticAnalysis::type_identification	129	expressions	unclassified
-sema/expression/postfix-expression.cpp:SemanticAnalysis::typeid_object	15	expressions	unclassified
+sema/expression/postfix-expression.cpp:SemanticAnalysis::typeid_object	15	expressions	ported	rules/expression/type-identification.cpp
 sema/expression/postfix-expression.cpp:SemanticAnalysis::undo_substitution	14	expressions	unclassified
 sema/expression/postfix-expression.cpp:SemanticAnalysis::written_arguments_of	40	expressions	unclassified
 sema/expression/postfix-expression.cpp:callee_is_qualified	19	expressions	unclassified
@@ -2511,7 +2511,7 @@ sema/expression/standard-conversions.cpp:floating_holds	14	conversions-overload	
 sema/expression/standard-conversions.cpp:integer_rank	33	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:promoted_type	44	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:unsigned_of	15	conversions-overload	unclassified
-sema/expression/throw-expression.cpp:SemanticAnalysis::throw_expression	90	exceptions	unclassified
+sema/expression/throw-expression.cpp:SemanticAnalysis::throw_expression	90	exceptions	partial	rules/expression/throw-expression.cpp	refused: a variable moved from
 sema/expression/unary-expression.cpp:SemanticAnalysis::address_of_bit_field	7	expressions	unclassified
 sema/expression/unary-expression.cpp:SemanticAnalysis::address_of_glvalue	10	expressions	unclassified
 sema/expression/unary-expression.cpp:SemanticAnalysis::alignment_of_type	45	expressions	unclassified
@@ -2834,12 +2834,12 @@ sema/ext/gnu/vector-operators.cpp:SemanticAnalysis::vectors_compatible	9	extensi
 sema/ext/gnu/vector-operators.cpp:Types::vector_mask_of	26	extensions	unclassified
 sema/ext/microsoft/seh.cpp:SemanticAnalysis::microsoft_seh_leave_statement	7	extensions	unclassified
 sema/ext/microsoft/seh.cpp:SemanticAnalysis::microsoft_seh_try_statement	11	extensions	unclassified
-sema/ext/vcc/lambda-escape.cpp:SemanticAnalysis::captures_by_reference	12	lambdas	unclassified
-sema/ext/vcc/lambda-escape.cpp:SemanticAnalysis::is_reference_closure_type	8	lambdas	unclassified
-sema/ext/vcc/lambda-escape.cpp:SemanticAnalysis::keeps_reference_closure	13	lambdas	unclassified
-sema/ext/vcc/lambda-escape.cpp:SemanticAnalysis::lambda_escapes	4	lambdas	unclassified
-sema/ext/vcc/lambda-escape.cpp:SemanticAnalysis::report_lambda_escapes	39	lambdas	unclassified
-sema/ext/vcc/lambda-escape.cpp:is_pointer_or_reference	6	lambdas	unclassified
+sema/ext/vcc/lambda-escape.cpp:SemanticAnalysis::captures_by_reference	12	lambdas	missing		vcc's warning
+sema/ext/vcc/lambda-escape.cpp:SemanticAnalysis::is_reference_closure_type	8	lambdas	missing		vcc's warning
+sema/ext/vcc/lambda-escape.cpp:SemanticAnalysis::keeps_reference_closure	13	lambdas	missing		vcc's warning
+sema/ext/vcc/lambda-escape.cpp:SemanticAnalysis::lambda_escapes	4	lambdas	missing		vcc's warning
+sema/ext/vcc/lambda-escape.cpp:SemanticAnalysis::report_lambda_escapes	39	lambdas	missing		vcc's warning
+sema/ext/vcc/lambda-escape.cpp:is_pointer_or_reference	6	lambdas	missing		vcc's warning
 sema/instantiation.cpp:SemanticAnalysis::argument_being_defined	19	templates	unclassified
 sema/instantiation.cpp:SemanticAnalysis::bind_specialization_parameters	12	templates	unclassified
 sema/instantiation.cpp:SemanticAnalysis::bound_signature	9	templates	unclassified
@@ -3638,39 +3638,39 @@ vir-build/calls.cpp:codegen::virbuild::Emitter::reference	42	lowering	unclassifi
 vir-build/calls.cpp:codegen::virbuild::Emitter::tail_possible	32	lowering	unclassified
 vir-build/calls.cpp:codegen::virbuild::Emitter::temporary_made	16	lowering	unclassified
 vir-build/calls.cpp:codegen::virbuild::Emitter::value	208	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::begin_try	13	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::built_element	9	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::catch_clauses	34	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::cleanup_of	14	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::clear_pad_flag	9	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::destroy	23	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::emit_pads	40	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::end_try	96	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::exit_cleanup	33	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::filtered	4	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::handler	23	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::keep_handler_typeinfo	14	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::leave	10	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::may_throw	8	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::pad_runs	16	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::pad_value	10	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::rethrow	14	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::run	92	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::run_pad_cleanups	32	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::stays_inside	16	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::store_home	14	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::store_homes	10	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::throw_expression	55	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::Emitter::unwind_pad	108	lowering	unclassified
-vir-build/cleanup.cpp:codegen::virbuild::has_filter	5	lowering	unclassified
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::begin_try	13	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::built_element	9	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::catch_clauses	34	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::cleanup_of	14	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::clear_pad_flag	9	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::destroy	23	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::emit_pads	40	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::end_try	96	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::exit_cleanup	33	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::filtered	4	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::handler	23	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::keep_handler_typeinfo	14	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::leave	10	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::may_throw	8	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::pad_runs	16	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::pad_value	10	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::rethrow	14	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::run	92	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::run_pad_cleanups	32	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::stays_inside	16	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::store_home	14	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::store_homes	10	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::throw_expression	55	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::Emitter::unwind_pad	108	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
+vir-build/cleanup.cpp:codegen::virbuild::has_filter	5	lowering	replaced	lower/exceptions.cpp	unwind nodes instead of cleanup scopes
 vir-build/codegen.h:codegen::SymbolIndex::operator bool	4	lowering	unclassified
 vir-build/conversions.cpp:codegen::virbuild::Emitter::arithmetic	30	lowering	unclassified
 vir-build/conversions.cpp:codegen::virbuild::Emitter::binary	76	lowering	unclassified
 vir-build/conversions.cpp:codegen::virbuild::Emitter::conditional	54	lowering	unclassified
 vir-build/conversions.cpp:codegen::virbuild::Emitter::conditional_read	39	lowering	unclassified
 vir-build/conversions.cpp:codegen::virbuild::Emitter::conversion	271	lowering	unclassified
-vir-build/conversions.cpp:codegen::virbuild::Emitter::dynamic_cast_pointer	45	lowering	unclassified
-vir-build/conversions.cpp:codegen::virbuild::Emitter::dynamic_cast_reference	39	lowering	unclassified
+vir-build/conversions.cpp:codegen::virbuild::Emitter::dynamic_cast_pointer	45	lowering	ported	lower/type-information.cpp
+vir-build/conversions.cpp:codegen::virbuild::Emitter::dynamic_cast_reference	39	lowering	ported	lower/type-information.cpp
 vir-build/conversions.cpp:codegen::virbuild::Emitter::holds_bit_field	12	lowering	unclassified
 vir-build/conversions.cpp:codegen::virbuild::Emitter::logical	34	lowering	unclassified
 vir-build/conversions.cpp:codegen::virbuild::Emitter::pointer_arithmetic	39	lowering	unclassified

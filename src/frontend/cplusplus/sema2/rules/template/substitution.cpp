@@ -1225,6 +1225,35 @@ Analysed<Statement> Substitution::statement(Statement pattern)
     case StatementKind::Handler: {
         BlockScope block(context);
         Optional<Variable> variable;
+        /* (its type as written, decided now) */
+        if (auto written = pattern.caught_type();
+            written && written->is_dependent()) {
+            auto type_made = type(*written);
+            if (!type_made)
+                return type_made.failure();
+            if (!*type_made)
+                return context.ill_formed(at, "except.handle",
+                                          "a handler's type invalid with the "
+                                          "template's arguments");
+            Location place = at;
+            Optional<Name> name;
+            auto declared = pattern.caught_variable();
+            if (declared) {
+                place = declared->where();
+                name = declared->name();
+            }
+            auto caught =
+                StatementRules(context).caught(place, **type_made, name);
+            if (!caught)
+                return caught.failure();
+            if (declared && caught->variable)
+                rename(*declared, *caught->variable);
+            auto body = statement(pattern.body());
+            if (!body)
+                return body.failure();
+            return new (context)
+                HandlerNode(at, caught->type, caught->variable, *body);
+        }
         if (auto declared = pattern.caught_variable()) {
             Variable instance = context.declare_variable(
                 declared->where(), declared->name(), declared->type(),

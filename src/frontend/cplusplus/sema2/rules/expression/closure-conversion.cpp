@@ -57,6 +57,7 @@ Analysed<Function> LambdaRules::invoker(Closure closure, Function call)
     Function made =
         context.declare_function(at, name, call.return_type(), list, false,
                                  ConstexprKind::Constexpr, false);
+    context.closure_invoker(made, call);
     made.mark_static_member(context);
     made.mark_inline(context);
     Restore<bool> instantiating(context.instantiating, true);

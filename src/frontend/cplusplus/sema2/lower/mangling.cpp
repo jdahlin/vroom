@@ -283,7 +283,7 @@ void Mangler::encoding(Declaration entity)
 {
     if (auto function = entity.as_function())
         if (auto specialization = function->specialization()) {
-            specialization_encoding(*specialization);
+            specialization_encoding(*specialization, *function);
             return;
         }
     /* (a variable template's specialization: its template's name and
@@ -311,10 +311,17 @@ void Mangler::encoding(Declaration entity)
  * signature is the template's, its parameters written T_, T0_, ...
  * ([abi:mangle.template-param])
  */
-void Mangler::specialization_encoding(Specialization specialization)
+void Mangler::specialization_encoding(Specialization specialization,
+                                      Function made)
 {
     Template of = specialization.of();
     Function pattern = *of.pattern()->as_function();
+    /* [impl.clang]: a generic closure type's static __invoke is written as
+       a specialization of its operator() */
+    bool invoker = !(made.name() == pattern.name());
+    Function named = pattern;
+    if (invoker)
+        named = made;
     Scope region = of.scope();
     /* (a generic lambda's operator() in a function) */
     if (auto closure = local_closure(of))
@@ -324,7 +331,7 @@ void Mangler::specialization_encoding(Specialization specialization)
         writer.write(itanium::Terminal::NNestedName);
         /* [abi:mangle.name]: a member function template's
            <CV-qualifiers> */
-        if (pattern.object_class()) {
+        if (pattern.object_class() && !invoker) {
             CvQualifiers cv = pattern.object_qualifiers();
             if (cv.volatile_)
                 writer.write(itanium::Terminal::VVolatileQualifier);
@@ -335,11 +342,16 @@ void Mangler::specialization_encoding(Specialization specialization)
     } else if (is_std(region)) {
         writer.write(itanium::Terminal::StStdPrefix);
     }
-    unqualified_name(pattern);
+    unqualified_name(named);
     /* [abi:mangling-compression]: "<unscoped-template-name>" and
        "<template-prefix>" are substitution candidates */
     candidates.append({.declaration = of.index()});
-    template_args(specialization, of);
+    /* [impl.clang]: the constraints of a generic lambda's head are part of
+       its closure type's name alone */
+    Optional<Template> constrained = of;
+    if (auto c = pattern.object_class(); c && c->is_closure())
+        constrained = none_value;
+    template_args(specialization, constrained);
     if (nested)
         writer.write(itanium::Terminal::EEnd);
     /* [abi:mangling-type]: a constructor template's specialization

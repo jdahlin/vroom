@@ -84,7 +84,7 @@ class Mangler
     bool is_exempt(Declaration entity) const;
     void mangled_name(Declaration entity);
     void encoding(Declaration entity);
-    void specialization_encoding(Specialization specialization);
+    void specialization_encoding(Specialization specialization, Function made);
     /* (`constrained`: a function template's, its parameters'
        type-constraints and its requires-clause written too; `from`: the
        arguments before it left out) */

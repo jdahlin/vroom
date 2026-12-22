@@ -19,6 +19,7 @@
  * closure type is the pattern of each instantiation's own.
  */
 #include "lambda.h"
+#include "../../context/encodable.h"
 #include "../../context/expression-nodes.h"
 #include "../declaration/attributes.h"
 #include "../initialization/initialization.h"
@@ -110,12 +111,62 @@ Checked LambdaRules::captures_not_shadowed(
     return done;
 }
 
+/* [expr.prim.lambda]/2, [temp.constr.decl]/3: the default arguments and
+   the constraints of a generic lambda's operator(), analysed in its
+   parameters' scope */
+Checked
+LambdaRules::operator_constraints(LambdaExpression written,
+                                  const LambdaBody &lambda,
+                                  ScratchFrame<TemplateParameter> &parameters,
+                                  TemplateConstraints &constraints)
+{
+    DeclarationRules declarations(context);
+    TemplateParameterList list = written.template_parameter_list();
+    if (list)
+        if (Checked checked = declarations.default_arguments(list, &parameters);
+            !checked)
+            return checked.failure();
+    if (list)
+        if (Checked checked = declarations.head_constraints(
+                list, written.requires_clause(), parameters, constraints);
+            !checked)
+            return checked.failure();
+    LambdaDeclarator declared = written.lambda_declarator();
+    if (declared && declared.requires_clause()) {
+        /* [dcl.decl]/4: "The optional requires-clause ... shall be present
+           only if the declarator declares a templated function" */
+        if (parameters.empty())
+            return context.not_yet(declared.requires_clause(), "dcl.decl",
+                                   "a requires-clause of a lambda that is not "
+                                   "generic");
+        if (Checked checked = declarations.trailing_constraint(
+                declared.requires_clause(), constraints);
+            !checked)
+            return checked.failure();
+    }
+    if (!constraints.joined)
+        return done;
+    Closure closure = *lambda.closure.closure();
+    Location at = lambda.introducer;
+    /* (its constraints are part of a <lambda-sig>) */
+    if (context.closure_numbered(closure))
+        return context.not_yet(at, "abi:closure-types",
+                               "the name of a constrained generic lambda");
+    if (lambda.in_template)
+        return context.not_yet(at, "temp.inst",
+                               "a constrained generic lambda in a template");
+    for (Optional<Expression> one :
+         {constraints.requires_clause, constraints.trailing})
+        if (one && !encodable_constraint(context, *one))
+            return context.not_yet(at, "abi:mangle.template-arg",
+                                   "a generic lambda whose constraint has this "
+                                   "expression");
+    return done;
+}
+
 Analysed<Expression> LambdaRules::expression(LambdaExpression written)
 {
     Location at = context.location(written);
-    if (written.requires_clause())
-        return context.not_yet(written.requires_clause(), "expr.prim.lambda",
-                               "a requires-clause of a lambda-expression");
     if (Checked checked = attributes(context, written.attribute_specifier_seq(),
                                      AttributeSubject::Function);
         !checked)
@@ -147,10 +198,6 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         if (specifiers.static_)
             return context.not_yet(specifiers.static_, "expr.prim.lambda",
                                    "a static lambda");
-        if (declared.requires_clause())
-            return context.not_yet(declared.requires_clause(),
-                                   "expr.prim.lambda",
-                                   "a requires-clause of a lambda-declarator");
         if (Checked checked =
                 attributes(context, declared.attribute_specifier_seq(),
                            AttributeSubject::Type);
@@ -171,6 +218,11 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
     if (generic)
         declared_in = context.template_parameter_scope(parameters);
     EnteredScope operator_scope(context, declared_in);
+    TemplateConstraints constraints;
+    if (Checked checked =
+            operator_constraints(written, lambda, parameters, constraints);
+        !checked)
+        return checked.failure();
 
     FunctionParameters list = context.parameters_start();
     Type returns = Type::placeholder();
@@ -206,6 +258,8 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
             at, name, DeclarationKind::Function, parameters);
         lambda.call = context.declare_hidden_function(context.scope(), at, name,
                                                       returns, list, constant);
+        operators.constrain(context, constraints);
+        context.redeclare_template(operators, parameters, true);
         operators.set_pattern(context, *lambda.call);
         context.closure_call_operator(closure, operators);
     } else {
@@ -238,11 +292,6 @@ Checked DeclarationRules::lambda_template_parameters(
         for (syntax::TemplateParameter p : written.template_parameters()) {
             if (Checked checked = template_parameter(p, parameters); !checked)
                 return checked.failure();
-            TemplateParameter made = (*parameters)[parameters->size() - 1];
-            if (made.default_argument || !syntax::unconstrained(p))
-                return context.not_yet(p, "expr.prim.lambda",
-                                       "a constrained template parameter or "
-                                       "one with a default of a lambda");
         }
     if (!declarator)
         return done;

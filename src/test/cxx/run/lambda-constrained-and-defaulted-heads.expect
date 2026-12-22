@@ -1,0 +1,6 @@
+vtest-expect exit=0
+a 2 0
+b 3 0
+c 7 0
+d 13 0
+e 6 1

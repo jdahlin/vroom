@@ -91,6 +91,15 @@ void Context::closure_call_operator(Closure closure, Declaration call)
     storage.closures[closure.index()].call_operator = call.index();
 }
 
+void Context::closure_invoker(Function invoker, Function call)
+{
+    if (auto specialization = call.specialization())
+        storage
+            .functions[storage.declarations[invoker.index()]
+                           .detail.function_record()]
+            .specialization = specialization->index();
+}
+
 void Context::closure_written_captures(Closure closure, CaptureDefault by)
 {
     storage.closures[closure.index()].capture_default = by;

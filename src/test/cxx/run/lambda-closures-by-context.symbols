@@ -15,7 +15,6 @@ _Z5recuri global
 _Z6conditb global
 _ZL1PPKcii local
 _ZL2sfv local
-_ZL2sv local
 _ZL3sifv local
 _ZL6numberi local
 _ZN1A1gEi weak comdat
@@ -60,3 +59,4 @@ _ZZZN1N1Z1wEvENKUlvE_clEvENKUlvE_clEv weak comdat
 gu global
 iv weak comdat
 main global
+sv global

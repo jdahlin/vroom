@@ -38,7 +38,8 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
        scope */
     EnteredScope in_parameters(context,
                                context.template_parameter_scope(parameters));
-    if (!default_arguments(written.template_head(), &parameters))
+    if (!default_arguments(written.template_head().template_parameter_list(),
+                           &parameters))
         return;
     TemplateConstraints constraints;
     if (!head_constraints(written.template_head(), parameters, constraints))
@@ -106,7 +107,8 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
         return none_value;
     EnteredScope in_parameters(context,
                                context.template_parameter_scope(parameters));
-    if (!default_arguments(written.template_head(), &parameters))
+    if (!default_arguments(written.template_head().template_parameter_list(),
+                           &parameters))
         return none_value;
     TemplateConstraints constraints;
     if (!head_constraints(written.template_head(), parameters, constraints))
@@ -511,12 +513,11 @@ DeclarationRules::template_head(syntax::TemplateHead written,
    in the parameters' scope, for each use to substitute the arguments
    before it into ([temp.deduct]/5) */
 Checked
-DeclarationRules::default_arguments(syntax::TemplateHead written,
+DeclarationRules::default_arguments(TemplateParameterList written,
                                     ScratchFrame<TemplateParameter> *parameters)
 {
     uint32_t i = 0;
-    for (syntax::TemplateParameter p :
-         written.template_parameter_list().template_parameters()) {
+    for (syntax::TemplateParameter p : written.template_parameters()) {
         TemplateParameter parameter = (*parameters)[i];
         uint32_t obliged = context.obligations.size();
         Checked analysed = p.visit(Overloaded{

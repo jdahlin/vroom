@@ -589,6 +589,9 @@ class Context : public Diagnostics
     Class declare_closure(Location at, Optional<Function> enclosing);
     /* ... its operator() (a function, or a template) */
     void closure_call_operator(Closure closure, Declaration call);
+    /* [impl.clang]: `invoker`, the static __invoke of a generic one, is
+       named as the operator()'s specialization `call` is */
+    void closure_invoker(Function invoker, Function call);
     void closure_written_captures(Closure closure, CaptureDefault by);
     /* ... of the pattern's lambda-expression `pattern`, instantiated */
     void closure_pattern(Closure closure, Closure pattern);

@@ -24,7 +24,7 @@ static void P(const char *name, int a = 0, int b = 0)
 }
 struct A { int x = 1; int f = [] { return 5; }(); int h = [this] { return x + 1; }(); int g(int d = [] { return 6; }()) { return d; } };
 inline int iv = [] { return 7; }();
-static int sv = [] { return 8; }();
+int sv = [] { return 8; }();
 int fd(int a, int d = [] { return 9; }()) { return a + d; }
 template <class F> int call(F f) { return f(); }
 template <class F> int call1(const F &f, int v) { return f(v); }

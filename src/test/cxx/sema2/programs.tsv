@@ -191,7 +191,7 @@ auto-member-beside-template	not-yet	dcl.init.string
 auto-nontype-template-parameter	not-yet	dcl.spec.auto
 auto-nttp-dependent-argument	not-yet	basic.link
 auto-nttp-qualified-dependent-argument	not-yet	dcl.spec.auto
-auto-reference-to-variable-length-array	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2336: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-newlambda/src/test/cxx/run/auto-reference-to-variable-length-array.cpp; this is a bug in vcc, not in the program)
+auto-reference-to-variable-length-array	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2337: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-newlambda/src/test/cxx/run/auto-reference-to-variable-length-array.cpp; this is a bug in vcc, not in the program)
 auto-return-operator-template	not-yet	namespace.unnamed
 auto-return-operator	not-yet	over.match.oper
 auto-return-overloads	not-yet	dcl.fct.def.delete
@@ -379,7 +379,7 @@ class.base.init-dmi-value-initialized-noncopyable	not-yet	dcl.fct.def.delete
 class.base.init-parenthesized-braced-list	not-yet	dcl.init.aggr
 class.base.init-prvalue-call-tail-padding	not-yet	dcl.attr.nouniqueaddr
 class.base.init.aggregate-base	not-yet	dcl.init.aggr
-class.base.init.array-value	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2336: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-newlambda/src/test/cxx/run/class.base.init.array-value.cpp; this is a bug in vcc, not in the program)
+class.base.init.array-value	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2337: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-newlambda/src/test/cxx/run/class.base.init.array-value.cpp; this is a bug in vcc, not in the program)
 class.base.init.base-pack-expansion	not-yet	class.derived
 class.base.init.delegating-incomplete-member	not-yet	class.base.init
 class.base.init.delegating-trivial-copy	not-yet	class.base.init
@@ -1039,6 +1039,7 @@ enumerator-template-argument	compiles
 enums	not-yet	conv
 except.ctor-unwinding-order	compiles
 except.dtor-throw-and-function-try	compiles
+except.handle-dependent-type	compiles
 except.handle-switch-inside-try	compiles
 except.pre-function-try-block	compiles
 except.spec-complete-class-context	rejects	/source/vroom/.claude/worktrees/sema2-m-newlambda/src/test/cxx/run/except.spec-complete-class-context.cpp:4:26: error: no member named 'value' in 'A' [basic.lookup.qual]
@@ -1070,7 +1071,7 @@ explicit-instantiation-internal-linkage-structors	not-yet	namespace.unnamed
 explicit-instantiation-member-deferred	compiles
 explicit-instantiation-member-pack	not-yet	dcl.decl
 explicit-instantiation-member-trailing-pack	not-yet	dcl.decl
-explicit-instantiation-non-deduced-parameter	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2336: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-newlambda/src/test/cxx/run/explicit-instantiation-non-deduced-parameter.cpp; this is a bug in vcc, not in the program)
+explicit-instantiation-non-deduced-parameter	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2337: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-newlambda/src/test/cxx/run/explicit-instantiation-non-deduced-parameter.cpp; this is a bug in vcc, not in the program)
 explicit-instantiation-omits-noexcept	compiles
 explicit-instantiation-virtual	not-yet	class.mi
 explicit-list-init	not-yet	abi:calls
@@ -1493,6 +1494,7 @@ lambda-capture-unevaluated	not-yet	lex.name
 lambda-closures-by-capture-kind	compiles
 lambda-closures-by-context	compiles
 lambda-closures-in-templates	compiles
+lambda-constrained-and-defaulted-heads	compiles
 lambda-default-argument-in-specialization	compiles
 lambda-default-argument	not-yet	expr.pre
 lambda-default-member-initializer-substituted	not-yet	expr.pre
@@ -1504,9 +1506,9 @@ lambda-init-capture-return-type	not-yet	class.union.anon
 lambda-invoker-parameter	not-yet	class.local
 lambda-member-alias-template	not-yet	dcl.init
 lambda-namespace-scope	not-yet	lex.name
-lambda-requires-parameter	not-yet	expr.prim.lambda
+lambda-requires-parameter	not-yet	temp.constr.decl
 lambda-static-member-template-param	compiles
-lambda-template	not-yet	expr.prim.lambda
+lambda-template	not-yet	lex.name
 lambda-this-in-conversion-trial	not-yet	class.derived
 lambda-to-function-pointer	compiles
 lambda-variable-template-initializer	not-yet	basic.scope.param
@@ -1664,7 +1666,7 @@ member-refused-instantiation	compiles
 member-requires-after-crtp-complete	not-yet	basic.scope.param
 member-specialization-declared-before-template-definition	not-yet	temp.expl.spec
 member-template-address-unqualified	not-yet	temp.names
-member-template-const-function-pointer-return	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/lower/mangling.cpp:545: an expression the analysis lets into a signature has no production (compiling /source/vroom/.claude/worktrees/sema2-m-newlambda/src/test/cxx/run/member-template-const-function-pointer-return.cpp; this is a bug in vcc, not in the program)
+member-template-const-function-pointer-return	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/lower/mangling.cpp:553: an expression the analysis lets into a signature has no production (compiling /source/vroom/.claude/worktrees/sema2-m-newlambda/src/test/cxx/run/member-template-const-function-pointer-return.cpp; this is a bug in vcc, not in the program)
 member-template-constrained-definition	not-yet	expr.const
 member-template-ctor-nested-eager	not-yet	temp.pre
 member-template-default-argument	compiles
@@ -1953,7 +1955,7 @@ old-requires-invalid-deref	compiles
 old-requires-params	not-yet	temp.constr.decl
 old-reversed-equality	not-yet	over.match.oper
 old-reversed-packs	not-yet	expr.cond
-old-rewritten-ne	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2336: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-newlambda/src/test/cxx/run/old-rewritten-ne.cpp; this is a bug in vcc, not in the program)
+old-rewritten-ne	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2337: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-newlambda/src/test/cxx/run/old-rewritten-ne.cpp; this is a bug in vcc, not in the program)
 old-scalars	not-yet	dcl.init.aggr
 old-spaceship-pack-candidate	not-yet	expr.prim.fold
 old-spaceship	not-yet	dcl.init.list
@@ -2499,7 +2501,7 @@ static-raw-const-aggregate	not-yet	dcl.init.aggr
 static-raw-data	not-yet	dcl.init.aggr
 static-reference-temporaries	not-yet	dcl.init.ref
 static-reference-temporary	not-yet	basic.start.static
-static-temporary-in-function-built-twice	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2336: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-newlambda/src/test/cxx/run/static-temporary-in-function-built-twice.cpp; this is a bug in vcc, not in the program)
+static-temporary-in-function-built-twice	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2337: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-newlambda/src/test/cxx/run/static-temporary-in-function-built-twice.cpp; this is a bug in vcc, not in the program)
 static-variable-template	not-yet	basic.link
 static_cast_prvalue_to_base_reference	not-yet	expr.static.cast
 std-inline-library-builtins	not-yet	expr.static.cast
@@ -2839,7 +2841,7 @@ temp.over.link-renamed-parameters-before-definition	not-yet	basic.link
 temp.over.link-type-dependent-expressions-differ	not-yet	abi:expressions
 temp.over.link.friend-nontype-parameter-names	not-yet	temp.names
 temp.over.link.partial-constraint-parameter-position	not-yet	temp.class
-temp.over.link.sfinae-return	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/lower/mangling.cpp:545: an expression the analysis lets into a signature has no production (compiling /source/vroom/.claude/worktrees/sema2-m-newlambda/src/test/cxx/run/temp.over.link.sfinae-return.cpp; this is a bug in vcc, not in the program)
+temp.over.link.sfinae-return	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/lower/mangling.cpp:553: an expression the analysis lets into a signature has no production (compiling /source/vroom/.claude/worktrees/sema2-m-newlambda/src/test/cxx/run/temp.over.link.sfinae-return.cpp; this is a bug in vcc, not in the program)
 temp.param-function-type-substituted	not-yet	dcl.decl
 temp.param.ctad-nttp	not-yet	temp.dep.type
 temp.param.declarator-forms-dependent	not-yet	dcl.init.aggr

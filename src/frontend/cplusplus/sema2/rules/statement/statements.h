@@ -36,7 +36,16 @@ class StatementRules
        of a function that has none */
     Checked deduce_void_return(Location at);
 
+    /* [except.handle]/1: what a handler catches (none: ...), a dependent
+       type as written, and the variable it declares */
+    struct Caught {
+        Optional<Type> type;
+        Optional<Variable> variable;
+    };
+    Analysed<Caught> caught(Location at, Type type, Optional<Name> name);
+
   private:
+    Variable caught_variable(Location at, Name name, Type type);
     Checked deduce_return_type(Location at, Type type);
     /* [except.pre] (rules/exception/try-block.cpp) */
     Analysed<Statement> try_block(TryBlock written);

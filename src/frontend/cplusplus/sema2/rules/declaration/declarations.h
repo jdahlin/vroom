@@ -211,9 +211,17 @@ class DeclarationRules
     /* [temp.constr.decl]/3: into `constraints`, those of the
        type-constraints of `written`'s parameters and its
        requires-clause, and a function template's trailing one */
-    Checked head_constraints(syntax::TemplateHead written,
+    Checked head_constraints(TemplateParameterList list, RequiresClause clause,
                              ScratchFrame<TemplateParameter> &parameters,
                              TemplateConstraints &constraints);
+    Checked head_constraints(syntax::TemplateHead written,
+                             ScratchFrame<TemplateParameter> &parameters,
+                             TemplateConstraints &constraints)
+    {
+        return head_constraints(written.template_parameter_list(),
+                                written.requires_clause(), parameters,
+                                constraints);
+    }
     Checked trailing_constraint(RequiresClause clause,
                                 TemplateConstraints &constraints);
     Analysed<Expression> clause_expression(SyntaxElement written);
@@ -636,7 +644,7 @@ class DeclarationRules
     Checked pack_expansion(SyntaxElement ellipsis,
                            Optional<SyntaxElement> pattern,
                            ScratchFrame<TemplateArgument> &out);
-    Checked default_arguments(syntax::TemplateHead written,
+    Checked default_arguments(TemplateParameterList written,
                               ScratchFrame<TemplateParameter> *parameters);
     Checked template_head(syntax::TemplateHead written,
                           ScratchFrame<TemplateParameter> *parameters);
