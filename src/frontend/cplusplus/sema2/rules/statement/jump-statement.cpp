@@ -40,6 +40,11 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
     Location at = context.location(written);
     Type returns = *context.enclosing_return_type();
     SyntaxElement operand = syntax::return_operand(written);
+    /* [except.handle]/13 */
+    if (context.nesting.constructor_handler)
+        return context.ill_formed(at, "except.handle",
+                                  "return in the catch of a function try "
+                                  "block of a constructor is illegal");
 
     /* "A return statement with no operand shall be used only in a function
        whose return type is cv void, a constructor, or a destructor." */

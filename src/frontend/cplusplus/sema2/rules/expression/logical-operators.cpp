@@ -193,7 +193,19 @@ ExpressionRules::conditional_operation(ConditionalOperation written)
     /* /2: "If either the second or the third operand has type void, one of
        the following shall hold: ... (2.2) Both the second and the third
        operands have type void; the result is of type void and is a
-       prvalue" (a throw-expression is not analysed yet) */
+       prvalue"; (2.1) one is a throw-expression: the result is the
+       other's */
+    bool throws_first = if_true->kind() == ExpressionKind::Throw;
+    if (throws_first != (if_false->kind() == ExpressionKind::Throw)) {
+        Expression other = *if_true;
+        if (throws_first)
+            other = *if_false;
+        if (other.type().as_class())
+            return context.not_yet(written, "expr.cond",
+                                   "a conditional of a class operand");
+        return new (context)
+            ConditionalChoice(written, **converted, *if_true, *if_false, other);
+    }
     if (t.is_void() || f.is_void()) {
         SyntaxElement question = syntax::conditional_question(written);
         if (!t.is_void())

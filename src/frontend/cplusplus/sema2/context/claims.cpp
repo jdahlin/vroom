@@ -94,8 +94,7 @@ bool write_type(Type type, common::Buffer *out)
         print(out, "::vcc_claim::restrict_<");
     if (!write_unqualified(type.unqualified(), out))
         return false;
-    for (bool wrapped :
-         {bool(cv.const_), bool(cv.volatile_), bool(cv.restrict_)})
+    for (bool wrapped : {cv.const_, cv.volatile_, cv.restrict_})
         if (wrapped)
             print(out, ">");
     return true;
@@ -117,6 +116,9 @@ void write_name(const SourceReader &source, Name name, common::Buffer *out)
         return;
     size_t length = 0;
     const char *text = source.spelling(name, &length);
+    /* (the claims' names are one token) */
+    if (name.is_allocation())
+        length = 8; /* operator */
     if (name.is_destructor())
         print(out, "~");
     common::buffer_append(out, text, length);
@@ -129,11 +131,11 @@ bool is_instantiated(Declaration d)
     if (d.instantiated_from())
         return true;
     if (auto function = d.as_function())
-        return bool(function->specialization());
+        return static_cast<bool>(function->specialization());
     if (auto variable = d.as_variable())
-        return bool(variable->specialization());
+        return static_cast<bool>(variable->specialization());
     if (auto class_ = d.as_class())
-        return bool(class_->specialization());
+        return static_cast<bool>(class_->specialization());
     return false;
 }
 

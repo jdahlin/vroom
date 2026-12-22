@@ -118,9 +118,10 @@ qualifier_lookup(Context &context, Name name, SyntaxElement at)
 }
 
 Analysed<QualifiedRegion> nested_name_specifier(Context &context,
-                                                NestedNameSpecifier written)
+                                                NestedNameSpecifier written,
+                                                bool declarator)
 {
-    auto named = qualifier(context, written);
+    auto named = qualifier(context, written, declarator);
     if (!named)
         return named.failure();
     if (named->dependent)
@@ -129,7 +130,8 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
     return *named->region;
 }
 
-Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written)
+Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
+                              bool declarator)
 {
     ScratchFrame<SyntaxElement> names(context.scratch);
     syntax::NestedNameParts parts =
@@ -178,11 +180,15 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written)
             auto in = QualifiedNameRules(context).lookup(*region, name, id);
             if (!in)
                 return in.failure();
-            if (Checked checked =
-                    AccessRules(context).accessible_found(id, *in);
-                !checked)
-                return checked.failure();
             found = in->first();
+            /* (a member of a nested class is in the classes around it) */
+            bool nested = declarator && found &&
+                          (found->as_class() || found->as_template());
+            if (!nested)
+                if (Checked checked =
+                        AccessRules(context).accessible_found(id, *in);
+                    !checked)
+                    return checked.failure();
         }
         if (!found && region)
             return not_found_in(context, id, *region, "member");

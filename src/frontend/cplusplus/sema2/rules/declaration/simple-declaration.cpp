@@ -8,6 +8,7 @@
  *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ] initializer ;
  */
 #include "declarations.h"
+#include "../basic/allocation-functions.h"
 #include "../template/templates.h"
 #include "../basic/main-function.h"
 #include "../initialization/initialization.h"
@@ -431,6 +432,11 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
     if (Checked named = named_types(id, returns, parameters); !named)
         return named.failure();
     Name name = declared_name(id);
+    if (name.is_allocation() && !member)
+        if (Checked checked = AllocationRules(context).declaration(
+                id, name, returns, parameters, static_, specifiers.inline_);
+            !checked)
+            return checked.failure();
     if (name.is_operator())
         if (Checked checked =
                 operator_function(id, name, parameters, false, false);

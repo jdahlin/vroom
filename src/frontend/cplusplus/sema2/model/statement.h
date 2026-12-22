@@ -44,6 +44,11 @@ enum class StatementKind : uint8_t {
     /* [dcl.pre]/6, [temp.res]/8: a static_assert-declaration whose
        condition is value-dependent, evaluated at each instantiation */
     StaticAssert,
+    /* [except.pre]: a try-block, its body and its Handler statements (a
+       function's body: a function-try-block); a handler, of a type or of
+       every exception */
+    Try,
+    Handler,
 };
 
 class StatementNode;
@@ -73,7 +78,8 @@ class Statement : public Handle<StatementIndex>
     Expression assertion() const;
     uint32_t assertion_written() const;
     /* a While's, Do's, For's or Switch's condition (none: a for without
-       one), body and a For's increment */
+       one), body and a For's increment (the body also of a Try and a
+       Handler) */
     Optional<Expression> loop_condition() const;
     Statement body() const;
     Optional<Expression> increment() const;
@@ -84,10 +90,17 @@ class Statement : public Handle<StatementIndex>
     Statement then_statement() const;
     Optional<Statement> else_statement() const;
     bool is_constexpr_if() const;
+    /* [except.handle]: a Handler's type, adjusted, without its reference
+       and top-level cv ([except.handle]/3; none: catch (...)), and the
+       variable its exception-declaration declares */
+    Optional<Type> caught_type() const;
+    Optional<Variable> caught_variable() const;
 
   private:
     uint32_t statement_count() const;
     uint32_t variable_count() const;
+    uint32_t handler_count() const;
+    Statement handler(uint32_t i) const;
     Statement statement(uint32_t i) const;
     Variable variable(uint32_t i) const;
 
@@ -98,6 +111,13 @@ class Statement : public Handle<StatementIndex>
     Statements statements() const
     {
         return Statements(*this);
+    }
+    /* [except.pre]/1: a Try's handlers, in order */
+    using Handlers = Positions<Statement, Statement, &Statement::handler,
+                               &Statement::handler_count>;
+    Handlers handlers() const
+    {
+        return Handlers(*this);
     }
     /* [stmt.dcl]: the variables a declaration statement declares */
     using Variables = Positions<Statement, Variable, &Statement::variable,

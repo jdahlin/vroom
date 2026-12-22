@@ -73,6 +73,10 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
         if (result.variable)
             context.note(result.variable->where(), "declared here");
         return;
+    case Violation::Throw:
+        context.note(result.at->where(),
+                     "subexpression not valid in a constant expression");
+        return;
     case Violation::MutableRead:
         context.note(result.at->where(),
                      "read of mutable member is not allowed in a {}",
@@ -241,8 +245,19 @@ Checked ConstantExpressionRules::definition(Function f, Statement body)
     EvaluationResult result = once.definition(f, body);
     /* (only what no later declaration can make constant) */
     if (result.violation != Violation::Modification &&
-        result.violation != Violation::NonConstantVariable)
+        result.violation != Violation::NonConstantVariable &&
+        result.violation != Violation::Throw)
         return done;
+    /* (what a reference declared here is bound to elsewhere may be) */
+    if (result.at && result.at->kind() == ExpressionKind::Name) {
+        auto variable = result.at->named().as_variable();
+        if (variable && variable->type().as_reference())
+            return done;
+    }
+    /* (clang's error is -Winvalid-constexpr's, which a pragma turns off) */
+    if (result.violation == Violation::Throw)
+        return context.not_yet(f.where(), "dcl.constexpr",
+                               "a constexpr function that always throws");
     Failed never =
         context.ill_formed(f.where(), "dcl.constexpr",
                            "constexpr function never produces a constant "

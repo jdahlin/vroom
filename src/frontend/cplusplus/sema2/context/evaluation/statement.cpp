@@ -215,6 +215,10 @@ Evaluator::Flow Evaluator::execute(Statement s)
         return iteration(s);
     case StatementKind::Switch:
         return switched(s);
+    /* [expr.const]/5: a throw-expression is no core constant expression, so
+       no handler is reached */
+    case StatementKind::Try:
+        return execute(s.body());
     case StatementKind::Break:
         return {.jump = Jump::Break};
     case StatementKind::Continue:

@@ -48,6 +48,28 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::SizeOf:
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::UnresolvedName:
+    case ExpressionKind::Caught:
+        break;
+    case ExpressionKind::New:
+        shape.list = p.allocating.operands;
+        if (!p.allocating.form.dependent)
+            shape.declaration = p.allocating.allocation;
+        break;
+    case ExpressionKind::Delete:
+        shape.field(p.deallocating.operand);
+        if (!p.deallocating.form.dependent)
+            shape.declaration = p.deallocating.deallocation;
+        break;
+    case ExpressionKind::Destroy:
+        shape.field(p.destroying.object);
+        break;
+    case ExpressionKind::Throw:
+        if (p.throwing.given)
+            shape.field(p.throwing.operand);
+        break;
+    case ExpressionKind::TypeId:
+        if (p.identified.of_expression)
+            shape.field(p.identified.operand);
         break;
     case ExpressionKind::Name:
         shape.declaration = p.name.declaration;
@@ -62,6 +84,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::Indirection:
     case ExpressionKind::Materialize:
     case ExpressionKind::PostIncrement:
+    case ExpressionKind::DynamicCast:
         shape.field(p.unary.glvalue);
         break;
     case ExpressionKind::Unary:

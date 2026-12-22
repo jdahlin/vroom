@@ -35,6 +35,23 @@ struct MemberLookup {
     bool dependent = false;
 };
 
+/* [expr.new]: a new-expression's analysed parts, as written or as an
+   instantiation substituted them */
+struct NewParts {
+    /* the new-expression as written (empty in an instantiation) and its
+       place */
+    SyntaxElement written;
+    Location at;
+    bool global = false;
+    /* the type of the object, or of the array's elements when `count` is
+       given (/5: "the array's first dimension") */
+    Type allocated;
+    Optional<Expression> count;
+    NewInitializerForm form = NewInitializerForm::None;
+    /* a braced-init-list as written, which its rule reads */
+    SyntaxElement braced;
+};
+
 /* [class.dtor]: what destroying an object of class `c` is, seen from a
    context that is no friend of the trait's asker */
 struct Destruction {
@@ -95,6 +112,7 @@ class ExpressionRules
     /* (a constructor's call passes its arguments as a call does) */
     friend class InitializationRules;
     friend class DeclarationRules;
+    friend class StatementRules;
     /* [expr.prim]: a primary-expression that is one token */
     Analysed<Expression> primary_token(SyntaxElement token);
     /* [expr.prim.id.unqual] */
@@ -192,6 +210,45 @@ class ExpressionRules
     Analysed<Expression> template_id(SimpleTemplateId written);
     /* [except.spec]/6 */
     static bool potentially_throwing(Expression e);
+    /* [expr.new] (new-expression.cpp): `placement` the new-placement's
+       arguments, `clauses` the new-initializer's */
+    Analysed<Expression> new_expression(NewExpression written);
+    Analysed<Expression> new_values(NewParts parts,
+                                    const ScratchFrame<Expression> &placement,
+                                    const ScratchFrame<Expression> &clauses);
+    Analysed<Expression> array_bound(Location at, Expression bound,
+                                     Type element);
+    Analysed<Optional<Expression>>
+    new_initializer(const NewParts &parts,
+                    const ScratchFrame<Expression> &clauses);
+    Analysed<Optional<Function>>
+    allocation_for(const NewParts &parts, bool aligned,
+                   const ScratchFrame<Expression> &placement,
+                   ScratchFrame<Expression> *converted);
+    Analysed<Optional<Function>> placement_deallocation(const NewParts &parts,
+                                                        Function allocation);
+    /* [expr.delete] (delete-expression.cpp) */
+    /* [expr.typeid]; ... of a type, or of the analysed operand's */
+    Analysed<Expression>
+    type_identification(PostfixOperationTypeidOperation written);
+    Analysed<Expression> typeid_value(Location at, Type type,
+                                      Optional<Expression> operand);
+    /* [expr.dynamic.cast] */
+    Analysed<Expression> dynamic_cast_value(Location at, Type to,
+                                            Expression operand);
+    /* [expr.throw]; ... of the analysed operand */
+    Analysed<Expression> throw_expression(ThrowExpression written);
+    Analysed<Expression> throw_value(Location at, Expression operand);
+    Analysed<Expression> delete_expression(DeleteExpression written);
+    Analysed<Expression> delete_value(Location at, bool global, bool array,
+                                      Expression operand);
+    /* [expr.prim.id.dtor] (destructor-call.cpp): none when `access` names
+       no destructor */
+    Analysed<Optional<Expression>>
+    destructor_call(PostfixOperationCall written,
+                    PostfixOperationMemberAccess access);
+    Analysed<Expression> destructor_values(Location at, Expression object,
+                                           Type named, bool qualified);
     /* [expr.prim.req] (requires-expression.cpp) */
     Analysed<Expression> requires_expression(RequiresExpression written);
     Analysed<Expression> requirement(cplusplus::Requirement written);

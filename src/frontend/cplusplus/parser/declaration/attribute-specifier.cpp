@@ -71,6 +71,7 @@ bool Parser::at_ignored_attribute_specifier()
         return false;
     unsigned i = 2;
     bool any = false;
+    bool unread = false;
     while (at_attribute_identifier(i)) {
         OwnedBuffer first, second;
         tokens.spelling(position + i, first.get());
@@ -105,6 +106,10 @@ bool Parser::at_ignored_attribute_specifier()
             unsigned after = group_end(i);
             if (after <= i + 1)
                 return false;
+            /* [impl.clang]: annotate's arguments after its string are
+               constant expressions; unsafe_buffer_usage takes none */
+            unread = unread || name_is(name, length, "unsafe_buffer_usage") ||
+                     (name_is(name, length, "annotate") && after > i + 3);
             i = after;
         }
         if (!at(PreprocessingOpOrPunc::Comma, i))
@@ -112,8 +117,11 @@ bool Parser::at_ignored_attribute_specifier()
         while (at(PreprocessingOpOrPunc::Comma, i))
             i++;
     }
-    return any && at(PreprocessingOpOrPunc::RightBracket, i) &&
-           at(PreprocessingOpOrPunc::RightBracket, i + 1);
+    any = any && at(PreprocessingOpOrPunc::RightBracket, i) &&
+          at(PreprocessingOpOrPunc::RightBracket, i + 1);
+    if (any && unread && !unread_attribute)
+        unread_attribute = position;
+    return any;
 }
 
 /* the same for __attribute__ ( ( ... ) ): parser_ignores' names only */

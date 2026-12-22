@@ -6,6 +6,7 @@
  */
 #include "../template/templates.h"
 #include "../../context/specializations.h"
+#include "../basic/allocation-functions.h"
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/argument-dependent-lookup.h"
@@ -21,10 +22,29 @@
 namespace cplusplus::sema2
 {
 
+/* [over.oper]/4: operator functions "can be explicitly called, however,
+   using the operator-function-id as the name of the function in the function
+   call syntax"; the global allocation functions are declared then
+   ([basic.stc.dynamic]/2) */
+static bool operator_name(Context &context, SyntaxElement id)
+{
+    if (!id || id.is_token() || !OperatorFunctionId::accepts(id.kind()))
+        return false;
+    OperatorFunctionId written(id);
+    if (syntax::allocation_function_words(written)) {
+        AllocationRules(context).implicit_declarations(context.location(id));
+        return true;
+    }
+    return static_cast<bool>(syntax::operator_function_operator(written));
+}
+
 /* [expr.post]: the postfix-expressions analysed so far */
 Analysed<Expression>
 ExpressionRules::postfix_operation(PostfixOperation written)
 {
+    /* (first: the keyword reads as a simple-type-specifier too) */
+    if (auto identification = written.typeid_operation())
+        return type_identification(identification);
     if (auto call = written.call()) {
         if (call.callee().keyword() != StandardKeyword::None ||
             call.callee().extension_keyword() != ExtensionKeyword::None)
@@ -215,6 +235,11 @@ ExpressionRules::function_call(PostfixOperationCall written)
     if (!name_written.is_token() &&
         PostfixOperation::accepts(name_written.kind()))
         if (auto access = PostfixOperation(name_written).member_access()) {
+            auto destroyed = destructor_call(written, access);
+            if (!destroyed)
+                return destroyed.failure();
+            if (*destroyed)
+                return **destroyed;
             auto looked_up = member_lookup(access);
             if (!looked_up)
                 return looked_up.failure();
@@ -266,7 +291,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
                                 !parenthesized, context.scope(), arguments,
                                 written_arguments);
     }
-    if (name_written.is_identifier()) {
+    if (name_written.is_identifier() || operator_name(context, name_written)) {
         /* [over.call.func]/3: "the name is looked up in the context of the
            function call following the normal rules for name lookup": the
            candidates are the functions it finds, in one scope */
@@ -285,7 +310,8 @@ ExpressionRules::function_call(PostfixOperationCall written)
                                   argument.is_type_dependent() ||
                                   of_current_instantiation(argument.type());
         /* [impl.clang]: a builtin, which no declaration names */
-        if (found.empty() && !dependent_arguments) {
+        if (found.empty() && !dependent_arguments &&
+            name_written.is_identifier()) {
             auto builtin =
                 builtin_call(name_written, context.location(name_written), name,
                              arguments, written_arguments);
@@ -360,6 +386,8 @@ ExpressionRules::function_call(PostfixOperationCall written)
     if (!name_written.is_token() && QualifiedId::accepts(name_written.kind())) {
         QualifiedId qualified_id(name_written);
         SyntaxElement identifier = qualified_id.identifier();
+        if (operator_name(context, qualified_id.unqualified_id()))
+            identifier = qualified_id.unqualified_id();
         Optional<QualifiedRegion> region;
         /* a qualified template-id of a namespace's function templates */
         if (SyntaxElement template_id =
@@ -436,6 +464,14 @@ ExpressionRules::function_call(PostfixOperationCall written)
                                            "non-static member of a class");
                 functions = functions && f;
             }
+            /* [temp.dep]: which overload is called is known at
+               instantiation */
+            if (functions)
+                for (Expression argument : arguments)
+                    if (argument.is_type_dependent())
+                        return context.not_yet(identifier, "temp.dep",
+                                               "a qualified call with "
+                                               "dependent arguments");
             if (functions)
                 return named_call(identifier, name, *found, false, arguments,
                                   written_arguments);

@@ -52,7 +52,7 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
                                "a qualified declarator-id of another "
                                "unqualified-id");
     auto region =
-        nested_name_specifier(context, written.nested_name_specifier());
+        nested_name_specifier(context, written.nested_name_specifier(), true);
     if (!region)
         return region.failure();
     /* (in a templated definition, the parameters' scope is around it) */
@@ -124,6 +124,10 @@ Failed DeclarationRules::no_previous_declaration(SyntaxElement id,
             region = QualifiedRegion::global(here);
         return not_found_in(context, id, *region, "member");
     }
+    for (Declaration d : context.lookup_in(here, name))
+        if (d.as_template())
+            return context.not_yet(id, "temp.mem",
+                                   "a member template declared again");
     const char *what = "declaration";
     if (definition)
         what = "definition";
@@ -595,7 +599,14 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
     /* [over.oper]/1: operator @ names an operator function (of
        new, delete and co_await not yet) */
     if (OperatorFunctionId op = syntax::operator_declarator_id(d1)) {
-        if (!syntax::operator_function_operator(op))
+        auto allocation = syntax::allocation_function_words(op);
+        /* [except.spec]/10: "A deallocation function
+           ([basic.stc.dynamic.deallocation]) with no explicit
+           noexcept-specifier has a non-throwing exception
+           specification." */
+        if (allocation && allocation->delete_ && !parameters.noexcept_written)
+            parameters.non_throwing = true;
+        if (!allocation && !syntax::operator_function_operator(op))
             return context.not_yet(op, "over.oper", "this operator function");
         id = op;
     }
@@ -734,6 +745,9 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
                                        "than const and volatile");
         }
     }
+    if (SyntaxElement listed = syntax::dynamic_exception_specification(written))
+        return context.not_yet(listed, "except.spec",
+                               "a dynamic-exception-specification");
     bool non_throwing = false;
     if (written.noexcept_specifier()) {
         auto specified = noexcept_specifier(written.noexcept_specifier());

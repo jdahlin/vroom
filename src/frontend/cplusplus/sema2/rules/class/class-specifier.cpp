@@ -14,6 +14,7 @@
  * something is refused.
  */
 #include "../declaration/declarations.h"
+#include "../basic/allocation-functions.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/name-lookup.h"
@@ -1025,6 +1026,10 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
                                   bool static_, VirtualSpecifiers virtuals)
 {
     SyntaxElement id = meaning.id;
+    /* [class.free]/1, /5: "Any allocation function for a class T is a
+       static member (even if not explicitly declared static)", and any
+       deallocation function */
+    static_ = static_ || context.name(id).is_allocation();
     /* [dcl.fct.spec]/2: "The virtual specifier shall be used only in the
        initial declaration of a non-static class member function"; of a
        constructor, clang's "constructor cannot be declared 'virtual'" */
@@ -1066,6 +1071,13 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
         context.drop_parameters(meaning.parameters);
         return named.failure();
     }
+    if (name.is_allocation())
+        if (Checked checked = AllocationRules(context).declaration(
+                id, name, returns, parameters, static_);
+            !checked) {
+            context.drop_parameters(meaning.parameters);
+            return checked.failure();
+        }
     if (name.is_operator())
         if (Checked checked =
                 operator_function(id, name, parameters, true, static_);

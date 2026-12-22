@@ -46,10 +46,15 @@ Expression Expression::operand() const
     if (record.kind == ExpressionKind::AddressOf ||
         record.kind == ExpressionKind::Materialize ||
         record.kind == ExpressionKind::PostIncrement ||
+        record.kind == ExpressionKind::DynamicCast ||
         record.kind == ExpressionKind::Indirection)
         return {*home, record.payload.unary.glvalue};
     if (record.kind == ExpressionKind::Unary)
         return {*home, record.payload.unary_operation.operand};
+    if (record.kind == ExpressionKind::Delete)
+        return {*home, record.payload.deallocating.operand};
+    if (record.kind == ExpressionKind::Destroy)
+        return {*home, record.payload.destroying.object};
     if (record.kind == ExpressionKind::Noexcept ||
         record.kind == ExpressionKind::ConstantProbe)
         return {*home, record.payload.noexcept_.operand};
@@ -329,6 +334,104 @@ DeclarationIndex Expression::unresolved_before() const
         .unresolved.before;
 }
 
+NewForm Expression::new_form() const
+{
+    return home->expressions[slot].of(ExpressionKind::New).allocating.form;
+}
+
+Optional<Expression> Expression::element_count() const
+{
+    if (!new_form().counted)
+        return none_value;
+    return operand(0);
+}
+
+Optional<Expression> Expression::object_initializer() const
+{
+    NewForm form = new_form();
+    if (!form.initialized)
+        return none_value;
+    return operand(static_cast<uint32_t>(form.counted));
+}
+
+uint32_t Expression::placement_start() const
+{
+    NewForm form = new_form();
+    return static_cast<uint32_t>(form.counted) +
+           static_cast<uint32_t>(form.initialized);
+}
+
+Function Expression::allocation_function() const
+{
+    const auto &made =
+        home->expressions[slot].of(ExpressionKind::New).allocating;
+    return {*home, made.allocation};
+}
+
+Function Expression::deallocation_function() const
+{
+    const Storage::ExpressionRecord &record = home->expressions[slot];
+    if (record.kind == ExpressionKind::New)
+        return {*home, record.payload.allocating.deallocation};
+    return {*home, record.of(ExpressionKind::Delete).deallocating.deallocation};
+}
+
+DeleteForm Expression::delete_form() const
+{
+    return home->expressions[slot].of(ExpressionKind::Delete).deallocating.form;
+}
+
+Type Expression::destroyed_type() const
+{
+    return Type::bound(
+        *home,
+        home->expressions[slot].of(ExpressionKind::Destroy).destroying.named);
+}
+
+bool Expression::destroys_dependent() const
+{
+    return destroyed_type().is_dependent() || operand().is_type_dependent();
+}
+
+bool Expression::destroys_virtually() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::Destroy)
+        .destroying.virtual_;
+}
+
+Optional<Expression> Expression::thrown() const
+{
+    const auto &throwing =
+        home->expressions[slot].of(ExpressionKind::Throw).throwing;
+    if (!throwing.given)
+        return none_value;
+    return Expression(*home, throwing.operand);
+}
+
+Type Expression::identified_type() const
+{
+    return Type::bound(
+        *home,
+        home->expressions[slot].of(ExpressionKind::TypeId).identified.type);
+}
+
+Optional<Expression> Expression::identified_object() const
+{
+    const auto &asked =
+        home->expressions[slot].of(ExpressionKind::TypeId).identified;
+    if (!asked.of_expression)
+        return none_value;
+    return Expression(*home, asked.operand);
+}
+
+bool Expression::identifies_dynamic_type() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::TypeId)
+        .identified.evaluated;
+}
+
 Expression Expression::dependent_object() const
 {
     return {*home, home->expressions[slot]
@@ -373,6 +476,26 @@ bool Expression::is_value_dependent() const
                if_true().is_value_dependent() ||
                if_false().is_value_dependent();
     case ExpressionKind::ConstantProbe:
+    /* [temp.dep.constexpr]/3: noexcept ( expression ) */
+    case ExpressionKind::Noexcept:
+        return operand().is_value_dependent();
+    case ExpressionKind::New:
+        if (new_form().dependent)
+            return true;
+        break;
+    case ExpressionKind::Delete:
+        return delete_form().dependent;
+    case ExpressionKind::Destroy:
+        return destroys_dependent();
+    case ExpressionKind::Throw:
+        if (auto operand = thrown())
+            return operand->is_value_dependent();
+        return false;
+    case ExpressionKind::TypeId:
+        if (auto operand = identified_object())
+            return operand->is_type_dependent();
+        return identified_type().is_dependent();
+    case ExpressionKind::DynamicCast:
         return operand().is_value_dependent();
     case ExpressionKind::Call:
         for (Expression argument : arguments())
@@ -395,6 +518,10 @@ bool Expression::is_value_dependent() const
     default:
         return false;
     }
+    bool dependent = false;
+    for (Expression operand : operands())
+        dependent = dependent || operand.is_value_dependent();
+    return dependent;
 }
 
 Expression Expression::object_pointer() const
@@ -457,7 +584,41 @@ Optional<Expression> Statement::loop_condition() const
 
 Statement Statement::body() const
 {
-    return {*home, loop_of(home->statements[slot]).body};
+    const Storage::StatementRecord &s = home->statements[slot];
+    if (s.kind == StatementKind::Try)
+        return {*home, s.payload.guarded.body};
+    if (s.kind == StatementKind::Handler)
+        return {*home, s.payload.handling.body};
+    return {*home, loop_of(s).body};
+}
+
+uint32_t Statement::handler_count() const
+{
+    return home->statements[slot].of(StatementKind::Try).guarded.handlers.count;
+}
+
+Statement Statement::handler(uint32_t i) const
+{
+    Run<StatementIndex> handlers =
+        home->statements[slot].of(StatementKind::Try).guarded.handlers;
+    check_element(i < handlers.count);
+    return {*home, home->statement_lists[handlers.first.after(i)]};
+}
+
+Optional<Type> Statement::caught_type() const
+{
+    const auto &h = home->statements[slot].of(StatementKind::Handler).handling;
+    if (h.type.form == TypeForm::Fundamental &&
+        h.type.which == FundamentalType::None)
+        return none_value;
+    return Type::bound(*home, h.type);
+}
+
+Optional<Variable> Statement::caught_variable() const
+{
+    return handle<Variable>(
+        *home,
+        home->statements[slot].of(StatementKind::Handler).handling.variable);
 }
 
 Optional<Expression> Statement::increment() const

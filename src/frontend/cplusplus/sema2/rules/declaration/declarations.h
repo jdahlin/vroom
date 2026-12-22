@@ -280,6 +280,32 @@ class DeclarationRules
     Checked return_placeholder(const DeclSpecifiers &specifiers,
                                const DeclaratorMeaning &meaning);
 
+    /* [except.pre]/1: what an exception-declaration declares: its type as
+       written, and its name ({}: none) */
+    struct ExceptionDeclared {
+        Type type;
+        SyntaxElement id;
+    };
+    Analysed<ExceptionDeclared>
+    exception_declaration(syntax::ExceptionDeclaration written);
+
+    /* [expr.new]/1: the type of a new-type-id, or of its elements when
+       `bound` is the first `[ ]` of its noptr-new-declarator */
+    struct NewType {
+        Type type;
+        /* [dcl.spec.auto]/2: a placeholder in it, as written */
+        SyntaxElement placeholder;
+        bool array = false;
+        SyntaxElement bracket, bound;
+    };
+    Analysed<NewType> new_type_id(NewTypeId written);
+    /* ... or of the type-id in its parentheses */
+    Analysed<NewType> new_parenthesized_type(SyntaxElement type_id);
+    /* [dcl.type.auto.deduct]/2.2: `declared`, of a placeholder, deduced
+       from the new-initializer's one expression */
+    Analysed<Type> new_deduced_type(SyntaxElement at, Type declared,
+                                    Expression initial);
+
   private:
     /* [dcl.spec]: the type the decl-specifier-seq specifies */
     /* (specifiers: where typedef, constexpr or consteval may appear, set

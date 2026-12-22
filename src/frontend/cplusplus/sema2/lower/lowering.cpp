@@ -2,6 +2,7 @@
  * lowering.cpp: sema2's model to VIR and the back end's symbols.
  */
 #include "lowering.h"
+#include "../context/exception-specification.h"
 #include "mangling.h"
 
 #include <array>
@@ -157,19 +158,25 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     lowered = none_value;
     result_object = none_value;
     static_locals.resize(0);
-    live.resize(0);
-    failed = false;
+    bool throws = default_construction_throws(member.of);
+    if (member.destructor)
+        throws = destruction_throws(member.of);
+    begin_function(!throws);
     this_value = b.parameter(0, Scalar::Ptr);
     /* [class.cdtor]/4: the destructor's own class's virtual functions */
     if (member.destructor && member.of.is_polymorphic())
         store_vtable_pointer(member.of, *this_value, b);
-    if (member.destructor)
+    if (member.destructor) {
+        guard_subobjects(member.of, *this_value, b);
         destroy_subobjects(member.of, *this_value, b);
-    else
+    } else
         initialize_subobjects(member.of, *this_value, none_value, b);
     if (failed)
         return;
     b.return_void();
+    finish_unwinding(b);
+    if (failed)
+        return;
     if (!b.finish()) {
         context.not_yet(member.of.where(), "implimits",
                         "a function past a VIR limit");
@@ -245,8 +252,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
     returned = result;
     result_object = none_value;
     static_locals.resize(0);
-    live.resize(0);
-    failed = false;
+    begin_function(non_throwing(f));
     this_value = none_value;
     /* (SPEC-vir.md 9.3: the sret pointer read first, with the parameters) */
     if (result.aggregate && result.passing.kind == Passing::Kind::Result)
@@ -257,7 +263,8 @@ void Lowering::function(Function f, Optional<Symbol> as)
         parameter_slots(f, passed, b);
     /* [class.base.init]/13: a constructor initializes the bases, then the
        members, before its compound-statement */
-    if (f.is_constructor())
+    bool function_try = body->kind() == StatementKind::Try && member;
+    if (f.is_constructor() && !function_try)
         initialize_subobjects(*f.object_class(), *this_value, f, b);
     /* [class.cdtor]/4: "When a virtual function is called directly or
        indirectly from a constructor or from a destructor ... the function
@@ -272,7 +279,12 @@ void Lowering::function(Function f, Optional<Symbol> as)
         if (key && *key == f)
             (void)vtable_symbol(*of);
     }
-    statement(*body, b);
+    if (f.name().is_destructor() && !function_try)
+        guard_subobjects(*of, *this_value, b);
+    if (function_try)
+        try_statement(*body, b, f);
+    else
+        statement(*body, b);
     if (failed)
         return;
     /* [basic.start.main]/5: "If control flows off the end of the
@@ -294,6 +306,9 @@ void Lowering::function(Function f, Optional<Symbol> as)
         } else
             b.trap();
     }
+    finish_unwinding(b);
+    if (failed)
+        return;
     if (!b.finish()) {
         context.not_yet(f.where(), "implimits", "a function past a VIR limit");
         return;
@@ -607,6 +622,11 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
     case StatementKind::For:
         loop(s, b);
         return;
+    case StatementKind::Try:
+        try_statement(s, b);
+        return;
+    case StatementKind::Handler:
+        VBUG("a handler lowered outside its try block");
     case StatementKind::Switch:
         switch_statement(s, b);
         return;
@@ -931,7 +951,8 @@ void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b)
     }
     if (c.has_trivial_default_constructor())
         return;
-    call_constructor(implicit_member(c, false), at, b);
+    call_constructor(implicit_member(c, false), at, b,
+                     default_construction_throws(c));
 }
 
 /* [class.default.ctor]/1: the class's default constructor, called for the
@@ -944,7 +965,8 @@ void Lowering::call_default_constructor(Class c, Value at, FunctionBuilder &b)
                "lowering a class without a default constructor");
         return;
     }
-    call_constructor(function_symbol(*constructor), at, b);
+    call_constructor(function_symbol(*constructor), at, b,
+                     !non_throwing(*constructor));
 }
 
 /* [class.dtor]/15: "A destructor is invoked implicitly ... for a
@@ -955,16 +977,25 @@ void Lowering::destroy(Class c, Value at, FunctionBuilder &b)
     if (!c.has_nontrivial_destructor())
         return;
     if (auto declared = c.provided_destructor())
-        call_constructor(function_symbol(*declared), at, b);
+        call_constructor(function_symbol(*declared), at, b,
+                         destruction_throws(c));
     else
-        call_constructor(implicit_member(c, true), at, b);
+        call_constructor(implicit_member(c, true), at, b,
+                         destruction_throws(c));
 }
 
 void Lowering::destroy_live(uint32_t mark, FunctionBuilder &b)
 {
-    for (const LiveObject &l :
-         std::views::reverse(std::views::drop(live, mark)))
-        destroy(l.of, l.at, b);
+    Restore<Optional<uint32_t>> depth(unwinding_depth);
+    for (uint32_t i = live.size(); i-- > mark;) {
+        /* (a copy: lowering a cleanup may append) */
+        LiveObject entry = live[i];
+        if (entry.unwinding_only)
+            continue;
+        /* (one that throws unwinds through those around it) */
+        unwinding_depth = i;
+        clean_up(entry, b);
+    }
 }
 
 /* [class.temporary]/4: the temporaries made since `mark` destroyed, in
@@ -979,7 +1010,7 @@ void Lowering::end_full_expression(uint32_t mark, FunctionBuilder &b)
 void Lowering::leave(FunctionBuilder &b)
 {
     destroy_live(0, b);
-    if (lowered && lowered->name().is_destructor())
+    if (lowered && lowered->name().is_destructor() && !subobjects_destroyed)
         destroy_subobjects(*lowered->object_class(), *this_value, b);
 }
 
@@ -991,10 +1022,16 @@ void Lowering::leave(FunctionBuilder &b)
    completion of their constructor" */
 void Lowering::destroy_subobjects(Class c, Value at, FunctionBuilder &b)
 {
+    /* (a union has only variant members) */
+    if (c.key() == ClassKey::Union)
+        return;
     OwnedArray<DataMember> members;
     for (Declaration d : c.members())
         if (auto member = d.as_data_member())
             members.append(*member);
+    /* [except.ctor]/3: the ones left are destroyed when one throws */
+    Restore<Optional<uint32_t>> depth(unwinding_depth,
+                                      subobjects_from + guarded_subobjects(c));
     for (DataMember member : std::views::reverse(members)) {
         Type type = member.type();
         if (auto array = type.as_array()) {
@@ -1013,26 +1050,32 @@ void Lowering::destroy_subobjects(Class c, Value at, FunctionBuilder &b)
         Value place = at;
         if (member.offset())
             place = b.offset(at, static_cast<int64_t>(member.offset()));
+        unwinding_depth = *unwinding_depth - 1;
         destroy(*inner, place, b);
     }
     for (BaseClass base : std::views::reverse(c.bases())) {
         Value place = at;
         if (base.offset)
             place = b.offset(at, static_cast<int64_t>(base.offset));
+        if (!base.base.has_nontrivial_destructor())
+            continue;
+        unwinding_depth = *unwinding_depth - 1;
         destroy(base.base, place, b);
     }
 }
 
 /* a call of a constructor without parameters for the object at `at` */
 void Lowering::call_constructor(Symbol constructor, Value at,
-                                FunctionBuilder &b)
+                                FunctionBuilder &b, bool may_throw)
 {
     AbiSignature abi;
     abi_signature(Type::fundamental(FundamentalType::Void), {}, false, true,
                   abi);
     Value callee = b.symbol_address(constructor.reference());
     Value object = b.to_piece(at, Scalar::Ptr);
+    before_call(may_throw, b);
     (void)b.call(callee, abi.signature, &object, 1, Scalar::I32, false);
+    b.unwind_to({});
 }
 
 /* [class.base.init]/9: "In a non-delegating constructor, if a given
@@ -1064,6 +1107,7 @@ void Lowering::initialize_subobjects(Class c, Value at,
         else
             default_initialize(base.base, place, b);
         end_full_expression(mark, b);
+        constructed(base.base, place);
     }
     /* [class.cdtor]/4: after the bases, before the members */
     if (c.is_polymorphic())
@@ -1081,6 +1125,10 @@ void Lowering::initialize_subobjects(Class c, Value at,
             initializer = constructor->member_initializer(*member);
         if (!initializer)
             initializer = member->default_initializer();
+        /* [class.base.init]/9.2: a variant member without one is not
+           initialized */
+        if (!initializer && c.key() == ClassKey::Union)
+            continue;
         /* [intro.execution]/5: each initializer a full-expression */
         uint32_t mark = live.size();
         if (initializer && member->bit_width()) {
@@ -1108,6 +1156,8 @@ void Lowering::initialize_subobjects(Class c, Value at,
                    "classes");
         }
         end_full_expression(mark, b);
+        if (auto inner = type.as_class())
+            constructed(*inner, place);
     }
     this_value = outer;
 }
@@ -1123,6 +1173,7 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
     for (Expression element : aggregate.arguments())
         elements.append(element);
     Optional<Value> outer = this_value;
+    uint32_t from = live.size();
     /* [dcl.init.aggr]/5: a union's one element initializes its first
        member, or the one whose default member initializer it is */
     bool union_ = c.key() == ClassKey::Union;
@@ -1164,7 +1215,14 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
             refuse(member->where(), "dcl.init.aggr",
                    "lowering the initialization of a member of this type");
         }
+        /* [except.ctor]/3: destroyed if a later element's throws */
+        if (auto inner = type.as_class())
+            constructed(*inner, place);
     }
+    /* (the aggregate is the one to destroy now) */
+    for (uint32_t k = from; k < live.size(); k++)
+        if (live[k].unwinding_only)
+            retire(k);
     this_value = outer;
 }
 
@@ -1306,6 +1364,24 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Assignment:
         (void)assign(e, b);
         return;
+    case ExpressionKind::New:
+        (void)new_expression(e, b);
+        return;
+    case ExpressionKind::Delete:
+        delete_expression(e, b);
+        return;
+    case ExpressionKind::Destroy:
+        destructor_call(e, b);
+        return;
+    case ExpressionKind::Throw:
+        throw_expression(e, b);
+        return;
+    case ExpressionKind::TypeId:
+        (void)type_information(e, b);
+        return;
+    case ExpressionKind::DynamicCast:
+        (void)dynamic_cast_value(e, b);
+        return;
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
@@ -1322,6 +1398,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::StringLiteral:
     case ExpressionKind::Name:
     case ExpressionKind::This:
+    case ExpressionKind::Caught:
     case ExpressionKind::Assigned:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
@@ -1507,10 +1584,16 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
         for (uint32_t k = 0; k < p.passing.pieces; k++)
             arguments.append(pieces[k]);
     }
+    /* [except.spec]/6.1: the function called, or the pointer's type */
+    if (named)
+        before_call(!non_throwing(*named), b);
+    else
+        before_call(!e.callee_type().is_noexcept(), b);
     if (has_result && result.aggregate) {
         std::array<Value, 4> pieces{};
         b.call(callee, signature, arguments.data(), arguments.size(),
                &result.passing, pieces.data());
+        b.unwind_to({});
         if (result.passing.kind == Passing::Kind::Registers)
             b.store_pieces(result.passing, destination,
                            context.layout(returns)->alignment, pieces.data());
@@ -1521,6 +1604,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
         result_scalar = result.scalar;
     Value value = b.call(callee, signature, arguments.data(), arguments.size(),
                          result_scalar, has_result);
+    b.unwind_to({});
     if (!has_result)
         return b.integer(vir::Type::I32, 0);
     return b.from_piece(value, result_scalar);
@@ -1749,6 +1833,16 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::Requires:
     case ExpressionKind::Requirement:
         VBUG("a template's dependent expression lowered");
+    case ExpressionKind::New:
+        return new_expression(e, b);
+    case ExpressionKind::DynamicCast:
+        return dynamic_cast_value(e, b);
+    /* (void prvalues: evaluated for their effects) */
+    case ExpressionKind::Delete:
+    case ExpressionKind::Destroy:
+    case ExpressionKind::Throw:
+        discarded(e, b);
+        return b.integer(vir::Type::I32, 0);
     case ExpressionKind::PostIncrement:
         (void)assign(e.operand(), b);
         return last_old_left.value_or(Value{});
@@ -1771,6 +1865,8 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         if (assignment && assignment->old_left)
             return *assignment->old_left;
         break;
+    case ExpressionKind::TypeId:
+    case ExpressionKind::Caught:
     case ExpressionKind::Literal:
     case ExpressionKind::StringLiteral:
     case ExpressionKind::Name:
@@ -1791,13 +1887,6 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     return b.integer(vir::Type::I32, 0);
 }
 
-void Lowering::evaluated_on_one_path(uint32_t mark, Location at)
-{
-    if (live.size() != mark)
-        refuse(at, "class.temporary",
-               "a temporary of a conditionally evaluated operand");
-}
-
 Value Lowering::logical(Expression e, FunctionBuilder &b)
 {
     using codegen::gen::Label;
@@ -1814,7 +1903,7 @@ Value Lowering::logical(Expression e, FunctionBuilder &b)
     b.place(right);
     uint32_t mark = live.size();
     b.store(result, expression(e.right(), b));
-    evaluated_on_one_path(mark, e.right().where());
+    conditional_since(mark, left, e.is_logical_and(), b);
     b.branch(joined);
     b.place(decided);
     b.store(result, b.integer(vir::Type::I32,
@@ -1853,12 +1942,18 @@ Value Lowering::conditional(Expression e, bool glvalue, FunctionBuilder &b)
             b.place(if_false);
         uint32_t mark = live.size();
         Value value;
-        if (glvalue)
+        if (operand.type().is_void())
+            discarded(operand, b);
+        else if (glvalue)
             value = address(operand, b);
         else
             value = expression(operand, b);
-        evaluated_on_one_path(mark, operand.where());
-        b.store(result, value);
+        /* [expr.cond]/2.1: a throw-expression has no value */
+        if (b.is_terminated())
+            continue;
+        if (!operand.type().is_void() || glvalue)
+            b.store(result, value);
+        conditional_since(mark, condition, first, b);
         b.branch(joined);
     }
     b.place(joined);
@@ -1876,11 +1971,12 @@ void Lowering::discarded_conditional(Expression e, FunctionBuilder &b)
     b.place(if_true);
     uint32_t mark = live.size();
     discarded(e.if_true(), b);
-    evaluated_on_one_path(mark, e.if_true().where());
+    conditional_since(mark, condition, true, b);
+    mark = live.size();
     b.branch(joined);
     b.place(if_false);
     discarded(e.if_false(), b);
-    evaluated_on_one_path(mark, e.if_false().where());
+    conditional_since(mark, condition, false, b);
     b.branch(joined);
     b.place(joined);
 }
@@ -2180,6 +2276,17 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
             live.append({.of = c, .at = object});
         return object;
     }
+    case ExpressionKind::TypeId:
+        return type_information(e, b);
+    case ExpressionKind::DynamicCast:
+        return dynamic_cast_value(e, b);
+    /* [except.throw]/3 */
+    case ExpressionKind::Caught:
+        return *caught_object;
+    case ExpressionKind::New:
+    case ExpressionKind::Delete:
+    case ExpressionKind::Destroy:
+    case ExpressionKind::Throw:
     case ExpressionKind::Assigned:
     case ExpressionKind::This:
     case ExpressionKind::TypeTrait:

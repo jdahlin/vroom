@@ -137,6 +137,34 @@ struct JumpNode : StatementNode {
     }
 };
 
+/* [except.pre]: a try-block of `body` and its handlers */
+struct TryNode : StatementNode {
+    TryNode(Location at, Statement body,
+            const ScratchFrame<Statement> &handlers)
+        : StatementNode(at, StatementKind::Try, {.operand = none_value})
+    {
+        record.payload.guarded = {.body = body.index(),
+                                  .handlers =
+                                      made_in().listed(handlers.span())};
+    }
+};
+
+/* [except.handle]: a handler for exceptions of type `caught` (none: of
+   every type), `variable` what its exception-declaration declares */
+struct HandlerNode : StatementNode {
+    HandlerNode(Location at, Optional<Type> caught, Optional<Variable> variable,
+                Statement body)
+        : StatementNode(at, StatementKind::Handler, {.operand = none_value})
+    {
+        record.payload.handling = {
+            .body = body.index(), .variable = none_value, .type = {}};
+        if (caught)
+            record.payload.handling.type = caught->stored();
+        if (variable)
+            record.payload.handling.variable = variable->index();
+    }
+};
+
 /* [stmt.if] */
 struct IfNode : StatementNode {
     IfNode(Location at, Optional<Statement> init, Expression condition,

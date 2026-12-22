@@ -215,6 +215,10 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
         identity.target = t1;
         return identity;
     }
+    /* (a class's temporary made from an array: as from any other type,
+       below) */
+    if (t2.as_array() && t1.as_class())
+        return bad();
     if (t1.as_array() || t2.as_array())
         return context.not_yet(argument.where(), "dcl.init.ref",
                                "binding a reference to an array");

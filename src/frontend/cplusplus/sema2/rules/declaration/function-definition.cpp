@@ -45,7 +45,8 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
     Restore<Optional<Declaration>> member(context.nesting.member_defined,
                                           context.nesting.member_defined);
     if (!head.empty()) {
-        auto named = qualifier(context, qualified_id.nested_name_specifier());
+        auto named =
+            qualifier(context, qualified_id.nested_name_specifier(), true);
         if (!named)
             return named.failure();
         Optional<Specialization> of;
@@ -347,14 +348,13 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
         if (Checked checked = subobject_destructors(*defined->object_class());
             !checked)
             return checked.failure();
-    if (written.try_handlers())
-        return context.not_yet(written, "except.pre", "a function-try-block");
     bool constructor = defined && defined->is_constructor();
     /* [class.base.init]/1: "In the definition of a constructor for a
        class, initializers for direct and virtual base class subobjects and
        non-static data members can be specified by a ctor-initializer" */
-    if (written.ctor_initializer() && !constructor)
-        return context.ill_formed(written.ctor_initializer(), "class.base.init",
+    SyntaxElement initializers = written.any_ctor_initializer();
+    if (initializers && !constructor)
+        return context.ill_formed(initializers, "class.base.init",
                                   "only constructors take base initializers");
 
     /* [basic.scope.param]/1: the body is in the function parameter scope */
@@ -364,13 +364,19 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     /* [class.base.init]/9: what the ctor-initializer does not name is
        default-initialized, which must be possible */
     if (constructor)
-        if (Checked initialized =
-                ctor_initializer(*defined, written.ctor_initializer());
+        if (Checked initialized = ctor_initializer(*defined, initializers);
             !initialized)
             return initialized.failure();
     StatementRules statements(context);
     auto body = statements.compound_statement(
-        syntax::CompoundStatement(written.compound_statement()));
+        syntax::CompoundStatement(written.any_compound_statement()));
+    /* [except.pre]/4: the handlers of a function-try-block, in the scope of
+       the parameters ([except.handle]/11) */
+    if (SyntaxElement handlers = written.try_handlers(); handlers && body) {
+        Restore<bool> of_constructor(context.nesting.constructor_handler,
+                                     constructor);
+        body = statements.guarded(context.location(written), *body, handlers);
+    }
     /* [dcl.fct.def.general]: the definition gives the function its body,
        and its parameters' names */
     if (body && defined) {

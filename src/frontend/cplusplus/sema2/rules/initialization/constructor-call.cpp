@@ -83,11 +83,6 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
        allows calling the declared one */
     if (!c.has_constructors() ||
         (arguments.empty() && c.default_constructor_is_implicit())) {
-        if (auto declared = c.default_constructor())
-            if (Checked checked =
-                    AccessRules(context).accessible(at, *declared);
-                !checked)
-                return checked.failure();
         /* [dcl.init]/8.2: a class without a user-provided default
            constructor is zero-initialized, then default-initialized (by
            its implicit default constructor, when that is non-trivial) */
@@ -211,7 +206,11 @@ Analysed<Optional<Expression>>
 InitializationRules::default_initialize(SyntaxElement written, Location at,
                                         Class c)
 {
-    if (auto declared = c.default_constructor())
+    /* [class.protected]/1: a base's protected one is called for the base
+       subobject */
+    auto declared = c.default_constructor();
+    if (declared && (entity.kind != InitializedEntity::Kind::Base ||
+                     declared->member_access() != MemberAccess::Protected))
         if (Checked checked = AccessRules(context).accessible(at, *declared);
             !checked)
             return checked.failure();

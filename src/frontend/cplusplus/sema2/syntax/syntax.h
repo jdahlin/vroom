@@ -31,9 +31,11 @@ using cplusplus::Declarator;
 using cplusplus::DeclSpecifierSeq;
 using cplusplus::DefiningTypeId;
 using cplusplus::ElaboratedClassSpecifier;
+using cplusplus::ExceptionDeclaration;
 using cplusplus::Expression;
 using cplusplus::FunctionBody;
 using cplusplus::FunctionDefinition;
+using cplusplus::Handler;
 using cplusplus::InitializerList;
 using cplusplus::Jump;
 using cplusplus::MemberSimpleDeclaration;
@@ -570,6 +572,23 @@ operator_function_operator(OperatorFunctionId id)
     return none_value;
 }
 
+/* [over.oper]/1: operator new, delete, new[] or delete[] (none: another
+   operator's) */
+struct AllocationFunctionWords {
+    bool delete_ = false;
+    bool array = false;
+};
+inline Optional<AllocationFunctionWords>
+allocation_function_words(OperatorFunctionId id)
+{
+    SyntaxElement word = id[1];
+    if (!word.is(StandardKeyword::New) && !word.is(StandardKeyword::Delete))
+        return none_value;
+    return AllocationFunctionWords{
+        .delete_ = word.is(StandardKeyword::Delete),
+        .array = id[2].is(PreprocessingOpOrPunc::LeftBracket)};
+}
+
 /* [class.dtor]/1: a declarator-id that is ~ class-name, alone or after a
    nested-name-specifier ({} for another) */
 inline DestructorTypeId destructor_declarator_id(SyntaxElement id)
@@ -581,6 +600,48 @@ inline DestructorTypeId destructor_declarator_id(SyntaxElement id)
     if (!id || id.is_token() || !DestructorTypeId::accepts(id.kind()))
         return {};
     return {id};
+}
+
+/* [except.pre]/1: a handler-seq's handlers, in order (one handler alone is
+   the node itself) */
+template <class Frame> void handlers(SyntaxElement seq, Frame *out)
+{
+    if (seq.is(SyntaxKind::Handler)) {
+        out->append(seq);
+        return;
+    }
+    for (SyntaxElement one : SyntaxRef(seq).elements())
+        out->append(one);
+}
+/* ... an exception-declaration that is an ellipsis */
+inline bool catches_all(ExceptionDeclaration written)
+{
+    return !written.type_specifier_seq();
+}
+
+/* [expr.throw]/1: a throw-expression's operand ({} without one) */
+inline SyntaxElement thrown_operand(ThrowExpression written)
+{
+    return written[1];
+}
+
+/* [expr.prim.id.dtor]/1: the type named after the ~ of a member access's
+   destructor name, and the nested-name-specifier before it (`type` empty:
+   the member is no destructor's name) */
+struct DestructorName {
+    SyntaxElement type;
+    NestedNameSpecifier qualifier;
+};
+inline DestructorName destructor_name(SyntaxElement member)
+{
+    DestructorName name{};
+    DestructorTypeId id = destructor_declarator_id(member);
+    if (!id)
+        return name;
+    name.type = id[1];
+    if (QualifiedId::accepts(member.kind()))
+        name.qualifier = QualifiedId(member).nested_name_specifier();
+    return name;
 }
 
 /* [dcl.meaning]/1: a declarator's declarator-id when it is a qualified-id
@@ -1581,6 +1642,18 @@ inline SyntaxElement ref_qualifier(ParametersAndQualifiers written)
     for (SyntaxElement e : written.elements())
         if (e.is(PreprocessingOpOrPunc::Ampersand) ||
             e.is(PreprocessingOpOrPunc::AmpersandAmpersand))
+            return e;
+    return {};
+}
+
+/* a function declarator's dynamic-exception-specification (of C++14), {}
+   without one */
+inline SyntaxElement
+dynamic_exception_specification(ParametersAndQualifiers written)
+{
+    for (SyntaxElement e : written.elements())
+        if (!e.is_token() &&
+            e.kind() == SyntaxKind::DynamicExceptionSpecification)
             return e;
     return {};
 }

@@ -54,16 +54,16 @@ void Mangler::implicit_member_symbol(Class c, itanium::Terminal variant)
 /* [abi:mangling-special-vtables]: the <special-name> of a virtual table
    (TV <type>), a typeinfo structure (TI <type>) and a typeinfo name (TS
    <type>) */
-void Mangler::special_symbol(itanium::Terminal which, Class c)
+void Mangler::special_symbol(itanium::Terminal which, Type of)
 {
     writer.write(itanium::Terminal::UnderscoreZMangledName);
     writer.write(which);
-    type(Type::of_class(c));
+    type(of);
 }
 
-void Mangler::type_name(Class c)
+void Mangler::type_name(Type of)
 {
-    type(Type::of_class(c));
+    type(of);
 }
 
 void Mangler::symbol(Declaration entity)
@@ -649,6 +649,18 @@ void Mangler::unqualified_name(Declaration entity)
         writer.write(itanium::Terminal::LInternalLinkage);
     /* [abi:mangling-operator]: "<operator-name>": an operator function's
        name, by its operator and (of + - * &) whether it is unary */
+    if (entity.name().is_allocation()) {
+        itanium::OperatorName name = itanium::OperatorName::NwNew;
+        if (entity.name().is_deallocation() &&
+            entity.name().is_array_allocation())
+            name = itanium::OperatorName::DaDeleteArray;
+        else if (entity.name().is_deallocation())
+            name = itanium::OperatorName::DlDelete;
+        else if (entity.name().is_array_allocation())
+            name = itanium::OperatorName::NaNewArray;
+        writer.write(name);
+        return;
+    }
     if (entity.name().is_operator()) {
         writer.write(operator_name(*entity.as_function()));
         return;

@@ -42,6 +42,17 @@ static const char *operator_spelling(PreprocessingOpOrPunc op)
 
 const char *SourceReader::spelling(Name name, size_t *length) const
 {
+    if (name.is_allocation()) {
+        const char *text = "operator new";
+        if (name.is_deallocation() && name.is_array_allocation())
+            text = "operator delete[]";
+        else if (name.is_deallocation())
+            text = "operator delete";
+        else if (name.is_array_allocation())
+            text = "operator new[]";
+        *length = strlen(text);
+        return text;
+    }
     if (name.is_operator()) {
         const char *text = operator_spelling(name.operator_token());
         *length = strlen(text);
@@ -126,12 +137,14 @@ SourceReader::attribute_token(const syntax::SyntaxAttribute &a)
 
 Name SourceReader::name(SyntaxElement identifier)
 {
-    /* [over.oper]/1: operator @ (refused before for new, delete and
-       co_await) */
+    /* [over.oper]/1: operator @ (refused before for co_await) */
     if (!identifier.is_token() &&
-        OperatorFunctionId::accepts(identifier.kind()))
-        return Name::operator_of(*syntax::operator_function_operator(
-            OperatorFunctionId(identifier)));
+        OperatorFunctionId::accepts(identifier.kind())) {
+        OperatorFunctionId written(identifier);
+        if (auto allocation = syntax::allocation_function_words(written))
+            return Name::allocation(allocation->delete_, allocation->array);
+        return Name::operator_of(*syntax::operator_function_operator(written));
+    }
     /* [class.dtor]/1: ~ class-name, a destructor's name */
     if (!identifier.is_token() && DestructorTypeId::accepts(identifier.kind()))
         return Name::destructor_of(

@@ -316,6 +316,20 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
     case ExpressionKind::Requirement:
         return unsupported(prvalue, "temp.dep.constexpr",
                            "a value-dependent constant expression");
+    /* [expr.const]/5: "a throw-expression" */
+    case ExpressionKind::Throw:
+        return violated(Violation::Throw, prvalue);
+    /* [expr.const]/5: transient allocations, and a dynamic_cast or typeid
+       of an object's dynamic type, are not modelled */
+    case ExpressionKind::New:
+    case ExpressionKind::Delete:
+    case ExpressionKind::Destroy:
+    case ExpressionKind::TypeId:
+    case ExpressionKind::DynamicCast:
+    case ExpressionKind::Caught:
+        return unsupported(prvalue, "expr.const",
+                           "a new-expression or run-time type in a "
+                           "constant expression");
     /* [temp.dep.constexpr]: of a dependent type, the instantiation's */
     case ExpressionKind::TypeTrait:
         if (prvalue.is_value_dependent())

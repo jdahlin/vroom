@@ -274,46 +274,4 @@ Symbol Lowering::deleting_destructor(Class c)
     return made;
 }
 
-void Lowering::deleting_body(const DeletingBody &body)
-{
-    AbiSignature abi;
-    abi_signature(Type::fundamental(FundamentalType::Void), {}, false, true,
-                  abi);
-    vir::Function built{};
-    FunctionBuilder b(&built, back_end.target(), body.symbol.reference(),
-                      abi.signature, back_end.windows());
-    Value object = b.parameter(0, Scalar::Ptr);
-    call_constructor(base_destructor(body.of), object, b);
-    if (!sized_delete) {
-        const char *name = "_ZdlPvm";
-        sized_delete = back_end.declared_function(name, 7);
-    }
-    OwnedArray<Type> parameters;
-    parameters.append(
-        context.pointer_to(Type::fundamental(FundamentalType::Void)));
-    parameters.append(Type::fundamental(FundamentalType::UnsignedLongInt));
-    AbiSignature deallocation;
-    abi_signature(Type::fundamental(FundamentalType::Void), parameters, false,
-                  false, deallocation);
-    std::array<Value, 2> arguments = {
-        b.to_piece(object, Scalar::Ptr),
-        b.to_piece(
-            b.integer(vir::Type::I64,
-                      static_cast<int64_t>(
-                          context.layout(Type::of_class(body.of))->size)),
-            Scalar::I64)};
-    (void)b.call(b.symbol_address(sized_delete->reference()),
-                 deallocation.signature, arguments.data(), arguments.size(),
-                 Scalar::I32, false);
-    b.return_void();
-    if (!b.finish()) {
-        context.not_yet(body.of.where(), "implimits",
-                        "a function past a VIR limit");
-        return;
-    }
-    codegen::gen::NamedBlocks named;
-    b.take_named_blocks(named);
-    back_end.function_body(body.symbol, built, named);
-}
-
 } // namespace cplusplus::sema2

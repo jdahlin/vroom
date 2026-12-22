@@ -204,6 +204,9 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
     if (Checked named = named_types(id, meaning.type, parameters); !named)
         return named.failure();
     Name name = declared_name(id);
+    if (name.is_allocation())
+        return context.not_yet(id, "class.free",
+                               "a friend allocation function");
     if (name.is_operator())
         if (Checked checked =
                 operator_function(id, name, parameters, false, false);

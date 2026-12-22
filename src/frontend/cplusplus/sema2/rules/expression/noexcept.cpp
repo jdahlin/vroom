@@ -6,6 +6,7 @@
  *
  * and [except.spec]/6, which expressions are potentially-throwing.
  */
+#include "../../context/exception-specification.h"
 #include "../../context/restore.h"
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
@@ -13,144 +14,9 @@
 namespace cplusplus::sema2
 {
 
-/* what the noexcept operator asks of its operand, found in one walk:
-   [except.spec]/6, "An expression E is potentially-throwing if ... E is a
-   function call ([expr.call]) whose postfix-expression has a function
-   type, or a pointer-to-function type, with a potentially-throwing
-   exception specification, or ... any of the immediate subexpressions
-   ([intro.execution]) of E is potentially-throwing" (the model has no
-   throw-expression, dynamic_cast, typeid or implicit call: no class has a
-   user-provided special member, no conversion calls a function); and
-   [impl.clang] an effect it surely has, an assignment (a call's are only
-   possible ones) */
-struct OperandEffects {
-    bool throwing = false;
-    bool side_effects = false;
-    void add(OperandEffects inner)
-    {
-        throwing = throwing || inner.throwing;
-        side_effects = side_effects || inner.side_effects;
-    }
-};
-static OperandEffects effects(Expression e);
-
 bool ExpressionRules::potentially_throwing(Expression e)
 {
-    return effects(e).throwing;
-}
-
-/* [except.spec]/7: the implicit default constructor of `c` is
-   potentially-throwing when a subobject's default construction or a
-   default member initializer is */
-static bool default_construction_throws(Class c)
-{
-    if (auto declared = c.default_constructor())
-        return !declared->parameters().non_throwing();
-    uint32_t throwing = 0;
-    for (BaseClass base : c.bases())
-        throwing +=
-            static_cast<uint32_t>(default_construction_throws(base.base));
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        if (auto initializer = member->default_initializer()) {
-            throwing += static_cast<uint32_t>(effects(*initializer).throwing);
-            continue;
-        }
-        Type type = member->type();
-        while (auto array = type.as_array())
-            type = array->element();
-        if (auto inner = type.as_class())
-            throwing +=
-                static_cast<uint32_t>(default_construction_throws(*inner));
-    }
-    return throwing != 0;
-}
-
-static OperandEffects effects(Expression e)
-{
-    OperandEffects found;
-    switch (e.kind()) {
-    /* (a noexcept-expression's own operand is unevaluated: a leaf) */
-    case ExpressionKind::Literal:
-    case ExpressionKind::StringLiteral:
-    case ExpressionKind::Name:
-    case ExpressionKind::This:
-    case ExpressionKind::Assigned:
-    case ExpressionKind::TypeTrait:
-    case ExpressionKind::Noexcept:
-    case ExpressionKind::Enumerator:
-    case ExpressionKind::SizeOf:
-    /* (a dependent operand is decided at instantiation: the
-       noexcept-expression is value-dependent then) */
-    case ExpressionKind::TemplateParameterValue:
-    case ExpressionKind::Dependent:
-    case ExpressionKind::UnresolvedName:
-    case ExpressionKind::DependentMember:
-    case ExpressionKind::DependentScopeName:
-    case ExpressionKind::VariableTemplateId:
-    case ExpressionKind::Requires:
-    case ExpressionKind::Requirement:
-        return found;
-    /* (clang's: the probed operand's, though it is not run) */
-    case ExpressionKind::ConstantProbe:
-        return effects(e.operand());
-    case ExpressionKind::Call:
-    case ExpressionKind::MemberCall:
-    case ExpressionKind::Construct:
-        found.throwing = !e.called().parameters().non_throwing();
-        if (e.kind() == ExpressionKind::MemberCall)
-            found.add(effects(e.object_pointer()));
-        for (Expression argument : e.arguments())
-            found.add(effects(argument));
-        return found;
-    /* [dcl.init]/8.2: the implicit default constructor's */
-    case ExpressionKind::ValueInitialize:
-        found.throwing = default_construction_throws(*e.type().as_class());
-        return found;
-    /* [dcl.init.aggr]: its elements' */
-    case ExpressionKind::Aggregate:
-        for (Expression element : e.arguments())
-            found.add(effects(element));
-        return found;
-    /* [except.spec]/13: a call through a pointer to a function whose type
-       is not non-throwing is potentially-throwing */
-    case ExpressionKind::IndirectCall:
-        found = effects(e.callee());
-        found.throwing = !e.callee_type().is_noexcept();
-        for (Expression argument : e.arguments())
-            found.add(effects(argument));
-        return found;
-    case ExpressionKind::LvalueToRvalue:
-    case ExpressionKind::Conversion:
-    case ExpressionKind::AddressOf:
-    case ExpressionKind::Indirection:
-    case ExpressionKind::Unary:
-    case ExpressionKind::Materialize:
-        return effects(e.operand());
-    case ExpressionKind::Member:
-        return effects(e.object());
-    case ExpressionKind::Binary:
-    case ExpressionKind::Logical:
-    case ExpressionKind::Comma:
-        found = effects(e.left());
-        found.add(effects(e.right()));
-        return found;
-    case ExpressionKind::Conditional:
-        found = effects(e.condition());
-        found.add(effects(e.if_true()));
-        found.add(effects(e.if_false()));
-        return found;
-    case ExpressionKind::PostIncrement:
-        return effects(e.operand());
-    case ExpressionKind::Assignment:
-        found.side_effects = true;
-        found.add(effects(e.assigned_object()));
-        found.add(effects(e.assigned_operand()));
-        return found;
-    }
-    return found;
+    return sema2::potentially_throwing(e);
 }
 
 /* [expr.unary.noexcept]/1: "The noexcept operator determines whether the
@@ -172,7 +38,7 @@ ExpressionRules::noexcept_expression(NoexceptExpression written)
         return operand.failure();
     /* [impl.clang] -Wunevaluated-expression: an effect the unevaluated
        operand does not have */
-    OperandEffects found = effects(*operand);
+    OperandEffects found = operand_effects(*operand);
     if (found.side_effects)
         context.warning(operand->where(), "unevaluated-expression",
                         "expression with side effects has no effect in an "

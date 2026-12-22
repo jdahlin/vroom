@@ -60,6 +60,14 @@ class BackEnd
     /* -frtti (clang's default): type_info objects, which the virtual
        tables point to ([abi:rtti]) */
     bool rtti() const;
+    /* [except]: exceptions unwind through this unit's functions (the
+       Itanium C++ ABI's; [ext:microsoft]'s are not lowered) */
+    bool exceptions() const;
+    /* the personality routine, __cxa_begin_catch and std::terminate */
+    struct ExceptionSymbols {
+        Symbol personality, begin_catch, terminate;
+    };
+    ExceptionSymbols exception_symbols();
     /* [basic.link]/4: a function of external linkage, `int name()`,
        defined in this unit; name is its symbol (Mangler) */
     /* (internal: [basic.link]/2.2, a symbol local to the object) */
@@ -98,11 +106,11 @@ class BackEnd
                           uint32_t alignment);
     /* read-only data of `size` bytes, `alignment`, with the addresses in
        `relocations` stored in it: global, or (`vague`) in each unit that
-       needs it, one kept ([abi:vague]) */
+       needs it, one kept ([abi:vague]); `internal`: local to the object */
     Symbol defined_data(const char *name, size_t length, const uint8_t *bytes,
                         uint32_t size, uint32_t alignment,
                         CheckedSpan<const cc::RawRelocation> relocations,
-                        bool vague);
+                        bool vague, bool internal = false);
     /* [lex.string]: a string-literal's object of `count` code units of
        `size` bytes each, the '\0' included, not named: one with the same
        bytes may be the same object (/13) */

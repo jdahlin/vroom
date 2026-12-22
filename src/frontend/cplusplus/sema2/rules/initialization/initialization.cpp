@@ -1251,6 +1251,17 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
         for (Expression argument : e.arguments())
             (void)warn_operations(argument);
         return none_value;
+    case ExpressionKind::New:
+    case ExpressionKind::Throw:
+        for (Expression operand : e.operands())
+            (void)warn_operations(operand);
+        return none_value;
+    case ExpressionKind::TypeId:
+    case ExpressionKind::Caught:
+        return none_value;
+    case ExpressionKind::Delete:
+    case ExpressionKind::Destroy:
+    case ExpressionKind::DynamicCast:
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
     case ExpressionKind::Materialize:

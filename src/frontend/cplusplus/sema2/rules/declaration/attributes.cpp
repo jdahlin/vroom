@@ -185,7 +185,9 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("optnone"),
     hint("unsafe_buffer_usage"),
     hint("require_explicit_initialization"),
-    hint("annotate"),
+    /* (its arguments are constant expressions, not analysed) */
+    rule("annotate", AttributeMeaning::NotAnalysed, vendor, anything, "",
+         "ext:gnu_attributes"),
     hint("capability"),
     hint("lockable"),
     hint("scoped_lockable"),

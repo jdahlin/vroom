@@ -459,6 +459,20 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         return ExpressionRules(context).measure(
             at, at, pattern.measures_alignment(), *operand, measured);
     }
+    /* [expr.unary.noexcept]/3: asked again of the substituted operand */
+    case ExpressionKind::Noexcept: {
+        if (!pattern.is_value_dependent())
+            break;
+        Restore<uint32_t> unevaluated(context.unevaluated,
+                                      context.unevaluated + 1);
+        auto made = expression(pattern.operand());
+        if (!made)
+            return made.failure();
+        return new (context)
+            NoexceptResult(at, pattern.type(), *made,
+
+                           !ExpressionRules::potentially_throwing(*made));
+    }
     /* [impl.clang]: probed again of the substituted operand */
     case ExpressionKind::ConstantProbe: {
         auto made = expression(pattern.operand());
@@ -482,6 +496,68 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     case ExpressionKind::UnresolvedName:
         return context.not_yet(at, "temp.dep.candidate",
                                "a dependent name outside a call");
+    case ExpressionKind::New:
+        if (pattern.new_form().dependent)
+            return dependent_new(pattern);
+        break;
+    /* (each analysed again of the substituted operand) */
+    case ExpressionKind::Delete: {
+        if (!pattern.delete_form().dependent)
+            break;
+        auto made = expression(pattern.operand());
+        if (!made)
+            return made.failure();
+        return ExpressionRules(context).delete_value(
+            at, pattern.delete_form().global, pattern.delete_form().array,
+            *made);
+    }
+    case ExpressionKind::Destroy: {
+        if (!pattern.destroys_dependent())
+            break;
+        auto made = expression(pattern.operand());
+        if (!made)
+            return made.failure();
+        auto named = type(pattern.destroyed_type());
+        if (!named)
+            return named.failure();
+        if (!*named)
+            return context.ill_formed(at, "temp.inst",
+                                      "a type invalid with the template's "
+                                      "arguments");
+        return ExpressionRules(context).destructor_values(
+            at, *made, **named, !pattern.destroys_virtually());
+    }
+    case ExpressionKind::Throw: {
+        auto thrown = pattern.thrown();
+        if (!thrown || !thrown->is_type_dependent())
+            break;
+        auto made = expression(*thrown);
+        if (!made)
+            return made.failure();
+        return ExpressionRules(context).throw_value(at, *made);
+    }
+    case ExpressionKind::TypeId: {
+        auto object = pattern.identified_object();
+        if (!pattern.identified_type().is_dependent() &&
+            !(object && object->is_type_dependent()))
+            break;
+        if (object) {
+            auto made = expression(*object);
+            if (!made)
+                return made.failure();
+            return ExpressionRules(context).typeid_value(at, made->type(),
+                                                         *made);
+        }
+        auto identified = type(pattern.identified_type());
+        if (!identified)
+            return identified.failure();
+        if (!*identified)
+            return context.ill_formed(at, "temp.inst",
+                                      "a type invalid with the template's "
+                                      "arguments");
+        return ExpressionRules(context).typeid_value(at, **identified,
+                                                     none_value);
+    }
     default:
         break;
     }
@@ -910,6 +986,58 @@ Substitution::optional(Optional<Expression> pattern)
     return Optional<Expression>(*made);
 }
 
+/* [expr.new]: a dependent one, analysed again of the substituted type,
+   bound, new-placement and clauses */
+Analysed<Expression> Substitution::dependent_new(Expression pattern)
+{
+    Location at = pattern.where();
+    NewForm form = pattern.new_form();
+    auto allocated = type(pattern.type().as_pointer()->pointee());
+    if (!allocated)
+        return allocated.failure();
+    if (!*allocated)
+        return context.ill_formed(at, "temp.inst",
+                                  "a type invalid with the template's "
+                                  "arguments");
+    NewParts parts{.written = {},
+                   .at = at,
+                   .global = form.global,
+                   .allocated = **allocated,
+                   .count = none_value,
+                   .form = form.written,
+                   .braced = {}};
+    if (auto count = pattern.element_count()) {
+        auto made = expression(*count);
+        if (!made)
+            return made.failure();
+        parts.count = *made;
+    }
+    /* (a frame is filled while it is the top one: the clauses, then the
+       new-placement's arguments before them) */
+    uint32_t start = pattern.placement_start();
+    ScratchFrame<Expression> clauses(context.scratch);
+    uint32_t position = 0;
+    for (Expression operand : pattern.operands())
+        if (position++ >= start + form.placement) {
+            auto made = expression(operand);
+            if (!made)
+                return made.failure();
+            clauses.append(*made);
+        }
+    ScratchFrame<Expression> placement(context.scratch);
+    position = 0;
+    for (Expression operand : pattern.operands()) {
+        if (position >= start && position < start + form.placement) {
+            auto made = expression(operand);
+            if (!made)
+                return made.failure();
+            placement.append(*made);
+        }
+        position++;
+    }
+    return ExpressionRules(context).new_values(parts, placement, clauses);
+}
+
 Analysed<Statement> Substitution::statement(Statement pattern)
 {
     Location at = pattern.where();
@@ -1015,6 +1143,41 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         if (!labeled)
             return labeled.failure();
         return new (context) CaseNode(at, pattern.case_value(), *labeled);
+    }
+    /* [except.pre] */
+    case StatementKind::Try: {
+        auto body = statement(pattern.body());
+        if (!body)
+            return body.failure();
+        ScratchFrame<Statement> handlers(context.scratch);
+        for (Statement one : pattern.handlers()) {
+            auto made = statement(one);
+            if (!made)
+                return made.failure();
+            handlers.append(*made);
+        }
+        return new (context) TryNode(at, *body, handlers);
+    }
+    case StatementKind::Handler: {
+        BlockScope block(context);
+        Optional<Variable> variable;
+        if (auto declared = pattern.caught_variable()) {
+            Variable instance = context.declare_variable(
+                declared->where(), declared->name(), declared->type(),
+                {.duration = StorageDuration::Automatic,
+                 .constexpr_ = false,
+                 .internal = false,
+                 .defined = true,
+                 .inline_ = false});
+            context.initialize_variable(instance, *declared->initializer());
+            rename(*declared, instance);
+            variable = instance;
+        }
+        auto body = statement(pattern.body());
+        if (!body)
+            return body.failure();
+        return new (context)
+            HandlerNode(at, pattern.caught_type(), variable, *body);
     }
     case StatementKind::Fallthrough:
     case StatementKind::Break:

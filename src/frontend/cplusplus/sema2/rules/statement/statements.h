@@ -24,7 +24,15 @@ class StatementRules
     Statement constexpr_if_taken(Location at, Optional<Statement> init,
                                  Optional<Statement> taken);
 
+    /* [except.pre]/1: the handlers of `handler_seq` for `body`, a
+       try-block's or a function-try-block's */
+    Analysed<Statement> guarded(Location at, Statement body,
+                                SyntaxElement handler_seq);
+
   private:
+    /* [except.pre] (rules/exception/try-block.cpp) */
+    Analysed<Statement> try_block(TryBlock written);
+    Analysed<Statement> handler(syntax::Handler written, bool last);
     /* [stmt.jump] */
     Analysed<Statement> jump_statement(syntax::Jump written);
     /* [stmt.return] */

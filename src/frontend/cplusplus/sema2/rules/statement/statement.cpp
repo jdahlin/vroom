@@ -39,9 +39,7 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         [&](CoroutineReturnStatement s) -> Result {
             return context.not_yet(s, "stmt.return.coroutine", "co_return");
         },
-        [&](TryBlock s) -> Result {
-            return context.not_yet(s, "except.pre", "a try-block");
-        },
+        [&](TryBlock s) -> Result { return try_block(s); },
         /* [stmt.dcl]: declaration-statement */
         [&](SimpleDeclaration s) -> Result { return declaration_statement(s); },
         /* [stmt.dcl]/1: a static_assert-declaration declares nothing */

@@ -48,9 +48,18 @@ class Mangler
     }
     /* [abi:mangling-special-vtables]: _Z TV <type>, _Z TI <type>, _Z TS
        <type> of class `c` (`which` TV, TI or TS) */
-    void special_symbol(itanium::Terminal which, Class c);
+    void special_symbol(itanium::Terminal which, Class c)
+    {
+        special_symbol(which, Type::of_class(c));
+    }
     /* the <type> of class `c` alone: a type_info's name ([abi:rtti-layout]) */
-    void type_name(Class c);
+    void type_name(Class c)
+    {
+        type_name(Type::of_class(c));
+    }
+    /* ... of any type */
+    void special_symbol(itanium::Terminal which, Type of);
+    void type_name(Type of);
 
   private:
     /* [abi:mangling-structure] */

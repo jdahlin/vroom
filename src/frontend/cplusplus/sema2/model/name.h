@@ -61,6 +61,27 @@ class Name
     {
         return static_cast<PreprocessingOpOrPunc>(identifier & 0xff);
     }
+    /* [basic.stc.dynamic]/2: the names of the allocation and deallocation
+       functions, operator new and operator delete, and of the arrays'
+       operator new[] and operator delete[] */
+    static constexpr Name allocation(bool delete_, bool array)
+    {
+        return Name(allocation_bit |
+                    (static_cast<uint32_t>(delete_) * delete_bit) |
+                    static_cast<uint32_t>(array));
+    }
+    constexpr bool is_allocation() const
+    {
+        return (identifier & allocation_bit) != 0;
+    }
+    constexpr bool is_deallocation() const
+    {
+        return is_allocation() && (identifier & delete_bit) != 0;
+    }
+    constexpr bool is_array_allocation() const
+    {
+        return is_allocation() && (identifier & 1) != 0;
+    }
     /* the class name a constructor's or destructor's name is made from,
        or itself */
     constexpr Name identifier_name() const
@@ -85,6 +106,8 @@ class Name
     static constexpr uint32_t constructor_bit = 0x80000000U;
     static constexpr uint32_t destructor_bit = 0x40000000U;
     static constexpr uint32_t operator_bit = 0x20000000U;
+    static constexpr uint32_t allocation_bit = 0x10000000U;
+    static constexpr uint32_t delete_bit = 2;
     uint32_t identifier = 0;
 };
 

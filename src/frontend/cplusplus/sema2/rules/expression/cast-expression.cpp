@@ -117,6 +117,8 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
                               static_cast<uint8_t>(kinds),
                               CheckedSpan<const Expression>(&operand, 1), to);
     }
+    if (kinds == WrittenCast::Dynamic)
+        return dynamic_cast_value(at, to, operand);
     bool by_static = kinds != WrittenCast::Reinterpret;
     /* (the cast notation and the functional one may perform either) */
     if (to.as_reference())
@@ -240,7 +242,7 @@ ExpressionRules::named_cast(PostfixOperation at,
     else if (keyword.is(StandardKeyword::ConstCast))
         return context.not_yet(keyword, "expr.const.cast", "const_cast");
     else if (keyword.is(StandardKeyword::DynamicCast))
-        return context.not_yet(keyword, "expr.dynamic.cast", "dynamic_cast");
+        kinds = WrittenCast::Dynamic;
     auto to = DeclarationRules(context).type_id(written.type_id());
     if (!to)
         return to.failure();

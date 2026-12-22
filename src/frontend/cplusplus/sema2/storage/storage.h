@@ -329,8 +329,43 @@ struct Storage {
         struct ParameterValue {
             uint32_t position;
         };
+        /* New: its operands (model/expression.h's NewForm says which),
+           and its functions */
+        struct Allocating {
+            Run<ExpressionIndex> operands;
+            DeclarationIndex allocation, deallocation;
+            NewForm form;
+        };
+        /* Delete */
+        struct Deallocating {
+            ExpressionIndex operand;
+            DeclarationIndex deallocation;
+            DeleteForm form;
+        };
+        /* Destroy: the object, and the type named */
+        struct Destroying {
+            ExpressionIndex object;
+            StoredType named;
+            bool virtual_;
+        };
+        /* Throw: whether it has an operand */
+        struct Throwing {
+            ExpressionIndex operand;
+            bool given;
+        };
+        /* TypeId: the type; the operand, whether evaluated */
+        struct Identified {
+            StoredType type;
+            ExpressionIndex operand;
+            bool of_expression, evaluated;
+        };
         union Payload {
             Literal literal{};
+            Allocating allocating;
+            Deallocating deallocating;
+            Destroying destroying;
+            Throwing throwing;
+            Identified identified;
             StringUnits string;
             DependentOperation dependent;
             Unresolved unresolved;
@@ -412,6 +447,18 @@ struct Storage {
                 ExpressionIndex condition;
                 uint32_t written;
             } assertion;
+            /* Try: its body and handlers */
+            struct Guarded {
+                StatementIndex body;
+                Run<StatementIndex> handlers;
+            } guarded;
+            /* Handler: what it catches (of no fundamental type: every
+               exception) */
+            struct Handling {
+                StatementIndex body;
+                Optional<DeclarationIndex> variable;
+                StoredType type;
+            } handling;
         } payload;
         const Payload &of(StatementKind expected) const
         {

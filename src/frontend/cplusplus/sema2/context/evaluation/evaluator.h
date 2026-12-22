@@ -53,6 +53,7 @@ enum class Violation : uint8_t {
     Expired,                /* [basic.life]: through a pointer or reference */
     NullArgument,           /* a nonnull function's */
     MutableRead,            /* /5.9 */
+    Throw,                  /* /5, a throw-expression */
 };
 
 struct EvaluationResult {

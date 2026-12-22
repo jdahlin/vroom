@@ -179,6 +179,7 @@ StatementRules::switch_statement(SelectionStatement written,
     Context::Nesting inner = context.nesting;
     inner.breakable++;
     inner.case_here = true;
+    inner.guarded = false;
     inner.switch_type = promoted.type().unqualified();
     inner.switch_outer = context.scope();
     Restore<Context::Nesting> nesting(context.nesting, inner);
@@ -281,6 +282,11 @@ Analysed<Statement> StatementRules::labeled_statement(LabeledStatement written)
                                   "'default' statement not in switch "
                                   "statement");
     }
+    /* [except.pre]/3: "a goto or switch statement shall not be used to
+       transfer control into a try block or into a handler" */
+    if (context.nesting.guarded)
+        return context.not_yet(written, "except.pre",
+                               "a jump into a try block or a handler");
     if (!context.nesting.case_here)
         return context.not_yet(written, "stmt.switch",
                                "a case label in a nested statement");

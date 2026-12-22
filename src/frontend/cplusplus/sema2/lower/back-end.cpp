@@ -35,6 +35,25 @@ bool BackEnd::rtti() const
     return cc::ast_builder_options(&unit)->rtti != 0;
 }
 
+bool BackEnd::exceptions() const
+{
+    return cc::ast_builder_exceptions_enabled(&unit) &&
+           !cc::ast_builder_exceptions_ms(&unit);
+}
+
+BackEnd::ExceptionSymbols BackEnd::exception_symbols()
+{
+    cc::ast_builder_exceptions_ready(&unit, true);
+    uint32_t personality = 0;
+    uint32_t begin_catch = 0;
+    uint32_t terminate = 0;
+    cc::ast_builder_exception_symbols(&unit, &personality, &begin_catch,
+                                      &terminate);
+    return {.personality = Symbol(personality),
+            .begin_catch = Symbol(begin_catch),
+            .terminate = Symbol(terminate)};
+}
+
 bool BackEnd::windows() const
 {
     return cc::ast_builder_options(&unit)->target == pp::PpWin64;
@@ -245,17 +264,18 @@ Symbol BackEnd::defined_data(const char *name, size_t length,
                              const uint8_t *bytes, uint32_t size,
                              uint32_t alignment,
                              CheckedSpan<const cc::RawRelocation> relocations,
-                             bool vague)
+                             bool vague, bool internal)
 {
-    uint32_t flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagDefined;
+    int storage = 0;
+    uint32_t flags = 0;
+    linkage_flags_of(internal, storage, flags);
     if (vague)
         flags |= cc::AstSymbolFlagLinkonce | cc::AstSymbolFlagWeak |
                  cc::AstSymbolFlagComdat;
     cc::AstQualifiedType type = cc::ast_builder_type_qualified(
         &unit, bytes_type(unit, size), cc::AstQualifierConst);
-    uint32_t s =
-        cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name, length, type,
-                               cc::AstStorageNone, flags, 0);
+    uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name,
+                                        length, type, storage, flags, 0);
     cc::ast_builder_symbol_align(&unit, s, alignment);
     cc::ast_builder_symbol_raw_data(&unit, s, bytes, size, relocations.data(),
                                     relocations.size());

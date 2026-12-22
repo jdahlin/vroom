@@ -197,6 +197,15 @@ class Context : public Diagnostics
         /* a case label here belongs to the innermost switch, directly
            (in its body, not in a nested if or loop) */
         bool case_here = false;
+        /* ... but in a try-block or handler inside it: a jump into one is
+           ill-formed ([except.pre]/3) */
+        bool guarded = false;
+        /* [except.handle]/13: in a handler of a constructor's
+           function-try-block */
+        bool constructor_handler = false;
+        /* [class.copy.elision]/3: the first declaration the innermost
+           try-block's compound-statement can have made */
+        DeclarationIndex try_declarations;
         /* the innermost switch's promoted condition's type */
         Optional<Type> switch_type;
         /* the scope its body is entered from ([stmt.dcl]/3) */
@@ -218,6 +227,11 @@ class Context : public Diagnostics
         Scope scope;
     };
     Optional<Deducing> deducing;
+    /* [basic.stc.dynamic]/2: which of the global allocation and
+       deallocation functions are declared implicitly so far (Aligned: those
+       with a std::align_val_t parameter too) */
+    enum class AllocationDeclared : uint8_t { None, Plain, Aligned };
+    AllocationDeclared allocation_declared = AllocationDeclared::None;
     /* [basic.scope.param]/1: a later parameter-declaration of a
        parameter-declaration-clause is being read, in which an earlier
        parameter's name is in scope (not declared there yet) */

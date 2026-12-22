@@ -168,6 +168,11 @@ void Lowering::initialize_object(Expression initializer, Value at,
         default_initialize(*initializer.type().as_class(), at, b);
         return;
     }
+    /* [expr.comma]/1 */
+    case ExpressionKind::Comma:
+        discarded(initializer.left(), b);
+        initialize_object(initializer.right(), at, b);
+        return;
     case ExpressionKind::LvalueToRvalue: {
         Value from = address(initializer.operand(), b);
         b.copy(at, layout.alignment, from, layout.alignment, layout.size);

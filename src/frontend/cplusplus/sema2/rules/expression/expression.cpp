@@ -73,12 +73,8 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         [&](AwaitExpression e) -> Result {
             return context.not_yet(e, "expr.await", "co_await");
         },
-        [&](NewExpression e) -> Result {
-            return context.not_yet(e, "expr.new", "a new-expression");
-        },
-        [&](DeleteExpression e) -> Result {
-            return context.not_yet(e, "expr.delete", "a delete-expression");
-        },
+        [&](NewExpression e) -> Result { return new_expression(e); },
+        [&](DeleteExpression e) -> Result { return delete_expression(e); },
         [&](CastNotation e) -> Result { return cast_notation(e); },
         [&](PointerToMemberOperation e) -> Result {
             return context.not_yet(e, "expr.mptr.oper",
@@ -109,9 +105,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         [&](YieldExpression e) -> Result {
             return context.not_yet(e, "expr.yield", "co_yield");
         },
-        [&](ThrowExpression e) -> Result {
-            return context.not_yet(e, "expr.throw", "a throw-expression");
-        },
+        [&](ThrowExpression e) -> Result { return throw_expression(e); },
         [&](Assignment e) -> Result { return assignment(e); },
         [&](CommaExpression e) -> Result {
             auto parts = e.comma();
