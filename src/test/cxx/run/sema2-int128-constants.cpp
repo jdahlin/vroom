@@ -1,3 +1,4 @@
+/* cxx-run-flags: -std=c++20 -fsema2 */
 /* [ext:gnu_int128] constants of two words wherever the language keeps one:
    enumerations of a 128-bit underlying type, template arguments, case
    labels and constant conditions */

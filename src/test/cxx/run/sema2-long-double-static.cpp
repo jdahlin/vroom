@@ -1,3 +1,4 @@
+/* cxx-run-flags: -std=c++20 -fsema2 */
 /* [basic.start.static]: a long double variable of static storage duration
    initialized by a constant has its value's bytes, as an array element's
    (the variable's own were zeros) */
