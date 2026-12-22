@@ -2285,7 +2285,9 @@ sema2-const-constants	compiles
 sema2-constant-chain	compiles
 sema2-constant-cycle	compiles
 sema2-constant-data	compiles
+sema2-constant-objects	compiles
 sema2-constant-operators	compiles
+sema2-constant-specializations	compiles
 sema2-consteval	compiles
 sema2-constexpr-aggregates	compiles
 sema2-constexpr-calls	compiles

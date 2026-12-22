@@ -19,6 +19,7 @@
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
 #include "../declaration/declarations.h"
+#include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../statement/statements.h"
@@ -572,7 +573,16 @@ Analysed<Expression> Substitution::expression(Expression pattern)
                 return defined.failure();
     if (!changed && same_declaration && *made_type == pattern.type())
         return pattern;
-    return context.rebuilt(pattern, substituted.span(), *made_type, renamed);
+    Expression made =
+        context.rebuilt(pattern, substituted.span(), *made_type, renamed);
+    /* [expr.const]/13: an immediate invocation no longer value-dependent */
+    if (made.kind() == ExpressionKind::Call ||
+        made.kind() == ExpressionKind::MemberCall ||
+        made.kind() == ExpressionKind::Construct)
+        if (Function called = made.called();
+            called.constexpr_kind() == ConstexprKind::Consteval)
+            return ConstantExpressionRules(context).immediate(at, made, called);
+    return made;
 }
 
 /* [temp.dep.expr]/3: Q::name with Q substituted: the static data member
