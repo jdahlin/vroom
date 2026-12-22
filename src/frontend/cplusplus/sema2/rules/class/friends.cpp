@@ -68,6 +68,11 @@ void DeclarationRules::friend_declaration(
     if (declarators.empty()) {
         if (auto friend_class = type.as_class())
             context.befriend(befriending, *friend_class);
+        /* (a specialization's friend is known only with its arguments) */
+        else if (type.is_dependent())
+            context.not_yet(written, "temp.friend",
+                            "a friend type that is a template parameter or "
+                            "depends on one");
         return;
     }
     for (SyntaxElement member : declarators) {
@@ -98,6 +103,10 @@ void DeclarationRules::friend_declaration(
                                "friends can only be classes or functions");
             continue;
         }
+        if (!defines_no_default(*meaning)) {
+            context.drop_parameters(meaning->parameters);
+            continue;
+        }
         auto befriended = friend_function(*meaning, befriending, flags);
         if (befriended && flags.inline_)
             Function(*befriended).mark_inline(context);
@@ -105,6 +114,21 @@ void DeclarationRules::friend_declaration(
             Function(*befriended)
                 .add_symbol_attributes(context, meaning->effects.symbol);
     }
+}
+
+/* [dcl.fct.default]/4: "If a friend declaration specifies a default
+   argument expression, that declaration shall be a definition" (this one is
+   not) */
+bool DeclarationRules::defines_no_default(const DeclaratorMeaning &meaning)
+{
+    bool defaulted = false;
+    for (Parameter p : context.parameter_list(meaning.parameters))
+        defaulted = defaulted || p.has_default;
+    if (defaulted)
+        context.ill_formed(meaning.id, "dcl.fct.default",
+                           "friend declaration specifying a default "
+                           "argument must be a definition");
+    return !defaulted;
 }
 
 /* [dcl.meaning]/1, in clang's words (`context.scope()`: the region named) */
@@ -177,6 +201,10 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
                            "friends can only be classes or functions");
         return;
     }
+    if (!defines_no_default(*meaning)) {
+        context.drop_parameters(meaning->parameters);
+        return;
+    }
     ParameterList parameters = context.parameter_list(meaning->parameters);
     bool dependent = meaning->type.is_dependent();
     for (Parameter p : parameters)
@@ -237,6 +265,13 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
     if (!chosen) {
         if (!name.is_token() && SimpleTemplateId::accepts(name.kind()))
             name = SimpleTemplateId(name).template_id().name();
+        /* (in a template, the arguments may be what tells them apart) */
+        if (befriending.is_pattern()) {
+            context.not_yet(id, "temp.friend",
+                            "a friend of dependent type named by a "
+                            "qualified-id or a template-id");
+            return;
+        }
         (void)unmatched_friend(id, declared_name(name));
         return;
     }

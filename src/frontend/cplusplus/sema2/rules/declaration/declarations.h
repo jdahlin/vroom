@@ -1275,6 +1275,7 @@ class DeclarationRules
     Analysed<Scope> declarator_qualifier(QualifiedId written,
                                          bool befriends = false);
     Failed unmatched_friend(SyntaxElement id, Name name);
+    bool defines_no_default(const DeclaratorMeaning &meaning);
     void friend_member(SyntaxElement written, SyntaxElement id, Type type,
                        const DeclSpecifiers &flags);
     /* [dcl.meaning]/1: "When the declarator-id is qualified, the
