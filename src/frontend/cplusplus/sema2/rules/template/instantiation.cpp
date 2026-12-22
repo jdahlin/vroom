@@ -432,16 +432,9 @@ Analysed<Variable> TemplateRules::variable_specialization(
             return converted.failure();
         initial = *converted;
     }
-    if (made.is_constexpr()) {
-        auto constant = initialization.is_constant(initial);
-        if (!constant)
-            return constant.failure();
-        if (!*constant)
-            return context.ill_formed(at, "dcl.constexpr",
-                                      "constexpr variable '{}' must be "
-                                      "initialized by a constant expression",
-                                      pattern.name());
-    }
+    if (Checked checked = initialization.check_constexpr(at, made, initial);
+        !checked)
+        return checked.failure();
     context.initialize_variable(made, initial);
     return made;
 }
@@ -880,17 +873,10 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                 return converted.failure();
             initial = *converted;
         }
-        if (declared.is_constexpr()) {
-            auto constant = initialization.is_constant(initial);
-            if (!constant)
-                return constant.failure();
-            if (!*constant)
-                return context.ill_formed(at, "dcl.constexpr",
-                                          "constexpr variable '{}' must be "
-                                          "initialized by a constant "
-                                          "expression",
-                                          member.name());
-        }
+        if (Checked checked =
+                initialization.check_constexpr(at, declared, initial);
+            !checked)
+            return checked.failure();
         context.initialize_variable(declared, initial);
         return done;
     }

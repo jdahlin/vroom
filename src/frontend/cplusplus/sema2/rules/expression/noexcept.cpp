@@ -94,6 +94,7 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::Requirement:
         return found;
     /* (clang's: the probed operand's, though it is not run) */
+    case ExpressionKind::Constant:
     case ExpressionKind::ConstantProbe:
         return effects(e.operand());
     case ExpressionKind::Call:

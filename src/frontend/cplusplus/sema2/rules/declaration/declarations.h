@@ -339,9 +339,6 @@ class DeclarationRules
     [[gnu::cold, gnu::noinline]] Failed incomplete_variable(SyntaxElement id,
                                                             Type type);
     Type earlier_bound(SyntaxElement id, Type type);
-    [[gnu::cold, gnu::noinline]] Failed
-    not_constant(SyntaxElement id, InitializationRules &initialization,
-                 Expression value, Type declared);
     /* [dcl.attr.noreturn]/1: the noreturn attribute of a declaration of
        `function`, among `leading` and its declarator's, is its first
        declaration's too */

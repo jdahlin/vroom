@@ -168,6 +168,11 @@ void Lowering::initialize_object(Expression initializer, Value at,
         default_initialize(*initializer.type().as_class(), at, b);
         return;
     }
+    /* [expr.const]/13: an immediate invocation's object */
+    case ExpressionKind::Constant:
+        copy_constant(static_cast<uint32_t>(initializer.constant()), at,
+                      initializer.where(), b);
+        return;
     case ExpressionKind::LvalueToRvalue: {
         Value from = address(initializer.operand(), b);
         b.copy(at, layout.alignment, from, layout.alignment, layout.size);

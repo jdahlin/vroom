@@ -35,9 +35,10 @@ class ConstantExpressionRules
     /* ... of a consteval constructor's call, which stays */
     Analysed<Expression>
     immediate_construction(Location place, Expression construction, Function f);
-    /* [dcl.constexpr]/10: whether a class object's initialization is
-       constant (explain() says why not) */
-    Analysed<bool> object(Type type, Expression init, bool destroyed = true);
+    /* [dcl.constexpr]/10, [expr.const]/2: whether the initialization of
+       `variable` with `init` is constant (explain() says why not); its
+       value is then the variable's */
+    Analysed<bool> variable(Variable variable, Expression init);
     /* [expr.const]/13: `call` of the consteval function `f`: its value in
        its place, or the call itself in an immediate function context */
     Analysed<Expression> immediate(Location place, Expression call, Function f);
@@ -53,6 +54,7 @@ class ConstantExpressionRules
     }
 
   private:
+    Analysed<Expression> invoked(Location place, Expression call, Function f);
     [[gnu::cold, gnu::noinline]] void note(const EvaluationResult &result,
                                            Optional<Type> declared);
     [[gnu::cold, gnu::noinline]] void note_fault(const EvaluationResult &result,

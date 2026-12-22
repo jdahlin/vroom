@@ -4,6 +4,7 @@
  */
 #include "context.h"
 #include "class-layout.h"
+#include "evaluation/subobject.h"
 #include "lists.h"
 #include "expression-nodes.h"
 #include "../storage/expression-shape.h"
@@ -1040,11 +1041,19 @@ void Context::define_class(Class defined)
         record.nontrivial_default_constructor = true;
         record.nontrivial_copy = true;
     }
+    if (record.key == ClassKey::Union)
+        record.union_objects = 1;
+    for (BaseClass base : defined.bases())
+        record.union_objects += base.base.union_objects();
     for (Declaration d : defined.members()) {
         auto member = d.as_data_member();
         if (!member)
             continue;
         Type type = member->type();
+        /* (more than are kept: the count stays past the limit) */
+        record.union_objects = std::min(
+            record.union_objects + union_objects(type).value_or(unkept_unions),
+            unkept_unions);
         while (auto array = type.as_array())
             type = array->element();
         auto inner = type.as_class();
@@ -1089,6 +1098,9 @@ Optional<ObjectLayout> Context::layout(Type type) const
     }
     if (type.as_function_type())
         return none_value;
+    /* [dcl.enum]/7: "its underlying type"'s */
+    if (type.is_enumeration())
+        return fundamental_layout(type.representation());
     return fundamental_layout(type.fundamental_type());
 }
 

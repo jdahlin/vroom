@@ -8,6 +8,7 @@
 
 #include <array>
 
+#include "evaluation/memory.h"
 #include "../model/class.h"
 #include "../model/enumeration.h"
 #include "../model/function.h"
@@ -69,6 +70,9 @@ class Context : public Diagnostics
        allocates once it has grown to the deepest nesting met
        (-fcxx-sema2-statistics: its growths, apart from the tables') */
     Scratch scratch;
+    /* [expr.const]: the objects of constant evaluation, and the values of
+       constant variables of class or array type (evaluation/memory.h) */
+    ConstantMemory constants;
 
     Context(TokenStream &tokens, int errfd);
 
@@ -153,6 +157,11 @@ class Context : public Diagnostics
         if (bound)
             return Type::array_of(storage, element, *bound);
         return Type::array_of_unknown_bound(storage, element);
+    }
+    /* the declaration at `index` */
+    Declaration declaration(DeclarationIndex index) const
+    {
+        return {storage, index};
     }
     /* the expression at `index` (a variable length array's bound) */
     Expression expression(ExpressionIndex index) const

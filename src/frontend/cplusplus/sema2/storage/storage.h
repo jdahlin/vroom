@@ -200,6 +200,11 @@ struct Storage {
             uint32_t low, high;
             LiteralCategory category;
         };
+        /* Constant: its value, as a Literal's, and the call */
+        struct Evaluated {
+            ExpressionIndex invocation;
+            uint32_t low, high;
+        };
         /* Name: the variable it names */
         struct Named {
             DeclarationIndex declaration;
@@ -331,6 +336,7 @@ struct Storage {
         };
         union Payload {
             Literal literal{};
+            Evaluated evaluated;
             StringUnits string;
             DependentOperation dependent;
             Unresolved unresolved;
@@ -534,6 +540,8 @@ struct Storage {
            when it is completed (0: not laid out, a member's type has no
            layout in the model) */
         uint32_t alignment = 0;
+        /* Class::union_objects */
+        uint32_t union_objects = 0;
         uint64_t size = 0;
     };
     struct EnumerationRecord {

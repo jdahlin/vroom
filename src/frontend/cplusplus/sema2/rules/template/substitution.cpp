@@ -1058,23 +1058,36 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
              .internal = false,
              .defined = true});
         rename(variable, instance);
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Variable,
+                      .place = variable.where()});
         if (auto initializer = variable.initializer()) {
             auto value = expression(*initializer);
             if (!value)
                 return value.failure();
+            if (Checked checked = initialization.check_constexpr(
+                    variable.where(), instance, *value);
+                !checked)
+                return checked.failure();
             context.initialize_variable(instance, *value);
         } else if (declared->as_class() && variable.type().is_dependent()) {
             /* [dcl.init]/7: default-initialized by its class's default
                constructor, chosen now */
-            InitializationRules initialization(
-                context, {.kind = InitializedEntity::Kind::Variable,
-                          .place = variable.where()});
             auto constructed = initialization.default_initialize(
                 SyntaxElement(), variable.where(), *declared->as_class());
             if (!constructed)
                 return constructed.failure();
-            if (*constructed)
-                context.initialize_variable(instance, **constructed);
+            Optional<Expression> value = *constructed;
+            if (!value && instance.is_constexpr())
+                value = Expression(new (context) ValueInitialized(
+                    variable.where(), *declared));
+            if (value) {
+                if (Checked checked = initialization.check_constexpr(
+                        variable.where(), instance, *value);
+                    !checked)
+                    return checked.failure();
+                context.initialize_variable(instance, *value);
+            }
         }
         made.append(instance);
     }

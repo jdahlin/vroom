@@ -53,6 +53,8 @@ Expression Expression::operand() const
     if (record.kind == ExpressionKind::Noexcept ||
         record.kind == ExpressionKind::ConstantProbe)
         return {*home, record.payload.noexcept_.operand};
+    if (record.kind == ExpressionKind::Constant)
+        return {*home, record.payload.evaluated.invocation};
     return {*home,
             record.of(ExpressionKind::LvalueToRvalue).lvalue_to_rvalue.glvalue};
 }
@@ -894,6 +896,13 @@ uint64_t Expression::value() const
     return uint64_t{literal.high} << 32 | literal.low;
 }
 
+uint64_t Expression::constant() const
+{
+    Storage::ExpressionRecord::Evaluated kept =
+        home->expressions[slot].of(ExpressionKind::Constant).evaluated;
+    return uint64_t{kept.high} << 32 | kept.low;
+}
+
 Expression Expression::object() const
 {
     return {*home,
@@ -1555,6 +1564,28 @@ Class::BaseSubobjects Class::find_base(Class base) const
 uint64_t Class::data_size() const
 {
     return record().data_size;
+}
+
+Optional<Function> Class::overrider(uint32_t wanted) const
+{
+    for (Declaration d : members()) {
+        auto f = d.as_function();
+        if (!f || !f->is_virtual())
+            continue;
+        uint32_t width = 1;
+        if (f->name().is_destructor())
+            width = 2;
+        if (wanted >= f->vtable_slot() && wanted < f->vtable_slot() + width)
+            return f;
+    }
+    if (auto base = primary_base())
+        return base->overrider(wanted);
+    return {};
+}
+
+uint32_t Class::union_objects() const
+{
+    return record().union_objects;
 }
 
 bool Class::holds_empty() const
