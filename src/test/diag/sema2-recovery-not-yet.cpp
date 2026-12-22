@@ -274,3 +274,13 @@ template <class T> struct Body {
     }
 };
 Body<int> body;
+
+/* every parameter of a check over them */
+struct Missing;
+void incomplete(Missing a, Missing b) {}
+void defaults(int a = 0, int b, int c);
+void again(int a = 1, int b = 2);
+void again(int a = 3, int b = 4);
+template <class T, class T, class U, class U> struct Twice2;
+template <class T = int, class U, class V> struct Order;
+int main(char, int) { return 0; }

@@ -47,24 +47,30 @@ Checked MainFunction::check_parameters(Location at, ParameterList parameters)
                                   common::Int128{given});
     if (given == 1)
         context.warning(at, "main", "only one parameter on 'main' declaration");
+    /* (each parameter's type is its own) */
+    Failures failed;
     uint32_t i = 0;
     for (Parameter parameter : parameters) {
         Type type = parameter.type.unqualified();
         if (i == 0 && !type.is_int())
-            return context.ill_formed(at, "basic.start.main",
-                                      "first parameter of 'main' (argument "
-                                      "count) must be of type 'int'");
+            failed.add(context.ill_formed(
+                at, "basic.start.main",
+                "first parameter of 'main' (argument count) must be of type "
+                "'int'"));
         if (i == 1 && !pointer_to_strings(type))
-            return context.ill_formed(at, "basic.start.main",
-                                      "second parameter of 'main' (argument "
-                                      "array) must be of type 'char **'");
+            failed.add(context.ill_formed(
+                at, "basic.start.main",
+                "second parameter of 'main' (argument array) must be of type "
+                "'char **'"));
         if (i == 2 && !pointer_to_strings(type))
-            return context.ill_formed(at, "basic.start.main",
-                                      "third parameter of 'main' "
-                                      "(environment) must be of type 'char "
-                                      "**'");
+            failed.add(context.ill_formed(
+                at, "basic.start.main",
+                "third parameter of 'main' (environment) must be of type "
+                "'char **'"));
         i++;
     }
+    if (failed)
+        return failed.failed();
     return done;
 }
 

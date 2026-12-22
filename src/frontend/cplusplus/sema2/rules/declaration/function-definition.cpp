@@ -267,15 +267,21 @@ Analysed<Function> DeclarationRules::function_defined(
    function is deleted" */
 Checked DeclarationRules::parameters_complete(Function function)
 {
+    /* (each part's errors are its own) */
+    Failures failed;
     for (Parameter parameter : function.parameters()) {
         if (Checked made = TemplateRules(context).complete(parameter.type);
-            !made)
-            return made.failure();
+            !made) {
+            failed.add(made.failure());
+            continue;
+        }
         if (parameter.type.is_complete())
             continue;
-        return context.ill_formed(parameter.where, "dcl.fct.def.general",
-                                  "a parameter of an incomplete type");
+        failed.add(context.ill_formed(parameter.where, "dcl.fct.def.general",
+                                      "a parameter of an incomplete type"));
     }
+    if (failed)
+        return failed.failed();
     return done;
 }
 

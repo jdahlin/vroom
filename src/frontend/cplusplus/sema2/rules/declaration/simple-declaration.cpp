@@ -791,6 +791,8 @@ Checked DeclarationRules::merge_default_arguments(Function function,
     ParameterList added = context.parameter_list(redeclared);
     auto given = added.begin();
     uint32_t i = 0;
+    /* (each parameter's errors are its own) */
+    Failures failed;
     for (Parameter parameter : kept) {
         Parameter later = *given;
         ++given;
@@ -799,26 +801,33 @@ Checked DeclarationRules::merge_default_arguments(Function function,
         if (!later.has_default ||
             later.default_argument == parameter.default_argument)
             continue;
-        if (parameter.has_default)
-            return context.ill_formed(later.where, "dcl.fct.default",
-                                      "redefinition of default argument");
+        if (parameter.has_default) {
+            failed.add(context.ill_formed(later.where, "dcl.fct.default",
+                                          "redefinition of default argument"));
+            continue;
+        }
         /* /6: "Default arguments for a member function of a class template
            shall be specified on the initial declaration of the member
            function within the class template." */
         if (context.nesting.member_defined &&
-            Declaration(function).is_pattern())
-            return context.ill_formed(later.where, "dcl.fct.default",
-                                      "a default argument added outside the "
-                                      "class template");
+            Declaration(function).is_pattern()) {
+            failed.add(context.ill_formed(later.where, "dcl.fct.default",
+                                          "a default argument added outside "
+                                          "the class template"));
+            continue;
+        }
         context.set_default_argument(function, at, later.default_argument);
     }
     bool defaulted = false;
     for (Parameter parameter : function.parameters()) {
         if (defaulted && !parameter.has_default)
-            return context.ill_formed(parameter.where, "dcl.fct.default",
-                                      "missing default argument on parameter");
-        defaulted = parameter.has_default;
+            failed.add(
+                context.ill_formed(parameter.where, "dcl.fct.default",
+                                   "missing default argument on parameter"));
+        defaulted = defaulted || parameter.has_default;
     }
+    if (failed)
+        return failed.failed();
     return done;
 }
 

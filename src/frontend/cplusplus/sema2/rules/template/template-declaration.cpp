@@ -967,14 +967,18 @@ DeclarationRules::template_head(syntax::TemplateHead written,
 Checked DeclarationRules::parameters_distinct(
     const ScratchFrame<TemplateParameter> &parameters)
 {
+    /* (each part's errors are its own) */
+    Failures failed;
     for (uint32_t i = 0; i < parameters.size(); i++) {
         TemplateParameter parameter = parameters[i];
         for (TemplateParameter earlier : std::views::take(parameters, i))
             if (parameter.name && earlier.name &&
-                *parameter.name == *earlier.name)
-                return context.ill_formed(
+                *parameter.name == *earlier.name) {
+                failed.add(context.ill_formed(
                     parameter.where, "temp.local",
-                    "redeclaration of a template parameter");
+                    "redeclaration of a template parameter"));
+                break;
+            }
         if (!parameter.name)
             continue;
         for (Optional<Scope> around = context.scope().enclosing(); around;
@@ -982,13 +986,17 @@ Checked DeclarationRules::parameters_distinct(
             if (!around->is_template_parameters())
                 continue;
             auto outer = around->find(*parameter.name);
-            if (outer && outer->as_template_parameter())
-                return context.ill_formed(
+            if (outer && outer->as_template_parameter()) {
+                failed.add(context.ill_formed(
                     parameter.where, "temp.local",
                     "declaration of '{}' shadows template parameter",
-                    *parameter.name);
+                    *parameter.name));
+                break;
+            }
         }
     }
+    if (failed)
+        return failed.failed();
     return done;
 }
 
@@ -1501,6 +1509,8 @@ Checked DeclarationRules::defaults_in_order(
     const ScratchFrame<TemplateParameter> &parameters,
     Optional<Template> earlier)
 {
+    /* (each part's errors are its own) */
+    Failures failed;
     bool defaulted = false;
     uint32_t next = 0;
     for (TemplateParameter parameter : parameters) {
@@ -1512,19 +1522,26 @@ Checked DeclarationRules::defaults_in_order(
             i < earlier->parameter_count())
             parameter.default_argument = earlier->parameter(i).default_argument;
         if (defaulted && !parameter.default_argument && !parameter.pack) {
-            return context.ill_formed(parameter.where, "temp.param",
-                                      "a template parameter missing a default "
-                                      "argument after one that has one");
+            failed.add(
+                context.ill_formed(parameter.where, "temp.param",
+                                   "a template parameter missing a default "
+                                   "argument after one that has one"));
+            continue;
         }
         defaulted = defaulted || parameter.default_argument;
         /* /14: "If a template-parameter of a primary class template ... is
            a template parameter pack, it shall be the last
            template-parameter." */
-        if (parameter.pack && next != parameters.size())
-            return context.ill_formed(parameter.where, "temp.param",
-                                      "a template parameter pack that is not "
-                                      "the last template parameter");
+        if (parameter.pack && next != parameters.size()) {
+            failed.add(
+                context.ill_formed(parameter.where, "temp.param",
+                                   "a template parameter pack that is not "
+                                   "the last template parameter"));
+            continue;
+        }
     }
+    if (failed)
+        return failed.failed();
     return done;
 }
 
