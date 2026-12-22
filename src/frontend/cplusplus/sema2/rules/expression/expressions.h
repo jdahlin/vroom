@@ -356,6 +356,9 @@ class ExpressionRules
         const ScratchFrame<SyntaxElement> &written, Location closing,
         Optional<SyntaxElement> specified = none_value);
     using ExplicitEnds = std::array<uint32_t, 16>;
+    /* (in an end: the arguments are none of this template's,
+       [temp.deduct]/2) */
+    static constexpr uint32_t invalid_arguments = 1u << 31;
     /* [ext:clang_type_traits]: the traits of two or more types
        (type-relations.cpp) */
     Analysed<bool> type_relation(Location at, TypeTraitKind trait,

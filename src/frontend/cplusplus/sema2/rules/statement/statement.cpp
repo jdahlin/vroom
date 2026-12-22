@@ -54,8 +54,8 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
             if (*kept)
                 return new (context) StaticAssertNode(
                     context.location(s), **kept, SyntaxRef(s).index().index());
-            return new (context)
-                ExpressionStatementNode(context.location(s), none_value);
+            ScratchFrame<Variable> none(context.scratch);
+            return new (context) DeclarationNode(context.location(s), none);
         },
         [&](AliasDeclaration s) -> Result { return alias_statement(s); },
         /* [dcl.enum]/3 */

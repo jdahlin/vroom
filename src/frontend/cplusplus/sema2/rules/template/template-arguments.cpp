@@ -162,7 +162,10 @@ Checked DeclarationRules::template_arguments(
                template-parameter shall be a converted constant
                expression ([expr.const]) of the type of the
                template-parameter" */
-            auto constant = InitializationRules(context).converted_constant(
+            InitializationRules conversion(
+                context, {.kind = InitializedEntity::Kind::Argument,
+                          .written = argument});
+            auto constant = conversion.converted_constant(
                 type, *value, "non-type template argument");
             if (!constant)
                 return constant.failure();

@@ -384,6 +384,8 @@ class Context : public Diagnostics
     void define_outside(Variable variable, bool initialized);
     /* [temp.expl.spec]/14: an explicit specialization's own inline */
     void declare_inline(Variable variable, bool inline_);
+    /* [dcl.constexpr]/1: its definition is constexpr */
+    void declare_constexpr(Variable variable);
     /* [expr.const]/2: the evaluation of its initializer, `value` none
        when it is not a constant expression */
     void remember_constant(Variable variable, Optional<uint64_t> value);

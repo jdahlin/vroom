@@ -499,16 +499,31 @@ Checked ExpressionRules::explicit_arguments(
             return context.not_yet(place, "temp.arg.explicit",
                                    "explicit arguments of this many "
                                    "templates");
-        /* [temp.deduct]/2: deduction fails for this template alone */
-        if (overloads > 1 && !t->trailing_pack() &&
-            items.size() > t->parameter_count())
-            return context.not_yet(place, "temp.arg.explicit",
-                                   "more explicit arguments than one of the "
-                                   "templates has parameters");
-        if (Checked checked = DeclarationRules(context).template_arguments(
-                *t, items, *specified, &given, true);
-            !checked)
+        /* [temp.deduct]/2: arguments of too many or of another kind than
+           the template's fail its deduction alone (of the only template
+           they are errors) */
+        if (overloads > 1) {
+            uint32_t before = given.size();
+            Diagnostics::Trap trap(context);
+            Checked checked = done;
+            bool fits =
+                t->trailing_pack() || items.size() <= t->parameter_count();
+            if (fits)
+                checked = DeclarationRules(context).template_arguments(
+                    *t, items, *specified, &given, true);
+            if (!checked && checked.failure().why == Failure::Unsupported)
+                return checked.failure();
+            if (!fits || !checked) {
+                given.truncate(before);
+                ends[templates_given++] = invalid_arguments | before;
+                continue;
+            }
+        } else if (Checked checked =
+                       DeclarationRules(context).template_arguments(
+                           *t, items, *specified, &given, true);
+                   !checked) {
             return checked.failure();
+        }
         ends[templates_given++] = given.size();
     }
     return done;
@@ -521,8 +536,8 @@ ExpressionRules::explicit_of(CheckedSpan<const TemplateArgument> given,
 {
     uint32_t start = 0;
     if (i > 0)
-        start = ends[i - 1];
-    return {given.data() + start, ends[i] - start};
+        start = ends[i - 1] & ~invalid_arguments;
+    return {given.data() + start, (ends[i] & ~invalid_arguments) - start};
 }
 
 /* [over.match.funcs]/7, [temp.over]/1: the candidates of `found`: each
@@ -551,6 +566,11 @@ Checked ExpressionRules::consider_found(
     for (Declaration d : found) {
         if (auto t = d.as_template()) {
             CheckedSpan<const TemplateArgument> mine;
+            if (specified &&
+                (specified->ends[next_given] & invalid_arguments)) {
+                next_given++;
+                continue;
+            }
             if (substituted)
                 mine = {written.data(), written.size()};
             if (specified)

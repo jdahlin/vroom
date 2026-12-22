@@ -136,6 +136,10 @@ Checked StatementRules::fallthrough_precedes_label(Statement block, bool last)
 {
     Optional<Statement> pending;
     for (Statement s : block.statements()) {
+        /* (a static_assert executes nothing: a declaration of no variable) */
+        if (s.kind() == StatementKind::StaticAssert ||
+            (s.kind() == StatementKind::Declaration && s.variables().empty()))
+            continue;
         if (pending && s.kind() != StatementKind::Case)
             return fallthrough_misplaced(*pending);
         pending = pending_fallthrough(s);

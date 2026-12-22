@@ -819,6 +819,8 @@ void DeclarationRules::templated_simple_declaration(
                           parts.gnu, *meaning, meaning->declared(false, false));
     if (!meaning)
         return;
+    /* [dcl.fct]/12: a typedef-name's function type declares one too */
+    meaning = through_function_type(*meaning);
     if (meaning->function) {
         if (parts.initializer) {
             context.not_yet(parts.initializer, "dcl.fct.def",

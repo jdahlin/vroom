@@ -430,7 +430,7 @@ SemaCXX/gh65522.cpp	not-yet	temp.names
 SemaCXX/gnu-constexpr-computed-goto.cpp	not-yet	ext:gnu_computed_goto
 SemaCXX/has_unique_object_reps_no_unique_addr.cpp	not-yet	dcl.attr.nouniqueaddr
 SemaCXX/identical-type-primary-partial-specialization.cpp	not-yet	dcl.spec.auto
-SemaCXX/implicit-special-member-deprecated.cpp	not-yet	dcl.inline
+SemaCXX/implicit-special-member-deprecated.cpp	not-yet	over.match.oper
 SemaCXX/inline-namespace-redeclarations.cpp	not-yet	namespace.alias
 SemaCXX/instantiate-template-broken-nontype-default.cpp	not-parsed
 SemaCXX/integer-overflow.cpp	not-yet	ext:gnu_complex
@@ -464,7 +464,7 @@ SemaCXX/noexcept-destroying-delete.cpp	not-yet	over.oper
 SemaCXX/opaque-enum-declaration-in-class-template.cpp	not-yet	temp.inst
 SemaCXX/os_log.cpp	not-yet	lex.name
 SemaCXX/overload-ary-bind.cpp	not-yet	expr.pre
-SemaCXX/overload-bitint.cpp	not-yet	dcl.inline
+SemaCXX/overload-bitint.cpp	not-yet	over.match.oper
 SemaCXX/overload-resolution-deferred-templates.cpp	not-yet	expr.pre
 SemaCXX/overloaded-builtin-operators-arithmetic-pruning.cpp	not-yet	dcl.attr.grammar
 SemaCXX/overloaded-operator-decl.cpp	not-yet	over.oper
@@ -768,7 +768,7 @@ src/test/cxx/sema/gram/dcl.stc.register.cpp	not-parsed
 src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void-constraint.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/defaulted-constructor-access.cpp	agree
-src/test/cxx/sema/gram/defaulted-three-way-implicit-equality.cpp	not-yet	dcl.inline
+src/test/cxx/sema/gram/defaulted-three-way-implicit-equality.cpp	not-yet	dcl.fct.def.default
 src/test/cxx/sema/gram/deleted-move.cpp	not-yet	dcl.fct.def.delete
 src/test/cxx/sema/gram/enum.udecl-dependent.cpp	not-yet	temp.dep.type
 src/test/cxx/sema/gram/enum.udecl-enumerators.cpp	not-yet	namespace.udecl

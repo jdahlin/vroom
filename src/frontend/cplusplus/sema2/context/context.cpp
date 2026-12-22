@@ -660,6 +660,14 @@ void Context::declare_inline(Variable variable, bool inline_)
         .inline_ = inline_;
 }
 
+void Context::declare_constexpr(Variable variable)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .constexpr_ = true;
+}
+
 void Context::complete_variable_type(Variable variable, Type completed)
 {
     storage

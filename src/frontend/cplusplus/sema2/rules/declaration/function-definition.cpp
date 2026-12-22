@@ -136,7 +136,8 @@ Analysed<Function> DeclarationRules::function_definition(
         return function.failure();
     context.access_as = *function;
     bool redeclared = context.scope().last() == last;
-    if (qualified_id && !redeclared)
+    /* (a hidden friend it defines was declared before too) */
+    if (qualified_id && function->where() == context.location(meaning->id))
         return no_previous_declaration(meaning->id, true, true);
     if (Checked checked =
             noreturn_declared(*meaning, written.attribute_specifier_seq(),
