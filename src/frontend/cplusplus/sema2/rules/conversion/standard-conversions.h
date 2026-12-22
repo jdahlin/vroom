@@ -16,14 +16,8 @@ namespace cplusplus::sema2
    width share theirs (/1.6) */
 unsigned integer_rank(FundamentalType type);
 
-/* [ext:clang_float16] _Float16 and __bf16, of which VIR has no scalar: what
-   a refusal of a conversion of one, or of an operator on one, says; none
-   for another type */
-struct UnmodelledFloating {
-    const char *conversion;
-    const char *operation;
-};
-Optional<UnmodelledFloating> unmodelled_floating(FundamentalType type);
+/* [ext:clang_float16] _Float16 or __bf16 */
+bool is_half(FundamentalType type);
 
 /* [conv.qual]/3: whether a prvalue of the pointer type `from` converts to
    the pointer type `to` by a qualification conversion (or is the same

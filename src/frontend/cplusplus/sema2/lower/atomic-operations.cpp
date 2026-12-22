@@ -250,13 +250,26 @@ static const char *sixteen_fetch(AtomicOperation::Kind kind)
     return "";
 }
 
-/* what `operation` makes of the 16-byte floating-point objects at `old` and
-   `operand`, into `made`; min and max as fmin and fmax, a NaN the other */
+/* what `operation` makes of the floating-point objects, held by their
+   address, at `old` and `operand`, into `made`; min and max as fmin and fmax, a NaN the other */
 void Lowering::atomic_combined_floating(const AtomicOperation &operation,
                                         WideKind kind, Value old, Value operand,
                                         Value made, FunctionBuilder &b)
 {
     using Kind = AtomicOperation::Kind;
+    uint32_t bytes = wide_bytes(kind);
+    /* (a half's sum, computed in float and rounded, is the format's own) */
+    if (is_half(kind) &&
+        (operation.kind == Kind::Add || operation.kind == Kind::Sub)) {
+        Binary op = Binary::Add;
+        if (operation.kind == Kind::Sub)
+            op = Binary::Sub;
+        Value left = half_to_float(old, kind, Scalar::F32, b);
+        Value right = half_to_float(operand, kind, Scalar::F32, b);
+        half_from_float(made, kind, b.binary(op, left, right, true, false),
+                        Scalar::F32, b);
+        return;
+    }
     if (operation.kind == Kind::Add) {
         float_arithmetic(BinaryOperator::Add, kind, made, old, operand, b);
         return;
@@ -273,15 +286,15 @@ void Lowering::atomic_combined_floating(const AtomicOperation &operation,
                  float_compare(Compare::Ne, old, old, kind, b), false, false);
     codegen::gen::Label replace = b.label();
     codegen::gen::Label joined = b.label();
-    b.copy(made, 16, old, 16, 16);
+    b.copy(made, bytes, old, bytes, bytes);
     b.branch_if(replaces, replace, joined);
     b.place(replace);
-    b.copy(made, 16, operand, 16, 16);
+    b.copy(made, bytes, operand, bytes, bytes);
     b.branch(joined);
     b.place(joined);
 }
 
-/* atomic_fetch() of a 16-byte type, whose value is its object */
+/* atomic_fetch() of a 16-byte or half, whose value is its object */
 Value Lowering::atomic_fetch_wide(const AtomicOperation &operation,
                                   const AtomicAccess &access, Type value,
                                   Value operand, Optional<Value> into,
@@ -297,7 +310,8 @@ Value Lowering::atomic_fetch_wide(const AtomicOperation &operation,
             atomic_combined_floating(operation, kind, old, operand, made, b);
     };
     const char *function = sixteen_fetch(operation.kind);
-    Value from = b.slot(16, 16);
+    uint32_t bytes = wide_bytes(kind);
+    Value from = b.slot(bytes, bytes);
     Value desired;
     if (is_int128(kind) && *function && access.align >= 16) {
         std::array given = {
@@ -314,7 +328,7 @@ Value Lowering::atomic_fetch_wide(const AtomicOperation &operation,
         codegen::gen::Label exchanged = b.label();
         b.branch(retry);
         b.place(retry);
-        desired = b.slot(16, 16);
+        desired = b.slot(bytes, bytes);
         combined(from, desired);
         b.branch_if(atomic_compare_exchange_from(access, from, desired, b),
                     exchanged, retry);
@@ -322,7 +336,7 @@ Value Lowering::atomic_fetch_wide(const AtomicOperation &operation,
     }
     if (operation.after)
         from = desired;
-    return atomic_result(value, from, 16, into, b);
+    return atomic_result(value, from, bytes, into, b);
 }
 
 /* a fetch-and-op or op-and-fetch of the object `access`, of the value type

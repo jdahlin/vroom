@@ -353,6 +353,9 @@ SourceReader::floating_literal_value(SyntaxElement literal)
         return none_value;
     const LiteralValue &value = tokens.files.value_of(token);
     switch (token.type) {
+    case FundamentalType::Float16:
+        return ConstantValue::of(half_kept(
+            static_cast<uint16_t>(value.floating_bits_low), token.type));
     /* (a float literal's bits are a float's 32: kept as the double of the
        same value) */
     case FundamentalType::Float:

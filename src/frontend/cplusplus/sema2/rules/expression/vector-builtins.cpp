@@ -192,14 +192,12 @@ ExpressionRules::lane_builtin(const BuiltinDescriptor &builtin, Location place,
     if (element.is_floating_point() && rule.reduces)
         return context.not_yet(place, "ext:clang_builtin_functions",
                                builtin.spelling);
-    if (vector) {
+    if (is_half(element.representation()) && element.is_floating_point())
+        return context.not_yet(place, "ext:clang_builtin_functions",
+                               "a vector builtin of _Float16 or __bf16");
+    if (vector)
         if (Checked known = vector_lanes_known(place, *vector); !known)
             return known.failure();
-    } else if (auto unmodelled = unmodelled_floating(element.representation());
-               unmodelled && element.is_floating_point()) {
-        return context.not_yet(place, "ext:clang_builtin_functions",
-                               unmodelled->operation);
-    }
     Type result = type;
     if (rule.reduces)
         result = element;

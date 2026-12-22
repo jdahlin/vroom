@@ -78,16 +78,23 @@ Analysed<Type> ConversionRules::usual_arithmetic(Expression &left,
     if (a.is_floating_point() || b.is_floating_point()) {
         Type common = Type::fundamental(FundamentalType::Float);
         /* [ext:clang_float16]: of _Float16 or __bf16 and no wider
-           floating-point type, the common type is the one of them (both:
-           clang's error, not analysed yet) */
+           floating-point type, the common type is the one of them, of both
+           _Float16 (a __bf16 is converted to it, which no conversion does
+           otherwise) */
         if (!is_standard_floating(a) && !is_standard_floating(b)) {
-            Type half = a;
+            common = a;
             if (!a.is_floating_point())
-                half = b;
+                common = b;
             if (a.is_floating_point() && b.is_floating_point() && !(a == b))
-                return context.not_yet(left.where(), "expr.arith.conv",
-                                       "an operator on _Float16 and __bf16");
-            common = half;
+                common = Type::fundamental(FundamentalType::Float16);
+            if (a.fundamental_type() == FundamentalType::Bfloat16 &&
+                !(a == common))
+                left = Expression(new (context) ConversionExpression(
+                    left, common, ConversionKind::FloatingConversion));
+            if (b.fundamental_type() == FundamentalType::Bfloat16 &&
+                !(b == common))
+                right = Expression(new (context) ConversionExpression(
+                    right, common, ConversionKind::FloatingConversion));
         } else if (a.fundamental_type() == FundamentalType::Float128 ||
                    b.fundamental_type() == FundamentalType::Float128)
             /* [ext:gnu_float128]: of the higher rank, whatever format long

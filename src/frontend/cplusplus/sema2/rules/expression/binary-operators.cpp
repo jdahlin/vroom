@@ -233,9 +233,6 @@ Analysed<Expression> ExpressionRules::built_in_binary(Location at,
         auto common = conversions.usual_arithmetic(l, r);
         if (!common)
             return common.failure();
-        if (auto unmodelled = unmodelled_floating(common->fundamental_type()))
-            return context.not_yet(at, "expr.arith.conv",
-                                   unmodelled->operation);
         if (!compares(op))
             type = *common;
     }

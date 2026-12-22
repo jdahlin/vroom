@@ -486,7 +486,28 @@ Mark: [x] implemented and probed against clang; [ ] not yet.
   sema1 refuses them: x87 long double on MinGW; a System V union of
   `__float128` with an integer passed by value; vectors of long double or
   `__float128` (the vector feature); `__builtin_*f128`.
-- [ ] F1 `_Float16`, `__bf16`
+- [x] F1 `_Float16`, `__bf16` (x86-64 and arm64 Linux; probed against
+  clang++-23 by output bits, symbols, errors and caller/callee mixes):
+  - [x] literals (`f16`, rounded once), conversions to and from every
+    arithmetic type (no `_Float16`/`__bf16` conversion, ambiguities,
+    narrowing and messages)
+  - [x] arithmetic with clang's excess precision (x86-64 both, arm64
+    `__bf16`; none with AVX-512 FP16), compound forms, `++`/`--`,
+    comparisons, NaN payloads
+  - [x] constant evaluation and static data; classes, unions, arrays,
+    `new`, member pointers, exceptions, `va_arg`, templates and template
+    arguments, built-in candidates of a class converting to one
+  - [x] calling convention (SSE; arm64 h registers and homogeneous
+    aggregates), mangling (`DF16_`, `DF16b`, arm64's `u6__bf16`) and the
+    type_info of `__bf16`, a unit's own
+  - [x] `_Atomic`, the atomic builtins and fetch operations
+  - [x] the NaN, infinity, classification and comparison builtins
+  - [x] vectors: initialization, operators (excess precision), comparisons,
+    subscripts, shuffles, `__builtin_convertvector`, calls
+  - [ ] refused: `__builtin_fabsf16`, `__builtin_copysignf16` (they return
+    `__fp16`, a type vcc lacks; sema1 has neither); the elementwise and
+    reducing vector builtins of them; on arm64 a vector of 4 bytes
+  - Windows x64's passing of them: I4
 - [ ] B1 `_BitInt(N)`
 - [ ] C1 `_Complex`, `_Imaginary` literals
 - [x] A1 `_Atomic(T)` and the atomic builtins: "Atomics (A1)" below

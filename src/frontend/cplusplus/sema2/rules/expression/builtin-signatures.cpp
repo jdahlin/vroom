@@ -205,7 +205,8 @@ Analysed<Type> BuiltinSignatures::comparison()
 {
     static constexpr std::array ranks = {
         FundamentalType::Float128, FundamentalType::LongDouble,
-        FundamentalType::Double, FundamentalType::Float};
+        FundamentalType::Double,   FundamentalType::Float,
+        FundamentalType::Float16,  FundamentalType::Bfloat16};
     Type left = passed(0);
     Type right = passed(1);
     for (uint32_t i = 0; i < 2; i++)

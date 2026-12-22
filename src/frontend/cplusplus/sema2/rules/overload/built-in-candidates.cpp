@@ -128,7 +128,11 @@ void BuiltInCandidates::add_types(Expression value, Operand &types)
     }
     Type type = value.type().unqualified();
     bool object = type.is_arithmetic() || type.as_pointer();
-    if (type.is_floating_point())
+    /* [impl.clang]: _Float16 and __bf16 are no candidate's types; an operand
+       of one takes the promoted types */
+    if (is_half(type.fundamental_type()))
+        types.any_arithmetic = true;
+    else if (type.is_floating_point())
         add_once(types.arithmetic, type);
     else if (auto enumeration = type.as_enumeration();
              enumeration && !enumeration->is_scoped())
@@ -438,7 +442,8 @@ Analysed<BuiltInCandidates::Chosen> BuiltInCandidates::best()
     if (right)
         if (Checked known = types_of(*right, r); !known)
             return known.failure();
-    if (!l.arithmetic.empty() || !r.arithmetic.empty()) {
+    if (!l.arithmetic.empty() || !r.arithmetic.empty() || l.any_arithmetic ||
+        r.any_arithmetic) {
         add_promoted(l);
         add_promoted(r);
     }

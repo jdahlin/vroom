@@ -193,20 +193,10 @@ Optional<bool> qualification_convertible(Type from, Type to)
     return from.unqualified() == to.unqualified();
 }
 
-Optional<UnmodelledFloating> unmodelled_floating(FundamentalType type)
+bool is_half(FundamentalType type)
 {
-    switch (type) {
-    case FundamentalType::Float16:
-        return UnmodelledFloating{.conversion = "a conversion of _Float16",
-                                  .operation =
-                                      "an operator on a _Float16 operand"};
-    case FundamentalType::Bfloat16:
-        return UnmodelledFloating{.conversion = "a conversion of __bf16",
-                                  .operation =
-                                      "an operator on a __bf16 operand"};
-    default:
-        return none_value;
-    }
+    return type == FundamentalType::Float16 ||
+           type == FundamentalType::Bfloat16;
 }
 
 /* the standard conversions of a prvalue of enumeration type, or to one:
@@ -270,17 +260,8 @@ ConversionRules::arithmetic_kind(Expression value, Type destination)
     /* [impl.clang]: a prvalue of an _Atomic type converts to nothing */
     if (source.as_atomic())
         return Optional<ConversionKind>();
-    if (source.is_enumeration() || destination.is_enumeration()) {
-        if (source.is_enumeration() &&
-            (destination.is_integral() || destination.is_floating_point())) {
-            auto unmodelled =
-                unmodelled_floating(destination.fundamental_type());
-            if (unmodelled)
-                return context.not_yet(value.where(), "conv.double",
-                                       unmodelled->conversion);
-        }
+    if (source.is_enumeration() || destination.is_enumeration())
         return enumeration_kind(source, destination);
-    }
     FundamentalType to = destination.fundamental_type();
     /* [conv.bool]/1: "A prvalue of arithmetic, unscoped enumeration,
        pointer, or pointer-to-member type can be converted to a prvalue of
@@ -289,14 +270,11 @@ ConversionRules::arithmetic_kind(Expression value, Type destination)
        (std::nullptr_t's only by direct-initialization, which is not
        analysed yet) */
     FundamentalType from = source.fundamental_type();
-    /* (a _Float16's and a __bf16's values are not in the model yet) */
-    auto unmodelled = unmodelled_floating(from);
-    if (!unmodelled)
-        unmodelled = unmodelled_floating(to);
-    if (unmodelled && !(source == destination) &&
-        (source.is_arithmetic() && destination.is_arithmetic()))
-        return context.not_yet(value.where(), "conv.double",
-                               unmodelled->conversion);
+    /* [ext:clang_float16]: no conversion between _Float16 and __bf16 (the
+       usual arithmetic conversions make one) */
+    if (source.is_floating_point() && destination.is_floating_point() &&
+        is_half(from) && is_half(to) && from != to)
+        return Optional<ConversionKind>();
     if (to == FundamentalType::Bool &&
         (source.is_integral() || source.is_floating_point() ||
          source.as_pointer() || source.as_member_pointer()) &&

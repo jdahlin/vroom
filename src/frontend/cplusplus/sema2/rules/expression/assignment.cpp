@@ -262,9 +262,19 @@ ExpressionRules::assignment_values(Location at,
     auto computed = built_in_binary(at, *compound, old, *operand);
     if (!computed)
         return computed.failure();
-    auto value = initialization.copy_initialize(target, *computed);
-    if (!value)
-        return value.failure();
+    /* [ext:clang_float16]: a compound assignment to a __bf16 computed as
+       _Float16 is converted back, which no conversion does otherwise */
+    Optional<Expression> value;
+    if (target.fundamental_type() == FundamentalType::Bfloat16 &&
+        computed->type().fundamental_type() == FundamentalType::Float16)
+        value = Expression(new (context) ConversionExpression(
+            *computed, target, ConversionKind::FloatingConversion));
+    else {
+        auto converted = initialization.copy_initialize(target, *computed);
+        if (!converted)
+            return converted.failure();
+        value = *converted;
+    }
     return new (context)
         AssignmentExpression(at, left, *operand, *value, compound);
 }

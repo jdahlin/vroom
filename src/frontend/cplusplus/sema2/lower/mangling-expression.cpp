@@ -143,6 +143,10 @@ void Mangler::floating(Type of, ConstantValue value)
         memcpy(&low, bytes.data(), sizeof low);
         memcpy(&high, bytes.data() + 8, sizeof high);
         switch (context.float_format(which)) {
+        case common::FloatFormat::Binary16:
+        case common::FloatFormat::BFloat16:
+            writer.hexadecimal(low, 4);
+            break;
         case common::FloatFormat::X87Extended:
             writer.hexadecimal(high, 4);
             writer.hexadecimal(low, 16);

@@ -315,6 +315,15 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
         zero_contents(symbol, type);
         return StaticInitialization::Constant;
     }
+    /* (a _Float16 or __bf16 is no scalar of VIR's: its two bytes) */
+    if (is_half(wide_kind(type))) {
+        std::array<uint8_t, 2> bytes{};
+        uint16_t bits = context.half_storage(
+            v.constant_value(), type.atomic_value().representation());
+        memcpy(bytes.data(), &bits, sizeof bits);
+        back_end.contents(symbol, bytes.data(), bytes.size(), {});
+        return StaticInitialization::Constant;
+    }
     if (type.as_member_pointer()) {
         std::array<uint8_t, 16> bytes{};
         OwnedArray<cc::RawRelocation> relocations;

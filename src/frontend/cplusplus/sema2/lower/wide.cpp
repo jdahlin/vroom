@@ -29,6 +29,13 @@ Passing Lowering::wide_passing(WideKind kind, bool result) const
     out.kind = Passing::Kind::Registers;
     out.size = 16;
     out.align = 16;
+    /* [abi:calls]: the low two bytes of a vector register */
+    if (is_half(kind)) {
+        out.size = out.align = 2;
+        out.pieces = 1;
+        out.classes[0] = vir::VirClassF32;
+        return out;
+    }
     if (kind == WideKind::Binary128 || (kind == WideKind::X87 && result)) {
         out.pieces = 1;
         out.classes[0] = vir::VirClassV128;
@@ -110,7 +117,8 @@ Value Lowering::helper_call(Value callee, CheckedSpan<const WideOperand> given,
             continue;
         }
         std::array<Value, 4> pieces;
-        b.load_pieces(p, operand.value, 16, pieces.data());
+        b.load_pieces(p, operand.value, wide_bytes(operand.kind),
+                      pieces.data());
         for (uint32_t i = 0; i < p.pieces; i++)
             words.append(pieces[i]);
     }
@@ -121,7 +129,7 @@ Value Lowering::helper_call(Value callee, CheckedSpan<const WideOperand> given,
     std::array<Value, 4> pieces;
     b.call(callee, call_shape, words.data(), words.size(), &whole,
            pieces.data());
-    b.store_pieces(whole, *out, 16, pieces.data());
+    b.store_pieces(whole, *out, wide_bytes(*result), pieces.data());
     return *out;
 }
 
@@ -156,6 +164,13 @@ void Lowering::wide_result(Runtime helper, CheckedSpan<const WideOperand> given,
 void Lowering::wide_from_scalar(Value value, Scalar from, Value at, WideKind to,
                                 FunctionBuilder &b)
 {
+    if (is_half(to)) {
+        if (codegen::gen::scalar_is_float(from))
+            half_from_float(at, to, value, from, b);
+        else
+            half_from_integer(at, to, value, from, b);
+        return;
+    }
     if (is_extended(to)) {
         float_from_scalar(value, from, at, to, b);
         return;
@@ -191,6 +206,14 @@ void Lowering::wide_from_scalar(Value value, Scalar from, Value at, WideKind to,
 Value Lowering::wide_to_scalar(Value from, WideKind kind, Scalar to,
                                FunctionBuilder &b)
 {
+    if (is_half(kind)) {
+        if (to == Scalar::Bool)
+            return half_truth(from, b);
+        if (codegen::gen::scalar_is_float(to))
+            return half_to_float(from, kind, to, b);
+        return b.convert(half_to_float(from, kind, Scalar::F32, b), Scalar::F32,
+                         to);
+    }
     if (is_extended(kind)) {
         if (to == Scalar::Bool)
             return float_truth(from, kind, b);
@@ -221,7 +244,11 @@ void Lowering::wide_convert(Value out, WideKind to, Value x, WideKind from,
                             FunctionBuilder &b)
 {
     if (to == from || (is_int128(to) && is_int128(from))) {
-        b.copy(out, 16, x, 16, 16);
+        b.copy(out, wide_bytes(to), x, wide_bytes(to), wide_bytes(to));
+        return;
+    }
+    if (is_half(to) || is_half(from)) {
+        half_convert(out, to, x, from, b);
         return;
     }
     float_convert(out, to, x, from, b);
@@ -277,6 +304,10 @@ void Lowering::wide_shift(Value out, bool left, bool is_signed, Value x,
    its own type) */
 void Lowering::wide_binary(Expression e, Value out, FunctionBuilder &b)
 {
+    if (WideKind kind = wide_kind(e.type()); is_half(kind)) {
+        half_from_float(out, kind, half_arithmetic(e, b), Scalar::F32, b);
+        return;
+    }
     if (is_extended(wide_kind(e.type()))) {
         float_binary(e, out, b);
         return;
@@ -361,6 +392,8 @@ Value Lowering::wide_compare(Compare c, Value x, Value y, Type operands,
                              FunctionBuilder &b)
 {
     WideKind kind = wide_kind(operands);
+    if (is_half(kind))
+        return half_compare(c, x, y, kind, b);
     if (is_extended(kind))
         return float_compare(c, x, y, kind, b);
     bool is_signed = kind == WideKind::Signed128;
@@ -393,12 +426,25 @@ Value Lowering::assign_wide(Expression e, FunctionBuilder &b)
         refuse(e.where(), "class.bit", "lowering a bit-field of an __int128");
         return b.integer(vir::Type::Ptr, 0);
     }
-    Value right = expression(e.assigned_operand(), b);
+    WideKind kind = wide_kind(object.type());
+    Value right;
+    Optional<Value> right_float;
+    /* (an operand kept in float is not rounded on the way) */
+    if (e.compound_operator() && keeps_excess(e.assigned_operand()))
+        right_float = half_operand(e.assigned_operand(), b);
+    else
+        right = expression(e.assigned_operand(), b);
     Value left = address(object, b);
     auto copy = [&](Value to, Value from, bool to_volatile,
                     bool from_volatile) {
+        uint32_t size = wide_bytes(kind);
         if (!to_volatile && !from_volatile) {
-            b.copy(to, 16, from, 16, 16);
+            b.copy(to, size, from, size, size);
+            return;
+        }
+        if (is_half(kind)) {
+            store_half_bits(to, half_bits(from, from_volatile, b), to_volatile,
+                            b);
             return;
         }
         Value low = wide_word(from, 0, from_volatile, b);
@@ -415,7 +461,8 @@ Value Lowering::assign_wide(Expression e, FunctionBuilder &b)
         Restore<Optional<AssignmentState>> active(
             assignment, AssignmentState{.operand = e.assigned_operand(),
                                         .right = right,
-                                        .old_left = old_left});
+                                        .old_left = old_left,
+                                        .right_float = right_float});
         initialize_object(e.assigned_value(), made, false, b);
     }
     copy(left, made, is_volatile, false);
@@ -436,11 +483,16 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
         held = *assignment->old_left;
     else if (common && common->operand == e)
         held = common->value;
-    if (held) {
-        b.copy(at, 16, *held, 16, 16);
+    WideKind kind = wide_kind(e.type());
+    /* (one kept in float, needed as a value of its own: rounded) */
+    if (assignment && assignment->operand == e && assignment->right_float) {
+        half_from_float(at, kind, *assignment->right_float, Scalar::F32, b);
         return true;
     }
-    WideKind kind = wide_kind(e.type());
+    if (held) {
+        b.copy(at, wide_bytes(kind), *held, wide_bytes(kind), wide_bytes(kind));
+        return true;
+    }
     switch (e.kind()) {
     case ExpressionKind::Literal:
     case ExpressionKind::Enumerator:
@@ -461,6 +513,14 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
         case ConversionKind::FloatingIntegral:
         case ConversionKind::FloatingPromotion:
         case ConversionKind::FloatingConversion: {
+            /* (of a compound assignment to a __bf16 computed as _Float16:
+               the operation's float rounded once) */
+            if (kind == WideKind::Bfloat && wide_kind(from) == WideKind::Half &&
+                keeps_excess(operand)) {
+                half_from_float(at, kind, half_operand(operand, b), Scalar::F32,
+                                b);
+                return true;
+            }
             if (WideKind given = wide_kind(from); given != WideKind::None) {
                 wide_convert(at, kind, wide_address(operand, b), given, b);
                 return true;
@@ -468,6 +528,17 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
             Optional<Scalar> scalar = scalar_of(from);
             if (!scalar)
                 break;
+            /* (a constant integer is rounded to a _Float16 or __bf16 once,
+               as clang folds it, not through float) */
+            if (is_half(kind) && from.is_integral())
+                if (auto known = constant(operand)) {
+                    OperationValue made = context.converted_value(
+                        ConstantValue::of(static_cast<uint64_t>(*known)),
+                        from.atomic_value().representation(),
+                        e.type().representation());
+                    store_wide_constant(at, made.value, e.type(), b);
+                    return true;
+                }
             wide_from_scalar(expression(operand, b), *scalar, at, kind, b);
             return true;
         }
@@ -489,13 +560,24 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
                 variable && variable->is_constexpr() &&
                 !variable->type().as_reference() && !is_volatile &&
                 variable->constant_state() == ConstantState::Constant) {
+                /* (a _Float16's and a __bf16's is the value itself) */
+                if (is_half(kind)) {
+                    store_wide_constant(
+                        at, ConstantValue::of(variable->constant_value()),
+                        e.type(), b);
+                    return true;
+                }
                 copy_constant(static_cast<uint32_t>(variable->constant_value()),
-                              at, e.where(), b, 16);
+                              at, e.where(), b, wide_bytes(kind));
                 return true;
             }
         if (!is_volatile)
             return false;
         Value from = address(e.operand(), b);
+        if (is_half(kind)) {
+            store_half_bits(at, half_bits(from, true, b), false, b);
+            return true;
+        }
         Value low = wide_word(from, 0, true, b);
         Value high = wide_word(from, 1, true, b);
         store_wide(at, low, high, false, b);
@@ -505,6 +587,13 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
         wide_binary(e, at, b);
         return true;
     case ExpressionKind::Unary: {
+        if (is_half(kind)) {
+            if (e.unary_operator() == UnaryOperator::Minus)
+                half_negate(e, at, b);
+            else
+                initialize_object(e.operand(), at, false, b);
+            return true;
+        }
         Value x = wide_address(e.operand(), b);
         if (is_extended(kind)) {
             if (e.unary_operator() == UnaryOperator::Minus)
@@ -544,7 +633,8 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
     /* [expr.post.incr]/1: the value before */
     case ExpressionKind::PostIncrement:
         (void)assign(e.operand(), b);
-        b.copy(at, 16, *last_old_left, 16, 16);
+        b.copy(at, wide_bytes(kind), *last_old_left, wide_bytes(kind),
+               wide_bytes(kind));
         return true;
     default:
         return false;

@@ -112,6 +112,8 @@ static FundamentalType builtin_base(const Context &context, BuiltinBase base)
         return context.size_type();
     case BuiltinBase::UnsignedInt64:
         return context.uint64_type();
+    case BuiltinBase::Float16:
+        return FundamentalType::Float16;
     }
     VBUG("a builtin's type outside its table");
 }
@@ -226,6 +228,8 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
         uint64_t bits = *payload & ((uint64_t{1} << 51) - 1);
         if (type.fundamental_type() == FundamentalType::Float)
             bits = (*payload & 0x3fffff) << 29;
+        if (type.fundamental_type() == FundamentalType::Float16)
+            bits = (*payload & 0x1ff) << 42;
         value = 0x7ff8000000000000 | bits;
         nan = *payload;
         break;
@@ -236,6 +240,16 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
        where a constant is converted) */
     case BuiltinId::SignalingNan: {
         auto payload = nan_payload(context, arguments[0]);
+        /* (a _Float16's is its two bytes, which keep it signaling; a
+           payload of none is the bit below the quiet one) */
+        if (payload && type.fundamental_type() == FundamentalType::Float16) {
+            uint64_t bits = *payload & 0x1ff;
+            if (!bits)
+                bits = 0x100;
+            return Optional<Expression>(new (context) LiteralExpression(
+                place, type, ConstantValue::of(0x7ff0000000000000 | bits << 42),
+                LiteralCategory::Floating));
+        }
         if (!payload || !has_two_words(type.representation()))
             return none;
         return Optional<Expression>(new (context) LiteralExpression(

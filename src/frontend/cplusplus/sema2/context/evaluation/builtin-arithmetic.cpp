@@ -209,7 +209,10 @@ static Optional<uint64_t> compared(BuiltinId id, common::UInt128 x,
 static uint32_t least_exponent(const Context &context, FundamentalType type)
 {
     switch (context.float_format(type)) {
+    case common::FloatFormat::Binary16:
+        return 16383 - 14;
     case common::FloatFormat::Binary32:
+    case common::FloatFormat::BFloat16:
         return 16383 - 126;
     case common::FloatFormat::Binary64:
         return 16383 - 1022;

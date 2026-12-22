@@ -190,6 +190,11 @@ class SourceReader
                                  FundamentalType type) const;
     /* the bytes of a long double or __float128 object holding `value`
        (x87's ten and zeros of its sixteen), and the value bytes hold */
+    /* [ext:clang_float16] the two bytes of a _Float16 or __bf16 value
+       (kept as a double's bits), a NaN's payload with it, and the kept
+       value of those bytes */
+    uint16_t half_storage(uint64_t kept, FundamentalType type) const;
+    uint64_t half_kept(uint16_t bits, FundamentalType type) const;
     void write_floating(ConstantValue value, FundamentalType type,
                         uint8_t *bytes) const;
     ConstantValue read_floating(const uint8_t *bytes,

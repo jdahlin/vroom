@@ -128,6 +128,9 @@ bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
                                    .where = leaf.where()});
             return true;
         }
+    } else if (type.representation() == FundamentalType::Float16 ||
+               type.representation() == FundamentalType::Bfloat16) {
+        held = context.half_storage(held, type.representation());
     } else if (type.representation() == FundamentalType::Float) {
         /* (a float's value is kept as the double it is) */
         held = std::bit_cast<uint32_t>(

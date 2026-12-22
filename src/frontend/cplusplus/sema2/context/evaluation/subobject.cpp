@@ -42,6 +42,9 @@ ConstantValue value_at(const Context &context, const ConstantView &view,
         size = context.layout(type)->size;
     memcpy(&raw, view.bytes + offset, std::min(size, uint64_t{sizeof raw}));
     auto low = static_cast<uint64_t>(raw);
+    if (which == FundamentalType::Float16 || which == FundamentalType::Bfloat16)
+        return ConstantValue::of(
+            context.half_kept(static_cast<uint16_t>(low), which));
     if (which == FundamentalType::Float)
         return ConstantValue::of(std::bit_cast<uint64_t>(static_cast<double>(
             std::bit_cast<float>(static_cast<uint32_t>(low)))));

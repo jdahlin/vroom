@@ -1,0 +1,29 @@
+sema2-half.cpp:7:9: error: assigning to '_Float16' from incompatible type '__bf16' [expr.ass]
+sema2-half.cpp:8:9: error: assigning to '__bf16' from incompatible type '_Float16' [expr.ass]
+sema2-half.cpp:9:7: error: cannot initialize a variable of type '_Float16' with an lvalue of type '__bf16' [dcl.init]
+sema2-half.cpp:10:7: error: cannot initialize a variable of type '__bf16' with an lvalue of type '_Float16' [dcl.init]
+sema2-half.cpp:11:5: error: C-style cast from '__bf16' to '_Float16' is not allowed [expr.cast]
+sema2-half.cpp:12:5: error: static_cast from '_Float16' to '__bf16' is not allowed [expr.static.cast]
+sema2-half.cpp:16:9: error: constant expression evaluates to 100000 which cannot be narrowed to type '_Float16' [dcl.init.list]
+sema2-half.cpp:16:9: note: insert an explicit cast to silence this issue
+sema2-half.cpp:17:9: error: constant expression evaluates to 6.553600e+04 which cannot be narrowed to type '_Float16' [dcl.init.list]
+sema2-half.cpp:17:9: note: insert an explicit cast to silence this issue
+sema2-half.cpp:18:9: error: non-constant-expression cannot be narrowed from type 'float' to '_Float16' in initializer list [dcl.init.list]
+sema2-half.cpp:18:9: note: insert an explicit cast to silence this issue
+sema2-half.cpp:19:9: error: non-constant-expression cannot be narrowed from type 'float' to '__bf16' in initializer list [dcl.init.list]
+sema2-half.cpp:19:9: note: insert an explicit cast to silence this issue
+sema2-half.cpp:20:9: error: non-constant-expression cannot be narrowed from type 'int' to '_Float16' in initializer list [dcl.init.list]
+sema2-half.cpp:20:9: note: insert an explicit cast to silence this issue
+sema2-half.cpp:21:11: error: type '_Float16' cannot be narrowed to 'int' in initializer list [dcl.init.list]
+sema2-half.cpp:21:11: note: insert an explicit cast to silence this issue
+sema2-half.cpp:26:5: error: invalid argument type '_Float16' to unary expression [expr.unary.op]
+sema2-half.cpp:27:7: error: invalid operands to binary expression ('_Float16' and '_Float16') [expr.compound]
+sema2-half.cpp:28:7: error: invalid operands to binary expression ('_Float16' and 'int') [expr.compound]
+sema2-half.cpp:29:7: error: invalid operands to binary expression ('_Float16' and 'int') [expr.compound]
+sema2-half.cpp:30:5: error: statement requires expression of integer type ('__bf16' invalid) [stmt.switch]
+sema2-half.cpp:41:5: error: call to 'o' is ambiguous [over.match.best]
+sema2-half.cpp:37:6: note: candidate function
+sema2-half.cpp:38:6: note: candidate function
+sema2-half.cpp:42:5: error: call to 'o' is ambiguous [over.match.best]
+sema2-half.cpp:37:6: note: candidate function
+sema2-half.cpp:38:6: note: candidate function

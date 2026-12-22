@@ -358,8 +358,6 @@ Analysed<Type> ExpressionRules::conditional_prvalues(Location at,
     auto common = conversions.usual_arithmetic(if_true, if_false);
     if (!common)
         return common.failure();
-    if (auto unmodelled = unmodelled_floating(common->fundamental_type()))
-        return context.not_yet(at, "expr.arith.conv", unmodelled->operation);
     return *common;
 }
 

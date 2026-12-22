@@ -56,13 +56,6 @@ ExpressionRules::enumeration_cast(Expression value, Type result)
     Type from = value.type().unqualified();
     if (from == result)
         return Optional<ConversionKind>(ConversionKind::Identity);
-    /* (a _Float16's and a __bf16's values are not in the model yet) */
-    auto unmodelled = unmodelled_floating(from.fundamental_type());
-    if (!unmodelled)
-        unmodelled = unmodelled_floating(result.fundamental_type());
-    if (unmodelled && (from.is_floating_point() || result.is_floating_point()))
-        return context.not_yet(value.where(), "conv.double",
-                               unmodelled->conversion);
     /* [expr.static.cast]/10: "A value of integral or enumeration type can
        be explicitly converted to a complete enumeration type.  If the
        enumeration type has a fixed underlying type, the value is first

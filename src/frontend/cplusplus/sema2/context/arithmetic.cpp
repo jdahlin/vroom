@@ -10,6 +10,7 @@
 #include "common/constant-arithmetic.h"
 #include "common/softfloat.h"
 #include <bit>
+#include <math.h>
 
 namespace cplusplus::sema2
 {
@@ -71,7 +72,16 @@ common::UInt128 SourceReader::binary128_of(ConstantValue value,
 {
     if (has_two_words(type))
         return value.bits();
-    return common::softfloat_of_double(std::bit_cast<double>(value.low));
+    auto held = std::bit_cast<double>(value.low);
+    /* (a signaling NaN of a _Float16 stays one, which the conversion of a
+       double would quiet) */
+    if ((type == FundamentalType::Float16 ||
+         type == FundamentalType::Bfloat16) &&
+        isnan(held))
+        return static_cast<common::UInt128>(value.low >> 63) << 127 |
+               static_cast<common::UInt128>(0x7fff) << 112 |
+               static_cast<common::UInt128>(value.low & 0xfffffffffffff) << 60;
+    return common::softfloat_of_double(held);
 }
 
 ConstantValue SourceReader::floating_value(common::UInt128 bits,
@@ -84,9 +94,48 @@ ConstantValue SourceReader::floating_value(common::UInt128 bits,
         std::bit_cast<uint64_t>(common::softfloat_to_double(rounded)));
 }
 
+uint16_t SourceReader::half_storage(uint64_t kept, FundamentalType type) const
+{
+    auto held = std::bit_cast<double>(kept);
+    bool bfloat = type == FundamentalType::Bfloat16;
+    if (!isnan(held)) {
+        common::UInt128 bits = common::softfloat_of_double(held);
+        if (bfloat)
+            return common::softfloat_to_bfloat16(bits);
+        return common::softfloat_to_half(bits);
+    }
+    /* (from the double's bits: a conversion of a signaling NaN would quiet
+       it) */
+    unsigned fraction = 10;
+    uint64_t exponent = 0x7c00;
+    if (bfloat) {
+        fraction = 7;
+        exponent = 0x7f80;
+    }
+    uint64_t payload = kept >> (52 - fraction) & ((1u << fraction) - 1);
+    if (!payload)
+        payload = 1u << (fraction - 1);
+    return static_cast<uint16_t>((kept >> 63) << 15 | exponent | payload);
+}
+
+uint64_t SourceReader::half_kept(uint16_t bits, FundamentalType type) const
+{
+    if (type != FundamentalType::Bfloat16)
+        return std::bit_cast<uint64_t>(common::h_to_d(bits));
+    if ((bits & 0x7f80) != 0x7f80 || !(bits & 0x7f))
+        return std::bit_cast<uint64_t>(common::bf_to_d(bits));
+    return static_cast<uint64_t>(bits >> 15) << 63 | UINT64_C(0x7ff) << 52 |
+           static_cast<uint64_t>(bits & 0x7f) << 45;
+}
+
 void SourceReader::write_floating(ConstantValue value, FundamentalType type,
                                   uint8_t *bytes) const
 {
+    if (type == FundamentalType::Float16 || type == FundamentalType::Bfloat16) {
+        uint16_t half = half_storage(value.low, type);
+        memcpy(bytes, &half, sizeof half);
+        return;
+    }
     common::UInt128 held = binary128_of(value, type);
     switch (float_format(type)) {
     case common::FloatFormat::X87Extended:
@@ -183,6 +232,8 @@ Optional<common::Comparison> comparison(BinaryOperator op)
 static bool is_floating(FundamentalType type)
 {
     return type == FundamentalType::Float || type == FundamentalType::Double ||
+           type == FundamentalType::Float16 ||
+           type == FundamentalType::Bfloat16 ||
            type == FundamentalType::LongDouble ||
            type == FundamentalType::Float128;
 }
@@ -264,6 +315,12 @@ OperationValue SourceReader::converted_value(ConstantValue value,
            to the destination's format) */
         int precision = 112;
         switch (float_format(to)) {
+        case common::FloatFormat::Binary16:
+            precision = 10;
+            break;
+        case common::FloatFormat::BFloat16:
+            precision = 7;
+            break;
         case common::FloatFormat::Binary32:
             precision = 23;
             break;

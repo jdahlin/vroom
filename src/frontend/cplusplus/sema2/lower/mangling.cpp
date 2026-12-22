@@ -1814,6 +1814,14 @@ void Mangler::type(Type written)
         return;
     }
     if (written.form() == TypeForm::Fundamental && !qualified) {
+        /* [impl.clang]: arm64's __bf16 is AAPCS64's vendor type, which is
+           no substitution */
+        if (written.fundamental_type() == FundamentalType::Bfloat16 &&
+            !context.is_x86_64()) {
+            writer.write(itanium::Terminal::UVendorType);
+            writer.source_name("__bf16", 6);
+            return;
+        }
         writer.write(builtin(written.fundamental_type()));
         return;
     }

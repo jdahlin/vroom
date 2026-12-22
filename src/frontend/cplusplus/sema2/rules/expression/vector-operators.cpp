@@ -59,6 +59,10 @@ unsigned significand(FundamentalType type)
 {
     if (type == FundamentalType::Float)
         return 24;
+    if (type == FundamentalType::Float16)
+        return 11;
+    if (type == FundamentalType::Bfloat16)
+        return 8;
     return 53;
 }
 
@@ -143,9 +147,6 @@ Checked ExpressionRules::vector_lanes_known(Location at, VectorType vector)
     if (element.is_enumeration())
         return context.not_yet(at, "ext:clang_ext_vector_type",
                                "an operation on a vector of an enumeration");
-    if (auto unmodelled = unmodelled_floating(element.fundamental_type()))
-        return context.not_yet(at, "ext:gnu_vector_size",
-                               unmodelled->operation);
     if (element.is_floating_point() || element.is_integral())
         return done;
     return context.not_yet(at, "ext:gnu_vector_size",
@@ -180,10 +181,6 @@ Analysed<Expression> ExpressionRules::vector_operand(Location at,
             return context.not_yet(at, "ext:clang_ext_vector_type",
                                    "a vector of bool and an integer");
     } else if (!(from == element) && !may_lose && !vector.is_extended()) {
-        if (unmodelled_floating(from.fundamental_type()))
-            return context.not_yet(at, "ext:gnu_vector_size",
-                                   "a vector operator on a scalar of this "
-                                   "type");
         FundamentalType a = from.representation();
         FundamentalType b = element.representation();
         auto known = ConstantExpressionRules(context).evaluate(

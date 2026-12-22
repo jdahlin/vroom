@@ -449,7 +449,8 @@ Checked InitializationRules::check_narrowing(Type destination,
              (t == FundamentalType::Float || t == FundamentalType::Double)) ||
             (f == FundamentalType::Float128 &&
              t == FundamentalType::LongDouble) ||
-            (f == FundamentalType::Double && t == FundamentalType::Float);
+            (f == FundamentalType::Double && t == FundamentalType::Float) ||
+            (is_half(t) && !is_half(f));
     } else if (to_type.is_floating_point()) {
         may_narrow = true;
     } else {
@@ -475,9 +476,6 @@ Checked InitializationRules::check_narrowing(Type destination,
     }
     if (!may_narrow)
         return done;
-    if (unmodelled_floating(f) || unmodelled_floating(t))
-        return context.not_yet(at, "dcl.init.list",
-                               "a narrowing check of this type");
     constants.forget_refusals();
     auto value =
         constants.evaluate(source, ConstantExpressionRules::Report::Nothing);
@@ -963,7 +961,10 @@ void InitializationRules::warn_changed_value(Type destination,
                                              Expression initializer,
                                              Expression converted)
 {
-    if (converted.kind() != ExpressionKind::Conversion)
+    /* (a conversion written in the initializer, a cast, warns of
+       nothing) */
+    if (converted == initializer ||
+        converted.kind() != ExpressionKind::Conversion)
         return;
     if (converted.operand().type().is_floating_point() &&
         (converted.conversion() == ConversionKind::FloatingIntegral ||

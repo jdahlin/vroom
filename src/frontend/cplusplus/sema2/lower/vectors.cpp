@@ -47,6 +47,14 @@ Optional<VectorLowering::Vector> VectorLowering::vector(Type type, Value at)
                       .step = 1,
                       .size = layout->size,
                       .packed = true};
+    if (WideKind half = lowering.wide_kind(shape->element()); is_half(half))
+        return Vector{.at = at,
+                      .align = layout->alignment,
+                      .lane = Scalar::U16,
+                      .lanes = shape->lanes(),
+                      .step = 2,
+                      .size = layout->size,
+                      .half = half};
     auto lane = lowering.scalar_of(shape->element());
     if (!lane)
         return none_value;
@@ -262,13 +270,23 @@ bool VectorLowering::list(Expression e, const Vector &out)
     }
     uint32_t i = 0;
     for (Expression lane : e.arguments())
-        store(out, i++, lowering.expression(lane, b));
+        store(out, i++, lane_value(lane, out));
     return true;
+}
+
+/* a scalar as the lanes of `out` hold it */
+VectorLowering::Value VectorLowering::lane_value(Expression lane,
+                                                 const Vector &out)
+{
+    Value v = lowering.expression(lane, b);
+    if (out.half == WideKind::None)
+        return v;
+    return b.convert(lowering.half_bits(v, false, b), Scalar::I32, Scalar::U16);
 }
 
 bool VectorLowering::splat(Expression e, const Vector &out)
 {
-    Value scalar = lowering.expression(e.operand(), b);
+    Value scalar = lane_value(e.operand(), out);
     if (out.packed) {
         Value all = mask(scalar, Scalar::I32);
         for (uint32_t i = 0; i < out.size; i++) {
@@ -292,6 +310,8 @@ bool VectorLowering::convert(const Vector &out, const Vector &from,
 {
     if (from.packed)
         return refuse(e, "lowering the conversion of a boolean vector");
+    if (from.half != WideKind::None || out.half != WideKind::None)
+        return half_convert_lanes(out, from, e);
     if (out.packed) {
         /* a bit per lane, set where it is not zero */
         for (uint32_t i = 0; i < out.size; i++) {
@@ -326,6 +346,34 @@ bool VectorLowering::convert(const Vector &out, const Vector &from,
 
 /* ---- operators ---- */
 
+/* [ext:clang_convertvector] to or from half lanes */
+bool VectorLowering::half_convert_lanes(const Vector &out, const Vector &from,
+                                        Expression e)
+{
+    if (out.packed || out.lanes != from.lanes)
+        return refuse(e, "lowering this conversion of a vector");
+    for (uint32_t i = 0; i < out.lanes; i++) {
+        Value at = b.offset(from.at,
+                            b.integer(vir::Type::I64, int64_t{i} * from.step));
+        Value to =
+            b.offset(out.at, b.integer(vir::Type::I64, int64_t{i} * out.step));
+        if (from.half != WideKind::None && out.half == from.half) {
+            store(out, i, load(from, i));
+        } else if (from.half != WideKind::None) {
+            if (out.half != WideKind::None || !scalar_is_float(out.lane))
+                return refuse(e, "lowering this conversion of a vector");
+            Value v = lowering.half_to_float(at, from.half, out.lane, b);
+            store(out, i, v);
+        } else if (scalar_is_float(from.lane)) {
+            lowering.half_from_float(to, out.half, load(from, i), from.lane, b);
+        } else {
+            lowering.half_from_integer(to, out.half, load(from, i), from.lane,
+                                       b);
+        }
+    }
+    return true;
+}
+
 bool VectorLowering::unary(Expression e, const Vector &out)
 {
     auto held = operand(e.operand());
@@ -349,6 +397,18 @@ bool VectorLowering::unary(Expression e, const Vector &out)
     }
     for (uint32_t i = 0; i < out.lanes; i++) {
         Value v = load(x, i);
+        if (x.half != WideKind::None) {
+            if (which == UnaryOperator::Minus) {
+                v = op(Binary::Xor, v, b.integer(v.type, 0x8000));
+            } else if (which == UnaryOperator::Not) {
+                Value magnitude = op(Binary::And, v, b.integer(v.type, 0x7fff));
+                v = mask(b.compare(Compare::Eq, magnitude, constant(x.lane, 0),
+                                   false),
+                         out.lane);
+            }
+            store(out, i, v);
+            continue;
+        }
         switch (which) {
         case UnaryOperator::Plus:
             break;
@@ -417,8 +477,102 @@ static codegen::gen::Compare compared(BinaryOperator op)
     }
 }
 
+VectorLowering::Value VectorLowering::float_lane(Value slot, uint32_t i)
+{
+    return b.load({.address = b.offset(slot, b.integer(vir::Type::I64, i * 4)),
+                   .scalar = Scalar::F32,
+                   .align = 4});
+}
+
+/* [ext:clang_fp_eval_method]: the lanes of a half vector operand as floats,
+   in a slot: an operation that keeps excess precision unrounded */
+VectorLowering::Value VectorLowering::float_lanes(Expression e,
+                                                  const Vector &shape)
+{
+    const auto &assigning = lowering.assignment;
+    if (assigning && assigning->operand == e && assigning->right_float)
+        return *assigning->right_float;
+    Value out = b.slot(uint64_t{shape.lanes} * 4, 16);
+    auto put = [&](uint32_t i, Value v) {
+        b.store({.address = b.offset(out, b.integer(vir::Type::I64, i * 4)),
+                 .scalar = Scalar::F32,
+                 .align = 4},
+                v);
+    };
+    bool kept = lowering.excess_precision(shape.half) && excess_operation(e) &&
+                !(lowering.common && lowering.common->operand == e);
+    if (kept && e.kind() == ExpressionKind::Binary) {
+        Value l = float_lanes(e.left(), shape);
+        Value r = float_lanes(e.right(), shape);
+        auto o = arithmetic(e.binary_operator());
+        for (uint32_t i = 0; i < shape.lanes; i++)
+            put(i,
+                b.binary(*o, float_lane(l, i), float_lane(r, i), true, false));
+        return out;
+    }
+    if (kept) {
+        Value v = float_lanes(e.operand(), shape);
+        bool minus = e.unary_operator() == UnaryOperator::Minus;
+        for (uint32_t i = 0; i < shape.lanes; i++) {
+            Value lane = float_lane(v, i);
+            if (minus)
+                lane = b.negate(lane);
+            put(i, lane);
+        }
+        return out;
+    }
+    auto held = operand(e);
+    if (!held)
+        return out;
+    for (uint32_t i = 0; i < shape.lanes; i++)
+        put(i, lowering.half_to_float(
+                   b.offset(held->at, b.integer(vir::Type::I64, i * 2)),
+                   shape.half, Scalar::F32, b));
+    return out;
+}
+
+Optional<VectorLowering::Value> VectorLowering::excess_lanes(Expression e)
+{
+    auto shape = vector(e.type(), Value{});
+    if (!shape || shape->half == WideKind::None ||
+        !lowering.excess_precision(shape->half) || !excess_operation(e))
+        return none_value;
+    return float_lanes(e, *shape);
+}
+
+/* an operator of two half vectors: computed in float and rounded, a
+   comparison a mask */
+bool VectorLowering::half_binary(Expression e, const Vector &out)
+{
+    auto shape = vector(e.left().type(), Value{});
+    if (!shape || shape->lanes != out.lanes)
+        return refuse(e, "lowering an operator of these vectors");
+    Value l = float_lanes(e.left(), *shape);
+    Value r = float_lanes(e.right(), *shape);
+    for (uint32_t i = 0; i < out.lanes; i++) {
+        Value x = float_lane(l, i);
+        Value y = float_lane(r, i);
+        if (out.half == WideKind::None) {
+            store(out, i,
+                  mask(b.compare(compared(e.binary_operator()), x, y, true),
+                       out.lane));
+            continue;
+        }
+        auto o = arithmetic(e.binary_operator());
+        if (!o)
+            return refuse(e, "lowering this operator of these vectors");
+        lowering.half_from_float(
+            b.offset(out.at, b.integer(vir::Type::I64, i * 2)), out.half,
+            b.binary(*o, x, y, true, false), Scalar::F32, b);
+    }
+    return true;
+}
+
 bool VectorLowering::binary(Expression e, const Vector &out)
 {
+    if (auto operands = e.left().type().as_vector();
+        operands && is_half(lowering.wide_kind(operands->element())))
+        return half_binary(e, out);
     auto left = operand(e.left());
     if (!left)
         return true;
@@ -1111,7 +1265,17 @@ Value Lowering::assign_vector(Expression e, FunctionBuilder &b)
         refuse(e.where(), "ext:gnu_vector_size",
                "lowering an assignment to a volatile vector");
     VectorLowering code(*this, b);
-    Value right = expression(e.assigned_operand(), b);
+    Expression given = e.assigned_operand();
+    /* [ext:clang_fp_eval_method]: a half vector's compound operand kept in
+       float */
+    Optional<Value> right_float;
+    Value right;
+    if (e.compound_operator())
+        right_float = code.excess_lanes(given);
+    if (right_float)
+        right = b.integer(vir::Type::Ptr, 0);
+    else
+        right = expression(given, b);
     Value left = address(object, b);
     uint32_t alignment = alignment_of(object, layout.alignment);
     Value assigned = right;
@@ -1125,7 +1289,8 @@ Value Lowering::assign_vector(Expression e, FunctionBuilder &b)
         Restore<Optional<AssignmentState>> active(
             assignment, AssignmentState{.operand = e.assigned_operand(),
                                         .right = right,
-                                        .old_left = old_left});
+                                        .old_left = old_left,
+                                        .right_float = right_float});
         assigned = expression(e.assigned_value(), b);
     }
     code.copy(left, alignment, assigned, layout.alignment, layout.size);

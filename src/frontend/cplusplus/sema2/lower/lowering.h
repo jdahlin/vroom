@@ -32,13 +32,16 @@ inline int64_t zero_value(Type type)
     return 0;
 }
 class Mangler;
-/* a type's value VIR has no scalar of, held as a 16-byte object */
+/* a type's value VIR has no scalar of, held as an object of 16 bytes, or
+   (_Float16 and __bf16) of 2 */
 enum class WideKind : uint8_t {
     None,
     Signed128,
     Unsigned128,
     X87,
     Binary128,
+    Half,
+    Bfloat,
 };
 inline bool is_int128(WideKind kind)
 {
@@ -48,6 +51,21 @@ inline bool is_int128(WideKind kind)
 inline bool is_extended(WideKind kind)
 {
     return kind == WideKind::X87 || kind == WideKind::Binary128;
+}
+/* ... _Float16 or __bf16 (half-values.cpp) */
+inline bool is_half(WideKind kind)
+{
+    return kind == WideKind::Half || kind == WideKind::Bfloat;
+}
+/* the size, and the alignment, of the object */
+/* whether `e` is an operator whose operands' excess precision it keeps */
+bool excess_operation(Expression e);
+
+inline uint32_t wide_bytes(WideKind kind)
+{
+    if (is_half(kind))
+        return 2;
+    return 16;
 }
 /* the bytes of an object held in `s` */
 inline uint32_t scalar_bytes(codegen::gen::Scalar s)
@@ -361,6 +379,37 @@ class Lowering
     codegen::gen::Value wide_nan(Expression e, codegen::gen::Value text,
                                  codegen::gen::FunctionBuilder &b,
                                  Optional<codegen::gen::Value> into);
+    /* (half-values.cpp) */
+    bool excess_precision(WideKind kind);
+    bool keeps_excess(Expression e);
+    codegen::gen::Value half_bits(codegen::gen::Value at, bool is_volatile,
+                                  codegen::gen::FunctionBuilder &b);
+    void store_half_bits(codegen::gen::Value at, codegen::gen::Value bits,
+                         bool is_volatile, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value half_to_float(codegen::gen::Value at, WideKind kind,
+                                      codegen::gen::Scalar to,
+                                      codegen::gen::FunctionBuilder &b);
+    void half_from_float(codegen::gen::Value out, WideKind kind,
+                         codegen::gen::Value value, codegen::gen::Scalar from,
+                         codegen::gen::FunctionBuilder &b);
+    void half_from_integer(codegen::gen::Value out, WideKind kind,
+                           codegen::gen::Value value, codegen::gen::Scalar from,
+                           codegen::gen::FunctionBuilder &b);
+    void half_convert(codegen::gen::Value out, WideKind to,
+                      codegen::gen::Value x, WideKind from,
+                      codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value half_operand(Expression e,
+                                     codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value half_arithmetic(Expression e,
+                                        codegen::gen::FunctionBuilder &b);
+    void half_negate(Expression e, codegen::gen::Value out,
+                     codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value half_compare(codegen::gen::Compare c,
+                                     codegen::gen::Value x,
+                                     codegen::gen::Value y, WideKind kind,
+                                     codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value half_truth(codegen::gen::Value x,
+                                   codegen::gen::FunctionBuilder &b);
     codegen::gen::Value float_compare(codegen::gen::Compare c,
                                       codegen::gen::Value x,
                                       codegen::gen::Value y, WideKind kind,
@@ -729,6 +778,9 @@ class Lowering
         Expression operand;
         codegen::gen::Value right;
         Optional<codegen::gen::Value> old_left;
+        /* (of a _Float16 or __bf16 compound assignment, the operand kept
+           in float, half_operand; a vector's, the slot of its lanes) */
+        Optional<codegen::gen::Value> right_float = none_value;
     };
     Optional<AssignmentState> assignment;
     /* [ext:gnu_conditional_omitted] the operand of the a ?: b being

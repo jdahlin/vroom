@@ -32,6 +32,10 @@ WideKind Lowering::wide_kind(Type type) const
         return WideKind::Signed128;
     if (which == FundamentalType::UnsignedInt128)
         return WideKind::Unsigned128;
+    if (which == FundamentalType::Float16)
+        return WideKind::Half;
+    if (which == FundamentalType::Bfloat16)
+        return WideKind::Bfloat;
     if (which != FundamentalType::LongDouble &&
         which != FundamentalType::Float128)
         return WideKind::None;
@@ -53,6 +57,11 @@ WideKind Lowering::wide_kind(Type type) const
 void Lowering::store_wide_constant(Value at, ConstantValue value, Type type,
                                    FunctionBuilder &b)
 {
+    if (is_half(wide_kind(type))) {
+        uint16_t bits = context.half_storage(value.low, type.representation());
+        store_half_bits(at, b.integer(vir::Type::I32, bits), false, b);
+        return;
+    }
     if (is_extended(wide_kind(type))) {
         std::array<uint8_t, 16> bytes = {};
         context.write_floating(value, type.representation(), bytes.data());
@@ -313,6 +322,8 @@ void Lowering::float_negate(Value out, Value x, WideKind kind,
 Value Lowering::float_compare(Compare c, Value x, Value y, WideKind kind,
                               FunctionBuilder &b)
 {
+    if (is_half(kind))
+        return half_compare(c, x, y, kind, b);
     if (kind == WideKind::X87)
         return b.x87(
             vir::Type::I32, x, y,
@@ -343,8 +354,14 @@ Value Lowering::float_class(Value x, WideKind kind, FunctionBuilder &b)
     auto is = [&](Value left, Compare c, uint64_t right) {
         return b.compare(c, left, number(right), false);
     };
-    Value low = wide_word(x, 0, false, b);
-    Value high = wide_word(x, 1, false, b);
+    Value low, high;
+    if (is_half(kind)) {
+        low = b.convert(half_bits(x, false, b), Scalar::U16, Scalar::U64);
+        high = low;
+    } else {
+        low = wide_word(x, 0, false, b);
+        high = wide_word(x, 1, false, b);
+    }
     /* x87's integer bit and 63 of fraction in the low word, the sign and
        exponent below them; binary128's from the top of the high word */
     uint32_t sign_at = 15;
@@ -353,6 +370,25 @@ Value Lowering::float_class(Value x, WideKind kind, FunctionBuilder &b)
     Value fraction = op(Binary::And, low, number(INT64_MAX));
     Value significand = low;
     Value exponent = op(Binary::And, high, number(0x7fff));
+    uint64_t all_ones = 0x7fff;
+    if (is_half(kind)) {
+        /* (the sign, the exponent and the fraction in two bytes) */
+        uint32_t fraction_bits = 10;
+        all_ones = 0x1f;
+        if (kind == WideKind::Bfloat) {
+            fraction_bits = 7;
+            all_ones = 0xff;
+        }
+        quiet = uint64_t{1} << (fraction_bits - 1);
+        quiet_word = low;
+        fraction =
+            op(Binary::And, low, number((uint64_t{1} << fraction_bits) - 1));
+        significand = fraction;
+        exponent =
+            op(Binary::And,
+               b.binary(Binary::Shr, low, number(fraction_bits), false, false),
+               number(all_ones));
+    }
     if (kind == WideKind::Binary128) {
         sign_at = 63;
         quiet = uint64_t{1} << 47;
@@ -366,7 +402,7 @@ Value Lowering::float_class(Value x, WideKind kind, FunctionBuilder &b)
     }
     Value negative = is(op(Binary::And, high, number(uint64_t{1} << sign_at)),
                         Compare::Ne, 0);
-    Value most = is(exponent, Compare::Eq, 0x7fff);
+    Value most = is(exponent, Compare::Eq, all_ones);
     Value least = is(exponent, Compare::Eq, 0);
     Value empty = is(fraction, Compare::Eq, 0);
     Value nothing = is(significand, Compare::Eq, 0);
@@ -401,6 +437,18 @@ Value Lowering::float_class(Value x, WideKind kind, FunctionBuilder &b)
 void Lowering::float_copy_sign(Value out, Value x, Optional<Value> sign,
                                WideKind kind, FunctionBuilder &b)
 {
+    if (is_half(kind)) {
+        Value bits = b.binary(Binary::And, half_bits(x, false, b),
+                              b.integer(vir::Type::I32, 0x7fff), false, false);
+        if (sign)
+            bits = b.binary(Binary::Or, bits,
+                            b.binary(Binary::And, half_bits(*sign, false, b),
+                                     b.integer(vir::Type::I32, 0x8000), false,
+                                     false),
+                            false, false);
+        store_half_bits(out, bits, false, b);
+        return;
+    }
     uint32_t at = 15;
     if (kind == WideKind::Binary128)
         at = 63;
@@ -453,13 +501,15 @@ Optional<Value> Lowering::float_builtin(Expression e, FunctionBuilder &b,
     /* (the answers of fpclassify and the mask of isfpclass are int, the
        numbers of the type) */
     for (Expression argument : e.arguments())
-        if (WideKind of = wide_kind(argument.type()); is_extended(of))
+        if (WideKind of = wide_kind(argument.type());
+            is_extended(of) || is_half(of))
             kind = of;
     /* (before any operand is emitted: the scalar path evaluates them) */
-    if (!is_extended(kind))
+    if (!is_extended(kind) && !is_half(kind))
         return none_value;
     for (Expression argument : e.arguments()) {
-        if (is_extended(wide_kind(argument.type())))
+        if (WideKind of = wide_kind(argument.type());
+            is_extended(of) || is_half(of))
             values.append(wide_address(argument, b));
         else
             values.append(expression(argument, b));
@@ -507,6 +557,9 @@ Optional<Value> Lowering::float_builtin(Expression e, FunctionBuilder &b,
                   compared(Compare::Ne, values[1], values[1]));
     }
     case BuiltinId::Signbit: {
+        if (is_half(kind))
+            return b.binary(Binary::Shr, half_bits(values[0], false, b),
+                            word(15), false, false);
         uint32_t at = 15;
         if (kind == WideKind::Binary128)
             at = 63;

@@ -60,6 +60,11 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         return true;
     }
     WideKind kind = wide_kind(type);
+    /* [abi:calls] SysV's SSE class, AAPCS64's homogeneous aggregates */
+    if (is_half(kind)) {
+        out.append({.offset = base, .scalar = Scalar::U16, .half = true});
+        return true;
+    }
     if (kind == WideKind::X87) {
         out.append({.offset = base, .scalar = Scalar::I64, .x87 = true});
         return true;
@@ -86,7 +91,8 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         bool wide = back_end.target() == vir::Target::X8664linux && layout &&
                     (layout->size == 32 || layout->size == 64);
         if (!layout || is_bool_vector(*vector) ||
-            !scalar_of(vector->element()) ||
+            (!scalar_of(vector->element()) &&
+             !is_half(wide_kind(vector->element()))) ||
             (layout->size != 16 && layout->size != 8 && !wide))
             return false;
         out.append({.offset = base,
@@ -233,9 +239,10 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
             out.passing.kind = Passing::Kind::Result;
         return true;
     }
-    /* [abi:calls] a class of one long double or __float128 alone travels as
-       it does */
-    if (WideKind only = wide_kind(sole_member(type)); is_extended(only)) {
+    /* [abi:calls] a class of one long double, __float128, _Float16 or __bf16
+       alone travels as it does */
+    if (WideKind only = wide_kind(sole_member(type));
+        is_extended(only) || is_half(only)) {
         out.passing = wide_passing(only, result);
         return true;
     }

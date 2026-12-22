@@ -300,7 +300,7 @@ SEMA2_BASES = {
     'unsigned long long int': 'UnsignedLongLongInt',
     'uint32_t': 'UnsignedInt', 'uint64_t': 'UnsignedInt64',
     'wchar_t': 'Wchar', 'float': 'Float', 'double': 'Double',
-    'long double': 'LongDouble', 'size_t': 'Size',
+    'long double': 'LongDouble', 'size_t': 'Size', '_Float16': 'Float16',
 }
 # The rest of what sema2 implements: Clang's record and the BuiltinId of its
 # rule and lowering.  The signature is the record's; of a custom-checked one
@@ -320,6 +320,8 @@ SEMA2_FAMILIES = {
     'BuiltinSetjmp': ('Setjmp',), 'BuiltinLongjmp': ('Longjmp',),
     'HugeVal': ('Infinity',), 'Inf': ('Infinity',),
     'Nan': ('QuietNan',), 'Nans': ('SignalingNan',),
+    'HugeValF16': ('Infinity',), 'InfF16': ('Infinity',),
+    'NanF16': ('QuietNan',),
     'Addc': ('AddCarry',), 'Subc': ('SubCarry',),
     'SaddOverflow': ('AddOverflow',), 'UaddOverflow': ('AddOverflow',),
     'SsubOverflow': ('SubOverflow',), 'UsubOverflow': ('SubOverflow',),
@@ -456,7 +458,7 @@ def sema2_type(text):
     """a type of a prototype: BuiltinType's initializer, None: one sema2 does
     not declare"""
     text = re.sub(r'\b(restrict|_Constant)\b', '', text).strip()
-    match = re.fullmatch(r'([a-z_0-9 ]*?)((?: const| volatile)*)\s*(\**)'
+    match = re.fullmatch(r'([a-zA-Z_0-9 ]*?)((?: const| volatile)*)\s*(\**)'
                          r'( const)?', ' '.join(text.split()))
     if not match or match[1].strip() not in SEMA2_BASES:
         return None

@@ -966,8 +966,6 @@ ExpressionRules::unary_values(Location at, UnaryOperator op, Expression operand)
        unscoped enumeration type"; /10: "The operand of ~ shall have
        integral or unscoped enumeration type" */
     if (type.is_floating_point() && op != UnaryOperator::Complement) {
-        if (auto unmodelled = unmodelled_floating(type.fundamental_type()))
-            return context.not_yet(at, "expr.unary.op", unmodelled->operation);
         return new (context) UnaryExpression(at, op, operand_value, type);
     }
     if (!type.is_integral())

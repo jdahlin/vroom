@@ -248,9 +248,9 @@ basic.stc.thread-constant-initialization	compiles
 basic.stc.thread-wrapper-exports	compiles
 basic.stc.thread.destructor	compiles
 basic.types-literal-class-deep-bases	compiles
-bfloat16-constants	not-yet	expr.const
-bfloat16-vector-constant	not-yet	ext:gnu_vector_size
-bit-cast-class	not-yet	basic.stc.auto
+bfloat16-constants	compiles
+bfloat16-vector-constant	compiles
+bit-cast-class	compiles
 bit-field-narrowing	compiles
 bit-fields-enum-union	compiles
 bit-fields	not-yet	class.bit
@@ -1253,8 +1253,8 @@ ext.clang-trivially-equality-comparable-captureless-lambda-member	not-yet	ext:cl
 ext.clang-trivially-equality-comparable-class	not-yet	ext:clang_type_traits
 ext.clang-using-declarator-attributes	compiles
 ext.clang.coroutine-handle-builtins	compiles
-ext.clang.half-types	not-yet	conv.double
-ext.clang.intrinsic-headers	not-yet	conv.double
+ext.clang.half-types	compiles
+ext.clang.intrinsic-headers	not-yet	ext:gnu_complex
 ext.clang.relocatable-constructor-template	not-yet	ext:clang_type_traits
 ext.clang.source-location-object	not-yet	ext:clang_source_location
 ext.flexible-array-of-class	not-yet	ext:gnu_zero_length_array
@@ -1298,7 +1298,7 @@ extract-return-addr	compiles
 file-scope-asm	compiles
 float-conversion-quiets-snan	not-yet	expr.const
 float128-literal-and-cast	compiles
-float16-constant-folding	not-yet	conv.double
+float16-constant-folding	compiles
 fold-lookahead-template-arguments	compiles
 fold-many-temporaries	not-yet	lex.name
 folded-array-bound	compiles
@@ -2427,7 +2427,14 @@ sema2-friends	compiles
 sema2-function-template-overloads	compiles
 sema2-function-templates	compiles
 sema2-function-type-specialization	compiles
+sema2-half-atomics	compiles
+sema2-half-builtins	compiles
+sema2-half-excess	compiles
+sema2-half-fetch	compiles
 sema2-half-floats	compiles
+sema2-half-objects	compiles
+sema2-half-vectors	compiles
+sema2-half	compiles
 sema2-if-constexpr	compiles
 sema2-if	compiles
 sema2-immediate	compiles
@@ -3272,9 +3279,9 @@ vir-direct-global-init	not-yet	dcl.attr.grammar
 vir-direct-goto-static	compiles
 vir-direct-goto-volatile-bit-field	compiles
 vir-direct-goto	compiles
-vir-direct-half-class	not-yet	conv.double
-vir-direct-half-store	not-yet	dcl.init.list
-vir-direct-half-union	not-yet	conv.double
+vir-direct-half-class	compiles
+vir-direct-half-store	compiles
+vir-direct-half-union	compiles
 vir-direct-handlers	compiles
 vir-direct-initializer-conditional	compiles
 vir-direct-inlined-labels	compiles
@@ -3343,13 +3350,13 @@ vir-direct-virtual-calls	compiles
 vir-direct-vla	not-yet	ext:gnu_attributes
 vir-direct-void-comma	compiles
 vir-direct-volatile-wide-assign	compiles
-vir-direct-wide-arithmetic	not-yet	lex.fcon
-vir-direct-wide	not-yet	conv.double
+vir-direct-wide-arithmetic	compiles
+vir-direct-wide	compiles
 vir-direct-worklist-deep-chain	compiles
 vir-direct-wrapv	compiles
-vir-direct-x86-builtins	not-yet	conv.double
+vir-direct-x86-builtins	not-yet	ext:gnu_complex
 vir-direct-x86-header-calls	compiles
-vir-direct-x86-operators	not-yet	conv.double
+vir-direct-x86-operators	not-yet	ext:gnu_complex
 vir-direct-x87-class-argument	compiles
 virtual-base-address-of-variable	compiles
 virtual-base-conversions	compiles
@@ -3379,7 +3386,7 @@ x86-builtin-constexpr-immediate	compiles
 x86-builtin-pause-rdtsc	compiles
 x86-const-array-written-at-startup	compiles
 x86-fences	compiles
-x86-header-calls	not-yet	conv.double
+x86-header-calls	not-yet	ext:gnu_complex
 x86-invoke-clobbers-memory	compiles
 x86-sse2-intrinsics	compiles
 x86-sse2-ops	compiles

@@ -40,13 +40,6 @@ static uint64_t low_bits(uint32_t count)
    of */
 static uint32_t scalar_size(const Context &context, Type type)
 {
-    switch (type.representation()) {
-    case FundamentalType::Float16:
-    case FundamentalType::Bfloat16:
-        return 0;
-    default:
-        break;
-    }
     auto layout = context.layout(type);
     if (type.is_enumeration())
         layout = context.fundamental_layout(type.representation());
@@ -179,6 +172,8 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
     if (which == FundamentalType::LongDouble ||
         which == FundamentalType::Float128)
         return valued(context.read_floating(from.bytes + offset, which));
+    if (which == FundamentalType::Float16 || which == FundamentalType::Bfloat16)
+        return value(context.half_kept(static_cast<uint16_t>(raw), which));
     if (which == FundamentalType::Float)
         return value(std::bit_cast<uint64_t>(static_cast<double>(
             std::bit_cast<float>(static_cast<uint32_t>(raw)))));
@@ -394,7 +389,9 @@ bool Evaluator::store(Expression at, ConstantAddress to, Type type,
     }
     if (FundamentalType which = type.representation();
         which == FundamentalType::LongDouble ||
-        which == FundamentalType::Float128) {
+        which == FundamentalType::Float128 ||
+        which == FundamentalType::Float16 ||
+        which == FundamentalType::Bfloat16) {
         context.write_floating({.low = stored, .high = high_half}, which,
                                bytes);
         memset(mask, 0xff, size);

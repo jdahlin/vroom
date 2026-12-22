@@ -1016,6 +1016,11 @@ void Lowering::constant_local(Variable v, FunctionBuilder &b)
     if (!scalar || has_two_words(type.atomic_value().representation())) {
         Value object = object_slot(v, b);
         locals[v.index()] = object;
+        if (is_half(wide_kind(type))) {
+            store_wide_constant(object, ConstantValue::of(v.constant_value()),
+                                type, b);
+            return;
+        }
         if (points_to_member_function(type)) {
             store_member_function(
                 member_function_words(type, v.constant_value()), object, b);
@@ -1932,8 +1937,9 @@ Symbol Lowering::constructor_symbol(Function f, bool complete)
 /* a prvalue's value: an int's, or a pointer's */
 Value Lowering::expression(Expression e, FunctionBuilder &b)
 {
-    /* (an assignment's right operand, emitted before its object) */
-    if (assignment && assignment->operand == e)
+    /* (an assignment's right operand, emitted before its object; one kept
+       in float is made a value below) */
+    if (assignment && assignment->operand == e && !assignment->right_float)
         return assignment->right;
     if (common && common->operand == e)
         return common->value;

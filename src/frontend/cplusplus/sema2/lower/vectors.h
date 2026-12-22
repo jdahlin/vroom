@@ -38,6 +38,9 @@ class VectorLowering
        it */
     void copy(Value to, uint32_t to_align, Value from, uint32_t from_align,
               uint64_t size);
+    /* a compound assignment's operand `e` of half lanes that keeps excess
+       precision: the slot of its float lanes; none: no such operand */
+    Optional<Value> excess_lanes(Expression e);
 
   private:
     friend class X86Builtins;
@@ -51,6 +54,8 @@ class VectorLowering
         uint64_t size = 0;
         /* packed bits: the lanes are its bytes */
         bool packed = false;
+        /* _Float16 or __bf16 lanes, held as their bits */
+        WideKind half = WideKind::None;
     };
     using Binary = codegen::gen::Binary;
     using Compare = codegen::gen::Compare;
@@ -59,6 +64,12 @@ class VectorLowering
     Optional<Vector> vector(Type type, Value at);
     Optional<Vector> operand(Expression e);
     bool refuse(Expression e, const char *what);
+    Value lane_value(Expression lane, const Vector &out);
+    Value float_lanes(Expression e, const Vector &shape);
+    Value float_lane(Value slot, uint32_t i);
+    bool half_binary(Expression e, const Vector &out);
+    bool half_convert_lanes(const Vector &out, const Vector &from,
+                            Expression e);
     vir::Type whole_register(uint64_t bytes) const;
     vir::Type integer_register(uint64_t bytes) const;
     Value load(const Vector &x, uint64_t i);
