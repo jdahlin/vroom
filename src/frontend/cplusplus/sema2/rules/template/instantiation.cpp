@@ -14,6 +14,7 @@
  * instantiation is analysed in the template's own scope, not the
  * user's.
  */
+#include "port/stack-guard.h"
 #include "templates.h"
 #include "../../context/specializations.h"
 #include "../../context/expression-nodes.h"
@@ -175,6 +176,10 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
        define it at the end of the translation unit) */
     if (!body)
         return done;
+    if (port::stack_guard_low())
+        return context.not_yet(pattern.where(), "temp.inst",
+                               "an instantiation nested deeper than the "
+                               "stack allows");
     if (context.instantiation_depth >= instantiation_limit)
         return context.ill_formed(pattern.where(), "temp.inst",
                                   "recursive template instantiation "
@@ -616,6 +621,10 @@ Checked
 TemplateRules::instantiate_class(Template of, Class pattern, Class made,
                                  CheckedSpan<const TemplateArgument> arguments)
 {
+    if (port::stack_guard_low())
+        return context.not_yet(pattern.where(), "temp.inst",
+                               "an instantiation nested deeper than the "
+                               "stack allows");
     if (context.instantiation_depth >= instantiation_limit)
         return context.ill_formed(pattern.where(), "temp.inst",
                                   "recursive template instantiation "
