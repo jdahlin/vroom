@@ -769,6 +769,11 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
                 return context.ill_formed(qualifier, "ext:clang_atomic",
                                           "'_Atomic' qualifier may not be "
                                           "applied to a reference");
+        for (SyntaxElement qualifier : qualifiers)
+            if (qualifier.extension_keyword() == ExtensionKeyword::Nullability)
+                return context.ill_formed(qualifier, "ext:clang_nullability",
+                                          "nullability specifier cannot be "
+                                          "applied to a reference");
         /* [dcl.ref]/1: "A declarator that specifies the type 'reference
            to cv void' is ill-formed." */
         if (operand.is_void())
@@ -784,6 +789,7 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
     /* [ext:clang_atomic]: T *_Atomic is _Atomic(T *), the other
        qualifiers the atomic type's */
     SyntaxElement atomic;
+    Optional<const char *> nullability;
     for (SyntaxElement qualifier : qualifiers) {
         /* [dcl.decl]/5: "the cv-qualifier-seq" of a ptr-operator; one
            written twice is the same qualifier (clang: a warning, which
@@ -798,9 +804,26 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
             cv.restrict_ = true;
         else if (qualifier.extension_keyword() == ExtensionKeyword::Atomic)
             atomic = qualifier;
-        /* nullability is not ([ext:clang_nullability]), not analysed
-           yet */
-        else
+        /* [ext:clang_nullability]: a promise about the value, which
+           changes neither the type's identity nor its name: nothing is
+           recorded, but two that differ conflict */
+        else if (qualifier.extension_keyword() ==
+                 ExtensionKeyword::Nullability) {
+            static constexpr std::array spellings{"_Nonnull", "_Nullable",
+                                                  "_Nullable_result",
+                                                  "_Null_unspecified"};
+            for (const char *spelling : spellings) {
+                if (!context.spells(qualifier, spelling))
+                    continue;
+                if (nullability && *nullability != spelling)
+                    return context.ill_formed(
+                        qualifier, "ext:clang_nullability",
+                        "nullability specifier '{}' conflicts with existing "
+                        "specifier '{}'",
+                        spelling, *nullability);
+                nullability = spelling;
+            }
+        } else
             return context.not_yet(qualifier, "dcl.ptr",
                                    "a qualifier of a pointer other than "
                                    "const and volatile");
