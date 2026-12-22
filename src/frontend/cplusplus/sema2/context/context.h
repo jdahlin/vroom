@@ -1037,6 +1037,12 @@ class Context : public Diagnostics
     void names_refused(SyntaxElement e);
     /* ... and a class whose definition was, never complete */
     void definition_refused(Class c);
+    /* a member of `of`, a specialization, that could not be made: its name
+       refused in the class */
+    void member_name_refused(Class of, Name name)
+    {
+        refused_names.append({.scope = of.scope().index(), .name = name});
+    }
     /* the name of `declarator`, of a declaration that failed where no
        declaration-statement records it (a condition's, a for-range's) */
     void declarator_refused(SyntaxElement declarator)
