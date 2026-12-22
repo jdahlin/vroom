@@ -1,6 +1,7 @@
 # PLAN-sema2-declarations: split DeclarationRules by ownership
 
-Status: D0 done (2026-12-22, "D0 results" below); D1-D7 not started.
+Status: D0 and D1 done
+(2026-12-22, "D0 results" and "D1 results" below); D2-D7 not started.
 
 ## Problem
 
@@ -148,6 +149,27 @@ passed; `sema2-programs` 3,376 passed (2,910 compile, 465 not yet, 1
 rejected); `sema2-run -O2` 2,910 passed.  Already failing before any
 change, so compare by name: `sema2-run -O0` 33 failures (symbol
 differences), `sema2-claims` 1 (one layout differs).
+
+## D1 results
+
+- 45 methods that one file alone calls are static functions of it,
+  taking `Context &` where they used it.
+- `DeclaratorMeaning`, `DeclSpecifiers` and `SimpleTypeKeywords` have
+  their own headers (`declarator-meaning.h`, `decl-specifiers.h`,
+  `simple-type-keywords.h`), which `declarations.h` includes.
+- `declarations.h`: 1,440 lines to 1,187.  `sizeof(DeclarationRules)`
+  and every lifetime unchanged.
+- Suite outcomes as in D0, the two earlier failures included.
+
+Left in the class:
+
+- File-local methods that need another class's friendship
+  (`ExpressionRules`) or a type nested in `DeclarationRules`: the
+  structured binding rules, `subobject_initializer`, `new_deduced_type`
+  and `specialized_member`.  Making them functions would widen access.
+- The stateless methods other files call (the virtual-function and
+  function-definition checks): they have no existing owner yet; D4 makes
+  one for the former.
 
 ## D1 — Narrow the interface
 
