@@ -210,10 +210,6 @@ ExpressionRules::assignment_values(Location at,
     if (!left.is_lvalue() || type.is_const() || type.as_array() ||
         type.as_function_type())
         return not_modifiable(at, left);
-    /* (which field is assigned to is known when it runs) */
-    if (designates_bit_field(left) && !designated_bit_field(left))
-        return context.not_yet(at, "expr.cond",
-                               "an assignment to a conditional of bit-fields");
     if (auto reference = type.as_reference())
         return context.not_yet(at, "expr.ass",
                                "an assignment to a reference's type");
@@ -458,10 +454,6 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
     if (!operand.is_lvalue() || type.is_const() || type.as_array() ||
         type.as_function_type())
         return not_modifiable(at, operand);
-    /* (which field is assigned to is known when it runs) */
-    if (designates_bit_field(operand) && !designated_bit_field(operand))
-        return context.not_yet(at, "expr.cond",
-                               "an assignment to a conditional of bit-fields");
     if (type.as_reference())
         return context.not_yet(at, "expr.ass",
                                "an assignment to a reference's type");

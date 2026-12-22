@@ -1,0 +1,5 @@
+sema2-conditional-bit-field-code.cpp:13:31: warning: left operand of comma operator has no effect [-Wunused-value]
+sema2-conditional-bit-field-code.cpp:10:26: error: cannot compile this conditional operator yet [expr.cond]
+sema2-conditional-bit-field-code.cpp:11:26: error: cannot compile this conditional operator yet [expr.cond]
+sema2-conditional-bit-field-code.cpp:12:38: error: cannot compile this conditional operator yet [expr.cond]
+sema2-conditional-bit-field-code.cpp:13:34: error: cannot compile this conditional operator yet [expr.cond]

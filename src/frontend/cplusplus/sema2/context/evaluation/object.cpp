@@ -288,6 +288,9 @@ Evaluated Evaluator::load(Expression glvalue, ConstantAddress from)
     Optional<DataMember> bit_field;
     if (glvalue.kind() != ExpressionKind::Name)
         bit_field = designated_bit_field(glvalue);
+    if (!bit_field && glvalue.kind() == ExpressionKind::Assignment &&
+        designates_bit_field(glvalue))
+        bit_field = chosen_field;
     Evaluated loaded = load_scalar(glvalue, from, type, bit_field);
     if (!loaded)
         return noted_at(first_place(glvalue));
@@ -883,6 +886,42 @@ bool Evaluator::modifiable(Expression at, ConstantAddress to)
     return true;
 }
 
+/* [expr.cond]/5: the object the chosen operand of a conditional of
+   bit-fields designates, through a comma or an assignment */
+Evaluated Evaluator::locate_field(Expression glvalue, bool reads,
+                                  Optional<DataMember> &field)
+{
+    if (glvalue.kind() == ExpressionKind::Conditional) {
+        Restore<Optional<Common>> restore(common, common);
+        if (Evaluated shared = share_common(glvalue); !shared)
+            return shared;
+        Evaluated condition = prvalue(glvalue.condition());
+        if (!condition)
+            return condition;
+        Expression chosen = glvalue.if_false();
+        if (condition.value)
+            chosen = glvalue.if_true();
+        if (chosen.kind() == ExpressionKind::Throw)
+            return discard(chosen);
+        return locate_field(chosen, reads, field);
+    }
+    if (glvalue.kind() == ExpressionKind::Comma) {
+        if (Evaluated left = discard(glvalue.left()); !left)
+            return left;
+        return locate_field(glvalue.right(), reads, field);
+    }
+    chosen_field = none_value;
+    Evaluated place;
+    if (reads || glvalue.kind() == ExpressionKind::Assignment)
+        place = locate(glvalue);
+    else
+        place = locate_assigned(glvalue);
+    field = designated_bit_field(glvalue);
+    if (!field)
+        field = chosen_field;
+    return place;
+}
+
 /* [expr.ass]/1: "The right operand is sequenced before the left operand";
    /6: E1 of E1 op= E2 evaluated once */
 Evaluated Evaluator::assign(Expression e, uint64_t &before)
@@ -900,8 +939,13 @@ Evaluated Evaluator::assign(Expression e, uint64_t &before)
         return right;
     uint64_t right_high = high_half;
     bool reads = static_cast<bool>(e.compound_operator());
+    /* (which of two fields is known when it runs) */
+    bool either = designates_bit_field(object) && !designated_bit_field(object);
+    Optional<DataMember> bit_field;
     Evaluated place;
-    if (reads)
+    if (either)
+        place = locate_field(object, reads, bit_field);
+    else if (reads)
         place = locate(object);
     else
         place = locate_assigned(object);
@@ -916,11 +960,12 @@ Evaluated Evaluator::assign(Expression e, uint64_t &before)
         !active(*in, place.address(), object.type()))
         return stated(object, "assignment to an inactive member of a union "
                               "is not allowed in a constant expression");
-    Optional<DataMember> bit_field;
-    if (object.kind() != ExpressionKind::Name)
+    if (!either && object.kind() != ExpressionKind::Name)
         bit_field = designated_bit_field(object);
     Evaluated old = value(0);
-    if (reads)
+    if (reads && either)
+        old = load_scalar(object, place.address(), object.type(), bit_field);
+    else if (reads)
         old = load(object, place.address());
     if (!old)
         return noted_at(e.where());
@@ -944,6 +989,8 @@ Evaluated Evaluator::assign(Expression e, uint64_t &before)
         return {};
     before = old.value;
     high_half = old_high;
+    if (either)
+        chosen_field = bit_field;
     return place;
 }
 

@@ -52,8 +52,42 @@ constexpr int chosen(bool b)
 static_assert(chosen(true) == 317);
 static_assert(chosen(false) == 1709);
 
+/* clang has no code for an assignment to a conditional of bit-fields, but
+   a constant expression evaluates it; a read through a comma reads the
+   field chosen */
+struct Fields {
+    int a : 4;
+    int b : 6;
+    int n;
+};
+constexpr int assigned(bool c, bool d)
+{
+    Fields t{1, 2, 3};
+    int x = 0;
+    (c ? t.a : t.b) = 9;
+    ++(c ? t.a : t.b);
+    int y = (c ? t.a : t.b)++;
+    int z = ((c ? t.a : t.n) += 20);
+    int w = ((d ? (c ? t.a : t.b) : x) = 70);
+    int v = (0, (c ? t.a : t.b) = 33);
+    ((c ? t.a : t.b) = 5) += 3;
+    return t.a + t.b * 100 + y * 10000 + z * 1000000 + w + x * 3 + v * 7 +
+           t.n * 11;
+}
+static_assert(assigned(false, false) == 23101117 &&
+              assigned(false, true) == 23100843 &&
+              assigned(true, false) == -1059488 &&
+              assigned(true, true) == -1059762);
+Fields two = {-1, 5, 0};
+int through_comma(bool c)
+{
+    return (0, c ? two.a : two.b);
+}
+
 int main()
 {
+    if (through_comma(true) != -1 || through_comma(false) != 5)
+        return 99;
     volatile bool yes = true;
     volatile bool no = false;
 

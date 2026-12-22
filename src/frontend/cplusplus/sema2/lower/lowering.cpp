@@ -2880,6 +2880,21 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
 Value Lowering::assign(Expression e, FunctionBuilder &b)
 {
     Expression object = e.assigned_object();
+    /* [impl.clang]: clang has no code for an assignment to a conditional of
+       bit-fields, which a constant expression evaluates */
+    if (designates_bit_field(object) && !designated_bit_field(object)) {
+        Expression conditional = object;
+        while (conditional.kind() != ExpressionKind::Conditional) {
+            if (conditional.kind() == ExpressionKind::Comma)
+                conditional = conditional.right();
+            else
+                conditional = conditional.assigned_object();
+        }
+        context.ill_formed(conditional.where(), "expr.cond",
+                           "cannot compile this conditional operator yet");
+        failed = true;
+        return b.integer(vir::Type::Ptr, 0);
+    }
     /* [class.copy.assign]/12: of a class, its trivial copy assignment,
        whose parameter is a reference ([class.copy.assign]/2): the right
        operand is evaluated first to the object the reference binds to,

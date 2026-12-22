@@ -358,6 +358,10 @@ class Evaluator
     bool castable(Expression at, Type type, bool from);
     /* (`before`: the object's value until then) */
     Evaluated assign(Expression e, uint64_t &before);
+    /* ... of a target that may be one of two bit-fields: the object chosen,
+       and `field` its bit-field, none when it is none */
+    Evaluated locate_field(Expression glvalue, bool reads,
+                           Optional<DataMember> &field);
     Evaluated assign_class(Expression e, Class c);
     /* a variable of constant value, its bits */
     Evaluated variable_value(Expression name, Variable variable);
@@ -520,6 +524,8 @@ class Evaluator
        is not usable in constant expressions: evaluated when it runs */
     bool dynamic_initializer = false;
     Optional<Assignment> assigning;
+    /* the bit-field the last assignment to a conditional chose */
+    Optional<DataMember> chosen_field;
     /* [ext:gnu_conditional_omitted] the operand of the a ?: b being
        evaluated: its value, or the address of the object it designates */
     struct Common {

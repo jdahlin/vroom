@@ -1135,6 +1135,16 @@ Analysed<Expression> InitializationRules::prvalue(Expression e)
             context.unqualified(e.type()), ValueCategory::Prvalue,
             e.common_operand()));
     }
+    /* (a comma's right operand may be such a conditional: the read is
+       through both) */
+    if (e.kind() == ExpressionKind::Comma && designates_bit_field(e) &&
+        !designated_bit_field(e)) {
+        auto right = prvalue(e.right());
+        if (!right)
+            return right;
+        return Expression(new (context)
+                              CommaResult(e.where(), e.left(), *right));
+    }
     return new (context) LvalueToRvalue{e};
 }
 

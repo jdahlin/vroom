@@ -1,3 +1,4 @@
+_Z13through_commab global
 _ZN4BaseC2Ev weak comdat
 _ZN5Count4goneE global
 _ZN5Count4madeE global
@@ -10,3 +11,4 @@ _ZN7FromIntC2Ei weak comdat
 _ZNK6NumbercviEv weak comdat
 _ZNK7AddresscvPiEv weak comdat
 main global
+two global

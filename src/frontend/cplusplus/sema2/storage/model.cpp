@@ -3217,6 +3217,10 @@ bool designates_bit_field(Expression glvalue)
     if (glvalue.kind() == ExpressionKind::Conditional)
         return designates_bit_field(glvalue.if_true()) ||
                designates_bit_field(glvalue.if_false());
+    if (glvalue.kind() == ExpressionKind::Comma)
+        return designates_bit_field(glvalue.right());
+    if (glvalue.kind() == ExpressionKind::Assignment)
+        return designates_bit_field(glvalue.assigned_object());
     return static_cast<bool>(designated_bit_field(glvalue));
 }
 
