@@ -1484,6 +1484,8 @@ Checked TemplateRules::destructor_selected(Substitution &substitution,
                                            Class pattern, Class made,
                                            Location at)
 {
+    /* (each part's errors are its own) */
+    Failures failed;
     uint32_t selected = 0;
     LookupResult prospective =
         context.lookup_in(pattern.members(), pattern.destructor()->name());
@@ -1495,10 +1497,15 @@ Checked TemplateRules::destructor_selected(Substitution &substitution,
         return done;
     for (Declaration d : prospective) {
         auto eligible = eligible_member(substitution, *d.as_function());
-        if (!eligible)
-            return eligible.failure();
+        if (!eligible) {
+            failed.add(eligible.failure());
+            continue;
+        }
         selected += static_cast<uint32_t>(*eligible);
     }
+    /* (the selection needs every candidate) */
+    if (failed)
+        return failed.failed();
     if (selected == 0)
         return context.ill_formed(at, "class.dtor",
                                   "no viable destructor found for class '{}'",
@@ -1547,6 +1554,8 @@ TemplateRules::instantiate_unnamed_bit_fields(Substitution &substitution,
                                               Class pattern, Class made,
                                               Optional<Declaration> member)
 {
+    /* (each part's errors are its own) */
+    Failures failed;
     size_t have = 0;
     for (auto at = made.first_unnamed_bit_field(); at; have++)
         made.next_unnamed_bit_field(at);
@@ -1559,22 +1568,30 @@ TemplateRules::instantiate_unnamed_bit_fields(Substitution &substitution,
             continue;
         }
         auto type = substitution.type(field.type);
-        if (!type)
-            return type.failure();
-        if (!*type)
-            return context.ill_formed(pattern.where(), "temp.inst",
-                                      "a bit-field's type invalid with the "
-                                      "template's arguments");
+        if (!type) {
+            failed.add(type.failure());
+            continue;
+        }
+        if (!*type) {
+            failed.add(context.ill_formed(pattern.where(), "temp.inst",
+                                          "a bit-field's type invalid with "
+                                          "the template's arguments"));
+            continue;
+        }
         field.type = **type;
         auto width = instantiate_bit_width(substitution, pattern.where(),
                                            Name(0), field.type, field.width,
                                            field.dependent_width);
-        if (!width)
-            return width.failure();
+        if (!width) {
+            failed.add(width.failure());
+            continue;
+        }
         field.width = *width;
         field.dependent_width = none_value;
         context.declare_unnamed_bit_field(made, field);
     }
+    if (failed)
+        return failed.failed();
     return done;
 }
 

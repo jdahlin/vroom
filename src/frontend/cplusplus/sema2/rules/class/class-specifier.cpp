@@ -160,6 +160,8 @@ Checked DeclarationRules::template_attributes(SyntaxElement at, Template of,
    alignment ([ext:gnu_attributes] packed, #pragma pack) */
 Checked DeclarationRules::close_layout(Class defined)
 {
+    /* (each part's errors are its own) */
+    Failures failed;
     SymbolAttributes of_class = defined.symbol_attributes();
     if (of_class.alignment_limit && defined.is_polymorphic())
         return context.not_yet(defined.where(), "cpp.pragma",
@@ -178,17 +180,21 @@ Checked DeclarationRules::close_layout(Class defined)
         auto member = d.as_data_member();
         if (!member)
             continue;
-        if (other_layout && member->bit_width())
-            return context.not_yet(member->where(), "class.bit",
-                                   "a bit-field of Microsoft's layout in a "
-                                   "class with virtual bases");
+        if (other_layout && member->bit_width()) {
+            failed.add(context.not_yet(member->where(), "class.bit",
+                                       "a bit-field of Microsoft's layout in "
+                                       "a class with virtual bases"));
+            continue;
+        }
         /* (a packed class gives its members the alignment 1 whatever their
            types') */
         if (member->symbol_attributes().alias_alignment && !of_class.packed)
-            return context.not_yet(member->where(), "ext:gnu_attributes",
-                                   "a data member whose type has another "
-                                   "alignment");
+            failed.add(context.not_yet(member->where(), "ext:gnu_attributes",
+                                       "a data member whose type has another "
+                                       "alignment"));
     }
+    if (failed)
+        return failed.failed();
     return done;
 }
 

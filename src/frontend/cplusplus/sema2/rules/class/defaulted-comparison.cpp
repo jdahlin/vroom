@@ -269,6 +269,8 @@ Checked ComparisonRules::declare_equality(Class of)
        except that the return type is replaced with bool and the
        declarator-id is replaced with operator==" */
     Type bool_ = Type::fundamental(FundamentalType::Bool);
+    /* (each function's errors are its own) */
+    Failures failed;
     for (Function from : defaulted) {
         FunctionParameters given = from.declared_parameters();
         FunctionParameters parameters = context.parameters_start();
@@ -288,28 +290,39 @@ Checked ComparisonRules::declare_equality(Class of)
             if (Checked virtual_ =
                     DeclarationRules::instantiated_virtual_function(
                         context, made, of, from);
-                !virtual_)
-                return virtual_;
+                !virtual_) {
+                failed.add(virtual_);
+                continue;
+            }
             /* (whether an `override` is of this function too) */
             if (DeclarationRules::overrides_any(from, of) &&
                 !DeclarationRules::overrides_any(made, of))
-                return context.not_yet(from.where(), "class.compare.default",
-                                       "the operator== of an operator<=> that "
-                                       "overrides, itself overriding nothing");
+                failed.add(context.not_yet(
+                    from.where(), "class.compare.default",
+                    "the operator== of an operator<=> that overrides, itself "
+                    "overriding nothing"));
             continue;
         }
+        bool before = false;
         for (Declaration d : from.scope())
-            if (d.name() == equality && d.as_function() &&
-                OverloadResolution::same_parameters(*d.as_function(), from))
-                return context.not_yet(from.where(), "class.compare.default",
+            before =
+                before ||
+                (d.name() == equality && d.as_function() &&
+                 OverloadResolution::same_parameters(*d.as_function(), from));
+        if (before) {
+            failed.add(context.not_yet(from.where(), "class.compare.default",
                                        "the operator== of an operator<=>, "
-                                       "declared before its class");
+                                       "declared before its class"));
+            continue;
+        }
         Function made = context.declare_hidden_function(
             from.scope(), from.where(), equality, bool_, parameters,
             from.constexpr_kind());
         context.befriend(of, made);
         made.mark_defaulted_comparison(context, true);
     }
+    if (failed)
+        return failed.failed();
     return done;
 }
 

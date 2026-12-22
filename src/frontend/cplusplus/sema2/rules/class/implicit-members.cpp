@@ -626,6 +626,8 @@ static Expression moved(Context &context, Location at, Expression object)
 Checked SpecialMemberRules::copied_subobjects(Function f, CopyMember kind,
                                               Location at, Expression from)
 {
+    /* (each part's errors are its own) */
+    Failures failed;
     Class c = *f.object_class();
     OwnedArray<Declaration> initialized;
     OwnedArray<Expression> values;
@@ -640,8 +642,10 @@ Checked SpecialMemberRules::copied_subobjects(Function f, CopyMember kind,
         arguments.append(new (context) BaseSubobject(from, base.base));
         auto value =
             initialization.construct(SyntaxElement(), at, base.base, arguments);
-        if (!value)
-            return value.failure();
+        if (!value) {
+            failed.add(value.failure());
+            continue;
+        }
         initialized.append(base.base);
         values.append(*value);
     }
@@ -653,8 +657,10 @@ Checked SpecialMemberRules::copied_subobjects(Function f, CopyMember kind,
         Type type = member->type();
         Expression source =
             expressions.data_member_access(at, from, *member, false);
-        if (is_atomic_class(element_type(type)))
-            return atomic_member_copied(at, *member, source);
+        if (is_atomic_class(element_type(type))) {
+            failed.add(atomic_member_copied(at, *member, source));
+            continue;
+        }
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Return,
                       .written = {},
@@ -664,10 +670,12 @@ Checked SpecialMemberRules::copied_subobjects(Function f, CopyMember kind,
             auto inner = element.as_class();
             if (inner && !selected(c, *inner, kind, element.qualifiers(),
                                    source.type().qualifiers(), false)
-                              .trivial)
-                return context.not_yet(at, "class.copy.ctor",
-                                       "copying an array of a class with a "
-                                       "non-trivial copy constructor");
+                              .trivial) {
+                failed.add(context.not_yet(at, "class.copy.ctor",
+                                           "copying an array of a class with "
+                                           "a non-trivial copy constructor"));
+                continue;
+            }
             /* (the elements' definition is needed, for its errors) */
             if (inner && copies_atomic_class(*inner, kind)) {
                 ScratchFrame<Expression> one(context.scratch);
@@ -675,8 +683,10 @@ Checked SpecialMemberRules::copied_subobjects(Function f, CopyMember kind,
                     at, element_type(source.type()), source.category()));
                 if (auto made = initialization.construct(SyntaxElement(), at,
                                                          *inner, one);
-                    !made)
-                    return made.failure();
+                    !made) {
+                    failed.add(made.failure());
+                    continue;
+                }
             }
             initialized.append(d);
             values.append(new (context) ArrayValue(source));
@@ -688,11 +698,15 @@ Checked SpecialMemberRules::copied_subobjects(Function f, CopyMember kind,
         if (!type.as_reference())
             type = type.unqualified();
         auto value = initialization.copy_initialize(type, source);
-        if (!value)
-            return value.failure();
+        if (!value) {
+            failed.add(value.failure());
+            continue;
+        }
         initialized.append(d);
         values.append(*value);
     }
+    if (failed)
+        return failed.failed();
     f.set_member_initializers(
         context,
         CheckedSpan<const Declaration>(initialized.data(), initialized.size()),
@@ -724,6 +738,8 @@ SpecialMemberRules::assigned_subobjects(CopyMember kind, Location at,
                                         Expression from,
                                         ScratchFrame<Statement> &statements)
 {
+    /* (each part's errors are its own) */
+    Failures failed;
     ExpressionRules expressions(context);
     auto this_ = expressions.this_expression(at);
     if (!this_)
@@ -745,8 +761,10 @@ SpecialMemberRules::assigned_subobjects(CopyMember kind, Location at,
         auto assigned = expressions.class_assignment(
             at, new (context) BaseSubobject(object, base.base),
             new (context) BaseSubobject(from, base.base), true, c);
-        if (!assigned)
-            return assigned.failure();
+        if (!assigned) {
+            failed.add(assigned.failure());
+            continue;
+        }
         statements.append(new (context) ExpressionStatementNode(at, *assigned));
     }
     for (Declaration d : c.members()) {
@@ -763,10 +781,13 @@ SpecialMemberRules::assigned_subobjects(CopyMember kind, Location at,
             auto inner = element.as_class();
             if (inner && !selected(c, *inner, kind, element.qualifiers(),
                                    right.type().qualifiers(), false)
-                              .trivial)
-                return context.not_yet(at, "class.copy.assign",
-                                       "assigning an array of a class with a "
-                                       "non-trivial assignment operator");
+                              .trivial) {
+                failed.add(context.not_yet(at, "class.copy.assign",
+                                           "assigning an array of a class "
+                                           "with a non-trivial assignment "
+                                           "operator"));
+                continue;
+            }
             assigned = Expression(new (context) AssignmentExpression(
                 at, left, right, right, none_value));
         } else if (left.type().as_class()) {
@@ -775,10 +796,14 @@ SpecialMemberRules::assigned_subobjects(CopyMember kind, Location at,
             assigned =
                 expressions.assignment_values(at, none_value, left, right);
         }
-        if (!assigned)
-            return assigned.failure();
+        if (!assigned) {
+            failed.add(assigned.failure());
+            continue;
+        }
         statements.append(new (context) ExpressionStatementNode(at, *assigned));
     }
+    if (failed)
+        return failed.failed();
     statements.append(new (context) ReturnNode(at, object));
     return done;
 }
