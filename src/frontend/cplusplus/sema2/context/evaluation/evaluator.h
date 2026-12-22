@@ -441,6 +441,10 @@ class Evaluator
     bool end_full_expression(uint32_t mark, Expression at);
     Flow leave(uint32_t mark, Flow flow);
 
+    /* ---- allocation (allocation.cpp) ---- */
+    Evaluated allocate(Expression e);
+    Evaluated deallocate(Expression e);
+
     /* ---- vectors (vector.cpp) ---- */
     Evaluated lane(Expression at, ConstantAddress vector, VectorType type,
                    uint32_t i);

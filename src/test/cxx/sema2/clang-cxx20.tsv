@@ -1,5 +1,5 @@
 # RUN	outcome [subclause]: the C++20 runs of clang/test/CXX under -fsema2; vtest sema2 --bless
-CXX/basic/basic.def.odr/p2-typeid.cpp	not-yet	expr.const
+CXX/basic/basic.def.odr/p2-typeid.cpp	agree
 CXX/basic/basic.def.odr/p2.cpp	agree
 CXX/basic/basic.link/p8.cpp	not-yet	basic.link
 CXX/basic/basic.lookup/basic.lookup.unqual/p3.cpp	not-yet	expr.prim.id.unqual
@@ -32,7 +32,7 @@ CXX/dcl.dcl/dcl.spec/dcl.constexpr/dtor.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p1.cpp	not-yet	dcl.pre
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p3.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp	agree
-CXX/dcl.dcl/dcl.spec/dcl.constexpr/p9.cpp	not-yet	expr.const
+CXX/dcl.dcl/dcl.spec/dcl.constexpr/p9.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.constinit/p1.cpp	not-parsed
 CXX/dcl.dcl/dcl.spec/dcl.constinit/p2.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.constinit/p3.cpp	agree
@@ -286,7 +286,7 @@ SemaCXX/constexpr-builtin-bit-cast.cpp	not-yet	ext:clang_bit_cast
 SemaCXX/constexpr-builtin-bit-cast.cpp#2	not-yet	ext:clang_bit_cast
 SemaCXX/constexpr-builtin-stdc-memreverse8.cpp	agree
 SemaCXX/constexpr-default-init-value-crash.cpp	agree
-SemaCXX/constexpr-frame-describe.cpp	not-yet	expr.const
+SemaCXX/constexpr-frame-describe.cpp	agree
 SemaCXX/constexpr-function-recovery-crash.cpp	not-parsed
 SemaCXX/constexpr-if.cpp	agree
 SemaCXX/constexpr-late-instantiation.cpp	not-yet	temp.point
@@ -295,7 +295,7 @@ SemaCXX/constexpr-single-element-array.cpp	agree
 SemaCXX/constexpr-string.cpp	not-yet	expr.const
 SemaCXX/constexpr-string.cpp#2	not-yet	expr.const
 SemaCXX/constexpr-string.cpp#3	not-yet	dcl.pre
-SemaCXX/constexpr-turing-cxx2a.cpp	not-yet	expr.const
+SemaCXX/constexpr-turing-cxx2a.cpp	agree
 SemaCXX/constexpr-vectors-access-elements.cpp	agree
 SemaCXX/constexpr-x86-avx-builtins.cpp	not-yet	ext:gnu_complex
 SemaCXX/constexpr-x86-avx512f-builtins.cpp	not-yet	ext:gnu_complex
@@ -778,9 +778,9 @@ src/test/cxx/sema/gram/expr.alignof-variable.cpp	not-yet	ext:gnu_alignof_express
 src/test/cxx/sema/gram/expr.const-address-of-call-opaque-array.cpp	agree
 src/test/cxx/sema/gram/expr.const-allocation-leak.ill-formed.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-array-bound-consteval-lambda.cpp	agree
-src/test/cxx/sema/gram/expr.const-array-delete-first-element.cpp	not-yet	expr.const
-src/test/cxx/sema/gram/expr.const-array-delete-lifetime.cpp	not-yet	expr.const
-src/test/cxx/sema/gram/expr.const-array-new-init.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-array-delete-first-element.cpp	agree
+src/test/cxx/sema/gram/expr.const-array-delete-lifetime.cpp	agree
+src/test/cxx/sema/gram/expr.const-array-new-init.cpp	not-yet	dcl.init.aggr
 src/test/cxx/sema/gram/expr.const-array-unknown-bound.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-assume-aligned-arguments.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-assume-aligned.cpp	not-yet	expr.const
@@ -800,13 +800,13 @@ src/test/cxx/sema/gram/expr.const-construct-at-heap.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-construct-at-inactive-union.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-construct-at-member.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-copy-through-local-reference.cpp	agree
-src/test/cxx/sema/gram/expr.const-cxx20-array-new-delete.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-cxx20-array-new-delete.cpp	agree
 src/test/cxx/sema/gram/expr.const-cxx20-dynamic-cast.cpp	not-yet	expr.const
-src/test/cxx/sema/gram/expr.const-cxx20-new-delete-eval.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-cxx20-new-delete-eval.cpp	agree
 src/test/cxx/sema/gram/expr.const-cxx20-virtual-call.cpp	agree
 src/test/cxx/sema/gram/expr.const-defaulted-cmp-base-and-write-end.cpp	agree
-src/test/cxx/sema/gram/expr.const-delete-past-the-end.cpp	not-yet	expr.const
-src/test/cxx/sema/gram/expr.const-delete-scalar-temporary.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-delete-past-the-end.cpp	agree
+src/test/cxx/sema/gram/expr.const-delete-scalar-temporary.cpp	agree
 src/test/cxx/sema/gram/expr.const-dmi-consteval-in-ctor.cpp	agree
 src/test/cxx/sema/gram/expr.const-dmi-consteval.cpp	agree
 src/test/cxx/sema/gram/expr.const-dmi-self-construct.cpp	not-yet	class.mem
@@ -838,7 +838,7 @@ src/test/cxx/sema/gram/expr.const-mutable-member-read.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-narrowing-to-float.cpp	agree
 src/test/cxx/sema/gram/expr.const-non-constexpr-call.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-nonnull-bitcast-src-new-bound.cpp	agree
-src/test/cxx/sema/gram/expr.const-nothrow-array-new.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-nothrow-array-new.cpp	agree
 src/test/cxx/sema/gram/expr.const-null-member-ptr-and-freed.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-nullptr-prvalue.cpp	agree
 src/test/cxx/sema/gram/expr.const-opaque-array-bounds.ill-formed.cpp	agree

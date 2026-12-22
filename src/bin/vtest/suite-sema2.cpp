@@ -181,6 +181,14 @@ char *run_directory(const Run &r)
     return directory;
 }
 
+/* whether the line at `line` is another "in instantiation of" note */
+static bool next_line_instantiation(const char *line)
+{
+    const char *end = strchr(line, '\n');
+    const char *note = strstr(line, ": note: in instantiation of ");
+    return note && (!end || note < end);
+}
+
 void run_one(Run &r)
 {
     Array<char *> args = run_options(r);
@@ -220,7 +228,8 @@ void run_one(Run &r)
     /* [.../]NAME:LINE:COL: error: MESSAGE, NAME the test's file; an error
        elsewhere counts as line 0, which clang never has.  A note "in
        instantiation of ... requested here" is an error line too: the
-       oracle's err= lists an instantiation's point with its error (inst=) */
+       oracle's err= lists an instantiation's point with its error (inst=),
+       of notes one after another the last one's, the outermost */
     Array<int> lines;
     /* (asked before the lines are cut apart below) */
     bool in_error = strstr(diagnostics, "-fsema2: analysed what parsed");
@@ -235,7 +244,8 @@ void run_one(Run &r)
         char *error = strstr(line, ": error: ");
         if (!error)
             if (char *note = strstr(line, ": note: in instantiation of "))
-                error = note;
+                if (!next || !next_line_instantiation(next + 1))
+                    error = note;
         /* (a constraint's check and a concept's too) */
         if (!error)
             if (char *note = strstr(line, ": note: while checking "))

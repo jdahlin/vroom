@@ -663,7 +663,7 @@ constexpr-member-pointer-equality	compiles
 constexpr-member-redeclaration	compiles
 constexpr-members	compiles
 constexpr-memmove-builtin	compiles
-constexpr-new-delete	not-yet	expr.const
+constexpr-new-delete	compiles
 constexpr-nullptr-t-value	compiles
 constexpr-pointers	compiles
 constexpr-postponed-implicit-ctor	compiles
@@ -1691,7 +1691,7 @@ member-operator-function-id	compiles
 member-overloads-defined-outside	compiles
 member-pointer-anonymous-union	compiles
 member-pointer-array-value-init	compiles
-member-pointer-class-result	not-yet	expr.const
+member-pointer-class-result	compiles
 member-pointer-dynamic-table	compiles
 member-pointer-substitution-failure	not-yet	expr.mptr.oper
 member-pointer-template-arg-sfinae	compiles

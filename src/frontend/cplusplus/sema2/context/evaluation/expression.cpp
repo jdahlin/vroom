@@ -456,7 +456,9 @@ Evaluated Evaluator::node(Expression e)
     /* [expr.const]/5: transient allocations, and a dynamic_cast or typeid
        of an object's dynamic type, are not modelled */
     case ExpressionKind::New:
+        return allocate(e);
     case ExpressionKind::Delete:
+        return deallocate(e);
     case ExpressionKind::Destroy:
     case ExpressionKind::TypeId:
     case ExpressionKind::DynamicCast:

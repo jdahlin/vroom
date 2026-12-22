@@ -76,6 +76,8 @@ class ConstantMemory
     /* the variable the object is, when it is one */
     Optional<DeclarationIndex> named_by(uint32_t at) const
     {
+        if (at & heap_bit)
+            return none_value;
         return names[at];
     }
     /* the innermost object of `variable` from `base` on */
@@ -88,6 +90,8 @@ class ConstantMemory
     }
     Object &operator[](uint32_t at)
     {
+        if (at & heap_bit)
+            return allocations[at & ~heap_bit].object;
         return objects[at];
     }
     ConstantAddress address(uint32_t at) const
@@ -104,16 +108,51 @@ class ConstantMemory
     /* its lifetime ends, its place on the stack kept */
     void end(uint32_t at)
     {
-        places[objects[at].serial] = 0;
+        places[(*this)[at].serial] = 0;
     }
     ConstantView view(uint32_t at)
     {
+        if (at & heap_bit)
+            return view(heap, allocations[at & ~heap_bit].object.block);
         return view(stack, objects[at].block);
     }
 
-    /* ([expr.new]: storage a new-expression allocates in an evaluation is
-       an object here too, one whose lifetime a delete-expression ends; one
-       still alive at the outermost evaluation's end is /5.17's failure) */
+    /* [expr.new]: storage a new-expression allocated: an object apart from
+       the stack, which a delete-expression ends */
+    struct Allocation {
+        Object object;
+        /* the new-expression's */
+        ExpressionIndex made;
+        bool array = false;
+        /* its destructor runs */
+        bool deleting = false;
+    };
+    /* a new one, its place as find() gives it (none: as push) */
+    Optional<ConstantAddress> allocate(StoredType type, uint32_t size,
+                                       uint32_t unions, ExpressionIndex made,
+                                       bool array);
+    static bool allocated(uint32_t at)
+    {
+        return (at & heap_bit) != 0;
+    }
+    Allocation &allocation(uint32_t at)
+    {
+        return allocations[at & ~heap_bit];
+    }
+    uint32_t allocation_count() const
+    {
+        return allocations.size();
+    }
+    /* [expr.const]/5.17: the first from `mark` on that still lives */
+    Optional<ExpressionIndex> leaked(uint32_t mark) const
+    {
+        for (uint32_t i = mark; i < allocations.size(); i++)
+            if (places[allocations[i].object.serial])
+                return allocations[i].made;
+        return none_value;
+    }
+    /* an evaluation's end: what it allocated goes */
+    void release(uint32_t mark);
     /* the blocks that outlive their evaluation: a constant variable's
        value and the temporaries it extends */
     uint32_t keep(uint32_t object);
@@ -164,6 +203,7 @@ class ConstantMemory
     void restart();
 
   private:
+    static constexpr uint32_t heap_bit = 1U << 31;
     static ConstantView view(OwnedArray<uint64_t> &arena,
                              const ConstantBlock &block)
     {
@@ -191,6 +231,8 @@ class ConstantMemory
     OwnedArray<Object> objects;
     OwnedArray<Optional<DeclarationIndex>> names;
     OwnedArray<uint64_t> stack;
+    OwnedArray<Allocation> allocations;
+    OwnedArray<uint64_t> heap;
     /* by serial: 1 more than the object's place, 0 of one that has ended */
     OwnedArray<uint32_t> places;
     OwnedArray<uint64_t> kept_bytes;
