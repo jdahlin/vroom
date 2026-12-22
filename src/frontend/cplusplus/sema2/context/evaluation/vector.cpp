@@ -61,8 +61,8 @@ Evaluated Evaluator::vector_value(Expression e)
     return object;
 }
 
-/* [ext:gnu_vector_size]: the vector object at `place` given a value only vectors
-   have: false, and no failure, when `made` says `e` is another */
+/* [ext:gnu_vector_size]: the vector object at `place` given a value only
+   vectors have: false, and no failure, when `made` says `e` is another */
 bool Evaluator::vector_lanes(ConstantAddress place, VectorType type,
                              Expression e, bool &made)
 {

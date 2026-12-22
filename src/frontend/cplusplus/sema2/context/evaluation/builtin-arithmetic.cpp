@@ -79,9 +79,9 @@ static Optional<VfoldStdcKind> stdc_operation_of(BuiltinId id)
     }
 }
 
-/* [impl.clang]: the bit operations of `x`, an unsigned number of `width` bits,
-   with a rotation's `count`; none: one that has no value (the zeros of zero), or
-   no such builtin */
+/* [impl.clang]: the bit operations of `x`, an unsigned number of `width`
+   bits, with a rotation's `count`; none: one that has no value (the zeros of
+   zero), or no such builtin */
 static Optional<common::UInt128> bit_value(BuiltinId id, common::UInt128 x,
                                            unsigned width,
                                            common::UInt128 count,

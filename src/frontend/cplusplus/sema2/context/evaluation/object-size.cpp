@@ -168,8 +168,8 @@ Optional<Evaluator::Extent> Evaluator::extent_of(Expression glvalue)
     }
 }
 
-/* [impl.clang]: what `at`, a pointer to `pointee` into an object of type `root`,
-   points to */
+/* [impl.clang]: what `at`, a pointer to `pointee` into an object of type
+   `root`, points to */
 Optional<Evaluator::Extent> Evaluator::value_extent(ConstantAddress at,
                                                     Type root, Type pointee)
 {
@@ -299,9 +299,9 @@ Optional<Evaluator::Extent> Evaluator::pointer_extent(Expression pointer)
     return Extent{.type = points->pointee()};
 }
 
-/* [impl.clang]: an object the operand does not tell: the largest size, or the
-   least of the kinds that ask for a minimum, where the operand has effects; else
-   no constant (run-time code has the same answer) */
+/* [impl.clang]: an object the operand does not tell: the largest size, or
+   the least of the kinds that ask for a minimum, where the operand has
+   effects; else no constant (run-time code has the same answer) */
 Evaluated Evaluator::unknown_size(Expression call, Expression pointer,
                                   uint64_t kind)
 {
