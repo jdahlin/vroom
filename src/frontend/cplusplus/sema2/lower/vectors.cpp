@@ -1491,7 +1491,9 @@ bool Lowering::vector_passed_as(VectorType vector, bool result,
            any other, a result in xmm0, a wider one through a pointer; 8 or
            less, of integers, is one integer register: the bits of a small
            class) */
-        if (packed)
+        /* (clang splits a vector of __int128 into 64-bit registers: not
+           yet) */
+        if (packed || vector.element().is_int128())
             return false;
         if (size >= 16) {
             out.classes[0] = vir::VirClassV128;

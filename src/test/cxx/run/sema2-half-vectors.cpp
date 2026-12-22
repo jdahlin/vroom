@@ -1,6 +1,5 @@
 // std: c++20
 /* cxx-run-flags: -fsema2 -ffp-contract=off */
-/* cxx-run-requires: os!=windows */
 /* [ext:clang_float16] vectors of _Float16 and __bf16: operators with
    clang's excess precision, comparisons, shuffles, conversions and calls */
 extern "C" int printf(const char*, ...);

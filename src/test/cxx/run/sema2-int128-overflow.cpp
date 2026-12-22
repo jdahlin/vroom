@@ -1,6 +1,5 @@
 // std: c++20
 /* cxx-run-flags: -fsema2 */
-/* cxx-run-requires: os!=windows */
 /* [impl.clang] the overflow builtins and bit counts with __int128 operands
    of mixed types, a hash of their answers */
 extern "C" int printf(const char*, ...);

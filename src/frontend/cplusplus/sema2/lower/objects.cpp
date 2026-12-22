@@ -251,9 +251,9 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
         return true;
     }
     /* [abi:calls] a class of one long double, __float128, _Float16 or __bf16
-       alone travels as it does */
+       alone travels as it does, but not on Windows x64 */
     if (WideKind only = wide_kind(sole_member(type));
-        is_extended(only) || is_half(only)) {
+        !back_end.windows() && (is_extended(only) || is_half(only))) {
         out.passing = wide_passing(only, result);
         return true;
     }

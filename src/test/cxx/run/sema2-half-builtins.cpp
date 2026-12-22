@@ -1,6 +1,5 @@
 // std: c++20
 /* cxx-run-flags: -fsema2 */
-/* cxx-run-requires: os!=windows */
 /* [ext:clang_float16] the builtins of _Float16: NaNs with their payloads,
    infinities, classification and comparisons */
 #include <stdio.h>

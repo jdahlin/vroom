@@ -1,6 +1,5 @@
 // std: c++20
 /* cxx-run-flags: -fsema2 */
-/* cxx-run-requires: os!=windows */
 /* [ext:clang_float16] atomic _Float16 and __bf16 objects, their operations,
    varargs, template arguments and class conversions */
 extern "C" int printf(const char*, ...);
