@@ -1251,9 +1251,25 @@ Analysed<Expression> Substitution::destroyed(Expression pattern)
 
 Analysed<Expression> Substitution::expression(Expression pattern)
 {
-    Location at = pattern.where();
     if (shared && shared->from == pattern)
         return shared->to;
+    /* (each in a frame of its own, ended before the operands': what nests
+       deeply, a specialization naming the next, needs little stack) */
+    if (pattern.kind() == ExpressionKind::VariableTemplateId)
+        return variable_template_id(pattern);
+    bool by_operands = false;
+    auto made = of_kind(pattern, by_operands);
+    if (!made || !by_operands)
+        return made;
+    return of_substituted_operands(pattern);
+}
+
+/* the kinds substituted by a rule of their own; `by_operands`: `pattern` is
+   what its substituted operands make */
+Analysed<Expression> Substitution::of_kind(Expression pattern,
+                                           bool &by_operands)
+{
+    Location at = pattern.where();
     switch (pattern.kind()) {
     case ExpressionKind::TemplateParameterValue: {
         /* [temp.param]/8: what the parameter names with its argument */
@@ -1315,8 +1331,6 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         VBUG("a requirement substituted apart from its requires-expression");
     case ExpressionKind::OverloadSet:
         return overload_set(pattern);
-    case ExpressionKind::VariableTemplateId:
-        return variable_template_id(pattern);
     case ExpressionKind::TypeTrait:
         return type_trait(pattern);
     case ExpressionKind::SizeOf:
@@ -1450,6 +1464,12 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     default:
         break;
     }
+    by_operands = true;
+    return pattern;
+}
+
+Analysed<Expression> Substitution::of_substituted_operands(Expression pattern)
+{
     ScratchFrame<Expression> substituted(context.scratch);
     Restore<Optional<SharedOperand>> operand(shared, shared);
     bool assignment = pattern.kind() == ExpressionKind::Assignment;

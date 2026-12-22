@@ -853,6 +853,10 @@ class Substitution
     [[gnu::noinline]] Analysed<Expression>
     variable_template_id(Expression pattern);
     [[gnu::noinline]] Analysed<Expression> type_trait(Expression pattern);
+    [[gnu::noinline]] Analysed<Expression> of_kind(Expression pattern,
+                                                   bool &by_operands);
+    [[gnu::noinline]] Analysed<Expression>
+    of_substituted_operands(Expression pattern);
     [[gnu::noinline]] Analysed<Expression> size_of(Expression pattern);
     [[gnu::noinline]] Analysed<Optional<Expression>> named(Expression pattern);
     [[gnu::noinline]] Analysed<Expression> destroyed(Expression pattern);

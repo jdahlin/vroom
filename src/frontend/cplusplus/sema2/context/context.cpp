@@ -2060,7 +2060,7 @@ static bool multiple_inheritance_model(Class c)
     return false;
 }
 
-/* [ext:microsoft_abi]: a pointer to data member is an int's offset; to
+/* [impl.clang]: a pointer to data member is an int's offset; to
    member function, a pointer, and under multiple inheritance an adjustment
    beside it.  A class with virtual bases or not yet complete has other
    models, not laid out yet */
