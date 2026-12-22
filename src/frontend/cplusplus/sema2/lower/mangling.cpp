@@ -2,6 +2,10 @@
  * mangling.cpp: [abi:mangling] the symbols of sema2's entities.
  */
 #include "mangling.h"
+
+#include <algorithm>
+#include <array>
+#include <string_view>
 #include "linkage.h"
 #include "../context/encodable.h"
 #include "../context/equivalence.h"
@@ -46,6 +50,30 @@ static constexpr std::array<char, 13> unnamed_namespace = {"_GLOBAL__N_1"};
  * one the C run time calls ([basic.start.main]/1; every Itanium
  * implementation spells it main).
  */
+/* a few tags, each once */
+struct Mangler::AbiTags {
+    std::array<Name, 8> names{Name(0), Name(0), Name(0), Name(0),
+                              Name(0), Name(0), Name(0), Name(0)};
+    uint32_t count = 0;
+    bool full = false;
+    bool has(Name tag) const
+    {
+        for (uint32_t i = 0; i < count; i++)
+            if (names[i] == tag)
+                return true;
+        return false;
+    }
+    void add(Name tag)
+    {
+        if (has(tag))
+            return;
+        if (count == names.size())
+            full = true;
+        else
+            names[count++] = tag;
+    }
+};
+
 bool Mangler::is_exempt(Declaration entity) const
 {
     /* [dcl.link]/1: C language linkage, of external linkage */
@@ -67,7 +95,9 @@ bool Mangler::is_exempt(Declaration entity) const
                 next && next->binding())
                 return false;
     }
-    return entity.scope().is_global() && !entity.declared_internal();
+    /* ([impl.clang]: a variable with abi tags is mangled) */
+    return entity.scope().is_global() && !entity.declared_internal() &&
+           !tags_of(entity).count;
 }
 
 void Mangler::implicit_member_symbol(Class c, itanium::Terminal variant)
@@ -1414,6 +1444,134 @@ static Optional<Name> first_member_name(Class c)
  * that it differs from an external one of another unit
  */
 void Mangler::unqualified_name(Declaration entity)
+{
+    unqualified_name_without_tags(entity);
+    abi_tags(entity);
+}
+
+/* the tags of `entity` and of the scopes around it */
+void Mangler::declared_tags(Declaration entity, AbiTags &tags) const
+{
+    for (Optional<Declaration> d = entity; d; d = d->scope().owner()) {
+        if (auto tag = d->abi_tag())
+            tags.add(*tag);
+        if (d->scope().is_global())
+            break;
+    }
+}
+
+/* [impl.clang]: the tags of the types `type` is made of */
+void Mangler::type_tags(Type type, AbiTags &tags) const
+{
+    if (auto pointer = type.as_pointer()) {
+        type_tags(pointer->pointee(), tags);
+        return;
+    }
+    if (auto reference = type.as_reference()) {
+        type_tags(reference->referred(), tags);
+        return;
+    }
+    if (auto array = type.as_array()) {
+        type_tags(array->element(), tags);
+        return;
+    }
+    if (auto member = type.as_member_pointer()) {
+        type_tags(member->class_type(), tags);
+        type_tags(member->member_type(), tags);
+        return;
+    }
+    if (auto function = type.as_function_type()) {
+        type_tags(function->return_type(), tags);
+        for (Type parameter : function->parameter_types())
+            type_tags(parameter, tags);
+        return;
+    }
+    if (auto enumeration = type.as_enumeration()) {
+        declared_tags(*enumeration, tags);
+        return;
+    }
+    auto class_ = type.as_class();
+    if (!class_)
+        return;
+    declared_tags(*class_, tags);
+    if (auto made = class_->specialization())
+        for (uint32_t i = 0; i < made->argument_count(); i++) {
+            TemplateArgument argument = made->argument(i);
+            if (argument.kind == TemplateArgumentKind::Type)
+                type_tags(made->argument_type(i), tags);
+            if (argument.kind != TemplateArgumentKind::Pack)
+                continue;
+            Specialization pack = made->elements(i);
+            for (uint32_t e = 0; e < pack.argument_count(); e++)
+                if (pack.argument(e).kind == TemplateArgumentKind::Type)
+                    type_tags(pack.argument_type(e), tags);
+        }
+}
+
+/*
+ * [abi:mangle.abi-tag]:
+ *
+ *     <abi-tags> ::= <abi-tag> [<abi-tags>]
+ *     <abi-tag> ::= B <source-name>
+ *
+ * sorted, each once.  [impl.clang] (and GCC): a function or variable also
+ * has the tags of its return type or its type that neither its scopes nor
+ * its parameters have (`S f()` is _Z1fB1tv for a tagged S)
+ */
+Mangler::AbiTags Mangler::tags_of(Declaration entity) const
+{
+    AbiTags written;
+    if (entity.as_namespace())
+        return written;
+    if (auto own = entity.abi_tag())
+        written.add(*own);
+    Optional<Type> implicit;
+    AbiTags present;
+    if (auto variable = entity.as_variable()) {
+        implicit = variable->type();
+    } else if (auto function = entity.as_function()) {
+        Name name = function->name();
+        /* (a template's return type is written, so its tags are there) */
+        if (!function->specialization() && signature_of != function &&
+            !name.is_constructor() && !name.is_destructor() &&
+            !name.is_conversion()) {
+            implicit = function->declared_return_type();
+            for (auto parameter : function->parameters())
+                type_tags(parameter.type, present);
+        }
+    }
+    if (implicit) {
+        declared_tags(entity, present);
+        AbiTags of_type;
+        type_tags(*implicit, of_type);
+        for (uint32_t i = 0; i < of_type.count; i++)
+            if (!present.has(of_type.names[i]))
+                written.add(of_type.names[i]);
+        written.full = written.full || of_type.full;
+    }
+    return written;
+}
+
+void Mangler::abi_tags(Declaration entity)
+{
+    AbiTags written = tags_of(entity);
+    if (written.full)
+        context.not_yet(entity.where(), "abi:mangle.abi-tag",
+                        "a name with this many abi tags");
+    auto spelled = [this](Name tag) {
+        size_t length = 0;
+        const char *text = context.spelling(tag, &length);
+        return std::string_view(text, length);
+    };
+    std::sort(written.names.begin(), written.names.begin() + written.count,
+              [&](Name a, Name b) { return spelled(a) < spelled(b); });
+    for (uint32_t i = 0; i < written.count; i++) {
+        writer.write(itanium::Terminal::BAbiTag);
+        source_name(written.names[i]);
+    }
+}
+
+void Mangler::unqualified_name_without_tags(Declaration entity)
 {
     /* [abi:mangling-special-ctor-dtor]: "<ctor-dtor-name> ::= C1  #
        complete object constructor ::= C2  # base object constructor" */

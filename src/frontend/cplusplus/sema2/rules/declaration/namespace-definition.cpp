@@ -31,8 +31,9 @@ void DeclarationRules::named_namespace_definition(
     for (SyntaxElement e : specifiers)
         if (!attributes(context, e, AttributeSubject::Namespace, effects))
             return;
-    if (!(effects.symbol.without_visibility() == SymbolAttributes()) &&
-        !no_effects(context, effects))
+    SymbolAttributes rest = effects.symbol.without_visibility();
+    rest.abi_tag = none_value;
+    if (!(rest == SymbolAttributes()) && !no_effects(context, effects))
         return;
     auto defined = namespace_named(written.identifier(),
                                    syntax::namespace_is_inline(written));

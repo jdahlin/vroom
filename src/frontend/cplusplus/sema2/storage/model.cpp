@@ -1328,6 +1328,23 @@ Optional<Name> Declaration::unavailable_message() const
     return message;
 }
 
+Optional<Name> Declaration::abi_tag() const
+{
+    if (auto own = symbol_attributes().abi_tag)
+        return own;
+    if (auto from = instantiated_from())
+        return from->symbol_attributes().abi_tag;
+    Optional<Specialization> made;
+    if (auto c = as_class())
+        made = c->specialization();
+    else if (auto function = as_function())
+        made = function->specialization();
+    if (made)
+        if (auto pattern = made->of().pattern())
+            return pattern->symbol_attributes().abi_tag;
+    return none_value;
+}
+
 bool Function::is_noreturn() const
 {
     return record().noreturn_;

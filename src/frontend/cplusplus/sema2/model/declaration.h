@@ -179,6 +179,9 @@ struct SymbolAttributes {
     Optional<Name> no_specializations_message;
     /* unavailable("message") */
     Optional<Name> unavailable_message;
+    /* [abi:mangle.abi-tag]: abi_tag("tag"): of a class, function,
+       variable or inline namespace */
+    Optional<Name> abi_tag;
     SymbolVisibility visibility = SymbolVisibility::Unsaid;
     /* type_visibility: of a class's virtual tables and type_info alone */
     SymbolVisibility type_visibility = SymbolVisibility::Unsaid;
@@ -244,6 +247,8 @@ struct SymbolAttributes {
             no_specializations_message = other.no_specializations_message;
         if (other.unavailable_message)
             unavailable_message = other.unavailable_message;
+        if (other.abi_tag)
+            abi_tag = other.abi_tag;
         if (other.visibility != SymbolVisibility::Unsaid)
             visibility = other.visibility;
         if (other.type_visibility != SymbolVisibility::Unsaid)
@@ -335,6 +340,9 @@ class Declaration : public Handle<DeclarationIndex>
     bool asks(SymbolRequest request) const;
     /* unavailable("message") of it or of what it is instantiated from */
     Optional<Name> unavailable_message() const;
+    /* [abi:mangle.abi-tag]: its own tag, or that of the pattern it was
+       instantiated from */
+    Optional<Name> abi_tag() const;
     /* ... `added` to it (context/function.cpp) */
     void add_symbol_attributes(Context &context,
                                const SymbolAttributes &added) const;

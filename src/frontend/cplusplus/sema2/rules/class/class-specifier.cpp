@@ -72,6 +72,7 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
     SymbolAttributes rest =
         effects.symbol.without_alignment().without_visibility();
     rest.trivial_abi = false;
+    rest.abi_tag = none_value;
     rest.take_back(SymbolRequest::Excluded);
     if (!(rest == SymbolAttributes()))
         return no_effects(context, effects);

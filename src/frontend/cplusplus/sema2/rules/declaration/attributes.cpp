@@ -578,6 +578,13 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Overloadable:
         effects.symbol.overloadable = true;
         return done;
+    case AttributeMeaning::AbiTag: {
+        auto tag = string_argument(context, a);
+        if (!tag)
+            return tag.failure();
+        effects.symbol.abi_tag = *tag;
+        return done;
+    }
     case AttributeMeaning::Nothrow:
         effects.symbol.nothrow = true;
         return done;
@@ -817,14 +824,13 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             r.request == SymbolRequest::Noinline)
             return done;
         break;
-    /* [abi:mangle.abi-tag]: a namespace's tags are not in its members'
-       names (the namespace's name is) */
+    /* [abi:mangle.abi-tag]: a namespace's tag is not written in its
+       members' names (the namespace's name is), but is one of the tags of
+       their types */
     case AttributeMeaning::AbiTag:
-        if (subject == AttributeSubject::Namespace)
-            return done;
-        return context.not_yet(a.name, "abi:mangle.abi-tag",
-                               "an abi_tag on a declaration other than a "
-                               "namespace");
+        if (effects)
+            return effect(context, a, r, *effects);
+        break;
     case AttributeMeaning::NotAnalysed:
         break;
     }

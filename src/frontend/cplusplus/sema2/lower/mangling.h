@@ -198,6 +198,15 @@ class Mangler
     void condition(Expression converted);
     void sizeof_value(Expression e, Type type);
     void parameter(Variable of);
+    /* [abi:mangle.abi-tag]: the tags written after `entity`'s name, its
+       own and ([impl.clang]) those of its type that the rest of its name
+       does not have */
+    struct AbiTags;
+    AbiTags tags_of(Declaration entity) const;
+    void abi_tags(Declaration entity);
+    void unqualified_name_without_tags(Declaration entity);
+    void declared_tags(Declaration entity, AbiTags &tags) const;
+    void type_tags(Type type, AbiTags &tags) const;
     /* [abi:mangle.name] */
     /* (`dependent`: the template's dependent simple-template-id, of a
        function template's signature) */
