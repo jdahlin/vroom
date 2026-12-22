@@ -190,11 +190,14 @@ class InitializationRules
        or a function as a pointer */
     Analysed<Expression> pointer_value(Expression e);
     /* [conv.ptr]/3: `base` an unambiguous and accessible base class of
-       `derived`, for the conversion at `at` */
-    Checked base_conversion(Location at, Class derived, Class base);
+       `derived`, for the conversion at `at` ([expr.cast]/4: a cast in the
+       cast notation asks for no access) */
+    Checked base_conversion(Location at, Class derived, Class base,
+                            bool accessible = true);
     /* ... of a pointer to member of `from` to one of `to`, either the
        base */
-    Checked member_base_conversion(Location at, Class from, Class to);
+    Checked member_base_conversion(Location at, Class from, Class to,
+                                   bool accessible = true);
     /* [expr.const]: the notes that say why `prvalue`, the initializer of
        a variable of type `declared`, found not to be a constant
        expression, is not one */

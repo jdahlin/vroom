@@ -136,20 +136,28 @@ Failed ExpressionRules::casts_away(Location at, WrittenCast kinds, Type from,
                               cast_spelling(kinds), from, to);
 }
 
-/* [expr.static.cast]/2, /11, [expr.cast]/4: the cast from a base class to
-   the class `derived`, whose bases have it as one unambiguous non-virtual
-   class; accessible unless the cast notation asks ("the conversion is valid
-   even if the base class is inaccessible") */
+/* [expr.static.cast]/2, /11: "If B is a virtual base class of D or a base
+   class of a virtual base class of D ... the program is ill-formed."; and
+   one unambiguous base class, accessible unless the cast notation asks
+   ([expr.cast]/4: "the conversion is valid even if the base class is
+   inaccessible") */
 Checked ExpressionRules::downcast(Location at, WrittenCast kinds, Class base,
                                   Class derived)
 {
-    if (derived.find_base(base).count > 1) {
+    Class::BaseSubobjects found = derived.find_base(base);
+    if (found.count > 1) {
         Failed failed =
             context.ill_formed(at, "expr.static.cast",
                                "ambiguous cast from base '{}' to derived '{}'",
                                Declaration(base), Declaration(derived));
         return failed;
     }
+    if (found.virtual_base)
+        return context.ill_formed(
+            at, "expr.static.cast",
+            "cannot cast '{}' to '{}' via virtual base '{}'", Declaration(base),
+            Declaration(derived),
+            context.declaration(*found.virtual_base).name());
     if (kinds == WrittenCast::Static)
         return AccessRules(context).base_accessible(at, derived, base, true);
     return done;

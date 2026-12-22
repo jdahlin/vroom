@@ -1141,11 +1141,13 @@ Analysed<Expression> InitializationRules::pointer_value(Expression e)
    reference's binding: of the conversion a program necessitates, not of
    one overload resolution only ranks */
 Checked InitializationRules::base_conversion(Location at, Class derived,
-                                             Class base)
+                                             Class base, bool accessible)
 {
     if (derived.find_base(base).count > 1)
         return context.not_yet(at, "conv.ptr",
                                "a conversion to an ambiguous base class");
+    if (!accessible)
+        return done;
     return AccessRules(context).base_accessible(at, derived, base);
 }
 
@@ -1153,7 +1155,7 @@ Checked InitializationRules::base_conversion(Location at, Class derived,
    members of the two classes, which no virtual base class allows (clang's
    words) */
 Checked InitializationRules::member_base_conversion(Location at, Class from,
-                                                    Class to)
+                                                    Class to, bool accessible)
 {
     Class derived = to;
     Class base = from;
@@ -1168,7 +1170,7 @@ Checked InitializationRules::member_base_conversion(Location at, Class from,
             "member of class '{}' via virtual base '{}' is not allowed",
             Type::of_class(from), Type::of_class(to),
             context.declaration(*shared).name());
-    return base_conversion(at, derived, base);
+    return base_conversion(at, derived, base, accessible);
 }
 
 /* the same of a pointer `value` converted to `destination` */

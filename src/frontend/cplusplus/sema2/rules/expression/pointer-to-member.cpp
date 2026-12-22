@@ -468,6 +468,8 @@ Analysed<Expression> ExpressionRules::member_pointer_cast(Location at,
         context, {.kind = InitializedEntity::Kind::Variable, .place = at});
     auto from = value.type().unqualified().as_member_pointer();
     bool by_static = kinds != WrittenCast::Reinterpret;
+    /* [expr.cast]/4: a static_cast alone asks for the base's access */
+    bool accessible = kinds == WrittenCast::Static;
     if (from && from->type() == result)
         return new (context) ConversionExpression(
             at, value, result, ConversionKind::Identity, kinds);
@@ -482,6 +484,17 @@ Analysed<Expression> ExpressionRules::member_pointer_cast(Location at,
             value, value.type(), result);
         if (!classified)
             return classified.failure();
+        if (*classified &&
+            (*classified)->operation == ConversionKind::MemberOfBase &&
+            !accessible) {
+            if (Checked checked = initialization.member_base_conversion(
+                    at, *from->class_type().as_class(),
+                    *to.class_type().as_class(), false);
+                !checked)
+                return checked.failure();
+            return new (context) ConversionExpression(
+                at, value, result, ConversionKind::MemberOfBase, kinds);
+        }
         if (*classified) {
             auto converted = initialization.copy_initialize(result, value);
             if (!converted)
@@ -506,8 +519,8 @@ Analysed<Expression> ExpressionRules::member_pointer_cast(Location at,
           !from->member_type().as_array() && !to.member_type().as_array() &&
           from->member_type().unqualified() ==
               to.member_type().unqualified()))) {
-        if (Checked checked =
-                initialization.member_base_conversion(at, *derived, *base);
+        if (Checked checked = initialization.member_base_conversion(
+                at, *derived, *base, accessible);
             !checked)
             return checked.failure();
         return new (context) ConversionExpression(
