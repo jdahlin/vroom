@@ -519,6 +519,8 @@ class Lowering
        condition and the second operand to use; the caller restores
        `common` */
     void share_common(Expression conditional, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value extended_conditional(Expression e,
+                                             codegen::gen::FunctionBuilder &b);
     /* the value the last compound assignment lowered read (E++'s) */
     Optional<codegen::gen::Value> last_old_left;
     /* the function being lowered may use popcnt */

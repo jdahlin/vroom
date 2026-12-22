@@ -362,7 +362,8 @@ Analysed<Expression> ExpressionRules::pointer_comparison(Location at,
     }
     /* [impl.clang]: a function pointer is compared for equality with a
        void pointer, converted to it */
-    if (equality && x.as_pointer() && y.as_pointer()) {
+    if (equality && !context.is_trapping() && x.as_pointer() &&
+        y.as_pointer()) {
         Type a = x.as_pointer()->pointee();
         Type b = y.as_pointer()->pointee();
         if (a.is_void() && b.as_function_type()) {

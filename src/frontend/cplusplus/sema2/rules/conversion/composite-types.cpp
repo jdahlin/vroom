@@ -238,15 +238,8 @@ static Analysed<Optional<Type>> composite_of_members(Context &context, Type x,
             return Optional<Type>(context.member_pointer_to(of, *throwing));
         return Optional<Type>();
     }
-    if (!(context.unqualified(u) == context.unqualified(v)))
-        return Optional<Type>();
-    CvQualifiers p = u.qualifiers();
-    CvQualifiers q = v.qualifiers();
-    return Optional<Type>(context.member_pointer_to(
-        of, context.qualified(
-                u, CvQualifiers{.const_ = p.const_ || q.const_,
-                                .volatile_ = p.volatile_ || q.volatile_,
-                                .restrict_ = p.restrict_ || q.restrict_})));
+    return Optional<Type>(cv_combined(context, context.member_pointer_to(of, u),
+                                      context.member_pointer_to(of, v)));
 }
 
 Analysed<Optional<Type>> composite_pointer_type(Context &context, Expression a,

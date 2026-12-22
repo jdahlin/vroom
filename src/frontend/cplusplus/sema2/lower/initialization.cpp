@@ -209,19 +209,38 @@ Value Lowering::extended_address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Comma:
         discarded(e.left(), b);
         return extended_address(e.right(), b);
-    case ExpressionKind::Conditional: {
-        uint32_t mark = live.size();
-        Value value = address(e, b);
-        if (!e.is_lvalue() && live.size() != mark)
-            refuse(e.where(), "class.temporary",
-                   "lowering the lifetime extension of a conditional's "
-                   "temporary");
-        return value;
-    }
+    case ExpressionKind::Conditional:
+        if (e.is_lvalue())
+            break;
+        return extended_conditional(e, b);
     default:
         break;
     }
     return address(e, b);
+}
+
+/* ... of an xvalue conditional, the temporary of the operand taken: each
+   arm's address, its temporaries flagged */
+Value Lowering::extended_conditional(Expression e, FunctionBuilder &b)
+{
+    Restore<Optional<CommonState>> restore(common, common);
+    share_common(e, b);
+    if (auto chosen = chosen_operand(e))
+        return extended_address(*chosen, b);
+    codegen::gen::Place result{
+        .address = b.slot(scalar_bytes(Scalar::Ptr), scalar_bytes(Scalar::Ptr)),
+        .scalar = Scalar::Ptr,
+        .align = scalar_bytes(Scalar::Ptr)};
+    ConditionalPaths paths = begin_conditional(e, b);
+    for (bool first : {true, false}) {
+        Expression arm = conditional_arm(e, paths, first, b);
+        if (arm.type().is_void())
+            discarded(arm, b);
+        else
+            b.store(result, extended_address(arm, b));
+        end_conditional_arm(paths, first, b);
+    }
+    return b.load(result);
 }
 
 /* [conv.rval]/1: the temporary object a prvalue initializes; its address.

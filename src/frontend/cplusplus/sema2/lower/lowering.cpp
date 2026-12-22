@@ -2288,8 +2288,12 @@ void Lowering::initialize_conditional(Expression e, Value at,
     }
     ConditionalPaths paths = begin_conditional(e, b);
     for (bool first : {true, false}) {
-        initialize_object(conditional_arm(e, paths, first, b), at, false, b,
-                          base, overlapping);
+        Expression arm = conditional_arm(e, paths, first, b);
+        /* [expr.cond]/2.1: a throw-expression initializes nothing */
+        if (arm.type().is_void())
+            discarded(arm, b);
+        else
+            initialize_object(arm, at, false, b, base, overlapping);
         end_conditional_arm(paths, first, b);
     }
 }
