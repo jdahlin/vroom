@@ -240,7 +240,7 @@ class DeclarationRules
                               bool static_);
     /* [dcl.fct.def.general] */
     /* `head`: the parameters of the template-head of a class template's
-       member defined outside it ([temp.mem.func]/1), else empty */
+       member defined outside it ([temp.mem.func]/1), else none */
     Analysed<Function> function_definition(
         syntax::FunctionDefinition written,
         Optional<const ScratchFrame<TemplateParameter> &> head = none_value);
