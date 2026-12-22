@@ -104,13 +104,15 @@ void Lowering::contents(Symbol symbol, ConstantView kept, Location at)
     OwnedArray<uint8_t> bytes;
     OwnedArray<cc::RawRelocation> relocations;
     bytes.resize(kept.size);
-    memcpy(bytes.data(), kept.bytes, kept.size);
+    if (kept.size)
+        memcpy(bytes.data(), kept.bytes, kept.size);
     Type type = context.bound_type(kept.type);
     /* (the unions' members: a symbol made may keep another object, which
        moves the view's memory) */
     OwnedArray<uint16_t> active;
     active.resize(kept.unions);
-    memcpy(active.data(), kept.active, active.size() * sizeof(uint16_t));
+    if (kept.unions)
+        memcpy(active.data(), kept.active, kept.unions * sizeof(uint16_t));
     ConstantView copied = kept;
     copied.bytes = bytes.data();
     copied.active = active.data();
