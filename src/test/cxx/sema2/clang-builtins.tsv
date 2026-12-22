@@ -1,0 +1,43 @@
+# TEST	OPTIONS	err=LINES: clang 23 --target=aarch64-linux-gnu -std=c++20 -fsyntax-only on the
+# builtin tests of SemaCXX that have no C++20 run: the lines of the file's errors and of their
+# instantiation notes (vtest sema2; recorded by hand, no test runs clang; by hand:
+# builtin_templates_invalid_parameters' line 13, which clang reports outside the file)
+SemaCXX/ambiguous-builtin-unary-operator.cpp	-std=c++20	err=16,30
+SemaCXX/amdgpu-feature-builtins-invalid-use.cpp	-std=c++20	err=5,7,8,9,11,13,15,17,19,21,23,25,32,35,37,39,41,43,48
+SemaCXX/atomic-builtin-compound-assignment-overload.cpp	-std=c++20	err=
+SemaCXX/builtin-assume-dereferenceable.cpp	-std=c++20 -DSIZE_T_64	err=31,36,41,46,51,58
+SemaCXX/builtin-bitreverseg.cpp	-std=c++20	err=99,103,107,111,122,125,128,135,138,141,144,150,154,158,185,192,216,221
+SemaCXX/builtin-bswapg.cpp	-std=c++20	err=98,102,106,110,121,124,127,134,137,140,143,149,152,156,183,190,214,219,229,231
+SemaCXX/builtin-classify-type.cpp	-std=c++20	err=37,78,85
+SemaCXX/builtin-clear-padding.cpp	-std=c++20	err=6,7,10,16,17,21,23,24,25,41,44,46,49,51,54,56,59,61,62,63,64,72,77,95,96,97
+SemaCXX/builtin-exception-spec.cpp	-std=c++20	err=
+SemaCXX/builtin-invoke.cpp	-std=c++20	err=4,76,85,88,96,97,100,105,123,124,126,133,135,139,140,143,144,146,151,153,155,156,189,200,244,247
+SemaCXX/builtin-is-bitwise-cloneable-fsanitize.cpp	-std=c++20	err=
+SemaCXX/builtin-is-bitwise-cloneable.cpp	-std=c++20	err=8,13,19
+SemaCXX/builtin-metafunctions.cpp	-std=c++20	err=11,19
+SemaCXX/builtin-operator-new-delete.cpp	-std=c++20	err=70,71,72,73,77,78,81,82,112,113,129,130,135,136,141,142
+SemaCXX/builtin-ptrtomember-ambig.cpp	-std=c++20	err=20
+SemaCXX/builtin-ptrtomember-overload-1.cpp	-std=c++20	err=43
+SemaCXX/builtin-ptrtomember-overload.cpp	-std=c++20	err=
+SemaCXX/builtin-structured-binding-size.cpp	-std=c++20	err=32,39,42,51,56,59,77,85,89,97,104,112,117,185,196,214,219,221,222,225,229,237,245
+SemaCXX/builtin_objc_msgSend.cpp	-std=c++20	err=
+SemaCXX/builtin_templates_invalid_parameters.cpp	-std=c++20	err=8,13,17,23
+SemaCXX/builtins-arm.cpp	-std=c++20	err=5
+SemaCXX/builtins-elementwise-math.cpp	-std=c++20	err=
+SemaCXX/builtins-overflow.cpp	-std=c++20	err=38,78
+SemaCXX/builtins-va_arg.cpp	-std=c++20	err=
+SemaCXX/constexpr-builtin-stdc-bit-functions.cpp	-std=c++20	err=436,437,438,440,441,443,444,446,447,449,450,452,453,455,456,458,459,461,462,464,465,467,468,470,471,473,474,476,477
+SemaCXX/constexpr-builtin-stdc-rotate.cpp	-std=c++20	err=194,195,198
+SemaCXX/cxx23-builtin-subscript.cpp	-std=c++20	err=9,16,17,18,19,20,27,28,31,32,34,35,37,38,39,41,42,50,51
+SemaCXX/deprecated-builtins.cpp	-std=c++20	err=23,24
+SemaCXX/matrix-type-builtins-disabled.cpp	-std=c++20	err=6
+SemaCXX/matrix-type-builtins.cpp	-std=c++20	err=5,12,17,22,32,35,39,45,50,57,59,63,71,73,75,86,88,98,101,107,113,118,121,127,133,141,143,147,152,154,156,162,164
+SemaCXX/no-implicit-builtin-decls.cpp	-std=c++20	err=4
+SemaCXX/overloaded-builtin-operators-0x.cpp	-std=c++20	err=
+SemaCXX/overloaded-builtin-operators-cxx17.cpp	-std=c++20	err=9
+SemaCXX/overloaded-builtin-operators.cpp	-std=c++20	err=106,116,174,188,197,239
+SemaCXX/placement-new-builtin.cpp	-std=c++20	err=9,10
+SemaCXX/typo-correction-builtin-func.cpp	-std=c++20	err=6
+SemaCXX/warn-self-assign-builtin.cpp	-std=c++20	err=
+SemaCXX/warn-self-assign-field-builtin.cpp	-std=c++20	err=
+SemaCXX/warn-unsafe-buffer-usage-format-attr-builtins.cpp	-std=c++20	err=

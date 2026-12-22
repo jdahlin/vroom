@@ -1385,6 +1385,18 @@ Analysed<bool> ExpressionRules::pass_arguments(
        makes the function not viable, reported once ([over.match.viable]/4) */
     Failures failures;
     for (; at < parameters.size(); at++) {
+        /* [basic.def.odr]/12.9: a class type "shall be complete if ... a
+           function with a return type or argument type of type T is
+           defined ... or called" */
+        if (auto c = parameters[at].as_class();
+            c && context.unevaluated == context.requirement_unevaluated) {
+            if (Checked made = TemplateRules(context).complete(*c); !made)
+                return made.failure();
+            if (!c->is_defined())
+                return context.ill_formed(place, "expr.call",
+                                          "argument type '{}' is incomplete",
+                                          parameters[at]);
+        }
         /* (overload resolution chose it: the rest are defaulted) */
         if (at >= arguments.size()) {
             auto given = default_argument_of(*called, at);

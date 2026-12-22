@@ -977,3 +977,42 @@ src/test/cxx/sema/gram/type-traits-arrays.cpp	not-yet	ext:gnu_zero_length_array
 src/test/cxx/sema/gram/using-overload-set-unusable.cpp	agree
 src/test/cxx/sema/gram/variable-template-no-init.cpp	agree
 src/test/cxx/sema/gram/variable-template-placeholder.cpp	agree
+SemaCXX/ambiguous-builtin-unary-operator.cpp	agree
+SemaCXX/amdgpu-feature-builtins-invalid-use.cpp	not-parsed
+SemaCXX/atomic-builtin-compound-assignment-overload.cpp	agree
+SemaCXX/builtin-assume-dereferenceable.cpp	agree
+SemaCXX/builtin-bitreverseg.cpp	not-yet	ext.clang
+SemaCXX/builtin-bswapg.cpp	not-yet	expr.call
+SemaCXX/builtin-classify-type.cpp	not-yet	ext:clang_blocks
+SemaCXX/builtin-clear-padding.cpp	not-yet	expr.call
+SemaCXX/builtin-exception-spec.cpp	agree
+SemaCXX/builtin-invoke.cpp	agree
+SemaCXX/builtin-is-bitwise-cloneable-fsanitize.cpp	not-yet	ext:clang_type_traits
+SemaCXX/builtin-is-bitwise-cloneable.cpp	not-parsed
+SemaCXX/builtin-metafunctions.cpp	not-parsed
+SemaCXX/builtin-operator-new-delete.cpp	not-parsed
+SemaCXX/builtin-ptrtomember-ambig.cpp	agree
+SemaCXX/builtin-ptrtomember-overload-1.cpp	agree
+SemaCXX/builtin-ptrtomember-overload.cpp	agree
+SemaCXX/builtin-structured-binding-size.cpp	not-yet	ext:gnu_zero_length_array
+SemaCXX/builtin_objc_msgSend.cpp	agree
+SemaCXX/builtin_templates_invalid_parameters.cpp	agree
+SemaCXX/builtins-arm.cpp	agree
+SemaCXX/builtins-elementwise-math.cpp	not-yet	lex.name
+SemaCXX/builtins-overflow.cpp	not-yet	ext.clang
+SemaCXX/builtins-va_arg.cpp	agree
+SemaCXX/constexpr-builtin-stdc-bit-functions.cpp	not-yet	ext.clang
+SemaCXX/constexpr-builtin-stdc-rotate.cpp	not-yet	ext.clang
+SemaCXX/cxx23-builtin-subscript.cpp	not-parsed
+SemaCXX/deprecated-builtins.cpp	not-yet	ext:clang_type_traits
+SemaCXX/matrix-type-builtins-disabled.cpp	not-yet	lex.name
+SemaCXX/matrix-type-builtins.cpp	not-yet	dcl.attr.grammar
+SemaCXX/no-implicit-builtin-decls.cpp	agree
+SemaCXX/overloaded-builtin-operators-0x.cpp	agree
+SemaCXX/overloaded-builtin-operators-cxx17.cpp	agree
+SemaCXX/overloaded-builtin-operators.cpp	agree
+SemaCXX/placement-new-builtin.cpp	agree
+SemaCXX/typo-correction-builtin-func.cpp	not-yet	lex.name
+SemaCXX/warn-self-assign-builtin.cpp	agree
+SemaCXX/warn-self-assign-field-builtin.cpp	agree
+SemaCXX/warn-unsafe-buffer-usage-format-attr-builtins.cpp	not-yet	lex.name

@@ -96,6 +96,9 @@ bool cast_by_const(WrittenCast kinds);
 bool cast_by_reinterpret(WrittenCast kinds);
 const char *cast_spelling(WrittenCast kinds);
 
+/* [impl.clang]: whether `name` is one of the builtin functions' */
+bool is_builtin_function(const Context &context, Name name);
+
 class ExpressionRules
 {
   public:

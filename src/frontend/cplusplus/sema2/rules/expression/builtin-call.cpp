@@ -14,6 +14,7 @@
 #include "../initialization/initialization.h"
 #include "../conversion/standard-conversions.h"
 #include "../../context/expression-nodes.h"
+#include "../class/member-lookup.h"
 #include "../overload/overload-resolution.h"
 #include "frontend/sema2-x86-builtins.h"
 
@@ -558,13 +559,20 @@ ExpressionRules::invoke(const CallPlace &place,
             c && of &&
             (Declaration(*c) == Declaration(*of) || c->derives_from(*of));
         if (!direct && c && is_reference_wrapper(*c)) {
-            auto specialization = c->specialization();
-            Type wrapped = context.bound_type(specialization->argument(0).type);
-            InitializationRules initialization(
-                context,
-                {.kind = InitializedEntity::Kind::Variable, .place = place.at});
-            auto referred = initialization.copy_initialize(
-                context.reference_to(wrapped, true), object);
+            MemberLookupRules members(context);
+            Name get = context.name_of("get");
+            auto found = members.lookup(*c, get, place.at);
+            if (!found)
+                return found.failure();
+            if (found->found.empty())
+                return context.ill_formed(place.at, "func.require",
+                                          "a reference_wrapper without a "
+                                          "member get");
+            ScratchFrame<Expression> none(context.scratch);
+            ScratchFrame<SyntaxElement> unwritten(context.scratch);
+            auto referred =
+                member_function_call(SyntaxElement(), place.at, get, object,
+                                     found->found, none, unwritten, place.at);
             if (!referred)
                 return referred.failure();
             object = *referred;
@@ -587,6 +595,11 @@ ExpressionRules::invoke(const CallPlace &place,
     for (uint32_t i = first; i < written.size(); i++)
         spelled.append(written[i]);
     return called_value(place, target, passed, spelled);
+}
+
+bool is_builtin_function(const Context &context, Name name)
+{
+    return spelled_builtin(context, name).has_value();
 }
 
 } // namespace cplusplus::sema2

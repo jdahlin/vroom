@@ -19,6 +19,12 @@ TemplateRules::builtin_template_type(BuiltinTemplate which, Template of,
                                      ScratchFrame<TemplateArgument> &given,
                                      Location at)
 {
+    /* (the index's parameter is no pack) */
+    if (which == BuiltinTemplate::TypePackElement && !given.empty() &&
+        given[0].expansion)
+        return context.ill_formed(at, "temp.arg",
+                                  "pack expansion used as argument for "
+                                  "non-pack parameter of builtin template");
     /* (a pack, kept as written until the expansion that names it) */
     bool dependent = which == BuiltinTemplate::DedupPack;
     for (TemplateArgument argument : given) {

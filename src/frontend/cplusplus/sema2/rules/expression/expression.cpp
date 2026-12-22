@@ -263,6 +263,11 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
     /* [basic.lookup]/1: the name is declared before its use (clang:
        "use of undeclared identifier"); [lex.name]/3: a reserved one is
        the implementation's, a builtin sema2 declares none of yet */
+    /* [impl.clang]: a builtin function has no address or value */
+    if (!found && is_builtin_function(context, name))
+        return context.ill_formed(identifier, "expr.prim.id",
+                                  "builtin functions must be directly "
+                                  "called");
     if (!found && context.is_reserved(name))
         return context.not_yet(identifier, "lex.name",
                                "a builtin of the implementation");
