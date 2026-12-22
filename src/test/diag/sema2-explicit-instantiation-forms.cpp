@@ -19,3 +19,7 @@ template int A<long>::later;
 template <class T> int A<T>::later = 1;
 /* [class.ctor]/1 */
 template <> A<int>::A<int>(int) {}
+
+/* [temp.explicit]/14 */
+template <class T> static T internal = T();
+extern template int internal<int>;

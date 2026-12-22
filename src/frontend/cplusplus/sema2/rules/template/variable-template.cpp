@@ -344,6 +344,13 @@ Checked DeclarationRules::explicitly_instantiated_variable(
                                       qualified_declarator, definition);
         !may)
         return may;
+    /* /14: "An explicit instantiation declaration shall not name a
+       specialization of a template with internal linkage." */
+    if (!definition && made->has_internal_linkage())
+        return context.ill_formed(id, "temp.explicit",
+                                  "explicit instantiation declaration of "
+                                  "'{}', which has internal linkage",
+                                  Declaration(*made));
     Specializations(context).explicitly(*made, wanted);
     if (definition && !made->is_defined())
         return context.ill_formed(id, "temp.explicit",

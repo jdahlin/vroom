@@ -3460,7 +3460,7 @@ sema/template/partial-specialization.cpp:SemanticAnalysis::variable_partial_spec
 sema/template/partial-specialization.cpp:declared_extern	12	template-deduction	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::apply_instantiation_visibility	8	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::class_explicit_instantiation	113	templates	replaced	rules/template/template-declaration.cpp	explicit_instantiation, may_instantiate, explicitly_instantiated_class
-sema/template/specializations.cpp:SemanticAnalysis::class_explicitly_instantiated	31	templates	unclassified
+sema/template/specializations.cpp:SemanticAnalysis::class_explicitly_instantiated	31	templates	replaced	rules/template/template-declaration.cpp	Explicitly marked on each member by explicitly_instantiated_class
 sema/template/specializations.cpp:SemanticAnalysis::declarator_apart	76	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::declarator_id_under_pointers	19	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::declared_static	11	templates	unclassified
@@ -3473,8 +3473,8 @@ sema/template/specializations.cpp:SemanticAnalysis::explicit_instantiation	180	t
 sema/template/specializations.cpp:SemanticAnalysis::explicit_instantiation_target	32	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::explicit_specialization	614	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiate_class	176	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiated	41	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiated_data_members	18	templates	unclassified
+sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiated	41	templates	replaced	rules/template/template-declaration.cpp	Explicitly marked on each member by explicitly_instantiated_class
+sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiated_data_members	18	templates	replaced	rules/template/template-declaration.cpp	Explicitly marked on each member by explicitly_instantiated_class
 sema/template/specializations.cpp:SemanticAnalysis::extraneous_template_headers	29	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::find_instantiation	26	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::function_explicit_instantiation	34	templates	partial	rules/template/template-declaration.cpp	refused: an attribute before the declaration (visibility among them)
@@ -3495,9 +3495,9 @@ sema/template/specializations.cpp:SemanticAnalysis::sole_member_pattern	9	templa
 sema/template/specializations.cpp:SemanticAnalysis::specialization_namespace	86	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::specialized_member_class_owner	25	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::variable_explicit_instantiation	131	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::variable_specialization	107	templates	partial	rules/template/variable-template.cpp	a member variable template's in its class is refused
+sema/template/specializations.cpp:SemanticAnalysis::variable_specialization	107	templates	partial	rules/template/variable-template.cpp rules/template/explicit-specialization.cpp	a member variable template's in a class template is refused; its partial specialization for one specialization of the class is refused
 sema/template/specializations.cpp:SemanticAnalysis::variable_specialization_id	29	templates	unclassified
-sema/template/specializations.cpp:declared_class_name	10	templates	unclassified
+sema/template/specializations.cpp:declared_class_name	10	templates	obsolete		reads a decl-specifier's shape; typed syntax views in sema2
 sema/template/template-argument.cpp:SemanticAnalysis::address_argument	341	templates	unclassified
 sema/template/template-argument.cpp:SemanticAnalysis::address_parameter_type	5	templates	unclassified
 sema/template/template-argument.cpp:SemanticAnalysis::argument_scope	65	templates	unclassified
