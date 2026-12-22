@@ -46,6 +46,21 @@ Optional<ClassKey> class_key(SyntaxElement keyword)
     }
 }
 
+static Analysed<Type> base_class(Context &context,
+                                 const syntax::BaseSpecifierParts &parts);
+static Checked bit_field_effects(Context &context,
+                                 const AttributeEffects &effects);
+/* [class.pre]: the class a declaration of this name declares, new or
+   redeclared */
+static Analysed<Class> class_named(Context &context, SyntaxElement key_at,
+                                   SyntaxElement id, ClassKey key,
+                                   bool definition);
+static Checked default_member_initializer(Context &context,
+                                          const DeferredInitializer &deferred);
+/* [dcl.stc]/5, /8: a member's (false: refused or ill-formed) */
+static Checked member_storage(Context &context, StorageClassSpecifier storage,
+                              bool function);
+
 /* [class.pre]/2: in a class-head, "The optional attribute-specifier-seq
    appertains to the class", and so does GNU's after the class-specifier
    ([ext:gnu_attributes]): of what they ask, its alignment */
@@ -239,7 +254,8 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written,
         made.add_symbol_attributes(context, effects.symbol);
         return class_body(written, made);
     }
-    auto defined = class_named(syntax::class_key(head), id, *key, true);
+    auto defined =
+        class_named(context, syntax::class_key(head), id, *key, true);
     if (!defined)
         return defined.failure();
     /* [temp.dep.type]/1: its members name the current instantiation */
@@ -361,12 +377,12 @@ void DeclarationRules::overriders_no_laxer(Class of)
 
 /* [dcl.fct.def.default]: of the class and its member classes, whose default
    member initializers are known by now; each a recovery point */
-void DeclarationRules::constexpr_defaulted(Class of)
+static void constexpr_defaulted(Context &context, Class of)
 {
     for (Declaration member : of.members())
         if (auto inner = member.as_class();
             inner && inner->is_defined() && inner->scope() == of.members())
-            constexpr_defaulted(*inner);
+            constexpr_defaulted(context, *inner);
     SpecialMemberRules(context).constexpr_defaulted(of);
 }
 
@@ -472,9 +488,9 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
         overriders_no_laxer(defined);
     }
     for (DeferredInitializer deferred : initializers)
-        (void)default_member_initializer(deferred);
+        (void)default_member_initializer(context, deferred);
     if (!nested)
-        constexpr_defaulted(defined);
+        constexpr_defaulted(context, defined);
     if (Checked compared = ComparisonRules(context, defined).define(defined);
         !compared)
         return compared.failure();
@@ -569,7 +585,7 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
        class found, or declares one ([basic.scope.pdecl]/7) */
     if (declaration_alone && written.identifier() &&
         !written.nested_name_specifier()) {
-        auto declared = class_named(syntax::class_key(written),
+        auto declared = class_named(context, syntax::class_key(written),
                                     written.identifier(), *key, false);
         if (!declared)
             return declared.failure();
@@ -590,7 +606,7 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
     /* [basic.scope.pdecl]/7.2: "the identifier is declared in the smallest
        namespace or block scope that contains the declaration" */
     EnteredScope entered(context, context.scope().namespace_or_block());
-    auto declared = class_named(syntax::class_key(written),
+    auto declared = class_named(context, syntax::class_key(written),
                                 written.identifier(), *key, false);
     if (!declared)
         return declared.failure();
@@ -700,9 +716,9 @@ Analysed<Optional<Type>> DeclarationRules::elaborated_class_found(
     return named;
 }
 
-Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
-                                              SyntaxElement id, ClassKey key,
-                                              bool definition)
+static Analysed<Class> class_named(Context &context, SyntaxElement key_at,
+                                   SyntaxElement id, ClassKey key,
+                                   bool definition)
 {
     Name name = context.name(id);
     auto previous = context.scope().find(name);
@@ -926,15 +942,15 @@ DeclarationRules::base_class_type(const syntax::BaseSpecifierParts &parts)
     } else if (parts.template_id) {
         return template_id_type(parts.template_id);
     }
-    return base_class(parts);
+    return base_class(context, parts);
 }
 
 /* [class.derived]/2: "The class-or-decltype shall denote a (possibly
    cv-qualified) class type": the type-name looked up, after its
    nested-name-specifier in the region that names ([basic.lookup.qual]),
    else unqualified, non-type names ignored */
-Analysed<Type>
-DeclarationRules::base_class(const syntax::BaseSpecifierParts &parts)
+static Analysed<Type> base_class(Context &context,
+                                 const syntax::BaseSpecifierParts &parts)
 {
     Name name = context.name(parts.identifier);
     Optional<Declaration> found;
@@ -1271,7 +1287,8 @@ void DeclarationRules::member_declarator(SyntaxElement member,
         own.merge(flags.effects);
         if (!attributes(context, flags.attributes, AttributeSubject::DataMember,
                         own) ||
-            !gnu_declarator(context, gnu, own) || !bit_field_effects(own))
+            !gnu_declarator(context, gnu, own) ||
+            !bit_field_effects(context, own))
             return;
         (void)bit_field(parts, type, flags, own.symbol);
         return;
@@ -1294,7 +1311,7 @@ void DeclarationRules::member_declarator(SyntaxElement member,
     }
     meaning = through_function_type(*meaning);
     if (!return_placeholder(flags, *meaning) ||
-        !member_storage(flags.storage, meaning->function))
+        !member_storage(context, flags.storage, meaning->function))
         return;
     meaning = constrained(requires_clause, *meaning);
     if (!meaning)
@@ -1418,7 +1435,8 @@ void DeclarationRules::member_declarator(SyntaxElement member,
 }
 
 /* what the attributes of a bit-field ask of it: packed and aligned */
-Checked DeclarationRules::bit_field_effects(const AttributeEffects &effects)
+static Checked bit_field_effects(Context &context,
+                                 const AttributeEffects &effects)
 {
     const SymbolAttributes &asked = effects.symbol;
     if (asked.no_unique_address)
@@ -1647,8 +1665,8 @@ Checked DeclarationRules::bit_field(const syntax::MemberDeclaratorParts &parts,
    the member in a constructor ... that does not have a mem-initializer
    for the member": its initialization of the member's type, as a
    variable's ([dcl.init]), `this` of the class */
-Checked DeclarationRules::default_member_initializer(
-    const DeferredInitializer &deferred)
+static Checked default_member_initializer(Context &context,
+                                          const DeferredInitializer &deferred)
 {
     Class declaring = *deferred.member.scope().owner()->as_class();
     /* (an anonymous union's are analysed in the class it is a member of) */
@@ -1807,7 +1825,7 @@ void DeclarationRules::member_function_definition(
                         .lexical = context.scope()});
         return;
     }
-    if (!member_storage(specifiers.storage, true) ||
+    if (!member_storage(context, specifiers.storage, true) ||
         !not_constinit(specifiers) ||
         !constructor_specifiers(specifiers, *meaning))
         return;
@@ -1843,8 +1861,8 @@ void DeclarationRules::member_function_definition(
 }
 
 /* [dcl.stc]: a member's storage-class-specifier */
-Checked DeclarationRules::member_storage(StorageClassSpecifier storage,
-                                         bool function)
+static Checked member_storage(Context &context, StorageClassSpecifier storage,
+                              bool function)
 {
     switch (storage.kind) {
     /* [class.static]/1: "A static member s of class X may be referred to
@@ -2048,7 +2066,8 @@ Name DeclarationRules::declared_name(SyntaxElement id)
 
 /* [class.ctor]/1: the declarator-id is the class's injected-class-name;
    [class.dtor]/1: or ~ followed by it */
-bool DeclarationRules::names_constructor(const DeclaratorMeaning &meaning)
+static bool names_constructor(Context &context,
+                              const DeclaratorMeaning &meaning)
 {
     /* ([temp.mem]: a constructor template's declarator is in its
        parameters' region, inside the class) */
@@ -2205,7 +2224,7 @@ bool DeclarationRules::names_typeless(const DeclaratorMeaning &meaning)
 {
     if (meaning.function && context.name(meaning.id).is_conversion())
         constructor_declarator = false;
-    return !constructor_declarator || names_constructor(meaning);
+    return !constructor_declarator || names_constructor(context, meaning);
 }
 
 /* [dcl.fct.spec]/3: explicit is a constructor's or conversion function's
@@ -2216,7 +2235,7 @@ DeclarationRules::constructor_specifiers(const DeclSpecifiers &specifiers,
                                          const DeclaratorMeaning &meaning)
 {
     bool constructor = constructor_declarator && meaning.function &&
-                       names_constructor(meaning);
+                       names_constructor(context, meaning);
     bool conversion =
         meaning.function && context.name(meaning.id).is_conversion();
     bool static_ = specifiers.storage.kind == StorageClass::Static;
@@ -2246,7 +2265,8 @@ DeclarationRules::constructor_specifiers(const DeclSpecifiers &specifiers,
 /* [basic.scope.pdecl]/1: a function parameter scope of `function`'s
    parameters up to the one at `last`, the later ones not declared yet where
    its default argument is */
-Scope DeclarationRules::parameters_until(Function function, uint32_t last)
+static Scope parameters_until(Context &context, Function function,
+                              uint32_t last)
 {
     Scope region = context.parameter_region();
     EnteredScope in(context, region);
@@ -2309,7 +2329,8 @@ void DeclarationRules::deferred_default_arguments(
                     around = function.scope();
                 EnteredScope in_class(context, around);
                 ClosureIndex closures = context.next_closure();
-                EnteredScope in(context, parameters_until(function, at));
+                EnteredScope in(context,
+                                parameters_until(context, function, at));
                 /* (a recovery point) */
                 if (auto value =
                         default_argument(pending.initializer, parameter.type))

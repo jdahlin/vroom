@@ -13,6 +13,9 @@
 namespace cplusplus::sema2
 {
 
+static Checked delegation_ends(Context &context, Function constructor,
+                               Class of);
+
 /*
  * [class.base.init]/1:
  *
@@ -97,7 +100,7 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
         CheckedSpan<const Expression>(initializers.data(),
                                       initializers.size()));
     if (delegates)
-        return delegation_ends(constructor, of);
+        return delegation_ends(context, constructor, of);
     return done;
 }
 
@@ -271,7 +274,7 @@ Checked DeclarationRules::mem_initializer(
 /* [class.base.init]/6: "If a constructor delegates to itself directly or
    indirectly, the program is ill-formed, no diagnostic required" (clang
    reports it): the constructors `constructor` delegates to */
-Checked DeclarationRules::delegation_ends(Function constructor, Class of)
+static Checked delegation_ends(Context &context, Function constructor, Class of)
 {
     Optional<Function> next = constructor;
     /* (each is another constructor of the class, until one comes again) */

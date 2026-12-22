@@ -28,7 +28,8 @@ static Scope innermost_namespace(Scope region)
 
 /* the name of `entity` introduced in the block; [basic.scope.declarative]/4:
    another entity's name there */
-Checked DeclarationRules::block_name(SyntaxElement id, Declaration entity)
+static Checked block_name(Context &context, SyntaxElement id,
+                          Declaration entity)
 {
     LookupResult here = context.declarations_here(entity.name());
     for (Declaration earlier : here) {
@@ -121,7 +122,7 @@ DeclarationRules::block_function(const DeclaratorMeaning &meaning, Type returns,
                                        specifiers.constexpr_.kind);
              !same)
         return same.failure();
-    if (Checked introduced = block_name(id, *earlier); !introduced)
+    if (Checked introduced = block_name(context, id, *earlier); !introduced)
         return introduced.failure();
     return *earlier;
 }
@@ -151,7 +152,7 @@ Analysed<Variable> DeclarationRules::block_variable(SyntaxElement id, Type type)
              .defined = false,
              .inline_ = false});
     }
-    if (Checked introduced = block_name(id, *earlier); !introduced)
+    if (Checked introduced = block_name(context, id, *earlier); !introduced)
         return introduced.failure();
     return *earlier;
 }

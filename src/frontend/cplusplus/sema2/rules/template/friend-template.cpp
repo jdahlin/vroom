@@ -13,6 +13,11 @@
 namespace cplusplus::sema2
 {
 
+static Checked
+friend_template_defaults(Context &context,
+                         const ScratchFrame<TemplateParameter> &parameters,
+                         bool definition);
+
 /* [temp.friend]/3: "When a friend declaration refers to a class template,
    all specializations of that class template, whether implicitly
    instantiated, partially specialized or explicitly specialized, are
@@ -52,7 +57,8 @@ void DeclarationRules::friend_class_template(
                         "this friend template declaration");
         return;
     }
-    if (Checked checked = friend_template_defaults(parameters, false); !checked)
+    if (Checked checked = friend_template_defaults(context, parameters, false);
+        !checked)
         return;
     SyntaxElement id = elaborated->identifier();
     Name name = context.name(id);
@@ -163,8 +169,10 @@ static bool names_enclosing_parameter(const Context &context,
 /* [temp.param]/12: "If a friend declaration specifies a default
    template-argument expression, that declaration shall be a definition
    and shall be the only declaration of the function template" */
-Checked DeclarationRules::friend_template_defaults(
-    const ScratchFrame<TemplateParameter> &parameters, bool definition)
+static Checked
+friend_template_defaults(Context &context,
+                         const ScratchFrame<TemplateParameter> &parameters,
+                         bool definition)
 {
     for (TemplateParameter parameter : parameters)
         if (parameter.default_argument && !definition)
@@ -243,7 +251,8 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
     while (target.kind() != ScopeKind::Namespace)
         target = *target.enclosing();
     bool of_template = !parameters.empty() && parameters[0].position.depth != 0;
-    if (Checked checked = friend_template_defaults(parameters, definition);
+    if (Checked checked =
+            friend_template_defaults(context, parameters, definition);
         !checked) {
         context.drop_parameters(meaning.parameters);
         return none_value;

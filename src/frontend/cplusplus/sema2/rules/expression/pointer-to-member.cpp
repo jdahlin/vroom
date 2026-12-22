@@ -15,6 +15,7 @@
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
+#include "../declaration/declarations.h"
 
 namespace cplusplus::sema2
 {

@@ -37,6 +37,9 @@ static const char *storage_class_spelling(StorageClass kind)
     return "";
 }
 
+static bool defines_no_default(Context &context,
+                               const DeclaratorMeaning &meaning);
+
 /* [class.friend]/3: "If the type specifier in a friend declaration
    designates a (possibly cv-qualified) class type, that class is declared
    as a friend; otherwise, the friend declaration is ignored"; /8: "No
@@ -103,7 +106,7 @@ void DeclarationRules::friend_declaration(
                                "friends can only be classes or functions");
             continue;
         }
-        if (!defines_no_default(*meaning)) {
+        if (!defines_no_default(context, *meaning)) {
             context.drop_parameters(meaning->parameters);
             continue;
         }
@@ -119,7 +122,8 @@ void DeclarationRules::friend_declaration(
 /* [dcl.fct.default]/4: "If a friend declaration specifies a default
    argument expression, that declaration shall be a definition" (this one is
    not) */
-bool DeclarationRules::defines_no_default(const DeclaratorMeaning &meaning)
+static bool defines_no_default(Context &context,
+                               const DeclaratorMeaning &meaning)
 {
     bool defaulted = false;
     for (Parameter p : context.parameter_list(meaning.parameters))
@@ -209,7 +213,7 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
                            "friends can only be classes or functions");
         return;
     }
-    if (!defines_no_default(*meaning)) {
+    if (!defines_no_default(context, *meaning)) {
         context.drop_parameters(meaning->parameters);
         return;
     }
