@@ -31,6 +31,7 @@ void DeclarationRules::concept_definition(
     const TemplateConstraints &constraints)
 {
     Restore<bool> observable(context.constraint_observable, true);
+    Restore<bool> collecting(context.collecting_obligations, true);
     SyntaxElement name = syntax::concept_name(written);
     /* [temp.concept]/4: "A concept shall not have associated constraints." */
     if (constraints.joined) {
@@ -39,8 +40,7 @@ void DeclarationRules::concept_definition(
         return;
     }
     /* [temp.concept]/2: "A concept-definition declares a concept." */
-    auto constraint = ExpressionRules(context, true)
-                          .expression(syntax::concept_constraint(written));
+    auto constraint = clause_expression(syntax::concept_constraint(written));
     if (!constraint)
         return;
     /* (an invalid one is still a concept, of no pattern: each concept-id
@@ -153,8 +153,14 @@ Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written)
 {
     bool and_ = false;
     ScratchFrame<SyntaxElement> operands(context.scratch);
-    if (!syntax::constraint_operands(written, &and_, &operands))
-        return ExpressionRules(context, true).expression(written);
+    if (!syntax::constraint_operands(written, &and_, &operands) &&
+        !syntax::expression_operands(written, &and_, &operands)) {
+        uint32_t mark = context.obligations.size();
+        auto atom = ExpressionRules(context, true).expression(written);
+        if (!atom)
+            return atom;
+        return with_implied(*atom, mark);
+    }
     Optional<Expression> joined;
     for (SyntaxElement e : operands) {
         auto operand = clause_expression(e);
@@ -171,6 +177,29 @@ Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written)
         joined = *made;
     }
     return *joined;
+}
+
+Analysed<Expression> DeclarationRules::with_implied(Expression atom,
+                                                    uint32_t mark)
+{
+    if (context.obligations.size() == mark)
+        return atom;
+    ScratchFrame<Expression> requirements(context.scratch);
+    for (uint32_t i = mark; i < context.obligations.size(); i++)
+        requirements.append(new (context) RequirementNode(
+            atom.where(),
+            RequirementNode::Implied{context.obligations[i].type}));
+    context.obligations.truncate(mark);
+    Expression implied =
+        new (context) RequiresNode(atom.where(), requirements.span(),
+                                   context.parameters_start(), context.scope());
+    if (!atom.is_type_dependent())
+        return ExpressionRules(context).logical_values(atom.where(), true,
+                                                       implied, atom);
+    std::array<const Expression, 2> both{implied, atom};
+    return ExpressionRules(context).made_dependent(
+        atom.where(), DependentForm::Logical, 1, {both.data(), both.size()},
+        none_value);
 }
 
 /* [temp.param]/4: the constraint-expression that the type-constraint of
@@ -195,7 +224,10 @@ Checked DeclarationRules::parameter_constraint(
             parameter.where, parameter, context.value_type(parameter));
         constrained = context.dependent_decltype(value);
     }
+    uint32_t mark = context.obligations.size();
     auto constraint = type_constraint(written, constrained);
+    if (constraint)
+        constraint = with_implied(*constraint, mark);
     if (!constraint)
         return constraint.failure();
     if (!encodable(context, *constraint))
@@ -230,6 +262,7 @@ DeclarationRules::head_constraints(TemplateParameterList list,
                                    TemplateConstraints &constraints)
 {
     Restore<bool> observable(context.constraint_observable, true);
+    Restore<bool> collecting(context.collecting_obligations, true);
     uint32_t i = 0;
     for (syntax::TemplateParameter p : list.template_parameters()) {
         i++;
@@ -270,6 +303,7 @@ Checked DeclarationRules::trailing_constraint(SyntaxElement written,
                                               TemplateConstraints &constraints)
 {
     Restore<bool> observable(context.constraint_observable, true);
+    Restore<bool> collecting(context.collecting_obligations, true);
     if (auto head = abbreviated_head) {
         /* (a type-constraint may name the parameters before it) */
         abbreviated_head = none_value;

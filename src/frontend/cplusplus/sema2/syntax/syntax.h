@@ -2053,6 +2053,25 @@ inline SyntaxElement without_parentheses(SyntaxElement e)
     return e;
 }
 
+/* [temp.constr.normal]/1: the same of a constraint-expression written as
+   any expression (a concept's, a nested-requirement's), through
+   parentheses */
+template <typename Out>
+inline bool expression_operands(SyntaxElement written, bool *and_, Out *out)
+{
+    SyntaxElement e = without_parentheses(written);
+    if (e.is_token())
+        return false;
+    *and_ = LogicalAndOperation::accepts(e.kind());
+    if (!*and_ && !LogicalOrOperation::accepts(e.kind()))
+        return false;
+    for (SyntaxElement part : e.elements())
+        if (!part.is(PreprocessingOpOrPunc::BarBar) &&
+            !part.is(PreprocessingOpOrPunc::AmpersandAmpersand))
+            out->append(part);
+    return true;
+}
+
 /*
  * [dcl.pre]/1:
  *

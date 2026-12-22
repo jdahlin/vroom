@@ -344,6 +344,19 @@ Scope Expression::requirement_scope() const
         home->expressions[slot].of(ExpressionKind::Requires).requires_.scope};
 }
 
+bool Expression::is_implied_requirement() const
+{
+    if (kind() != ExpressionKind::Requires)
+        return false;
+    uint32_t written = 0;
+    for (Expression requirement : operands())
+        if (!requirement.home->expressions[requirement.slot]
+                 .of(ExpressionKind::Requirement)
+                 .requirement.implied)
+            written++;
+    return written == 0;
+}
+
 RequirementKind Expression::requirement_kind() const
 {
     return home->expressions[slot]

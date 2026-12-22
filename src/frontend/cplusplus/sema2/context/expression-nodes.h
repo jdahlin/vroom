@@ -1025,8 +1025,19 @@ struct RequirementNode : ExpressionNode {
                                           .type = {},
                                           .kind = kind,
                                           .noexcept_ = false,
-                                          .constrained = false}})
+                                          .constrained = false,
+                                          .implied = false}})
     {
+    }
+    /* a type requirement no one wrote: what a constrained alias
+       template's use requires */
+    struct Implied {
+        Type type;
+    };
+    template <class At>
+    RequirementNode(At at, Implied use) : RequirementNode(at, use.type)
+    {
+        record.payload.requirement.implied = true;
     }
     /* a type requirement's type */
     template <class At>
@@ -1038,7 +1049,8 @@ struct RequirementNode : ExpressionNode {
                                           .type = type.stored(),
                                           .kind = RequirementKind::Type,
                                           .noexcept_ = false,
-                                          .constrained = false}})
+                                          .constrained = false,
+                                          .implied = false}})
     {
     }
     /* a compound one's */
@@ -1052,7 +1064,8 @@ struct RequirementNode : ExpressionNode {
                                           .type = {},
                                           .kind = RequirementKind::Compound,
                                           .noexcept_ = noexcept_,
-                                          .constrained = false}})
+                                          .constrained = false,
+                                          .implied = false}})
     {
         if (constraint) {
             record.payload.requirement.constraint = constraint->index();

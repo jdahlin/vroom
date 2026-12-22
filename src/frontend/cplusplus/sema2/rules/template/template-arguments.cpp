@@ -670,9 +670,8 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
             bool member_or_body = in == ScopeKind::Class ||
                                   in == ScopeKind::Block ||
                                   in == ScopeKind::FunctionParameters;
-            if (dependent &&
-                (context.constraint_observable ||
-                 (!context.collecting_obligations && !member_or_body)))
+            if (dependent && !context.collecting_obligations &&
+                (context.constraint_observable || !member_or_body))
                 return context.not_yet(written, "temp.names",
                                        "a constrained alias template with "
                                        "dependent arguments here");

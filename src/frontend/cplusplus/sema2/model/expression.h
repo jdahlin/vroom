@@ -720,6 +720,8 @@ class Expression : public Handle<ExpressionIndex>
        for decltype((E)), [expr.prim.req.compound]/1.3) */
     RequirementKind requirement_kind() const;
     Type requirement_type() const;
+    /* a requires-expression of implied requirements alone */
+    bool is_implied_requirement() const;
     Expression requirement_expression() const;
     bool requirement_noexcept() const;
     Optional<Expression> requirement_constraint() const;

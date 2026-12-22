@@ -384,6 +384,10 @@ class DeclarationRules
     Analysed<bool> same_constraint(Function earlier,
                                    const DeclaratorMeaning &meaning);
     Analysed<Expression> clause_expression(SyntaxElement written);
+    /* `atom` and what its constrained alias templates require, the
+       obligations since `mark`: [temp.constr.atomic]/3 makes a failed one
+       "not satisfied" */
+    Analysed<Expression> with_implied(Expression atom, uint32_t mark);
     Checked conjoin(TemplateConstraints &constraints, Expression constraint);
     /* [temp.concept]/1 */
     void concept_definition(ConceptDefinition written,

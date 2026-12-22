@@ -711,6 +711,11 @@ void Mangler::expression(Expression e)
         operands(e);
         return;
     case ExpressionKind::Logical:
+        /* (the conjunct no one wrote) */
+        if (e.left().is_implied_requirement()) {
+            expression(e.right());
+            return;
+        }
         writer.write(logical_of(e.is_logical_and()));
         operands(e);
         return;

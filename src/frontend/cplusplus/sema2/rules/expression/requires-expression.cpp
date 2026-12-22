@@ -78,12 +78,26 @@ static bool dependent_requirement(Context &context, Expression requirement)
     return dependent;
 }
 
+/* what the constrained alias templates of `at` require, the obligations
+   since `mark`, as requirements checked before it */
+static bool imply(Context &context, SyntaxElement at, uint32_t mark,
+                  ScratchFrame<Expression> &requirements)
+{
+    bool any = context.obligations.size() != mark;
+    for (uint32_t i = mark; i < context.obligations.size(); i++)
+        requirements.append(new (context) RequirementNode(
+            at, RequirementNode::Implied{context.obligations[i].type}));
+    context.obligations.truncate(mark);
+    return any;
+}
+
 /* [expr.prim.req]/2: "A requires-expression is a prvalue of type bool
    whose value is described below." */
 Analysed<Expression>
 ExpressionRules::requires_expression(RequiresExpression written)
 {
     Restore<bool> observable(context.constraint_observable, true);
+    Restore<bool> collecting(context.collecting_obligations, true);
     Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
     /* /4: its parameters, in a scope of their own; "The
        parameter-declaration-clause of a requirement-parameter-list shall
@@ -91,6 +105,8 @@ ExpressionRules::requires_expression(RequiresExpression written)
     BlockScope block(context);
     FunctionParameters parameters = context.parameters_start();
     bool dependent = false;
+    ScratchFrame<Expression> requirements(context.scratch);
+    uint32_t mark = context.obligations.size();
     if (RequirementParameterList list = written.requirement_parameter_list()) {
         auto declared = DeclarationRules(context).parameter_clause(
             SyntaxRef(list), parameters);
@@ -105,12 +121,14 @@ ExpressionRules::requires_expression(RequiresExpression written)
             dependent = dependent || parameter.type.is_dependent();
         }
     }
-    ScratchFrame<Expression> requirements(context.scratch);
+    dependent = imply(context, written, mark, requirements) || dependent;
     /* the requirements are independent of each other */
     Failures failures;
     for (cplusplus::Requirement r :
          written.requirement_body().requirement_seq().requirements()) {
+        mark = context.obligations.size();
         auto made = requirement(r);
+        dependent = imply(context, r, mark, requirements) || dependent;
         if (!made) {
             if (context.is_trapping())
                 return made.failure();
@@ -196,7 +214,8 @@ ExpressionRules::requirement(cplusplus::Requirement written)
         /* [expr.prim.req.nested]/1: "A nested-requirement can be used to
            specify additional constraints in terms of local parameters." */
         [&](NestedRequirement r) -> Analysed<Expression> {
-            auto e = expression(syntax::nested_requirement_expression(r));
+            auto e = DeclarationRules(context).clause_expression(
+                syntax::nested_requirement_expression(r));
             if (!e)
                 return e.failure();
             return new (context)

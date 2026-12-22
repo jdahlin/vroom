@@ -453,6 +453,9 @@ struct Storage {
             StoredType type;
             RequirementKind kind;
             bool noexcept_, constrained;
+            /* made for a constrained alias template's use, not written
+               (RequirementNode's) */
+            bool implied;
         };
         /* Designated: the clause and its designator */
         struct DesignatedClause {
