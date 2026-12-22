@@ -284,3 +284,22 @@ void again(int a = 3, int b = 4);
 template <class T, class T, class U, class U> struct Twice2;
 template <class T = int, class U, class V> struct Order;
 int main(char, int) { return 0; }
+
+/* both indices of a range designator */
+int range[4] = {[nothing_first ... nothing_last] = 1};
+
+/* every index after a failed offsetof step, and after a failed type */
+struct Grid {
+    int cell[2][2];
+};
+int step = __builtin_offsetof(Grid, absent[nothing_index]);
+int indices = __builtin_offsetof(Grid, cell[nothing_one][nothing_two]);
+int typed = __builtin_offsetof(int, cell[nothing_three]);
+
+/* every bound of a new-type-id after a failed part */
+void bounds()
+{
+    new __typeof__(nothing_type)[nothing_outer][nothing_inner];
+    new int[nothing_a][nothing_b][nothing_c];
+    new void[1][nothing_d];
+}

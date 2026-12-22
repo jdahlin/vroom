@@ -577,9 +577,8 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
 }
 
 /* [dcl.array]/1: "array of N T" (or /4, of unknown bound) */
-Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
-                                              SyntaxElement bound, Type element,
-                                              SyntaxElement declared)
+/* [dcl.array]/1: what no array is made of */
+Checked DeclarationRules::array_element(SyntaxElement bracket, Type element)
 {
     /* [dcl.array]/1: "T is called the array element type; this type shall
        not be a placeholder type, a reference type, a function type, an
@@ -600,6 +599,20 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
                                          !inner->is_variable())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of arrays of unknown bound");
+    return done;
+}
+
+Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
+                                              SyntaxElement bound, Type element,
+                                              SyntaxElement declared)
+{
+    if (Checked checked = array_element(bracket, element); !checked) {
+        /* the bound is written all the same */
+        if (bound)
+            return worse(checked.failure(),
+                         ExpressionRules(context).expression(bound));
+        return checked.failure();
+    }
     /* [class.abstract]/2: no object of an abstract class is an element */
     SyntaxElement at = bracket;
     if (declared)

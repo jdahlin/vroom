@@ -73,15 +73,14 @@ InitializationRules::designated_clause(SyntaxElement designation,
     }
     element.array = true;
     auto first = designator_index(one.first);
-    if (!first)
-        return first.failure();
+    Analysed<uint32_t> last = first;
+    if (one.last)
+        last = designator_index(one.last);
+    if (auto poison = poisoned(first, last))
+        return *poison;
     element.first = *first;
-    element.last = *first;
+    element.last = *last;
     if (one.last) {
-        auto last = designator_index(one.last);
-        if (!last)
-            return last.failure();
-        element.last = *last;
         if (element.last < element.first)
             return context.ill_formed(designation, "dcl.init.aggr",
                                       "array designator range [{}, {}] is "

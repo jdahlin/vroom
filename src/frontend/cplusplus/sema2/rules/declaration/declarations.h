@@ -684,6 +684,7 @@ class DeclarationRules
     Analysed<Type> variable_length_array(SyntaxElement bound,
                                          Expression prvalue, Type element,
                                          SyntaxElement declared);
+    Checked array_element(SyntaxElement bracket, Type element);
     Analysed<Type> array_suffix(SyntaxElement bracket, SyntaxElement bound,
                                 Type element, SyntaxElement declared);
     /* [dcl.fct]/6: whether a declaration, pointer or reference may be of

@@ -507,6 +507,9 @@ class ExpressionRules
     Analysed<Expression> bit_cast(Location at, Type to, Expression operand);
     Analysed<Expression> offset_of(GnuOffsetofExpression written);
     Analysed<Expression> offset_of(Location at, Expression designated);
+    Analysed<Type> offsetof_type(GnuOffsetofExpression written);
+    Analysed<Expression> offsetof_step(Expression designated,
+                                       syntax::OffsetofStep step);
     /* [temp.names]/1 */
     Analysed<Expression> template_id(SimpleTemplateId written);
     /* [except.spec]/6 of an initialization, whose object is not destroyed by

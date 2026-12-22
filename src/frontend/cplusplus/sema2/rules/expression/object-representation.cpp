@@ -92,66 +92,86 @@ Analysed<Expression> ExpressionRules::bit_cast(Location at, Type to,
 Analysed<Expression> ExpressionRules::offset_of(GnuOffsetofExpression written)
 {
     Location at = context.location(written);
-    auto type = DeclarationRules(context).type_id(written.type_id());
-    if (!type)
-        return type.failure();
-    if (!type->is_dependent()) {
-        auto c = type->as_class();
-        if (!c)
-            return context.ill_formed(at, "ext:gnu_offsetof",
-                                      "offsetof requires struct, union, or "
-                                      "class type, '{}' invalid",
-                                      *type);
-        if (Checked made = TemplateRules(context).complete(*type); !made)
-            return made.failure();
-        if (!type->is_complete()) {
-            Failed failed = context.ill_formed(at, "ext:gnu_offsetof",
-                                               "offsetof of incomplete type "
-                                               "'{}'",
-                                               *type);
-            context.note(c->where(), "forward declaration of '{}'",
-                         Declaration(*c));
-            return failed;
-        }
-    }
-    Expression designated =
-        new (context) DeclaredValue(at, *type, ValueCategory::Lvalue);
+    Failures failures;
+    Optional<Expression> designated;
+    if (auto type = offsetof_type(written); !type)
+        failures.add(type.failure());
+    else
+        designated = Expression(
+            new (context) DeclaredValue(at, *type, ValueCategory::Lvalue));
     ScratchFrame<syntax::OffsetofStep> steps(context.scratch);
     syntax::offsetof_steps(written, steps);
     for (syntax::OffsetofStep step : steps) {
-        SyntaxElement part = step.part;
-        if (step.subscript) {
-            auto index = expression(part);
-            if (!index)
-                return index.failure();
-            if (designated.is_type_dependent() || index->is_type_dependent()) {
-                designated = *dependent_operation(
-                    part, DependentForm::Subscript, 0, designated, *index);
-                continue;
-            }
-            if (!designated.type().as_array())
-                return context.ill_formed(part, "ext:gnu_offsetof",
-                                          "offsetof requires array type, "
-                                          "'{}' invalid",
-                                          designated.type());
-            auto element =
-                subscript_values(context.location(part), designated, *index);
-            if (!element)
-                return element.failure();
-            designated = *element;
+        /* after a failure no member can be looked up, but the indices are
+           written expressions of their own */
+        if (failures) {
+            if (step.subscript)
+                failures.add(expression(step.part));
             continue;
         }
-        Location place = context.location(part);
-        auto member = member_lookup(place, part, place, designated,
-                                    context.name(part), false);
-        if (!member)
-            return member.failure();
-        auto accessed = member_expression(*member);
-        if (!accessed)
-            return accessed.failure();
-        designated = *accessed;
+        auto next = offsetof_step(*designated, step);
+        if (!next)
+            failures.add(next.failure());
+        else
+            designated = *next;
     }
-    return offset_of(at, designated);
+    if (failures)
+        return failures.failed();
+    return offset_of(at, *designated);
+}
+
+/* [support.types.layout]: the class the designator is of */
+Analysed<Type> ExpressionRules::offsetof_type(GnuOffsetofExpression written)
+{
+    Location at = context.location(written);
+    auto type = DeclarationRules(context).type_id(written.type_id());
+    if (!type || type->is_dependent())
+        return type;
+    auto c = type->as_class();
+    if (!c)
+        return context.ill_formed(at, "ext:gnu_offsetof",
+                                  "offsetof requires struct, union, or "
+                                  "class type, '{}' invalid",
+                                  *type);
+    if (Checked made = TemplateRules(context).complete(*type); !made)
+        return made.failure();
+    if (!type->is_complete()) {
+        Failed failed = context.ill_formed(at, "ext:gnu_offsetof",
+                                           "offsetof of incomplete type "
+                                           "'{}'",
+                                           *type);
+        context.note(c->where(), "forward declaration of '{}'",
+                     Declaration(*c));
+        return failed;
+    }
+    return type;
+}
+
+/* one member access or subscript of the designator */
+Analysed<Expression> ExpressionRules::offsetof_step(Expression designated,
+                                                    syntax::OffsetofStep step)
+{
+    SyntaxElement part = step.part;
+    if (step.subscript) {
+        auto index = expression(part);
+        if (!index)
+            return index.failure();
+        if (designated.is_type_dependent() || index->is_type_dependent())
+            return Expression(*dependent_operation(
+                part, DependentForm::Subscript, 0, designated, *index));
+        if (!designated.type().as_array())
+            return context.ill_formed(part, "ext:gnu_offsetof",
+                                      "offsetof requires array type, "
+                                      "'{}' invalid",
+                                      designated.type());
+        return subscript_values(context.location(part), designated, *index);
+    }
+    Location place = context.location(part);
+    auto member = member_lookup(place, part, place, designated,
+                                context.name(part), false);
+    if (!member)
+        return member.failure();
+    return member_expression(*member);
 }
 
 /* the subobject's place: known bytes, and what the program computes, a
