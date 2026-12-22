@@ -1260,6 +1260,36 @@ VectorLowering::Value VectorLowering::funnel(bool right, Scalar s, Value x,
         Scalar::I64, s);
 }
 
+/* one lane of the C math library's: the call of its function of float or
+   double */
+VectorLowering::Value VectorLowering::math_call(VectorOperator op, Scalar s,
+                                                Value x, Value y)
+{
+    static constexpr std::array<std::string_view, 28> functions{
+        "floor", "ceil", "trunc", "rint", "nearbyint", "round", "roundeven",
+        "sin",   "cos",  "tan",   "asin", "acos",      "atan",  "sinh",
+        "cosh",  "tanh", "exp",   "exp2", "exp10",     "log",   "log2",
+        "log10", "pow",  "atan2", "fmod", "copysign",  "fmax",  "fmin"};
+    auto at =
+        static_cast<size_t>(op) - static_cast<size_t>(VectorOperator::Floor);
+    std::array<char, 16> name{};
+    size_t length = functions[at].size();
+    memcpy(name.data(), functions[at].data(), length);
+    if (s == Scalar::F32)
+        name[length++] = 'f';
+    uint32_t count = 1;
+    if (op >= VectorOperator::Power)
+        count = 2;
+    codegen::gen::Signature signature;
+    signature.result(s);
+    std::array<Value, 2> given{x, y};
+    for (uint32_t i = 0; i < count; i++)
+        signature.parameter(s);
+    Symbol library = lowering.back_end.declared_function(name.data(), length);
+    return b.call(b.symbol_address(library.reference()), signature,
+                  given.data(), count, s, true);
+}
+
 Optional<VectorLowering::Value> VectorLowering::elementwise(Expression e,
                                                             Scalar s, Value x,
                                                             Value y, Value z,
@@ -1267,6 +1297,8 @@ Optional<VectorLowering::Value> VectorLowering::elementwise(Expression e,
 {
     bool is_signed = scalar_is_signed(s);
     if (scalar_is_float(s)) {
+        if (e.vector_operator() >= VectorOperator::Floor)
+            return math_call(e.vector_operator(), s, x, y);
         switch (e.vector_operator()) {
         case VectorOperator::Absolute:
             return b.absolute(x);

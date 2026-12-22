@@ -2412,6 +2412,7 @@ sema2-dependent-template-id-key	compiles
 sema2-dependent-template-ids	compiles
 sema2-designator-order	compiles
 sema2-destructors	compiles
+sema2-elementwise-math	compiles
 sema2-empty-pack-substitution	compiles
 sema2-empty-subobject-data-size	compiles
 sema2-empty-subobjects	compiles

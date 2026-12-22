@@ -46,6 +46,62 @@ Optional<VectorOperator> ExpressionRules::builtin_vector_operator(BuiltinId id)
         return VectorOperator::LeadingZeros;
     case BuiltinId::ElementwiseCtzg:
         return VectorOperator::TrailingZeros;
+    case BuiltinId::ElementwiseFloor:
+        return VectorOperator::Floor;
+    case BuiltinId::ElementwiseCeil:
+        return VectorOperator::Ceiling;
+    case BuiltinId::ElementwiseTrunc:
+        return VectorOperator::Truncate;
+    case BuiltinId::ElementwiseRint:
+        return VectorOperator::RoundToInteger;
+    case BuiltinId::ElementwiseNearbyInt:
+        return VectorOperator::NearbyInteger;
+    case BuiltinId::ElementwiseRound:
+        return VectorOperator::Round;
+    case BuiltinId::ElementwiseRoundEven:
+        return VectorOperator::RoundEven;
+    case BuiltinId::ElementwiseSin:
+        return VectorOperator::Sine;
+    case BuiltinId::ElementwiseCos:
+        return VectorOperator::Cosine;
+    case BuiltinId::ElementwiseTan:
+        return VectorOperator::Tangent;
+    case BuiltinId::ElementwiseASin:
+        return VectorOperator::ArcSine;
+    case BuiltinId::ElementwiseACos:
+        return VectorOperator::ArcCosine;
+    case BuiltinId::ElementwiseATan:
+        return VectorOperator::ArcTangent;
+    case BuiltinId::ElementwiseSinh:
+        return VectorOperator::HyperbolicSine;
+    case BuiltinId::ElementwiseCosh:
+        return VectorOperator::HyperbolicCosine;
+    case BuiltinId::ElementwiseTanh:
+        return VectorOperator::HyperbolicTangent;
+    case BuiltinId::ElementwiseExp:
+        return VectorOperator::Exponential;
+    case BuiltinId::ElementwiseExp2:
+        return VectorOperator::ExponentialBase2;
+    case BuiltinId::ElementwiseExp10:
+        return VectorOperator::ExponentialBase10;
+    case BuiltinId::ElementwiseLog:
+        return VectorOperator::Logarithm;
+    case BuiltinId::ElementwiseLog2:
+        return VectorOperator::LogarithmBase2;
+    case BuiltinId::ElementwiseLog10:
+        return VectorOperator::LogarithmBase10;
+    case BuiltinId::ElementwisePow:
+        return VectorOperator::Power;
+    case BuiltinId::ElementwiseATan2:
+        return VectorOperator::ArcTangentOfQuotient;
+    case BuiltinId::ElementwiseFmod:
+        return VectorOperator::Remainder;
+    case BuiltinId::ElementwiseCopysign:
+        return VectorOperator::CopySign;
+    case BuiltinId::ElementwiseMaxNum:
+        return VectorOperator::MaximumNumber;
+    case BuiltinId::ElementwiseMinNum:
+        return VectorOperator::MinimumNumber;
     case BuiltinId::ReduceAdd:
         return VectorOperator::ReduceAdd;
     case BuiltinId::ReduceMul:
@@ -78,6 +134,8 @@ struct OperandRule {
 
 OperandRule operand_rule(VectorOperator op)
 {
+    if (op >= VectorOperator::Floor)
+        return {.lanes = LaneClass::Floating};
     switch (op) {
     case VectorOperator::Minimum:
     case VectorOperator::Maximum:

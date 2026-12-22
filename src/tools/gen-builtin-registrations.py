@@ -442,6 +442,37 @@ SEMA2_FAMILIES |= {f'Elementwise{op}': (f'Elementwise{op}', 1, 1)
                    for op in ('Abs', 'Bitreverse', 'Popcount', 'Sqrt')}
 SEMA2_FAMILIES |= {f'Elementwise{op}': (f'Elementwise{op}', 2, 2)
                    for op in ('Max', 'Min', 'AddSat', 'SubSat')}
+# (the C math library's function of each lane)
+SEMA2_FAMILIES |= {f'Elementwise{op}': (f'Elementwise{op}', n, n)
+                   for op, n in (
+                       ('Floor', 1),
+                       ('Ceil', 1),
+                       ('Trunc', 1),
+                       ('Rint', 1),
+                       ('NearbyInt', 1),
+                       ('Round', 1),
+                       ('RoundEven', 1),
+                       ('Sin', 1),
+                       ('Cos', 1),
+                       ('Tan', 1),
+                       ('ASin', 1),
+                       ('ACos', 1),
+                       ('ATan', 1),
+                       ('Sinh', 1),
+                       ('Cosh', 1),
+                       ('Tanh', 1),
+                       ('Exp', 1),
+                       ('Exp2', 1),
+                       ('Exp10', 1),
+                       ('Log', 1),
+                       ('Log2', 1),
+                       ('Log10', 1),
+                       ('Pow', 2),
+                       ('ATan2', 2),
+                       ('Fmod', 2),
+                       ('Copysign', 2),
+                       ('MaxNum', 2),
+                       ('MinNum', 2))}
 SEMA2_FAMILIES |= {f'Reduce{op}': (f'Reduce{op}', 1, 1)
                    for op in ('Add', 'Mul', 'And', 'Or', 'Xor', 'Max', 'Min')}
 # (a sized form's record is the generic one's name and N; the size is in the
