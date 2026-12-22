@@ -45,6 +45,14 @@ struct LaidOutClass {
     uint32_t nonvirtual_alignment = 0;
 };
 
+/* [class.dtor]/16: what a virtual destructor calls to free the object.  No
+   `function`: the implicitly declared global one with these parameters,
+   which takes a std::align_val_t the program has not declared */
+struct DestructorDeallocation {
+    Optional<Function> function;
+    UsualParameters parameters;
+};
+
 /* a class's direct base classes, in the order of its base-clause (a range
    of the model, valid while tables grow) */
 class BaseList
@@ -209,13 +217,18 @@ class Class : public Declaration
     bool has_constructors() const;
     /* [class.default.ctor]/1: its declared default constructor */
     Optional<Function> default_constructor() const;
+    /* [over.match]: it declares more than one: which is called, if any, is
+       overload resolution's to say
+       (SpecialMemberRules::selected_default_constructor) */
+    bool has_several_default_constructors() const;
     /* [class.default.ctor]/4: default-initialization does what the
        implicit default constructor does: none is declared, or the declared
        one is defaulted ([dcl.fct.def.default]/5) */
     bool default_constructor_is_implicit() const;
-    /* the call of its default constructor for a subobject, analysed with
-       the constructor that makes it, when that one has parameters
-       ([dcl.fct.default]) */
+    /* the call of its default constructor, analysed where an object is
+       default-initialized, with its default arguments
+       ([dcl.fct.default]); none: no use of it was, or it does what the
+       implicit one does */
     Optional<Expression> default_construction() const;
     /* [class.copy.ctor]/1: it declares a copy or move constructor (and so
        overload resolution chooses the copy, /6) */
@@ -240,6 +253,15 @@ class Class : public Declaration
     /* [class.dtor]/10: its declared destructor when user-provided (none:
        the implicit one is called, or the defaulted one, defined as it) */
     Optional<Function> provided_destructor() const;
+    /* [class.dtor]/16: the deallocation function its virtual destructor
+       calls for a delete-expression, chosen where the destructor is defined
+       (none: no virtual destructor of it is defined here) */
+    Optional<DestructorDeallocation> deallocation() const;
+    /* [class.dtor]/7: its defaulted virtual destructor is deleted, for want
+       of a deallocation function to call */
+    bool lacks_deallocation() const;
+    /* [abi:rtti-layout]: the run-time library's __fundamental_type_info */
+    bool is_fundamental_type_info() const;
     /* [class.dtor]/8: its destructor is not trivial */
     bool has_nontrivial_destructor() const;
     /* [class.virtual]/1: "A class that declares or inherits a virtual

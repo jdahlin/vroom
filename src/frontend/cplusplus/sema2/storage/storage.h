@@ -676,6 +676,8 @@ struct Storage {
     struct NamespaceRecord {
         ScopeIndex members;
         bool inline_ = false;
+        /* [namespace.std]: it is ::std */
+        bool std_ = false;
         Optional<DeclarationIndex> next_inline;
     };
     struct ClassRecord {
@@ -732,6 +734,8 @@ struct Storage {
         /* [abi:class-types]: its primary base class is a (nearly empty)
            virtual one */
         bool primary_virtual : 1 = false;
+        /* [class.dtor]/16: Class::deallocation's (`deallocation`, below) */
+        UsualParameters deallocation_parameters;
         /* [class.ctor]: how many constructors it declares, and its default
            constructor among them ([class.default.ctor]/1: "a constructor
            for which each parameter that is not a function parameter pack
@@ -788,6 +792,14 @@ struct Storage {
         /* [class.default.ctor]/4: its default constructor's call for a
            subobject was analysed, and the call when it has parameters */
         bool default_constructed : 1 = false;
+        /* [over.match]: it declares several constructors callable without
+           arguments: overload resolution chooses, or finds none */
+        bool several_default_constructors : 1 = false;
+        /* Class::is_fundamental_type_info */
+        bool fundamental_type_info : 1 = false;
+        /* [class.dtor]/16: Class::deallocation; /7: lacks_deallocation */
+        bool deallocation_chosen : 1 = false;
+        bool deallocation_missing : 1 = false;
         Optional<ExpressionIndex> default_construction;
         uint64_t data_size = 0;
         /* [abi:class-types]: its size and alignment in bytes, laid out
@@ -803,6 +815,7 @@ struct Storage {
         /* [abi:class-types]: nvsize and nvalign, without its virtual
            bases: what it takes as a base class subobject */
         uint32_t nonvirtual_alignment = 0;
+        Optional<DeclarationIndex> deallocation;
         uint64_t nonvirtual_size = 0;
     };
     struct EnumerationRecord {
@@ -918,6 +931,8 @@ struct Storage {
         /* the compiler-declared builtin it is: its row of builtin_table and
            then x86_builtin_table, counted from 1 (0: none) */
         uint16_t builtin = 0;
+        /* Function::header_instruction */
+        X86Operation header_instruction = X86Operation::None;
         bool inline_ : 1 = false;
         bool static_member : 1 = false;
         /* [dcl.fct.spec]/3: a constructor declared explicit */

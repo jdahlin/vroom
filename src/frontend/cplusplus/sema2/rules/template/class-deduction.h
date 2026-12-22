@@ -51,7 +51,12 @@ class ClassDeduction
         return type.is_dependent();
     }
 
+    /* [temp.constr.order]/3, of two guides whose parameters correspond: a
+       constructor's by its constraints too */
+    bool more_constrained(Template a, Template b);
+
   private:
+    Analysed<Optional<Expression>> constraint(Template guide);
     /* [over.match.class.deduct]/1: the guides formed from the constructors
        of `of`, and the copy deduction candidate, made once */
     Checked implicit_guides(Template of, Type written, Class pattern);

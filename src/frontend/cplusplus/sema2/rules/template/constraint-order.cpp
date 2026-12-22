@@ -217,6 +217,14 @@ bool ConstraintOrder::more_constrained(Template a, Template b)
     return subsumes(p, q) && !subsumes(q, p);
 }
 
+bool ConstraintOrder::more_constrained(Expression a, Expression b,
+                                       uint16_t depth)
+{
+    uint32_t p = normalize(a, depth, none_value);
+    uint32_t q = normalize(b, depth, none_value);
+    return subsumes(p, q) && !subsumes(q, p);
+}
+
 Optional<Function>
 ConstraintOrder::most_constrained(CheckedSpan<const Function> functions)
 {

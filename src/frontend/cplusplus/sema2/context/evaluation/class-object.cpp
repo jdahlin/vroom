@@ -329,9 +329,19 @@ bool Evaluator::default_initialize(ConstantAddress place, Type type,
     auto c = type.as_class();
     if (!c)
         return true;
-    if (auto constructor = c->default_constructor();
-        constructor && !c->default_constructor_is_implicit())
-        return static_cast<bool>(invoke(at, *constructor, place, {}, false));
+    if (!c->default_constructor_is_implicit()) {
+        auto construction = c->default_construction();
+        if (!construction) {
+            (void)unsupported(at, "this default-initialization");
+            return false;
+        }
+        /* (its default arguments are its operands) */
+        if (construction->operands().empty())
+            return static_cast<bool>(
+                invoke(at, construction->called(), place, {}, false));
+        return static_cast<bool>(
+            invoke(*construction, construction->called(), place, {}, true));
+    }
     if (c->has_trivial_default_constructor() && !c->is_polymorphic())
         return true;
     Restore<ConstantAddress> self(frame.object, place);

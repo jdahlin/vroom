@@ -29,6 +29,7 @@ struct UninitializedSubobject {
         Const,                /* /2.4: const, not const-default-
                                  constructible */
         NoDefaultConstructor, /* /2.7: no default constructor */
+        Ambiguous,            /* ... overload resolution finds several */
         Inaccessible,         /* /2.7: an inaccessible one */
         Deleted,              /* /2.7: a deleted one */
         Variant,              /* /2.1: a union's member with a non-trivial
@@ -101,6 +102,8 @@ class SpecialMemberRules
     bool is_destructible(Class of, Class inner, bool base);
     /* clang's notes on why `c`'s destructor is deleted */
     void deleted_destructor_because(Class c);
+    /* ... [class.dtor]/7: no operator delete for its virtual one */
+    void missing_deallocation(Class c);
     /* [special]/1: `c`'s copy and move constructors and assignment
        operators declared implicitly where the class declares none, and
        what its defaulted ones are; done once, by what may use one */

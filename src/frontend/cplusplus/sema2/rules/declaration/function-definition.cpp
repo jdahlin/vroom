@@ -11,6 +11,7 @@
  *         = delete ;
  */
 #include "coroutine-definition.h"
+#include "../basic/allocation-functions.h"
 #include "../class/defaulted-comparison.h"
 #include "../class/abstract-classes.h"
 #include "declarations.h"
@@ -536,6 +537,21 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
     if (destructor)
         if (Checked checked = subobject_destructors(of); !checked)
             return checked.failure();
+    /* [class.dtor]/7, [dcl.fct.def.default]/5 */
+    if (destructor)
+        AllocationRules(context).defaulted_destructor_deallocation(of);
+    if (destructor && of.lacks_deallocation()) {
+        Failed failed =
+            context.ill_formed(*definition_at, "dcl.fct.def.default",
+                               "defaulting this destructor would delete it "
+                               "after its first declaration");
+        special.missing_deallocation(of);
+        return failed;
+    }
+    if (auto freed = of.deallocation(); destructor && freed && freed->function)
+        if (Checked defined = TemplateRules(context).define(*freed->function);
+            !defined)
+            return defined.failure();
     FunctionScope scope(context, function.return_type(),
                         context.parameter_list(parameters), function);
     Scope parameter_scope = context.scope();
@@ -579,6 +595,12 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     if (defined && defined->name().is_destructor())
         if (Checked checked = constexpr_subobjects(context, *defined); !checked)
             return checked.failure();
+    if (defined && defined->name().is_destructor())
+        if (Checked chosen = AllocationRules(context).destructor_deallocation(
+                *defined->object_class(),
+                definition_at.value_or(defined->where()));
+            !chosen)
+            return chosen.failure();
     if (defined)
         if (Checked checked = no_virtual_bases(context, *defined); !checked)
             return checked.failure();

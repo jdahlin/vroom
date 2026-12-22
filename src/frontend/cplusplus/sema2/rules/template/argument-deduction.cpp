@@ -9,6 +9,7 @@
  * A (its packs: pack-deduction.cpp).  Not yet: a braced list, an overload
  * set as an argument.
  */
+#include "class-deduction.h"
 #include "templates.h"
 #include "constraint-order.h"
 #include "../overload/overloaded-address.h"
@@ -1275,15 +1276,8 @@ bool TemplateRules::more_specialized(Template a, Template b, uint32_t count,
                        other.type.unqualified()) != Equivalence::Same)
             return false;
     }
-    /* (a guide: by the constructor templates'; the class template's
-       constraints are both's) */
-    if (a.guide_of() && b.guide_of()) {
-        auto from_a = a.guide_of()->as_template();
-        auto from_b = b.guide_of()->as_template();
-        return from_a && from_b &&
-               ConstraintOrder(context).more_constrained(origin(*from_a),
-                                                         origin(*from_b));
-    }
+    if (a.guide_of() || b.guide_of())
+        return ClassDeduction(context).more_constrained(a, b);
     return ConstraintOrder(context).more_constrained(origin(a), origin(b));
 }
 

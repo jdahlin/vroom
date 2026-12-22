@@ -283,9 +283,11 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
                                    "class");
         ScratchFrame<Expression> none(context.scratch);
         auto made = construct(entity.written, at, *c, none);
-        if (made && inherits_defaulted_constructor(*c))
-            return new (context) ValueInitialized(at, destination);
-        return made;
+        if (!made || !inherits_defaulted_constructor(*c))
+            return made;
+        if (Checked used = use_default_constructor(*c, at); !used)
+            return used.failure();
+        return new (context) ValueInitialized(at, destination);
     }
     /* /8.2: "if T is an array type, then each element is
        value-initialized" */

@@ -453,15 +453,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
             define_tables(*of);
         /* [abi:rtti-layout]: with this one come the type_infos of the
            fundamental types */
-        size_t length = 0;
-        Name of_class = Declaration(*of).name();
-        const char *name = "";
-        if (key && *key == f && !(of_class == Name(0)))
-            name = context.spelling(of_class, &length);
-        static constexpr auto fundamental =
-            std::to_array("__fundamental_type_info");
-        if (length == fundamental.size() - 1 &&
-            memcmp(name, fundamental.data(), length) == 0)
+        if (key && *key == f && of->is_fundamental_type_info())
             refuse(f.where(), "abi:rtti-layout",
                    "the run-time library's fundamental type_info objects");
     }
@@ -925,56 +917,15 @@ void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b,
                              default_construction_throws(c), base);
         return;
     }
+    auto construction = c.default_construction();
+    if (!construction) {
+        refuse(c.where(), "class.default.ctor",
+               "lowering this default-initialization");
+        return;
+    }
     /* [dcl.fct.default]/9: "A default argument is evaluated each time the
        function is called with no argument for the corresponding parameter" */
-    if (auto construction = c.default_construction()) {
-        (void)call(*construction, b, at, base);
-        return;
-    }
-    /* [class.default.ctor]/1 (the analysis found it exists, /2) */
-    auto constructor = c.default_constructor();
-    if (!constructor) {
-        refuse(c.where(), "class.default.ctor",
-               "lowering a class without a default constructor");
-        return;
-    }
-    if (constructor->parameters().empty()) {
-        call_constructor(constructor_symbol(*constructor, !base), at, b,
-                         !non_throwing(*constructor), base);
-        return;
-    }
-    /* [class.default.ctor]/1: "each parameter that is not a function
-       parameter pack has a default argument" */
-    OwnedArray<Type> types;
-    for (Parameter parameter : constructor->parameters())
-        types.append(parameter.type);
-    AbiSignature abi;
-    abi_signature(Type::fundamental(FundamentalType::Void), types,
-                  constructor->parameters().variadic(), true, abi);
-    if (!abi.parameters_passed || (base && base->vtt)) {
-        refuse(c.where(), "abi:calls", "lowering a call of this signature");
-        return;
-    }
-    OwnedArray<Value> arguments;
-    Value callee =
-        b.symbol_address(constructor_symbol(*constructor, !base).reference());
-    arguments.append(b.to_piece(at, Scalar::Ptr));
-    uint32_t mark = live.size();
-    for (auto [parameter, p] :
-         std::views::zip(constructor->parameters(), abi.parameters)) {
-        if (!parameter.default_argument) {
-            refuse(c.where(), "dcl.fct.default",
-                   "lowering this default argument");
-            return;
-        }
-        pass_argument(*parameter.default_argument, parameter.type, p, arguments,
-                      b);
-    }
-    before_call(!non_throwing(*constructor), b);
-    (void)b.call(callee, abi.signature, arguments.data(), arguments.size(),
-                 Scalar::I32, false);
-    b.unwind_to({});
-    end_full_expression(mark, b);
+    (void)call(*construction, b, at, base);
 }
 
 /* [class.dtor]/15: "A destructor is invoked implicitly ... for a

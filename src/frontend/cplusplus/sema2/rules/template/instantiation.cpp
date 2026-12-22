@@ -14,6 +14,7 @@
  * instantiation is analysed in the template's own scope, not the
  * user's.
  */
+#include "../basic/allocation-functions.h"
 #include "../class/defaulted-comparison.h"
 #include "../class/abstract-classes.h"
 #include "../class/access.h"
@@ -108,6 +109,9 @@ void TemplateRules::define_constructed_members(uint32_t &next)
     /* (a body defined may make more) */
     while (next < context.constructed_count()) {
         ConstructedClass made = context.constructed(next++);
+        /* [class.dtor]/16: its virtual destructor calls it */
+        if (auto freed = made.class_.deallocation(); freed && freed->function)
+            (void)use(*freed->function, made.at);
         for (Declaration d : made.class_.members()) {
             auto f = d.as_function();
             if (!f || !f->instantiated_from())
@@ -683,6 +687,11 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
     /* (its parameters as the definition names them, the variables of
        `parameter_scope`, which lowering reads by name) */
     SpecialMemberRules(context).prepare_calls(used);
+    if (used.name().is_destructor())
+        if (Checked chosen = AllocationRules(context).destructor_deallocation(
+                *used.object_class(), used.where());
+            !chosen)
+            return chosen;
     used.define(context, *made, named, parameter_scope);
     return DeclarationRules(context).finish_return_deduction(used);
 }
@@ -1252,6 +1261,8 @@ Checked TemplateRules::instantiate_class(Class pattern, Class made)
         !laid_out)
         return laid_out.failure();
     context.define_class(made);
+    AllocationRules(context).completed_class_deallocation(made);
+    DeclarationRules::overriders_deleted_alike(context, made);
     if (Checked aligned =
             strict_enough(context, made.where(), made.symbol_attributes(),
                           Type::of_class(made));

@@ -1,0 +1,15 @@
+sema2-destructor-deallocation-ill-formed.cpp:5:10: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-destructor-deallocation-ill-formed.cpp:4:43: note: 'Deleted::operator delete' has been explicitly marked deleted here
+sema2-destructor-deallocation-ill-formed.cpp:8:35: error: member 'operator delete' found in multiple base classes of different types [class.member.lookup]
+sema2-destructor-deallocation-ill-formed.cpp:6:17: note: member found by ambiguous name lookup
+sema2-destructor-deallocation-ill-formed.cpp:7:17: note: member found by ambiguous name lookup
+sema2-destructor-deallocation-ill-formed.cpp:9:64: error: no suitable member 'operator delete' in 'Unsuitable' [expr.delete]
+sema2-destructor-deallocation-ill-formed.cpp:11:41: error: 'operator delete' is a private member of 'Private' [class.access]
+sema2-destructor-deallocation-ill-formed.cpp:10:32: note: declared private here
+sema2-destructor-deallocation-ill-formed.cpp:13:27: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-destructor-deallocation-ill-formed.cpp:12:38: note: explicitly defaulted function was implicitly deleted here
+sema2-destructor-deallocation-ill-formed.cpp:12:8: note: virtual destructor requires an unambiguous, accessible 'operator delete'
+sema2-destructor-deallocation-ill-formed.cpp:15:8: error: defaulting this destructor would delete it after its first declaration [dcl.fct.def.default]
+sema2-destructor-deallocation-ill-formed.cpp:14:8: note: virtual destructor requires an unambiguous, accessible 'operator delete'
+sema2-destructor-deallocation-ill-formed.cpp:17:13: error: attempt to use a deleted function [dcl.fct.def.delete]
+sema2-destructor-deallocation-ill-formed.cpp:18:10: note: 'Instantiated::operator delete' has been explicitly marked deleted here

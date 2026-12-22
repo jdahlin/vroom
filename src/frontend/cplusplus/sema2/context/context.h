@@ -750,6 +750,8 @@ class Context : public Diagnostics
     /* its default constructor is called for a subobject; false: known */
     bool mark_default_constructed(Class c);
     void set_default_construction(Class c, Expression call);
+    void set_deallocation(Class c, const DestructorDeallocation &chosen);
+    void mark_deallocation_missing(Class c);
     ConstructedClass constructed(uint32_t i) const;
     /* [temp.param]/13: a redeclaration's default template-arguments merged
        into the template's; [basic.def]: a definition of it */
@@ -1054,6 +1056,7 @@ class Context : public Diagnostics
         Name as_const{0};
         Name addressof_{0};
         Name addressof2{0};
+        Name fundamental_type_info{0};
     };
     const LibraryNames &library_names()
     {
@@ -1068,6 +1071,7 @@ class Context : public Diagnostics
                 .as_const = name_of("as_const"),
                 .addressof_ = name_of("addressof"),
                 .addressof2 = name_of("__addressof"),
+                .fundamental_type_info = name_of("__fundamental_type_info"),
             };
         }
         return library_names_made;

@@ -752,6 +752,8 @@ class Lowering
         codegen::gen::Value storage;
         Optional<codegen::gen::Value> size;
         uint64_t alignment = 0;
+        /* a usual one's parameters */
+        UsualParameters usual = {};
         /* a placement one's arguments: deallocation_arguments */
         bool placement = false;
         uint32_t first = 0, count = 0;

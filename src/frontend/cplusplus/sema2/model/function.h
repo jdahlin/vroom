@@ -322,6 +322,9 @@ class Function : public Declaration
     BuiltinId builtin() const;
     /* ... its row of builtin_table */
     Optional<const BuiltinDescriptor &> builtin_descriptor() const;
+    /* [impl.clang]: the instruction a function of the x86 headers is, which
+       they declare and nothing defines (None: another function) */
+    X86Operation header_instruction() const;
     /* [class.mfct]: the class it is a member of, for a member function */
     Optional<Class> member_of() const;
     /* [class.mfct.non-static]/4: the cv-qualifier-seq a non-static member

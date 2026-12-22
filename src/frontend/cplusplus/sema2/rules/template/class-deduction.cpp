@@ -10,7 +10,9 @@
  * checked on the constructor's own declaration (guide_holds).
  */
 #include "class-deduction.h"
+#include "constraint-order.h"
 #include "../../context/specializations.h"
+#include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../overload/overload-resolution.h"
 #include "../overload/user-conversion.h"
@@ -472,6 +474,59 @@ Checked ClassDeduction::constructor_guide(Template of, Type written,
         kind = GuideKind::ConstructorTemplate;
     context.add_guide(of, made, kind);
     return done;
+}
+
+/* /1.1: the conjunction of the associated constraints of the class template
+   and of the constructor, of `guide`'s parameters */
+Analysed<Optional<Expression>> ClassDeduction::constraint(Template guide)
+{
+    Optional<Expression> all = guide.constraint();
+    auto from = guide.guide_of();
+    if (!from)
+        return all;
+    Optional<Expression> constructors;
+    uint32_t own_count = 0;
+    if (auto own = from->as_template()) {
+        constructors = own->constraint();
+        own_count = own->parameter_count();
+    } else {
+        constructors = from->as_function()->trailing_requires_clause();
+    }
+    if (!constructors)
+        return all;
+    OwnedArray<TemplateArgument> named;
+    for (uint32_t i = guide.parameter_count() - own_count;
+         i < guide.parameter_count(); i++)
+        named.append(Specializations(context).naming(guide.parameter(i)));
+    Substitution substitution(
+        context, guide.where(), static_cast<uint16_t>(guide.depth() + 1),
+        CheckedSpan<const TemplateArgument>(named.data(), named.size()));
+    (void)TemplateRules(context).enclose(guide, substitution);
+    substitution.outside(*from->scope().owner()->as_class(),
+                         guide.pattern()->as_function()->return_type());
+    Restore<uint32_t> unevaluated(context.unevaluated, context.unevaluated + 1);
+    auto made = substitution.expression(*constructors);
+    if (!made)
+        return made.failure();
+    if (!all)
+        return Optional<Expression>(*made);
+    auto both = ExpressionRules(context).logical_values(guide.where(), true,
+                                                        *all, *made);
+    if (!both)
+        return both.failure();
+    return Optional<Expression>(*both);
+}
+
+bool ClassDeduction::more_constrained(Template a, Template b)
+{
+    auto of_a = constraint(a);
+    auto of_b = constraint(b);
+    /* (a refusal is reported) */
+    if (!of_a || !of_b || !*of_a)
+        return false;
+    if (!*of_b)
+        return true;
+    return ConstraintOrder(context).more_constrained(**of_a, **of_b, a.depth());
 }
 
 Analysed<bool>

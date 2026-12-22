@@ -3,6 +3,7 @@
  */
 #include "x86-builtins.h"
 
+#include <bit>
 #include <limits>
 #include <stdio.h>
 
@@ -41,28 +42,46 @@ BackEnd::InstructionType X86Builtins::type_of(Type type) const
 
 X86Builtins::Value X86Builtins::call(Expression e, Optional<Value> into)
 {
-    std::string_view name = e.called().builtin_descriptor()->spelling;
-    if (name.starts_with("__builtin_ia32_crc32"))
-        return checksum(name, e);
-    if (name == "__builtin_ia32_addcarryx_u64")
+    const BuiltinDescriptor &builtin = *e.called().builtin_descriptor();
+    switch (builtin.x86) {
+    case X86Operation::None:
+        break;
+    case X86Operation::Crc32:
+        return checksum(e);
+    case X86Operation::AddCarry:
         return add_carry(e);
-    if (auto made = instruction(name, e))
-        return *made;
-    if (auto made = string_compare(name, e, into))
-        return *made;
-    if (auto made = lanes(name, e, into))
-        return *made;
-    if (name == "__builtin_ia32_pblendvb128") {
+    /* (no code here uses the x87 registers MMX shares) */
+    case X86Operation::Emms:
+        return b.integer(vir::Type::I32, 0);
+    case X86Operation::BlendBytes: {
         Value to = destination(e, into);
         if (!blend_bytes(e, to))
             return refuse(e, "lowering this builtin");
         return to;
     }
+    case X86Operation::StringIndex:
+    case X86Operation::StringMask:
+        return string_compare("", e, into);
+    case X86Operation::StringAbove:
+        return string_compare("; seta %%al; movzbl %%al, %%eax", e, into);
+    case X86Operation::StringCarry:
+        return string_compare("; setb %%al; movzbl %%al, %%eax", e, into);
+    case X86Operation::StringOverflow:
+        return string_compare("; seto %%al; movzbl %%al, %%eax", e, into);
+    case X86Operation::StringSign:
+        return string_compare("; sets %%al; movzbl %%al, %%eax", e, into);
+    case X86Operation::StringZero:
+        return string_compare("; sete %%al; movzbl %%al, %%eax", e, into);
+    default:
+        if (auto made = instruction(builtin.x86, e))
+            return *made;
+        return lanes(builtin.x86, e, into);
+    }
     OwnedArray<BackEnd::InstructionOperand> operands;
     for (Expression argument : e.arguments())
         operands.append({.type = type_of(argument.type()),
                          .constant = lowering.constant(argument)});
-    auto made = lowering.back_end.stencil(name.data(), type_of(e.type()),
+    auto made = lowering.back_end.stencil(builtin.spelling, type_of(e.type()),
                                           operands, *lowering.building);
     if (!made)
         return refuse(e, "lowering this builtin");
@@ -73,19 +92,15 @@ X86Builtins::Value X86Builtins::call(Expression e, Optional<Value> into)
 
 /* the accumulator updated with the low 1, 2, 4 or 8 bytes of the data (a
    CRC32C) */
-X86Builtins::Value X86Builtins::checksum(std::string_view name, Expression e)
+X86Builtins::Value X86Builtins::checksum(Expression e)
 {
     /* (the instruction needs sse4.2: clang refuses the call without it) */
     if (!lowering.back_end.has_x86_feature(*lowering.building, "sse4.2"))
         return refuse(e, "a crc32 builtin in a function without the sse4.2 "
                          "target feature");
-    uint32_t width_log2 = 0;
-    if (name.ends_with("hi"))
-        width_log2 = 1;
-    else if (name.ends_with("si"))
-        width_log2 = 2;
-    else if (name.ends_with("di"))
-        width_log2 = 3;
+    Type data = (*std::next(e.arguments().begin())).type();
+    auto width_log2 = static_cast<uint32_t>(
+        std::countr_zero(scalar_bytes(*lowering.scalar_of(data))));
     std::array<Value, 2> wide;
     uint32_t i = 0;
     for (Expression argument : e.arguments())
@@ -248,54 +263,61 @@ X86Builtins::machine_operator(Expression e, const ::codegen::X86Operator &op,
 /* an instruction on general registers: its template and the registers of
    its outputs, in order rax, rdx, rcx */
 struct GeneralInstruction {
-    const char *name, *text;
+    X86Operation operation;
+    const char *text;
     uint8_t arguments, outputs;
     /* the template is given the address of the argument's value, or of the
        result's */
     bool by_address = false;
 };
 
-static constexpr std::array<GeneralInstruction, 14> general_instructions = {{
-    {.name = "_mm_pause", .text = "pause", .arguments = 0, .outputs = 0},
-    {.name = "_mm_lfence", .text = "lfence", .arguments = 0, .outputs = 0},
-    {.name = "_mm_mfence", .text = "mfence", .arguments = 0, .outputs = 0},
-    {.name = "_mm_sfence", .text = "sfence", .arguments = 0, .outputs = 0},
-    {.name = "_mm_clflush",
+static constexpr std::array<GeneralInstruction, 11> general_instructions = {{
+    {.operation = X86Operation::Pause,
+     .text = "pause",
+     .arguments = 0,
+     .outputs = 0},
+    {.operation = X86Operation::Lfence,
+     .text = "lfence",
+     .arguments = 0,
+     .outputs = 0},
+    {.operation = X86Operation::Mfence,
+     .text = "mfence",
+     .arguments = 0,
+     .outputs = 0},
+    {.operation = X86Operation::Sfence,
+     .text = "sfence",
+     .arguments = 0,
+     .outputs = 0},
+    {.operation = X86Operation::Clflush,
      .text = "clflush (%q0)",
      .arguments = 1,
      .outputs = 0},
-    {.name = "_m_prefetch",
+    {.operation = X86Operation::Prefetch,
      .text = "prefetcht0 (%q0)",
      .arguments = 1,
      .outputs = 0},
-    {.name = "_m_prefetchw",
+    {.operation = X86Operation::PrefetchWrite,
      .text = "prefetchw (%q0)",
      .arguments = 1,
      .outputs = 0},
-    {.name = "_mm_setcsr",
+    {.operation = X86Operation::SetMxcsr,
      .text = "ldmxcsr (%q0)",
      .arguments = 1,
      .outputs = 0,
      .by_address = true},
-    {.name = "_mm_getcsr",
+    {.operation = X86Operation::GetMxcsr,
      .text = "stmxcsr (%q0)",
      .arguments = 0,
      .outputs = 0,
      .by_address = true},
-    {.name = "__rdtsc", .text = "rdtsc", .arguments = 0, .outputs = 2},
-    {.name = "__builtin_ia32_pause",
-     .text = "pause",
-     .arguments = 0,
-     .outputs = 0},
-    {.name = "__builtin_ia32_rdtsc",
+    {.operation = X86Operation::Rdtsc,
      .text = "rdtsc",
      .arguments = 0,
      .outputs = 2},
-    {.name = "__builtin_ia32_rdtscp",
+    {.operation = X86Operation::Rdtscp,
      .text = "rdtscp",
      .arguments = 1,
      .outputs = 3},
-    {.name = "__rdtscp", .text = "rdtscp", .arguments = 1, .outputs = 3},
 }};
 
 /* (SPEC-vir.md 8.6's descriptor of an asm operand: 0 a general register, 4
@@ -305,12 +327,12 @@ static uint32_t descriptor(uint32_t operand, uint32_t reg, uint32_t kind)
     return operand | reg << 8 | kind << 16;
 }
 
-Optional<X86Builtins::Value> X86Builtins::instruction(std::string_view name,
+Optional<X86Builtins::Value> X86Builtins::instruction(X86Operation operation,
                                                       Expression e)
 {
     Optional<GeneralInstruction> found;
     for (GeneralInstruction known : general_instructions)
-        if (name == known.name && e.arguments().size() == known.arguments)
+        if (operation == known.operation)
             found = known;
     if (!found)
         return none_value;
@@ -399,20 +421,11 @@ bool X86Builtins::blend_bytes(Expression e, Value to)
     return true;
 }
 
-Optional<X86Builtins::Value> X86Builtins::string_compare(std::string_view name,
-                                                         Expression e,
-                                                         Optional<Value> into)
+/* pcmp{i,e}str{i,m}: the index of the match, its mask (a vector), or the
+   flag that `flag` reads */
+X86Builtins::Value X86Builtins::string_compare(const char *flag, Expression e,
+                                               Optional<Value> into)
 {
-    /* pcmp{i,e}str{i,m}128, and pcmp{i,e}stri{a,c,o,s,z}128 */
-    std::string_view prefix = "__builtin_ia32_pcmp";
-    if (!name.starts_with(prefix) || !name.ends_with("128"))
-        return none_value;
-    std::string_view tail =
-        name.substr(prefix.size(), name.size() - prefix.size() - 3);
-    if ((tail.size() != 5 && tail.size() != 6) || tail.substr(1, 3) != "str")
-        return none_value;
-    bool explicit_lengths = tail[0] == 'e';
-    char result_kind = tail[tail.size() - 1];
     /* (the instruction needs sse4.2: clang refuses the call without it) */
     if (!lowering.back_end.has_x86_feature(*lowering.building, "sse4.2"))
         return refuse(e, "a string compare in a function without the sse4.2 "
@@ -440,28 +453,17 @@ Optional<X86Builtins::Value> X86Builtins::string_compare(std::string_view name,
     if (!control)
         return refuse(e, "a string compare of a control that is not a "
                          "constant");
-    struct FlagForm {
-        char kind;
-        const char *text;
-    };
-    static constexpr std::array<FlagForm, 5> flags = {{
-        {.kind = 'a', .text = "; seta %%al; movzbl %%al, %%eax"},
-        {.kind = 'c', .text = "; setb %%al; movzbl %%al, %%eax"},
-        {.kind = 'o', .text = "; seto %%al; movzbl %%al, %%eax"},
-        {.kind = 's', .text = "; sets %%al; movzbl %%al, %%eax"},
-        {.kind = 'z', .text = "; sete %%al; movzbl %%al, %%eax"},
-    }};
-    const char *flag = "";
-    for (FlagForm form : flags)
-        if (form.kind == result_kind)
-            flag = form.text;
-    bool mask = result_kind == 'm';
+    bool mask = static_cast<bool>(e.type().as_vector());
     char instruction = 'i';
     if (mask)
         instruction = 'm';
+    bool explicit_lengths = lengths_read != 0;
+    char length_kind = 'i';
+    if (explicit_lengths)
+        length_kind = 'e';
     std::array<char, 160> text = {};
     snprintf(text.data(), text.size(), "pcmp%cstr%c $%u, %%%%xmm1, %%%%xmm0%s",
-             tail[0], instruction, static_cast<unsigned>(*control & 0xff),
+             length_kind, instruction, static_cast<unsigned>(*control & 0xff),
              flag);
     /* (operand 0 is the result, a vector for the mask forms, then the
        vectors, then the lengths) */
@@ -523,7 +525,7 @@ Optional<X86Builtins::Value> X86Builtins::string_compare(std::string_view name,
 
 /* pshufd, pshuflw, pshufhw, shufps and the shifts of the whole register by
    bytes: lanes of the operands, or of zero */
-bool X86Builtins::shuffled(std::string_view name, Expression e,
+bool X86Builtins::shuffled(X86Operation operation, Expression e,
                            const Vector &out,
                            const VectorLowering::Operands &from,
                            uint64_t control)
@@ -532,20 +534,20 @@ bool X86Builtins::shuffled(std::string_view name, Expression e,
     auto picked = [control](uint32_t i) {
         return static_cast<int64_t>(control >> (2 * i) & 3);
     };
-    if (name == "pshufd") {
+    if (operation == X86Operation::ShuffleWords) {
         for (uint32_t i = 0; i < 4; i++)
             lanes.append(picked(i));
-    } else if (name == "pshuflw") {
+    } else if (operation == X86Operation::ShuffleLowHalves) {
         for (uint32_t i = 0; i < 4; i++)
             lanes.append(picked(i));
         for (int64_t i = 4; i < 8; i++)
             lanes.append(i);
-    } else if (name == "pshufhw") {
+    } else if (operation == X86Operation::ShuffleHighHalves) {
         for (int64_t i = 0; i < 4; i++)
             lanes.append(i);
         for (uint32_t i = 0; i < 4; i++)
             lanes.append(4 + picked(i));
-    } else if (name == "shufps") {
+    } else if (operation == X86Operation::ShuffleFloats) {
         for (uint32_t i = 0; i < 4; i++) {
             int64_t side = 0;
             if (i >= 2)
@@ -553,8 +555,8 @@ bool X86Builtins::shuffled(std::string_view name, Expression e,
             lanes.append(side + picked(i));
         }
     } else {
-        bool left = name == "pslldqi128_byteshift";
-        if (!left && name != "psrldqi128_byteshift")
+        bool left = operation == X86Operation::ShiftBytesLeft;
+        if (!left && operation != X86Operation::ShiftBytesRight)
             return false;
         VectorLowering::Operands with_zero = from;
         with_zero[1].at = b.slot(16, 16);
@@ -574,34 +576,45 @@ bool X86Builtins::shuffled(std::string_view name, Expression e,
 }
 
 /* psllwi128 and the like: every lane shifted by one count */
-bool X86Builtins::shifted(std::string_view name, Expression e,
+bool X86Builtins::shifted(X86Operation operation, Expression e,
                           const Vector &out, const Vector &x)
 {
     struct Shift {
-        const char *name, *mnemonic;
+        X86Operation operation;
+        const char *mnemonic;
         bool left = false;
         /* the lanes' type, whose sign fills a right shift */
         Scalar lane = Scalar::U16;
     };
     static constexpr std::array<Shift, 8> shifts = {{
-        {.name = "psllwi128", .mnemonic = "psllw", .left = true},
-        {.name = "pslldi128",
+        {.operation = X86Operation::ShiftLeft16,
+         .mnemonic = "psllw",
+         .left = true},
+        {.operation = X86Operation::ShiftLeft32,
          .mnemonic = "pslld",
          .left = true,
          .lane = Scalar::U32},
-        {.name = "psllqi128",
+        {.operation = X86Operation::ShiftLeft64,
          .mnemonic = "psllq",
          .left = true,
          .lane = Scalar::U64},
-        {.name = "psrlwi128", .mnemonic = "psrlw"},
-        {.name = "psrldi128", .mnemonic = "psrld", .lane = Scalar::U32},
-        {.name = "psrlqi128", .mnemonic = "psrlq", .lane = Scalar::U64},
-        {.name = "psrawi128", .mnemonic = "psraw", .lane = Scalar::I16},
-        {.name = "psradi128", .mnemonic = "psrad", .lane = Scalar::I32},
+        {.operation = X86Operation::ShiftRight16, .mnemonic = "psrlw"},
+        {.operation = X86Operation::ShiftRight32,
+         .mnemonic = "psrld",
+         .lane = Scalar::U32},
+        {.operation = X86Operation::ShiftRight64,
+         .mnemonic = "psrlq",
+         .lane = Scalar::U64},
+        {.operation = X86Operation::ShiftSigned16,
+         .mnemonic = "psraw",
+         .lane = Scalar::I16},
+        {.operation = X86Operation::ShiftSigned32,
+         .mnemonic = "psrad",
+         .lane = Scalar::I32},
     }};
     Optional<Shift> found;
     for (Shift known : shifts)
-        if (name == known.name)
+        if (operation == known.operation)
             found = known;
     if (!found)
         return false;
@@ -655,13 +668,13 @@ void X86Builtins::to_integers(const Vector &out, const Vector &x)
 
 /* maxps and minps, the second operand's lane where the comparison is false
    (or with a NaN); cmpnleps, a mask */
-void X86Builtins::compared(std::string_view name, const Vector &out,
+void X86Builtins::compared(X86Operation operation, const Vector &out,
                            const Vector &x, const Vector &y)
 {
     Compare c = Compare::Gt;
-    if (name == "minps")
+    if (operation == X86Operation::MinFloats)
         c = Compare::Lt;
-    else if (name == "cmpnleps")
+    else if (operation == X86Operation::NotLessEqual)
         c = Compare::Le;
     Vector to = out;
     to.lane = Scalar::I32;
@@ -669,7 +682,7 @@ void X86Builtins::compared(std::string_view name, const Vector &out,
         Value p = vectors.load(x, i);
         Value q = vectors.load(y, i);
         Value truth = b.compare(c, p, q, true);
-        if (name == "cmpnleps")
+        if (operation == X86Operation::NotLessEqual)
             vectors.store(
                 to, i,
                 b.binary(Binary::Xor, vectors.mask(truth, Scalar::I32),
@@ -681,29 +694,31 @@ void X86Builtins::compared(std::string_view name, const Vector &out,
     }
 }
 
-Optional<X86Builtins::Value>
-X86Builtins::lanes(std::string_view name, Expression e, Optional<Value> into)
+X86Builtins::Value X86Builtins::lanes(X86Operation operation, Expression e,
+                                      Optional<Value> into)
 {
-    name.remove_prefix(std::string_view("__builtin_ia32_").size());
-    /* (no code here uses the x87 registers MMX shares) */
-    if (name == "emms")
-        return b.integer(vir::Type::I32, 0);
-    bool extract = name.starts_with("vec_ext_");
-    bool insert = name.starts_with("vec_set_");
-    bool shuffles = name == "pshufd" || name == "pshuflw" ||
-                    name == "pshufhw" || name == "shufps" ||
-                    name == "pslldqi128_byteshift" ||
-                    name == "psrldqi128_byteshift";
-    bool converts = name == "cvttps2dq" || name == "cvttpd2dq";
-    bool shifts = name == "psllwi128" || name == "pslldi128" ||
-                  name == "psllqi128" || name == "psrlwi128" ||
-                  name == "psrldi128" || name == "psrlqi128" ||
-                  name == "psrawi128" || name == "psradi128";
-    bool compares = name == "maxps" || name == "minps" || name == "cmpnleps";
-    bool undefined = name == "undef128";
-    if (!extract && !insert && !shuffles && !converts && !shifts && !compares &&
-        !undefined)
-        return none_value;
+    bool extract = operation == X86Operation::ExtractLane;
+    bool insert = operation == X86Operation::InsertLane;
+    bool converts = operation == X86Operation::ToIntegers;
+    bool compares = false;
+    bool shuffles = false;
+    switch (operation) {
+    case X86Operation::ShuffleWords:
+    case X86Operation::ShuffleLowHalves:
+    case X86Operation::ShuffleHighHalves:
+    case X86Operation::ShuffleFloats:
+    case X86Operation::ShiftBytesLeft:
+    case X86Operation::ShiftBytesRight:
+        shuffles = true;
+        break;
+    case X86Operation::MaxFloats:
+    case X86Operation::MinFloats:
+    case X86Operation::NotLessEqual:
+        compares = true;
+        break;
+    default:
+        break;
+    }
     VectorLowering::Operands from;
     uint32_t count = 0;
     Optional<Expression> last;
@@ -732,7 +747,7 @@ X86Builtins::lanes(std::string_view name, Expression e, Optional<Value> into)
     if (extract)
         return vectors.load(from[0], control & (from[0].lanes - 1));
     Value to = destination(e, into);
-    if (undefined) {
+    if (operation == X86Operation::Undefined) {
         b.fill(to, 16, 0, 16);
         return to;
     }
@@ -748,9 +763,9 @@ X86Builtins::lanes(std::string_view name, Expression e, Optional<Value> into)
     if (converts)
         to_integers(out, from[0]);
     else if (compares)
-        compared(name, out, from[0], from[1]);
-    else if (!shuffled(name, e, out, from, control) &&
-             !shifted(name, e, out, from[0]))
+        compared(operation, out, from[0], from[1]);
+    else if (!shuffled(operation, e, out, from, control) &&
+             !shifted(operation, e, out, from[0]))
         return refuse(e, "lowering this builtin");
     return to;
 }

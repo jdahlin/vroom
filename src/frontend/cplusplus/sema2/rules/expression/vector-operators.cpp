@@ -528,7 +528,9 @@ ExpressionRules::vector_component(Location at, Expression object, Name name)
             named.append(lane);
         }
     } else if (text.size() > 1 && (text[0] == 's' || text[0] == 'S')) {
-        for (char digit : text.substr(1)) {
+        std::string_view digits = text;
+        digits.remove_prefix(1);
+        for (char digit : digits) {
             auto lane = component_lane("0123456789abcdef", digit);
             if (!lane)
                 lane = component_lane("0123456789ABCDEF", digit);

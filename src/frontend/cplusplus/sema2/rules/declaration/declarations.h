@@ -287,6 +287,8 @@ class DeclarationRules
     /* [except.spec]/4: of the complete class `of`, whose members' exception
        specifications are known */
     static Checked exceptions_no_laxer(Context &context, Class of);
+    /* [class.virtual]/17: once `of` is complete */
+    static void overriders_deleted_alike(Context &context, Class of);
     /* [temp.inst]/3: a class template's member enumeration, instantiated */
     Checked instantiated_enumeration(Substitution &substitution,
                                      Enumeration pattern);

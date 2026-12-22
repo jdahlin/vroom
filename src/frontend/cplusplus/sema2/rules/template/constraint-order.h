@@ -29,6 +29,8 @@ class ConstraintOrder
     /* ... of two functions that are no templates, by their trailing
        requires-clauses */
     bool more_constrained(Function a, Function b);
+    /* ... of two constraint-expressions of templates of `depth` */
+    bool more_constrained(Expression a, Expression b, uint16_t depth);
     /* [over.match.best]/2.6 of non-template functions "with the same
        parameter-type-lists": negative when `a` is the better, 0 for
        neither */

@@ -285,8 +285,9 @@ Analysed<Expression> InitializationRules::constructor_call(
     /* [class.access]/4: "access control is applied to it";
        [class.protected]/1: a protected constructor of a base is called for
        the base subobject of the derived class's constructor */
-    if (entity.kind != InitializedEntity::Kind::Base ||
-        constructor.member_access() != MemberAccess::Protected)
+    if (!access_checked &&
+        (entity.kind != InitializedEntity::Kind::Base ||
+         constructor.member_access() != MemberAccess::Protected))
         if (Checked checked = AccessRules(context).accessible(at, constructor);
             !checked)
             return checked.failure();
@@ -382,16 +383,15 @@ Checked InitializationRules::use_default_constructor(Class c, Location at)
     if (Checked defined = use_constructor(*constructor); !defined)
         return defined;
     if (constructor->is_defaulted())
-        return default_initialize_subobjects(c, {}, at);
-    if (c.default_constructor() && constructor->parameters().empty())
-        return done;
+        if (Checked made = default_initialize_subobjects(c, {}, at); !made)
+            return made;
     ScratchFrame<Expression> none(context.scratch);
     ScratchFrame<ConversionSequence> unranked(context.scratch);
-    /* (its access was checked with the subobject's) */
-    auto call =
-        InitializationRules(context, {.kind = InitializedEntity::Kind::Base})
-            .constructor_call(SyntaxElement(), at, c, *constructor, none,
-                              unranked, false);
+    InitializationRules initialization(context,
+                                       {.kind = InitializedEntity::Kind::Base});
+    initialization.access_checked = true;
+    auto call = initialization.constructor_call(
+        SyntaxElement(), at, c, *constructor, none, unranked, false);
     if (!call)
         return call.failure();
     context.set_default_construction(c, *call);

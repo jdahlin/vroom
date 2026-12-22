@@ -77,6 +77,21 @@ void Context::set_default_construction(Class c, Expression call)
     get_record(c).default_construction = call.index();
 }
 
+void Context::set_deallocation(Class c, const DestructorDeallocation &chosen)
+{
+    Storage::ClassRecord &record = get_record(c);
+    record.deallocation_chosen = true;
+    record.deallocation_parameters = chosen.parameters;
+    if (chosen.function)
+        record.deallocation = chosen.function->index();
+}
+
+void Context::mark_deallocation_missing(Class c)
+{
+    get_record(c).deallocation_missing = true;
+    get_record(c).restricted_destructor = true;
+}
+
 uint32_t Context::constructed_count() const
 {
     return constructed_classes.size();

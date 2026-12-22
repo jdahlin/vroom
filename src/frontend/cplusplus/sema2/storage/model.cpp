@@ -1522,6 +1522,13 @@ Optional<const BuiltinDescriptor &> Function::builtin_descriptor() const
     return builtin_table[row - 1];
 }
 
+X86Operation Function::header_instruction() const
+{
+    if (body())
+        return X86Operation::None;
+    return record().header_instruction;
+}
+
 BuiltinId Function::builtin() const
 {
     if (auto descriptor = builtin_descriptor())
@@ -1711,6 +1718,12 @@ bool Scope::has_inline_namespaces() const
 Optional<Namespace> Scope::first_inline_namespace() const
 {
     return handle<Namespace>(*home, home->scopes[slot].inline_namespaces);
+}
+
+bool Namespace::is_std() const
+{
+    return home->namespaces[home->declarations[slot].detail.namespace_record()]
+        .std_;
 }
 
 Optional<Namespace> Namespace::next_inline() const
@@ -2645,6 +2658,8 @@ bool Class::default_constructor_is_implicit() const
 {
     if (record().constructors == 0)
         return true;
+    if (record().several_default_constructors)
+        return false;
     auto constructor = default_constructor();
     return constructor && constructor->is_defaulted();
 }
@@ -2679,6 +2694,33 @@ Optional<Function> Class::provided_destructor() const
     if (declared && declared->is_defaulted())
         return none_value;
     return declared;
+}
+
+Optional<DestructorDeallocation> Class::deallocation() const
+{
+    const Storage::ClassRecord &c = record();
+    if (!c.deallocation_chosen)
+        return none_value;
+    DestructorDeallocation chosen{.function = none_value,
+                                  .parameters = c.deallocation_parameters};
+    if (c.deallocation)
+        chosen.function = Function(*home, *c.deallocation);
+    return chosen;
+}
+
+bool Class::is_fundamental_type_info() const
+{
+    return record().fundamental_type_info;
+}
+
+bool Class::lacks_deallocation() const
+{
+    return record().deallocation_missing;
+}
+
+bool Class::has_several_default_constructors() const
+{
+    return record().several_default_constructors;
 }
 
 /* [dcl.init]/7: "A class type T is const-default-constructible if

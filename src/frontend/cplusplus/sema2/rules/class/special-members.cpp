@@ -60,6 +60,11 @@ SpecialMemberRules::default_initialization(Class of, Type type, bool base)
     if (!inner)
         return none_value;
     auto constructor = inner->default_constructor();
+    if (inner->has_several_default_constructors()) {
+        constructor = selected_default_constructor(*inner);
+        if (!constructor)
+            return Reason::Ambiguous;
+    }
     if (constructor && constructor->is_deleted())
         return Reason::Deleted;
     if (!default_constructible(*inner))
@@ -112,6 +117,13 @@ Class variant_class(Class c)
     return c;
 }
 
+void SpecialMemberRules::missing_deallocation(Class c)
+{
+    context.note(Declaration(c).where(),
+                 "virtual destructor requires an unambiguous, accessible "
+                 "'operator delete'");
+}
+
 void SpecialMemberRules::deleted_destructor_because(Class c)
 {
     Declaration of(variant_class(c));
@@ -126,6 +138,11 @@ void SpecialMemberRules::deleted_destructor_because(Class c)
         context.note(declared->where(),
                      "explicitly defaulted function was implicitly deleted "
                      "here");
+    /* [class.dtor]/7 */
+    if (c.lacks_deallocation()) {
+        missing_deallocation(c);
+        return;
+    }
     for (BaseClass base : c.bases())
         if (!is_destructible(c, base.base, true)) {
             context.note(base.where,
@@ -174,14 +191,17 @@ void SpecialMemberRules::deleted_subobject_destructor(Class inner)
 
 /* [class.default.ctor]/1: a class's default constructor may be the
    specialization of a constructor template whose parameters have default
-   arguments: what overload resolution of no arguments finds */
+   arguments, or one of several: what overload resolution of no arguments
+   finds */
 Optional<Function> SpecialMemberRules::selected_default_constructor(Class c)
 {
-    auto declared = c.default_constructor();
-    if (declared && !declared->is_deleted())
-        return declared;
-    if (declared || !has_constructor_template(context, c))
-        return none_value;
+    if (!c.has_several_default_constructors()) {
+        auto declared = c.default_constructor();
+        if (declared && !declared->is_deleted())
+            return declared;
+        if (declared || !has_constructor_template(context, c))
+            return none_value;
+    }
     ScratchFrame<Expression> none(context.scratch);
     Location at = Declaration(c).where();
     auto made = well_formed(context, [&] {
@@ -323,6 +343,8 @@ void SpecialMemberRules::deleted_default_constructor_because(Class c)
         has = "an inaccessible default constructor";
     else if (why->reason == Reason::Deleted)
         has = "a deleted default constructor";
+    else if (why->reason == Reason::Ambiguous)
+        has = "multiple default constructors";
     else if (why->reason == Reason::Destructor &&
              destruction(context, *why->class_).subobject_deleted)
         has = "a deleted destructor";
@@ -412,6 +434,15 @@ SpecialMemberRules::must_initialize(Location at, Class of,
         context.note(missing.class_->where(), "'{}' declared here",
                      Declaration(*missing.class_));
         return failed;
+    case Reason::Ambiguous: {
+        ScratchFrame<Expression> none(context.scratch);
+        return InitializationRules(context,
+                                   {.kind = InitializedEntity::Kind::Base,
+                                    .written = {},
+                                    .place = at})
+            .construct(SyntaxElement(), at, *missing.class_, none)
+            .failure();
+    }
     /* (of an implicit constructor alone) */
     case Reason::Variant:
         VBUG("a written constructor initializes no variant member");

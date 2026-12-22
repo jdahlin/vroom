@@ -199,6 +199,7 @@ class ExpressionRules
 
   private:
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
+    friend class ClassDeduction;
     friend class SpecialMemberRules;
     friend class Substitution;
     friend class LambdaRules;

@@ -5,7 +5,6 @@
  * vir-build/new-delete.cpp.
  */
 #include "../context/exception-specification.h"
-#include "../context/usual-deallocation.h"
 #include "../model/class.h"
 #include "lowering.h"
 
@@ -129,18 +128,18 @@ void Lowering::deallocate(const Deallocation &d, FunctionBuilder &b)
         (void)call_with(d.function, given, b);
         return;
     }
-    AllocationTypes types = allocation_types(context);
-    auto usual = usual_parameters(d.function, types);
-    if (!usual || (usual->sized && !d.size)) {
+    if (d.usual.sized && !d.size) {
         refuse(d.function.where(), "expr.delete",
                "the arguments of this deallocation function");
         return;
     }
-    if (usual->destroying)
-        given.append(temporary(*types.destroying, b));
-    if (usual->sized)
+    if (d.usual.destroying) {
+        Parameter tag = *std::next(d.function.parameters().begin());
+        given.append(temporary(tag.type.unqualified(), b));
+    }
+    if (d.usual.sized)
         given.append(*d.size);
-    if (usual->aligned)
+    if (d.usual.aligned)
         given.append(word(d.alignment, b));
     (void)call_with(d.function, given, b);
 }
@@ -271,17 +270,13 @@ Value Lowering::new_expression(Expression e, FunctionBuilder &b)
         count = word(elements.count, b);
     }
     bool freed = form.deallocated && back_end.exceptions();
-    bool usual = false;
-    if (freed)
-        if (auto parameters = usual_parameters(e.deallocation_function(),
-                                               allocation_types(context)))
-            usual = form.placement == 0;
     uint32_t kept = deallocation_arguments.size();
     Value storage;
     if (form.reserved)
         storage = expression(e.operand(e.placement_start()), b);
     else
-        storage = allocate(e, size, layout.alignment, freed && !usual, b);
+        storage = allocate(e, size, layout.alignment,
+                           freed && form.placement_deallocation, b);
     if (failed)
         return storage;
     Place result = pointer_at(b.slot(8, 8));
@@ -302,7 +297,9 @@ Value Lowering::new_expression(Expression e, FunctionBuilder &b)
                               .storage = storage,
                               .size = size,
                               .alignment = layout.alignment,
-                              .placement = !usual,
+                              .usual = {.sized = form.deallocation_sized,
+                                        .aligned = form.deallocation_aligned},
+                              .placement = form.placement_deallocation,
                               .first = kept,
                               .count = deallocation_arguments.size() - kept});
         LiveObject entry{.of = none_value,
@@ -415,8 +412,9 @@ void Lowering::delete_expression(Expression e, FunctionBuilder &b)
     Deallocation freed{.function = e.deallocation_function(),
                        .storage = object,
                        .size = word(layout.size, b),
-                       .alignment = layout.alignment};
-    if (form.destroying) {
+                       .alignment = layout.alignment,
+                       .usual = form.usual};
+    if (form.usual.destroying) {
         deallocate(freed, b);
     } else if (form.virtual_) {
         /* /11: the global function, on the most derived object: its place
@@ -529,51 +527,47 @@ void Lowering::destroy_complete_object(Class c, Value object,
     live.resize(0);
 }
 
-/* [class.dtor]/16: "the non-array deallocation function is determined as if
-   for the expression delete this appearing in a non-virtual destructor of
-   the destructor's class"; a destroying one destroys the object itself */
+/* [class.dtor]/16: the object destroyed, then freed by the deallocation
+   function the analysis chose; a destroying one destroys the object itself */
 void Lowering::free_object(Class c, Value object, FunctionBuilder &b)
 {
     ObjectLayout layout = *context.layout(Type::of_class(c));
-    AllocationTypes types = allocation_types(context);
-    auto function = usual_deallocation(
-        class_deallocation_functions(context, c, Name::allocation(true, false)),
-        types,
-        {.sized = true, .aligned = layout.alignment > 16, .destroying = true});
-    if (function && !function->body() && function->instantiated_from()) {
-        refuse(function->where(), "class.dtor",
-               "a member of a class template that a virtual destructor uses");
+    auto chosen = c.deallocation();
+    if (!chosen) {
+        refuse(c.where(), "class.dtor",
+               "the deallocation function of this virtual destructor");
         return;
     }
-    if (function) {
-        Deallocation freed{.function = *function,
+    if (chosen->function) {
+        Function function = *chosen->function;
+        if (!function.body() && function.instantiated_from()) {
+            refuse(function.where(), "class.dtor",
+                   "a member of a class template that a virtual destructor "
+                   "uses");
+            return;
+        }
+        Deallocation freed{.function = function,
                            .storage = object,
                            .size = word(layout.size, b),
-                           .alignment = layout.alignment};
-        if (!usual_parameters(*function, types)->destroying) {
+                           .alignment = layout.alignment,
+                           .usual = chosen->parameters};
+        if (!chosen->parameters.destroying) {
             guard_storage(freed);
             call_constructor(destructor_symbol(c, true), object, b,
                              destruction_throws(c));
             live.resize(0);
         }
         deallocate(freed, b);
-    } else {
-        /* (the global one: with the size, and an over-aligned class's
-           alignment) */
-        std::array<Value, 3> given = {object, word(layout.size, b),
-                                      word(layout.alignment, b)};
-        const char *name = "_ZdlPvm";
-        uint32_t count = 2;
-        if (layout.alignment > 16) {
-            name = "_ZdlPvmSt11align_val_t";
-            count = 3;
-        }
-        if (destruction_throws(c) && back_end.exceptions())
-            refuse(c.where(), "expr.delete",
-                   "a deleting destructor of a destructor that may throw");
-        call_constructor(destructor_symbol(c, true), object, b, false);
-        runtime_call(name, {given.data(), count}, none_value, false, b);
+        return;
     }
+    if (destruction_throws(c) && back_end.exceptions())
+        refuse(c.where(), "expr.delete",
+               "a deleting destructor of a destructor that may throw");
+    call_constructor(destructor_symbol(c, true), object, b, false);
+    std::array<Value, 3> given = {object, word(layout.size, b),
+                                  word(layout.alignment, b)};
+    runtime_call("_ZdlPvmSt11align_val_t", {given.data(), given.size()},
+                 none_value, false, b);
 }
 
 } // namespace cplusplus::sema2

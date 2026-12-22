@@ -215,6 +215,16 @@ enum class ExpressionKind : uint8_t {
                     type), an lvalue */
 };
 
+/* [basic.stc.dynamic.deallocation]/3: the parameters after the first of a
+   usual deallocation function, "a parameter of type
+   std::destroying_delete_t", "std::size_t" and "std::align_val_t", each
+   optional and in that order */
+struct UsualParameters {
+    bool destroying : 1 = false;
+    bool sized : 1 = false;
+    bool aligned : 1 = false;
+};
+
 /* [expr.new]: what a New is beyond its operands.  Its operands are the
    element count, the initializer of the object, and the new-placement's
    arguments, in that order; of a dependent one (made again at
@@ -223,7 +233,13 @@ enum class NewInitializerForm : uint8_t { None, Parenthesized, Braced };
 struct NewForm {
     /* the number of the new-placement's arguments */
     uint8_t placement = 0;
-    NewInitializerForm written = NewInitializerForm::None;
+    NewInitializerForm written : 2 = NewInitializerForm::None;
+    /* /28: the deallocation function is not a usual one: it takes the
+       new-placement's arguments */
+    bool placement_deallocation : 1 = false;
+    /* ... it is one, with these parameters (never a destroying one's) */
+    bool deallocation_sized : 1 = false;
+    bool deallocation_aligned : 1 = false;
     bool counted : 1 = false;
     bool initialized : 1 = false;
     bool dependent : 1 = false;
@@ -244,6 +260,7 @@ struct NewForm {
 
 /* [expr.delete]: what a Delete is beyond its operand */
 struct DeleteForm {
+    UsualParameters usual = {};
     bool array : 1 = false;
     bool global : 1 = false;
     bool dependent : 1 = false;
@@ -251,9 +268,6 @@ struct DeleteForm {
     /* /3: the object is destroyed by its dynamic type's destructor, which
        deallocates too */
     bool virtual_ : 1 = false;
-    /* [basic.stc.dynamic.deallocation]/3: the deallocation function is a
-       destroying operator delete */
-    bool destroying : 1 = false;
 };
 
 /* [expr.prim.req]/1: "requirement: simple-requirement

@@ -1195,13 +1195,8 @@ bool Mangler::is_std(Scope region) const
 
 bool Mangler::is_std(Declaration entity) const
 {
-    if (!entity.as_namespace() || !entity.scope().is_global())
-        return false;
-    size_t length = 0;
-    if (entity.name() == Name(0))
-        return false;
-    const char *spelled = context.spelling(entity.name(), &length);
-    return length == 3 && !memcmp(spelled, "std", 3);
+    auto region = entity.as_namespace();
+    return region && region->is_std();
 }
 
 /* the name of the first named data member of the anonymous union `c`, one of

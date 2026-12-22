@@ -158,8 +158,7 @@ bool InitializationRules::is_initializer_list(Template of) const
         auto in = owner->as_namespace();
         if (!in)
             return false;
-        spelled = context.spelling(owner->name(), &length);
-        if (length == 3 && !memcmp(spelled, "std", 3))
+        if (in->is_std())
             return true;
         if (!in->is_inline())
             return false;
