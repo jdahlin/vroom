@@ -2341,6 +2341,7 @@ sema2-comma-temporary	compiles
 sema2-completion-on-demand	compiles
 sema2-concepts	compiles
 sema2-conditional-forms	compiles
+sema2-conditional-mangling	compiles
 sema2-conditional-omitted	compiles
 sema2-const-constants	compiles
 sema2-const-scalar-read-only	compiles

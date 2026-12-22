@@ -1,0 +1,12 @@
+_ZN4BaseC2Ev weak comdat
+_ZN5Count4goneE global
+_ZN5Count4madeE global
+_ZN5CountC2ERKS_ weak comdat
+_ZN5CountC2Ei weak comdat
+_ZN5CountD2Ev weak comdat
+_ZN6MiddleC2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7FromIntC2Ei weak comdat
+_ZNK6NumbercviEv weak comdat
+_ZNK7AddresscvPiEv weak comdat
+main global

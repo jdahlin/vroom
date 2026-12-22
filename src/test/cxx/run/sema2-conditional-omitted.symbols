@@ -1,0 +1,12 @@
+_Z4flagi global
+_Z6eitherIiET_S0_S0_ weak comdat
+_Z6numberi global
+_Z7pointerPi global
+_ZL5calls local
+_ZN4Flag4goneE global
+_ZN4Flag4madeE global
+_ZN4FlagC2ERKS_ weak comdat
+_ZN4FlagC2Ei weak comdat
+_ZN4FlagD2Ev weak comdat
+_ZNK4FlagcvbEv weak comdat
+main global

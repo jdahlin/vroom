@@ -162,8 +162,12 @@ current; it is where work resumes.
     specializations define or declare differently.
   - `rules/initialization/`: an enumeration's and a constructor argument's
     value-dependent narrowing.
-- **Next action**: conditional operator, composite types and the arithmetic
-  types (long double, _Float16, complex, __int128, _BitInt, _Atomic).
+- **Next action**: the arithmetic types (long double, _Float16, __float128,
+  complex, __int128, _BitInt, atomics).
+- **Left in the conditional operator** (each refuses): assignment to a
+  conditional of bit-fields; GNU `?:` of a vector condition, and lowering it
+  of a member function pointer.  Found beside it: `__builtin_constant_p`
+  of an address as a number (builtins).
 - **Left in dependent names** (each refuses):
   - another feature: a friend member template of a dependent class
     (friends); a local enumeration of dependent values (local entities); a
@@ -245,58 +249,61 @@ Mark: [x] implemented and probed, valid and invalid, against clang;
 [ ] not yet; [-] another feature (named).
 
 Composite types ([expr.type]/3-4, [conv.qual])
-- [ ] C1 null pointer constants and std::nullptr_t: with pointers, members,
+- [x] C1 null pointer constants and std::nullptr_t: with pointers, members,
   each other
-- [ ] C2 cv void* with object and void pointers; no void* with a function
+- [x] C2 cv void* with object and void pointers; no void* with a function
   pointer
-- [ ] C3 noexcept function pointer with function pointer; member function
+- [x] C3 noexcept function pointer with function pointer; member function
   pointers of related classes
-- [ ] C4 base and derived class pointers (ambiguous, inaccessible, unrelated)
-- [ ] C5 cv-combined multi-level pointers; not similar is ill-formed
-- [ ] C6 arrays of known and unknown bound at any level
-- [ ] C7 pointers to members: same and derived classes, data, function,
+- [x] C4 base and derived class pointers (ambiguous, inaccessible, unrelated)
+- [x] C5 cv-combined multi-level pointers; not similar is ill-formed
+- [x] C6 arrays of known and unknown bound at any level
+- [x] C7 pointers to members: same and derived classes, data, function,
   cv and multi-level member types
 
 Operators that use them
-- [ ] U1 `==` `!=` of pointers, pointers to members, nullptr_t
-- [ ] U2 `<` `>` `<=` `>=`: pointers, function pointers (warning), no null
+- [x] U1 `==` `!=` of pointers, pointers to members, nullptr_t
+- [x] U2 `<` `>` `<=` `>=`: pointers, function pointers (warning), no null
   pointer constant, no member pointer
-- [ ] U3 `<=>` of pointers and arrays, enumerations, bool, narrowing; no
+- [x] U3 `<=>` of pointers and arrays, enumerations, bool, narrowing; no
   function, member or null pointers
-- [ ] U4 class operands: built-in candidates of comparisons with composite
+- [x] U4 class operands: built-in candidates of comparisons with composite
   pointer types
 
 [expr.cond]
-- [ ] E1 /1 condition contextually converted to bool (class, nullptr,
+- [x] E1 /1 condition contextually converted to bool (class, nullptr,
   errors)
-- [ ] E2 /2 void and throw operands (class, bit-field and lvalue others)
+- [x] E2 /2 void and throw operands (class, bit-field and lvalue others)
 - [ ] E3 /3, /5 bit-fields: result bit-field, promotion, `&`, sizeof,
-  reference binding, assignment
-- [ ] E4 /4 conversion sequences between class operands: related classes,
+  reference binding, assignment;
+  refused: assignment, `++`, `--` of a conditional of bit-fields
+- [x] E4 /4 conversion sequences between class operands: related classes,
   cv, lvalue, xvalue, prvalue targets, conversion functions, constructors,
   ambiguity, both directions
-- [ ] E5 /4 [dcl.init.ref] glvalues differing in qualification (arrays,
+- [x] E5 /4 [dcl.init.ref] glvalues differing in qualification (arrays,
   noexcept, multi-level pointers)
-- [ ] E6 /5 glvalue results (scalar, class, array, function), value category
-- [ ] E7 /6 built-in candidates for class operands: arithmetic, pointer,
+- [x] E6 /5 glvalue results (scalar, class, array, function), value category
+- [x] E7 /6 built-in candidates for class operands: arithmetic, pointer,
   member pointer, scoped enumeration; ambiguity
-- [ ] E8 /7 arrays, functions, lvalue-to-rvalue, usual arithmetic
+- [x] E8 /7 arrays, functions, lvalue-to-rvalue, usual arithmetic
   conversions, enumerations, pointers, members, nullptr_t; errors
-- [ ] E9 class prvalue results: copy or move of a glvalue operand, elision
+- [x] E9 class prvalue results: copy or move of a glvalue operand, elision
   of prvalues, deleted and inaccessible constructors
-- [ ] E10 overloaded and braced operands
-- [ ] E11 GNU `a ?: b`: scalar, pointer, class, lvalue, evaluated once
-- [ ] E12 vector conditions and vector operands
+- [x] E10 overloaded and braced operands
+- [ ] E11 GNU `a ?: b`: scalar, pointer, class, lvalue, evaluated once;
+  refused: of a vector condition, lowering one of a member function
+  pointer
+- [x] E12 vector conditions and vector operands
 
 Dependence, evaluation, lowering
-- [ ] D1 type- and value-dependent operands; instantiation
-- [ ] D2 constant evaluation: every form, only the chosen operand
-- [ ] D3 temporaries only in the branch taken, their destructors, lifetime
+- [x] D1 type- and value-dependent operands; instantiation
+- [x] D2 constant evaluation: every form, only the chosen operand
+- [x] D3 temporaries only in the branch taken, their destructors, lifetime
   extension by a reference
-- [ ] D4 narrowing and constant conversions through a conditional
-- [ ] D5 lowering at -O0 and -O2: values, glvalues, class objects, member
+- [x] D4 narrowing and constant conversions through a conditional
+- [x] D5 lowering at -O0 and -O2: values, glvalues, class objects, member
   pointers, bit-fields
-- [ ] D6 mangling `qu` in signatures; `-fsema2` diagnostics of sema1
+- [x] D6 mangling `qu` in signatures; `-fsema2` diagnostics of sema1
 
 ## Dependent names
 

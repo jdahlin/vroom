@@ -56,6 +56,14 @@ bool reference_compatible(Context &context, Type t1, Type t2)
 {
     if (t1.as_function_type() && t2.as_function_type())
         return OverloadedAddress(context).compatible(t2, t1);
+    /* (most bindings: one type but for its own cv-qualifiers, which no
+       pointer type need be made to compare) */
+    if (!t1.as_array() && !t2.as_array() &&
+        t1.unqualified() == t2.unqualified()) {
+        CvQualifiers cv1 = t1.qualifiers();
+        CvQualifiers cv2 = t2.qualifiers();
+        return (!cv2.const_ || cv1.const_) && (!cv2.volatile_ || cv1.volatile_);
+    }
     if (!similar_types(t1, t2))
         return false;
     Optional<bool> converts = qualification_convertible(context.pointer_to(t2),

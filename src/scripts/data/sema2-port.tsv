@@ -2086,20 +2086,20 @@ sema/expression/binary-expression.cpp:SemanticAnalysis::binary_of	17	expressions
 sema/expression/binary-expression.cpp:SemanticAnalysis::builtin_binary	204	expressions	unclassified
 sema/expression/binary-expression.cpp:SemanticAnalysis::class_operand	4	expressions	unclassified
 sema/expression/binary-expression.cpp:SemanticAnalysis::comma	69	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::comparison	86	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::composite_multilevel	35	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::composite_pointer_type	165	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::conditional	59	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::conditional_class_operands	48	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::conditional_conversion	134	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::conditional_operands	214	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::conditional_void_operand	50	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::cv_combined_levels	69	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::glvalue_as	24	expressions	unclassified
+sema/expression/binary-expression.cpp:SemanticAnalysis::comparison	86	expressions	ported	rules/expression/binary-operators.cpp	pointer_comparison, built_in_binary
+sema/expression/binary-expression.cpp:SemanticAnalysis::composite_multilevel	35	expressions	ported	rules/conversion/composite-types.cpp	composite_pointer_type, cv_combined
+sema/expression/binary-expression.cpp:SemanticAnalysis::composite_pointer_type	165	expressions	ported	rules/conversion/composite-types.cpp	composite_pointer_type, cv_combined
+sema/expression/binary-expression.cpp:SemanticAnalysis::conditional	59	expressions	ported	rules/expression/conditional-operator.cpp	conditional_operation, conditional_values
+sema/expression/binary-expression.cpp:SemanticAnalysis::conditional_class_operands	48	expressions	ported	rules/expression/conditional-operator.cpp
+sema/expression/binary-expression.cpp:SemanticAnalysis::conditional_conversion	134	expressions	ported	rules/expression/conditional-operator.cpp
+sema/expression/binary-expression.cpp:SemanticAnalysis::conditional_operands	214	expressions	ported	rules/expression/conditional-operator.cpp
+sema/expression/binary-expression.cpp:SemanticAnalysis::conditional_void_operand	50	expressions	ported	rules/expression/conditional-operator.cpp
+sema/expression/binary-expression.cpp:SemanticAnalysis::cv_combined_levels	69	expressions	ported	rules/conversion/composite-types.cpp	cv_combined
+sema/expression/binary-expression.cpp:SemanticAnalysis::glvalue_as	24	expressions	ported	rules/expression/conditional-operator.cpp	glvalue_of_type
 sema/expression/binary-expression.cpp:SemanticAnalysis::known_bases	7	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::three_way_comparison	81	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::vector_conditional	43	expressions	unclassified
-sema/expression/binary-expression.cpp:unchosen_constness	10	expressions	unclassified
+sema/expression/binary-expression.cpp:SemanticAnalysis::three_way_comparison	81	expressions	ported	rules/expression/three-way-comparison.cpp
+sema/expression/binary-expression.cpp:SemanticAnalysis::vector_conditional	43	expressions	partial	rules/expression/vector-operators.cpp	a ?: b of a vector condition is refused
+sema/expression/binary-expression.cpp:unchosen_constness	10	expressions	replaced	rules/conversion/composite-types.cpp	clang's const of an array level is cv_combined's
 sema/expression/cast-expression.cpp:SemanticAnalysis::cast	38	expressions	partial	rules/expression/cast-expression.cpp	refused: a cast from a class type, to a reference to another class, of vectors and complex types, a pack expansion
 sema/expression/cast-expression.cpp:SemanticAnalysis::casts_away_constness	48	expressions	partial	rules/expression/pointer-casts.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an array below the first level decided too
 sema/expression/cast-expression.cpp:SemanticAnalysis::class_pointer_cast	114	expressions	partial	rules/expression/pointer-casts.cpp	refused: an ambiguous base, a class being instantiated
@@ -2766,7 +2766,7 @@ sema/ext/gnu/builtin-registry.cpp:gnu_builtin_find	19	extensions	unclassified
 sema/ext/gnu/builtin-registry.cpp:gnu_builtin_folds	4	extensions	unclassified
 sema/ext/gnu/builtin-registry.cpp:gnu_builtin_untyped	22	extensions	unclassified
 sema/ext/gnu/compound-literal.cpp:SemanticAnalysis::gnu_compound_literal	45	extensions	unclassified
-sema/ext/gnu/conditional-omitted.cpp:SemanticAnalysis::gnu_conditional_omitted	43	extensions	unclassified
+sema/ext/gnu/conditional-omitted.cpp:SemanticAnalysis::gnu_conditional_omitted	43	extensions	partial	rules/expression/conditional-operator.cpp	a vector condition and lowering a member function pointer's are refused
 sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::check_indirect_gotos	87	extensions	ported	rules/statement/labels.cpp
 sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::gnu_computed_goto	44	extensions	ported	rules/statement/labels.cpp
 sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::gnu_label_address	26	extensions	ported	rules/statement/statement-expression.cpp
@@ -3666,8 +3666,8 @@ vir-build/cleanup.cpp:codegen::virbuild::has_filter	5	lowering	replaced	lower/ex
 vir-build/codegen.h:codegen::SymbolIndex::operator bool	4	lowering	unclassified
 vir-build/conversions.cpp:codegen::virbuild::Emitter::arithmetic	30	lowering	unclassified
 vir-build/conversions.cpp:codegen::virbuild::Emitter::binary	76	lowering	unclassified
-vir-build/conversions.cpp:codegen::virbuild::Emitter::conditional	54	lowering	unclassified
-vir-build/conversions.cpp:codegen::virbuild::Emitter::conditional_read	39	lowering	unclassified
+vir-build/conversions.cpp:codegen::virbuild::Emitter::conditional	54	lowering	ported	lower/lowering.cpp	Lowering::conditional
+vir-build/conversions.cpp:codegen::virbuild::Emitter::conditional_read	39	lowering	ported	lower/lowering.cpp	Lowering::conditional
 vir-build/conversions.cpp:codegen::virbuild::Emitter::conversion	271	lowering	unclassified
 vir-build/conversions.cpp:codegen::virbuild::Emitter::dynamic_cast_pointer	45	lowering	ported	lower/type-information.cpp
 vir-build/conversions.cpp:codegen::virbuild::Emitter::dynamic_cast_reference	39	lowering	ported	lower/type-information.cpp
