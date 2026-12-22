@@ -8,6 +8,7 @@
  */
 #include "../../context/restore.h"
 #include "expressions.h"
+#include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 
 namespace cplusplus::sema2
@@ -25,50 +26,72 @@ namespace cplusplus::sema2
    possible ones) */
 struct OperandEffects {
     bool throwing = false;
+    /* [class.mem]/6: a function it calls whose exception specification is
+       not analysed yet */
+    Optional<Function> unknown;
     bool side_effects = false;
     void add(OperandEffects inner)
     {
         throwing = throwing || inner.throwing;
         side_effects = side_effects || inner.side_effects;
+        if (!unknown)
+            unknown = inner.unknown;
     }
 };
-static OperandEffects effects(Expression e);
+static OperandEffects effects(Context &context, Expression e);
 
-bool ExpressionRules::potentially_throwing(Expression e)
+Analysed<bool> ExpressionRules::potentially_throwing(Expression e)
 {
-    return effects(e).throwing;
+    OperandEffects found = effects(context, e);
+    if (found.unknown)
+        return exception_unknown(e.where(), *found.unknown);
+    return found.throwing;
+}
+
+/* what a call of `f` does ([except.spec]/13.1: its exception specification
+   is needed); GNU's nothrow says the same of a call: clang's answer */
+static OperandEffects call_effects(Context &context, Function f)
+{
+    OperandEffects found;
+    /* (a failure is in the state) */
+    (void)TemplateRules(context).exception_needed(f);
+    if (f.parameters().exception_state() == ExceptionState::Known)
+        found.throwing =
+            !f.parameters().non_throwing() && !f.symbol_attributes().nothrow;
+    else
+        found.unknown = f;
+    return found;
 }
 
 /* [except.spec]/7: the implicit default constructor of `c` is
    potentially-throwing when a subobject's default construction or a
    default member initializer is */
-static bool default_construction_throws(Class c)
+static OperandEffects default_construction(Context &context, Class c)
 {
     if (auto declared = c.default_constructor())
-        return !declared->parameters().non_throwing();
-    uint32_t throwing = 0;
+        return call_effects(context, *declared);
+    OperandEffects found;
     for (BaseClass base : c.bases())
-        throwing +=
-            static_cast<uint32_t>(default_construction_throws(base.base));
+        found.add(default_construction(context, base.base));
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
         if (!member)
             continue;
         if (auto initializer = member->default_initializer()) {
-            throwing += static_cast<uint32_t>(effects(*initializer).throwing);
+            found.add(effects(context, *initializer));
             continue;
         }
         Type type = member->type();
         while (auto array = type.as_array())
             type = array->element();
         if (auto inner = type.as_class())
-            throwing +=
-                static_cast<uint32_t>(default_construction_throws(*inner));
+            found.add(default_construction(context, *inner));
     }
-    return throwing != 0;
+    found.side_effects = false;
+    return found;
 }
 
-static OperandEffects effects(Expression e)
+static OperandEffects effects(Context &context, Expression e)
 {
     OperandEffects found;
     switch (e.kind()) {
@@ -95,34 +118,31 @@ static OperandEffects effects(Expression e)
         return found;
     /* (clang's: the probed operand's, though it is not run) */
     case ExpressionKind::ConstantProbe:
-        return effects(e.operand());
+        return effects(context, e.operand());
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
     case ExpressionKind::Construct:
-        /* (GNU's nothrow says the same of a call: clang's answer) */
-        found.throwing = !e.called().parameters().non_throwing() &&
-                         !e.called().symbol_attributes().nothrow;
+        found = call_effects(context, e.called());
         if (e.kind() == ExpressionKind::MemberCall)
-            found.add(effects(e.object_pointer()));
+            found.add(effects(context, e.object_pointer()));
         for (Expression argument : e.arguments())
-            found.add(effects(argument));
+            found.add(effects(context, argument));
         return found;
     /* [dcl.init]/8.2: the implicit default constructor's */
     case ExpressionKind::ValueInitialize:
-        found.throwing = default_construction_throws(*e.type().as_class());
-        return found;
+        return default_construction(context, *e.type().as_class());
     /* [dcl.init.aggr]: its elements' */
     case ExpressionKind::Aggregate:
         for (Expression element : e.arguments())
-            found.add(effects(element));
+            found.add(effects(context, element));
         return found;
     /* [except.spec]/13: a call through a pointer to a function whose type
        is not non-throwing is potentially-throwing */
     case ExpressionKind::IndirectCall:
-        found = effects(e.callee());
+        found = effects(context, e.callee());
         found.throwing = !e.callee_type().is_noexcept();
         for (Expression argument : e.arguments())
-            found.add(effects(argument));
+            found.add(effects(context, argument));
         return found;
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Conversion:
@@ -130,26 +150,26 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::Indirection:
     case ExpressionKind::Unary:
     case ExpressionKind::Materialize:
-        return effects(e.operand());
+        return effects(context, e.operand());
     case ExpressionKind::Member:
-        return effects(e.object());
+        return effects(context, e.object());
     case ExpressionKind::Binary:
     case ExpressionKind::Logical:
     case ExpressionKind::Comma:
-        found = effects(e.left());
-        found.add(effects(e.right()));
+        found = effects(context, e.left());
+        found.add(effects(context, e.right()));
         return found;
     case ExpressionKind::Conditional:
-        found = effects(e.condition());
-        found.add(effects(e.if_true()));
-        found.add(effects(e.if_false()));
+        found = effects(context, e.condition());
+        found.add(effects(context, e.if_true()));
+        found.add(effects(context, e.if_false()));
         return found;
     case ExpressionKind::PostIncrement:
-        return effects(e.operand());
+        return effects(context, e.operand());
     case ExpressionKind::Assignment:
         found.side_effects = true;
-        found.add(effects(e.assigned_object()));
-        found.add(effects(e.assigned_operand()));
+        found.add(effects(context, e.assigned_object()));
+        found.add(effects(context, e.assigned_operand()));
         return found;
     }
     return found;
@@ -174,15 +194,50 @@ ExpressionRules::noexcept_expression(NoexceptExpression written)
         return operand.failure();
     /* [impl.clang] -Wunevaluated-expression: an effect the unevaluated
        operand does not have */
-    OperandEffects found = effects(*operand);
-    if (found.side_effects)
+    if (effects(context, *operand).side_effects)
         context.warning(operand->where(), "unevaluated-expression",
                         "expression with side effects has no effect in an "
                         "{} context",
                         "unevaluated");
-    return new (context)
-        NoexceptResult(written, Type::fundamental(FundamentalType::Bool),
-                       *operand, !found.throwing);
+    return noexcept_of(context.location(written), *operand);
+}
+
+Analysed<Expression> ExpressionRules::noexcept_of(Location at,
+                                                  Expression operand)
+{
+    OperandEffects found = effects(context, operand);
+    if (found.unknown && !operand.is_type_dependent() &&
+        found.unknown->parameters().exception_state() !=
+            ExceptionState::Dependent)
+        return exception_unknown(at, *found.unknown);
+    return new (context) NoexceptResult(
+        at, Type::fundamental(FundamentalType::Bool), operand, !found.throwing);
+}
+
+/* clang's messages of an exception specification needed before it is
+   known */
+Failed ExpressionRules::exception_unknown(Location at, Function needed)
+{
+    switch (needed.parameters().exception_state()) {
+    case ExceptionState::Unparsed:
+        return context.ill_formed(at, "class.mem",
+                                  "exception specification is not available "
+                                  "until end of class definition");
+    case ExceptionState::Finding:
+        return context.ill_formed(at, "except.spec",
+                                  "exception specification of '{}' uses itself",
+                                  needed.name());
+    case ExceptionState::Diagnosed:
+        return Failed{Failure::Diagnosed};
+    case ExceptionState::Unsupported:
+        return Failed{Failure::Unsupported};
+    case ExceptionState::Dependent:
+    case ExceptionState::Uninstantiated:
+    case ExceptionState::Known:
+        break;
+    }
+    return context.not_yet(at, "except.spec",
+                           "this function's exception specification here");
 }
 
 } // namespace cplusplus::sema2

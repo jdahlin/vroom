@@ -228,10 +228,9 @@ class Context : public Diagnostics
         Scope scope;
     };
     Optional<Deducing> deducing;
-    /* [basic.scope.param]/1: a later parameter-declaration of a
-       parameter-declaration-clause is being read, in which an earlier
-       parameter's name is in scope (not declared there yet) */
-    bool after_first_parameter = false;
+    /* [dcl.fct.default]/9: the function parameter scope whose default
+       argument is being analysed, in which no parameter is evaluated */
+    Optional<Scope> default_argument_of;
     /* [temp.inst]/16: the instantiations being made, one inside another */
     uint32_t instantiation_depth = 0;
     /* [temp.constr.atomic]: the satisfaction checks under way */
@@ -268,6 +267,18 @@ class Context : public Diagnostics
        symbol (Declaration::add_symbol_attributes) */
     void set_symbol_attributes(Declaration entity,
                                const SymbolAttributes &asked);
+    /* the current scope is in the class-specifier or a member's declarator
+       of `c` */
+    bool in_definition_of(Class c) const;
+    /* [basic.scope.param]/1: a new function parameter scope in the current
+       one */
+    Scope parameter_region();
+    /* [except.spec]: what is known of an exception specification that was
+       not evaluated where it is written */
+    ExceptionSpecificationIndex
+    exception_specification(const ExceptionSpecification &known);
+    void set_exception_specification(ExceptionSpecificationIndex at,
+                                     const ExceptionSpecification &known);
     ParameterList parameter_list(FunctionParameters list) const
     {
         return {storage, list};
@@ -531,6 +542,12 @@ class Context : public Diagnostics
     {
         return initializer_class;
     }
+    /* [expr.prim.this]/2: between a declarator's cv-qualifier-seq and its
+       end, the type `*this` has there */
+    Optional<Type> declarator_object() const
+    {
+        return object;
+    }
     /* [class.mem]/10: `member`'s default member initializer */
     void default_member_initializer(DataMember member, Expression initializer);
 
@@ -553,6 +570,7 @@ class Context : public Diagnostics
     friend class ClassLayout;
     friend class MemberInitializerScope;
     friend class BlockScope;
+    friend class DeclaratorScope;
     friend class Template;
     friend class EnteredScope;
     friend class LinkageSpecified;
@@ -621,6 +639,7 @@ class Context : public Diagnostics
     Optional<Type> return_type;
     Optional<Function> function_;
     Optional<Class> initializer_class;
+    Optional<Type> object;
     Optional<Class> va_list_class;
     std::array<Optional<Function>, builtin_id_count> builtin_functions;
     /* (a custom-checked builtin's further signatures) */
@@ -710,6 +729,27 @@ class MemberInitializerScope
     Restore<Optional<Type>> returns;
     Restore<Optional<Function>> function_;
     Restore<Optional<Class>> class_;
+};
+
+/* [basic.scope.param]/1: while it lives, analysis is in `parameters`, the
+   function parameter scope of a declarator, in no function; `object`:
+   [expr.prim.this]/2, a non-static member function's `*this` */
+class DeclaratorScope
+{
+  public:
+    DeclaratorScope(Context &context, Scope parameters, Optional<Type> object)
+        : current(context.current, parameters),
+          function_(context.function_, none_value),
+          class_(context.initializer_class, none_value),
+          object(context.object, object)
+    {
+    }
+
+  private:
+    Restore<Scope> current;
+    Restore<Optional<Function>> function_;
+    Restore<Optional<Class>> class_;
+    Restore<Optional<Type>> object;
 };
 
 /* [basic.scope.block]/1: while it lives, analysis is in a new block scope */

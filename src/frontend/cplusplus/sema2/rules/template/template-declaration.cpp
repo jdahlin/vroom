@@ -199,6 +199,7 @@ DeclarationRules::member_function_template_declared(
         return none_value;
     SyntaxElement gnu = syntax::gnu_declarator(declarator_written);
     declarator_written = syntax::declarator_of_gnu(declarator_written);
+    Restore<DeclaratorOf> of(declarator_of, declarator_of_member(specifiers));
     auto meaning = declarator(declarator_written, *return_type);
     if (!meaning || !return_placeholder(specifiers, *meaning))
         return none_value;
@@ -239,11 +240,11 @@ DeclarationRules::member_function_template_declared(
     }
     /* [class.static.mfct]/2: "A static member function shall not be
        declared const, volatile, or const volatile." */
-    if (static_ && meaning->parameters.qualifiers().of_object()) {
+    if (static_ && meaning->parameters.of_object()) {
         context.ill_formed(meaning->object_cv_written, "class.static.mfct",
                            "static member function cannot have '{}' "
                            "qualifier",
-                           meaning->parameters.qualifiers());
+                           meaning->parameters.object_qualifiers());
         return none_value;
     }
     if (!function_template_alone(*meaning, constraints))
@@ -1228,6 +1229,12 @@ Analysed<Template> DeclarationRules::function_template_named(
         context.set_obligations(declared);
         return declared;
     }
+    if (auto pattern = earlier->pattern())
+        if (Checked same = same_exception_specification(
+                id, *pattern->as_function(),
+                context.parameter_list(meaning.parameters));
+            !same)
+            return same.failure();
     /* [basic.def.odr]/1: "No translation unit shall contain more than one
        definition of any ... template" (clang's words) */
     if (definition && earlier->is_defined()) {

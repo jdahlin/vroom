@@ -65,8 +65,9 @@ class OverloadResolution
     void consider(Function candidate);
     /* [over.match.viable]/2 of a call's one function type (as clang: too
        few at the closing parenthesis, too many at the first argument past
-       the parameters) */
+       the parameters, `written`: empty of an instantiation's) */
     static Checked count_matches(Context &context, Location closing,
+                                 uint32_t given,
                                  const ScratchFrame<SyntaxElement> &written,
                                  uint32_t required, uint32_t parameters,
                                  bool variadic, Optional<Function> declared);

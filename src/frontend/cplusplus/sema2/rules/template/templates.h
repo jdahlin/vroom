@@ -115,6 +115,9 @@ class TemplateRules
        when it is used (odr-used, or needed for a constant): its body
        instantiated, once */
     Checked define(Function used);
+    /* [except.spec]/13, [temp.inst]/15: the exception specification of
+       `used` is needed: a specialization's is instantiated, once */
+    Checked exception_needed(Function used);
     /* [temp.spec]/4, [temp.inst]/2: the specialization of the class
        template `of` for `arguments`, its definition instantiated */
     Analysed<Class>
@@ -217,7 +220,14 @@ class TemplateRules
                               CheckedSpan<const TemplateArgument> arguments);
     Checked instantiate_member(Substitution &substitution, Class made,
                                Declaration member);
-    Checked instantiate_definition(Function used);
+    /* what of a specialization is needed, from its pattern */
+    enum class Needed : uint8_t { Definition, ExceptionSpecification };
+    Checked instantiate_definition(Function used, Needed needed);
+    Checked instantiate_needed(Substitution &substitution, Function used,
+                               Function pattern, Needed needed);
+    Checked instantiate_exception(Substitution &substitution, Function used,
+                                  Function pattern);
+    void bind_parameters(Substitution &substitution, Scope pattern);
     /* [temp.inst]/3, [temp.friend] */
     Checked instantiate_friends(Substitution &substitution, Class pattern,
                                 Class made);

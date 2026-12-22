@@ -304,8 +304,17 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
             !checked)
             return checked.failure();
     auto variable = found.first()->as_variable();
-    if (variable)
+    if (variable) {
+        /* [dcl.fct.default]/9: "A parameter shall not appear as a
+           potentially-evaluated expression in a default argument." */
+        if (context.default_argument_of && !context.unevaluated &&
+            variable->scope() == *context.default_argument_of)
+            return context.ill_formed(identifier, "dcl.fct.default",
+                                      "default argument references parameter "
+                                      "'{}'",
+                                      variable->name());
         return new (context) VariableName(identifier, *variable);
+    }
     /* [temp.param]/8: a non-type template parameter's name is a prvalue
        of its type (value-dependent, [temp.dep.constexpr]/2) */
     if (found.first()->as_template_parameter() ==
@@ -332,6 +341,13 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                                "function");
     if (Checked checked = not_deleted(identifier, *function); !checked)
         return checked.failure();
+    /* [except.spec]/13.1: "in an expression, the function is the unique
+       lookup result": its type has the exception specification */
+    if (Checked known = TemplateRules(context).exception_needed(*function);
+        !known)
+        return known.failure();
+    if (function->parameters().exception_state() != ExceptionState::Known)
+        return exception_unknown(context.location(identifier), *function);
     return new (context) FunctionName(identifier, *function);
 }
 
@@ -410,11 +426,6 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
 /* clang: "use of undeclared identifier 'x'" */
 Failed ExpressionRules::undeclared(SyntaxElement identifier, Name name)
 {
-    /* [basic.scope.param]/1: it may name an earlier parameter, whose
-       names this analysis does not declare before the body */
-    if (context.after_first_parameter)
-        return context.not_yet(identifier, "basic.scope.param",
-                               "a parameter's name before the body");
     return context.ill_formed(identifier, "basic.lookup.unqual",
                               "use of undeclared identifier '{}'", name);
 }

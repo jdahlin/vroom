@@ -1624,14 +1624,10 @@ Symbol Lowering::function_symbol(Function f)
     /* [temp.explicit]/10: another unit's (an explicit instantiation
        declaration's, not instantiated here) */
     /* [impl.clang]: always_inline too, its calls are of the definition here,
-       whatever the other unit's: a function of this object, NAME.inline */
-    if (inlined_alone(f) && f.body() && f.symbol_attributes().always_inline) {
-        common::buffer_string_append(name.get(), ".inline");
-        made = back_end.defined_function(name.data(), name.size(), true);
-        symbols[f.index()] = made;
-        inline_used.append(f);
-        return made;
-    }
+       whatever the other unit's: not inlined yet */
+    if (inlined_alone(f) && f.body() && f.symbol_attributes().always_inline)
+        context.not_yet(f.where(), "ext:gnu_attributes",
+                        "a call of a gnu_inline and always_inline function");
     if (f.explicitly() == Explicitly::InstantiatedElsewhere ||
         inlined_alone(f) || !f.body()) {
         made = back_end.declared_function(name.data(), name.size());
@@ -1645,7 +1641,11 @@ Symbol Lowering::function_symbol(Function f)
     bool instantiated = f.explicitly() == Explicitly::No &&
                         (f.specialization() || f.instantiated_from());
     if (defined_where_used(f) || instantiated) {
-        made = back_end.inline_function(name.data(), name.size());
+        /* ([basic.link]/3.1: a static one is this unit's alone) */
+        if (f.has_internal_linkage())
+            made = back_end.defined_function(name.data(), name.size(), true);
+        else
+            made = back_end.inline_function(name.data(), name.size());
         inline_used.append(f);
     } else {
         made = back_end.defined_function(name.data(), name.size(),

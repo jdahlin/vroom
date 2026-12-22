@@ -361,6 +361,8 @@ class Expression : public Handle<ExpressionIndex>
        parameter's value, or an expression made of one or of a
        type-dependent expression (a walk of its operands) */
     bool is_value_dependent() const;
+    /* a function it calls has a value-dependent exception specification */
+    bool has_dependent_exception() const;
     /* a TemplateParameterValue's parameter */
     TemplateParameterPosition template_parameter() const;
     /* a Dependent's form, its operator (as DependentForm says), its

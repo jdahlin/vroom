@@ -568,7 +568,8 @@ Type Context::function_type(Type returns, FunctionParameters list)
     ScratchFrame<Type> types(scratch);
     for (Parameter parameter : parameter_list(list))
         types.append(parameter.type.unqualified());
-    return Type::function_of(storage, returns, types.span(), list.qualifiers());
+    return Type::function_of(storage, returns, types.span(),
+                             parameter_list(list).qualifiers());
 }
 
 Type Context::pointer_to_throwing(FunctionType function)
@@ -1064,6 +1065,31 @@ void Context::define_class(Class defined)
         record.nontrivial_destructor = record.nontrivial_destructor ||
                                        base.base.has_nontrivial_destructor();
     }
+}
+
+bool Context::in_definition_of(Class c) const
+{
+    for (Optional<Scope> at = current; at; at = at->enclosing())
+        if (auto owner = at->owner(); owner && *owner == Declaration(c))
+            return true;
+    return false;
+}
+
+Scope Context::parameter_region()
+{
+    return {storage, region(none_value, ScopeKind::FunctionParameters)};
+}
+
+ExceptionSpecificationIndex
+Context::exception_specification(const ExceptionSpecification &known)
+{
+    return storage.exception_specifications.append(known);
+}
+
+void Context::set_exception_specification(ExceptionSpecificationIndex at,
+                                          const ExceptionSpecification &known)
+{
+    storage.exception_specifications[at] = known;
 }
 
 void Context::set_symbol_attributes(Declaration entity,

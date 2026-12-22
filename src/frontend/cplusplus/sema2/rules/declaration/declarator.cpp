@@ -248,7 +248,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                 return context.ill_formed(d1, "dcl.fct",
                                           "a function returning a function");
             auto parameters = parameters_and_qualifiers(
-                d.parameters_and_qualifiers(), effects);
+                d.parameters_and_qualifiers(), declares_function(d1), effects);
             if (!parameters)
                 return parameters.failure();
             auto meaning = declared_function(
@@ -439,15 +439,15 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
                 if (specified.as_function_type())
                     return context.ill_formed(
                         d, "dcl.fct", "a function returning a function");
-                auto parameters =
-                    parameters_and_qualifiers(d.parameters_and_qualifiers());
+                auto parameters = parameters_and_qualifiers(
+                    d.parameters_and_qualifiers(), false);
                 if (!parameters)
                     return parameters.failure();
-                Type function = context.function_type(specified, *parameters);
+                auto function = function_type(d, specified, *parameters);
                 context.drop_parameters(*parameters);
                 /* `int (*)(int)`: the inner one's type made of it */
-                if (inner)
-                    return abstract_declarator(inner, function, true);
+                if (function && inner)
+                    return abstract_declarator(inner, *function, true);
                 return function;
             }
             auto array = array_suffixes(
@@ -641,6 +641,46 @@ static SyntaxElement object_qualifiers(syntax::ParametersAndQualifiers written)
     return syntax::ref_qualifier(written);
 }
 
+bool DeclarationRules::declares_function(SyntaxElement d1)
+{
+    if (qualified_declarator && !d1.is_token() &&
+        QualifiedId::accepts(d1.kind()))
+        d1 = QualifiedId(d1).identifier();
+    if (!d1)
+        return false;
+    return d1.is_identifier() || syntax::destructor_declarator_id(d1) ||
+           syntax::operator_declarator_id(d1) ||
+           (instantiating && !d1.is_token() &&
+            d1.kind() == SyntaxKind::SimpleTemplateId);
+}
+
+Analysed<Type> DeclarationRules::function_type(SyntaxElement at, Type returns,
+                                               FunctionParameters parameters)
+{
+    if (context.parameter_list(parameters).exception_state() !=
+        ExceptionState::Known)
+        return context.not_yet(at, "except.spec",
+                               "a value-dependent exception specification of "
+                               "a function type");
+    return context.function_type(returns, parameters);
+}
+
+Optional<Type>
+DeclarationRules::declarator_object(const FunctionParameters &list)
+{
+    if (declarator_of != DeclaratorOf::NonStaticMember && !qualified_declarator)
+        return none_value;
+    Optional<Scope> around = context.scope();
+    while (around && around->is_template_parameters())
+        around = around->enclosing();
+    if (!around || !around->owner())
+        return none_value;
+    auto in = around->owner()->as_class();
+    if (!in)
+        return none_value;
+    return Type::of_class(*in).qualified(list.object_cv);
+}
+
 /* D1 ( parameter-declaration-clause ) ..., `whole`, declaring a function
    of parameters `parameters` returning `specified` */
 Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
@@ -672,9 +712,11 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
                        id.kind() == SyntaxKind::SimpleTemplateId;
     if (!id || (!id.is_identifier() && !syntax::destructor_declarator_id(id) &&
                 !syntax::operator_declarator_id(id) && !template_id)) {
-        Type function = context.function_type(specified, parameters);
+        auto function = function_type(whole, specified, parameters);
         context.drop_parameters(parameters);
-        return declarator(d1, function, true);
+        if (!function)
+            return function.failure();
+        return declarator(d1, *function, true);
     }
     return DeclaratorMeaning{.id = id,
                              .type = specified,
@@ -716,24 +758,27 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
         return context.not_yet(written, "dcl.fct",
                                "a trailing-return-type of a declarator other "
                                "than a function's");
+    SyntaxElement d1 = syntax::declarator_before_parameters(function);
     auto parameters = parameters_and_qualifiers(
-        function.parameters_and_qualifiers(), effects);
+        function.parameters_and_qualifiers(), declares_function(d1), effects);
     if (!parameters)
         return parameters.failure();
-    /* [basic.scope.param]/1: the type may name a parameter, which this
-       analysis does not declare before the body */
-    bool named = false;
-    for (Parameter parameter : context.parameter_list(*parameters))
-        named = named || parameter.name;
-    Restore<bool> later(context.after_first_parameter, named);
-    auto returns = type_id(written.trailing_return_type().type_id());
+    /* [basic.scope.param]/1, [expr.prim.this]/2: the type may name a
+       parameter and `this` */
+    auto returns = [&] {
+        DeclaratorScope in(
+            context, *context.parameter_list(*parameters).declarator_scope(),
+            declarator_object(*parameters));
+        Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
+        return type_id(written.trailing_return_type().type_id());
+    }();
     if (!returns) {
         context.drop_parameters(*parameters);
         return returns.failure();
     }
-    auto meaning = declared_function(
-        written, syntax::declarator_before_parameters(function),
-        function.parameters_and_qualifiers(), *returns, *parameters);
+    auto meaning =
+        declared_function(written, d1, function.parameters_and_qualifiers(),
+                          *returns, *parameters);
     if (!meaning)
         return meaning;
     if (!meaning->function)
@@ -778,9 +823,24 @@ Checked DeclarationRules::return_placeholder(const DeclSpecifiers &specifiers,
  * parameter-declaration-clause is empty, the function takes no arguments."
  */
 Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
-    syntax::ParametersAndQualifiers written,
+    syntax::ParametersAndQualifiers written, bool declares,
     Optional<AttributeEffects &> effects)
 {
+    /* [basic.scope.param]/1: the names "from [their] point of declaration
+       ... to the end of the" declarator, or of the function's definition
+       (whose body has its own, instantiate_body and function_body) */
+    Scope region = context.parameter_region();
+    FunctionParameters list = context.parameters_start();
+    {
+        EnteredScope in(context, region);
+        Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
+        Restore<bool> qualified(qualified_declarator, false);
+        auto clause = parameter_clause(SyntaxRef(written), list);
+        if (!clause)
+            return clause.failure();
+        list = *clause;
+    }
+    list.scope = region.index();
     /* [dcl.fct]/1: the cv-qualifier-seq is part of the function type;
        whether a function may have one is the declaration's ([dcl.fct]/6) */
     CvQualifiers object_cv;
@@ -798,13 +858,6 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
                                        "than const and volatile");
         }
     }
-    bool non_throwing = false;
-    if (written.noexcept_specifier()) {
-        auto specified = noexcept_specifier(written.noexcept_specifier());
-        if (!specified)
-            return specified.failure();
-        non_throwing = *specified;
-    }
     RefQualifier object_ref = RefQualifier::None;
     if (SyntaxElement ref = syntax::ref_qualifier(written)) {
         object_ref = RefQualifier::Rvalue;
@@ -820,12 +873,14 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
         subject = AttributeSubject::Declared;
     if (Checked checked = attributes(context, own, subject, effects); !checked)
         return checked.failure();
-    FunctionParameters list = context.parameters_start();
-    list.non_throwing = non_throwing;
-    list.noexcept_written = static_cast<bool>(written.noexcept_specifier());
     list.object_cv = object_cv;
     list.object_ref = object_ref;
-    return parameter_clause(SyntaxRef(written), list);
+    if (written.noexcept_specifier())
+        if (Checked specified = noexcept_specifier(written.noexcept_specifier(),
+                                                   list, declares);
+            !specified)
+            return specified.failure();
+    return list;
 }
 
 /* [dcl.fct]/3: the parameter-declaration-clause of `written` (a
@@ -839,14 +894,12 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
     list.variadic = variadic;
     /* [basic.scope.param]: the parameters' names, one region */
     ScratchFrame<Name> names(context.scratch);
-    Restore<bool> later(context.after_first_parameter, false);
     for (syntax::ParameterDeclaration declaration : declarations) {
         if (Checked checked = parameter_declaration(declaration, list, names);
             !checked) {
             context.drop_parameters(list);
             return checked.failure();
         }
-        context.after_first_parameter = !names.empty();
     }
     /* [dcl.fct]/4: "A parameter list consisting of a single unnamed
        parameter of non-dependent type void is equivalent to an empty
@@ -889,6 +942,7 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
 Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
                                                         Type type)
 {
+    Restore<Optional<Scope>> of(context.default_argument_of, context.scope());
     auto value = ExpressionRules(context).expression(written);
     if (!value || type.is_dependent() || value->is_type_dependent())
         return value;
@@ -958,9 +1012,12 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
            their region is the declarator's) */
         parameter.type = meaning->type;
         if (meaning->function) {
-            parameter.type =
-                context.function_type(meaning->type, meaning->parameters);
+            auto function = function_type(parts.declarator, meaning->type,
+                                          meaning->parameters);
             context.drop_parameters(meaning->parameters);
+            if (!function)
+                return function.failure();
+            parameter.type = *function;
         }
         id = meaning->id;
     }
@@ -987,12 +1044,15 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
         names.append(name);
         parameter.where = context.location(id);
         parameter.name = name;
+        /* [basic.scope.param]/1, [basic.scope.pdecl]/1: in scope after its
+           declarator, before its default argument */
+        (void)context.declare_variable(parameter.where, name, parameter.type,
+                                       {.duration = StorageDuration::Automatic,
+                                        .constexpr_ = false,
+                                        .internal = false,
+                                        .defined = true,
+                                        .inline_ = false});
     }
-    /* [dcl.fct]/5: "After determining the type of each parameter, any
-       parameter of type 'array of T' or of function type T is adjusted to
-       be 'pointer to T'.  After producing the list of parameter types, any
-       top-level cv-qualifiers modifying a parameter type are deleted":
-       neither is analysed yet (refused above) */
     if (parts.equal) {
         parameter.has_default = true;
         /* [class.mem]/7: a member's is a complete-class context */

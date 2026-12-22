@@ -92,11 +92,11 @@ bool calls_only_trivial(Expression e)
 /* [class.dtor]/7, [except.spec]/8: the declared destructor's access and
    exception specification; an implicit one's are its subobjects' (a
    private one of theirs deletes it) */
-Destruction destruction(Class c)
+Destruction destruction(Context &context, Class c)
 {
     Destruction found;
     auto subobject = [&](Class inner, bool base) {
-        Destruction of = destruction(inner);
+        Destruction of = destruction(context, inner);
         auto declared = inner.destructor();
         bool usable = of.public_ || inner.is_friend(c) ||
                       (base && declared &&
@@ -104,6 +104,8 @@ Destruction destruction(Class c)
         found.subobject_deleted =
             found.subobject_deleted || of.subobject_deleted || !usable;
         found.nothrow = found.nothrow && of.nothrow;
+        if (!found.unknown)
+            found.unknown = of.unknown;
     };
     for (BaseClass base : c.bases())
         subobject(base.base, true);
@@ -113,9 +115,16 @@ Destruction destruction(Class c)
                 subobject(*inner, false);
     if (auto declared = c.destructor()) {
         found.public_ = declared->member_access() == MemberAccess::Public;
-        ParameterList list = declared->parameters();
-        if (list.noexcept_written())
-            found.nothrow = list.non_throwing();
+        if (declared->parameters().noexcept_written()) {
+            /* [except.spec]/13.5 (a failure is in the state) */
+            (void)TemplateRules(context).exception_needed(*declared);
+            ParameterList list = declared->parameters();
+            found.unknown = none_value;
+            if (list.exception_state() == ExceptionState::Known)
+                found.nothrow = list.non_throwing();
+            else
+                found.unknown = *declared;
+        }
     }
     return found;
 }
@@ -358,8 +367,13 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
         return false;
     if (trivially && !calls_only_trivial(*expression))
         return false;
-    if (nothrow && potentially_throwing(*expression))
-        return false;
+    if (nothrow) {
+        auto throwing = potentially_throwing(*expression);
+        if (!throwing)
+            return throwing.failure();
+        if (*throwing)
+            return false;
+    }
     /* ([impl.clang]: an object the initialization makes is destroyed; an
        assigned one and a reference's referent are not) */
     if (trait != TypeTraitKind::IsConstructible &&
@@ -377,7 +391,9 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
     auto c = object.as_class();
     if (!c)
         return true;
-    Destruction ended = destruction(*c);
+    Destruction ended = destruction(context, *c);
+    if (nothrow && ended.unknown)
+        return exception_unknown(at, *ended.unknown);
     return ended.accessible() && (!nothrow || ended.nothrow) &&
            (!trivially || !c->has_nontrivial_destructor());
 }

@@ -33,6 +33,25 @@ static Equivalence same_if(bool same)
     return Equivalence::Different;
 }
 
+/* [temp.over.link]/5: a function parameter's name does not matter, its
+   position does */
+static bool same_parameter(Declaration a, Declaration b)
+{
+    if (!a.as_variable() || !b.as_variable() ||
+        a.scope().kind() != ScopeKind::FunctionParameters ||
+        b.scope().kind() != ScopeKind::FunctionParameters)
+        return false;
+    auto other = b.scope().begin();
+    for (Declaration parameter : a.scope()) {
+        if (parameter == a)
+            return other != b.scope().end() && *other == b;
+        if (other == b.scope().end())
+            return false;
+        ++other;
+    }
+    return false;
+}
+
 Equivalence TemplateRules::equivalent_operands(Expression a, Expression b)
 {
     if (a.operand_count() != b.operand_count())
@@ -57,6 +76,8 @@ Equivalence TemplateRules::equivalent(Expression a, Expression b)
         return both(types,
                     same_if(a.template_parameter() == b.template_parameter()));
     case ExpressionKind::Name:
+        return both(types, same_if(a.declaration() == b.declaration() ||
+                                   same_parameter(a.named(), b.named())));
     case ExpressionKind::Enumerator:
         return both(types, same_if(a.declaration() == b.declaration()));
     case ExpressionKind::Binary:
@@ -248,8 +269,7 @@ Equivalence TemplateRules::equivalent(const FunctionSignature &a,
 {
     if (a.parameters.size() != b.parameters.size() ||
         a.parameters.variadic() != b.parameters.variadic() ||
-        !(a.parameters.qualifiers().cv == b.parameters.qualifiers().cv) ||
-        a.parameters.qualifiers().ref != b.parameters.qualifiers().ref)
+        !(a.parameters.object_qualifiers() == b.parameters.object_qualifiers()))
         return Equivalence::Different;
     Equivalence result = equivalent(a.returns, b.returns);
     result = both(result, equivalent(a.constraints, b.constraints));

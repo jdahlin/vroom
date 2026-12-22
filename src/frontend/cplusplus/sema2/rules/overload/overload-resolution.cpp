@@ -44,41 +44,44 @@ void OverloadResolution::consider(Function candidate)
     candidates.append(candidate);
 }
 
-Checked
-OverloadResolution::count_matches(Context &context, Location closing,
-                                  const ScratchFrame<SyntaxElement> &written,
-                                  uint32_t required, uint32_t parameters,
-                                  bool variadic, Optional<Function> declared)
+Checked OverloadResolution::count_matches(
+    Context &context, Location closing, uint32_t given,
+    const ScratchFrame<SyntaxElement> &written, uint32_t required,
+    uint32_t parameters, bool variadic, Optional<Function> declared)
 {
     ModelInteger expected{.value = parameters, .is_signed = false};
-    ModelInteger have{.value = written.size(), .is_signed = false};
+    ModelInteger have{.value = given, .is_signed = false};
     Optional<Failed> failed;
+    /* (an instantiation's call has no written arguments) */
+    Location extra = closing;
+    if (written.size() > parameters)
+        extra = context.location(written[parameters]);
     ModelInteger least{.value = required, .is_signed = false};
     Optional<Name> single;
-    if (declared && required == 1 && written.empty())
+    if (declared && required == 1 && !given)
         single = (*declared->parameters().begin()).name;
     if (single && !variadic && required < parameters)
         failed = context.ill_formed(closing, "over.match.viable",
                                     "too few arguments to function call, at "
                                     "least argument '{}' must be specified",
                                     *single);
-    else if (written.size() < required && (variadic || required < parameters))
+    else if (given < required && (variadic || required < parameters))
         failed = context.ill_formed(closing, "over.match.viable",
                                     "too few arguments to function call, "
                                     "expected at least {}, have {}",
                                     least, have);
-    else if (written.size() < required)
+    else if (given < required)
         failed = context.ill_formed(closing, "over.match.viable",
                                     "too few arguments to function call, "
                                     "expected {}, have {}",
                                     expected, have);
-    else if (written.size() > parameters && !variadic && required < parameters)
-        failed = context.ill_formed(written[parameters], "over.match.viable",
+    else if (given > parameters && !variadic && required < parameters)
+        failed = context.ill_formed(extra, "over.match.viable",
                                     "too many arguments to function call, "
                                     "expected at most {}, have {}",
                                     expected, have);
-    else if (written.size() > parameters && !variadic)
-        failed = context.ill_formed(written[parameters], "over.match.viable",
+    else if (given > parameters && !variadic)
+        failed = context.ill_formed(extra, "over.match.viable",
                                     "too many arguments to function call, "
                                     "expected {}, have {}",
                                     expected, have);
@@ -513,8 +516,9 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
         closing && written_arguments) {
         ParameterList parameters = candidates[0].parameters();
         if (Checked counted = count_matches(
-                context, *closing, *written_arguments, parameters.required(),
-                parameters.size(), parameters.variadic(), candidates[0]);
+                context, *closing, written_arguments->size(),
+                *written_arguments, parameters.required(), parameters.size(),
+                parameters.variadic(), candidates[0]);
             !counted)
             return counted.failure();
     }

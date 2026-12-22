@@ -202,11 +202,11 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
                                   const DeclSpecifiers &flags)
 {
     SyntaxElement id = meaning.id;
-    if (meaning.parameters.qualifiers().of_object())
+    if (meaning.parameters.of_object())
         return context.ill_formed(meaning.object_cv_written, "dcl.fct",
                                   "non-member function cannot have '{}' "
                                   "qualifier",
-                                  meaning.parameters.qualifiers());
+                                  meaning.parameters.object_qualifiers());
     ParameterList parameters = context.parameter_list(meaning.parameters);
     if (Checked named = named_types(id, meaning.type, parameters); !named)
         return named.failure();

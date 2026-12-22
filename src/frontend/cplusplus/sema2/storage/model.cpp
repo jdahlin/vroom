@@ -374,6 +374,11 @@ bool Expression::is_value_dependent() const
                if_false().is_value_dependent();
     case ExpressionKind::ConstantProbe:
         return operand().is_value_dependent();
+    /* [temp.dep.constexpr]/2; or it calls a function whose exception
+       specification is value-dependent */
+    case ExpressionKind::Noexcept:
+        return operand().is_value_dependent() ||
+               operand().has_dependent_exception();
     case ExpressionKind::Call:
         for (Expression argument : arguments())
             if (argument.is_value_dependent())
@@ -395,6 +400,19 @@ bool Expression::is_value_dependent() const
     default:
         return false;
     }
+}
+
+bool Expression::has_dependent_exception() const
+{
+    if ((kind() == ExpressionKind::Call ||
+         kind() == ExpressionKind::MemberCall ||
+         kind() == ExpressionKind::Construct) &&
+        called().parameters().exception_state() == ExceptionState::Dependent)
+        return true;
+    bool dependent = false;
+    for (Expression operand : operands())
+        dependent = dependent || operand.has_dependent_exception();
+    return dependent;
 }
 
 Expression Expression::object_pointer() const
@@ -654,6 +672,34 @@ Parameter ParameterList::Iterator::operator*() const
         parameter.default_argument =
             Expression(*home, *stored.default_argument);
     return parameter;
+}
+
+ExceptionState ParameterList::exception_state() const
+{
+    if (!list.exception)
+        return ExceptionState::Known;
+    return home->exception_specifications[*list.exception].state;
+}
+
+bool ParameterList::non_throwing() const
+{
+    if (!list.exception)
+        return list.non_throwing;
+    const ExceptionSpecification &found =
+        home->exception_specifications[*list.exception];
+    if (found.state != ExceptionState::Known)
+        VBUG("an exception specification read before it is known");
+    return found.non_throwing;
+}
+
+Expression ParameterList::dependent_exception() const
+{
+    return {*home, *home->exception_specifications[*list.exception].expression};
+}
+
+Optional<Scope> ParameterList::declarator_scope() const
+{
+    return handle<Scope>(*home, list.scope);
 }
 
 uint32_t ParameterList::required() const
@@ -1015,6 +1061,14 @@ bool Scope::has_inline_namespaces() const
 bool Scope::is_template_parameters() const
 {
     return kind() == ScopeKind::TemplateParameters;
+}
+
+Scope Scope::namespace_or_block() const
+{
+    Scope at = *this;
+    while (at.kind() != ScopeKind::Namespace && at.kind() != ScopeKind::Block)
+        at = *at.enclosing();
+    return at;
 }
 
 bool Scope::is_block() const

@@ -135,8 +135,8 @@ Substituted<Type> Substitution::type(Type pattern)
         auto member = type(pointer->member_type());
         if (!member)
             return member.failure();
-        /* [temp.deduct]/11.7: "Attempting to create 'pointer to member of
-           T' when T is not a class type"; [dcl.mptr]/3: nor to a member of
+        /* [temp.deduct]/11: a "pointer to member of T" of a T that is no
+           class type is invalid; [dcl.mptr]/3: nor to a member of
            reference type or cv void */
         if (!*of || !*member ||
             (!(*of)->as_class() && !(*of)->is_dependent()) ||
@@ -309,7 +309,18 @@ Substituted<FunctionParameters> Substitution::parameters(Function pattern)
 {
     FunctionParameters declared = pattern.declared_parameters();
     FunctionParameters made = context.parameters_start();
-    made.set_qualifiers(declared.qualifiers());
+    made.qualify_as(declared);
+    made.scope = none_value;
+    /* [temp.inst]/15: "The noexcept-specifier of a function template
+       specialization is not instantiated along with the function
+       declaration; it is instantiated when needed ([except.spec])." */
+    if (pattern.parameters().exception_state() == ExceptionState::Known) {
+        made.exception = none_value;
+        made.non_throwing = pattern.parameters().non_throwing();
+    } else {
+        made.exception = context.exception_specification(
+            {.state = ExceptionState::Uninstantiated});
+    }
     for (Parameter parameter : pattern.parameters()) {
         auto substituted = parameter_type(parameter.type);
         if (!substituted || !*substituted) {
@@ -491,6 +502,15 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         if (*made == pattern.operand() && !pattern.is_value_dependent())
             return pattern;
         return ExpressionRules(context).constant_probe(at, *made);
+    }
+    /* [expr.unary.noexcept]/3: of the substituted operand, unevaluated */
+    case ExpressionKind::Noexcept: {
+        Restore<uint32_t> operand_of(context.unevaluated,
+                                     context.unevaluated + 1);
+        auto made = expression(pattern.operand());
+        if (!made)
+            return made.failure();
+        return ExpressionRules(context).noexcept_of(at, *made);
     }
     case ExpressionKind::Name: {
         /* the pattern's parameter or local variable is the
@@ -804,9 +824,14 @@ Substitution::dependent(Expression pattern,
         }
         if (callee.kind() == ExpressionKind::DependentScopeName)
             return scoped_call(callee, at, operands);
-        if (callee.kind() != ExpressionKind::UnresolvedName)
-            return context.not_yet(at, "temp.dep.expr",
-                                   "a call of a dependent callee");
+        if (callee.kind() != ExpressionKind::UnresolvedName) {
+            ScratchFrame<Expression> call_arguments(context.scratch);
+            for (uint32_t i = 1; i < operands.size(); i++)
+                call_arguments.append(operands[i]);
+            ScratchFrame<SyntaxElement> written(context.scratch);
+            return expressions.call_of(SyntaxElement(), at, at, at, callee,
+                                       call_arguments, written);
+        }
         Name name = callee.unresolved_name();
         LookupResult found;
         {

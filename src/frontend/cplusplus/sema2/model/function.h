@@ -47,6 +47,31 @@ struct Parameter {
     Optional<Expression> default_argument;
 };
 
+/* what is known of a noexcept-specifier whose constant-expression was not
+   evaluated where it was written */
+enum class ExceptionState : uint8_t {
+    /* [class.mem]/6: a complete-class context, the class not complete */
+    Unparsed,
+    /* [temp.dep.constexpr]: value-dependent, a template's */
+    Dependent,
+    /* [temp.inst]/15: a specialization's, not needed yet */
+    Uninstantiated,
+    /* it is being found: a need of it now is a cycle */
+    Finding,
+    Known,
+    /* reported, or refused */
+    Diagnosed,
+    Unsupported,
+};
+
+struct ExceptionSpecification {
+    ExceptionState state = ExceptionState::Unparsed;
+    /* (Known) */
+    bool non_throwing = false;
+    /* (Dependent) */
+    Optional<ExpressionIndex> expression;
+};
+
 /* [dcl.fct]/3: where a function's parameters are, in the storage's list of
    parameters, and whether the parameter-declaration-clause ends in an
    ellipsis */
@@ -60,6 +85,10 @@ struct FunctionParameters {
     /* a noexcept-specifier was written ([except.spec]/8: a destructor
        without one has its subobjects') */
     bool noexcept_written = false;
+    /* its constant-expression, when it could not be evaluated there */
+    Optional<ExceptionSpecificationIndex> exception;
+    /* [basic.scope.param]/1: the declarator's function parameter scope */
+    Optional<ScopeIndex> scope;
     /* [dcl.fct]/1: the cv-qualifier-seq of a non-static member function,
        its implicit object parameter's ([over.match.funcs]/4) and `this`'s
        pointee's cv ([class.this]/1) */
@@ -68,13 +97,17 @@ struct FunctionParameters {
        object parameter is ([over.match.funcs]/4) */
     RefQualifier object_ref = RefQualifier::None;
 
-    /* what the function type of these parameters has beside their types */
-    FunctionQualifiers qualifiers() const
+    /* [dcl.fct]/1: everything beside the parameters of `other`'s, for the
+       list of its parameters substituted or renamed */
+    void qualify_as(const FunctionParameters &other)
     {
-        return {.cv = object_cv,
-                .ref = object_ref,
-                .variadic = variadic,
-                .non_throwing = non_throwing};
+        variadic = other.variadic;
+        non_throwing = other.non_throwing;
+        noexcept_written = other.noexcept_written;
+        exception = other.exception;
+        object_cv = other.object_cv;
+        object_ref = other.object_ref;
+        scope = other.scope;
     }
     void set_qualifiers(FunctionQualifiers given)
     {
@@ -82,6 +115,16 @@ struct FunctionParameters {
         object_ref = given.ref;
         variadic = given.variadic;
         non_throwing = given.non_throwing;
+    }
+    /* [dcl.fct]/6: a cv-qualifier-seq or a ref-qualifier */
+    bool of_object() const
+    {
+        return object_cv.any() || object_ref != RefQualifier::None;
+    }
+    /* (these two alone, for a message) */
+    FunctionQualifiers object_qualifiers() const
+    {
+        return {.cv = object_cv, .ref = object_ref};
     }
 };
 
@@ -140,10 +183,11 @@ class ParameterList
         return list.count;
     }
     /* [except.spec]/1: a non-throwing exception specification */
-    [[nodiscard]] bool non_throwing() const
-    {
-        return list.non_throwing;
-    }
+    [[nodiscard]] bool non_throwing() const;
+    /* what is known of it (Known: non_throwing() answers) */
+    [[nodiscard]] ExceptionState exception_state() const;
+    /* (Dependent) its constant-expression */
+    [[nodiscard]] Expression dependent_exception() const;
     [[nodiscard]] bool noexcept_written() const
     {
         return list.noexcept_written;
@@ -167,8 +211,18 @@ class ParameterList
        exception specification beside them */
     [[nodiscard]] FunctionQualifiers qualifiers() const
     {
-        return list.qualifiers();
+        return {.cv = list.object_cv,
+                .ref = list.object_ref,
+                .variadic = list.variadic,
+                .non_throwing = non_throwing()};
     }
+    [[nodiscard]] FunctionQualifiers object_qualifiers() const
+    {
+        return list.object_qualifiers();
+    }
+    /* [basic.scope.param]/1: the function parameter scope of the
+       declarator (none of a type's parameters, or a builtin's) */
+    [[nodiscard]] Optional<Scope> declarator_scope() const;
 
   private:
     const Storage *home;

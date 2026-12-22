@@ -175,6 +175,24 @@ struct DeferredInitializer {
     syntax::BraceOrEqualInitializer initializer;
 };
 
+/* [class.mem]/6: a member's noexcept-specifier, analysed once its class is
+   complete: its constant-expression, in its declarator's function parameter
+   scope, `object` the type of `*this` there */
+struct DeferredException {
+    ExceptionSpecificationIndex specification;
+    SyntaxElement argument;
+    Scope parameters;
+    Optional<Type> object;
+};
+
+/* whose declarator is analysed: a member's own, in its class, not a friend's
+   nor a typedef-name's */
+enum class DeclaratorOf : uint8_t {
+    Other,
+    NonStaticMember,
+    StaticMember,
+};
+
 /* [class.mem]/7: a member's default argument, analysed once its class is
    complete; `where` its parameter's */
 struct DeferredDefault {
@@ -331,11 +349,31 @@ class DeclarationRules
     Checked unqualified_function(SyntaxElement at, Type type, const char *what);
     /* [dcl.fct]/4: parameters-and-qualifiers */
     Analysed<FunctionParameters> parameters_and_qualifiers(
-        syntax::ParametersAndQualifiers written,
+        syntax::ParametersAndQualifiers written, bool declares,
         Optional<AttributeEffects &> effects = none_value);
-    /* [except.spec]/2: whether it is non-throwing */
-    Analysed<bool> noexcept_specifier(SyntaxElement written);
+    /* [except.spec]/2: the exception specification of `list`, whose scope
+       and implicit object's qualifiers are known; `declares`: of a
+       function being declared */
+    Checked noexcept_specifier(SyntaxElement written, FunctionParameters &list,
+                               bool declares);
+    Analysed<ExceptionSpecification>
+    exception_specification(SyntaxElement argument);
+    /* [class.mem]/6: of the members of a class now complete */
+    void deferred_exceptions(const OwnedArray<DeferredException> &deferred);
+    /* whether d1 of `d1 ( parameter-declaration-clause )` is the
+       declarator-id, so that a function is declared */
+    bool declares_function(SyntaxElement d1);
+    /* [expr.prim.this]/2: the type of `*this` in a declarator of
+       parameters `list` */
+    Optional<Type> declarator_object(const FunctionParameters &list);
+    /* "function of (parameters) returning T", whose exception specification
+       must be known */
+    Analysed<Type> function_type(SyntaxElement at, Type returns,
+                                 FunctionParameters parameters);
     Failed exception_specification_mismatch(SyntaxElement id, Function earlier);
+    /* [dcl.fct]/8, [basic.link]/11: a redeclaration's is the earlier's */
+    Checked same_exception_specification(SyntaxElement id, Function earlier,
+                                         ParameterList later);
     Checked parameter_declaration(syntax::ParameterDeclaration written,
                                   FunctionParameters &list,
                                   ScratchFrame<Name> &names);
@@ -701,9 +739,13 @@ class DeclarationRules
        the declarations that give them) */
     Optional<OwnedArray<DeferredInitializer> &> deferred_initializers;
     Optional<OwnedArray<DeferredDefault> &> deferred_defaults;
+    Optional<OwnedArray<DeferredException> &> pending_exceptions;
+    DeclaratorOf declarator_of = DeclaratorOf::Other;
+    static DeclaratorOf declarator_of_member(const DeclSpecifiers &specifiers);
     Optional<OwnedArray<MemberFunctionBody> &> deferred_bodies;
     void member_body(const MemberFunctionBody &deferred, Scope around);
     Analysed<Expression> default_argument(SyntaxElement written, Type type);
+    Scope parameters_until(Function function, uint32_t last);
     void
     deferred_default_arguments(Class of,
                                const OwnedArray<DeferredDefault> &deferred);

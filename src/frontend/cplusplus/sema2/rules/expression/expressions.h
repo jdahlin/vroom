@@ -36,6 +36,9 @@ struct MemberLookup {
     bool dependent = false;
 };
 
+/* the state of an exception specification whose analysis failed */
+ExceptionState failed_exception(Failed failed);
+
 /* [class.dtor]: what destroying an object of class `c` is, seen from a
    context that is no friend of the trait's asker */
 struct Destruction {
@@ -44,12 +47,14 @@ struct Destruction {
     /* declared, or implicitly, public */
     bool public_ = true;
     bool nothrow = true;
+    /* a destructor whose exception specification is not known */
+    Optional<Function> unknown;
     bool accessible() const
     {
         return !subobject_deleted && public_;
     }
 };
-Destruction destruction(Class c);
+Destruction destruction(Context &context, Class c);
 
 class ExpressionRules
 {
@@ -70,6 +75,23 @@ class ExpressionRules
         return contextually_converted(context.location(at), e);
     }
     Failed not_contextually_bool(Location at, Expression e);
+
+    /* [except.spec]/2: what a noexcept-specifier's constant-expression
+       specifies */
+    Analysed<ExceptionSpecification>
+    exception_specification(Location at, Expression argument);
+    /* the error of `needed`'s not known yet */
+    Failed exception_unknown(Location at, Function needed);
+    /* [expr.call]/1: a call of `target`, no function's name, at `place`
+       (`callee` when it is written); the parentheses at `parenthesis` and
+       `end` */
+    Analysed<Expression> call_of(SyntaxElement callee, Location place,
+                                 Location parenthesis, Location end,
+                                 Expression target,
+                                 const ScratchFrame<Expression> &arguments,
+                                 const ScratchFrame<SyntaxElement> &written);
+    /* noexcept(operand), its operand analysed */
+    Analysed<Expression> noexcept_of(Location at, Expression operand);
 
     /* [temp.dep.expr]: the operation `form` (`op`) of `operands`, kept
        for instantiation when one of them is type-dependent; none when
@@ -219,7 +241,9 @@ class ExpressionRules
     /* [temp.names]/1 */
     Analysed<Expression> template_id(SimpleTemplateId written);
     /* [except.spec]/6 */
-    static bool potentially_throwing(Expression e);
+    Analysed<bool> potentially_throwing(Expression e);
+    /* [expr.prim.this]: the type of `*this`, where there is one */
+    Optional<Type> this_object();
     /* [expr.prim.req] (requires-expression.cpp) */
     Analysed<Expression> requires_expression(RequiresExpression written);
     Analysed<Expression> requirement(cplusplus::Requirement written);

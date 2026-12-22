@@ -27,8 +27,25 @@ namespace cplusplus::sema2
    sema1's and clang's 1024 */
 static constexpr uint32_t instantiation_limit = 1024;
 
+Checked TemplateRules::exception_needed(Function used)
+{
+    auto at = used.declared_parameters().exception;
+    if (!at ||
+        used.parameters().exception_state() != ExceptionState::Uninstantiated)
+        return done;
+    context.set_exception_specification(*at,
+                                        {.state = ExceptionState::Finding});
+    Checked made = instantiate_definition(used, Needed::ExceptionSpecification);
+    if (!made)
+        context.set_exception_specification(
+            *at, {.state = failed_exception(made.failure())});
+    return made;
+}
+
 Checked TemplateRules::define(Function used)
 {
+    if (Checked known = exception_needed(used); !known)
+        return known;
     if (used.body())
         return done;
     if (!used.specialization() && !used.instantiated_from())
@@ -58,7 +75,7 @@ Checked TemplateRules::define(Function used)
         return done;
     Specializations published(context);
     published.instantiation(used, Instantiation::Defining);
-    Checked made = instantiate_definition(used);
+    Checked made = instantiate_definition(used, Needed::Definition);
     Instantiation state = Instantiation::Defined;
     if (!made && made.failure().why == Failure::Diagnosed)
         state = Instantiation::Diagnosed;
@@ -97,7 +114,7 @@ arguments_of(const OwnedArray<TemplateArgument> &a)
     return {a.data(), a.size()};
 }
 
-Checked TemplateRules::instantiate_definition(Function used)
+Checked TemplateRules::instantiate_definition(Function used, Needed needed)
 {
     Optional<Specialization> specialization = used.specialization();
     Optional<Declaration> member = used.instantiated_from();
@@ -117,7 +134,7 @@ Checked TemplateRules::instantiate_definition(Function used)
             if (auto member_pattern = pattern.instantiated_from())
                 pattern = *member_pattern->as_function();
         }
-        return instantiate_body(substitution, used, pattern);
+        return instantiate_needed(substitution, used, pattern, needed);
     }
     /* [temp.inst]/4: a member function of a class template
        specialization, from the template's member */
@@ -161,7 +178,81 @@ Checked TemplateRules::instantiate_definition(Function used)
                               arguments_of(arguments));
     (void)enclose(of, substitution);
     substitution.current_instantiation(*from.pattern()->as_class(), made);
-    return instantiate_body(substitution, used, *member->as_function());
+    return instantiate_needed(substitution, used, *member->as_function(),
+                              needed);
+}
+
+Checked TemplateRules::instantiate_needed(Substitution &substitution,
+                                          Function used, Function pattern,
+                                          Needed needed)
+{
+    if (needed == Needed::Definition)
+        return instantiate_body(substitution, used, pattern);
+    return instantiate_exception(substitution, used, pattern);
+}
+
+/* the variables of the parameters of a pattern, in `pattern`, are now those
+   of the current scope: the named ones, in order, in both */
+void TemplateRules::bind_parameters(Substitution &substitution, Scope pattern)
+{
+    auto instance_parameters = context.scope().begin();
+    for (Declaration parameter : pattern) {
+        if (!parameter.as_variable())
+            continue;
+        while (!(*instance_parameters).as_variable())
+            ++instance_parameters;
+        substitution.rename(parameter, *instance_parameters);
+        ++instance_parameters;
+    }
+}
+
+Checked TemplateRules::instantiate_exception(Substitution &substitution,
+                                             Function used, Function pattern)
+{
+    ExceptionSpecificationIndex at = *used.declared_parameters().exception;
+    ParameterList written = pattern.parameters();
+    ExceptionSpecification made;
+    switch (written.exception_state()) {
+    case ExceptionState::Known:
+        made = {.state = ExceptionState::Known,
+                .non_throwing = written.non_throwing()};
+        break;
+    /* (the class of the pattern is being defined: still not there) */
+    case ExceptionState::Unparsed:
+    case ExceptionState::Uninstantiated:
+        made = {.state = ExceptionState::Uninstantiated};
+        break;
+    case ExceptionState::Finding:
+    case ExceptionState::Diagnosed:
+    case ExceptionState::Unsupported:
+        return ExpressionRules(context).exception_unknown(used.where(),
+                                                          pattern);
+    case ExceptionState::Dependent: {
+        if (context.instantiation_depth >= instantiation_limit)
+            return context.ill_formed(pattern.where(), "temp.inst",
+                                      "recursive template instantiation "
+                                      "exceeded maximum depth of 1024");
+        Restore<uint32_t> deeper(context.instantiation_depth,
+                                 context.instantiation_depth + 1);
+        Restore<uint32_t> evaluated(context.unevaluated, 0);
+        EnteredScope template_scope(context, pattern.scope());
+        FunctionScope scope(context, used.return_type(), used.parameters(),
+                            used, written);
+        bind_parameters(substitution, *written.declarator_scope());
+        Expression argument = written.dependent_exception();
+        auto value = substitution.expression(argument);
+        if (!value)
+            return value.failure();
+        auto found = ExpressionRules(context).exception_specification(
+            argument.where(), *value);
+        if (!found)
+            return found.failure();
+        made = *found;
+        break;
+    }
+    }
+    context.set_exception_specification(at, made);
+    return done;
 }
 
 Checked TemplateRules::instantiate_body(Substitution &substitution,
@@ -187,16 +278,7 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
     FunctionScope scope(context, used.return_type(), used.parameters(), used,
                         pattern.definition_parameters());
     Scope parameter_scope = context.scope();
-    /* (the named parameters, in order, in both scopes) */
-    auto instance_parameters = parameter_scope.begin();
-    for (Declaration parameter : *pattern.parameter_scope()) {
-        if (!parameter.as_variable())
-            continue;
-        while (!(*instance_parameters).as_variable())
-            ++instance_parameters;
-        substitution.rename(parameter, *instance_parameters);
-        ++instance_parameters;
-    }
+    bind_parameters(substitution, *pattern.parameter_scope());
     /* [class.base.init]: a constructor's mem-initializers, each
        substituted, of the specialization's bases and members */
     if (pattern.initializer_count()) {
@@ -234,7 +316,7 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
        `parameter_scope`, which lowering reads by name) */
     FunctionParameters declared = used.declared_parameters();
     FunctionParameters named = context.parameters_start();
-    named.set_qualifiers(declared.qualifiers());
+    named.qualify_as(declared);
     auto name = pattern.definition_parameters().begin();
     for (Parameter parameter : used.parameters()) {
         Parameter written = *name;

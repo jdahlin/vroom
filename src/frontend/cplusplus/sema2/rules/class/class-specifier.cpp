@@ -155,6 +155,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     ScratchFrame<MemberFunctionBody> bodies(context.scratch);
     OwnedArray<DeferredInitializer> initializers;
     OwnedArray<DeferredDefault> defaults;
+    OwnedArray<DeferredException> exceptions;
     OwnedArray<MemberFunctionBody> nested_bodies;
     /* [class.mem]/6: the default arguments and bodies of a nested class
        are complete-class contexts of the enclosing class too: they wait for
@@ -163,12 +164,16 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     {
         Optional<OwnedArray<DeferredDefault> &> outer_defaults = defaults;
         Optional<OwnedArray<MemberFunctionBody> &> outer_bodies = nested_bodies;
+        Optional<OwnedArray<DeferredException> &> outer_exceptions = exceptions;
         if (nested) {
+            outer_exceptions = pending_exceptions;
             outer_defaults = deferred_defaults;
             outer_bodies = deferred_bodies;
         }
         Restore<Optional<OwnedArray<DeferredDefault> &>> pending(
             deferred_defaults, *outer_defaults);
+        Restore<Optional<OwnedArray<DeferredException> &>> specified(
+            pending_exceptions, *outer_exceptions);
         Restore<Optional<OwnedArray<MemberFunctionBody> &>> later(
             deferred_bodies, *outer_bodies);
         Restore<Optional<OwnedArray<DeferredInitializer> &>> deferred(
@@ -186,6 +191,10 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     if (defined.key() == ClassKey::Union && initializers.size() > 1)
         return context.ill_formed(initializers[1].initializer, "class.union",
                                   "initializing multiple members of union");
+    if (!nested) {
+        deferred_default_arguments(defined, defaults);
+        deferred_exceptions(exceptions);
+    }
     for (DeferredInitializer deferred : initializers)
         (void)default_member_initializer(defined, deferred);
     if (nested) {
@@ -193,7 +202,6 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
             deferred_bodies->append(deferred);
         return defined;
     }
-    deferred_default_arguments(defined, defaults);
     /* [class.mem]/6: a function body is a complete-class context: analysed
        once the class is complete */
     for (MemberFunctionBody deferred : nested_bodies)
@@ -261,6 +269,11 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                               "declaration");
                 return *named;
             }
+        /* [basic.scope.pdecl]/7.2: first declared in the "smallest
+           namespace or block scope that contains the declaration" */
+        EnteredScope in(context, context.scope().namespace_or_block());
+        return class_named(syntax::class_key(written), written.identifier(),
+                           *key, false);
     }
     return class_named(syntax::class_key(written), written.identifier(), *key,
                        false);
@@ -708,6 +721,7 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         (void)typedef_name(parts.declarator, type, flags);
         return;
     }
+    Restore<DeclaratorOf> of(declarator_of, declarator_of_member(flags));
     auto meaning = declarator(parts.declarator, type);
     if (!meaning)
         return;
@@ -916,6 +930,7 @@ void DeclarationRules::member_function_definition(
             decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!return_type)
         return;
+    Restore<DeclaratorOf> of(declarator_of, declarator_of_member(specifiers));
     auto meaning =
         declarator(syntax::function_declarator(written), *return_type);
     if (!meaning || !return_placeholder(specifiers, *meaning))
@@ -1066,7 +1081,7 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
     /* [class.static.mfct]/2: "A static member function shall not be
        virtual ... and it shall not be declared const, volatile, or const
        volatile" */
-    if (static_ && meaning.parameters.qualifiers().of_object()) {
+    if (static_ && meaning.parameters.of_object()) {
         SyntaxElement at = meaning.object_cv_written;
         if (!at)
             at = id;
@@ -1074,7 +1089,7 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
         return context.ill_formed(at, "class.static.mfct",
                                   "static member function cannot have '{}' "
                                   "qualifier",
-                                  meaning.parameters.qualifiers());
+                                  meaning.parameters.object_qualifiers());
     }
     Name name = declared_name(id);
     /* [class.dtor]/1: "A prospective destructor shall take no
@@ -1146,8 +1161,8 @@ Checked DeclarationRules::overloads_by_object(SyntaxElement id,
                                               ParameterList parameters,
                                               bool static_)
 {
-    FunctionQualifiers here = parameters.qualifiers();
-    FunctionQualifiers there = earlier.parameters().qualifiers();
+    FunctionQualifiers here = parameters.object_qualifiers();
+    FunctionQualifiers there = earlier.parameters().object_qualifiers();
     Checked result = done;
     if (static_ || earlier.is_static_member())
         result = context.ill_formed(id, "over.load",
@@ -1217,6 +1232,7 @@ void DeclarationRules::constructor_declaration(
             },
         });
     Restore<bool> constructor(constructor_declarator, true);
+    Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::NonStaticMember);
     for (SyntaxElement member : declarators) {
         /* (a destructor's virt-specifiers: ~C() override) */
         VirtualSpecifiers virtuals;
@@ -1260,6 +1276,16 @@ void DeclarationRules::constructor_declaration(
         if (declared)
             (void)noreturn_declared(*meaning, {}, *declared, true);
     }
+}
+
+DeclaratorOf
+DeclarationRules::declarator_of_member(const DeclSpecifiers &specifiers)
+{
+    if (specifiers.friend_ || specifiers.typedef_)
+        return DeclaratorOf::Other;
+    if (specifiers.storage.kind == StorageClass::Static)
+        return DeclaratorOf::StaticMember;
+    return DeclaratorOf::NonStaticMember;
 }
 
 /* [class.mem]/3: a member-declarator of an object type declares a
@@ -1313,6 +1339,29 @@ DeclarationRules::constructor_specifiers(const DeclSpecifiers &specifiers,
     return done;
 }
 
+/* [basic.scope.pdecl]/1: a function parameter scope of `function`'s
+   parameters up to the one at `last`, the later ones not declared yet where
+   its default argument is */
+Scope DeclarationRules::parameters_until(Function function, uint32_t last)
+{
+    Scope region = context.parameter_region();
+    EnteredScope in(context, region);
+    uint32_t i = 0;
+    for (Parameter parameter : function.parameters()) {
+        if (i++ > last)
+            break;
+        if (parameter.name)
+            (void)context.declare_variable(
+                parameter.where, *parameter.name, parameter.type,
+                {.duration = StorageDuration::Automatic,
+                 .constexpr_ = false,
+                 .internal = false,
+                 .defined = true,
+                 .inline_ = false});
+    }
+    return region;
+}
+
 void DeclarationRules::deferred_default_arguments(
     Class of, const OwnedArray<DeferredDefault> &deferred)
 {
@@ -1347,7 +1396,8 @@ void DeclarationRules::deferred_default_arguments(
                 Scope around = of.members();
                 if (function.scope().is_template_parameters())
                     around = function.scope();
-                EnteredScope in(context, around);
+                EnteredScope in_class(context, around);
+                EnteredScope in(context, parameters_until(function, at));
                 /* (a recovery point) */
                 if (auto value =
                         default_argument(pending.initializer, parameter.type))

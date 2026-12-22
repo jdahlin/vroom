@@ -708,12 +708,25 @@ ExpressionRules::call_through(PostfixOperationCall call,
             return target.failure();
         return call_through(call, *target, arguments, written);
     }
-    Expression target = *analysed;
+    /* [temp.dep.expr]/1: made at instantiation */
+    if (analysed->is_type_dependent())
+        return dependent_call(callee, *analysed, arguments);
+    return call_of(
+        callee, context.location(callee), context.location(call.parenthesis()),
+        context.last_location(call.node), *analysed, arguments, written);
+}
+
+Analysed<Expression>
+ExpressionRules::call_of(SyntaxElement callee, Location place,
+                         Location parenthesis, Location end, Expression target,
+                         const ScratchFrame<Expression> &arguments,
+                         const ScratchFrame<SyntaxElement> &written)
+{
     Type type = target.type();
     /* [over.call.object]: an object of class type is called by its
        operator() or a surrogate call function */
     if (type.as_class())
-        return context.not_yet(callee, "over.call.object",
+        return context.not_yet(place, "over.call.object",
                                "a call of an object of class type");
     auto pointer = InitializationRules(context).pointer_value(target);
     if (!pointer)
@@ -724,7 +737,7 @@ ExpressionRules::call_through(PostfixOperationCall call,
         function = to->pointee().as_function_type();
     if (!function)
         return context.ill_formed(
-            call.parenthesis(), "expr.call",
+            parenthesis, "expr.call",
             "called object type '{}' is not a function or function pointer",
             type);
     /* [over.match.viable]/2 of its one function: "enough parameters to
@@ -733,20 +746,19 @@ ExpressionRules::call_through(PostfixOperationCall call,
     for (Type parameter : function->parameter_types())
         parameters.append(parameter);
     if (Checked counted = OverloadResolution::count_matches(
-            context, context.last_location(call.node), written,
-            parameters.size(), parameters.size(), function->is_variadic(),
-            none_value);
+            context, end, arguments.size(), written, parameters.size(),
+            parameters.size(), function->is_variadic(), none_value);
         !counted)
         return counted.failure();
     /* (no overload resolution: each argument is classified as it is
        initialized) */
     ScratchFrame<ConversionSequence> unranked(context.scratch);
     ScratchFrame<Expression> converted(context.scratch);
-    auto passed = pass_arguments(callee, parameters, arguments, written,
+    auto passed = pass_arguments(callee, place, parameters, arguments, written,
                                  unranked, 0, &converted);
     if (!passed)
         return passed.failure();
-    return new (context) IndirectCall(callee, *pointer, converted);
+    return new (context) IndirectCall(place, *pointer, converted);
 }
 
 /* [expr.call]/7: "When a function is called, each parameter ([dcl.fct])

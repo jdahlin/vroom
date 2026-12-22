@@ -122,8 +122,12 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
        function": the typedef-name of a function declarator names the
        function type, its parameters' names gone with it */
     if (meaning->function) {
-        type = context.function_type(meaning->type, meaning->parameters);
+        auto function =
+            function_type(written, meaning->type, meaning->parameters);
         context.drop_parameters(meaning->parameters);
+        if (!function)
+            return function.failure();
+        type = *function;
     }
     /* (another type made of a complex one would be used as if it were
        none) */
@@ -440,17 +444,20 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
         return context.ill_formed(specifiers.storage.at, "dcl.stc",
                                   "'static' can only be specified inside "
                                   "the class definition");
-    if (meaning.parameters.qualifiers().of_object() && !member &&
-        !meaning.object_cv_written)
-        return unqualified_function(
-                   id, context.function_type(returns, meaning.parameters),
-                   "non-member function of type")
+    if (meaning.parameters.of_object() && !member &&
+        !meaning.object_cv_written) {
+        auto function = function_type(id, returns, meaning.parameters);
+        if (!function)
+            return function.failure();
+        return unqualified_function(id, *function,
+                                    "non-member function of type")
             .failure();
-    if (meaning.parameters.qualifiers().of_object() && !member)
+    }
+    if (meaning.parameters.of_object() && !member)
         return context.ill_formed(meaning.object_cv_written, "dcl.fct",
                                   "non-member function cannot have '{}' "
                                   "qualifier",
-                                  meaning.parameters.qualifiers());
+                                  meaning.parameters.object_qualifiers());
     ParameterList parameters = context.parameter_list(meaning.parameters);
     MainFunction main(context);
     bool is_main = main.names(id);
@@ -532,8 +539,10 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
            function type"; [basic.link]/11: "the types specified by all
            declarations referring to a given variable or function shall be
            identical" */
-        if (function->parameters().non_throwing() != parameters.non_throwing())
-            return exception_specification_mismatch(id, *function);
+        if (Checked same =
+                same_exception_specification(id, *function, parameters);
+            !same)
+            return same.failure();
         /* [dcl.stc]/6: "each declaration declaring ... the same
            overloading of a function name shall imply the same linkage"
            (one without static keeps the earlier's: [basic.link]/3.1) */
@@ -659,13 +668,51 @@ Failed DeclarationRules::using_conflict(SyntaxElement id, LookupEntry using_)
     return failed;
 }
 
+Checked DeclarationRules::same_exception_specification(SyntaxElement id,
+                                                       Function earlier,
+                                                       ParameterList later)
+{
+    TemplateRules templates(context);
+    if (Checked known = templates.exception_needed(earlier); !known)
+        return known.failure();
+    ParameterList first = earlier.parameters();
+    bool known = first.exception_state() == ExceptionState::Known;
+    bool later_known = later.exception_state() == ExceptionState::Known;
+    if (known && later_known) {
+        if (first.non_throwing() != later.non_throwing())
+            return exception_specification_mismatch(id, earlier);
+        return done;
+    }
+    if (first.exception_state() == ExceptionState::Dependent &&
+        later.exception_state() == ExceptionState::Dependent) {
+        /* [temp.over.link]/5: equivalent expressions */
+        switch (templates.equivalent(first.dependent_exception(),
+                                     later.dependent_exception())) {
+        case Equivalence::Same:
+            return done;
+        case Equivalence::Different:
+            return exception_specification_mismatch(id, earlier);
+        case Equivalence::Unknown:
+            return context.not_yet(id, "except.spec",
+                                   "a redeclaration with this dependent "
+                                   "exception specification");
+        }
+    }
+    if ((known && later.exception_state() == ExceptionState::Dependent) ||
+        (later_known && first.exception_state() == ExceptionState::Dependent))
+        return exception_specification_mismatch(id, earlier);
+    return ExpressionRules(context).exception_unknown(context.location(id),
+                                                      earlier);
+}
+
 /* clang's messages of a redeclaration whose exception specification is
    not the earlier one's */
 Failed DeclarationRules::exception_specification_mismatch(SyntaxElement id,
                                                           Function earlier)
 {
     Failed failed = Failed();
-    if (earlier.parameters().non_throwing())
+    if (earlier.parameters().exception_state() == ExceptionState::Known &&
+        earlier.parameters().non_throwing())
         failed = context.ill_formed(
             id, "except.spec",
             "'{}' is missing exception specification 'noexcept'",
