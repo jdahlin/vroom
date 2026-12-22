@@ -116,8 +116,7 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
     /* [class.union]/2: only the active member is within its lifetime (its
        bytes may be another's too) */
     if (from.unions && !bit_field && !active(from, place, type))
-        return stated(at, "read of an inactive member of a union is not "
-                          "allowed in a constant expression");
+        return inactive(at, from, place);
     uint32_t kept = std::min(size, 8U);
     uint64_t raw = raw_bytes(from.bytes + offset, kept);
     uint64_t mask = raw_bytes(from.mask + offset, kept);
@@ -131,11 +130,14 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
     if ((mask & wanted) != wanted) {
         /* [expr.const]/5.9 ([dcl.stc]/8): a mutable member of a constant
            object, which has no value kept */
-        if (place.base() == Base::Variable)
+        if (place.base() != Base::Variable)
+            return uninitialized(at, place);
+        if (at.kind() != ExpressionKind::Member)
             return stated(at, "read of mutable member is not allowed in a "
                               "constant expression");
-        return stated(at, "read of uninitialized object is not allowed in a "
-                          "constant expression");
+        (void)violated(Violation::MutableMember, at);
+        failure.member = at.accessed_member();
+        return {};
     }
     FundamentalType which = type.representation();
     if (which == FundamentalType::Float)
@@ -154,6 +156,68 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
         return value(raw);
     }
     return value(context.integral_value(raw, which));
+}
+
+/* where the glvalue read begins, which is where clang notes the read (a
+   member's own place is its name) */
+static Location first_place(Expression glvalue)
+{
+    while (glvalue.kind() == ExpressionKind::Member)
+        glvalue = glvalue.object();
+    return glvalue.where();
+}
+
+Evaluated Evaluator::uninitialized(Expression at, ConstantAddress from)
+{
+    (void)violated(Violation::Uninitialized, at);
+    if (from.base() != Base::Object)
+        return {};
+    auto name = memory.named_by(*memory.find(from.number()));
+    if (!name)
+        return {};
+    failure.variable = context.declaration(*name).as_variable();
+    /* [basic.life]/1: read in its own initializer, `int x = x;` (a jump
+       past an initialized one is ill-formed, [stmt.dcl]/3) */
+    if (failure.variable && failure.variable->initializer() &&
+        is_scalar_value(failure.variable->type()))
+        failure.violation = Violation::OutsideLifetime;
+    return {};
+}
+
+/* the outermost union member on the way to `place` that is not active, as
+   `at` names it */
+Evaluated Evaluator::inactive(Expression at, const ConstantView &in,
+                              ConstantAddress place)
+{
+    (void)stated(at, "read of an inactive member of a union is not allowed in "
+                     "a constant expression");
+    uint32_t offset = place.offset();
+    for (Expression e = at; e.kind() == ExpressionKind::Member;
+         e = e.object()) {
+        DataMember member = e.accessed_member();
+        auto before = static_cast<uint32_t>(member.offset());
+        if (member.type().as_reference() || before > offset)
+            break;
+        offset -= before;
+        Type type = e.object().type();
+        auto c = type.as_class();
+        if (!c || c->key() != ClassKey::Union)
+            continue;
+        FoundSubobject found;
+        if (!find_subobject(context, context.bound_type(in.type), offset, type,
+                            *in.active, found))
+            continue;
+        uint16_t active = in.active[found.union_];
+        if (active == union_position(*c, member))
+            continue;
+        failure.violation = Violation::InactiveMember;
+        failure.member = member;
+        failure.active = none_value;
+        for (Declaration d : c->members())
+            if (d.as_data_member() && union_position(*c, d) == active)
+                failure.active = d.as_data_member();
+    }
+    return {};
 }
 
 /* the value of a local variable of integral type, when it has one: what a
@@ -177,13 +241,19 @@ Evaluated Evaluator::local_value(Expression name)
 Evaluated Evaluator::load(Expression glvalue, ConstantAddress from)
 {
     Type type = glvalue.type();
-    if (type.is_volatile())
-        return stated(glvalue, "read of volatile-qualified type is not "
-                               "allowed in a constant expression");
+    if (type.is_volatile()) {
+        (void)violated(Violation::StatedOfType, glvalue);
+        failure.what = "read of volatile-qualified type '{}' is not allowed "
+                       "in a constant expression";
+        return noted_at(first_place(glvalue));
+    }
     Optional<DataMember> bit_field;
     if (glvalue.kind() != ExpressionKind::Name)
         bit_field = designated_bit_field(glvalue);
-    return load_scalar(glvalue, from, type, bit_field);
+    Evaluated loaded = load_scalar(glvalue, from, type, bit_field);
+    if (!loaded)
+        return noted_at(first_place(glvalue));
+    return loaded;
 }
 
 Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
@@ -327,7 +397,9 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
        initializer */
     result.violation = Violation::InitializerNotConstant;
     result.at = name;
+    result.place = none_value;
     result.variable = variable;
+    trace.clear();
     failure = result;
     return {};
 }
@@ -580,8 +652,9 @@ bool Evaluator::modifiable(Expression at, ConstantAddress to)
         if (at.kind() == ExpressionKind::Member &&
             at.accessed_member().is_mutable())
             return true;
-        (void)stated(at, "modification of object of const-qualified type is "
-                         "not allowed in a constant expression");
+        (void)violated(Violation::StatedOfType, at);
+        failure.what = "modification of object of const-qualified type '{}' "
+                       "is not allowed in a constant expression";
         return false;
     }
     return true;
@@ -607,8 +680,10 @@ Evaluated Evaluator::assign(Expression e, uint64_t &before)
         place = locate(object);
     else
         place = locate_assigned(object);
-    if (!place || !modifiable(object, place.address()))
-        return {};
+    if (!place)
+        return place;
+    if (!modifiable(object, place.address()))
+        return noted_at(e.where());
     if (object.type().is_volatile())
         return violated(Violation::None, object);
     if (auto in = view(place.address());
@@ -623,7 +698,7 @@ Evaluated Evaluator::assign(Expression e, uint64_t &before)
     if (reads)
         old = load(object, place.address());
     if (!old)
-        return old;
+        return noted_at(e.where());
     uint64_t old_high = high_half;
     Evaluated assigned;
     {
@@ -663,8 +738,10 @@ Evaluated Evaluator::assign_class(Expression e, Class)
     if (!source)
         return source;
     Evaluated object = locate_assigned(assigned);
-    if (!object || !modifiable(assigned, object.address()))
-        return {};
+    if (!object)
+        return object;
+    if (!modifiable(assigned, object.address()))
+        return noted_at(e.where());
     if (!object.address().same_place(source.address()) &&
         !copy(object.address(), source.address(), assigned.type(), e))
         return {};

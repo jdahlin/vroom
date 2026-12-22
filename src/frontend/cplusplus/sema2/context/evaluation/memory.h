@@ -73,6 +73,11 @@ class ConstantMemory
     {
         names[at] = none_value;
     }
+    /* the variable the object is, when it is one */
+    Optional<DeclarationIndex> named_by(uint32_t at) const
+    {
+        return names[at];
+    }
     /* the innermost object of `variable` from `base` on */
     Optional<uint32_t> named(DeclarationIndex variable, uint32_t base) const
     {

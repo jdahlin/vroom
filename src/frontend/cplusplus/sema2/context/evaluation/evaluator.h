@@ -53,6 +53,12 @@ enum class Violation : uint8_t {
     StepsExceeded,          /* [implimits] */
     ElementRange,           /* [expr.add]/4: `operand` of `high` elements */
     PointerToVariable,      /* [expr.const]/11: no constant address */
+    /* `what`, whose {} is the expression's type: of a const or volatile
+       object */
+    StatedOfType,
+    Uninitialized,  /* [dcl.init]/12, of `variable` when it is one's */
+    MutableMember,  /* [expr.const]/5.9: `member` */
+    InactiveMember, /* [expr.const]/5.10: `member`; `active` is, or none */
 };
 
 /* what an evaluation came to */
@@ -62,8 +68,11 @@ struct EvaluationResult {
     /* a Value's bits, of the expression's type; a ConstantAddress of a
        pointer or a glvalue */
     uint64_t value = 0;
-    /* the violation's expression */
+    /* the violation's expression; where its note is when that is not the
+       expression's own place */
     Optional<Expression> at;
+    Optional<Location> place;
+    Optional<DataMember> member, active;
     Optional<Variable> variable;
     Optional<Function> function;
     /* an Operation's fault and its right or only operand's value; an
@@ -118,6 +127,26 @@ class Evaluator
     /* [expr.const]/13: the value of an immediate invocation, kept: of a
        prvalue of class type the block of its object */
     EvaluationResult evaluate_result(Expression call);
+    /* a call the last evaluation failed in: the arguments, of integral
+       types, are `count` traced values from `first` on */
+    struct TracedCall {
+        Expression call;
+        Function function;
+        uint32_t first = 0;
+        uint32_t count = 0;
+        /* (an object, a class's or a pointer argument, a specialization:
+           their spelling is not written yet) */
+        bool spelled = false;
+    };
+    /* the calls that were active at the last failure, innermost first */
+    CheckedSpan<const TracedCall> traced_calls() const
+    {
+        return {trace.data(), trace.size()};
+    }
+    uint64_t traced_value(uint32_t i) const
+    {
+        return trace_values[i];
+    }
     /* the nodes asked for, of -fcxx-sema2-statistics */
     uint64_t visits() const
     {
@@ -191,6 +220,18 @@ class Evaluator
     Evaluated operated(Expression at, const OperationValue &result,
                        uint64_t operand);
     Evaluated out_of_steps();
+    /* a read of an object without a value, by `at` */
+    [[gnu::cold]] Evaluated uninitialized(Expression at, ConstantAddress from);
+    [[gnu::cold]] Evaluated inactive(Expression at, const ConstantView &in,
+                                     ConstantAddress place);
+    [[gnu::cold]] void failed_in(Expression call, Function f, uint32_t first,
+                                 uint32_t given);
+    /* the failure's note is at `place` */
+    [[gnu::cold]] Evaluated noted_at(Location place)
+    {
+        failure.place = place;
+        return {};
+    }
     template <class Run> EvaluationResult outermost(Run run);
 
     /* ---- values (expression.cpp) ---- */
@@ -348,6 +389,8 @@ class Evaluator
     bool in_initializer = false;
     uint64_t visit_count = 0;
     EvaluationResult failure;
+    OwnedArray<TracedCall> trace;
+    OwnedArray<uint64_t> trace_values;
     /* the high half of the last value of a 128-bit type evaluated */
     uint64_t high_half = 0;
     Frame frame;

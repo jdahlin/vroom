@@ -1,4 +1,8 @@
+sema2-constant-classes.cpp:13:20: error: constexpr function never produces a constant expression [dcl.constexpr]
+sema2-constant-classes.cpp:16:12: note: read of member 'u' of union with active member 'i' is not allowed in a constant expression
 sema2-constant-classes.cpp:18:20: error: constexpr variable 'a' must be initialized by a constant expression [dcl.constexpr]
-sema2-constant-classes.cpp:16:14: note: read of object outside its lifetime is not allowed in a constant expression
+sema2-constant-classes.cpp:16:12: note: read of member 'u' of union with active member 'i' is not allowed in a constant expression
+sema2-constant-classes.cpp:18:24: note: in call to 'inactive()'
 sema2-constant-classes.cpp:19:15: error: constexpr variable 'b' must be initialized by a constant expression [dcl.constexpr]
-sema2-constant-classes.cpp:19:24: note: read of mutable member is not allowed in a constant expression
+sema2-constant-classes.cpp:19:19: note: read of mutable member 'n' is not allowed in a constant expression
+sema2-constant-classes.cpp:9:17: note: declared here

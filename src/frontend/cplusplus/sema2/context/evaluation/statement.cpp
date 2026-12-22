@@ -66,6 +66,7 @@ Evaluator::Flow Evaluator::iteration(Statement s)
         /* (each iteration is a step, of an empty body too) */
         if (++steps > step_limit) {
             (void)out_of_steps();
+            failure.place = body.where();
             flow = failed();
             break;
         }
@@ -232,6 +233,7 @@ Evaluator::Flow Evaluator::execute(Statement s)
     }
     if (++steps > step_limit) {
         (void)out_of_steps();
+        failure.place = s.where();
         return failed();
     }
     switch (s.kind()) {
