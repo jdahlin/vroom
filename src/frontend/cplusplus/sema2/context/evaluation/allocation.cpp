@@ -7,12 +7,6 @@
 namespace cplusplus::sema2
 {
 
-/* [new.delete.single], [new.delete.array]: a replaceable global function */
-static bool replaceable(Function f)
-{
-    return f.scope().is_global();
-}
-
 /* whether `f` is declared in std or a namespace of it */
 static bool of_std(Function f)
 {
@@ -29,24 +23,19 @@ static bool of_std(Function f)
 Evaluated Evaluator::allocate(Expression e)
 {
     NewForm form = e.new_form();
-    Function function = e.allocation_function();
     /* [expr.const]/5.17 */
     if (form.reserved && frame.function && of_std(*frame.function))
         return unsupported(e, "a placement new-expression of std's");
     if (form.reserved)
         return stated(e, "this placement new expression is not supported in "
                          "constant expressions");
-    if (!replaceable(function))
+    if (!form.replaceable)
         return stated(e, "call to a class-specific 'operator new'");
     uint32_t mark = memory.top();
     for (uint32_t i = 0; i < form.placement; i++) {
-        Expression argument = e.operand(e.placement_start() + i);
-        if (argument.is_prvalue()) {
-            if (Evaluated given = discard(argument); !given)
-                return given;
-        } else if (Evaluated given = locate(argument); !given) {
+        if (Evaluated given = discard(e.operand(e.placement_start() + i));
+            !given)
             return given;
-        }
     }
     Type element = e.type().as_pointer()->pointee();
     Type whole = element;
@@ -81,8 +70,16 @@ Evaluated Evaluator::allocate(Expression e)
                         *unions, e.index(), array);
     if (!made)
         return unsupported(e, "so many objects");
-    /* /22: none: the object is default-initialized */
+    /* /22: none: the object is default-initialized (an array's elements
+       too) */
     auto initializer = e.object_initializer();
+    if (!initializer) {
+        uint32_t temporaries = memory.top();
+        if (!default_initialize(*made, whole, e) ||
+            !end_full_expression(temporaries, e))
+            return {};
+        return value(*made);
+    }
     Type object = innermost_element(whole);
     uint64_t each = context.layout(object)->size;
     uint64_t objects = 1;
@@ -92,13 +89,9 @@ Evaluated Evaluator::allocate(Expression e)
         if (++steps > step_limit)
             return out_of_steps();
         uint32_t temporaries = memory.top();
-        ConstantAddress place = made->moved(static_cast<uint32_t>(i * each));
-        bool whole_one = false;
-        if (initializer)
-            whole_one = initialize(place, object, *initializer);
-        else
-            whole_one = default_initialize(place, object, e);
-        if (!whole_one || !end_full_expression(temporaries, e))
+        if (!initialize(made->moved(static_cast<uint32_t>(i * each)), object,
+                        *initializer) ||
+            !end_full_expression(temporaries, e))
             return {};
     }
     return value(*made);
@@ -147,13 +140,52 @@ Evaluated Evaluator::deallocate(Expression e)
     } else if (at.offset() != 0) {
         return stated(e, "delete of pointer to subobject");
     }
-    if (!form.virtual_ && !replaceable(e.deallocation_function()))
+    if (!form.virtual_ && !form.replaceable)
         return stated(e, "call to a class-specific 'operator delete'");
     memory.allocation(*place).deleting = true;
     if (!destroy(ConstantAddress::of_object(allocation.object.serial), whole,
                  e))
         return {};
     memory.end(*place);
+    return value(0);
+}
+
+/* [expr.call], [expr.prim.id.dtor]: a destructor named, or a
+   pseudo-destructor, ends the object's lifetime ([basic.life]/1) */
+Evaluated Evaluator::end_lifetime(Expression e)
+{
+    Evaluated located = locate(e.operand());
+    if (!located)
+        return located;
+    ConstantAddress at = located.address();
+    if (!ready(at, e) || !modifiable(e, at))
+        return {};
+    Type type = e.destroyed_type();
+    if (e.destroys_virtually()) {
+        Optional<DynamicType> dynamic = dynamic_type(e, at);
+        if (!dynamic)
+            return {};
+        at = dynamic->whole;
+        type = Type::of_class(dynamic->of);
+    }
+    auto layout = context.layout(type);
+    Optional<ConstantView> in = view(at);
+    if (!layout || !in || at.offset() + layout->size > in->size)
+        return unsupported(e, "the destruction of this object");
+    if (!active(*in, at, type))
+        return inactive(e, *in, at);
+    if (!destroy(at, type, e))
+        return {};
+    /* (a destructor's calls may have moved the objects) */
+    uint32_t place = *memory.find(at.number());
+    memset(memory.view(place).mask + at.offset(), 0, layout->size);
+    /* (a whole object's, not a member's at its start) */
+    if (!at.offset() &&
+        context.bound_type(memory[place].block.type).unqualified() ==
+            type.unqualified()) {
+        memory[place].destroyed = false;
+        memory.end(place);
+    }
     return value(0);
 }
 

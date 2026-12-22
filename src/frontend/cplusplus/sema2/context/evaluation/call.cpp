@@ -9,16 +9,17 @@
 namespace cplusplus::sema2
 {
 
-/* [class.virtual]/2: the final overrider of `f` in the dynamic type of
-   `object`, which becomes that function's object */
-Optional<Function> Evaluator::dynamic_overrider(Expression call, Function f,
-                                                ConstantAddress &object)
+/* [class.cdtor]/5: what the object at `object` is part of: the virtual
+   table it holds says the class, and where in it the object is; none, the
+   failure said */
+Optional<Evaluator::DynamicType> Evaluator::dynamic_type(Expression at,
+                                                         ConstantAddress object)
 {
     Optional<ConstantView> in = view(object);
     if (object.base() == Base::Variable) {
         Variable variable =
             *context.declaration(object.declaration()).as_variable();
-        Evaluated known = variable_value(call, variable);
+        Evaluated known = variable_value(at, variable);
         if (!known)
             return none_value;
         in = memory.kept(static_cast<uint32_t>(known.value));
@@ -29,13 +30,27 @@ Optional<Function> Evaluator::dynamic_overrider(Expression call, Function f,
         memcpy(&bits, in->bytes + object.offset(), sizeof bits);
     ConstantAddress table = ConstantAddress::from_value(bits);
     if (table.base() != Base::VirtualTable) {
-        (void)violated(Violation::OutsideLifetime, call);
+        (void)violated(Violation::OutsideLifetime, at);
         return none_value;
     }
-    Class dynamic = *context.declaration(table.declaration()).as_class();
+    return DynamicType{
+        .of = *context.declaration(table.declaration()).as_class(),
+        .offset = table.offset(),
+        .whole = object.at_offset(object.offset() - table.offset(), false)};
+}
+
+/* [class.virtual]/2: the final overrider of `f` in the dynamic type of
+   `object`, which becomes that function's object */
+Optional<Function> Evaluator::dynamic_overrider(Expression call, Function f,
+                                                ConstantAddress &object)
+{
+    Optional<DynamicType> type = dynamic_type(call, object);
+    if (!type)
+        return none_value;
+    Class dynamic = type->of;
     /* ([abi:vtable-general]: the table is the one of the subobject at
        `offset`, that of the class that declares `f`) */
-    uint64_t offset = table.offset();
+    uint64_t offset = type->offset;
     VirtualMember called{
         .function = f,
         .destructor = f.name().is_destructor(),

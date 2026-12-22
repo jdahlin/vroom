@@ -11,6 +11,10 @@
 namespace cplusplus::sema2
 {
 
+/* [replacement.functions]/2: `f` is one a program may replace, which are
+   the allocation functions constant evaluation calls ([expr.const]/5.17) */
+bool replaceable_function(Context &context, Function f);
+
 class AllocationRules
 {
   public:

@@ -802,6 +802,8 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
             return locate(glvalue.operand(), extend);
         }
         break;
+    case ExpressionKind::DynamicCast:
+        return cast_dynamically(glvalue);
     case ExpressionKind::Assignment: {
         ConstantValue before;
         return assign(glvalue, before);

@@ -801,7 +801,7 @@ src/test/cxx/sema/gram/expr.const-construct-at-inactive-union.cpp	not-yet	expr.c
 src/test/cxx/sema/gram/expr.const-construct-at-member.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-copy-through-local-reference.cpp	agree
 src/test/cxx/sema/gram/expr.const-cxx20-array-new-delete.cpp	agree
-src/test/cxx/sema/gram/expr.const-cxx20-dynamic-cast.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-cxx20-dynamic-cast.cpp	agree
 src/test/cxx/sema/gram/expr.const-cxx20-new-delete-eval.cpp	agree
 src/test/cxx/sema/gram/expr.const-cxx20-virtual-call.cpp	agree
 src/test/cxx/sema/gram/expr.const-defaulted-cmp-base-and-write-end.cpp	agree
@@ -811,9 +811,9 @@ src/test/cxx/sema/gram/expr.const-dmi-consteval-in-ctor.cpp	agree
 src/test/cxx/sema/gram/expr.const-dmi-consteval.cpp	agree
 src/test/cxx/sema/gram/expr.const-dmi-self-construct.cpp	not-yet	class.mem
 src/test/cxx/sema/gram/expr.const-downcast-complete-object.ill-formed.cpp	agree
-src/test/cxx/sema/gram/expr.const-dynamic-cast-during-ctor.cpp	not-yet	expr.const
-src/test/cxx/sema/gram/expr.const-dynamic-cast-empty-base.cpp	not-yet	expr.const
-src/test/cxx/sema/gram/expr.const-dynamic-cast-private-base.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-dynamic-cast-during-ctor.cpp	agree
+src/test/cxx/sema/gram/expr.const-dynamic-cast-empty-base.cpp	agree
+src/test/cxx/sema/gram/expr.const-dynamic-cast-private-base.cpp	agree
 src/test/cxx/sema/gram/expr.const-enum-out-of-range.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-float-infinity.cpp	agree
 src/test/cxx/sema/gram/expr.const-fold-cyclic-initializer.cpp	agree
@@ -831,7 +831,7 @@ src/test/cxx/sema/gram/expr.const-indirection-no-object.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-lambda-immediate-escalation.cpp	agree
 src/test/cxx/sema/gram/expr.const-lifetime-and-modification.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-lifetime-extended-dtor.cpp	agree
-src/test/cxx/sema/gram/expr.const-member-access-after-destroy.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-member-access-after-destroy.cpp	agree
 src/test/cxx/sema/gram/expr.const-modify-outside-member-constant-p.cpp	agree
 src/test/cxx/sema/gram/expr.const-modify-outside-member.cpp	agree
 src/test/cxx/sema/gram/expr.const-mutable-member-read.ill-formed.cpp	agree
@@ -869,7 +869,7 @@ src/test/cxx/sema/gram/expr.const.member-call-extern-array-element.cpp	agree
 src/test/cxx/sema/gram/expr.constant.cpp	agree
 src/test/cxx/sema/gram/expr.delete-invalid-member-operator-ignored.cpp	agree
 src/test/cxx/sema/gram/expr.delete-no-usual-function.ill-formed.cpp	agree
-src/test/cxx/sema/gram/expr.dynamic.cast-constant-subobject.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.dynamic.cast-constant-subobject.cpp	agree
 src/test/cxx/sema/gram/expr.eq-string-literals-differ.cpp	agree
 src/test/cxx/sema/gram/expr.ill-formed.cpp	not-yet	conv.qual
 src/test/cxx/sema/gram/expr.new-aligned-allocation.cpp	agree

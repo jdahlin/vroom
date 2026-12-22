@@ -459,9 +459,11 @@ Evaluated Evaluator::node(Expression e)
         return allocate(e);
     case ExpressionKind::Delete:
         return deallocate(e);
-    case ExpressionKind::Destroy:
-    case ExpressionKind::TypeId:
     case ExpressionKind::DynamicCast:
+        return cast_dynamically(e);
+    case ExpressionKind::Destroy:
+        return end_lifetime(e);
+    case ExpressionKind::TypeId:
     case ExpressionKind::Caught:
         return unsupported(e.where(), "expr.const",
                            "a new-expression or run-time type in a "
