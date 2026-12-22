@@ -478,6 +478,12 @@ ExpressionRules::function_call(PostfixOperationCall written)
         auto looked_up = NameLookup(context).unqualified(context.name(id), id);
         if (!looked_up)
             return looked_up.failure();
+        /* [expr.type.conv]: a builtin template's simple-template-id is a
+           type */
+        if (looked_up->empty() && context.is_reserved(context.name(id)) &&
+            context.builtin_template(context.name(id), context.location(id)))
+            return type_conversion(written.node, written.callee(),
+                                   written.arguments());
         /* [temp.names]/8: a variable template's, an object called through */
         if (auto first = looked_up->first())
             if (auto t = first->as_template();

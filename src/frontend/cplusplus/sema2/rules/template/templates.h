@@ -304,6 +304,14 @@ class TemplateRules
     Analysed<Type> builtin_template_type(BuiltinTemplate which, Template of,
                                          ScratchFrame<TemplateArgument> &given,
                                          Location at);
+    bool dedup_elements(SpecializationIndex written,
+                        OwnedArray<TemplateArgument> &out) const;
+    Analysed<Type> builtin_common_type(ScratchFrame<TemplateArgument> &given,
+                                       Location at);
+    Analysed<Optional<Type>> common_type_pair(Template common, Type a, Type b,
+                                              Location at);
+    Analysed<Optional<Type>>
+    applied_template(Template of, CheckedSpan<const Type> types, Location at);
     Analysed<uint64_t> builtin_count(Type type, TemplateArgument argument,
                                      Location at);
     /* [temp.alias]/2: the type the alias template `of`'s template-id

@@ -37,13 +37,22 @@ void unexpanded_packs(const Context &context, Statement pattern,
    that captures one */
 bool names_pack(Declaration named);
 
+/* [ext:clang_builtin_templates]: a __builtin_dedup_pack<T...> is a pack
+   itself */
+bool is_dedup_pack(const Context &context, Type pattern);
+bool is_dedup_pack(const Context &context, const TemplateArgument &pattern);
+template <class Pattern> bool is_dedup_pack(const Context &, const Pattern &)
+{
+    return false;
+}
+
 /* [temp.variadic]/8: whether there is one */
 template <class Pattern>
 bool has_unexpanded_pack(const Context &context, Pattern pattern)
 {
     UnexpandedPacks packs;
     unexpanded_packs(context, pattern, packs);
-    return !packs.empty();
+    return !packs.empty() || is_dedup_pack(context, pattern);
 }
 
 } // namespace cplusplus::sema2

@@ -203,6 +203,23 @@ ExpressionRules::assignment_of(Location at, Type to, Type from)
     });
 }
 
+Analysed<Optional<Type>> ExpressionRules::common_conditional(Location at,
+                                                             Type a, Type b)
+{
+    Expression condition =
+        declared_value(context, at, Type::fundamental(FundamentalType::Bool));
+    Expression first = declared_value(context, at, a);
+    Expression second = declared_value(context, at, b);
+    auto made = unrelated(context, [&]() -> Analysed<Expression> {
+        return conditional_values(at, at, condition, first, second);
+    });
+    if (!made)
+        return made.failure();
+    if (!*made)
+        return Optional<Type>(none_value);
+    return Optional<Type>((*made)->type());
+}
+
 /* [meta.rel]/5 is_convertible: To test() { return declval<From>(); } */
 Analysed<Optional<Expression>>
 ExpressionRules::conversion_of(Location at, Type from, Type to)

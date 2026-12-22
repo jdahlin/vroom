@@ -6,6 +6,8 @@
  * into that applies the builtin.
  */
 #include "../../context/specializations.h"
+#include "../declaration/type-transformation.h"
+#include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "templates.h"
 
@@ -17,7 +19,8 @@ TemplateRules::builtin_template_type(BuiltinTemplate which, Template of,
                                      ScratchFrame<TemplateArgument> &given,
                                      Location at)
 {
-    bool dependent = false;
+    /* (a pack, kept as written until the expansion that names it) */
+    bool dependent = which == BuiltinTemplate::DedupPack;
     for (TemplateArgument argument : given) {
         if (argument.expansion)
             dependent = true;
@@ -49,6 +52,9 @@ TemplateRules::builtin_template_type(BuiltinTemplate which, Template of,
                                       "parameter must be a type");
         return context.bound_type(element.type);
     }
+
+    if (which == BuiltinTemplate::CommonType)
+        return builtin_common_type(given, at);
 
     /* __make_integer_seq<B, T, N>: B<T, 0, 1, ..., N - 1> */
     if (given.size() != 3 || given[0].kind != TemplateArgumentKind::Template ||
@@ -99,6 +105,164 @@ TemplateRules::builtin_template_type(BuiltinTemplate which, Template of,
     if (!specialized)
         return specialized.failure();
     return Type::of_class(*specialized);
+}
+
+/* __builtin_dedup_pack<T...>...: the types of T, each once, in the order
+   first written, added to `out` (false: they are not all known yet) */
+bool TemplateRules::dedup_elements(SpecializationIndex written,
+                                   OwnedArray<TemplateArgument> &out) const
+{
+    Specialization of = context.specialization(written);
+    for (uint32_t i = 0; i < of.argument_count(); i++) {
+        TemplateArgument argument = of.argument(i);
+        if (argument.expansion || context.is_dependent(argument))
+            return false;
+    }
+    for (uint32_t i = 0; i < of.argument_count(); i++) {
+        TemplateArgument argument = of.argument(i);
+        bool seen = false;
+        for (const TemplateArgument &one : out)
+            seen = seen || one == argument;
+        if (!seen)
+            out.append(argument);
+    }
+    return true;
+}
+
+/* `of`<arguments> (none: invalid with them) */
+Analysed<Optional<Type>>
+TemplateRules::applied_template(Template of, CheckedSpan<const Type> types,
+                                Location at)
+{
+    ScratchFrame<TemplateArgument> made(context.scratch);
+    for (Type type : types)
+        made.append(TemplateArgument::of_type(type));
+    Diagnostics::Trap trap(context);
+    auto failed = [&](Failed failure) -> Analysed<Optional<Type>> {
+        if (failure.why != Failure::Diagnosed)
+            return failure;
+        trap.answered();
+        return Optional<Type>(none_value);
+    };
+    auto valid = arranged(of, made, at);
+    if (!valid)
+        return failed(valid.failure());
+    if (!*valid)
+        return Optional<Type>(none_value);
+    if (of.templated() == DeclarationKind::TypeAlias) {
+        auto aliased = aliased_type(of, made.span(), at);
+        if (!aliased)
+            return failed(aliased.failure());
+        return Optional<Type>(*aliased);
+    }
+    auto specialized = class_specialization(of, made.span(), at);
+    if (!specialized)
+        return failed(specialized.failure());
+    return Optional<Type>(Type::of_class(*specialized));
+}
+
+/* [meta.trans.other]/3.3: the common type of two types, `common` the
+   template that finds the users' specializations (none: they have none) */
+Analysed<Optional<Type>>
+TemplateRules::common_type_pair(Template common, Type a, Type b, Location at)
+{
+    TypeTransformationRules transformation(context);
+    auto decayed = [&](Type type) {
+        return transformation.transformed(at, TypeTransformation::Decay, type);
+    };
+    /* 3.3.1: "If is_same_v<T1, D1> is false or is_same_v<T2, D2> is
+       false, let C denote the same type, if any, as common_type_t<D1, D2>" */
+    auto first = decayed(a);
+    if (!first)
+        return first.failure();
+    auto second = decayed(b);
+    if (!second)
+        return second.failure();
+    if (*first != a || *second != b) {
+        std::array<Type, 2> two{*first, *second};
+        return applied_template(common, {two.data(), two.size()}, at);
+    }
+    /* 3.3.3, and 3.3.4 of C++20: the conditional operator's type of the
+       two, else of const lvalues of them */
+    ExpressionRules expressions(context);
+    auto made = expressions.common_conditional(at, *first, *second);
+    if (made && !*made) {
+        Type one = context.reference_to(
+            context.qualified(*first, {.const_ = true}), true);
+        Type other = context.reference_to(
+            context.qualified(*second, {.const_ = true}), true);
+        made = expressions.common_conditional(at, one, other);
+    }
+    if (!made)
+        return made.failure();
+    if (!*made)
+        return Optional<Type>(none_value);
+    auto result = decayed(**made);
+    if (!result)
+        return result.failure();
+    return Optional<Type>(*result);
+}
+
+/* __builtin_common_type<Template, TypeIdentity, Empty, T...>:
+   TypeIdentity<C> when the types T have the common type C of
+   [meta.trans.other]/3, else Empty */
+Analysed<Type>
+TemplateRules::builtin_common_type(ScratchFrame<TemplateArgument> &given,
+                                   Location at)
+{
+    if (given.size() < 3 || given[0].kind != TemplateArgumentKind::Template ||
+        given[1].kind != TemplateArgumentKind::Template ||
+        given[2].kind != TemplateArgumentKind::Type)
+        return context.ill_formed(at, "temp.arg",
+                                  "__builtin_common_type takes two templates "
+                                  "and types");
+    Template common = context.named_template(given[0]);
+    Template identity = context.named_template(given[1]);
+    Type empty = context.bound_type(given[2].type);
+    /* (copied: applying a template takes scratch frames of its own) */
+    OwnedArray<Type> types;
+    for (uint32_t i = 3; i < given.size(); i++) {
+        if (given[i].kind != TemplateArgumentKind::Type)
+            return context.ill_formed(at, "temp.arg.type",
+                                      "template argument for template type "
+                                      "parameter must be a type");
+        types.append(context.bound_type(given[i].type));
+    }
+    /* 3.1: none of no type; 3.2: one type's is common_type_t<T, T>; 3.4:
+       of more than two, common_type_t<common_type_t<T1, T2>, R...> */
+    Optional<Type> result;
+    if (types.size() == 1) {
+        std::array<Type, 2> two{types[0], types[0]};
+        auto made = applied_template(common, {two.data(), two.size()}, at);
+        if (!made)
+            return made.failure();
+        result = *made;
+    } else if (types.size() == 2) {
+        auto made = common_type_pair(common, types[0], types[1], at);
+        if (!made)
+            return made.failure();
+        result = *made;
+    } else if (types.size() > 2) {
+        result = types[0];
+        for (uint32_t i = 1; result && i < types.size(); i++) {
+            std::array<Type, 2> two{*result, types[i]};
+            auto made = applied_template(common, {two.data(), two.size()}, at);
+            if (!made)
+                return made.failure();
+            result = *made;
+        }
+    }
+    if (!result)
+        return empty;
+    std::array<Type, 1> one{*result};
+    auto made = applied_template(identity, {one.data(), one.size()}, at);
+    if (!made)
+        return made.failure();
+    if (!*made)
+        return context.ill_formed(at, "temp.arg",
+                                  "__builtin_common_type's second template "
+                                  "does not take the common type");
+    return **made;
 }
 
 /* a constant argument of a builtin template, converted to `type`: not

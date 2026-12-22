@@ -643,7 +643,8 @@ Function Context::declare_hidden_function(Scope target, Location at, Name name,
 Optional<Template> Context::builtin_template(Name name, Location at)
 {
     static constexpr std::array<std::string_view, builtin_template_count>
-        spelled{"__make_integer_seq", "__type_pack_element"};
+        spelled{"__make_integer_seq", "__type_pack_element",
+                "__builtin_common_type", "__builtin_dedup_pack"};
     size_t length = 0;
     const char *written = spelling(name, &length);
     for (size_t i = 0; i < spelled.size(); i++) {
@@ -665,6 +666,17 @@ Optional<BuiltinTemplate> Context::builtin_template_of(Template of) const
         if (builtin_templates[i] && *builtin_templates[i] == of)
             return static_cast<BuiltinTemplate>(i);
     return none_value;
+}
+
+Optional<SpecializationIndex> Context::dedup_pack_of(Type type) const
+{
+    auto written = type.as_dependent_specialization();
+    if (!written)
+        return none_value;
+    if (builtin_template_of(specialization(*written).of()) !=
+        BuiltinTemplate::DedupPack)
+        return none_value;
+    return written;
 }
 
 Function Context::builtin_function(const BuiltinDescriptor &builtin,

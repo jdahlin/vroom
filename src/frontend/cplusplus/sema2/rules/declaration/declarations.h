@@ -1003,6 +1003,9 @@ class DeclarationRules
                            const syntax::BaseSpecifierParts &parts,
                            OwnedArray<DependentBaseRecord> &dependent,
                            uint32_t &written_before);
+    Checked add_base_class(Class derived,
+                           const syntax::BaseSpecifierParts &parts, Type type,
+                           MemberAccess access, uint32_t &written_before);
     Checked bit_field(const syntax::MemberDeclaratorParts &parts, Type type,
                       const DeclSpecifiers &flags,
                       const SymbolAttributes &asked);

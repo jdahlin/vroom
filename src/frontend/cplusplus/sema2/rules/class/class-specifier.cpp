@@ -823,6 +823,23 @@ Checked DeclarationRules::base_specifier(
                                   "parameter pack");
     if (parts.ellipsis)
         base_type = context.pack_expansion(*base_type);
+    /* [ext:clang_builtin_templates]: a dedup pack of known types, each
+       a base */
+    if (parts.ellipsis)
+        if (auto pack = base_type->as_pack_expansion())
+            if (auto dedup = context.dedup_pack_of(*pack)) {
+                OwnedArray<TemplateArgument> elements;
+                if (TemplateRules(context).dedup_elements(*dedup, elements)) {
+                    Failures failed;
+                    for (const TemplateArgument &one : elements)
+                        failed.add(add_base_class(derived, parts,
+                                                  context.bound_type(one.type),
+                                                  access, written_before));
+                    if (failed)
+                        return failed.failed();
+                    return done;
+                }
+            }
     if (base_type->is_dependent()) {
         dependent.append({.type = base_type->stored(),
                           .where = context.location(parts.at),
@@ -831,8 +848,21 @@ Checked DeclarationRules::base_specifier(
                           .position = written_before++});
         return done;
     }
+    return add_base_class(derived, parts, *base_type, access, written_before);
+}
+
+/* [class.derived]/2: `type`, not dependent, a direct base of `derived` */
+Checked DeclarationRules::add_base_class(
+    Class derived, const syntax::BaseSpecifierParts &parts, Type type,
+    MemberAccess access, uint32_t &written_before)
+{
+    SyntaxElement named_at = parts.identifier;
+    if (parts.template_id)
+        named_at = parts.template_id;
+    else if (parts.decltype_specifier)
+        named_at = parts.decltype_specifier;
     written_before++;
-    Optional<Class> base = base_type->as_class();
+    Optional<Class> base = type.as_class();
     if (!base)
         return context.ill_formed(named_at, "class.derived",
                                   "expected class name");

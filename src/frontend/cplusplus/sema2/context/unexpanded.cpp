@@ -336,4 +336,15 @@ void unexpanded_packs(const Context &context, Expression pattern,
         unexpanded_packs(context, operand, packs);
 }
 
+bool is_dedup_pack(const Context &context, Type pattern)
+{
+    return context.dedup_pack_of(pattern).has_value();
+}
+
+bool is_dedup_pack(const Context &context, const TemplateArgument &pattern)
+{
+    return pattern.kind == TemplateArgumentKind::Type &&
+           is_dedup_pack(context, context.bound_type(pattern.type));
+}
+
 } // namespace cplusplus::sema2

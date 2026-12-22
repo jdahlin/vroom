@@ -29,8 +29,13 @@ namespace cplusplus::sema2
 {
 
 /* [ext:clang_builtin_templates] */
-enum class BuiltinTemplate : uint8_t { MakeIntegerSeq, TypePackElement };
-inline constexpr size_t builtin_template_count = 2;
+enum class BuiltinTemplate : uint8_t {
+    MakeIntegerSeq,
+    TypePackElement,
+    CommonType,
+    DedupPack
+};
+inline constexpr size_t builtin_template_count = 4;
 
 /* analysis's state: the translation unit's source and diagnostics (its
    bases, diagnostics.h), the model it builds, and where analysis is */
@@ -616,6 +621,9 @@ class Context : public Diagnostics
        named; and which one `of` is */
     Optional<Template> builtin_template(Name name, Location at);
     Optional<BuiltinTemplate> builtin_template_of(Template of) const;
+    /* the arguments of `type`, when it is __builtin_dedup_pack<T...> as
+       written: a pack, to be expanded */
+    Optional<SpecializationIndex> dedup_pack_of(Type type) const;
     Function builtin_function(const BuiltinDescriptor &builtin, Location at,
                               Name name, Type returns,
                               CheckedSpan<const Type> parameters);

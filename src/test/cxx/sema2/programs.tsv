@@ -286,7 +286,7 @@ builtin-bits-and-classes	compiles
 builtin-body-calls	compiles
 builtin-c23-va-start-result-address	not-yet	lex.name
 builtin-char-memchr-result	compiles
-builtin-common-type	not-yet	lex.name
+builtin-common-type	not-yet	dcl.pre
 builtin-constant-p-enumeration	compiles
 builtin-elementwise-abs	compiles
 builtin-expression-in-parentheses	compiles
@@ -303,7 +303,7 @@ builtin-source-location-type	not-yet	ext:clang_source_location
 builtin-source-location-values	not-yet	ext:clang_source_location
 builtin-stdc-bit-counts	compiles
 builtin-stdc-bits-runtime	compiles
-builtin-template-conversion	not-yet	lex.name
+builtin-template-conversion	compiles
 builtin-three-way-comparison	compiles
 builtin-three-way-values	compiles
 builtin-unary-conversion	compiles
@@ -1881,7 +1881,7 @@ old-braced-args	compiles
 old-braced-template-arguments	compiles
 old-builtin-bit-count	compiles
 old-builtin-bit-generic	compiles
-old-builtin-common-type	not-yet	lex.name
+old-builtin-common-type	compiles
 old-builtins-table	compiles
 old-builtins	not-yet	lex.name
 old-builtins2	not-yet	ext:clang_source_location
@@ -2670,7 +2670,7 @@ static_cast_prvalue_to_base_reference	compiles
 std-inline-library-builtins	compiles
 stmt.ambig-call-statement-base-through-alias-and-mixin	compiles
 stmt.ambig-member-of-dependent-base-specialization	compiles
-stmt.block-storage-reuse-retargeted-copy	not-yet	lex.name
+stmt.block-storage-reuse-retargeted-copy	compiles
 stmt.block-storage-reuse	compiles
 stmt.if-constexpr-declaration	compiles
 stmt.if-discarded-return	compiles
@@ -3039,7 +3039,7 @@ temp.static.member-definition-attribute	compiles
 temp.variable-template-specializations	compiles
 temp.variadic-braced-pack-expansion-as-argument	compiles
 temp.variadic-class-braced-list-expansion	compiles
-temp.variadic-dedup-pack	not-yet	lex.name
+temp.variadic-dedup-pack	compiles
 temp.variadic-expansion-in-class-list	compiles
 temp.variadic-expansion-in-initializer-list	compiles
 temp.variadic-inner-expansion-of-a-call-pattern	compiles

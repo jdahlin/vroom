@@ -323,6 +323,21 @@ Checked DeclarationRules::template_arguments(
             return context.ill_formed(ellipsis, "temp.variadic",
                                       "pack expansion does not contain any "
                                       "unexpanded parameter packs");
+        /* [ext:clang_builtin_templates]: a dedup pack of known types is
+           its elements, matched to the parameters one by one */
+        if (expanded.kind == TemplateArgumentKind::Type)
+            if (auto dedup =
+                    context.dedup_pack_of(context.bound_type(expanded.type))) {
+                OwnedArray<TemplateArgument> elements;
+                if (templates.dedup_elements(*dedup, elements)) {
+                    out->truncate(out->size() - 1);
+                    for (const TemplateArgument &one : elements)
+                        out->append(one);
+                    i += elements.size() - 1;
+                    known += elements.size() - 1;
+                    continue;
+                }
+            }
         expanded.expansion = true;
         out->set(out->size() - 1, expanded);
         expanded_at = ellipsis;
@@ -649,7 +664,9 @@ Analysed<Type> DeclarationRules::builtin_template_id(SimpleTemplateId written)
         SyntaxElement ellipsis;
         if (argument.is(PreprocessingOpOrPunc::Ellipsis)) {
             ellipsis = argument;
-        } else if (given.empty() && which == BuiltinTemplate::MakeIntegerSeq) {
+        } else if ((given.empty() &&
+                    which == BuiltinTemplate::MakeIntegerSeq) ||
+                   (given.size() < 2 && which == BuiltinTemplate::CommonType)) {
             auto named = template_template_argument(argument);
             if (!named)
                 return named.failure();

@@ -488,7 +488,7 @@ SemaCXX/std-compare-cxx2a.cpp	not-yet	class.spaceship
 SemaCXX/std-compare-cxx2a.cpp#2	agree
 SemaCXX/thread-safety-coro.cpp	agree
 SemaCXX/try-print-as-string-literal-type-check.cpp	agree
-SemaCXX/type-trait-common-type.cpp	not-yet	lex.name
+SemaCXX/type-trait-common-type.cpp	not-yet	dcl.attr.grammar
 SemaCXX/type-trait-synthesizes-from-spaceship.cpp	not-yet	ext:clang_type_traits
 SemaCXX/type-traits-nonobject.cpp	not-yet	ext:clang_type_traits
 SemaCXX/type-traits-unsatisfied-diags-std.cpp	not-yet	ext:clang_type_traits

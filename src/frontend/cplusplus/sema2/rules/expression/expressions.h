@@ -928,6 +928,9 @@ class ExpressionRules
     }
 
   public:
+    /* [meta.trans.other]/3.3.3: the type of false ? declval<A>() :
+       declval<B>() (none: no valid one) */
+    Analysed<Optional<Type>> common_conditional(Location at, Type a, Type b);
     /* [expr.call]/12: an argument there is no parameter for */
     Analysed<Expression> ellipsis_argument(Location place, Expression argument);
     /* [expr.call]/7, [dcl.fct.default]/1: the argument of `called`'s

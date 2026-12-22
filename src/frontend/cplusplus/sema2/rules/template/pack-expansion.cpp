@@ -117,6 +117,30 @@ Analysed<bool> Substitution::expand(TemplateArgument written,
 {
     TemplateArgument pattern = written;
     pattern.expansion = false;
+    /* [ext:clang_builtin_templates]: a dedup pack expands to its types
+       once its own arguments are known */
+    if (pattern.kind == TemplateArgumentKind::Type)
+        if (auto dedup =
+                context.dedup_pack_of(context.bound_type(pattern.type))) {
+            auto substituted = substituted_argument(pattern);
+            if (!substituted)
+                return substituted.failure();
+            if (!*substituted)
+                return false;
+            Type again = context.bound_type((*substituted)->type);
+            OwnedArray<TemplateArgument> elements;
+            auto kept = context.dedup_pack_of(again);
+            if (kept &&
+                TemplateRules(context).dedup_elements(*kept, elements)) {
+                for (const TemplateArgument &one : elements)
+                    made.append(one);
+                return true;
+            }
+            TemplateArgument still = **substituted;
+            still.expansion = true;
+            made.append(still);
+            return true;
+        }
     UnexpandedPacks named;
     unexpanded_packs(context, pattern, named);
     auto expanding = expansion(named);
