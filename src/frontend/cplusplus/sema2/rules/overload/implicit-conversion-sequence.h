@@ -40,6 +40,9 @@ struct ConversionSequence {
     bool rvalue_reference = false;
     bool binds_rvalue = false;
     bool function_lvalue = false;
+    /* [over.ics.rank]/3.2.3: an implicit object parameter of a function
+       declared without a ref-qualifier */
+    bool plain_object = false;
     /* [dcl.init.ref]/5.4.2: the reference is bound to a temporary of the
        converted argument, not directly to it */
     bool temporary = false;
@@ -70,7 +73,8 @@ class ConversionSequenceRules
     Checked complete_inspected(Type from, Type to);
     /* [over.match.funcs]/4: the implied object argument `object` (a
        glvalue of class type) to the implicit object parameter of the
-       non-static member function `function`, "lvalue reference to cv X" */
+       non-static member function `function`, "lvalue reference to cv X" or
+       of the ref-qualifier && "rvalue reference to cv X" */
     ConversionSequence implicit_object(Expression object, Function function);
     /* [over.ics.rank]: -1 when `a` is the better conversion sequence, 1
        when `b` is, 0 when they are indistinguishable */

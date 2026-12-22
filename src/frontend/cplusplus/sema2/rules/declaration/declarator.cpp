@@ -403,12 +403,6 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
                     parameters_and_qualifiers(d.parameters_and_qualifiers());
                 if (!parameters)
                     return parameters.failure();
-                if (parameters->object_cv.any()) {
-                    context.drop_parameters(*parameters);
-                    return context.not_yet(d, "dcl.fct",
-                                           "a function type with a "
-                                           "cv-qualifier-seq");
-                }
                 Type function = context.function_type(specified, *parameters);
                 context.drop_parameters(*parameters);
                 /* `int (*)(int)`: the inner one's type made of it */
@@ -536,6 +530,13 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
                                    "a reference to a reference written "
                                    "around parentheses");
     }
+    const char *what = "pointer to function type";
+    if (reference)
+        what = "reference to function type";
+    if (Checked checked =
+            unqualified_function(SyntaxElement(written), operand, what);
+        !checked)
+        return checked.failure();
     if (reference) {
         /* [dcl.ref]/1: "A declarator that specifies the type 'reference
            to cv void' is ill-formed." */
@@ -572,6 +573,34 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
     return context.pointer_to(pointee).qualified(cv);
 }
 
+/* [dcl.fct]/6: "A function type with a cv-qualifier-seq or a ref-qualifier
+   (including a type named by typedef-name ([dcl.typedef], [temp.param]))
+   shall appear only as: the function type for a non-static member function,
+   the function type to which a pointer to member refers, the top-level
+   function type of a function typedef declaration or alias-declaration, the
+   type-id in the default argument of a type-parameter, or the type-id of a
+   template-argument for a type-parameter": not where a declaration,
+   `what`, is of `type` */
+Checked DeclarationRules::unqualified_function(SyntaxElement at, Type type,
+                                               const char *what)
+{
+    auto function = type.as_function_type();
+    if (!function || !function->qualifiers().of_object())
+        return done;
+    return context.ill_formed(at, "dcl.fct",
+                              "{} '{}' cannot have '{}' qualifier", what, type,
+                              function->qualifiers());
+}
+
+/* where a parameters-and-qualifiers has its cv-qualifier-seq, or without
+   one its ref-qualifier ({}: neither) */
+static SyntaxElement object_qualifiers(syntax::ParametersAndQualifiers written)
+{
+    if (SyntaxElement cv = syntax::cv_qualifier_seq(written))
+        return cv;
+    return syntax::ref_qualifier(written);
+}
+
 /* D1 ( parameter-declaration-clause ) ..., `whole`, declaring a function
    of parameters `parameters` returning `specified` */
 Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
@@ -603,12 +632,6 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
                        id.kind() == SyntaxKind::SimpleTemplateId;
     if (!id || (!id.is_identifier() && !syntax::destructor_declarator_id(id) &&
                 !syntax::operator_declarator_id(id) && !template_id)) {
-        if (parameters.object_cv.any()) {
-            context.drop_parameters(parameters);
-            return context.not_yet(whole, "dcl.fct",
-                                   "a function type with a "
-                                   "cv-qualifier-seq");
-        }
         Type function = context.function_type(specified, parameters);
         context.drop_parameters(parameters);
         return declarator(d1, function, true);
@@ -618,7 +641,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
                              .function = true,
                              .parameters = parameters,
                              .object_cv_written =
-                                 syntax::cv_qualifier_seq(written_parameters)};
+                                 object_qualifiers(written_parameters)};
 }
 
 /* [dcl.fct]/2: "D1 ( parameter-declaration-clause ) cv-qualifier-seq_opt
@@ -741,8 +764,12 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
             return specified.failure();
         non_throwing = *specified;
     }
-    if (SyntaxElement ref = syntax::ref_qualifier(written))
-        return context.not_yet(ref, "class.mfct.non-static", "a ref-qualifier");
+    RefQualifier object_ref = RefQualifier::None;
+    if (SyntaxElement ref = syntax::ref_qualifier(written)) {
+        object_ref = RefQualifier::Rvalue;
+        if (ref.is(PreprocessingOpOrPunc::Ampersand))
+            object_ref = RefQualifier::Lvalue;
+    }
     /* [dcl.fct]/1: "The optional attribute-specifier-seq appertains to
        the function type" */
     if (Checked checked = attributes(context, written.attribute_specifier_seq(),
@@ -753,6 +780,7 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     list.non_throwing = non_throwing;
     list.noexcept_written = static_cast<bool>(written.noexcept_specifier());
     list.object_cv = object_cv;
+    list.object_ref = object_ref;
     return parameter_clause(SyntaxRef(written), list);
 }
 
@@ -883,11 +911,6 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
            type, its parameters' names gone with it ([basic.scope.param]:
            their region is the declarator's) */
         parameter.type = meaning->type;
-        if (meaning->function && meaning->parameters.object_cv.any()) {
-            context.drop_parameters(meaning->parameters);
-            return context.not_yet(meaning->object_cv_written, "dcl.fct",
-                                   "a function type with a cv-qualifier-seq");
-        }
         if (meaning->function) {
             parameter.type =
                 context.function_type(meaning->type, meaning->parameters);
@@ -900,6 +923,11 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
        function's parameter-type-list is "after ... deleting any top-level
        cv-qualifiers", which ParameterList's comparison and the mangling
        read unqualified */
+    if (Checked checked =
+            unqualified_function(SyntaxElement(written), parameter.type,
+                                 "non-member function of type");
+        !checked)
+        return checked;
     parameter.type = context.adjusted_parameter(parameter.type);
     if (id) {
         Name name = context.name(id);

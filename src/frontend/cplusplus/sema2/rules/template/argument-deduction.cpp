@@ -453,10 +453,13 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         auto a = bare_argument.as_function_type();
         /* ([temp.deduct.call]/4.2: a call's argument may be noexcept
            where P is not, converted by [conv.fctptr]) */
-        if (!a || function->is_variadic() != a->is_variadic() ||
-            parameter.qualifiers() != argument.qualifiers() ||
-            (function->is_noexcept() != a->is_noexcept() &&
-             (ordering || function->is_noexcept())))
+        if (!a)
+            return false;
+        FunctionQualifiers expected = function->qualifiers();
+        FunctionQualifiers actual = a->qualifiers();
+        if (!ordering && !expected.non_throwing)
+            actual.non_throwing = false;
+        if (!(expected == actual))
             return false;
         if (!deduce_type(function->return_type(), a->return_type(), deduced))
             return false;

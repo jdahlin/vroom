@@ -23,7 +23,8 @@ struct DeclaratorMeaning {
     bool function = false; /* [dcl.fct]/1 */
     /* [dcl.fct]/3: a function's parameter-type-list */
     FunctionParameters parameters;
-    /* [dcl.fct]/1: its cv-qualifier-seq as written, when it has one */
+    /* [dcl.fct]/1: its cv-qualifier-seq, or its ref-qualifier without
+       one, as written */
     SyntaxElement object_cv_written;
     /* [dcl.meaning]/1: the attribute-specifier-seq after a declarator-id
        that no parameters-and-qualifiers follows: of the entity, whose
@@ -314,6 +315,9 @@ class DeclarationRules
                                          SyntaxElement declared);
     Analysed<Type> array_suffix(SyntaxElement bracket, SyntaxElement bound,
                                 Type element, SyntaxElement declared);
+    /* [dcl.fct]/6: whether a declaration, pointer or reference may be of
+       `type`, a function type */
+    Checked unqualified_function(SyntaxElement at, Type type, const char *what);
     /* [dcl.fct]/4: parameters-and-qualifiers */
     Analysed<FunctionParameters>
     parameters_and_qualifiers(syntax::ParametersAndQualifiers written);
@@ -350,6 +354,7 @@ class DeclarationRules
     Checked noreturn_declared(const DeclaratorMeaning &meaning,
                               SyntaxElement leading, Function function,
                               bool first);
+    DeclaratorMeaning through_function_type(const DeclaratorMeaning &meaning);
     Checked function_declarator(const DeclaratorMeaning &meaning,
                                 const syntax::InitDeclaratorParts &parts,
                                 const DeclSpecifiers &specifiers);
@@ -532,6 +537,8 @@ class DeclarationRules
                                        ConstexprSpecifier constexpr_,
                                        bool static_,
                                        VirtualSpecifiers virtuals = {});
+    Checked overloads_by_object(SyntaxElement id, Function earlier,
+                                ParameterList parameters, bool static_);
     /* [class.virtual]: whether the member function `f` is virtual, the
        one it overrides, and their rules */
     Checked virtual_function(SyntaxElement id, Function f, Class of,

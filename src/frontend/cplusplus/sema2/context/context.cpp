@@ -35,7 +35,7 @@ Type Context::type_of(Function function)
     for (Parameter parameter : parameters)
         types.append(parameter.type.unqualified());
     return Type::function_of(storage, function.return_type(), types.span(),
-                             parameters.variadic(), parameters.non_throwing());
+                             parameters.qualifiers());
 }
 
 void *Context::node_slot()
@@ -568,8 +568,7 @@ Type Context::function_type(Type returns, FunctionParameters list)
     ScratchFrame<Type> types(scratch);
     for (Parameter parameter : parameter_list(list))
         types.append(parameter.type.unqualified());
-    return Type::function_of(storage, returns, types.span(), list.variadic,
-                             list.non_throwing);
+    return Type::function_of(storage, returns, types.span(), list.qualifiers());
 }
 
 Type Context::pointer_to_throwing(FunctionType function)
@@ -580,8 +579,7 @@ Type Context::pointer_to_throwing(FunctionType function)
 FunctionParameters Context::parameters_of(FunctionType type, Location at)
 {
     FunctionParameters list = parameters_start();
-    list.variadic = type.is_variadic();
-    list.non_throwing = type.is_noexcept();
+    list.set_qualifiers(type.qualifiers());
     for (Type parameter : type.parameter_types())
         add_parameter(list,
                       {.type = parameter, .where = at, .name = none_value});

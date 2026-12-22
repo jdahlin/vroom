@@ -45,6 +45,15 @@ bool write_function(FunctionType function, common::Buffer *out)
     if (function.is_variadic())
         print(out, separator, "...");
     print(out, ")");
+    FunctionQualifiers of = function.qualifiers();
+    if (of.cv.const_)
+        print(out, " const");
+    if (of.cv.volatile_)
+        print(out, " volatile");
+    if (of.ref == RefQualifier::Lvalue)
+        print(out, " &");
+    if (of.ref == RefQualifier::Rvalue)
+        print(out, " &&");
     if (function.is_noexcept())
         print(out, " noexcept");
     print(out, ">");
@@ -94,10 +103,12 @@ bool write_type(Type type, common::Buffer *out)
         print(out, "::vcc_claim::restrict_<");
     if (!write_unqualified(type.unqualified(), out))
         return false;
-    for (bool wrapped :
-         {bool(cv.const_), bool(cv.volatile_), bool(cv.restrict_)})
-        if (wrapped)
-            print(out, ">");
+    if (cv.const_)
+        print(out, ">");
+    if (cv.volatile_)
+        print(out, ">");
+    if (cv.restrict_)
+        print(out, ">");
     return true;
 }
 
@@ -129,11 +140,11 @@ bool is_instantiated(Declaration d)
     if (d.instantiated_from())
         return true;
     if (auto function = d.as_function())
-        return bool(function->specialization());
+        return static_cast<bool>(function->specialization());
     if (auto variable = d.as_variable())
-        return bool(variable->specialization());
+        return static_cast<bool>(variable->specialization());
     if (auto class_ = d.as_class())
-        return bool(class_->specialization());
+        return static_cast<bool>(class_->specialization());
     return false;
 }
 
@@ -203,8 +214,7 @@ void Context::write_declaration_claims(common::Buffer *out)
             if (variable->is_defined() && array && !array->has_bound())
                 continue;
         } else if (auto function = d.as_function()) {
-            /* (a member function's qualifiers are not in the type yet) */
-            if (function->object_qualifiers().any() || function->is_noreturn())
+            if (function->is_noreturn())
                 continue;
             type = function_type(function->return_type(),
                                  function->declared_parameters());

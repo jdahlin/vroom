@@ -64,6 +64,25 @@ struct FunctionParameters {
        its implicit object parameter's ([over.match.funcs]/4) and `this`'s
        pointee's cv ([class.this]/1) */
     CvQualifiers object_cv;
+    /* [dcl.fct]/1: its ref-qualifier, the kind of reference its implicit
+       object parameter is ([over.match.funcs]/4) */
+    RefQualifier object_ref = RefQualifier::None;
+
+    /* what the function type of these parameters has beside their types */
+    FunctionQualifiers qualifiers() const
+    {
+        return {.cv = object_cv,
+                .ref = object_ref,
+                .variadic = variadic,
+                .non_throwing = non_throwing};
+    }
+    void set_qualifiers(FunctionQualifiers given)
+    {
+        object_cv = given.cv;
+        object_ref = given.ref;
+        variadic = given.variadic;
+        non_throwing = given.non_throwing;
+    }
 };
 
 /* [dcl.fct]/3: a function's parameters, in order.  Like every range of
@@ -139,8 +158,17 @@ class ParameterList
     }
     /* [dcl.fct]/5: "The resulting list of transformed parameter types and
        the presence or absence of the ellipsis ... is the function's
-       parameter-type-list": the two lists are the same */
+       parameter-type-list": the two lists are the same, and the implicit
+       object parameters of the same cv-qualifiers and ref-qualifier */
     friend bool operator==(ParameterList a, ParameterList b);
+    /* the parameter-type-lists alone are ([over.load]/2.2, /2.3) */
+    [[nodiscard]] bool same_types(ParameterList b) const;
+    /* [dcl.fct]/1: the cv-qualifier-seq, ref-qualifier, ellipsis and
+       exception specification beside them */
+    [[nodiscard]] FunctionQualifiers qualifiers() const
+    {
+        return list.qualifiers();
+    }
 
   private:
     const Storage *home;
@@ -216,6 +244,8 @@ class Function : public Declaration
     /* [class.mfct.non-static]/4: the cv-qualifier-seq a non-static member
        function is declared with */
     CvQualifiers object_qualifiers() const;
+    /* [dcl.fct]/1: its ref-qualifier */
+    RefQualifier ref_qualifier() const;
     /* [dcl.inline]/2: an inline function (of sema2's: a member function
        defined in its class, [class.mfct]/1) */
     bool is_inline() const;

@@ -86,7 +86,6 @@ Checked atomic_constraints_bool(Context &context, Expression e);
 struct FunctionSignature {
     Type returns;
     ParameterList parameters;
-    CvQualifiers object;
     TemplateConstraints constraints;
 };
 

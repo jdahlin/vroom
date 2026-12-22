@@ -319,10 +319,20 @@ Sequence ConversionSequenceRules::implicit_object(Expression object,
     CvQualifiers cv2 = object.type().qualifiers();
     if (!within(cv2, cv1))
         return {};
+    /* [dcl.init.ref]/5: an lvalue reference binds an rvalue only when it
+       is to const and not volatile, an rvalue reference no lvalue */
+    RefQualifier ref = function.ref_qualifier();
+    bool rvalue = !object.is_lvalue();
+    if (ref == RefQualifier::Rvalue && !rvalue)
+        return {};
+    if (ref == RefQualifier::Lvalue && rvalue && (!cv1.const_ || cv1.volatile_))
+        return {};
     Sequence s;
     s.form = Sequence::Form::Standard;
     s.reference = true;
-    s.binds_rvalue = object.category() == ValueCategory::Prvalue;
+    s.binds_rvalue = rvalue;
+    s.rvalue_reference = ref == RefQualifier::Rvalue;
+    s.plain_object = ref == RefQualifier::None;
     s.target = object.type().unqualified().qualified(cv1);
     return s;
 }
@@ -393,9 +403,11 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
            non-static member function declared without a ref-qualifier, and
            S1 binds an rvalue reference to an rvalue and S2 binds an lvalue
            reference" */
-        int c =
-            prefer(a.rvalue_reference && a.binds_rvalue && !b.rvalue_reference,
-                   b.rvalue_reference && b.binds_rvalue && !a.rvalue_reference);
+        bool plain = a.plain_object || b.plain_object;
+        int c = prefer(!plain && a.rvalue_reference && a.binds_rvalue &&
+                           !b.rvalue_reference,
+                       !plain && b.rvalue_reference && b.binds_rvalue &&
+                           !a.rvalue_reference);
         if (c)
             return c;
         /* /3.2.4: "S1 and S2 include reference bindings and S1 binds an

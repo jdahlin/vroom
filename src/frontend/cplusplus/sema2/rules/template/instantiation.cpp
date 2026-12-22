@@ -234,9 +234,7 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
        `parameter_scope`, which lowering reads by name) */
     FunctionParameters declared = used.declared_parameters();
     FunctionParameters named = context.parameters_start();
-    named.variadic = declared.variadic;
-    named.non_throwing = declared.non_throwing;
-    named.object_cv = declared.object_cv;
+    named.set_qualifiers(declared.qualifiers());
     auto name = pattern.definition_parameters().begin();
     for (Parameter parameter : used.parameters()) {
         Parameter written = *name;

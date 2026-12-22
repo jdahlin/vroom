@@ -703,7 +703,10 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         return;
     }
     auto meaning = declarator(parts.declarator, type);
-    if (!meaning || !return_placeholder(flags, *meaning) ||
+    if (!meaning)
+        return;
+    meaning = through_function_type(*meaning);
+    if (!return_placeholder(flags, *meaning) ||
         !member_storage(flags.storage, meaning->function))
         return;
     if (!entity_attributes(context, flags.attributes, *meaning,
@@ -1044,13 +1047,15 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
     /* [class.static.mfct]/2: "A static member function shall not be
        virtual ... and it shall not be declared const, volatile, or const
        volatile" */
-    if (static_ && meaning.parameters.object_cv.any()) {
+    if (static_ && meaning.parameters.qualifiers().of_object()) {
+        SyntaxElement at = meaning.object_cv_written;
+        if (!at)
+            at = id;
         context.drop_parameters(meaning.parameters);
-        return context.ill_formed(meaning.object_cv_written,
-                                  "class.static.mfct",
+        return context.ill_formed(at, "class.static.mfct",
                                   "static member function cannot have '{}' "
                                   "qualifier",
-                                  cv_spelling(meaning.parameters.object_cv));
+                                  meaning.parameters.qualifiers());
     }
     Name name = declared_name(id);
     /* [class.dtor]/1: "A prospective destructor shall take no
@@ -1079,8 +1084,17 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
        another parameter-type-list is an overload ([over.load]/1) */
     for (Declaration previous : context.declarations_here(name)) {
         auto function = previous.as_function();
-        if (function && !(function->parameters() == parameters))
+        if (function && !function->parameters().same_types(parameters))
             continue;
+        if (function && !(function->parameters() == parameters)) {
+            if (Checked overloads =
+                    overloads_by_object(id, *function, parameters, static_);
+                !overloads) {
+                context.drop_parameters(meaning.parameters);
+                return overloads.failure();
+            }
+            continue;
+        }
         /* [over.load]/1: a function template of the name is overloaded */
         if (auto t = previous.as_template();
             t && t->templated() == DeclarationKind::Function)
@@ -1103,6 +1117,39 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
             !checked)
             return checked.failure();
     return declared;
+}
+
+/* [over.load]/2.2, /2.3: member functions of one parameter-type-list are
+   overloads by their implicit object parameters, unless one is static or
+   one has a ref-qualifier and the other has none */
+Checked DeclarationRules::overloads_by_object(SyntaxElement id,
+                                              Function earlier,
+                                              ParameterList parameters,
+                                              bool static_)
+{
+    FunctionQualifiers here = parameters.qualifiers();
+    FunctionQualifiers there = earlier.parameters().qualifiers();
+    Checked result = done;
+    if (static_ || earlier.is_static_member())
+        result = context.ill_formed(id, "over.load",
+                                    "static and non-static member functions "
+                                    "with the same parameter types cannot be "
+                                    "overloaded");
+    else if (here.ref != RefQualifier::None && there.ref == RefQualifier::None)
+        result = context.ill_formed(
+            id, "over.load",
+            "cannot overload a member function with ref-qualifier '{}' with a "
+            "member function without a ref-qualifier",
+            FunctionQualifiers{.ref = here.ref});
+    else if (here.ref == RefQualifier::None && there.ref != RefQualifier::None)
+        result = context.ill_formed(
+            id, "over.load",
+            "cannot overload a member function without a ref-qualifier with a "
+            "member function with ref-qualifier '{}'",
+            FunctionQualifiers{.ref = there.ref});
+    if (!result)
+        context.note(earlier.where(), "previous declaration is here");
+    return result;
 }
 
 Name DeclarationRules::declared_name(SyntaxElement id)

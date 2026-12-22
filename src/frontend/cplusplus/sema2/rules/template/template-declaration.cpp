@@ -235,11 +235,11 @@ DeclarationRules::member_function_template_declared(
     }
     /* [class.static.mfct]/2: "A static member function shall not be
        declared const, volatile, or const volatile." */
-    if (static_ && meaning->parameters.object_cv.any()) {
+    if (static_ && meaning->parameters.qualifiers().of_object()) {
         context.ill_formed(meaning->object_cv_written, "class.static.mfct",
                            "static member function cannot have '{}' "
                            "qualifier",
-                           cv_spelling(meaning->parameters.object_cv));
+                           meaning->parameters.qualifiers());
         return none_value;
     }
     if (!function_template_alone(*meaning, constraints))
@@ -1252,12 +1252,10 @@ Equivalence DeclarationRules::equivalent_function_template(
     return TemplateRules(context).equivalent(
         FunctionSignature{.returns = f.return_type(),
                           .parameters = f.parameters(),
-                          .object = f.object_qualifiers(),
                           .constraints = earlier.constraints()},
         FunctionSignature{.returns = meaning.type,
                           .parameters =
                               context.parameter_list(meaning.parameters),
-                          .object = meaning.parameters.object_cv,
                           .constraints = constraints});
 }
 

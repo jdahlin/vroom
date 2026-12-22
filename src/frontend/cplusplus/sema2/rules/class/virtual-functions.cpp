@@ -45,12 +45,8 @@ static Optional<Function> overridden_function(Context &context, Function f,
         }
         for (Declaration d : context.lookup_in(base->members(), f.name())) {
             auto candidate = d.as_function();
-            if (!candidate || !candidate->is_virtual() ||
-                !(candidate->parameters() == f.parameters()))
-                continue;
-            CvQualifiers a = candidate->object_qualifiers();
-            CvQualifiers b = f.object_qualifiers();
-            if (a.const_ == b.const_ && a.volatile_ == b.volatile_)
+            if (candidate && candidate->is_virtual() &&
+                candidate->parameters() == f.parameters())
                 return candidate;
         }
     }

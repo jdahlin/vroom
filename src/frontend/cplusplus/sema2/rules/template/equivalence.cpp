@@ -128,7 +128,7 @@ Equivalence TemplateRules::equivalent(Type a, Type b)
     }
     if (auto fa = a.as_function_type()) {
         auto fb = b.as_function_type();
-        if (!fb || fa->is_variadic() != fb->is_variadic())
+        if (!fb || !(fa->qualifiers() == fb->qualifiers()))
             return Equivalence::Different;
         Equivalence result = equivalent(fa->return_type(), fb->return_type());
         auto pb = fb->parameter_types().begin();
@@ -208,11 +208,9 @@ Equivalence TemplateRules::equivalent(Template a, Template b)
     Function fb = *pb->as_function();
     return equivalent(FunctionSignature{.returns = fa.return_type(),
                                         .parameters = fa.parameters(),
-                                        .object = fa.object_qualifiers(),
                                         .constraints = a.constraints()},
                       FunctionSignature{.returns = fb.return_type(),
                                         .parameters = fb.parameters(),
-                                        .object = fb.object_qualifiers(),
                                         .constraints = b.constraints()});
 }
 
@@ -243,7 +241,8 @@ Equivalence TemplateRules::equivalent(const FunctionSignature &a,
 {
     if (a.parameters.size() != b.parameters.size() ||
         a.parameters.variadic() != b.parameters.variadic() ||
-        !(a.object == b.object))
+        !(a.parameters.qualifiers().cv == b.parameters.qualifiers().cv) ||
+        a.parameters.qualifiers().ref != b.parameters.qualifiers().ref)
         return Equivalence::Different;
     Equivalence result = equivalent(a.returns, b.returns);
     result = both(result, equivalent(a.constraints, b.constraints));

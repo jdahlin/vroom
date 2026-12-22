@@ -666,8 +666,14 @@ uint32_t ParameterList::required() const
 
 bool operator==(ParameterList a, ParameterList b)
 {
-    if (a.list.count != b.list.count || a.list.variadic != b.list.variadic ||
-        !(a.list.object_cv == b.list.object_cv))
+    return a.list.object_cv == b.list.object_cv &&
+           a.list.object_ref == b.list.object_ref && a.same_types(b);
+}
+
+bool ParameterList::same_types(ParameterList b) const
+{
+    const ParameterList &a = *this;
+    if (a.list.count != b.list.count || a.list.variadic != b.list.variadic)
         return false;
     ParameterList::Iterator other = b.begin();
     for (Parameter parameter : a) {
@@ -702,6 +708,11 @@ Optional<Class> Function::member_of() const
 CvQualifiers Function::object_qualifiers() const
 {
     return record().parameters.object_cv;
+}
+
+RefQualifier Function::ref_qualifier() const
+{
+    return record().parameters.object_ref;
 }
 
 bool Function::is_noreturn() const
@@ -1986,8 +1997,8 @@ Type Type::array_of_dependent_bound(Storage &storage, Type element,
 }
 
 Type Type::function_of(Storage &storage, Type returns,
-                       CheckedSpan<const Type> parameters, bool variadic,
-                       bool non_throwing)
+                       CheckedSpan<const Type> parameters,
+                       FunctionQualifiers qualifiers)
 {
     VCHECK(!returns.home || returns.home == &storage);
     /* the links from the last parameter's: each names the next */
@@ -2000,28 +2011,18 @@ Type Type::function_of(Storage &storage, Type returns,
              .bound = next});
         next = TypeInterner::link_to(link);
     }
-    CompoundKind kind = CompoundKind::Function;
-    if (variadic && non_throwing)
-        kind = CompoundKind::NoexceptVariadicFunction;
-    else if (variadic)
-        kind = CompoundKind::VariadicFunction;
-    else if (non_throwing)
-        kind = CompoundKind::NoexceptFunction;
-    CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = kind, .element = returns.stored_, .bound = next});
+    CompoundTypeIndex made =
+        storage.compound_types.intern({.kind = CompoundKind::Function,
+                                       .function = qualifiers,
+                                       .element = returns.stored_,
+                                       .bound = next});
     return Type::bound(storage, StoredType::compound(made));
 }
 
 Optional<FunctionType> Type::compound_as_function_type() const
 {
     auto record = stored_.compound_record();
-    if (!record)
-        return none_value;
-    CompoundKind kind = home->compound_types[*record].kind;
-    if (kind != CompoundKind::Function &&
-        kind != CompoundKind::VariadicFunction &&
-        kind != CompoundKind::NoexceptFunction &&
-        kind != CompoundKind::NoexceptVariadicFunction)
+    if (!record || home->compound_types[*record].kind != CompoundKind::Function)
         return none_value;
     return FunctionType(*this);
 }
@@ -2034,34 +2035,27 @@ Type FunctionType::return_type() const
         storage.compound_types[*function.stored_.compound_record()].element);
 }
 
-bool FunctionType::is_variadic() const
+FunctionQualifiers FunctionType::qualifiers() const
 {
     const Storage &storage = *function.home;
-    CompoundKind kind =
-        storage.compound_types[*function.stored_.compound_record()].kind;
-    return kind == CompoundKind::VariadicFunction ||
-           kind == CompoundKind::NoexceptVariadicFunction;
+    return storage.compound_types[*function.stored_.compound_record()].function;
 }
 
-bool FunctionType::is_noexcept() const
+Type FunctionType::with_qualifiers(Storage &storage,
+                                   FunctionQualifiers given) const
 {
-    const Storage &storage = *function.home;
-    CompoundKind kind =
-        storage.compound_types[*function.stored_.compound_record()].kind;
-    return kind == CompoundKind::NoexceptFunction ||
-           kind == CompoundKind::NoexceptVariadicFunction;
+    CompoundTypeRecord record =
+        storage.compound_types[*function.stored_.compound_record()];
+    record.function = given;
+    return Type::bound(
+        storage, StoredType::compound(storage.compound_types.intern(record)));
 }
 
 Type FunctionType::without_noexcept(Storage &storage) const
 {
-    CompoundTypeRecord record =
-        storage.compound_types[*function.stored_.compound_record()];
-    if (record.kind == CompoundKind::NoexceptFunction)
-        record.kind = CompoundKind::Function;
-    if (record.kind == CompoundKind::NoexceptVariadicFunction)
-        record.kind = CompoundKind::VariadicFunction;
-    return Type::bound(
-        storage, StoredType::compound(storage.compound_types.intern(record)));
+    FunctionQualifiers given = qualifiers();
+    given.non_throwing = false;
+    return with_qualifiers(storage, given);
 }
 
 FunctionType::ParameterTypes FunctionType::parameter_types() const

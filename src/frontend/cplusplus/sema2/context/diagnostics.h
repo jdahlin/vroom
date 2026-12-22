@@ -198,6 +198,8 @@ class Diagnostics : public SourceReader
         out.append_floating(value.value, value.digits);
     }
     void append_argument(DiagnosticText &out, TemplateBindings bindings) const;
+    /* a function type's cv-qualifier-seq and ref-qualifier: "const &" */
+    void append_argument(DiagnosticText &out, FunctionQualifiers of) const;
     int errfd;
     uint32_t trapping = 0;
     uint32_t trapped_count = 0;

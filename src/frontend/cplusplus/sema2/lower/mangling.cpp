@@ -165,11 +165,8 @@ void Mangler::specialization_encoding(Specialization specialization)
         /* [abi:mangle.name]: a member function template's
            <CV-qualifiers> */
         if (pattern.object_class()) {
-            CvQualifiers cv = pattern.object_qualifiers();
-            if (cv.volatile_)
-                writer.write(itanium::Terminal::VVolatileQualifier);
-            if (cv.const_)
-                writer.write(itanium::Terminal::KConstQualifier);
+            cv_qualifiers(pattern.object_qualifiers());
+            ref_qualifier(pattern.ref_qualifier());
         }
         prefix(*region.owner());
     } else if (is_std(region)) {
@@ -508,8 +505,7 @@ void Mangler::entity_name(Declaration entity,
  *
  *     <nested-name> ::= N [<CV-qualifiers>] [<ref-qualifier>] <prefix> <unqualified-name> E
  *
- * the <CV-qualifiers> of a non-static member function ("<CV-qualifiers> ::=
- * [r] [V] [K]"), no ref-qualifier yet
+ * the <CV-qualifiers> and <ref-qualifier> of a non-static member function
  */
 void Mangler::nested_name(Declaration entity,
                           Optional<Specialization> dependent)
@@ -517,11 +513,8 @@ void Mangler::nested_name(Declaration entity,
     writer.write(itanium::Terminal::NNestedName);
     if (auto function = entity.as_function();
         function && function->object_class()) {
-        CvQualifiers cv = function->object_qualifiers();
-        if (cv.volatile_)
-            writer.write(itanium::Terminal::VVolatileQualifier);
-        if (cv.const_)
-            writer.write(itanium::Terminal::KConstQualifier);
+        cv_qualifiers(function->object_qualifiers());
+        ref_qualifier(function->ref_qualifier());
     }
     prefix(*entity.scope().owner());
     entity_name(entity, dependent);
@@ -854,13 +847,7 @@ void Mangler::type(Type written)
     if (substitution(written))
         return;
     if (qualified) {
-        /* [abi:mangle.qualified-type]: <CV-qualifiers> ::= [r] [V] [K] */
-        if (cv.restrict_)
-            writer.write(itanium::Terminal::RRestrictQualifier);
-        if (cv.volatile_)
-            writer.write(itanium::Terminal::VVolatileQualifier);
-        if (cv.const_)
-            writer.write(itanium::Terminal::KConstQualifier);
+        cv_qualifiers(cv);
         type(written.unqualified());
     } else {
         compound_type(written);
@@ -949,7 +936,11 @@ void Mangler::compound_type(Type written)
  */
 void Mangler::function_type(FunctionType function)
 {
-    if (function.is_noexcept())
+    /* [abi:mangle.function-type]: "<CV-qualifiers>, if present, are ...
+       of the implicit object parameter's", and the ref-qualifier last */
+    FunctionQualifiers of = function.qualifiers();
+    cv_qualifiers(of.cv);
+    if (of.non_throwing)
         writer.write(itanium::Terminal::DoNonThrowing);
     writer.write(itanium::Terminal::FFunctionType);
     type(function.return_type());
@@ -958,9 +949,31 @@ void Mangler::function_type(FunctionType function)
         writer.write(itanium::Builtin::Void);
     for (Type parameter : parameters)
         type(parameter);
-    if (function.is_variadic())
+    if (of.variadic)
         writer.write(itanium::Terminal::ZEllipsis);
+    ref_qualifier(of.ref);
     writer.write(itanium::Terminal::EEnd);
+}
+
+/* [abi:mangle.qualified-type]: <CV-qualifiers> ::= [r] [V] [K] */
+void Mangler::cv_qualifiers(CvQualifiers cv)
+{
+    if (cv.restrict_)
+        writer.write(itanium::Terminal::RRestrictQualifier);
+    if (cv.volatile_)
+        writer.write(itanium::Terminal::VVolatileQualifier);
+    if (cv.const_)
+        writer.write(itanium::Terminal::KConstQualifier);
+}
+
+/* [abi:mangle.name]: "<ref-qualifier> ::= R # & ref-qualifier ::= O #
+   && ref-qualifier" */
+void Mangler::ref_qualifier(RefQualifier ref)
+{
+    if (ref == RefQualifier::Lvalue)
+        writer.write(itanium::Terminal::RLvalueReference);
+    if (ref == RefQualifier::Rvalue)
+        writer.write(itanium::Terminal::ORvalueReference);
 }
 
 } // namespace cplusplus::sema2

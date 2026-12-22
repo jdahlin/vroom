@@ -80,6 +80,29 @@ constexpr const char *cv_spelling(CvQualifiers cv)
                      (static_cast<size_t>(cv.restrict_) << 2)];
 }
 
+/* [dcl.fct]/1: a function type's or function's ref-qualifier */
+enum class RefQualifier : uint8_t { None, Lvalue, Rvalue };
+
+/* [dcl.fct]/1, /8: what a function type has beside its return and
+   parameter types; (bit-fields: two bytes of its record's padding) */
+struct FunctionQualifiers {
+    /* the cv-qualifier-seq and ref-qualifier, of a type that only a
+       non-static member function has ([dcl.fct]/6) */
+    CvQualifiers cv;
+    RefQualifier ref : 2 = RefQualifier::None;
+    /* [dcl.fct]/3: the parameter-type-list ends in an ellipsis */
+    bool variadic : 1 = false;
+    /* [except.spec]/1: a non-throwing exception specification */
+    bool non_throwing : 1 = false;
+    /* it has a cv-qualifier-seq or a ref-qualifier */
+    constexpr bool of_object() const
+    {
+        return cv.any() || ref != RefQualifier::None;
+    }
+    friend constexpr bool operator==(FunctionQualifiers,
+                                     FunctionQualifiers) = default;
+};
+
 /* a type as storage's records hold it, without the storage a Type
    carries for its rules (8 bytes, not a Type's 16) */
 struct StoredType {
@@ -169,13 +192,8 @@ enum class CompoundKind : uint8_t {
     VariableLengthArray,
     /* [dcl.fct]/1: "function of (parameter-type-list) returning T", the
        element T; `bound` the parameter-type-list's first link (below)
-       plus one, 0 for none; variadic when it ends in an ellipsis;
-       [dcl.fct]/8: a non-throwing exception specification is part of the
-       type */
+       plus one, 0 for none; the rest in its record's FunctionQualifiers */
     Function,
-    VariadicFunction,
-    NoexceptFunction,
-    NoexceptVariadicFunction,
     /* [temp.param]/3: the type a type-parameter names, not known until
        its template is instantiated; `bound` its position, as
        TemplateParameterPosition::packed() */
@@ -247,13 +265,13 @@ class Type
     /* `type` with `added` qualifiers too, an array's on its elements
        ([basic.type.qualifier]/3), its records interned in `storage` */
     static Type qualified_in(Storage &storage, Type type, CvQualifiers added);
-    /* [dcl.fct]/1: "function of (`parameters`, ... when `variadic`)
-       returning `returns`", interned in `storage`; the parameters'
+    /* [dcl.fct]/1: "function of (`parameters`) `qualifiers` returning
+       `returns`", interned in `storage`; the parameters'
        types as [dcl.fct]/5 forms the parameter-type-list (adjusted,
        top-level cv deleted: the caller's) */
     static Type function_of(Storage &storage, Type returns,
-                            CheckedSpan<const Type> parameters, bool variadic,
-                            bool non_throwing = false);
+                            CheckedSpan<const Type> parameters,
+                            FunctionQualifiers qualifiers = {});
     /* [dcl.array]/4: "array of unknown bound of `element`" */
     static Type array_of_unknown_bound(Storage &storage, Type element);
     /* [ext:clang_vla] an array of `element` whose bound is the value of
@@ -486,10 +504,21 @@ class FunctionType
 {
   public:
     Type return_type() const;
+    /* [dcl.fct]/1: its cv-qualifier-seq, ref-qualifier, ellipsis and
+       exception specification */
+    FunctionQualifiers qualifiers() const;
     /* [dcl.fct]/3: ends in an ellipsis */
-    bool is_variadic() const;
+    bool is_variadic() const
+    {
+        return qualifiers().variadic;
+    }
     /* [except.spec]/1: a non-throwing exception specification */
-    bool is_noexcept() const;
+    bool is_noexcept() const
+    {
+        return qualifiers().non_throwing;
+    }
+    /* the same type but for its qualifiers */
+    Type with_qualifiers(Storage &storage, FunctionQualifiers given) const;
     /* [conv.fctptr]/1: the same type, "function" for "noexcept
        function" */
     Type without_noexcept(Storage &storage) const;

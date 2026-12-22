@@ -263,21 +263,11 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
        function but shall not be used to define a function": a declarator
        of function type that is no function declarator declares a function
        of that type, its parameters unnamed */
-    if (!meaning->function) {
-        if (auto function = type.as_function_type()) {
-            DeclaratorMeaning made{
-                .id = meaning->id,
-                .type = function->return_type(),
-                .function = true,
-                .parameters = context.parameters_of(
-                    *function, context.location(meaning->id))};
-            return function_declarator(made, parts, specifiers);
-        }
-    }
+    meaning = through_function_type(*meaning);
     /* [dcl.spec.auto]/3: a function's placeholder return type,
        deduced from its return statements, is not analysed yet */
     if (specifiers.placeholder && !meaning->trailing_return &&
-        (meaning->function || type.as_function_type()))
+        meaning->function)
         return context.not_yet(specifiers.placeholder, "dcl.spec.auto",
                                "a function's placeholder return type");
     if (meaning->function)
@@ -294,6 +284,23 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
     if (!defined)
         return defined.failure();
     return done;
+}
+
+/* [dcl.fct]/12: a declarator that is no function declarator but gives its
+   declarator-id a function type (a typedef-name's, `int (f)(int)`), as the
+   function declarator of that type, its parameters unnamed */
+DeclaratorMeaning
+DeclarationRules::through_function_type(const DeclaratorMeaning &meaning)
+{
+    auto function = meaning.type.as_function_type();
+    if (meaning.function || !function)
+        return meaning;
+    DeclaratorMeaning made = meaning;
+    made.type = function->return_type();
+    made.function = true;
+    made.parameters =
+        context.parameters_of(*function, context.location(meaning.id));
+    return made;
 }
 
 /* a function declarator's declaration */
@@ -399,11 +406,17 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
         return context.ill_formed(specifiers.storage.at, "dcl.stc",
                                   "'static' can only be specified inside "
                                   "the class definition");
-    if (meaning.parameters.object_cv.any() && !member)
+    if (meaning.parameters.qualifiers().of_object() && !member &&
+        !meaning.object_cv_written)
+        return unqualified_function(
+                   id, context.function_type(returns, meaning.parameters),
+                   "non-member function of type")
+            .failure();
+    if (meaning.parameters.qualifiers().of_object() && !member)
         return context.ill_formed(meaning.object_cv_written, "dcl.fct",
                                   "non-member function cannot have '{}' "
                                   "qualifier",
-                                  cv_spelling(meaning.parameters.object_cv));
+                                  meaning.parameters.qualifiers());
     ParameterList parameters = context.parameter_list(meaning.parameters);
     MainFunction main(context);
     bool is_main = main.names(id);

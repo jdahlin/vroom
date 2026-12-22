@@ -95,6 +95,8 @@ class Mangler
     void compound_type(Type written);
     /* [abi:mangle.function-type]: F <return type> <bare-function-type> E */
     void function_type(FunctionType function);
+    void cv_qualifiers(CvQualifiers cv);
+    void ref_qualifier(RefQualifier ref);
     /* [abi:mangling-compression]: a type written before, as its
        <substitution>; false when it is not a candidate yet */
     bool substitution(Type written);

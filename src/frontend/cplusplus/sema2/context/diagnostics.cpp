@@ -104,6 +104,26 @@ static const char *fundamental_name(FundamentalType type)
 static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
                   const DiagnosticText &decl);
 
+/* [dcl.fct]/1: "const volatile &&", what is written of it */
+static void append_object_qualifiers(DiagnosticText &out, FunctionQualifiers of)
+{
+    out.append(cv_spelling(of.cv));
+    if (of.ref == RefQualifier::None)
+        return;
+    if (of.cv.any())
+        out.append(" ");
+    if (of.ref == RefQualifier::Rvalue)
+        out.append("&&");
+    else
+        out.append("&");
+}
+
+void Diagnostics::append_argument(DiagnosticText &out,
+                                  FunctionQualifiers of) const
+{
+    append_object_qualifiers(out, of);
+}
+
 /* clang: a specialization's `i`th template argument, "int", "3" (a
    value-dependent argument as "<expr>") */
 static void spell_argument(const Diagnostics &d, DiagnosticText &out,
@@ -221,6 +241,10 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         else if (function->is_variadic())
             next.append("...");
         next.append(")");
+        if (FunctionQualifiers of = function->qualifiers(); of.of_object()) {
+            next.append(" ");
+            append_object_qualifiers(next, of);
+        }
         if (function->is_noexcept())
             next.append(" noexcept");
         spell(d, out, function->return_type(), next);

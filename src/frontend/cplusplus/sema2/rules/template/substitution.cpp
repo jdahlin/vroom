@@ -39,6 +39,14 @@ static Substituted<Type> invalid()
     return Optional<Type>();
 }
 
+/* [dcl.fct]/6: a function type with a cv-qualifier-seq or a ref-qualifier,
+   which no pointer or reference is to */
+static bool of_object_function(Type t)
+{
+    auto function = t.as_function_type();
+    return function && function->qualifiers().of_object();
+}
+
 /* [temp.inst]/1, [temp.deduct]/8: a type with the arguments in place;
    none for one the arguments make invalid (/11.1-/11.11: a pointer to a
    reference, a reference to void, an array of them or of functions); a
@@ -115,7 +123,8 @@ Substituted<Type> Substitution::type(Type pattern)
         auto pointee = type(pointer->pointee());
         if (!pointee)
             return pointee.failure();
-        if (!*pointee || (*pointee)->as_reference())
+        if (!*pointee || (*pointee)->as_reference() ||
+            of_object_function(**pointee))
             return invalid();
         return made(context.pointer_to(**pointee).qualified(cv));
     }
@@ -123,7 +132,8 @@ Substituted<Type> Substitution::type(Type pattern)
         auto referred = type(reference->referred());
         if (!referred)
             return referred.failure();
-        if (!*referred || (*referred)->is_void())
+        if (!*referred || (*referred)->is_void() ||
+            of_object_function(**referred))
             return invalid();
         /* [dcl.ref]/6: reference collapsing */
         return made(context.reference_to(**referred, reference->is_lvalue()));
@@ -282,9 +292,7 @@ Substituted<FunctionParameters> Substitution::parameters(Function pattern)
 {
     FunctionParameters declared = pattern.declared_parameters();
     FunctionParameters made = context.parameters_start();
-    made.variadic = declared.variadic;
-    made.non_throwing = declared.non_throwing;
-    made.object_cv = declared.object_cv;
+    made.set_qualifiers(declared.qualifiers());
     for (Parameter parameter : pattern.parameters()) {
         auto substituted = parameter_type(parameter.type);
         if (!substituted || !*substituted) {
@@ -321,8 +329,7 @@ Substituted<Type> Substitution::function_type(FunctionType pattern)
         parameters.append(**substituted);
     }
     FunctionParameters list = context.parameters_start();
-    list.variadic = pattern.is_variadic();
-    list.non_throwing = pattern.is_noexcept();
+    list.set_qualifiers(pattern.qualifiers());
     for (Type parameter : parameters)
         context.add_parameter(
             list, {.type = parameter, .where = point, .name = none_value});
