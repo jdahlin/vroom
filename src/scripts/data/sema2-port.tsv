@@ -1297,46 +1297,46 @@ sema/basic/literal-types.cpp:SemanticAnalysis::literal_class	116	declarations-lo
 sema/basic/literal-types.cpp:SemanticAnalysis::literal_type	15	declarations-lookup	unclassified
 sema/basic/literal-types.cpp:SemanticAnalysis::subobject_default_constexpr	26	declarations-lookup	unclassified
 sema/basic/literal-types.cpp:both	8	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::all_past_horizon	10	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::ambiguous_member_name	9	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::argument_dependent_lookup	102	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::associated_namespaces	22	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::associated_with	163	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::common_namespace	7	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::declaration_visible	17	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::declared_around	13	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::declared_in	48	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::declared_in_scope_of	9	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::declaring_token	8	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::found_also	46	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::hide_type_by_using	15	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::in_hidden_code	6	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::is_namespace	4	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::lookup	4	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::lookup_in_namespace	68	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::lookup_qualified	9	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::lookup_unqualified	8	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::lookup_unqualified_chain	354	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::make_held_name	8	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::mark_unknown	9	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::named_by_elaborated_specifier	37	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::nested_name_specifier	406	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::note_binding	45	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::note_chosen	32	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::note_held	10	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::note_hidden	16	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::note_unknown_scope	9	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::note_visibility	25	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::proven_member_ambiguity	10	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::qualified_found	65	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::renamed_parameter	34	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::std_scope	9	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::undefined_specialization	15	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::unknown_name_subclause(Optional<sema::Declared>, const char *)	13	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::unknown_name_subclause(const LookupResult &, const char *)	8	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::unknown_scope_subclause	6	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::unqualified_found	8	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::using_hidden_type_of	13	declarations-lookup	unclassified
+sema/basic/name-lookup.cpp:SemanticAnalysis::all_past_horizon	10	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::ambiguous_member_name	9	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::argument_dependent_lookup	102	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::associated_namespaces	22	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::associated_with	163	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::common_namespace	7	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::declaration_visible	17	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::declared_around	13	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::declared_in	48	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::declared_in_scope_of	9	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::declaring_token	8	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::found_also	46	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::hide_type_by_using	15	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::in_hidden_code	6	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::is_namespace	4	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::lookup	4	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::lookup_in_namespace	68	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::lookup_qualified	9	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::lookup_unqualified	8	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::lookup_unqualified_chain	354	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::make_held_name	8	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::mark_unknown	9	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::named_by_elaborated_specifier	37	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::nested_name_specifier	406	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::note_binding	45	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::note_chosen	32	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::note_held	10	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::note_hidden	16	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::note_unknown_scope	9	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::note_visibility	25	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::proven_member_ambiguity	10	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::qualified_found	65	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::renamed_parameter	34	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::std_scope	9	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::undefined_specialization	15	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::unknown_name_subclause(Optional<sema::Declared>, const char *)	13	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::unknown_name_subclause(const LookupResult &, const char *)	8	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::unknown_scope_subclause	6	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::unqualified_found	8	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::using_hidden_type_of	13	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
 sema/basic/translation-unit.cpp:SemanticAnalysis::UnitLocalQuery::UnitLocalQuery	5	declarations-lookup	unclassified
 sema/basic/translation-unit.cpp:SemanticAnalysis::UnitLocalQuery::~UnitLocalQuery	8	declarations-lookup	unclassified
 sema/basic/translation-unit.cpp:SemanticAnalysis::another_function_version	26	declarations-lookup	unclassified
@@ -1561,30 +1561,30 @@ sema/class/conversion-function.cpp:SemanticAnalysis::qualified_conversion_type	1
 sema/class/conversion-function.cpp:SemanticAnalysis::repeated_base_class	18	conversions-overload	replaced	rules/class/member-lookup.cpp	the conversion of the implied object to an ambiguous base
 sema/class/conversion-function.cpp:SemanticAnalysis::result_destructible	10	conversions-overload	replaced	rules/initialization/constructor-call.cpp	the temporary the call makes checks its destructor
 sema/class/conversion-function.cpp:SemanticAnalysis::visible_conversion_functions	95	conversions-overload	ported	rules/overload/user-conversion.cpp	UserConversionRules::visible
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::calls_non_constexpr	50	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::cannot_throw_comparison	24	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::category_value	32	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::compare_subobjects	49	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_category	22	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_category_name	10	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_operator_name	7	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::constexpr_compatible	15	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::declares_three_way	14	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_class	24	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_misfit	44	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_signature	46	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_equality	177	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_equality_declared	23	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_member_equality	45	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_secondary	102	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_three_way_end	52	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::may_throw_comparison	103	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::note_defaulted_equality	14	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::reference_or_variant_member	18	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::relational_operator_name	7	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::strong_ordering_beside	13	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::synthesized_three_way	63	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::three_way_step	60	comparisons	unclassified
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::calls_non_constexpr	50	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::cannot_throw_comparison	24	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::category_value	32	comparisons	partial	rules/class/defaulted-comparison.cpp	finish_three_way, three_way_step: refused: categories of different representations, a return type that is no class
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::compare_subobjects	49	comparisons	partial	rules/class/defaulted-comparison.cpp	subobjects, subobject, definition: refused: an array of many elements
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_category	22	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_category_name	10	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. is_comparison on the operator token; the class of the category
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_operator_name	7	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. is_comparison on the operator token; the class of the category
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::constexpr_compatible	15	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::declares_three_way	14	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_class	24	comparisons	partial	rules/class/defaulted-comparison.cpp	declared: refused: a static operator, other parameters
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_misfit	44	comparisons	partial	rules/class/defaulted-comparison.cpp	declared: refused: a static operator, other parameters
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_signature	46	comparisons	partial	rules/class/defaulted-comparison.cpp	declared: refused: a static operator, other parameters
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_equality	177	comparisons	partial	rules/class/defaulted-comparison.cpp	subobjects, subobject, definition: refused: an array of many elements
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_equality_declared	23	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. declared, declare_equality; a virtual <=> refused
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_member_equality	45	comparisons	partial	rules/class/defaulted-comparison.cpp	declared: refused: a static operator, other parameters
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_secondary	102	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. secondary
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_three_way_end	52	comparisons	partial	rules/class/defaulted-comparison.cpp	finish_three_way, three_way_step: refused: categories of different representations, a return type that is no class
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::may_throw_comparison	103	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::note_defaulted_equality	14	comparisons	partial	rules/class/defaulted-comparison.cpp	subobjects, subobject, definition: refused: an array of many elements
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::reference_or_variant_member	18	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. forbids_comparison
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::relational_operator_name	7	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. is_comparison on the operator token; the class of the category
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::strong_ordering_beside	13	comparisons	partial	rules/class/defaulted-comparison.cpp	finish_three_way, three_way_step: refused: categories of different representations, a return type that is no class
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::synthesized_three_way	63	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. synthesized, converted
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::three_way_step	60	comparisons	partial	rules/class/defaulted-comparison.cpp	finish_three_way, three_way_step: refused: categories of different representations, a return type that is no class
 sema/class/deleted-special-members.cpp:SemanticAnalysis::default_constructor_deleted	11	classes	ported	rules/class/special-members.cpp
 sema/class/deleted-special-members.cpp:SemanticAnalysis::destructor_deleted	5	classes	ported	rules/class/special-members.cpp
 sema/class/deleted-special-members.cpp:SemanticAnalysis::destructor_deleted_in	60	classes	ported	rules/class/special-members.cpp
@@ -1910,17 +1910,17 @@ sema/declaration/initializer.cpp:SemanticAnalysis::vector_value_bytes	5	initiali
 sema/declaration/initializer.cpp:character_type	15	initialization	ported	rules/initialization/aggregate-initialization.cpp
 sema/declaration/initializer.cpp:is_unparenthesized_string_literal	6	initialization	ported	rules/initialization/initialization.cpp
 sema/declaration/initializer.cpp:sema::Class::has_constructors	5	initialization	ported	rules/initialization/initialization.cpp
-sema/declaration/linkage-specification.cpp:SemanticAnalysis::linkage_specification	110	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:SemanticAnalysis::declaration_seq_in	7	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:SemanticAnalysis::declare_namespace	20	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:SemanticAnalysis::named	9	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:SemanticAnalysis::named_namespace	35	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:SemanticAnalysis::namespace_alias_definition	54	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:SemanticAnalysis::namespace_definition	156	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:SemanticAnalysis::nominate	10	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:SemanticAnalysis::using_directive	40	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:sema::Scope::in_inline_namespace_set_of	7	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:sema::Scope::std_namespace	7	declarations-lookup	unclassified
+sema/declaration/linkage-specification.cpp:SemanticAnalysis::linkage_specification	110	declarations-lookup	partial	rules/declaration/declaration.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:SemanticAnalysis::declaration_seq_in	7	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:SemanticAnalysis::declare_namespace	20	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:SemanticAnalysis::named	9	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:SemanticAnalysis::named_namespace	35	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:SemanticAnalysis::namespace_alias_definition	54	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:SemanticAnalysis::namespace_definition	156	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:SemanticAnalysis::nominate	10	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:SemanticAnalysis::using_directive	40	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:sema::Scope::in_inline_namespace_set_of	7	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:sema::Scope::std_namespace	7	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
 sema/declaration/parameter-declaration-clause.cpp:SemanticAnalysis::abbreviated_clause	61	declarations-lookup	unclassified
 sema/declaration/parameter-declaration-clause.cpp:SemanticAnalysis::abbreviated_parameters	26	declarations-lookup	unclassified
 sema/declaration/parameter-declaration-clause.cpp:SemanticAnalysis::counts_the_object	18	declarations-lookup	unclassified
@@ -2020,18 +2020,18 @@ sema/declaration/type-id.cpp:SemanticAnalysis::array_element_alignment	17	declar
 sema/declaration/type-id.cpp:SemanticAnalysis::has_trailing_return_type	11	declarations-lookup	unclassified
 sema/declaration/type-id.cpp:SemanticAnalysis::type_id	63	declarations-lookup	unclassified
 sema/declaration/type-id.cpp:SemanticAnalysis::typedef_alignment_of	12	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::enumerator_use	31	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::introduce_using	43	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::introduced_access	6	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::no_own_member_templates	16	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::using_conversion	42	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::using_declaration	101	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::using_declarator	777	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::using_declarator_pack	17	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::using_declared_once	37	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::using_enumerator	12	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::using_join_chains	122	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::using_typename	102	declarations-lookup	unclassified
+sema/declaration/using-declaration.cpp:SemanticAnalysis::enumerator_use	31	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::introduce_using	43	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::introduced_access	6	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::no_own_member_templates	16	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::using_conversion	42	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::using_declaration	101	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::using_declarator	777	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::using_declarator_pack	17	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::using_declared_once	37	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::using_enumerator	12	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::using_join_chains	122	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::using_typename	102	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
 sema/entities.cpp:Entities::Entities	8	model	unclassified
 sema/entities.cpp:Entities::add_declaration	36	model	unclassified
 sema/entities.cpp:Entities::bind	28	model	unclassified
@@ -2100,16 +2100,16 @@ sema/expression/binary-expression.cpp:SemanticAnalysis::known_bases	7	expression
 sema/expression/binary-expression.cpp:SemanticAnalysis::three_way_comparison	81	expressions	unclassified
 sema/expression/binary-expression.cpp:SemanticAnalysis::vector_conditional	43	expressions	unclassified
 sema/expression/binary-expression.cpp:unchosen_constness	10	expressions	unclassified
-sema/expression/cast-expression.cpp:SemanticAnalysis::cast	38	expressions	unclassified
-sema/expression/cast-expression.cpp:SemanticAnalysis::casts_away_constness	48	expressions	unclassified
-sema/expression/cast-expression.cpp:SemanticAnalysis::class_pointer_cast	114	expressions	unclassified
-sema/expression/cast-expression.cpp:SemanticAnalysis::explicit_conversion	414	expressions	unclassified
-sema/expression/cast-expression.cpp:SemanticAnalysis::member_pointer_cast	87	expressions	unclassified
-sema/expression/cast-expression.cpp:SemanticAnalysis::no_cast	11	expressions	unclassified
-sema/expression/cast-expression.cpp:SemanticAnalysis::pointer_conversion	98	expressions	unclassified
+sema/expression/cast-expression.cpp:SemanticAnalysis::cast	38	expressions	partial	rules/expression/cast-expression.cpp	refused: a cast from a class type, to a reference to another class, of vectors and complex types, a pack expansion
+sema/expression/cast-expression.cpp:SemanticAnalysis::casts_away_constness	48	expressions	partial	rules/expression/pointer-casts.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an array below the first level decided too
+sema/expression/cast-expression.cpp:SemanticAnalysis::class_pointer_cast	114	expressions	partial	rules/expression/pointer-casts.cpp	refused: an ambiguous base, a class being instantiated
+sema/expression/cast-expression.cpp:SemanticAnalysis::explicit_conversion	414	expressions	partial	rules/expression/cast-expression.cpp	refused: a cast from a class type, to a reference to another class, of vectors and complex types, a pack expansion
+sema/expression/cast-expression.cpp:SemanticAnalysis::member_pointer_cast	87	expressions	partial	rules/expression/pointer-to-member.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
+sema/expression/cast-expression.cpp:SemanticAnalysis::no_cast	11	expressions	partial	rules/expression/cast-expression.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. clang's words and the clause in one place
+sema/expression/cast-expression.cpp:SemanticAnalysis::pointer_conversion	98	expressions	partial	rules/expression/pointer-casts.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. pointer_cast, pointer_integer_cast
 sema/expression/cast-expression.cpp:SemanticAnalysis::reference_by_conversion_function	37	expressions	ported	rules/overload/user-conversion.cpp	UserConversionRules::to_reference
-sema/expression/cast-expression.cpp:SemanticAnalysis::reference_cast	279	expressions	unclassified
-sema/expression/cast-expression.cpp:cast_rule_of	21	expressions	unclassified
+sema/expression/cast-expression.cpp:SemanticAnalysis::reference_cast	279	expressions	partial	rules/expression/pointer-casts.cpp	refused: a bit-field, a reference to an unrelated class
+sema/expression/cast-expression.cpp:cast_rule_of	21	expressions	partial	rules/expression/cast-expression.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. clang's words and the clause in one place
 sema/expression/closure-type.cpp:SemanticAnalysis::closure_class	39	lambdas	unclassified
 sema/expression/closure-type.cpp:SemanticAnalysis::closure_conversion	201	lambdas	unclassified
 sema/expression/closure-type.cpp:SemanticAnalysis::generic_closure_conversion	122	lambdas	unclassified
@@ -2471,46 +2471,46 @@ sema/expression/primary-expression.cpp:SemanticAnalysis::literal	30	expressions	
 sema/expression/primary-expression.cpp:SemanticAnalysis::parenthesized	86	expressions	unclassified
 sema/expression/primary-expression.cpp:SemanticAnalysis::real_literal	96	expressions	unclassified
 sema/expression/primary-expression.cpp:SemanticAnalysis::string_literal_meaning	23	expressions	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::arithmetic_value	119	conversions-overload	unclassified
+sema/expression/standard-conversions.cpp:SemanticAnalysis::arithmetic_value	119	conversions-overload	partial	rules/conversion/standard-conversions.cpp	refused: _BitInt, __float128, complex types, vectors
 sema/expression/standard-conversions.cpp:SemanticAnalysis::as_enumeration(EntityIndex)	7	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:SemanticAnalysis::as_enumeration(Optional<sema::Declared>)	7	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:SemanticAnalysis::as_enumeration(QualifiedType)	8	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:SemanticAnalysis::as_enumeration(sema::Declared)	7	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:SemanticAnalysis::constant_representable	43	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:SemanticAnalysis::contextual_bool	22	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::convert_arithmetic	24	conversions-overload	unclassified
+sema/expression/standard-conversions.cpp:SemanticAnalysis::convert_arithmetic	24	conversions-overload	partial	rules/conversion/standard-conversions.cpp	refused: _BitInt, __float128, complex types, vectors
 sema/expression/standard-conversions.cpp:SemanticAnalysis::destroyed_temporary	12	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:SemanticAnalysis::differ_in_exceptions	20	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:SemanticAnalysis::enumeration_as_underlying	11	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:SemanticAnalysis::enumeration_of	8	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::enumeration_operands	14	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::function_pointer_convertible	13	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::fundamental_of	7	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::implicit_conversion	382	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::integral_promotion	27	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::is_arithmetic	6	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::is_floating	7	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::is_integral	4	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::is_object_pointer	10	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::is_pointer	4	conversions-overload	unclassified
+sema/expression/standard-conversions.cpp:SemanticAnalysis::enumeration_operands	14	conversions-overload	partial	rules/conversion/arithmetic-conversions.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. corresponding_unsigned, integral
+sema/expression/standard-conversions.cpp:SemanticAnalysis::function_pointer_convertible	13	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. qualification_converts, function_pointer_convertible
+sema/expression/standard-conversions.cpp:SemanticAnalysis::fundamental_of	7	conversions-overload	partial	model/type.h	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a Type's own questions
+sema/expression/standard-conversions.cpp:SemanticAnalysis::implicit_conversion	382	conversions-overload	partial	rules/conversion/standard-conversions.cpp	refused: _BitInt, __float128, complex types, vectors
+sema/expression/standard-conversions.cpp:SemanticAnalysis::integral_promotion	27	conversions-overload	partial	rules/conversion/standard-conversions.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. promoted, promote_enumeration
+sema/expression/standard-conversions.cpp:SemanticAnalysis::is_arithmetic	6	conversions-overload	partial	model/type.h	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a Type's own questions
+sema/expression/standard-conversions.cpp:SemanticAnalysis::is_floating	7	conversions-overload	partial	model/type.h	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a Type's own questions
+sema/expression/standard-conversions.cpp:SemanticAnalysis::is_integral	4	conversions-overload	partial	model/type.h	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a Type's own questions
+sema/expression/standard-conversions.cpp:SemanticAnalysis::is_object_pointer	10	conversions-overload	partial	model/type.h	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a Type's own questions
+sema/expression/standard-conversions.cpp:SemanticAnalysis::is_pointer	4	conversions-overload	partial	model/type.h	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a Type's own questions
 sema/expression/standard-conversions.cpp:SemanticAnalysis::member_function_pointer_convertible	13	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:SemanticAnalysis::noexcept_function_pair	9	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:SemanticAnalysis::null_pointer_constant_to	13	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:SemanticAnalysis::operand_value	142	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::promote	9	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::promote_enumeration	16	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::promotion_of	4	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::qualification_convertible	56	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::same_pointer_level	8	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::scoped_enumeration	5	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::similar	19	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::unscoped_enumeration	5	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:SemanticAnalysis::usual_arithmetic_conversions	63	conversions-overload	unclassified
+sema/expression/standard-conversions.cpp:SemanticAnalysis::promote	9	conversions-overload	partial	rules/conversion/standard-conversions.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. promoted, promote_enumeration
+sema/expression/standard-conversions.cpp:SemanticAnalysis::promote_enumeration	16	conversions-overload	partial	rules/conversion/standard-conversions.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. promoted, promote_enumeration
+sema/expression/standard-conversions.cpp:SemanticAnalysis::promotion_of	4	conversions-overload	partial	rules/conversion/standard-conversions.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. promoted, promote_enumeration
+sema/expression/standard-conversions.cpp:SemanticAnalysis::qualification_convertible	56	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. qualification_converts, function_pointer_convertible
+sema/expression/standard-conversions.cpp:SemanticAnalysis::same_pointer_level	8	conversions-overload	partial	rules/expression/pointer-casts.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. similar, next_level
+sema/expression/standard-conversions.cpp:SemanticAnalysis::scoped_enumeration	5	conversions-overload	partial	model/type.h	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a Type's own questions
+sema/expression/standard-conversions.cpp:SemanticAnalysis::similar	19	conversions-overload	partial	rules/expression/pointer-casts.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. similar, next_level
+sema/expression/standard-conversions.cpp:SemanticAnalysis::unscoped_enumeration	5	conversions-overload	partial	model/type.h	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a Type's own questions
+sema/expression/standard-conversions.cpp:SemanticAnalysis::usual_arithmetic_conversions	63	conversions-overload	partial	rules/conversion/arithmetic-conversions.cpp	refused: _Float16 with __bf16, __float128
 sema/expression/standard-conversions.cpp:floating_format	23	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:floating_holds	14	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:integer_rank	33	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:promoted_type	44	conversions-overload	unclassified
-sema/expression/standard-conversions.cpp:unsigned_of	15	conversions-overload	unclassified
+sema/expression/standard-conversions.cpp:promoted_type	44	conversions-overload	partial	rules/conversion/standard-conversions.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. promoted, promote_enumeration
+sema/expression/standard-conversions.cpp:unsigned_of	15	conversions-overload	partial	rules/conversion/arithmetic-conversions.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. corresponding_unsigned, integral
 sema/expression/throw-expression.cpp:SemanticAnalysis::throw_expression	90	exceptions	unclassified
 sema/expression/unary-expression.cpp:SemanticAnalysis::address_of_bit_field	7	expressions	unclassified
 sema/expression/unary-expression.cpp:SemanticAnalysis::address_of_glvalue	10	expressions	unclassified
@@ -2538,68 +2538,68 @@ sema/expression/unary-expression.cpp:SemanticAnalysis::unary	207	expressions	unc
 sema/expression/unary-expression.cpp:SemanticAnalysis::variable_length_array	5	expressions	unclassified
 sema/expression/unary-expression.cpp:SemanticAnalysis::x86_64_target	4	expressions	unclassified
 sema/expression/unary-expression.cpp:power_of_two_at_least	7	expressions	unclassified
-sema/ext/clang/assignable-traits.cpp:SemanticAnalysis::clang_assignable_trait	69	type-traits	unclassified
-sema/ext/clang/assignable-traits.cpp:SemanticAnalysis::clang_reference_temporary_trait	110	type-traits	unclassified
-sema/ext/clang/assignable-traits.cpp:SemanticAnalysis::operation_triviality	50	type-traits	unclassified
-sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_class_value_type	13	extensions	unclassified
-sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_value_check	20	extensions	unclassified
-sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_value_type	19	extensions	unclassified
-sema/ext/clang/atomic.cpp:SemanticAnalysis::clang_atomic_type	16	extensions	unclassified
+sema/ext/clang/assignable-traits.cpp:SemanticAnalysis::clang_assignable_trait	69	type-traits	partial	rules/expression/type-relations.cpp	refused: a declared assignment operator
+sema/ext/clang/assignable-traits.cpp:SemanticAnalysis::clang_reference_temporary_trait	110	type-traits	missing		refused [ext:clang_type_traits]
+sema/ext/clang/assignable-traits.cpp:SemanticAnalysis::operation_triviality	50	type-traits	partial	rules/expression/type-relations.cpp	refused: a declared assignment operator
+sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_class_value_type	13	extensions	missing		_Atomic is refused [ext.clang]
+sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_value_check	20	extensions	missing		_Atomic is refused [ext.clang]
+sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_value_type	19	extensions	missing		_Atomic is refused [ext.clang]
+sema/ext/clang/atomic.cpp:SemanticAnalysis::clang_atomic_type	16	extensions	missing		_Atomic is refused [ext.clang]
 sema/ext/clang/bit-cast.cpp:SemanticAnalysis::clang_bit_cast	71	extensions	missing		Float16 values are refused
 sema/ext/clang/bit-cast.cpp:bit_cast_kept	53	extensions	missing		Float16 values are refused
 sema/ext/clang/bit-cast.cpp:half_kept	15	extensions	missing		Float16 values are refused
 sema/ext/clang/bit-cast.cpp:half_storage_bits	22	extensions	missing		Float16 values are refused
-sema/ext/clang/bit-int.cpp:SemanticAnalysis::bit_int_layout	12	extensions	unclassified
-sema/ext/clang/bit-int.cpp:SemanticAnalysis::clang_bit_int_type	43	extensions	unclassified
-sema/ext/clang/builtin-invoke.cpp:SemanticAnalysis::builtin_invoke	148	extensions	unclassified
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::base_classes_of	8	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::clang_base_of_trait	108	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::clang_layout_compatible_trait	26	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::class_head_has_trivial_abi	7	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::class_property_trait	321	type-traits	unclassified
+sema/ext/clang/bit-int.cpp:SemanticAnalysis::bit_int_layout	12	extensions	missing		_BitInt is refused [ext.clang]
+sema/ext/clang/bit-int.cpp:SemanticAnalysis::clang_bit_int_type	43	extensions	missing		_BitInt is refused [ext.clang]
+sema/ext/clang/builtin-invoke.cpp:SemanticAnalysis::builtin_invoke	148	extensions	missing		__builtin_invoke is refused [lex.name]
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::base_classes_of	8	type-traits	partial	rules/expression/type-traits.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. the model's own questions and TypeTraitKind
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::clang_base_of_trait	108	type-traits	partial	rules/expression/type-relations.cpp	refused: __builtin_is_virtual_base_of
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::clang_layout_compatible_trait	26	type-traits	partial	rules/expression/type-relations.cpp	refused: unions and classes with bases
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::class_head_has_trivial_abi	7	type-traits	missing		the attribute trivial_abi is refused
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::class_property_trait	321	type-traits	partial	rules/expression/type-traits.cpp	only the traits sema2 answers: the others refused by name
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::class_trivially_copyable	9	type-traits	unclassified
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::copy_or_move_available	10	type-traits	unclassified
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::copy_reads_nothing	18	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::defaulted_equality_subobjects	80	type-traits	unclassified
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::defaulted_equality_subobjects	80	type-traits	missing		refused [ext:clang_type_traits]
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::destroyed_by_callee	7	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::empty_class	5	type-traits	unclassified
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::empty_class	5	type-traits	partial	rules/expression/type-traits.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. the model's own questions and TypeTraitKind
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::find_named_return	47	type-traits	unclassified
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::first_data_class	16	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::gnu_member_trait	69	type-traits	unclassified
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::gnu_member_trait	69	type-traits	missing		__has_trivial_*, __has_nothrow_* refused
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::holds_data_member_pointer	20	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::layout_compatible	105	type-traits	unclassified
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::layout_compatible	105	type-traits	partial	rules/expression/type-relations.cpp	refused: unions and classes with bases
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::layout_member_types	40	type-traits	unclassified
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::member_declaring_fields	14	type-traits	unclassified
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::named_return_variable	10	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::names_trivial_abi	33	type-traits	unclassified
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::names_trivial_abi	33	type-traits	missing		the attribute trivial_abi is refused
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::passable_through_ellipsis	18	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::passes_by_dropped_trivial_abi	15	type-traits	unclassified
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::passes_by_dropped_trivial_abi	15	type-traits	missing		the attribute trivial_abi is refused
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::passes_in_registers	6	type-traits	unclassified
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::pod_before_cxx11	34	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::relocatable_type	134	type-traits	unclassified
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::relocatable_type	134	type-traits	missing		refused [ext:clang_type_traits]
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::returned_variable	35	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::selected_equality	54	type-traits	unclassified
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::selected_equality	54	type-traits	missing		refused [ext:clang_type_traits]
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::standard_layout_class	71	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::trivial_abi_applies	12	type-traits	unclassified
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::trivial_abi_applies	12	type-traits	missing		the attribute trivial_abi is refused
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::trivial_for_calls	25	type-traits	unclassified
 sema/ext/clang/class-traits.cpp:SemanticAnalysis::trivial_or_deleted_destructor	20	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::trivially_equality_comparable_class	13	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::unique_class_extent	118	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:SemanticAnalysis::unique_representation	67	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:assign_trait	6	type-traits	unclassified
-sema/ext/clang/class-traits.cpp:copy_or_assign_trait	8	type-traits	unclassified
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::trivially_equality_comparable_class	13	type-traits	missing		refused [ext:clang_type_traits]
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::unique_class_extent	118	type-traits	missing		refused [ext:clang_type_traits]
+sema/ext/clang/class-traits.cpp:SemanticAnalysis::unique_representation	67	type-traits	missing		refused [ext:clang_type_traits]
+sema/ext/clang/class-traits.cpp:assign_trait	6	type-traits	partial	rules/expression/type-traits.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. the model's own questions and TypeTraitKind
+sema/ext/clang/class-traits.cpp:copy_or_assign_trait	8	type-traits	partial	rules/expression/type-traits.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. the model's own questions and TypeTraitKind
 sema/ext/clang/class-traits.cpp:sema::Function::defaulted_as_declared	10	type-traits	unclassified
 sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::array_from_array	19	type-traits	unclassified
-sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::clang_constructible_trait	50	type-traits	unclassified
-sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::class_destructible	6	type-traits	unclassified
-sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::constructible_types	167	type-traits	unclassified
+sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::clang_constructible_trait	50	type-traits	partial	rules/expression/type-relations.cpp	refused: a parenthesized initializer of an array
+sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::class_destructible	6	type-traits	partial	rules/expression/type-relations.cpp	refused: a parenthesized initializer of an array
+sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::constructible_types	167	type-traits	partial	rules/expression/type-relations.cpp	refused: a parenthesized initializer of an array
 sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::default_initializer_pending	23	type-traits	unclassified
-sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::default_initializer_throws	13	type-traits	unclassified
-sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::implicit_constructor_throws	41	type-traits	unclassified
+sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::default_initializer_throws	13	type-traits	partial	rules/expression/noexcept.cpp	default_construction: not an implicit copy that throws
+sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::implicit_constructor_throws	41	type-traits	partial	rules/expression/noexcept.cpp	default_construction: not an implicit copy that throws
 sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::same_or_derived_class	9	type-traits	unclassified
-sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::try_initialization	8	type-traits	unclassified
-sema/ext/clang/constructible-traits.cpp:sema::Function::non_throwing_as_declared	9	type-traits	unclassified
-sema/ext/clang/convertvector.cpp:SemanticAnalysis::clang_convertvector	29	extensions	unclassified
+sema/ext/clang/constructible-traits.cpp:SemanticAnalysis::try_initialization	8	type-traits	partial	rules/expression/type-relations.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. well_formed: a diagnostics trap around the analysis
+sema/ext/clang/constructible-traits.cpp:sema::Function::non_throwing_as_declared	9	type-traits	partial	rules/expression/noexcept.cpp	default_construction: not an implicit copy that throws
+sema/ext/clang/convertvector.cpp:SemanticAnalysis::clang_convertvector	29	extensions	missing		vector types are refused
 sema/ext/clang/cpp-attribute.cpp:cpp_attribute_value	54	extensions	unclassified
 sema/ext/clang/diagnose-if.cpp:SemanticAnalysis::analyse_with_parameters	45	extensions	unclassified
 sema/ext/clang/diagnose-if.cpp:SemanticAnalysis::constant_true_condition	17	extensions	unclassified
@@ -2678,41 +2678,41 @@ sema/ext/clang/ptrauth-vtable-pointer.cpp:SemanticAnalysis::ptrauth_vtable_class
 sema/ext/clang/ptrauth-vtable-pointer.cpp:SemanticAnalysis::ptrauth_vtable_specifier	12	extensions	unclassified
 sema/ext/clang/ptrauth-vtable-pointer.cpp:one_of	9	extensions	unclassified
 sema/ext/clang/ptrauth-vtable-pointer.cpp:spelled	5	extensions	unclassified
-sema/ext/clang/source-location.cpp:SemanticAnalysis::bind_call_site	19	extensions	unclassified
-sema/ext/clang/source-location.cpp:SemanticAnalysis::clang_source_location	81	extensions	unclassified
-sema/ext/clang/source-location.cpp:SemanticAnalysis::clang_source_location_object	45	extensions	unclassified
-sema/ext/clang/source-location.cpp:SemanticAnalysis::wrap_call_site	17	extensions	unclassified
+sema/ext/clang/source-location.cpp:SemanticAnalysis::bind_call_site	19	extensions	missing		refused [ext:clang_source_location]
+sema/ext/clang/source-location.cpp:SemanticAnalysis::clang_source_location	81	extensions	missing		refused [ext:clang_source_location]
+sema/ext/clang/source-location.cpp:SemanticAnalysis::clang_source_location_object	45	extensions	missing		refused [ext:clang_source_location]
+sema/ext/clang/source-location.cpp:SemanticAnalysis::wrap_call_site	17	extensions	missing		refused [ext:clang_source_location]
 sema/ext/clang/static-storage-warnings.cpp:SemanticAnalysis::warn_static_storage	42	extensions	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::builtin_common_type	69	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::builtin_make_integer_seq	141	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::builtin_template_arguments	34	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::builtin_template_types	48	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::builtin_type_pack_element	60	type-traits	unclassified
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::builtin_common_type	69	type-traits	missing		a builtin template is refused [lex.name]
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::builtin_make_integer_seq	141	type-traits	missing		a builtin template is refused [lex.name]
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::builtin_template_arguments	34	type-traits	missing		a builtin template is refused [lex.name]
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::builtin_template_types	48	type-traits	missing		a builtin template is refused [lex.name]
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::builtin_type_pack_element	60	type-traits	missing		a builtin template is refused [lex.name]
 sema/ext/clang/type-traits.cpp:SemanticAnalysis::changed_signedness	62	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::clang_synthesizes_from_spaceship	41	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::clang_type_trait	289	type-traits	unclassified
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::clang_synthesizes_from_spaceship	41	type-traits	missing		refused [ext:clang_type_traits]
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::clang_type_trait	289	type-traits	partial	rules/expression/type-traits.cpp	refused: __array_rank and _extent, relocation, unique representation, equality, reference temporaries
 sema/ext/clang/type-traits.cpp:SemanticAnalysis::clang_type_transformation	142	type-traits	unclassified
 sema/ext/clang/type-traits.cpp:SemanticAnalysis::class_or_referenced_class	8	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::common_conditional	45	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::common_type_of	46	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::common_type_pair	50	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::convertible_types	53	type-traits	unclassified
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::common_conditional	45	type-traits	missing		a builtin template is refused [lex.name]
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::common_type_of	46	type-traits	missing		a builtin template is refused [lex.name]
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::common_type_pair	50	type-traits	missing		a builtin template is refused [lex.name]
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::convertible_types	53	type-traits	partial	rules/expression/type-relations.cpp	conversion_of: conversion functions refused
 sema/ext/clang/type-traits.cpp:SemanticAnalysis::decayed	13	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::declval_meaning	21	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::dedup_pack_pattern	20	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::dedup_pack_types	25	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::incomplete_class_answer	70	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::incomplete_class_trait	39	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::is_builtin_common_type	6	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::is_builtin_dedup_pack	6	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::is_builtin_make_integer_seq	6	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::is_builtin_type_pack_element	6	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::template_with_types	57	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::trait_type_id	5	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:SemanticAnalysis::unary_trait	291	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:trait_spelled	4	type-traits	unclassified
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::declval_meaning	21	type-traits	partial	rules/expression/type-relations.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. declared_value
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::dedup_pack_pattern	20	type-traits	missing		a builtin template is refused [lex.name]
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::dedup_pack_types	25	type-traits	missing		a builtin template is refused [lex.name]
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::incomplete_class_answer	70	type-traits	partial	rules/expression/type-traits.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. completeness, incomplete_class
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::incomplete_class_trait	39	type-traits	partial	rules/expression/type-traits.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. completeness, incomplete_class
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::is_builtin_common_type	6	type-traits	missing		a builtin template is refused [lex.name]
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::is_builtin_dedup_pack	6	type-traits	missing		a builtin template is refused [lex.name]
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::is_builtin_make_integer_seq	6	type-traits	missing		a builtin template is refused [lex.name]
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::is_builtin_type_pack_element	6	type-traits	missing		a builtin template is refused [lex.name]
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::template_with_types	57	type-traits	missing		a builtin template is refused [lex.name]
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::trait_type_id	5	type-traits	partial	rules/expression/type-traits.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. trait_named over one table
+sema/ext/clang/type-traits.cpp:SemanticAnalysis::unary_trait	291	type-traits	partial	rules/expression/type-traits.cpp	refused: __array_rank and _extent, relocation, unique representation, equality, reference temporaries
+sema/ext/clang/type-traits.cpp:trait_spelled	4	type-traits	partial	rules/expression/type-traits.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. trait_named over one table
 sema/ext/clang/type-traits.cpp:transformation_named	32	type-traits	unclassified
-sema/ext/clang/type-traits.cpp:unary_trait_named	17	type-traits	unclassified
+sema/ext/clang/type-traits.cpp:unary_trait_named	17	type-traits	partial	rules/expression/type-traits.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. trait_named over one table
 sema/ext/clang/type-traits.cpp:zero_length_array	4	type-traits	unclassified
 sema/ext/gnu/asm-statement.cpp:SemanticAnalysis::asm_declaration	5	extensions	ported	rules/statement/assembly-statement.cpp
 sema/ext/gnu/asm-statement.cpp:SemanticAnalysis::gnu_asm_operand	68	extensions	ported	rules/statement/assembly-statement.cpp
@@ -2746,14 +2746,14 @@ sema/ext/gnu/attribute.cpp:only_gnu_attributes	14	extensions	unclassified
 sema/ext/gnu/attribute.cpp:spelling_is_ext_vector_type	10	extensions	unclassified
 sema/ext/gnu/attribute.cpp:spelling_is_matrix_type	10	extensions	unclassified
 sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::effect_free	33	extensions	unclassified
-sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_builtin_fold	26	extensions	unclassified
-sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_carry_builtin	45	extensions	unclassified
-sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_classify_type_builtin	47	extensions	unclassified
-sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_floating_classification	191	extensions	unclassified
-sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_integer_builtin	45	extensions	unclassified
-sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_object_size_builtin	125	extensions	unclassified
-sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_overflow_builtin	64	extensions	unclassified
-sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_string_builtin	196	extensions	unclassified
+sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_builtin_fold	26	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, long double, copysign, fmin, fmax
+sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_carry_builtin	45	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, long double, copysign, fmin, fmax
+sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_classify_type_builtin	47	extensions	partial	rules/expression/builtin-call.cpp	refused: some types
+sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_floating_classification	191	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, long double, copysign, fmin, fmax
+sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_integer_builtin	45	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, long double, copysign, fmin, fmax
+sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_object_size_builtin	125	extensions	partial	context/evaluation/builtin.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
+sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_overflow_builtin	64	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, long double, copysign, fmin, fmax
+sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_string_builtin	196	extensions	partial	context/evaluation/builtin.cpp	strlen, strcmp, memcmp; refused: memchr, strchr and the wide ones
 sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::reads_a_value	36	extensions	unclassified
 sema/ext/gnu/builtin-fold.cpp:classify_floating_bits	13	extensions	unclassified
 sema/ext/gnu/builtin-fold.cpp:floating_operand_bits	17	extensions	unclassified
@@ -2770,49 +2770,49 @@ sema/ext/gnu/conditional-omitted.cpp:SemanticAnalysis::gnu_conditional_omitted	4
 sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::check_indirect_gotos	87	extensions	ported	rules/statement/labels.cpp
 sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::gnu_computed_goto	44	extensions	ported	rules/statement/labels.cpp
 sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::gnu_label_address	26	extensions	ported	rules/statement/statement-expression.cpp
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::align_result	65	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::atomic_builtin_result	236	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::bit_count_arguments	49	extensions	unclassified
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::align_result	65	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::atomic_builtin_result	236	extensions	partial	rules/expression/atomic-builtins.cpp	refused: floating-point objects, _Atomic
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::bit_count_arguments	49	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::bit_count_builtin	10	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::bswapg_result	48	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_addressof	35	extensions	unclassified
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::bswapg_result	48	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_addressof	35	extensions	partial	rules/expression/builtin-call.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_addressof_call	14	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_complex	66	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_complex_call	13	extensions	unclassified
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_complex	66	extensions	missing		complex types are refused [ext:gnu_complex]
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_complex_call	13	extensions	missing		complex types are refused [ext:gnu_complex]
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_letter_type	51	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_pointer	7	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_scalar	4	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_shufflevector	202	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_shufflevector_call	15	extensions	unclassified
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_shufflevector	202	extensions	missing		vector types are refused
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_shufflevector_call	15	extensions	missing		vector types are refused
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_signature_next	22	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::builtin_spelled	6	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::clear_padding_result	54	extensions	unclassified
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::clear_padding_result	54	extensions	partial	rules/expression/builtin-signatures.cpp	refused: classes not trivially copyable, __int128 forms
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::compiler_builtin	118	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::complex_result	31	extensions	unclassified
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::complex_result	31	extensions	missing		complex types are refused [ext:gnu_complex]
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::cxx_library_builtin	32	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::declare_builtin	15	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::evaluate_align	143	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::evaluate_bit_count	51	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::evaluate_bswap	41	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::evaluate_floating_builtin	69	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::evaluate_query_builtin	108	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::evaluate_stdc_bits	37	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::launder_result	28	extensions	unclassified
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::evaluate_align	143	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, addresses
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::evaluate_bit_count	51	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, addresses
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::evaluate_bswap	41	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, addresses
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::evaluate_floating_builtin	69	extensions	partial	context/evaluation/builtin.cpp	refused: long double, copysign, fmin, fmax
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::evaluate_query_builtin	108	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, addresses
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::evaluate_stdc_bits	37	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, addresses
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::launder_result	28	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::library_builtin	55	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::library_function_builtin	70	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::library_type	105	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::nontemporal_access	31	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::overflow_builtin_result	66	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::query_builtin_result	55	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::stdc_bits_result	68	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::va_list_builtin_result	69	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::vector_builtin_kind	9	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::vector_builtin_kind_of	65	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::vtable_pointer_result	45	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::x86_generic_builtin	4	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::x86_generic_call	37	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:complex_builtin_kind	18	extensions	unclassified
-sema/ext/gnu/library-builtins.cpp:floating_builtin_kind	26	extensions	unclassified
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::nontemporal_access	31	extensions	missing		a builtin of the implementation refused [lex.name]
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::overflow_builtin_result	66	extensions	partial	rules/expression/builtin-signatures.cpp	refused: classes not trivially copyable, __int128 forms
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::query_builtin_result	55	extensions	partial	rules/expression/builtin-signatures.cpp	refused: classes not trivially copyable, __int128 forms
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::stdc_bits_result	68	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::va_list_builtin_result	69	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::vector_builtin_kind	9	extensions	missing		vector types are refused
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::vector_builtin_kind_of	65	extensions	missing		vector types are refused
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::vtable_pointer_result	45	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::x86_generic_builtin	4	extensions	missing		a builtin of the implementation refused [lex.name]
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::x86_generic_call	37	extensions	missing		a builtin of the implementation refused [lex.name]
+sema/ext/gnu/library-builtins.cpp:complex_builtin_kind	18	extensions	missing		complex types are refused [ext:gnu_complex]
+sema/ext/gnu/library-builtins.cpp:floating_builtin_kind	26	extensions	partial	context/evaluation/builtin.cpp	refused: long double, copysign, fmin, fmax
 sema/ext/gnu/library-builtins.cpp:lock_free_decided	7	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:spelled_with	4	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:unsigned_integer	13	extensions	unclassified
@@ -2822,7 +2822,7 @@ sema/ext/gnu/pragma-diagnostic.cpp:Preprocessor::gnu_pragma_diagnostic	72	extens
 sema/ext/gnu/pragmas.cpp:Preprocessor::gnu_pragma	25	extensions	unclassified
 sema/ext/gnu/pragmas.cpp:Preprocessor::pragma_message	29	extensions	unclassified
 sema/ext/gnu/typeof.cpp:SemanticAnalysis::gnu_typeof_type	44	extensions	partial	rules/declaration/typeof-specifier.cpp	of a type-dependent expression refuses
-sema/ext/gnu/va-arg.cpp:SemanticAnalysis::gnu_va_arg	57	extensions	unclassified
+sema/ext/gnu/va-arg.cpp:SemanticAnalysis::gnu_va_arg	57	extensions	partial	rules/expression/va-arg.cpp	refused: some types, a dependent one
 sema/ext/gnu/va-arg.cpp:SemanticAnalysis::is_va_list	17	extensions	unclassified
 sema/ext/gnu/va-arg.cpp:SemanticAnalysis::read_through_ellipsis	24	extensions	unclassified
 sema/ext/gnu/vector-operators.cpp:SemanticAnalysis::vector_against_zero	13	extensions	unclassified
@@ -2942,48 +2942,48 @@ sema/overload/builtin-candidates.cpp:of_both	10	conversions-overload	replaced	ru
 sema/overload/call-candidates.cpp:SemanticAnalysis::callee_name	71	conversions-overload	unclassified
 sema/overload/call-candidates.cpp:SemanticAnalysis::function_candidates	17	conversions-overload	unclassified
 sema/overload/call-candidates.cpp:SemanticAnalysis::resolve_call	236	conversions-overload	unclassified
-sema/overload/conversion-ranking.cpp:SemanticAnalysis::compare_conversions	72	conversions-overload	unclassified
-sema/overload/conversion-ranking.cpp:SemanticAnalysis::compare_standard_conversions	157	conversions-overload	unclassified
-sema/overload/conversion-ranking.cpp:form_order	11	conversions-overload	unclassified
-sema/overload/conversion-ranking.cpp:prefer	8	conversions-overload	unclassified
-sema/overload/function-address.cpp:SemanticAnalysis::function_set_at	78	conversions-overload	unclassified
-sema/overload/function-address.cpp:SemanticAnalysis::function_target	19	conversions-overload	unclassified
-sema/overload/function-address.cpp:SemanticAnalysis::global_function_set	23	conversions-overload	unclassified
-sema/overload/function-address.cpp:SemanticAnalysis::is_scope_operator_before	7	conversions-overload	unclassified
-sema/overload/function-address.cpp:SemanticAnalysis::named_function_set	38	conversions-overload	unclassified
-sema/overload/function-address.cpp:SemanticAnalysis::named_scope	9	conversions-overload	unclassified
-sema/overload/function-address.cpp:SemanticAnalysis::overload_set_operand	10	conversions-overload	unclassified
-sema/overload/function-address.cpp:SemanticAnalysis::overload_set_sequence	97	conversions-overload	unclassified
-sema/overload/function-address.cpp:SemanticAnalysis::qualified_function_set	10	conversions-overload	unclassified
-sema/overload/function-address.cpp:SemanticAnalysis::qualifier_chain_function_set	18	conversions-overload	unclassified
-sema/overload/function-address.cpp:SemanticAnalysis::scoped_function_set	39	conversions-overload	unclassified
-sema/overload/function-address.cpp:SemanticAnalysis::select_for_target	236	conversions-overload	unclassified
-sema/overload/function-address.cpp:SemanticAnalysis::target_expression	86	conversions-overload	unclassified
-sema/overload/function-address.cpp:SemanticAnalysis::template_id_argument_types	56	conversions-overload	unclassified
-sema/overload/function-address.cpp:SemanticAnalysis::template_id_for_target	104	conversions-overload	unclassified
-sema/overload/function-address.cpp:without_parentheses	8	conversions-overload	unclassified
-sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::class_sequence	36	conversions-overload	unclassified
+sema/overload/conversion-ranking.cpp:SemanticAnalysis::compare_conversions	72	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. compare, compare_standard
+sema/overload/conversion-ranking.cpp:SemanticAnalysis::compare_standard_conversions	157	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. compare, compare_standard
+sema/overload/conversion-ranking.cpp:form_order	11	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. comparisons of the sequence's enumerators
+sema/overload/conversion-ranking.cpp:prefer	8	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. comparisons of the sequence's enumerators
+sema/overload/function-address.cpp:SemanticAnalysis::function_set_at	78	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::function_target	19	conversions-overload	partial	rules/overload/overloaded-address.cpp	refused: an overloaded member function's address
+sema/overload/function-address.cpp:SemanticAnalysis::global_function_set	23	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::is_scope_operator_before	7	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::named_function_set	38	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::named_scope	9	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::overload_set_operand	10	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::overload_set_sequence	97	conversions-overload	partial	rules/overload/overloaded-address.cpp	refused: an overloaded member function's address
+sema/overload/function-address.cpp:SemanticAnalysis::qualified_function_set	10	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::qualifier_chain_function_set	18	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::scoped_function_set	39	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::select_for_target	236	conversions-overload	partial	rules/overload/overloaded-address.cpp	refused: an overloaded member function's address
+sema/overload/function-address.cpp:SemanticAnalysis::target_expression	86	conversions-overload	partial	rules/overload/overloaded-address.cpp	refused: an overloaded member function's address
+sema/overload/function-address.cpp:SemanticAnalysis::template_id_argument_types	56	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
+sema/overload/function-address.cpp:SemanticAnalysis::template_id_for_target	104	conversions-overload	partial	rules/overload/overloaded-address.cpp	refused: an overloaded member function's address
+sema/overload/function-address.cpp:without_parentheses	8	conversions-overload	partial	rules/overload/overloaded-address.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an OverloadSet expression holds what lookup found
+sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::class_sequence	36	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. derived_to_base, implicit_object
 sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::converting_specializations	32	conversions-overload	unclassified
 sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::has_implicit_conversion_functions	10	conversions-overload	replaced	rules/overload/user-conversion.cpp	UserConversionRules::visible
-sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::implicit_conversion_sequence	98	conversions-overload	unclassified
-sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::object_sequence	69	conversions-overload	unclassified
-sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::reference_sequence	112	conversions-overload	unclassified
-sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::standard_conversion_sequence	341	conversions-overload	unclassified
-sema/overload/implicit-conversion-sequence.cpp:arithmetic_type	8	conversions-overload	unclassified
-sema/overload/implicit-conversion-sequence.cpp:of_form	6	conversions-overload	unclassified
-sema/overload/literal-operator.cpp:SemanticAnalysis::floating_literal_call	35	conversions-overload	unclassified
-sema/overload/literal-operator.cpp:SemanticAnalysis::literal_operator_declaration	76	conversions-overload	unclassified
-sema/overload/literal-operator.cpp:SemanticAnalysis::literal_operator_id	39	conversions-overload	unclassified
-sema/overload/literal-operator.cpp:SemanticAnalysis::literal_operator_name	8	conversions-overload	unclassified
-sema/overload/literal-operator.cpp:SemanticAnalysis::user_defined_literal	289	conversions-overload	unclassified
-sema/overload/literal-operator.cpp:suffix_after_quote	9	conversions-overload	unclassified
-sema/overload/operator-candidates.cpp:SemanticAnalysis::binary_operator_function	25	conversions-overload	unclassified
-sema/overload/operator-candidates.cpp:SemanticAnalysis::converts_to_non_class	37	conversions-overload	unclassified
+sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::implicit_conversion_sequence	98	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	without conversion functions (refused)
+sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::object_sequence	69	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. derived_to_base, implicit_object
+sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::reference_sequence	112	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	without conversion functions (refused)
+sema/overload/implicit-conversion-sequence.cpp:SemanticAnalysis::standard_conversion_sequence	341	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	without vectors, complex types, _BitInt and block pointers (refused)
+sema/overload/implicit-conversion-sequence.cpp:arithmetic_type	8	conversions-overload	partial	rules/conversion/standard-conversions.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. arithmetic_kind and classify
+sema/overload/implicit-conversion-sequence.cpp:of_form	6	conversions-overload	partial	rules/overload/implicit-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. designated initializers
+sema/overload/literal-operator.cpp:SemanticAnalysis::floating_literal_call	35	conversions-overload	missing		a literal operator is refused [over.literal]
+sema/overload/literal-operator.cpp:SemanticAnalysis::literal_operator_declaration	76	conversions-overload	missing		a literal operator is refused [over.literal]
+sema/overload/literal-operator.cpp:SemanticAnalysis::literal_operator_id	39	conversions-overload	missing		a literal operator is refused [over.literal]
+sema/overload/literal-operator.cpp:SemanticAnalysis::literal_operator_name	8	conversions-overload	missing		a literal operator is refused [over.literal]
+sema/overload/literal-operator.cpp:SemanticAnalysis::user_defined_literal	289	conversions-overload	missing		a literal operator is refused [over.literal]
+sema/overload/literal-operator.cpp:suffix_after_quote	9	conversions-overload	missing		a literal operator is refused [over.literal]
+sema/overload/operator-candidates.cpp:SemanticAnalysis::binary_operator_function	25	conversions-overload	partial	rules/expression/overloaded-operators.cpp	a built-in candidate as good as a function, and conversion functions, refused
+sema/overload/operator-candidates.cpp:SemanticAnalysis::converts_to_non_class	37	conversions-overload	missing		conversion functions are refused [class.conv.fct]
 sema/overload/operator-candidates.cpp:SemanticAnalysis::functions_of_several_namespaces	16	conversions-overload	unclassified
-sema/overload/operator-candidates.cpp:SemanticAnalysis::overloaded_operator	887	conversions-overload	unclassified
+sema/overload/operator-candidates.cpp:SemanticAnalysis::overloaded_operator	887	conversions-overload	partial	rules/expression/overloaded-operators.cpp	a built-in candidate as good as a function, and conversion functions, refused
 sema/overload/operator-candidates.cpp:SemanticAnalysis::remove_hidden_assignments	17	conversions-overload	unclassified
-sema/overload/operator-candidates.cpp:SemanticAnalysis::rewrite_target	62	conversions-overload	unclassified
-sema/overload/operator-candidates.cpp:SemanticAnalysis::unary_operator_function	19	conversions-overload	unclassified
+sema/overload/operator-candidates.cpp:SemanticAnalysis::rewrite_target	62	conversions-overload	partial	rules/expression/overloaded-operators.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. matched_by_not_equal, corresponds
+sema/overload/operator-candidates.cpp:SemanticAnalysis::unary_operator_function	19	conversions-overload	partial	rules/expression/overloaded-operators.cpp	a built-in candidate as good as a function, and conversion functions, refused
 sema/overload/operator-function.cpp:SemanticAnalysis::allocation_function_name	19	conversions-overload	unclassified
 sema/overload/operator-function.cpp:SemanticAnalysis::copy_assignment_operator	27	conversions-overload	unclassified
 sema/overload/operator-function.cpp:SemanticAnalysis::name_operator_declarator	7	conversions-overload	unclassified
@@ -2995,25 +2995,25 @@ sema/overload/operator-function.cpp:SemanticAnalysis::operator_may_be_held	18	co
 sema/overload/operator-function.cpp:SemanticAnalysis::operator_name	18	conversions-overload	unclassified
 sema/overload/operator-function.cpp:has_unary_form	15	conversions-overload	unclassified
 sema/overload/operator-function.cpp:only_unary	5	conversions-overload	unclassified
-sema/overload/overload-resolution.cpp:SemanticAnalysis::best_viable_function	15	conversions-overload	unclassified
+sema/overload/overload-resolution.cpp:SemanticAnalysis::best_viable_function	15	conversions-overload	partial	rules/overload/overload-resolution.cpp	without conversion functions and surrogates (refused)
 sema/overload/overload-resolution.cpp:SemanticAnalysis::declared_after_source_order	6	conversions-overload	unclassified
 sema/overload/overload-resolution.cpp:SemanticAnalysis::declared_past_horizon	7	conversions-overload	unclassified
-sema/overload/overload-resolution.cpp:SemanticAnalysis::expansion_expression	11	conversions-overload	unclassified
-sema/overload/overload-resolution.cpp:SemanticAnalysis::initializer_list_element	17	conversions-overload	unclassified
+sema/overload/overload-resolution.cpp:SemanticAnalysis::expansion_expression	11	conversions-overload	partial	rules/overload/list-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a BracedList expression holds the analysed elements
+sema/overload/overload-resolution.cpp:SemanticAnalysis::initializer_list_element	17	conversions-overload	partial	rules/overload/list-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. elements analysed once, no speculative analysis of syntax
 sema/overload/overload-resolution.cpp:SemanticAnalysis::is_cast_to	25	conversions-overload	unclassified
-sema/overload/overload-resolution.cpp:SemanticAnalysis::list_array_sequence	40	conversions-overload	unclassified
+sema/overload/overload-resolution.cpp:SemanticAnalysis::list_array_sequence	40	conversions-overload	partial	rules/overload/list-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. elements analysed once, no speculative analysis of syntax
 sema/overload/overload-resolution.cpp:SemanticAnalysis::list_element_is_lvalue_of	16	conversions-overload	unclassified
-sema/overload/overload-resolution.cpp:SemanticAnalysis::list_element_sequence	16	conversions-overload	unclassified
+sema/overload/overload-resolution.cpp:SemanticAnalysis::list_element_sequence	16	conversions-overload	partial	rules/overload/list-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. elements analysed once, no speculative analysis of syntax
 sema/overload/overload-resolution.cpp:SemanticAnalysis::list_elements_convert	27	conversions-overload	unclassified
-sema/overload/overload-resolution.cpp:SemanticAnalysis::list_elements_sequence	87	conversions-overload	unclassified
-sema/overload/overload-resolution.cpp:SemanticAnalysis::list_initializer_list	7	conversions-overload	unclassified
-sema/overload/overload-resolution.cpp:SemanticAnalysis::list_is_identity	21	conversions-overload	unclassified
-sema/overload/overload-resolution.cpp:SemanticAnalysis::list_scalar_sequence	28	conversions-overload	unclassified
+sema/overload/overload-resolution.cpp:SemanticAnalysis::list_elements_sequence	87	conversions-overload	partial	rules/overload/list-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. elements analysed once, no speculative analysis of syntax
+sema/overload/overload-resolution.cpp:SemanticAnalysis::list_initializer_list	7	conversions-overload	partial	rules/overload/list-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. elements analysed once, no speculative analysis of syntax
+sema/overload/overload-resolution.cpp:SemanticAnalysis::list_is_identity	21	conversions-overload	partial	rules/overload/list-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. elements analysed once, no speculative analysis of syntax
+sema/overload/overload-resolution.cpp:SemanticAnalysis::list_scalar_sequence	28	conversions-overload	partial	rules/overload/list-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. elements analysed once, no speculative analysis of syntax
 sema/overload/overload-resolution.cpp:SemanticAnalysis::list_sequence_possible	58	conversions-overload	unclassified
 sema/overload/overload-resolution.cpp:SemanticAnalysis::overload_set	43	conversions-overload	unclassified
 sema/overload/overload-resolution.cpp:SemanticAnalysis::overrides_element	58	conversions-overload	unclassified
-sema/overload/overload-resolution.cpp:SemanticAnalysis::ranked_function	946	conversions-overload	unclassified
-sema/overload/overload-resolution.cpp:designated_list	11	conversions-overload	unclassified
+sema/overload/overload-resolution.cpp:SemanticAnalysis::ranked_function	946	conversions-overload	partial	rules/overload/overload-resolution.cpp	without conversion functions and surrogates (refused)
+sema/overload/overload-resolution.cpp:designated_list	11	conversions-overload	partial	rules/overload/list-conversion-sequence.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. a BracedList expression holds the analysed elements
 sema/overload/overload-resolution.cpp:uses_decltype	12	conversions-overload	unclassified
 sema/overload/user-defined-conversion.cpp:SemanticAnalysis::chosen_conversion	44	conversions-overload	ported	rules/overload/user-conversion.cpp	UserConversionRules::to_class, to_value, to_reference
 sema/overload/user-defined-conversion.cpp:SemanticAnalysis::conversion_function_candidates	47	conversions-overload	ported	rules/overload/user-conversion.cpp	UserConversionRules::to_class, to_value, to_reference

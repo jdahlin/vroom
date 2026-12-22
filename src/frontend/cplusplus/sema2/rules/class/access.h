@@ -99,7 +99,8 @@ class AccessRules
        implicitly convert a pointer to a derived class to a pointer to that
        base class": the conversion at `at` from `derived` to `base`, with
        clang's error when it is not */
-    Checked base_accessible(Location at, Class derived, Class base);
+    Checked base_accessible(Location at, Class derived, Class base,
+                            bool downward = false);
     /* [class.dtor]/15: "A program is ill-formed if a destructor that is
        potentially invoked is deleted or not accessible from the context
        of the invocation": of a variable, a member subobject or a base

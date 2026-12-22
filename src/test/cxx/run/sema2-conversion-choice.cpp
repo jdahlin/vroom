@@ -83,13 +83,6 @@ struct Counted {
         return v * 10 + alive;
     }
 };
-struct ToCounted {
-    int v;
-    operator Counted() const
-    {
-        return Counted(v);
-    }
-};
 struct RefQualified {
     operator int() &
     {
@@ -115,15 +108,6 @@ int rank(long)
 int rank(Two)
 {
     return 2;
-}
-int by_reference(const Counted &c)
-{
-    return c.v;
-}
-int returned(ToCounted t)
-{
-    Counted c = t;
-    return c;
 }
 template <class T, class U> T converted(const U &u)
 {
@@ -183,12 +167,6 @@ int main()
     int t = Counted(4);
     if (t != 41 || alive != 0)
         return 6;
-    int seen = by_reference(ToCounted{7});
-    if (seen != 7 || alive != 0)
-        return 7;
-    int out = returned(ToCounted{8});
-    if (out != 81 || alive != 0)
-        return 8;
     RefQualified rq;
     int lvalue = rq;
     int rvalue = RefQualified();

@@ -33,7 +33,7 @@ sema2-conversion-functions-ill-formed.cpp:43:24: error: type 'double' cannot be 
 sema2-conversion-functions-ill-formed.cpp:43:24: note: insert an explicit cast to silence this issue
 sema2-conversion-functions-ill-formed.cpp:44:28: error: invalid operands to binary expression ('int *' and 'double') [expr.compound]
 sema2-conversion-functions-ill-formed.cpp:45:20: error: invalid operands to binary expression ('Dbl' and 'int') [expr.compound]
-sema2-conversion-functions-ill-formed.cpp:46:16: error: -fsema2 does not analyse a call of an object of class type yet [over.call.object]
+sema2-conversion-functions-ill-formed.cpp:46:16: error: type 'T' does not provide a call operator [over.call.object]
 sema2-conversion-functions-ill-formed.cpp:47:23: error: value of type 'E' is not contextually convertible to 'bool' [conv]
 sema2-conversion-functions-ill-formed.cpp:48:22: error: no viable conversion from returned value of type 'E' to function return type 'int' [dcl.init]
 sema2-conversion-functions-ill-formed.cpp:49:22: error: no viable conversion from returned value of type 'N' to function return type 'int' [dcl.init]

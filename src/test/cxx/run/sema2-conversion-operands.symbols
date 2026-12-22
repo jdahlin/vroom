@@ -7,7 +7,7 @@ _ZN2RIcvRiEv weak comdat
 _ZN5ToDercvR3DerEv weak comdat
 _ZNK1FcvdEv weak comdat
 _ZNK1IcviEv weak comdat
-_ZNK1LcvlEv weak comdat
+_ZNK1LcvxEv weak comdat
 _ZNK2EBcvbEv weak comdat
 _ZNK2FncvPFiiEEv weak comdat
 _ZNK2PTcvPiEv weak comdat
@@ -15,7 +15,7 @@ _ZNK2PXcvP1XEv weak comdat
 _ZNK2SEcv2EnEv weak comdat
 _ZNK3AnycvPT_IiEEv weak comdat
 _ZNK3BoxIiEcvS_IT_EIcEEv weak comdat
-_ZNK3BoxIiEcvS_IT_EIlEEv weak comdat
+_ZNK3BoxIiEcvS_IT_EIxEEv weak comdat
 _ZNK3BoxIiEcviEv weak comdat
 _ZNK3StrixEi weak comdat
 _Zpl1MS_ weak comdat

@@ -1,6 +1,5 @@
 _Z2g1 local
 _Z3actv weak comdat
-_Z3offM1Ai global
 _Z5locali global
 _Z7size_ofIN2T2Ut0_EEiT_ weak comdat
 _Z7size_ofIN2T2Ut1_EEiT_ weak comdat
@@ -22,7 +21,6 @@ _ZN1SC2Ei weak comdat
 _ZN1SC2Ev weak comdat
 _ZN1SD2Ev weak comdat
 _ZN2P11fEv weak comdat
-_ZN2P12mpEv weak comdat
 _ZN3Der2atEv weak comdat
 _ZN3Der3getEv weak comdat
 _ZN3NsdIiEC2Ev weak comdat

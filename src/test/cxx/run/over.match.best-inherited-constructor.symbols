@@ -1,0 +1,5 @@
+_ZN4BaseC2Ev weak comdat
+_ZN7DerivedC2ERKS_ weak comdat
+_ZN7DerivedC2Eiii weak comdat
+_ZN7DerivedC2Ev weak comdat
+main global

@@ -25,6 +25,9 @@ enum class EvaluationPurpose : uint8_t {
        called or modified, and a node with no value is marked so that a
        tree is walked once */
     Folding,
+    /* the initial value of an object of static storage duration: as
+       Language, and also what clang computes though /5 forbids it */
+    StaticObject,
 };
 
 enum class EvaluationStatus : uint8_t {
@@ -45,6 +48,8 @@ enum class Violation : uint8_t {
     OutsideLifetime,        /* [basic.life]/1 */
     InitializerNotConstant, /* [expr.const]/4 */
     Modification,           /* [expr.const]/5.16 */
+    ReinterpretCast,        /* [expr.const]/5.15 */
+    CastFromVoid,           /* [expr.const]/5.14 */
     NonConstexprCall,       /* [expr.const]/5.2 */
     EnumerationRange,       /* [expr.static.cast]/10 */
     Operation,              /* [expr.const]/5.7, `operation.fault` */
@@ -86,6 +91,16 @@ struct EvaluationResult {
     const char *subclause = "";
     const char *what = "";
 };
+
+/* [impl.clang]: an object larger than this is not evaluated */
+static constexpr uint64_t object_size_limit = ConstantAddress::size_limit;
+
+inline Type innermost_element(Type type)
+{
+    while (auto array = type.as_array())
+        type = array->element();
+    return type;
+}
 
 /* a value, or none: why is the evaluator's `failure` (in two registers:
    every node evaluated returns one) */
@@ -253,6 +268,7 @@ class Evaluator
     Evaluated within_enumeration(Expression conversion, uint64_t operand,
                                  uint64_t converted);
     Evaluated binary(Expression e);
+    Evaluated three_way(Expression e, Evaluated left, Evaluated right);
     Evaluated probe(Expression e);
     Evaluated discard(Expression e);
     /* ---- 128-bit integers (wide.cpp) ---- */
@@ -290,6 +306,8 @@ class Evaluator
     Evaluated member_object(Expression access, ConstantAddress object,
                             Class owner);
     Evaluated temporary(Expression materialize, bool extend);
+    Evaluated base_to_derived(Expression at, ConstantAddress object, Type base,
+                              Type derived);
     Evaluated derived_to_base(Expression at, ConstantAddress object,
                               Type derived, Type base);
     /* ... of an assignment, which makes the members of a union on the way
@@ -372,12 +390,29 @@ class Evaluator
     Evaluated compared_bytes(Expression call, bool strings);
     Evaluated searched_bytes(Expression call, bool length);
     Evaluated copied_bytes(Expression call, bool overlapping);
-    Evaluated multiplied(Expression call);
+    Evaluated overflowing(Expression call, BuiltinId id);
+    Evaluated carried(Expression call, bool subtract);
+    Evaluated arithmetic(Expression call, BuiltinId id);
+    /* (object-size.cpp) */
+    struct Extent;
+    static Optional<Extent> base_extent(Optional<Extent> derived, Type from,
+                                        Type to);
+    Optional<Extent> extent_of(Expression glvalue);
+    Optional<Extent> pointer_extent(Expression pointer);
+    Evaluated object_size(Expression call);
+    Evaluated unknown_size(Expression call, Expression pointer, uint64_t kind);
+    /* (builtin-arithmetic.cpp) */
+    Optional<uint64_t>
+    arithmetic_builtin(Expression call, BuiltinId id,
+                       CheckedSpan<const uint64_t> operands) const;
     /* a call of `f` for the object `object`, with the arguments of
-       `call` when it has them */
+       `call` when it has them; `bound`: the parameters made already */
     Evaluated invoke(Expression call, Function f, ConstantAddress object,
-                     ConstantAddress into, bool arguments);
+                     ConstantAddress into, bool arguments,
+                     Optional<uint32_t> bound = {});
     bool bind_parameters(Expression call, Function f);
+    bool bind_parameter(Expression call, Function f, Type type,
+                        Expression argument);
     Optional<Function> member_pointer_callee(Expression call,
                                              ConstantAddress &object);
     /* [class.virtual]/2: the final overrider of `f` for the object, which
@@ -406,6 +441,12 @@ class Evaluator
     bool folding() const
     {
         return purpose == EvaluationPurpose::Folding;
+    }
+    /* the casts [expr.const]/5.14 and /5.15 forbid are evaluated all the
+       same */
+    bool casts_addresses() const
+    {
+        return purpose != EvaluationPurpose::Language || reads_floating;
     }
     Context &context;
     ConstantMemory &memory;

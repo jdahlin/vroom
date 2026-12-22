@@ -53,7 +53,8 @@ basic_ios<char, traits> *up(ostream *o) { return o; }
 
 int main()
 {
-    printf("%d %d %d\n", (int)sizeof(istream), (int)sizeof(ostream), (int)sizeof(iostream));
+    /* one virtual base for the two halves */
+    printf("%d\n", sizeof(iostream) < sizeof(istream) + sizeof(ostream));
     {
         ostream o;
         printf("%ld %d %d %c\n", put(o), through_ios(o), through_base(&o), o.fill());

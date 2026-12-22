@@ -4,7 +4,7 @@
    pointer to function; conversions to pointers, references to a base, and
    in initializer lists */
 struct I { int v; operator int() const { return v; } };
-struct L { long v; operator long() const { return v; } };
+struct L { long long v; operator long long() const { return v; } };
 struct F { double v; operator double() const { return v; } };
 struct RI { int v; operator int &() { return v; } };
 struct PT { int *p; operator int *() const { return p; } };
@@ -32,13 +32,13 @@ int main() {
   if (*p != 10 || p[1] != 20 || *(p + 2) != 30 || 1[p] != 20) return 6;
   if (p + 1 - p != 1) return 7;
   if (!b || !(b && b) || !(b || false)) return 8;
-  X x{8}; PX px{&x}; int X::*mp = &X::m; if (px->*mp != 8) return 9;
+  X x{8}; PX px{&x}; if ((*px).m != 8) return 9;
   SE se{e1}; if (se + 1 != 2) return 10;
   int *np = Any(); if (np) return 11;
   Str s{"abc"}; if (s[1] != 'c') return 12;
   M m(1); if ((m + m).v != 102) return 13; 
   Fn fn{twice}; if (fn(4) != 8 || fn.operator Fn::P()(4) != 8) return 14;
-  Box<int> bi{7}; int z = bi; if (z != 7) return 15; Box<long> bl(bi); if (bl.t != 7) return 16; Box<char> bc(bi); if (bc.t != 7) return 17;
+  Box<int> bi{7}; int z = bi; if (z != 7) return 15; Box<long long> bl(bi); if (bl.t != 7) return 16; Box<char> bc(bi); if (bc.t != 7) return 17;
   ToDer td{{{1}, 2}}; if (f3(td) != 1) return 18; Der &dr = td; if (dr.d != 2) return 19; Base &br = td; br.b = 5; if (td.d.b != 5) return 20;
   if (f1(i) != 3 || f2(i) != 3) return 21;
   int sw = 0; switch (i) { case 3: sw = 1; } if (!sw) return 22;

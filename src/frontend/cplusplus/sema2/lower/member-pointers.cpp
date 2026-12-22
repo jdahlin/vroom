@@ -295,7 +295,11 @@ Value Lowering::member_pointers_compared(Expression e, FunctionBuilder &b)
 Value Lowering::member_through_pointer(Expression e, FunctionBuilder &b)
 {
     Value object = address(e.left(), b);
-    return b.offset(object, expression(e.right(), b));
+    Value member = expression(e.right(), b);
+    /* (a refusal's stand-in is no offset) */
+    if (failed)
+        return object;
+    return b.offset(object, member);
 }
 
 /* [expr.mptr.oper]/6: the function (object.*pointer)() calls and its

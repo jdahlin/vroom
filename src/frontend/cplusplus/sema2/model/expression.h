@@ -157,6 +157,12 @@ enum class ExpressionKind : uint8_t {
     DependentScopeName,     /* [temp.dep.expr]/3: Q::name, the
                                nested-name-specifier's type Q dependent
                                (unresolved_name(), scoped_qualifier()) */
+    OverloadSet,            /* [over.over]: an id-expression naming several
+                               functions or function templates (or a
+                               template-id of these), & before it or not:
+                               one is chosen by the target type; it is an
+                               operand of a conversion alone (overloads(),
+                               overload_arguments(), overload_address()) */
     VariableTemplateId,     /* [temp.names]: a variable template's
                                template-id with a dependent argument
                                (written_variable(): the written
@@ -248,6 +254,7 @@ enum class BinaryOperator : uint8_t {
     BitAnd,
     BitXor,
     BitOr,
+    ThreeWay, /* [expr.spaceship] */
 };
 
 /* how a conversion was written: none (implicit), or the cast that wrote
@@ -259,6 +266,7 @@ enum class WrittenCast : uint8_t {
     Functional, /* T ( e ) */
     Static,
     Reinterpret,
+    Const,
 };
 
 /* [conv]: the standard conversions the model has, besides [conv.lval] */
@@ -299,6 +307,15 @@ enum class ConversionKind : uint8_t {
                            null); [expr.ref]/6.2, [dcl.init.ref]/5: a
                            glvalue of a derived class as its base class
                            subobject, a glvalue of the same category */
+    BaseToDerived,      /* [expr.static.cast]/2, /11: the reverse, the object
+                           the base class subobject is of */
+    Pointer,            /* [expr.reinterpret.cast]/6-/8, /11: a pointer to a
+                           pointer of another type, or a glvalue as one of
+                           another type: the same address */
+    PointerFromVoid,    /* [expr.static.cast]/13: "pointer to cv void" to a
+                           pointer to an object type, the same address */
+    IntegralToPointer,  /* [expr.reinterpret.cast]/5 */
+    PointerToIntegral,  /* [expr.reinterpret.cast]/4 */
     MemberOfBase,       /* [conv.mem]/2: a pointer to member of a base class
                            to one of a class derived from it */
     MemberOfDerived,    /* [expr.static.cast]/12: the reverse */
@@ -428,6 +445,8 @@ class Expression : public Handle<ExpressionIndex>
            no other expression has a reference type, [expr.type]/1) */
         return type().is_dependent() || type().as_reference();
     }
+    /* a <=>'s value of operands that are not ordered */
+    int8_t unordered_value() const;
     /* [temp.dep.constexpr]: a value-dependent expression: a template
        parameter's value, or an expression made of one or of a
        type-dependent expression (a walk of its operands) */
@@ -450,6 +469,13 @@ class Expression : public Handle<ExpressionIndex>
     /* (written with a nested-name-specifier) */
     bool unresolved_qualified() const;
     Expression dependent_object() const;
+    /* an OverloadSet's functions and function templates, the explicit
+       template arguments (the first template's written specialization),
+       and whether & was written */
+    uint32_t overload_count() const;
+    Declaration overload(uint32_t i) const;
+    Optional<SpecializationIndex> overload_arguments() const;
+    bool overload_address() const;
     /* a DependentScopeName's nested-name-specifier's type */
     Type scoped_qualifier() const;
     /* a VariableTemplateId's template and arguments, as written */

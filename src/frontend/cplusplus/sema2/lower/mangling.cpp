@@ -7,10 +7,13 @@
 
 #include "common/fail.h"
 
+#include <array>
 #include <string.h>
 
 namespace cplusplus::sema2
 {
+
+static constexpr std::array<char, 13> unnamed_namespace = {"_GLOBAL__N_1"};
 
 /*
  * [abi:mangling-structure]: the section exempts the names of entities with
@@ -40,7 +43,7 @@ bool Mangler::is_exempt(Declaration entity) const
                 next && next->binding())
                 return false;
     }
-    return entity.scope().is_global() && !entity.has_internal_linkage();
+    return entity.scope().is_global() && !entity.declared_internal();
 }
 
 void Mangler::implicit_member_symbol(Class c, itanium::Terminal variant)
@@ -577,13 +580,10 @@ void Mangler::nested_name(Declaration entity,
         cv_qualifiers(function->object_qualifiers());
         ref_qualifier(function->ref_qualifier());
     }
-    auto owner = entity.scope().owner();
-    if (!owner) {
-        context.not_yet(entity.where(), "abi:mangling-scope",
-                        "a local class or enumeration in a mangled name");
-        return;
-    }
-    prefix(*owner);
+    if (auto owner = entity.scope().owner())
+        prefix(*owner);
+    else
+        local_entity = true;
     entity_name(entity, dependent);
     writer.write(itanium::Terminal::EEnd);
 }
@@ -671,6 +671,8 @@ bool Mangler::is_std(Declaration entity) const
     if (!entity.as_namespace() || !entity.scope().is_global())
         return false;
     size_t length = 0;
+    if (entity.name() == Name(0))
+        return false;
     const char *spelled = context.spelling(entity.name(), &length);
     return length == 3 && !memcmp(spelled, "std", 3);
 }
@@ -741,9 +743,26 @@ void Mangler::unqualified_name(Declaration entity)
             writer.write(itanium::Terminal::D2BaseDestructor);
         return;
     }
-    /* ([impl.clang]: none before an anonymous union's or an operator) */
-    if (entity.has_internal_linkage() && !entity.name().is_operator() &&
-        !(entity.as_variable() && entity.name() == Name(0)))
+    /* [abi:mangle.name], [impl.clang]: an unnamed namespace's name */
+    if (entity.as_namespace() && entity.name() == Name(0)) {
+        writer.source_name(unnamed_namespace.data(),
+                           unnamed_namespace.size() - 1);
+        return;
+    }
+    if ((entity.as_class() || entity.as_enumeration()) &&
+        entity.name() == Name(0)) {
+        unnamed_type_name(entity);
+        return;
+    }
+    /* [impl.clang]: L for one declared so, not for a member of an unnamed
+       namespace, an operator or an anonymous union's variable */
+    bool internal = entity.declared_internal();
+    if (auto t = entity.as_template())
+        if (auto pattern = t->pattern())
+            internal = pattern->declared_internal();
+    bool plain = !entity.name().is_operator() &&
+                 !(entity.as_variable() && entity.name() == Name(0));
+    if (internal && plain && !entity.scope().in_unnamed_namespace())
         writer.write(itanium::Terminal::LInternalLinkage);
     /* [abi:mangling-operator]: "<operator-name>": an operator function's
        name, by its operator and (of + - * &) whether it is unary */
@@ -776,21 +795,6 @@ void Mangler::unqualified_name(Declaration entity)
             return;
         }
     }
-    /* [abi:mangle.name]: "<unnamed-type-name> ::= Ut [ <nonnegative number>
-       ] _", of a member: its place among its class's unnamed types */
-    if (entity.name() == Name(0) && !entity.as_variable() &&
-        entity.scope().owner() && entity.scope().owner()->as_class()) {
-        uint32_t before = 0;
-        for (Declaration other : entity.scope()) {
-            if (other == entity)
-                break;
-            bool type = other.as_class() || other.as_enumeration();
-            before += static_cast<uint32_t>(type && other.name() == Name(0));
-        }
-        writer.write(itanium::Terminal::UtUnnamedType);
-        writer.ordinal_underscore(before);
-        return;
-    }
     /* [impl.clang]: an anonymous union variable has its first named member's
        name */
     if (auto variable = entity.as_variable();
@@ -810,6 +814,37 @@ void Mangler::unqualified_name(Declaration entity)
         return;
     }
     source_name(entity.name());
+}
+
+/* [abi:mangling.named]: "<unnamed-type-name> ::= Ut [ <nonnegative number> ]
+   _", numbered in its class; [impl.clang]: one of a namespace is unique to
+   the translation unit, $_N in the order symbols name them */
+void Mangler::unnamed_type_name(Declaration entity)
+{
+    Scope in = entity.scope();
+    if (in.kind() == ScopeKind::Namespace) {
+        /* (`$_` and at most ten digits) */
+        std::array<char, 16> spelled{'$', '_'};
+        size_t length = 2;
+        uint32_t number = context.unit_number(entity);
+        uint32_t scale = 1;
+        while (number / scale >= 10)
+            scale *= 10;
+        for (; scale; scale /= 10)
+            spelled[length++] = static_cast<char>('0' + number / scale % 10);
+        writer.source_name(spelled.data(), length);
+        return;
+    }
+    uint64_t before = 0;
+    for (Declaration other : in) {
+        if (other == entity)
+            break;
+        if (other.name() == Name(0) &&
+            (other.as_class() || other.as_enumeration()))
+            before++;
+    }
+    writer.write(itanium::Terminal::UtUnnamedType);
+    writer.ordinal_underscore(before);
 }
 
 /* the <operator-name> of the operator function `f`: the row of
@@ -1114,6 +1149,18 @@ void Mangler::compound_type(Type written)
         writer.write(itanium::Terminal::NNestedName);
         nested_prefix(dependent->qualifier);
         source_name(dependent->name);
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    }
+    /* [abi:mangling-type]: "<type> ::= u <source-name> [<template-args>]"
+       (clang's, of a transformation) */
+    if (auto made = written.as_transformation()) {
+        writer.write(itanium::Terminal::UVendorType);
+        const char *keyword =
+            type_transformation_names[static_cast<size_t>(made->which)];
+        writer.source_name(keyword, strlen(keyword));
+        writer.write(itanium::Terminal::ITemplateArgs);
+        type(made->operand);
         writer.write(itanium::Terminal::EEnd);
         return;
     }

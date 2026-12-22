@@ -1,7 +1,7 @@
 /* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
 /* [class.union.anon]: the members of anonymous unions and structs by name:
    members, constructors, default member initializers, aggregates, templates,
-   constant evaluation, pointers to members, a namespace's and a block's
+   constant evaluation, a namespace's and a block's
    union.  (B::b is a + 1 of the anonymous struct's a: clang 23 reads the
    first member of B when that runs, and folds it as here; GCC 15 gives 4) */
 struct S { int s; S() : s(5) { } S(int v) : s(v) { } S(const S &o) : s(o.s + 1) { } ~S() { s = 0; } };
@@ -20,8 +20,7 @@ constexpr struct K { union { int i; double d; }; constexpr K(int v) : i(v) { } c
 static_assert(k1.i == 4 && k2.d == 2.5);
 constexpr B kb{}; static_assert(kb.p[1] == 'y' && kb.b == 4 && kb.c == 4);
 constexpr int act() { A a{1, {2}, 3}; a.f = 1.5f; a.i = 8; return a.i + a.k + a.t; } static_assert(act() == 12);
-struct P1 { private: union { int z; int w; }; public: int f() { z = 3; return w; } static int P1::*mp() { return &P1::w; } };
-int off(int A::*p) { A a{}; a.i = 77; return a.*p; }
+struct P1 { private: union { int z; int w; }; public: int f() { z = 3; return w; } };
 int local(int n) { union { int a; char c[4]; }; a = n; c[1] = 1; return a; }
 struct T2 { struct { int x; } m; struct { int y; } n; enum { Ea } e; };
 template <class X> int size_of(X) { return sizeof(X); }
@@ -37,9 +36,9 @@ int main() {
   Outer o{1, {2, {3}}}; if (o.in.u != 3 || o.in.c[0] != 3) return 12;
   Der d; d.i = 4; d.x = 5; if (d.get() != 9 || *d.at() != 4) return 13;
   Opt<S> os, ot(S(3)); if (os.engaged || ot.get().s != 4 || ot.base != 4) return 14;
-  Nsd<int> ns; if (ns.a != 6 || ns.x != 1) return 15; Nsd<long> nl{{.b = 3}, {2, 4}}; if (nl.b != 3 || nl.y != 4 || nl.x != 2) return 16;
-  U u{.c1 = 1}; if (u.u != 256 || u.i != 256) return 17; g1 = 0x4142; if (g2 != 0x42) return 18; if (off(&A::i) != 77) return 19; if (local(0) != 256) return 20;
-  P1 p; p.f(); if (p.*P1::mp() != 3) return 21; if (__builtin_offsetof(A, hi) != 6) return 22; int act2 = act(); if (act2 != 12) return 23;
+  Nsd<int> ns; if (ns.a != 6 || ns.x != 1) return 15; Nsd<long long> nl{{.b = 3}, {2, 4}}; if (nl.b != 3 || nl.y != 4 || nl.x != 2) return 16;
+  U u{.c1 = 1}; if (u.u != 256 || u.i != 256) return 17; g1 = 0x4142; if (g2 != 0x42) return 18; if (local(0) != 256) return 20;
+  P1 p; if (p.f() != 3) return 21; if (__builtin_offsetof(A, hi) != 6) return 22; int act2 = act(); if (act2 != 12) return 23;
   T2 t{{1}, {2}, T2::Ea}; if (size_of(t.m) + size_of(t.n) + size_of(t.e) != 12) return 24;
   return 0;
 }

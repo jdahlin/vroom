@@ -144,6 +144,13 @@ static Optional<Type> placeholder_part(Context &context, Type p, Type a)
             return none_value;
         return placeholder_part(context, array->element(), from->element());
     }
+    if (auto member = p.as_member_pointer()) {
+        auto from = a.as_member_pointer();
+        if (!from || !(from->class_type() == member->class_type()))
+            return none_value;
+        return placeholder_part(context, member->member_type(),
+                                from->member_type());
+    }
     auto function = p.as_function_type();
     auto from = a.as_function_type();
     if (!function || !from)
@@ -172,10 +179,21 @@ static Type replaced(Context &context, Location at, Type p, Type u)
         Type element = replaced(context, at, array->element(), u);
         if (array->has_bound())
             return context.array_of(element, array->bound());
+        if (array->has_dependent_bound())
+            return context.dependent_array_of(
+                element, context.expression(array->dependent_bound()));
         return context.array_of(element, none_value);
     }
+    if (auto member = p.as_member_pointer())
+        return context.qualified(
+            context.member_pointer_to(
+                member->class_type(),
+                replaced(context, at, member->member_type(), u)),
+            p.qualifiers());
     FunctionType function = *p.as_function_type();
     FunctionParameters list = context.parameters_start();
+    list.object_cv = function.qualifiers().cv;
+    list.object_ref = function.qualifiers().ref;
     list.variadic = function.is_variadic();
     list.non_throwing = function.is_noexcept();
     for (Type parameter : function.parameter_types())

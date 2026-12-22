@@ -1,0 +1,200 @@
+/*
+ * type-transformation.cpp: [ext:clang_type_traits] clang's type
+ * transformations; each is the member type of the class template of
+ * <type_traits> ([meta.trans]) its name says.
+ */
+#include "type-transformation.h"
+#include "declarations.h"
+
+namespace cplusplus::sema2
+{
+
+Analysed<Type> TypeTransformationRules::written(ClangTypeTransformation written)
+{
+    auto [keyword, operand] = syntax::type_transformation_parts(written);
+    Optional<TypeTransformation> which;
+    uint8_t at = 0;
+    for (const char *name : type_transformation_names) {
+        if (context.spells(keyword, name))
+            which = static_cast<TypeTransformation>(at);
+        at++;
+    }
+    if (!which || !operand)
+        return context.not_yet(written, "ext.clang",
+                               "this type transformation");
+    auto type = DeclarationRules(context).type_id(operand);
+    if (!type)
+        return type.failure();
+    return transformed(context.location(written), *which, *type);
+}
+
+/* [basic.type.qualifier]/3: "An array type whose elements are cv-qualified
+   is also considered to have the same cv-qualifications as its elements":
+   removed from an array, they are from its elements */
+Type TypeTransformationRules::without(Type type, CvQualifiers removed)
+{
+    if (auto array = type.as_array()) {
+        if (array->has_dependent_bound())
+            return context.dependent_array_of(
+                without(array->element(), removed),
+                context.expression(array->dependent_bound()));
+        if (!array->has_bound())
+            return context.array_of(without(array->element(), removed),
+                                    none_value);
+        return context.array_of(without(array->element(), removed),
+                                array->bound());
+    }
+    CvQualifiers left = type.qualifiers();
+    left.const_ = left.const_ && !removed.const_;
+    left.volatile_ = left.volatile_ && !removed.volatile_;
+    return type.unqualified().qualified(left);
+}
+
+/* [meta.trans.sign]: the signed or unsigned integer type of the operand's
+   rank, or of its size (an enumeration, wchar_t, char8_t, ...: "the ...
+   integer type with smallest rank for which sizeof(T) == sizeof(type)"),
+   "with the same cv-qualifiers" */
+Analysed<Type> TypeTransformationRules::with_signedness(Location at, Type type,
+                                                        bool to_signed)
+{
+    struct Pair {
+        FundamentalType signed_, unsigned_;
+    };
+    static constexpr std::array pairs{
+        Pair{.signed_ = FundamentalType::SignedChar,
+             .unsigned_ = FundamentalType::UnsignedChar},
+        Pair{.signed_ = FundamentalType::ShortInt,
+             .unsigned_ = FundamentalType::UnsignedShortInt},
+        Pair{.signed_ = FundamentalType::Int,
+             .unsigned_ = FundamentalType::UnsignedInt},
+        Pair{.signed_ = FundamentalType::LongInt,
+             .unsigned_ = FundamentalType::UnsignedLongInt},
+        Pair{.signed_ = FundamentalType::LongLongInt,
+             .unsigned_ = FundamentalType::UnsignedLongLongInt},
+        Pair{.signed_ = FundamentalType::Int128,
+             .unsigned_ = FundamentalType::UnsignedInt128},
+    };
+    Optional<Pair> found;
+    bool integral =
+        !type.as_array() &&
+        (type.unqualified().is_enumeration() ||
+         (type.unqualified().is_integral() &&
+          !(type.unqualified() == Type::fundamental(FundamentalType::Bool))));
+    if (integral) {
+        Type operand = type.unqualified();
+        for (Pair pair : pairs)
+            if (operand == Type::fundamental(pair.signed_) ||
+                operand == Type::fundamental(pair.unsigned_))
+                found = pair;
+        auto layout = context.layout(operand);
+        for (Pair pair : pairs)
+            if (!found && layout &&
+                context.layout(Type::fundamental(pair.signed_))->size ==
+                    layout->size)
+                found = pair;
+    }
+    if (!found) {
+        const char *name = "make_unsigned";
+        if (to_signed)
+            name = "make_signed";
+        return context.ill_formed(at, "meta.trans.sign",
+                                  "'{}' is only compatible with non-bool "
+                                  "integers and enum types, but was given "
+                                  "'{}'",
+                                  name, type);
+    }
+    FundamentalType made = found->unsigned_;
+    if (to_signed)
+        made = found->signed_;
+    return Type::fundamental(made).qualified(type.qualifiers());
+}
+
+Analysed<Type> TypeTransformationRules::transformed(Location at,
+                                                    TypeTransformation which,
+                                                    Type operand)
+{
+    if (operand.is_dependent())
+        return context.type_transformation(which, operand);
+    constexpr CvQualifiers cv{.const_ = true, .volatile_ = true};
+    auto reference = operand.as_reference();
+    Type referred = operand;
+    if (reference)
+        referred = reference->referred();
+    switch (which) {
+    case TypeTransformation::RemoveCv:
+        return without(operand, cv);
+    case TypeTransformation::RemoveConst:
+        return without(operand, {.const_ = true});
+    case TypeTransformation::RemoveVolatile:
+        return without(operand, {.volatile_ = true});
+    case TypeTransformation::RemoveRestrict:
+        /* (sema2's types have no restrict) */
+        return operand;
+    case TypeTransformation::RemoveReference:
+        return referred;
+    case TypeTransformation::RemoveCvref:
+        return without(referred, cv);
+    case TypeTransformation::RemovePointer:
+        if (!operand.as_array())
+            if (auto pointer = operand.unqualified().as_pointer())
+                return pointer->pointee();
+        return operand;
+    case TypeTransformation::RemoveExtent:
+        if (auto array = operand.as_array())
+            return array->element();
+        return operand;
+    case TypeTransformation::RemoveAllExtents: {
+        Type element = operand;
+        while (auto array = element.as_array())
+            element = array->element();
+        return element;
+    }
+    /* [meta.trans.ptr]: "If T names a referenceable type or a cv void
+       type then the member typedef type names the same type as
+       remove_reference_t<T>*" */
+    case TypeTransformation::AddPointer:
+        return context.pointer_to(referred);
+    case TypeTransformation::AddLvalueReference:
+        if (operand.is_void())
+            return operand;
+        return context.reference_to(operand, true);
+    case TypeTransformation::AddRvalueReference:
+        if (operand.is_void())
+            return operand;
+        return context.reference_to(operand, false);
+    /* [meta.trans.other] decay: "Let U be remove_reference_t<T>.  If
+       is_array_v<U> is true, the member typedef type equals
+       remove_extent_t<U>*.  If is_function_v<U> is true, the member
+       typedef type equals add_pointer_t<U>.  Otherwise the member typedef
+       type equals remove_cv_t<U>." */
+    case TypeTransformation::Decay:
+        if (auto array = referred.as_array())
+            return context.pointer_to(array->element());
+        if (referred.as_function_type())
+            return context.pointer_to(referred);
+        return without(referred, cv);
+    case TypeTransformation::MakeSigned:
+        return with_signedness(at, operand, true);
+    case TypeTransformation::MakeUnsigned:
+        return with_signedness(at, operand, false);
+    /* [meta.trans.other] underlying_type: "Mandates: T is not an
+       incomplete enumeration type" */
+    case TypeTransformation::UnderlyingType: {
+        if (operand.as_array() || !operand.unqualified().is_enumeration())
+            return context.ill_formed(at, "meta.trans.other",
+                                      "only enumeration types have "
+                                      "underlying types");
+        FundamentalType underlying =
+            operand.unqualified().as_enumeration()->underlying_type();
+        if (underlying == FundamentalType::None)
+            return context.ill_formed(at, "meta.trans.other",
+                                      "cannot determine underlying type of "
+                                      "incomplete enumeration type '{}'",
+                                      operand);
+        return Type::fundamental(underlying);
+    }
+    }
+    VBUG("a type transformation of no rule");
+}
+
+} // namespace cplusplus::sema2

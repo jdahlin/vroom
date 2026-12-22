@@ -125,6 +125,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
         break;
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::OverloadSet:
         break;
     case ExpressionKind::Requires:
         shape.list = p.requires_.list;

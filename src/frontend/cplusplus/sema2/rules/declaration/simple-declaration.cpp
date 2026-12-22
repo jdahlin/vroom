@@ -403,7 +403,6 @@ DeclarationRules::function_declarator(const DeclaratorMeaning &meaning,
         return context.not_yet(parts.initializer, "dcl.fct.def",
                                "an initializer of a function declarator");
     }
-    Optional<Declaration> last = context.scope().last();
     Analysed<Function> declared =
         function_declaration(meaning, meaning.type, specifiers);
     if (!declared)
@@ -412,9 +411,10 @@ DeclarationRules::function_declarator(const DeclaratorMeaning &meaning,
     if (qualified_declarator &&
         declared->where() == context.location(meaning.id))
         return no_previous_declaration(meaning.id, true, false);
+    /* (its first declaration: where it was declared) */
     return noreturn_declared(meaning, specifiers.attributes,
                              Function(*declared),
-                             !(context.scope().last() == last));
+                             declared->where() == context.location(meaning.id));
 }
 
 Checked DeclarationRules::noreturn_declared(const DeclaratorMeaning &meaning,
@@ -484,11 +484,8 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
     if (static_ && context.scope().is_block())
         return context.ill_formed(specifiers.storage.at, "dcl.stc",
                                   "a static function declared in a block");
-    /* [basic.link]/6: a block-scope function declaration declares a
-       member of the innermost enclosing namespace */
     if (context.scope().is_block())
-        return context.not_yet(id, "basic.link",
-                               "a block-scope function declaration");
+        return block_function(meaning, returns, specifiers);
     /* [dcl.fct]/6: "A function type with a cv-qualifier-seq or a
        ref-qualifier (including a type named by typedef-name ([dcl.typedef],
        [temp.param])) shall appear only as: the function type for a
@@ -556,19 +553,28 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
         /* [namespace.udecl]/14: a function a using-declaration introduced
            is overloaded by one of another parameter-type-list; of the same
            the program is ill-formed (clang's words) */
-        if (entry.entry().is_using()) {
+        bool introduced = entry.entry().is_using();
+        if (introduced) {
             auto function = previous.as_function();
-            if (function && !(function->parameters() == parameters))
+            auto t = previous.as_template();
+            if ((function && !(function->parameters() == parameters)) ||
+                (t && t->templated() == DeclarationKind::Function))
                 continue;
-            return using_conflict(id, entry.entry());
+            /* [dcl.link]/6: one function with C language linkage, whatever
+               the namespaces */
+            bool c_function = function && context.c_linkage() &&
+                              function->has_c_language_linkage();
+            if (!c_function && !previous.as_class() &&
+                !previous.as_enumeration())
+                return using_conflict(id, entry.entry());
         }
         /* [basic.scope.declarative]/4: declarations of one name in one
            declarative region "shall all refer to the same entity, or all
            refer to functions and function templates" */
-        if (previous.as_class())
-            return context.not_yet(id, "class.name",
-                                   "a class and a variable or function of "
-                                   "one name");
+        /* [basic.scope.hiding]/2: the function's name hides a class's or
+           enumeration's */
+        if (previous.as_class() || previous.as_enumeration())
+            continue;
         /* [temp.over.link]/1: a function and a function template of one
            name are always two, overloads of each other */
         if (auto earlier = previous.as_template())
@@ -585,6 +591,14 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
             (name.is_conversion() &&
              !(function->declared_return_type() == returns)))
             continue;
+        /* (a member of a class template, declared out of it) */
+        if (!(function->return_type() == returns) &&
+            function->return_type().is_dependent() && returns.is_dependent() &&
+            TemplateRules(context).equivalent(
+                function->return_type(), returns) != Equivalence::Different)
+            return context.not_yet(id, "temp.over.link",
+                                   "a redeclaration whose return type has "
+                                   "this dependent expression");
         /* [over.load]/2.1: "Function declarations that differ only in the
            return type ... cannot be overloaded" */
         if (!(function->declared_return_type() == returns))
@@ -609,7 +623,7 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
         /* [dcl.stc]/6: "each declaration declaring ... the same
            overloading of a function name shall imply the same linkage"
            (one without static keeps the earlier's: [basic.link]/3.1) */
-        if (static_ && !function->has_internal_linkage())
+        if (static_ && !function->declared_internal())
             return context.ill_formed(id, "dcl.stc",
                                       "a static declaration after a "
                                       "non-static one");
@@ -890,9 +904,15 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                                   "'constinit'");
     /* [basic.link]/6: a block-scope extern declaration names a member of
        the innermost enclosing namespace */
-    if (block && extern_)
-        return context.not_yet(specifiers.storage.at, "basic.link",
-                               "a block-scope extern declaration");
+    if (block && extern_) {
+        /* (clang's words) */
+        if (initializer)
+            return context.ill_formed(id, "dcl.init",
+                                      "declaration of block scope identifier "
+                                      "with linkage cannot have an "
+                                      "initializer");
+        return block_variable(id, type);
+    }
     /* [basic.start.main]/3: "A program that declares a variable main at
        global scope ... is ill-formed" */
     MainFunction main(context);
@@ -971,6 +991,16 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         !(static_member_declaration && constexpr_.kind == ConstexprKind::None))
         return context.ill_formed(id, "dcl.ref",
                                   "a reference without an initializer");
+    /* [depr.static.constexpr]/1: "For compatibility with prior C++
+       International Standards, a constexpr static data member may be
+       redundantly redeclared outside the class with no initializer" */
+    if (class_member && !static_member_declaration && !initializer)
+        if (auto previous = context.scope().find(context.name(id)))
+            if (auto earlier = previous->as_variable();
+                earlier && earlier->is_constexpr() &&
+                (type.is_const() ||
+                 constexpr_.kind == ConstexprKind::Constexpr))
+                return *earlier;
     /* [dcl.init]/7: "If a program calls for the
        default-initialization of an object of a const-qualified type T, T
        shall be a const-default-constructible class type" */
@@ -1046,15 +1076,32 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         return checked.failure();
     Name name = context.name(id);
     Optional<Variable> defined;
-    if (auto introduced = context.scope().introduction(name);
-        introduced && introduced->kind() == DeclarationKind::Using &&
-        !LookupEntry(*introduced).target().as_data_member())
+    auto introduced = context.scope().introduction(name);
+    auto previous = context.scope().find(name);
+    /* [basic.scope.hiding]/2: the variable's name hides a class's or
+       enumeration's */
+    if (previous && (previous->as_class() || previous->as_enumeration())) {
+        introduced = none_value;
+        previous = none_value;
+    }
+    if (introduced && introduced->kind() == DeclarationKind::Using &&
+        !LookupEntry(*introduced).target().as_data_member()) {
+        if (block && LookupEntry(*introduced).is_block_declaration()) {
+            Failed failed = context.ill_formed(id, "basic.def.odr",
+                                               "redefinition of '{}'", name);
+            context.note(introduced->where(), "previous definition is here");
+            return failed;
+        }
         return using_conflict(id, LookupEntry(*introduced));
-    if (auto previous = context.scope().find(name)) {
-        if (previous->as_class())
-            return context.not_yet(id, "class.name",
-                                   "a class and a variable or function of "
-                                   "one name");
+    }
+    /* [basic.link]/6: a variable a block-scope declaration first
+       declared: this declaration introduces its name */
+    if (!previous && !block && !class_member)
+        if (auto hidden = context.hidden_variable(context.scope(), name)) {
+            context.reveal(*hidden);
+            previous = *hidden;
+        }
+    if (previous) {
         auto earlier = previous->as_variable();
         /* [basic.scope.declarative]/4 */
         if (!earlier)
@@ -1345,13 +1392,13 @@ DeclarationRules::variable_redeclaration(SyntaxElement id, Variable earlier,
     /* [dcl.stc]/6: "each declaration declaring the same variable name ...
        shall imply the same linkage": static after one that is not, or none
        after static but for extern ([basic.link]/3.1, /4) */
-    if (static_ && !earlier.has_internal_linkage())
+    if (static_ && !earlier.declared_internal())
         return context.ill_formed(id, "dcl.stc",
                                   "a static declaration after a non-static "
                                   "one");
     /* (a const one implies internal linkage itself: [basic.link]/3.2) */
     bool implies_internal = static_ || (type.is_const() && !type.is_volatile());
-    if (earlier.has_internal_linkage() && !implies_internal && defines)
+    if (earlier.declared_internal() && !implies_internal && defines)
         return context.ill_formed(id, "dcl.stc",
                                   "a non-static declaration after a static "
                                   "one");

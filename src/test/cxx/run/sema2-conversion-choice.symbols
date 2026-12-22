@@ -1,9 +1,7 @@
-_Z12by_referenceRK7Counted global
 _Z4rank3Two global
 _Z4rankl global
 _Z4takei global
 _Z4takez global
-_Z8returned9ToCounted global
 _Z9convertedIi7ByConstET_RKT0_ weak comdat
 _Z9convertedIl6NumberET_RKT0_ weak comdat
 _ZN5ShownC2Ev weak comdat
@@ -24,7 +22,6 @@ _ZNK7ByConstcviEv weak comdat
 _ZNK7CountedcviEv weak comdat
 _ZNK7OrderedcvPKT_IiEEv weak comdat
 _ZNK7OrderedcvPT_IiEEv weak comdat
-_ZNK9ToCountedcv7CountedEv weak comdat
 _ZNO12RefQualifiedcviEv weak comdat
 _ZNR12RefQualifiedcviEv weak comdat
 _ZZNK7OrderedcvPKT_IiEEvE6object weak comdat

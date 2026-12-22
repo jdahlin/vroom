@@ -40,6 +40,29 @@ static bool takes_itself_by_value(Function constructor, Class c)
     return (*parameters.begin()).type.unqualified() == Type::of_class(c);
 }
 
+/* [over.match.funcs]/8: "A constructor inherited from class type C
+   ([class.inhctor.init]) that has a first parameter of type "reference to cv1
+   P" ... is excluded from the set of candidate functions when constructing an
+   object of type cv2 D if the argument list has exactly one argument and C is
+   reference-related to P and P is reference-related to D" */
+static bool copies_through_base(Function constructor, Class constructed)
+{
+    Function original = constructor;
+    while (auto from = original.inherited_from())
+        original = *from;
+    if (original == constructor || original.parameters().empty())
+        return false;
+    auto reference = (*original.parameters().begin()).type.as_reference();
+    if (!reference)
+        return false;
+    auto p = reference->referred().as_class();
+    if (!p)
+        return false;
+    Class c = *original.object_class();
+    return (*p == c || p->derives_from(c)) &&
+           (*p == constructed || constructed.derives_from(*p));
+}
+
 /* [class.abstract]/3: "An abstract class shall not be used as a parameter
    type, as a function return type, or as the type of an explicit
    conversion"; /2: "no objects of an abstract class can be created except
@@ -207,7 +230,9 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         if (!SpecialMemberRules::is_inherited_specialization(
                 *d.as_function()) &&
             !takes_itself_by_value(*d.as_function(), c) &&
-            !(d.as_function()->is_implicit() && braced))
+            !(d.as_function()->is_implicit() && braced) &&
+            !(arguments.size() == 1 &&
+              copies_through_base(*d.as_function(), c)))
             resolution.consider(*d.as_function());
     }
     OwnedArray<Function> inherited;
@@ -216,7 +241,8 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         !found)
         return found.failure();
     for (Function f : inherited)
-        resolution.consider(f);
+        if (arguments.size() != 1 || !copies_through_base(f, c))
+            resolution.consider(f);
     /* (the implicit copy constructor's parameter from a braced-init-list,
        when no declared constructor takes one argument) */
     if (arguments.size() == 1 && !list_arguments &&

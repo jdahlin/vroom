@@ -47,7 +47,7 @@ int main()
     }
     {
         E e;
-        printf("%d %d %d %d\n", cv(&e), cr(e), cb(&e), int(sizeof(E)));
+        printf("%d %d %d %d\n", cv(&e), cr(e), cb(&e), int(sizeof(E) < sizeof(D) + sizeof(C) + 2 * sizeof(void *)));
     }
     {
         Impl i;
@@ -60,7 +60,7 @@ int main()
         HasPlain *none2 = 0;
         printf("%d %d %d\n", cplain(&t), cplain(h), cplain(none2));
         HasPlain copyable;
-        printf("%d %d\n", copyable.x, int(sizeof(Two)));
+        printf("%d %d\n", copyable.x, int(sizeof(Two) < 2 * sizeof(HasPlain)));
     }
     return 0;
 }

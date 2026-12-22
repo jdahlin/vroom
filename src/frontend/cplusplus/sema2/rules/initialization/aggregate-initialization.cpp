@@ -6,8 +6,10 @@
  * aggregate_class_elements and designated_elements.
  */
 #include "initialization.h"
+#include "../expression/expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../overload/implicit-conversion-sequence.h"
+#include "../overload/user-conversion.h"
 
 namespace cplusplus::sema2
 {
@@ -120,6 +122,14 @@ Analysed<Expression> InitializationRules::aggregate_element(Type type,
         elided = c->is_aggregate() &&
                  !(context.unqualified(source) == Type::of_class(*c)) &&
                  !derived_to_base(source, type);
+        /* ([over.match.copy]: by a conversion function of the source's) */
+        if (elided && ExpressionRules(context).has_conversions(clause)) {
+            auto chosen =
+                UserConversionRules(context, false).to_class(clause, type);
+            if (!chosen)
+                return chosen.failure();
+            elided = !chosen->function && !chosen->ambiguous;
+        }
     }
     /* (a designator of the anonymous union's member) */
     if (c && designated && c->anonymous_object() &&

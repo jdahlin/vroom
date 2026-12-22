@@ -5,4 +5,4 @@ sema2-reference-from-conversion.cpp:12:26: error: no viable conversion from 'HW'
 sema2-reference-from-conversion.cpp:14:26: error: no viable conversion from 'HX' to 'const V' [dcl.init]
 sema2-reference-from-conversion.cpp:16:28: error: no viable conversion from 'HY' to 'const unsigned long' [dcl.init]
 sema2-reference-from-conversion.cpp:17:23: error: no viable conversion from 'HY' to 'unsigned long' [dcl.init]
-sema2-reference-from-conversion.cpp:18:26: error: -fsema2 does not analyse a cast to a reference type yet [expr.static.cast]
+sema2-reference-from-conversion.cpp:18:26: error: no viable conversion from 'HV' to 'V' [dcl.init]

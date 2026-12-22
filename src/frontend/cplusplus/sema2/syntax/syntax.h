@@ -1471,6 +1471,15 @@ inline SyntaxElement extended(SyntaxElement written)
     return written[1];
 }
 
+/* [ext:gnu_va_arg]: __builtin_va_arg ( assignment-expression , type-id ) */
+struct GnuVaArgParts {
+    SyntaxElement list, type;
+};
+inline GnuVaArgParts va_arg_parts(SyntaxElement written)
+{
+    return {.list = written[2], .type = written[4]};
+}
+
 /* [ext:clang_bit_cast]: the assignment-expression, a token alone too */
 inline SyntaxElement bit_cast_operand(ClangBitCastExpression written)
 {
@@ -1563,6 +1572,38 @@ inline InitDeclaratorParts init_declarator_parts(SyntaxElement d)
 inline bool namespace_is_inline(SyntaxRef definition)
 {
     return definition[0].is(StandardKeyword::Inline);
+}
+/* [namespace.unnamed]/1: its attribute-specifier-seq (none: {}) */
+inline SyntaxElement
+unnamed_namespace_attributes(UnnamedNamespaceDefinition definition)
+{
+    SyntaxElement found;
+    for (SyntaxElement e : definition.elements())
+        if (!e.is_token() && AttributeSpecifierSeq::accepts(e.kind()))
+            found = e;
+    return found;
+}
+/* [namespace.alias]/1: the identifier a namespace-alias-definition declares */
+inline SyntaxElement namespace_alias(NamespaceAliasDefinition definition)
+{
+    SyntaxElement first;
+    for (SyntaxElement e : definition.elements())
+        if (e.is_identifier() && !first)
+            first = e;
+    return first;
+}
+/* ... and the namespace-name it is a synonym for: a
+   qualified-namespace-specifier without a nested-name-specifier is its
+   identifier alone */
+inline SyntaxElement aliased_namespace(NamespaceAliasDefinition definition)
+{
+    if (auto qualified = definition.qualified_namespace_specifier())
+        return qualified.identifier();
+    SyntaxElement last;
+    for (SyntaxElement e : definition.elements())
+        if (e.is_identifier())
+            last = e;
+    return last;
 }
 /* (a namespace-body is a declaration-seq: one of its kinds) */
 template <class Definition>
@@ -1742,6 +1783,17 @@ inline AssignmentParts assignment_parts(Assignment a)
     if (a.size() != 3)
         return {};
     return {.left = a[0], .op = a[1], .right = a[2]};
+}
+
+/* [ext:clang_type_traits]: a type transformation's keyword and its
+   type-id ("__remove_cv ( type-id )") */
+struct TypeTransformationParts {
+    SyntaxElement keyword, operand;
+};
+inline TypeTransformationParts
+type_transformation_parts(ClangTypeTransformation e)
+{
+    return {.keyword = e[0], .operand = e[2]};
 }
 
 /* [ext:clang_type_traits]: keyword ( type-id , type-id ... ): the keyword,

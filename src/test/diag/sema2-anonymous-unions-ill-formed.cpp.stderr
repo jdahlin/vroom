@@ -34,7 +34,6 @@ sema2-anonymous-unions-ill-formed.cpp:40:26: error: union member 'r' has referen
 sema2-anonymous-unions-ill-formed.cpp:41:1: error: anonymous unions at namespace or global scope must be declared 'static' [class.union.anon]
 sema2-anonymous-unions-ill-formed.cpp:43:1: error: anonymous structs and classes must be class members [class.union.anon]
 sema2-anonymous-unions-ill-formed.cpp:44:8: error: anonymous structs and classes must be class members [class.union.anon]
-sema2-anonymous-unions-ill-formed.cpp:45:1: error: -fsema2 does not analyse an unnamed-namespace-definition yet [namespace.unnamed]
 sema2-anonymous-unions-ill-formed.cpp:46:8: error: call to implicitly-deleted default constructor of '(unnamed union at sema2-anonymous-unions-ill-formed.cpp:46:8)' [class.default.ctor]
 sema2-anonymous-unions-ill-formed.cpp:46:18: note: default constructor of '(unnamed union at sema2-anonymous-unions-ill-formed.cpp:46:8)' is implicitly deleted because variant field 'g6' has a non-trivial default constructor
 sema2-anonymous-unions-ill-formed.cpp:47:14: error: -fsema2 does not analyse a dependent or cv-qualified anonymous union variable yet [class.union.anon]

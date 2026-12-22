@@ -16,6 +16,23 @@
 namespace cplusplus::sema2
 {
 
+/* [impl.clang] "In file included from" for each file around the place,
+   outermost first.  (clang leaves them out when the diagnostic before was in
+   the same file; here each says where it is) */
+void Diagnostics::include_stack(Location at)
+{
+    include_stack_from(included_from(at));
+}
+
+void Diagnostics::include_stack_from(SourceLocation from)
+{
+    if (!from)
+        return;
+    include_stack_from(included_from(from));
+    SourcePosition p = position(from);
+    dprintf(errfd, "In file included from %s:%u:\n", p.file_name, p.line);
+}
+
 Failed Diagnostics::not_yet(SyntaxRef at, const char *subclause,
                             const char *what)
 {
@@ -32,6 +49,7 @@ Failed Diagnostics::not_yet(Location at, const char *subclause,
                             const char *what)
 {
     SourcePosition p = position(at);
+    include_stack(at);
     dprintf(errfd, "%s:%u:%u: error: -fsema2 does not analyse %s yet [%s]\n",
             p.file_name, p.line, p.column, what, subclause);
     error_count++;
@@ -53,6 +71,7 @@ Failed Diagnostics::ill_formed(Location at, const char *rule,
         return {Failure::Diagnosed};
     }
     SourcePosition p = position(at);
+    include_stack(at);
     dprintf(errfd, "%s:%u:%u: error: %s [%s]\n", p.file_name, p.line, p.column,
             message, rule);
     error_count++;
@@ -64,6 +83,7 @@ void Diagnostics::warning(Location at, const char *group, const char *message)
     if (trapping)
         return;
     SourcePosition p = position(at);
+    include_stack(at);
     if (!*group) {
         dprintf(errfd, "%s:%u:%u: warning: %s\n", p.file_name, p.line, p.column,
                 message);
@@ -78,6 +98,7 @@ void Diagnostics::note(Location at, const char *message)
     if (trapping)
         return;
     SourcePosition p = position(at);
+    include_stack(at);
     dprintf(errfd, "%s:%u:%u: note: %s\n", p.file_name, p.line, p.column,
             message);
 }
@@ -279,6 +300,11 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         size_t length = 0;
         const char *name = d.spelling(dependent->name, &length);
         out.append(name, length);
+    } else if (auto made = type.as_transformation()) {
+        out.append(type_transformation_names[static_cast<size_t>(made->which)]);
+        out.append("(");
+        spell(d, out, made->operand, DiagnosticText());
+        out.append(")");
     } else if (auto class_ = type.as_class()) {
         d.append_qualified_name(out, *class_);
         if (auto s = class_->specialization())
@@ -320,6 +346,10 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
     }
     /* clang: an unnamed class or enumeration is "(unnamed struct at
        FILE:LINE:COL)" */
+    if (d.name() == Name(0) && d.as_namespace()) {
+        out.append("(anonymous namespace)");
+        return;
+    }
     if (d.name() == Name(0)) {
         const char *kind = "enum";
         if (auto class_ = d.as_class()) {

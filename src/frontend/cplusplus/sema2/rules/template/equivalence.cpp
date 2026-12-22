@@ -178,6 +178,14 @@ Equivalence TemplateRules::equivalent(Type a, Type b)
         b.as_template_parameter())
         return Equivalence::Different;
     /* [temp.dep.type]: typename Q::name, Q and the name */
+    auto ta = a.as_transformation();
+    auto tb = b.as_transformation();
+    if (static_cast<bool>(ta) != static_cast<bool>(tb))
+        return Equivalence::Different;
+    if (ta && ta->which != tb->which)
+        return Equivalence::Different;
+    if (ta)
+        return equivalent(ta->operand, tb->operand);
     auto na = a.as_dependent_name();
     auto nb = b.as_dependent_name();
     if (na && nb) {

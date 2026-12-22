@@ -46,6 +46,15 @@ template <typename Declared> class RegionNames
         place({.scope = scope, .name = name.identifier, .first = declared});
         used++;
     }
+    /* `declared` in place of the first declaration of `name` in `scope` */
+    void replace(ScopeIndex scope, Name name, DeclarationIndex declared)
+    {
+        uint32_t mask = slots.size() - 1;
+        uint32_t at = hash(scope, name) & mask;
+        while (!(slots[at].scope == scope) || slots[at].name != name.identifier)
+            at = (at + 1) & mask;
+        slots[at].first = declared;
+    }
     /* the slots there is room for (-fcxx-sema2-statistics) */
     uint32_t room() const
     {

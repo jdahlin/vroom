@@ -12,4 +12,5 @@ sema2-abstract-class-objects-ill-formed.cpp:21:10: error: return type 'Self' is 
 sema2-abstract-class-objects-ill-formed.cpp:24:7: error: field type 'A' is an abstract class [class.abstract]
 sema2-abstract-class-objects-ill-formed.cpp:27:37: error: parameter type 'A' is an abstract class [class.abstract]
 sema2-abstract-class-objects-ill-formed.cpp:28:31: error: parameter type 'A' is an abstract class [class.abstract]
+sema2-abstract-class-objects-ill-formed.cpp:29:18: note: in instantiation of function template specialization 'used' requested here
 sema2-abstract-class-objects-ill-formed.cpp:29:18: error: allocating an object of abstract class type 'A' [class.abstract]

@@ -23,6 +23,7 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
        it did not declare are refused, the statements after it are analysed
        too, for their errors: the block is ill-formed) */
     Optional<Failed> failed;
+    Optional<sema2::Statement> previous;
     Optional<ExpressionStatement> last;
     if (value)
         last = syntax::last_expression_statement(written);
@@ -32,18 +33,30 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
         auto analysed = statement(s);
         if (!analysed && analysed.failure().why == Failure::Diagnosed &&
             (ExpressionStatement::accepts(s.kind()) ||
+             LabeledStatement::accepts(s.kind()) ||
+             IterationStatement::accepts(s.kind()) ||
+             SelectionStatement::accepts(s.kind()) ||
+             CompoundStatement::accepts(s.kind()) ||
              SimpleDeclaration::accepts(s.kind()))) {
             if (SimpleDeclaration::accepts(s.kind()))
                 context.names_refused(s);
             failed = analysed.failure();
+            previous = none_value;
             continue;
         }
         if (!analysed)
             return analysed.failure();
         statements.append(*analysed);
+        previous = *analysed;
     }
-    if (failed)
+    if (failed) {
+        /* (a switch's body, whose end the switch does not check now) */
+        Optional<Scope> outer = context.scope().enclosing();
+        if (previous && outer && context.nesting.switch_outer &&
+            outer->enclosing() == context.nesting.switch_outer)
+            (void)fallthrough_not_last(*previous);
         return *failed;
+    }
     if (context.binary_count() != operators)
         unused_values(statements);
     if (last) {

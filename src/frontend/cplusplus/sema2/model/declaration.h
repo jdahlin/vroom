@@ -203,6 +203,9 @@ class Declaration : public Handle<DeclarationIndex>
        can be referred to by names from other scopes in the same
        translation unit" alone */
     bool has_internal_linkage() const;
+    /* [basic.link]/3: ... by its own declaration (static, or a constant),
+       not by the unnamed namespace it is in or the types it is made of */
+    bool declared_internal() const;
     /* [dcl.link]/1: a function or variable declared with C language
        linkage */
     bool has_c_language_linkage() const;

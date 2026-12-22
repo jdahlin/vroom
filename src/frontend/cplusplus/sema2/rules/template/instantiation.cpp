@@ -14,6 +14,7 @@
  * instantiation is analysed in the template's own scope, not the
  * user's.
  */
+#include "../class/defaulted-comparison.h"
 #include "../class/abstract-classes.h"
 #include "../class/access.h"
 #include "../declaration/attributes.h"
@@ -965,6 +966,8 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             function->scope(), function->where(), function->name(), *returns,
             *parameters, function->constexpr_kind());
         declared.mark_inline(context);
+        if (function->is_defaulted())
+            (void)ComparisonRules(context, made).declared(declared, made);
         declared.mark_friend_of_instance(context, made);
         context.instantiated_from(declared, *function);
         context.befriend(made, declared);
@@ -1088,6 +1091,9 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
         if (Checked checked = instantiate_initializers(substitution, made);
             !checked)
             return checked;
+    if (Checked compared = ComparisonRules(context, made).define(made);
+        !compared)
+        return compared;
     /* (a constexpr destructor's body now, for constant evaluation; another
        one's when an object is known to be made, [temp.inst]/4) */
     if (auto destructor = made.provided_destructor();
@@ -1268,7 +1274,10 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                 return checked.failure();
         if (function->is_explicit())
             declared.mark_explicit(context);
-        if (function->is_defaulted())
+        if (function->is_defaulted() &&
+            ComparisonRules::is_comparison(function->name()))
+            (void)ComparisonRules(context, made).declared(declared, made);
+        else if (function->is_defaulted())
             declared.mark_defaulted_in(context, made);
         if (function->is_deleted())
             declared.mark_deleted(context);

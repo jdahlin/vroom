@@ -385,9 +385,17 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
 {
     TemplateRules templates(context);
     /* [temp.explicit]/12: the class instantiated first */
-    if (definition)
-        if (Checked made = templates.complete(c); !made)
+    if (definition) {
+        uint32_t errors = context.errors();
+        Checked made = templates.complete(c);
+        if (context.errors() != errors)
+            context.note(context.location(at),
+                         "in instantiation of template class '{}' requested "
+                         "here",
+                         Type::of_class(c));
+        if (!made)
             return made.failure();
+    }
     /* (a class not needed complete yet: its members when it is) */
     if (!definition && c.instantiation() == Instantiation::NotBegun &&
         c.explicitly() == Explicitly::No) {
@@ -825,7 +833,9 @@ void DeclarationRules::templated_simple_declaration(
                            "a typedef in a template-declaration");
         return;
     }
-    if (specifiers.storage.kind != StorageClass::None) {
+    if (specifiers.storage.kind != StorageClass::None &&
+        specifiers.storage.kind != StorageClass::Static &&
+        specifiers.storage.kind != StorageClass::Extern) {
         context.not_yet(specifiers.storage.at, "basic.link",
                         "a template with a storage-class-specifier");
         return;
@@ -865,6 +875,8 @@ void DeclarationRules::templated_simple_declaration(
         bool first = !declared->pattern();
         Function pattern = function_pattern(*declared, *meaning,
                                             specifiers.constexpr_.kind, false);
+        if (first && specifiers.storage.kind == StorageClass::Static)
+            context.declared_static(pattern);
         (void)noreturn_declared(*meaning, leading.attributes, pattern, first);
         return;
     }
@@ -922,17 +934,21 @@ void DeclarationRules::templated_simple_declaration(
             return;
         initial = *made;
     }
+    /* [basic.def]/2.2: with "the extern specifier ... and neither an
+       initializer nor a function-body" it is no definition */
+    bool defines = specifiers.storage.kind != StorageClass::Extern ||
+                   static_cast<bool>(parts.initializer);
     auto declared = template_named(meaning->id, DeclarationKind::Variable,
-                                   parameters, constraints, true);
-    if (!declared || declared->pattern())
+                                   parameters, constraints, defines);
+    if (!declared || (declared->pattern() && !defines))
         return;
     Variable pattern = context.declare_hidden_variable(
         context.scope(), context.location(meaning->id),
         context.name(meaning->id), declared_type,
         {.duration = StorageDuration::Static,
          .constexpr_ = specifiers.constexpr_.kind != ConstexprKind::None,
-         .internal = false,
-         .defined = true,
+         .internal = specifiers.storage.kind == StorageClass::Static,
+         .defined = defines,
          .inline_ = specifiers.inline_ ||
                     specifiers.constexpr_.kind != ConstexprKind::None,
          .constinit_ = static_cast<bool>(specifiers.constinit_)});
@@ -1273,7 +1289,9 @@ void DeclarationRules::function_template_definition(
                            "typedef in a function definition");
         return;
     }
-    if (specifiers.storage.kind != StorageClass::None) {
+    if (specifiers.storage.kind != StorageClass::None &&
+        specifiers.storage.kind != StorageClass::Static &&
+        specifiers.storage.kind != StorageClass::Extern) {
         context.not_yet(specifiers.storage.at, "basic.link",
                         "a template with a storage-class-specifier");
         return;
@@ -1293,6 +1311,8 @@ void DeclarationRules::function_template_definition(
     bool first = !declared->pattern();
     Function pattern =
         function_pattern(*declared, *meaning, specifiers.constexpr_.kind, true);
+    if (first && specifiers.storage.kind == StorageClass::Static)
+        context.declared_static(pattern);
     if (!noreturn_declared(*meaning, written.attribute_specifier_seq(), pattern,
                            first))
         return;
@@ -1544,6 +1564,10 @@ Analysed<Template> DeclarationRules::function_template_named(
         EnteredScope named(context, around);
         return no_previous_declaration(id, true, definition);
     }
+    if (!earlier && context.hidden_template(around, name))
+        return context.not_yet(id, "temp.friend",
+                               "a function template of the name of a friend "
+                               "template defined in a class");
     if (!earlier) {
         Template declared = context.declare_template(
             context.location(id), name, DeclarationKind::Function, parameters);

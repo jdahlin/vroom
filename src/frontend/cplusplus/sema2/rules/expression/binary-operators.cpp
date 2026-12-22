@@ -6,6 +6,7 @@
  * check_full_expression).
  */
 #include "expressions.h"
+#include "../overload/overloaded-address.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../conversion/standard-conversions.h"
@@ -53,6 +54,8 @@ static constexpr std::array binary_spellings = {
              .op = BinaryOperator::BitXor},
     Spelling{.punctuator = PreprocessingOpOrPunc::Bar,
              .op = BinaryOperator::BitOr},
+    Spelling{.punctuator = PreprocessingOpOrPunc::Spaceship,
+             .op = BinaryOperator::ThreeWay},
 };
 
 /* the operator a punctuator spells, of the expression's form */
@@ -60,6 +63,15 @@ static Optional<BinaryOperator> binary_operator(SyntaxElement op)
 {
     for (const Spelling &s : binary_spellings)
         if (op.is(s.punctuator))
+            return s.op;
+    return none_value;
+}
+
+Optional<BinaryOperator>
+ExpressionRules::binary_operator_of(PreprocessingOpOrPunc op)
+{
+    for (const Spelling &s : binary_spellings)
+        if (s.punctuator == op)
             return s.op;
     return none_value;
 }
@@ -101,10 +113,10 @@ Analysed<Expression> ExpressionRules::binary_operation(SyntaxElement written,
     auto op = binary_operator(parts.op);
     if (!op)
         return context.not_yet(written, "expr.compound", "this operator");
-    auto left = expression(parts.left);
+    auto left = operand_of_target(parts.left);
     if (!left)
         return left.failure();
-    auto right = expression(parts.right);
+    auto right = operand_of_target(parts.right);
     if (!right)
         return right.failure();
     if (auto dependent =
@@ -135,6 +147,10 @@ Analysed<Expression> ExpressionRules::binary_values(Location at,
         if (left.type().as_class() || right.type().as_class())
             return invalid_operands(at, left, right);
     }
+    /* (no built-in operator's operand is a target of [over.over]/1) */
+    for (Expression operand : {left, right})
+        if (operand.kind() == ExpressionKind::OverloadSet)
+            return OverloadedAddress(context).unresolved(operand);
     return built_in_binary(at, op, left, right);
 }
 
@@ -143,6 +159,8 @@ Analysed<Expression> ExpressionRules::built_in_binary(Location at,
                                                       Expression left,
                                                       Expression right)
 {
+    if (op == BinaryOperator::ThreeWay)
+        return three_way(at, left, right);
     InitializationRules initialization(context);
     auto a = initialization.pointer_value(left);
     if (!a)
@@ -356,12 +374,18 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
                                                        Expression right)
 {
     if (left.type().as_class() || right.type().as_class()) {
-        auto called = overloaded_operator(
-            at, PreprocessingOpOrPunc::LeftBracket, left, right);
-        if (!called)
-            return called.failure();
-        if (*called)
-            return **called;
+        if (left.type().as_class() && !has_conversions(left) &&
+            !has_conversions(right))
+            return object_subscript(at, left, right);
+        if (left.type().as_class()) {
+            auto called = overloaded_operator(
+                at, PreprocessingOpOrPunc::LeftBracket, left, right);
+            if (!called)
+                return called.failure();
+            if (*called)
+                return **called;
+        }
+        /* [over.built]/14: a conversion function's pointer or index */
         if (Checked converted = built_in_converted(
                 at, PreprocessingOpOrPunc::LeftBracket, left, right);
             !converted)

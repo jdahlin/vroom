@@ -83,18 +83,13 @@ Evaluated Evaluator::within_enumeration(Expression conversion, uint64_t operand,
 Evaluated Evaluator::conversion(Expression e)
 {
     /* /5.15: "a reinterpret_cast" is not a core constant expression */
-    if (e.written_cast() == WrittenCast::Reinterpret) {
-        if (folding() && e.operand().type().as_pointer() &&
-            !e.type().as_pointer())
-            return violated(Violation::None, e);
-        /* (the member it designates is known by its declaration: a
-           reinterpret_cast changes the class it is a member of) */
-        if (folding() && e.operand().type().as_member_pointer())
-            return violated(Violation::None, e);
-        if (!folding())
-            return stated(e, "reinterpret_cast is not allowed in a constant "
-                             "expression");
-    }
+    if (!casts_addresses() && e.written_cast() == WrittenCast::Reinterpret)
+        return violated(Violation::ReinterpretCast, e);
+    /* (the member it designates is known by its declaration: a
+       reinterpret_cast changes the class it is a member of) */
+    if (e.written_cast() == WrittenCast::Reinterpret &&
+        e.operand().type().as_member_pointer())
+        return violated(Violation::ReinterpretCast, e);
     switch (e.conversion()) {
     /* [conv.array]/1: "a pointer to the first element of the array";
        [conv.func]/1 */
@@ -161,6 +156,38 @@ Evaluated Evaluator::conversion(Expression e)
             return within_enumeration(e, operand.value, converted.value);
         return operated(e, converted, operand.value);
     }
+    /* /5.14: "a conversion from type cv void* to a pointer-to-object
+       type" */
+    case ConversionKind::PointerFromVoid:
+        if (!casts_addresses())
+            return violated(Violation::CastFromVoid, e);
+        break;
+    /* /5.15: by the cast notation too; lowering's fold has the address */
+    case ConversionKind::Pointer:
+        if (!casts_addresses())
+            return violated(Violation::ReinterpretCast, e);
+        break;
+    /* (an address is no number, but a null pointer's) */
+    case ConversionKind::PointerToIntegral:
+    case ConversionKind::IntegralToPointer: {
+        if (!casts_addresses())
+            return violated(Violation::ReinterpretCast, e);
+        Evaluated operand = prvalue(e.operand());
+        if (!operand)
+            return operand;
+        if (operand.value != 0)
+            return violated(Violation::None, e);
+        return value(0);
+    }
+    /* [expr.static.cast]/11 */
+    case ConversionKind::BaseToDerived: {
+        Evaluated pointer = prvalue(e.operand());
+        if (!pointer || !pointer.value)
+            return pointer;
+        return base_to_derived(e, pointer.address(),
+                               e.operand().type().as_pointer()->pointee(),
+                               e.type().as_pointer()->pointee());
+    }
     case ConversionKind::PointerToVoid:
     case ConversionKind::Qualification:
     case ConversionKind::Identity:
@@ -175,6 +202,41 @@ Evaluated Evaluator::conversion(Expression e)
 
 /* /5.7: "an operation that would have undefined behavior as specified in
    [intro] through [cpp]" is not a core constant expression */
+/* [expr.spaceship]: -1, 0 or 1, or the unordered value, by <, > and ==
+   of the operands' values */
+Evaluated Evaluator::three_way(Expression e, Evaluated left, Evaluated right)
+{
+    Type type = e.left().type();
+    if (is_wide(type))
+        return unsupported(e, "the constant evaluation of <=> of this type");
+    struct Outcome {
+        BinaryOperator op;
+        int64_t value;
+    };
+    for (Outcome o : {Outcome{.op = BinaryOperator::Equal, .value = 0},
+                      Outcome{.op = BinaryOperator::Less, .value = -1},
+                      Outcome{.op = BinaryOperator::Greater, .value = 1}}) {
+        Evaluated holds = value(uint64_t{0});
+        if (type.representation() == FundamentalType::None ||
+            type.fundamental_type() == FundamentalType::StdNullptrT)
+            holds = pointer_comparison(
+                e, o.op, ConstantAddress::from_value(left.value),
+                ConstantAddress::from_value(right.value));
+        else
+            holds =
+                operated(e,
+                         context.binary_value(
+                             o.op, left.value, type.representation(),
+                             right.value, e.right().type().representation()),
+                         right.value);
+        if (!holds)
+            return holds;
+        if (holds.value)
+            return value(static_cast<uint64_t>(o.value));
+    }
+    return value(static_cast<uint64_t>(int64_t{e.unordered_value()}));
+}
+
 Evaluated Evaluator::binary(Expression e)
 {
     Expression l = e.left();
@@ -188,6 +250,8 @@ Evaluated Evaluator::binary(Expression e)
         return right;
     Type left_type = l.type();
     Type right_type = r.type();
+    if (e.binary_operator() == BinaryOperator::ThreeWay)
+        return three_way(e, left, right);
     if (is_wide(left_type) || is_wide(right_type)) {
         common::Int128 second = whole(right, right_type);
         high_half = left_high;
@@ -352,6 +416,7 @@ Evaluated Evaluator::node(Expression e)
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:
+    case ExpressionKind::OverloadSet:
     case ExpressionKind::Requires:
     case ExpressionKind::Requirement:
         return unsupported(e.where(), "temp.dep.constexpr",

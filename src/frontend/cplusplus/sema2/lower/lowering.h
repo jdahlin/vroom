@@ -13,6 +13,7 @@
 namespace cplusplus::sema2
 {
 
+class BuiltinCode;
 /* a pointer to member function's type: an object of two words */
 bool points_to_member_function(Type type);
 /* [dcl.init]/6.1: a scalar's zero-initialized value (a pointer to data
@@ -28,7 +29,6 @@ inline uint32_t scalar_bytes(codegen::gen::Scalar s)
 {
     return codegen::gen::scalar_size(s);
 }
-
 /* [class.default.ctor]/3: an object of `type` is default-initialized by
    nothing: a scalar, or (an array of) a class whose default constructor
    is trivial */
@@ -48,7 +48,7 @@ class Lowering
     Lowering(Context &context, BackEnd &back_end)
         : context(context), back_end(back_end),
           folding(context, EvaluationPurpose::Folding),
-          initialization(context, EvaluationPurpose::Language)
+          initialization(context, EvaluationPurpose::StaticObject)
     {
     }
     uint64_t constant_visits() const
@@ -112,6 +112,9 @@ class Lowering
            makes and destroys, a pointer to the signature */
         bool by_address = false;
     };
+    /* [impl.clang]: `e` calls a function of the x86 headers that is one
+       instruction, emitted here */
+    bool header_instruction(Expression e, codegen::gen::FunctionBuilder &b);
     void pass_argument(Expression argument, Type type, const Passed &p,
                        OwnedArray<codegen::gen::Value> &arguments,
                        codegen::gen::FunctionBuilder &b);
@@ -131,7 +134,8 @@ class Lowering
         codegen::gen::Signature signature;
     };
     void abi_signature(Type returns, const OwnedArray<Type> &parameters,
-                       bool variadic, bool member, AbiSignature &out) const;
+                       bool variadic, bool member, AbiSignature &out,
+                       uint32_t named = UINT32_MAX) const;
     bool fields_of(Type type, uint64_t base,
                    OwnedArray<codegen::gen::Field> &out) const;
     /* a frame object for an object of `type` (one with a layout) */
@@ -207,6 +211,8 @@ class Lowering
     void initialize_members(Class c, codegen::gen::Value at,
                             Optional<Function> constructor,
                             codegen::gen::FunctionBuilder &b);
+    bool constant_object(Variable v);
+    Optional<uint64_t> numbered_address(Expression e);
     void initialize_base(Class base, codegen::gen::Value at,
                          const BaseSubobject &subobject,
                          Optional<Function> constructor,
@@ -268,6 +274,8 @@ class Lowering
                                      const EvaluationResult &result);
     int64_t held_value(Type type, uint64_t value);
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value three_way(Expression e,
+                                  codegen::gen::FunctionBuilder &b);
     codegen::gen::Value pointer_binary(Expression e,
                                        codegen::gen::FunctionBuilder &b);
     codegen::gen::Value unary(Expression e, codegen::gen::FunctionBuilder &b);
@@ -276,7 +284,12 @@ class Lowering
     codegen::gen::Value logical(Expression e, codegen::gen::FunctionBuilder &b);
     /* [expr.cond]/1: the chosen operand's value, or of a glvalue its
        address; discarded: evaluated for its effects alone */
-    codegen::gen::Value conditional(Expression e, bool glvalue,
+    /* [conv.lval]/3.4: the object `glvalue` designates, read */
+    codegen::gen::Value read(Expression glvalue, codegen::gen::Scalar scalar,
+                             codegen::gen::FunctionBuilder &b);
+    /* what is computed of a conditional's chosen operand */
+    enum class Chosen : uint8_t { Value, Address, Read };
+    codegen::gen::Value conditional(Expression e, Chosen what,
                                     codegen::gen::FunctionBuilder &b);
     Optional<Expression> chosen_operand(Expression e);
     void discarded_conditional(Expression e, codegen::gen::FunctionBuilder &b);
@@ -304,8 +317,12 @@ class Lowering
                                         codegen::gen::Value unit,
                                         bool is_volatile,
                                         codegen::gen::FunctionBuilder &b);
-    codegen::gen::Value
-    derived_to_base_pointer(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value class_pointer(Expression e,
+                                      codegen::gen::FunctionBuilder &b);
+    static int64_t class_offset(Class from, Class to,
+                                ConversionKind conversion);
+    codegen::gen::Value pointer_integer(Expression e,
+                                        codegen::gen::FunctionBuilder &b);
     void store_bit_field(DataMember field, codegen::gen::Value unit,
                          codegen::gen::Value value, bool is_volatile,
                          codegen::gen::FunctionBuilder &b);
@@ -319,7 +336,19 @@ class Lowering
     void discarded(Expression e, codegen::gen::FunctionBuilder &b);
     /* (a result of class type into `into`, or a temporary: its address) */
     codegen::gen::Value builtin_call(Expression e,
-                                     codegen::gen::FunctionBuilder &b);
+                                     codegen::gen::FunctionBuilder &b,
+                                     Optional<codegen::gen::Value> into);
+    codegen::gen::Value variadic_argument(Expression e,
+                                          codegen::gen::FunctionBuilder &b,
+                                          Optional<codegen::gen::Value> into);
+    codegen::gen::Value
+    atomic_call(Expression e,
+                const ScratchFrame<codegen::gen::Value> &arguments,
+                BuiltinCode &code, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value nan(Expression e, codegen::gen::Value text,
+                            codegen::gen::FunctionBuilder &b);
+    bool clear_padding(Type type, codegen::gen::Value at,
+                       codegen::gen::FunctionBuilder &b);
     codegen::gen::Value call(Expression e, codegen::gen::FunctionBuilder &b,
                              Optional<codegen::gen::Value> into = none_value,
                              Optional<BaseSubobject> base = none_value);
@@ -327,8 +356,8 @@ class Lowering
     /* another symbol `name` for a variant of `f` (or, none, of an
        implicitly-defined member), linked as `f` is; `emitted`: its body is
        this unit's to make */
-    Symbol variant_symbol(Optional<Function> f, const OwnedBuffer &name,
-                          bool &emitted);
+    Symbol variant_symbol(Optional<Function> f, bool local,
+                          const OwnedBuffer &name, bool &emitted);
     /* [abi:mangling-special-ctor-dtor]: the constructor `f` called for a
        complete object, or for a base class subobject: one function when
        its class has no virtual bases */
@@ -548,6 +577,7 @@ class Lowering
     /* [abi:vague-vtable]: where a class's tables are defined */
     enum class TableHome : uint8_t { Elsewhere, Here, Vague };
     TableHome table_home(Class c);
+    static ObjectLinkage table_linkage(Class c, TableHome home);
     Symbol vtable_symbol(Class c);
     Symbol vtt_symbol(Class c);
     Symbol vtable_data(const VtableRequest &asked, const OwnedBuffer &name,
@@ -627,7 +657,6 @@ class Lowering
     OwnedArray<Variable> elided;
     /* (its returns are not seen by find_elided_variables) */
     bool in_statement_expression = false;
-    bool is_library_identity(Function f) const;
     struct Returns {
         bool any = false;
         /* the variable each names, if all name one */
@@ -638,6 +667,12 @@ class Lowering
     Optional<Variable> returned_variable(Expression operand) const;
     bool is_elided(Variable v) const;
     OwnedArray<Name> static_locals;
+    /* the bytes of the blocks being lowered: a block's are free again after
+       it ([basic.stc.auto]/1), so sibling blocks share them */
+    uint64_t block_bytes = 0;
+    /* a slot for a variable or temporary of the innermost block */
+    codegen::gen::Value block_slot(uint64_t size, uint32_t alignment,
+                                   codegen::gen::FunctionBuilder &b);
     /* a refusal in the function being lowered */
     bool failed = false;
 };

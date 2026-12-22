@@ -106,6 +106,8 @@ void Class::instantiate_from(Context &context, Class pattern)
 {
     auto &record = mutable_record(context);
     record.instantiation_pattern = pattern.index();
+    /* (its template perhaps only declared when it was named) */
+    record.key = pattern.key();
     /* (a member the template lacks, every instantiation lacks) */
     record.member_refused = context.get_record(pattern).member_refused;
     record.member_initialized = context.get_record(pattern).member_initialized;
@@ -114,6 +116,11 @@ void Class::instantiate_from(Context &context, Class pattern)
 void Class::become_anonymous(Context &context, Declaration object) const
 {
     context.get_record(*this).anonymous_object = object.index();
+}
+
+void Class::defined_with(Context &context, ClassKey key)
+{
+    mutable_record(context).key = key;
 }
 
 void Class::add_dependent_bases(

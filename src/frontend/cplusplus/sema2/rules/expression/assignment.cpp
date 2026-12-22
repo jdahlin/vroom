@@ -4,7 +4,9 @@
  * analysis's assignment-expression.cpp, its rules on sema2's model;
  * a class's assignment operator is overload resolution's, not yet here).
  */
+#include "constant-expression.h"
 #include "expressions.h"
+#include "../overload/overloaded-address.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
 #include "../class/member-lookup.h"
@@ -150,6 +152,13 @@ ExpressionRules::assignment_values(Location at,
                                    Optional<BinaryOperator> compound,
                                    Expression left, Expression right)
 {
+    /* [over.over]/1: the target can be "the left side of an assignment" */
+    if (!compound && OverloadedAddress::to_resolve(right, left.type())) {
+        auto chosen = OverloadedAddress(context).resolved(right, left.type());
+        if (!chosen)
+            return chosen.failure();
+        right = *chosen;
+    }
     /* [over.match.oper]/2: an operand of class type may find an operator
        function; a simple assignment to one, an assignment operator of its
        class */
@@ -166,9 +175,8 @@ ExpressionRules::assignment_values(Location at,
                                          right);
         if (!called)
             return called.failure();
-        if (*called) {
+        if (*called)
             return **called;
-        }
         if (compound)
             if (Checked converted = built_in_converted(
                     at, assignment_token(compound), left, right);
@@ -298,8 +306,6 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
     Type parameter = (*best->parameters().begin()).type;
     if (best->is_defaulted() && best->is_trivial() && !best->is_virtual())
         return trivial_assignment(at, left, right, parameter);
-    if (best->constexpr_kind() == ConstexprKind::Consteval)
-        return context.not_yet(at, "expr.const", "an immediate invocation");
     ScratchFrame<Type> parameters(context.scratch);
     parameters.append(parameter);
     ScratchFrame<SyntaxElement> written(context.scratch);
@@ -310,8 +316,11 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
         return passed.failure();
     Expression object = to_member_class(left, *best);
     Expression pointer = new (context) AddressOf(object.where(), object);
-    return new (context)
+    Expression call = new (context)
         MemberCall(at, *best, pointer, converted, qualified, true);
+    if (best->constexpr_kind() != ConstexprKind::Consteval)
+        return call;
+    return ConstantExpressionRules(context).immediate(at, call, *best);
 }
 
 /* [class.copy.assign]/9, /12: the bytes of `right`, bound to a parameter of

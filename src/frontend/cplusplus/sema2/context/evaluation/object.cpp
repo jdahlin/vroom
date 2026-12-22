@@ -263,6 +263,10 @@ Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
     case Base::Variable: {
         Variable variable =
             *context.declaration(from.declaration()).as_variable();
+        /* (whatever the glvalue's own type, after a const_cast) */
+        if (!folding() && variable.type().is_volatile())
+            return stated(glvalue, "read of volatile object is not allowed in "
+                                   "a constant expression");
         Evaluated known = variable_value(glvalue, variable);
         if (!known ||
             (is_scalar_value(variable.type()) && !is_wide(variable.type())))
@@ -366,6 +370,11 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
     bool folded = (folding() || reads_floating) && variable.type().is_const() &&
                   !variable.type().is_volatile() &&
                   variable.type().is_floating_point();
+    /* (a later definition may be of a constexpr one: no claim that this
+       is never constant) */
+    if (!reference && !folded && !variable.is_potentially_constant() &&
+        !variable.is_defined() && innermost_element(variable.type()).is_const())
+        return violated(Violation::UnknownInitializer, name, variable);
     if (!reference && !folded && !variable.is_potentially_constant())
         return violated(Violation::NonConstantVariable, name, variable);
     if (variable.constant_state() == ConstantState::Constant)
@@ -463,8 +472,50 @@ Evaluated Evaluator::derived_to_base(Expression at, ConstantAddress object,
     auto to = base.as_class();
     if (!from || !to)
         return unsupported(at, "this conversion to a base class");
-    uint64_t offset = from->find_base(*to).first_offset;
+    Class::BaseSubobjects found = from->find_base(*to);
+    uint64_t offset = found.first_offset;
+    if (found.virtual_base) {
+        /* [abi:class-types]: where a virtual base is, the complete object's
+           class says: a variable of this class is one */
+        if (object.offset() || object.base() != Base::Variable)
+            return unsupported(at, "this conversion to a virtual base class");
+        Type whole =
+            context.declaration(object.declaration()).as_variable()->type();
+        if (!whole.as_class() || *whole.as_class() != *from)
+            return unsupported(at, "this conversion to a virtual base class");
+        for (BaseClass shared : from->virtual_bases())
+            if (Declaration(shared.base).index() == *found.virtual_base)
+                offset += shared.offset;
+    }
     return value(object.moved(static_cast<uint32_t>(offset)));
+}
+
+/* [expr.static.cast]/11: the object of type `derived` whose subobject
+   `object` is: "Otherwise, the behavior is undefined" */
+Evaluated Evaluator::base_to_derived(Expression at, ConstantAddress object,
+                                     Type base, Type derived)
+{
+    auto from = base.as_class();
+    auto to = derived.as_class();
+    if (!from || !to)
+        return unsupported(at, "this conversion to a derived class");
+    uint64_t offset = to->find_base(*from).first_offset;
+    Optional<Type> whole;
+    if (auto in = view(object))
+        whole = context.bound_type(in->type);
+    else if (object.base() == Base::Variable)
+        whole = context.declaration(object.declaration()).as_variable()->type();
+    /* (an element's or a member's place in the object is not asked) */
+    Optional<Class> c;
+    if (whole)
+        c = whole->as_class();
+    if (!c || offset > object.offset())
+        return unsupported(at, "this conversion to a derived class");
+    if (*c != *to && c->find_base(*to).count != 1)
+        return stated(at, "cannot cast object to the derived class it is no "
+                          "base of");
+    return value(object.at_offset(
+        static_cast<uint32_t>(object.offset() - offset), object.is_past_end()));
 }
 
 /* [class.temporary]: an object for a prvalue, until its full-expression
@@ -559,6 +610,19 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
                 return object;
             return derived_to_base(glvalue, object.address(),
                                    glvalue.operand().type(), glvalue.type());
+        }
+        if (glvalue.conversion() == ConversionKind::BaseToDerived) {
+            Evaluated object = locate(glvalue.operand(), extend);
+            if (!object)
+                return object;
+            return base_to_derived(glvalue, object.address(),
+                                   glvalue.operand().type(), glvalue.type());
+        }
+        /* /5.15: a reinterpret_cast of a glvalue */
+        if (glvalue.conversion() == ConversionKind::Pointer) {
+            if (!casts_addresses())
+                return violated(Violation::ReinterpretCast, glvalue);
+            return locate(glvalue.operand(), extend);
         }
         break;
     case ExpressionKind::Assignment: {
