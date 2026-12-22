@@ -1,0 +1,115 @@
+# PLAN-sema2-migration: the old analysis's behaviour ported to sema2 in bulk
+
+`PLAN-sema2.md` says what sema2 is and how it is built; this plan says how
+the old analysis (`sema/`, `sema.h`, `emit/`, `vir-build/`, `abi/`:
+"sema1" here) is worked through until nothing in it is missing from sema2.
+The unit of work is a subsystem, read whole and ported whole, not one
+refusal.  sema1 is the inventory of behaviour, the standard decides what is
+correct, clang is the independent oracle, sema2's layers and
+`STYLE-sema.md` are the target.  sema1 and the default stay in place
+until "Switching" below is met.
+
+## The inventory
+
+`src/scripts/sema2-port.py` reads both analyses with libclang and keeps
+`src/scripts/data/sema2-port.tsv`: a row per function of sema1 (a stable
+ID from its file and signature, its lines and package) with a status:
+
+- `ported`: its behaviour is in sema2, at the place named
+- `partial`, `missing`: the note says what is left
+- `replaced`: sema2 does it another way; the note says which
+- `obsolete`: it served sema1's own structure; the note says what
+- `out-of-scope`: an edition other than C++20, or a target sema2 lacks
+- `unclassified`: nobody has read it
+
+`update` takes in changed sources, `set` records a judgement, `report
+[--since REV]` counts, `graph` gives calls and shared state, `candidates`
+same-named functions (to look at: a name proves nothing).  A row is set by
+someone who has read both sides and has a test that shows it.
+
+Measured at the start (`c96e85c7ed`): 3,925 functions, 164,494 lines,
+26,717 calls.  934 functions (96,899 lines, 20 of 22 packages) are one
+cycle, and 507 of the 537 members of `SemanticAnalysis` in use are used by
+more than one package: sema1 cannot be cut along its own calls.  sema2's
+interfaces (`rules/*/*.h`) are the cut, so a package is ported against
+those and may refuse (`not_yet`) at the edge of another.
+
+## Verification
+
+Both analyses run on the same input; nothing is compared by reading.
+
+| suite | question | today |
+|---|---|---|
+| `vtest sema2` | clang's C++20 tests: the same error lines as clang | ratchet |
+| `vtest sema2-programs` | which of `cxx/run`'s C++20 programs compile | ratchet |
+| `vtest sema2-run -O L` | those, built, run, clang's symbols | all pass |
+| `vtest sema2-claims` | types of declarations, resolved names and class layouts against sema1's, in partly refused files too | all agree |
+
+Outcomes are kept apart: agree, refused (`not-yet`, with the subclause),
+not parsed, rejected (clang compiles it: sema2 is wrong), crash, wrong
+result.  A refusal may become an agreement and nothing else: when lifting
+one uncovers a wrong rule, the rule is fixed or refuses.  A place where
+sema1 is the one that is wrong goes in
+`src/test/cxx/sema2/claims-intended.tsv` with the clause.
+
+Not covered by a claim yet: the types and values of expressions (a sema2
+expression has one token of place, not a range), and names of classes in
+types.  Constants show through `static_assert`, conversions and value
+categories through the overloads they select.
+
+## Packages
+
+In dependency order; packages on one line are independent of each other
+apart from the central headers.
+
+| | package | sema1 | sema2 files owned | needs |
+|---|---|---|---|---|
+| M1 | function types, attributes, enumerations, pointers to members | `declaration/` declarator-meaning, decl-specifier, attribute-specifier, enum*, parameter-declaration-clause, type-id; `expression/pointer-to-member-*`; `exception/noexcept-specifier.cpp` | `rules/declaration/*`, `lower/mangling.cpp` | |
+| M2 | initialization | `declaration/` initializer, structured-binding, placeholder-type-specifier, default-argument | `rules/initialization/*`, `rules/declaration/placeholder-deduction.cpp`, `lower/` of aggregates | |
+| M3 | classes | `class/*` | `rules/class/*`, `storage/` layout, `lower/` of vtables and special members | |
+| M4 | constant evaluation | `expression/constant-*`, `folding.cpp` | `rules/expression/constant-expression.cpp`, `constant/` | `PLAN-sema2-constexpr.md` |
+| M5 | new, delete, exceptions, lambdas | `expression/` new, delete, destructor-call, lambda-*, closure-type, throw; `exception/try-block.cpp`; `basic/allocation-functions.cpp` | new files | |
+| M6 | templates and constraints | `template/*`, `instantiation.cpp` | `rules/template/*` | M1, #1522 |
+| M7 | expressions, conversions, overloading, comparisons | `expression/*`, `overload/*`, `class/conversion-function.cpp`, `defaulted-comparison.cpp` | `rules/expression/*`, `rules/overload/*`, `rules/conversion/*` | M1 |
+| M8 | names: using, unnamed and inline namespaces, linkage, friends | `basic/*`, `declaration/` using-declaration, namespace-definition, linkage-specification | `rules/basic/*` | |
+| M9 | extensions, builtins, traits | `ext/*` | `rules/expression/builtin-call.cpp`, `type-traits.cpp` | M7 |
+| M10 | statements, coroutines | `statement/*`, `coroutine-definition.cpp` | `rules/statement/*` | M5, M6 |
+| M11 | lowering, ABI | `emit/*`, `vir-build/*`, `abi/*` | `lower/*` | each package lowers what it adds; what is left is swept here |
+
+Risks: M3 and M4 touch `storage/` most; M6 is the largest and its order of
+instantiation is where sema1's regressions are; M1's function type gains
+fields that every compare, print and mangle must read.
+
+### How a package is done
+
+1. Read its sema1 files whole, and the tests that name them
+   (`git log -S`, `src/test/cxx/run`, `src/test/cxx/sema`): each regression
+   test there is a case the port must keep.
+2. Settle what the central headers need (`model/`, `storage/storage.h`,
+   `context/context.h`) first, as one small commit.
+3. Translate whole algorithms onto sema2's views, handles and results.
+   Cite the clause; what is left refuses with `not_yet`.
+4. `vtest sema2 sema2-programs sema2-run sema2-claims sema2-model`; fix the
+   differences in batches; `--bless` what was gained.
+5. `sema2-port.py set` for each function read.  `vtest --check all`.
+
+A package is finished when every row of its files has a status other than
+`unclassified` and `missing`, no program in `programs.tsv` is refused for its
+subclauses or rejected in its rules, and `sema2-run` passes at `-O0` and
+`-O2`.
+
+## Status
+
+| date | rows judged (lines) | `cxx/run` compile | rejected, crash | `vtest sema2` agree | refusals |
+|---|---|---|---|---|---|
+| 2026-12-22, start (`c96e85c7ed`) | 0% | 300 of 3,204 | 116 | 108 of 978 | 9,493 |
+| with #1522 | 0% | 390 of 3,228 | 126 | | |
+
+## Switching
+
+sema2 becomes the default when: every row is judged and none in scope is
+`missing` or `partial` without an accepted reason; `vtest cxx-run` and
+`cxx-sema` give at least sema1's results with `-fsema2`; the packages of
+`packages/` build and run; compile time and peak memory are at most
+sema1's on Stockfish and OpenTTD; and C++11 to C++26 are either in sema2 or
+kept on sema1 by a decision.  Then sema1 is removed.

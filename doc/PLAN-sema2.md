@@ -2,7 +2,10 @@
 
 Status: S2-2 done: namespace-scope `int` variables and `int()` functions
 analysed by sema2 alone, compiled and run (`-c`, `-o`) through sema2's
-own lowering; next the rules `vtest sema2` ranks first.
+own lowering, then templates, classes and `std::cout` (Steps).  What is
+left is ported from the old analysis a subsystem at a time:
+`PLAN-sema2-migration.md`, which has the order, the packages and the
+measurements.
 
 ## Why
 
@@ -88,6 +91,9 @@ the check.  The model's handles are defined in
 `storage/model.cpp`, which may read the records.
 
 ## How it grows (very slowly)
+
+(So it did until 2026-12-22; `PLAN-sema2-migration.md` "How a package is
+done" is the way since.)
 
 - One piece at a time: the smallest program that needs one more rule.  The
   piece adds exactly the model, context and storage that rule needs, named

@@ -98,6 +98,10 @@ Major directories have a `README.md`; update it when what it says changes.
   nothing in `frontend/cplusplus/sema2/`, chosen by `-fsema2`; no dependency on
   the old analysis (`sema/`, `sema.h`), no fallback to it; its rules are
   ported onto sema2's own APIs.
+- `PLAN-sema2-migration.md` (packages M1-M11): the old analysis ported to
+  sema2 a subsystem at a time: the inventory (`src/scripts/sema2-port.py`),
+  the differential suites (`vtest sema2-programs`, `sema2-run`,
+  `sema2-claims`), a package's definition of done, status.
 - `STYLE-sema.md`: how sema2 code is written and reviewed.  Read it before
   any change under `frontend/cplusplus/sema2/` (rules, model, storage,
   measurements); new sema2 code follows it.
@@ -411,6 +415,7 @@ src/scripts/cxx-pp.py -j 6 [-v] [PAT]     # C++ front end phase 4 (v++ -fcxx-dum
 build/linux/src/vtest cxx-sema [--bless] [--by-std]   # (--by-std: a table of declarations per -std: agree, unsupported, we reject, we accept, not parsed) CI: v++'s verdicts, layouts, symbols, name lookup, declaration/type/value-category/constant claims and -O0 lowering (defined symbols) against clang's recorded facts (src/test/cxx/sema/clang-*.tsv, no clang; claims compared as normalised canonical types, see doc/PLAN-tests.md), failures and accepts against clang-failures.txt / clang-accepted.txt (needs work/testsuites/llvm; ~8 s)
 vtest --snapshot cxx-sema            # developer-only, run rarely: records those facts again with clang and libclang (LLVM=DIR; src/scripts/cxx-sema-snapshot.py, the only place clang runs for cxx-sema; ~3 min)
 build/linux/src/vtest cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src/test/cxx/run built by vcc's driver and vlink in one process, run, judged against NAME.expect (exit status, stdout) and, at -O0, NAME.symbols (the object's defined symbols = clang -O0's); no clang at test time; /* cxx-run-flags: F */, cxx-run-units, cxx-run-xfail (+ -levels), cxx-run-requires: cpu=; `vtest --tests -L vtest` runs it at -O0..3 with VCC_VMREG_CHECK=1 (~4 s a level)
+build/linux/src/vtest sema2|sema2-programs|sema2-run|sema2-claims [-O L] [--bless]   # -fsema2: clang's C++20 tests, cxx/run's programs that compile, those run, and declaration types, lookups and layouts against the old analysis's (doc/PLAN-sema2-migration.md; <4 s together)
 build/linux/src/vtest cxx-depfile   # C++ -MD/-MMD/-MP depfiles vs clang++'s (checked in: src/test/cxx/depfile), the job run from another directory (<0.1 s)
 build/linux/src/vtest cxx-apple      # src/test/cxx/apple: arm64-apple-macos built straight to VIR (-fvir-cxx=only), compile only, assembly checked per function (<1 s)
 cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json: every compile of vcc
