@@ -173,9 +173,37 @@ struct DeferredDefault {
     SyntaxElement initializer;
 };
 
+/* [stmt.ranged]/1: what a for-range-declaration declares */
+struct RangeDeclaration {
+    SyntaxElement id;
+    Type type;
+    /* the type has a placeholder to deduce */
+    bool placeholder = false;
+    bool constexpr_ = false;
+};
+
+/* a variable a statement declares with an initializer it has analysed
+   already (`id` its declarator-id, empty for an instantiation's and one
+   for exposition only) */
+struct NamedDeclaration {
+    Location at;
+    SyntaxElement id;
+    Name name;
+    Type type;
+    bool placeholder = false;
+    bool constexpr_ = false;
+};
+
 class DeclarationRules
 {
   public:
+    /* [stmt.pre]/4: the variable a condition declares, in the current
+       scope */
+    Analysed<Variable> condition_variable(ConditionDeclaration written);
+    Analysed<RangeDeclaration>
+    range_declaration(cplusplus::ForRangeDeclaration written);
+    Analysed<Variable> initialized_variable(const NamedDeclaration &declared,
+                                            Expression element);
     explicit DeclarationRules(Context &context) : context(context)
     {
     }
@@ -283,6 +311,8 @@ class DeclarationRules
                                const DeclaratorMeaning &meaning);
 
   private:
+    Checked only_type_specifiers(const DeclSpecifiers &specifiers,
+                                 const char *what);
     /* [dcl.spec]: the type the decl-specifier-seq specifies */
     /* (specifiers: where typedef, constexpr or consteval may appear, set
        from them) */
@@ -381,6 +411,8 @@ class DeclarationRules
                                        SyntaxElement initializer);
     /* [dcl.type.decltype]/1 */
     Analysed<Type> decltype_specifier(DecltypeSpecifier written);
+    /* [ext:gnu_typeof] */
+    Analysed<Type> typeof_specifier(SyntaxElement written);
     /* [dcl.type.auto.deduct]/2.2: E, a deduced variable's initializer */
     Analysed<Expression> placeholder_initializer(SyntaxElement id,
                                                  SyntaxElement placeholder,

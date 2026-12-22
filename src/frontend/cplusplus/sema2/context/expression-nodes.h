@@ -564,6 +564,28 @@ struct Materialize : ExpressionNode {
     }
 };
 
+/* [ext:gnu_statement_expressions]: of `type`, void when the block's last
+   statement has no value */
+struct StatementExpressionNode : ExpressionNode {
+    template <class At>
+    StatementExpressionNode(At at, Statement body, Type type)
+        : ExpressionNode(at, type, ValueCategory::Prvalue,
+                         ExpressionKind::StatementExpression,
+                         {.block = {.body = body.index(), .templated = false}})
+    {
+        record.payload.block.templated = made_in().scope().is_templated();
+    }
+};
+
+/* [ext:gnu_labels_as_values]: of type `void_pointer` */
+struct LabelAddressNode : ExpressionNode {
+    LabelAddressNode(Location at, Label label, Type void_pointer)
+        : ExpressionNode(at, void_pointer, ValueCategory::Prvalue,
+                         ExpressionKind::LabelAddress, {.label = label.index()})
+    {
+    }
+};
+
 /* [temp.param]/8: the value of the non-type template parameter
    `parameter`, a prvalue of its type, known at instantiation */
 struct TemplateParameterValueNode : ExpressionNode {

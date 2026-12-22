@@ -60,6 +60,12 @@ Analysed<Expression> InitializationRules::class_list_initialize(
     if (items.empty() && !c.has_constructors())
         return context.not_yet(at, "dcl.init",
                                "value-initialization of a class");
+    /* /3.5: "Otherwise, if T is a specialization of
+       std::initializer_list<E>, the object is constructed as described
+       below." */
+    if (!items.empty() && c.name() == context.name_of("initializer_list"))
+        return context.not_yet(at, "dcl.init.list",
+                               "a std::initializer_list object");
     /* /3.7: "Otherwise, if T is a class type, constructors are considered.
        The applicable constructors are enumerated and the best one is
        chosen through overload resolution ([over.match], [over.match.list])"

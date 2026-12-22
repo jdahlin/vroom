@@ -75,6 +75,29 @@ class BackEnd
        weak and in a COMDAT group as an inline one, but emitted whether
        used or not (clang's weak_odr, [abi:vague]) */
     Symbol explicitly_instantiated_function(const char *name, size_t length);
+    /* [ext:gnu_labels_as_values], [ext:gnu_asm_statements]: a label of the function
+       built next, `name`, and its address's symbol */
+    uint32_t label(const char *name, size_t length);
+    Symbol label_address(uint32_t label);
+    /* [ext:gnu_asm_statements]: an asm statement as the code generator prints it: its
+       template, its operands (the outputs first), what it clobbers and the
+       labels it may go to; its number, which VIR's instruction names */
+    struct AssemblyOperand {
+        CheckedSpan<const char> name, constraint;
+        /* what a register or memory operand is named by: its size */
+        codegen::gen::Scalar scalar = codegen::gen::Scalar::I64;
+    };
+    struct AssemblyText {
+        CheckedSpan<const char> text;
+        bool volatile_ = false, inline_ = false, extended = false;
+        uint32_t outputs = 0;
+    };
+    uint32_t assembly(const AssemblyText &text,
+                      const OwnedArray<AssemblyOperand> &operands,
+                      const OwnedArray<CheckedSpan<const char>> &clobbers,
+                      const OwnedArray<uint32_t> &labels);
+    /* [dcl.asm]: assembled with the translation unit */
+    void file_assembly(CheckedSpan<const char> text);
     /* its body, built as VIR */
     void function_body(Symbol function, const vir::Function &body,
                        const codegen::gen::NamedBlocks &named);

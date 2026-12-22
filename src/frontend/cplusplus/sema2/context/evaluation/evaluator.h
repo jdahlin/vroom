@@ -365,6 +365,9 @@ class Evaluator
     /* ---- statements (statement.cpp) ---- */
     Flow execute(Statement s);
     Flow block(Statement s);
+    /* [ext:gnu_statement_expressions]: the value (of class type: the
+       object `into`) */
+    Evaluated statement_expression(Expression e, ConstantAddress into = {});
     Flow selection(Statement s);
     Flow iteration(Statement s);
     Flow switched(Statement s);

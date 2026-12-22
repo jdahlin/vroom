@@ -368,7 +368,8 @@ ConstantExpressionRules::immediate(Location place, Expression call, Function f)
     /* /13: a subexpression of an immediate function context is none; a
        dependent one is made again at instantiation ([temp.inst]) */
     auto enclosing = context.enclosing_function();
-    if (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval)
+    if (context.nesting.immediate ||
+        (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval))
         return call;
     if (call.is_value_dependent())
         return call;
@@ -494,7 +495,8 @@ Checked ConstantExpressionRules::addressed(Location at, Expression named)
     if (!f || f->constexpr_kind() != ConstexprKind::Consteval)
         return done;
     auto enclosing = context.enclosing_function();
-    if (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval)
+    if (context.nesting.immediate ||
+        (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval))
         return done;
     if (escalates(context.enclosing_function()))
         return done;

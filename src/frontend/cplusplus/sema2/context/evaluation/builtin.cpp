@@ -2,6 +2,7 @@
  * builtin.cpp: [impl.clang] the builtins clang evaluates in constant
  * expressions (evaluator.h).
  */
+#include "common/int128.h"
 #include <bit>
 #include "evaluator.h"
 
@@ -212,7 +213,7 @@ Evaluated Evaluator::multiplied(Expression call)
         return unsupported(call, "this builtin on 128-bit integers");
     /* (as sign and magnitude: two of 64 bits make 128) */
     bool negative = false;
-    unsigned __int128 product = 1;
+    common::UInt128 product = 1;
     for (auto [operand, bits] :
          {std::pair{a, left.value}, std::pair{b, right.value}}) {
         uint64_t magnitude = bits;
@@ -224,13 +225,13 @@ Evaluated Evaluator::multiplied(Expression call)
     }
     FundamentalType which = type.representation();
     unsigned width = context.width(which);
-    unsigned __int128 limit = 0;
+    common::UInt128 limit = 0;
     if (context.is_signed(which)) {
-        limit = (static_cast<unsigned __int128>(1) << (width - 1)) - 1;
+        limit = (static_cast<common::UInt128>(1) << (width - 1)) - 1;
         if (negative)
             limit++;
     } else if (!negative) {
-        limit = (static_cast<unsigned __int128>(1) << width) - 1;
+        limit = (static_cast<common::UInt128>(1) << width) - 1;
     }
     bool overflows = product > limit;
     auto wrapped = static_cast<uint64_t>(product);
