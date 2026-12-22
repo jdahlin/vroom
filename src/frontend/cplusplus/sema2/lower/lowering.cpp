@@ -3176,6 +3176,133 @@ void Lowering::store_packed_bit_field(DataMember field, Value at, Value value,
     }
 }
 
+/* bits [from, from + 64) of the two words lo and hi; `from` may be
+   negative, down to -7 */
+static Value bits_from(Value lo, Value hi, int32_t from, FunctionBuilder &b)
+{
+    using codegen::gen::Binary;
+    auto shifted = [&b](Binary how, Value v, int32_t by) {
+        if (!by)
+            return v;
+        return b.binary(how, v, b.integer(vir::Type::I64, by), false, false);
+    };
+    if (from <= 0)
+        return shifted(Binary::Shl, lo, -from);
+    if (from >= 64)
+        return shifted(Binary::Shr, hi, from - 64);
+    return b.binary(Binary::Or, shifted(Binary::Shr, lo, from),
+                    shifted(Binary::Shl, hi, 64 - from), false, false);
+}
+
+/* [class.bit]: an __int128's bits are read and written in the pieces of the
+   bytes that hold them, up to seventeen of a packed one's */
+void Lowering::load_wide_bit_field(DataMember field, Value at, bool is_volatile,
+                                   Value out, FunctionBuilder &b)
+{
+    using codegen::gen::Binary;
+    auto word = [&b](int64_t value) {
+        return b.integer(vir::Type::I64, value);
+    };
+    uint32_t first = field.bit_shift() / 8;
+    uint32_t shift = field.bit_shift() % 8;
+    uint32_t width = field.bit_width();
+    uint32_t bytes = (shift + width + 7) / 8;
+    Value low = word(0);
+    Value high = word(0);
+    for (uint32_t from = 0; from < bytes;) {
+        Scalar scalar = piece_of(bytes - from);
+        Value piece = b.convert(b.load({.address = b.offset(at, first + from),
+                                        .scalar = scalar,
+                                        .align = 1,
+                                        .is_volatile = is_volatile}),
+                                scalar, Scalar::U64);
+        /* the field's bit that is the piece's lowest */
+        auto place = static_cast<int32_t>(from * 8 - shift);
+        if (place < 0) {
+            low = b.binary(
+                Binary::Or, low,
+                b.binary(Binary::Shr, piece, word(-place), false, false), false,
+                false);
+        } else if (place < 64) {
+            Value into = piece;
+            if (place)
+                into = b.binary(Binary::Shl, piece, word(place), false, false);
+            low = b.binary(Binary::Or, low, into, false, false);
+            if (place)
+                high = b.binary(Binary::Or, high,
+                                b.binary(Binary::Shr, piece, word(64 - place),
+                                         false, false),
+                                false, false);
+        } else {
+            Value into = piece;
+            if (place > 64)
+                into = b.binary(Binary::Shl, piece, word(place - 64), false,
+                                false);
+            high = b.binary(Binary::Or, high, into, false, false);
+        }
+        from += scalar_bytes(scalar);
+    }
+    bool is_signed = context.is_signed(field.type().representation());
+    /* (extended from its last bit, in whichever word that is) */
+    auto extended = [&](Value v, uint32_t kept) {
+        uint32_t above = 64 - kept;
+        if (!above)
+            return v;
+        v = b.binary(Binary::Shl, v, word(above), false, false);
+        return b.binary(Binary::Shr, v, word(above), is_signed, false);
+    };
+    if (width <= 64) {
+        low = extended(low, width);
+        high = word(0);
+        if (is_signed)
+            high = b.binary(Binary::Shr, low, word(63), true, false);
+    } else {
+        high = extended(high, width - 64);
+    }
+    store_wide(out, low, high, false, b);
+}
+
+void Lowering::store_wide_bit_field(DataMember field, Value at, Value from_,
+                                    bool is_volatile, FunctionBuilder &b)
+{
+    using codegen::gen::Binary;
+    auto word = [&b](uint64_t bits) {
+        return b.integer(vir::Type::I64, static_cast<int64_t>(bits));
+    };
+    uint32_t first = field.bit_shift() / 8;
+    uint32_t shift = field.bit_shift() % 8;
+    uint32_t width = field.bit_width();
+    uint32_t bytes = (shift + width + 7) / 8;
+    Value low = wide_word(from_, 0, false, b);
+    Value high = wide_word(from_, 1, false, b);
+    common::UInt128 ones = ~common::UInt128{0} >> (128 - width);
+    for (uint32_t from = 0; from < bytes;) {
+        Scalar scalar = piece_of(bytes - from);
+        auto place = static_cast<int32_t>(from * 8 - shift);
+        uint64_t whole = ~uint64_t{0} >> (64 - scalar_bytes(scalar) * 8);
+        uint64_t held = 0;
+        if (place < 0)
+            held = static_cast<uint64_t>(ones << -place);
+        else
+            held = static_cast<uint64_t>(ones >> place);
+        held &= whole;
+        const codegen::gen::Place access = {.address =
+                                                b.offset(at, first + from),
+                                            .scalar = scalar,
+                                            .align = 1,
+                                            .is_volatile = is_volatile};
+        Value piece = bits_from(low, high, place, b);
+        if (held != whole) {
+            Value old = b.convert(b.load(access), scalar, Scalar::U64);
+            old = b.binary(Binary::And, old, word(whole & ~held), false, false);
+            piece = b.binary(Binary::And, piece, word(held), false, false);
+            piece = b.binary(Binary::Or, piece, old, false, false);
+        }
+        b.store(access, b.convert(piece, Scalar::U64, scalar));
+        from += scalar_bytes(scalar);
+    }
+}
+
 /* [abi:class-types]: a bit-field's bits in the unit of its type, from
    bit_shift(): the unit shifted left to put its last bit at the top, then
    right (arithmetically when the type is signed) to put its first at the

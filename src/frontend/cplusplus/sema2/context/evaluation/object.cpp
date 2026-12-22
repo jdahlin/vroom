@@ -100,26 +100,32 @@ static uint32_t bit_field_bytes(DataMember member)
     return (uint32_t{member.bit_shift()} + member.bit_width() + 7) / 8;
 }
 
-static uint64_t bit_field_bits(const uint8_t *bytes, DataMember member)
+static common::UInt128 low_wide_bits(uint32_t width)
 {
-    uint64_t bits = bytes[0] >> std::min<uint32_t>(member.bit_shift(), 8);
-    for (uint32_t i = 1; i < bit_field_bytes(member); i++) {
-        int32_t place = static_cast<int32_t>(i * 8) - member.bit_shift();
-        if (place >= 0)
-            bits |= uint64_t{bytes[i]} << place;
-        else
-            bits |= uint64_t{bytes[i]} >> std::min(-place, 8);
-    }
-    return bits & low_bits(member.bit_width());
+    return ~common::UInt128{0} >> (128 - width);
 }
 
-static void set_bit_field_bits(uint8_t *bytes, DataMember member, uint64_t bits)
+static common::UInt128 bit_field_bits(const uint8_t *bytes, DataMember member)
 {
-    uint64_t ones = low_bits(member.bit_width());
+    common::UInt128 bits = 0;
     for (uint32_t i = 0; i < bit_field_bytes(member); i++) {
         int32_t place = static_cast<int32_t>(i * 8) - member.bit_shift();
-        uint64_t mask = 0;
-        uint64_t part = 0;
+        if (place >= 0)
+            bits |= static_cast<common::UInt128>(bytes[i]) << place;
+        else if (place > -8)
+            bits |= static_cast<common::UInt128>(bytes[i] >> -place);
+    }
+    return bits & low_wide_bits(member.bit_width());
+}
+
+static void set_bit_field_bits(uint8_t *bytes, DataMember member,
+                               common::UInt128 bits)
+{
+    common::UInt128 ones = low_wide_bits(member.bit_width());
+    for (uint32_t i = 0; i < bit_field_bytes(member); i++) {
+        int32_t place = static_cast<int32_t>(i * 8) - member.bit_shift();
+        common::UInt128 mask = 0;
+        common::UInt128 part = 0;
         if (place >= 0) {
             mask = ones >> place;
             part = bits >> place;
@@ -153,15 +159,19 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
     uint64_t raw = 0;
     uint64_t mask = 0;
     uint64_t wanted = low_bits(kept * 8);
+    common::UInt128 wide = 0;
+    bool defined = true;
     if (bit_field) {
-        raw = bit_field_bits(from.bytes + offset, *bit_field);
-        mask = bit_field_bits(from.mask + offset, *bit_field);
-        wanted = low_bits(bit_field->bit_width());
+        wide = bit_field_bits(from.bytes + offset, *bit_field);
+        raw = static_cast<uint64_t>(wide);
+        common::UInt128 all = low_wide_bits(bit_field->bit_width());
+        defined = (bit_field_bits(from.mask + offset, *bit_field) & all) == all;
+        wanted = 0;
     } else {
         raw = raw_bytes(from.bytes + offset, kept);
         mask = raw_bytes(from.mask + offset, kept);
     }
-    if ((mask & wanted) != wanted) {
+    if (!defined || (mask & wanted) != wanted) {
         /* [expr.const]/5.9 ([dcl.stc]/8): a mutable member of a constant
            object, which has no value kept */
         if (place.base() != Base::Variable)
@@ -179,6 +189,17 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
             std::bit_cast<float>(static_cast<uint32_t>(raw)))));
     if (which == FundamentalType::Double || which == FundamentalType::None)
         return value(raw);
+    if (bit_field && size > 8) {
+        unsigned unused = 128U - bit_field->bit_width();
+        wide <<= unused;
+        if (context.is_signed(which))
+            wide = static_cast<common::UInt128>(
+                static_cast<common::Int128>(wide) >> unused);
+        else
+            wide >>= unused;
+        high_half = static_cast<uint64_t>(wide >> 64);
+        return value(static_cast<uint64_t>(wide));
+    }
     if (bit_field && which != FundamentalType::Bool &&
         context.is_signed(which)) {
         unsigned unused = 64U - bit_field->bit_width();
@@ -383,8 +404,11 @@ bool Evaluator::store(Expression at, ConstantAddress to, Type type,
     uint8_t *bytes = place->bytes + to.offset();
     uint8_t *mask = place->mask + to.offset();
     if (bit_field) {
-        set_bit_field_bits(bytes, *bit_field, stored);
-        set_bit_field_bits(mask, *bit_field, ~uint64_t{0});
+        common::UInt128 bits = stored;
+        if (size > 8)
+            bits |= static_cast<common::UInt128>(high_half) << 64;
+        set_bit_field_bits(bytes, *bit_field, bits);
+        set_bit_field_bits(mask, *bit_field, ~common::UInt128{0});
         return true;
     }
     if (FundamentalType which = type.representation();
@@ -1132,7 +1156,7 @@ Evaluated Evaluator::kept_value(ConstantAddress place, Type type, Expression at,
         bool whole = true;
         if (found.member) {
             whole = bit_field_bits(mask, *found.member) ==
-                    low_bits(found.member->bit_width());
+                    low_wide_bits(found.member->bit_width());
         } else {
             for (uint32_t i = 0; i < size; i++)
                 whole = whole && mask[i] == 0xff;

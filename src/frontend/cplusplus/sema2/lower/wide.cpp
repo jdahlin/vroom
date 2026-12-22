@@ -422,8 +422,10 @@ Value Lowering::assign_wide(Expression e, FunctionBuilder &b)
 {
     Expression object = e.assigned_object();
     bool is_volatile = object.type().is_volatile();
-    if (designates_bit_field(object)) {
-        refuse(e.where(), "class.bit", "lowering a bit-field of an __int128");
+    auto field = designated_bit_field(object);
+    if (designates_bit_field(object) && !field) {
+        refuse(e.where(), "class.bit",
+               "lowering this assignment to a bit-field of an __int128");
         return b.integer(vir::Type::Ptr, 0);
     }
     WideKind kind = wide_kind(object.type());
@@ -454,7 +456,10 @@ Value Lowering::assign_wide(Expression e, FunctionBuilder &b)
     Optional<Value> old_left;
     if (e.compound_operator()) {
         old_left = temporary(object.type(), b);
-        copy(*old_left, left, false, is_volatile);
+        if (field)
+            load_wide_bit_field(*field, left, is_volatile, *old_left, b);
+        else
+            copy(*old_left, left, false, is_volatile);
     }
     Value made = temporary(object.type(), b);
     {
@@ -465,7 +470,10 @@ Value Lowering::assign_wide(Expression e, FunctionBuilder &b)
                                         .right_float = right_float});
         initialize_object(e.assigned_value(), made, false, b);
     }
-    copy(left, made, is_volatile, false);
+    if (field)
+        store_wide_bit_field(*field, left, made, is_volatile, b);
+    else
+        copy(left, made, is_volatile, false);
     last_old_left = old_left;
     return left;
 }
@@ -548,12 +556,16 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
         break;
     }
     case ExpressionKind::LvalueToRvalue: {
+        bool is_volatile = e.operand().type().is_volatile();
         if (designates_bit_field(e.operand())) {
-            refuse(e.where(), "class.bit",
-                   "lowering a bit-field of an __int128");
+            if (auto field = designated_bit_field(e.operand()))
+                load_wide_bit_field(*field, address(e.operand(), b),
+                                    is_volatile, at, b);
+            else
+                refuse(e.where(), "class.bit",
+                       "lowering this read of a bit-field of an __int128");
             return true;
         }
-        bool is_volatile = e.operand().type().is_volatile();
         /* (a constexpr variable's value needs no object) */
         if (e.operand().kind() == ExpressionKind::Name)
             if (auto variable = e.operand().named().as_variable();

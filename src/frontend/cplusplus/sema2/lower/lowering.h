@@ -599,6 +599,14 @@ class Lowering
     codegen::gen::Value
     packed_bit_field_value(DataMember field, codegen::gen::Value at,
                            bool is_volatile, codegen::gen::FunctionBuilder &b);
+    /* a bit-field of an __int128: its value in the object at `out`, and
+       the object at `from` stored in it */
+    void load_wide_bit_field(DataMember field, codegen::gen::Value at,
+                             bool is_volatile, codegen::gen::Value out,
+                             codegen::gen::FunctionBuilder &b);
+    void store_wide_bit_field(DataMember field, codegen::gen::Value at,
+                              codegen::gen::Value from, bool is_volatile,
+                              codegen::gen::FunctionBuilder &b);
     void store_packed_bit_field(DataMember field, codegen::gen::Value at,
                                 codegen::gen::Value value, bool is_volatile,
                                 codegen::gen::FunctionBuilder &b);

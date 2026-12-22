@@ -514,6 +514,22 @@ void Lowering::initialize_member(DataMember member, Expression initializer,
                                  Value at, bool extended, FunctionBuilder &b)
 {
     if (!member.bit_width()) {
+        /* (a packed __int128's or long double's value, or an array's of
+           them, is made apart and copied in) */
+        Type element = member.type();
+        while (auto array = element.as_array())
+            element = array->element();
+        if (is_wide(element)) {
+            ObjectLayout layout = *context.layout(member.type());
+            uint32_t align = alignment_in(member, layout.alignment);
+            if (align < layout.alignment) {
+                Value held = temporary(member.type(), b);
+                initialize(member.type(), initializer, held, false, b,
+                           layout.alignment, false);
+                b.copy(at, align, held, layout.alignment, layout.size);
+                return;
+            }
+        }
         if (held_in_memory(member.type()) || member.type().as_array())
             aligned_object(member);
         initialize(member.type(), initializer, at, extended, b,
@@ -521,8 +537,8 @@ void Lowering::initialize_member(DataMember member, Expression initializer,
         return;
     }
     if (is_wide(member.type())) {
-        refuse(initializer.where(), "class.bit",
-               "lowering a bit-field of an __int128");
+        store_wide_bit_field(member, at, wide_address(initializer, b),
+                             member.type().is_volatile(), b);
         return;
     }
     store_bit_field(member, at, expression(initializer, b),
