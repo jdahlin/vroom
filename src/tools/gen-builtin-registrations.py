@@ -256,6 +256,7 @@ SEMA2_BUILTINS = (
      {'NoThrow', 'Const', 'Constexpr', 'CustomTypeChecking'}, 1),
     ('MulOverflow', 'MulOverflow', '__builtin_mul_overflow', 'bool(...)',
      {'NoThrow', 'CustomTypeChecking', 'Constexpr'}, 3),
+    ('Abs', 'Abs', '__builtin_abs', 'int(int)', {'NoThrow', 'Const'}, None),
     ('Abs', 'LAbs', '__builtin_labs', 'long int(long int)',
      {'NoThrow', 'Const'}, None),
     ('Abs', 'LLAbs', '__builtin_llabs', 'long long int(long long int)',
@@ -269,14 +270,14 @@ SEMA2_BUILTINS = (
 )
 # the records that alias a library function, and its header
 SEMA2_ALIASES = {
-    'alloca': 'stdlib.h', 'labs': 'stdlib.h', 'llabs': 'stdlib.h',
+    'abs': 'stdlib.h', 'alloca': 'stdlib.h', 'labs': 'stdlib.h', 'llabs': 'stdlib.h',
     'fabs': 'math.h', 'fabsf': 'math.h', 'fabsl': 'math.h',
 }
 # the builtins that are calls of the C library's function of the same name
 SEMA2_ALIASES |= dict.fromkeys(
     ('memchr', 'memcpy', 'memmove', 'memset', 'strcmp', 'strlen'), 'string.h')
 SEMA2_LIBRARY = ('memchr', 'memcmp', 'memcpy', 'memmove', 'memset', 'strcmp',
-                 'strlen', 'labs', 'llabs')
+                 'strlen', 'abs', 'labs', 'llabs')
 SEMA2_BASES = {
     'void': 'Void', 'bool': 'Bool', 'char': 'Char',
     'signed char': 'SignedChar', 'unsigned char': 'UnsignedChar',

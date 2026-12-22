@@ -18,9 +18,9 @@ StatementRules::compound_statement(syntax::CompoundStatement written)
     BlockScope block(context);
     ScratchFrame<sema2::Statement> statements(context.scratch);
     uint32_t operators = context.binary_count();
-    /* (after an ill-formed expression-statement, which declares nothing
-       the statements after it may name, they are analysed too, for their
-       errors: the block is ill-formed) */
+    /* (after an ill-formed expression-statement or declaration, whose names
+       it did not declare are refused, the statements after it are analysed
+       too, for their errors: the block is ill-formed) */
     Optional<Failed> failed;
     Optional<sema2::Statement> last;
     for (syntax::Statement s : written.statement_seq().statements()) {
@@ -30,7 +30,10 @@ StatementRules::compound_statement(syntax::CompoundStatement written)
              LabeledStatement::accepts(s.kind()) ||
              IterationStatement::accepts(s.kind()) ||
              SelectionStatement::accepts(s.kind()) ||
-             CompoundStatement::accepts(s.kind()))) {
+             CompoundStatement::accepts(s.kind()) ||
+             SimpleDeclaration::accepts(s.kind()))) {
+            if (SimpleDeclaration::accepts(s.kind()))
+                context.names_refused(s);
             failed = analysed.failure();
             last = none_value;
             continue;

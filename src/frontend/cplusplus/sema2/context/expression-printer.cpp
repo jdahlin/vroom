@@ -241,6 +241,40 @@ void ExpressionPrinter::print(Expression e, unsigned allowed)
         out.append(")");
 }
 
+/* [ext:gnu_offsetof]: the class, then the members and subscripts */
+void ExpressionPrinter::designator(Expression e)
+{
+    switch (e.kind()) {
+    case ExpressionKind::Assigned:
+        context.format(out, "{}", e.type());
+        return;
+    case ExpressionKind::Conversion:
+        designator(e.operand());
+        return;
+    case ExpressionKind::Member: {
+        Expression object = e.object();
+        while (object.kind() == ExpressionKind::Conversion)
+            object = object.operand();
+        designator(object);
+        const char *separator = ".";
+        if (object.kind() == ExpressionKind::Assigned)
+            separator = ", ";
+        context.format(out, "{}{}", separator,
+                       Declaration(e.accessed_member()).name());
+        return;
+    }
+    case ExpressionKind::Indirection:
+        designator(e.operand().left());
+        out.append("[");
+        print(e.operand().right());
+        out.append("]");
+        return;
+    default:
+        print(e);
+        return;
+    }
+}
+
 void ExpressionPrinter::print_written(Expression e, unsigned allowed)
 {
     switch (e.kind()) {
@@ -424,6 +458,20 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
             out.append(".");
         }
         context.format(out, "{}", Declaration(e.accessed_member()).name());
+        return;
+    case ExpressionKind::Constant:
+        print(e.operand());
+        return;
+    /* [ext:clang_bit_cast], [ext:gnu_offsetof] */
+    case ExpressionKind::BitCast:
+        context.format(out, "__builtin_bit_cast({}, ", e.type());
+        print(e.operand());
+        out.append(")");
+        return;
+    case ExpressionKind::OffsetOf:
+        out.append("__builtin_offsetof(");
+        designator(e.operand());
+        out.append(")");
         return;
     case ExpressionKind::ConstantProbe:
         out.append("__builtin_constant_p(");

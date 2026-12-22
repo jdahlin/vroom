@@ -309,13 +309,18 @@ Checked InitializationRules::check_narrowing(Type destination,
     } else {
         unsigned wf = context.width(f);
         unsigned wt = context.width(t);
+        /* (CWG2627: a bit-field's values are those of its width) */
+        if (source.kind() == ExpressionKind::LvalueToRvalue)
+            if (auto field = designated_bit_field(source.operand());
+                field && field->bit_width() < wf)
+                wf = field->bit_width();
         bool sf = context.is_signed(f);
         bool st = context.is_signed(t);
         bool all = false;
         if (f == FundamentalType::Bool)
             all = true;
         else if (t == FundamentalType::Bool)
-            all = false;
+            all = !sf && wf == 1;
         else if (sf == st)
             all = wt >= wf;
         else if (!sf && st)
@@ -426,6 +431,10 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     /* 17.5: an array is initialized from a parenthesized expression-list
        or a braced-init-list: "Otherwise, ... the program is ill-formed"
        (clang: "array initializer must be an initializer list") */
+    if (destination.as_array() &&
+        initializer.kind() == ExpressionKind::StringLiteral)
+        return context.not_yet(initializer.where(), "dcl.init.string",
+                               "a character array of a string literal here");
     if (destination.as_array())
         return context.ill_formed(initializer.where(), "dcl.init",
                                   "an array initialized by an expression");
@@ -1178,6 +1187,47 @@ InitializationRules::converted_constant(Type destination, Expression value,
     return constant_value(*converted);
 }
 
+/* (the message is clang's, and so are the notes of why) */
+Checked InitializationRules::check_constexpr(Location at, Variable variable,
+                                             Expression initializer)
+{
+    if (!variable.is_constexpr() || variable.type().is_dependent() ||
+        initializer.is_type_dependent() || initializer.is_value_dependent())
+        return done;
+    auto constant = constants.variable(variable, initializer);
+    if (!constant)
+        return constant.failure();
+    if (*constant)
+        return done;
+    Failed failed = context.ill_formed(
+        at, "dcl.constexpr",
+        "constexpr variable '{}' must be initialized by a constant expression",
+        variable.name());
+    explain_not_constant(initializer, variable.type());
+    return failed;
+}
+
+/* [dcl.constinit]/2: "If a variable declared with the constinit specifier
+   has dynamic initialization, the program is ill-formed." */
+Checked InitializationRules::check_constinit(Location at, Variable variable,
+                                             Expression initializer)
+{
+    if (!variable.is_constinit() || variable.type().is_dependent() ||
+        initializer.is_type_dependent() || initializer.is_value_dependent())
+        return done;
+    auto constant = constants.variable(variable, initializer);
+    if (!constant)
+        return constant.failure();
+    if (*constant)
+        return done;
+    Failed failed =
+        context.ill_formed(initializer.where(), "dcl.constinit",
+                           "variable does not have a constant initializer");
+    context.note(at, "required by 'constinit' specifier here");
+    explain_not_constant(initializer, variable.type());
+    return failed;
+}
+
 void InitializationRules::explain_not_constant(Expression prvalue,
                                                Type declared)
 {
@@ -1205,6 +1255,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::Requires:
     case ExpressionKind::Requirement:
     case ExpressionKind::StringLiteral:
+    case ExpressionKind::Constant:
         return none_value;
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:
@@ -1212,6 +1263,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::ConstantProbe:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
+    case ExpressionKind::OffsetOf:
         return e.value();
     case ExpressionKind::LvalueToRvalue:
         if (e.operand().kind() == ExpressionKind::Name) {
@@ -1262,6 +1314,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
     case ExpressionKind::Materialize:
+    case ExpressionKind::BitCast:
         (void)warn_operations(e.operand());
         return none_value;
     case ExpressionKind::Member:

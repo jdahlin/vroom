@@ -702,6 +702,9 @@ Analysed<Expression> ExpressionRules::named_call(
                                  sequences, 0, &converted, *best);
     if (!passed)
         return passed.failure();
+    if (converted.size() == 1)
+        if (auto same = library_identity(place, *best, converted[0]))
+            return *same;
     Expression call = new (context) CallExpression(place, *best, converted);
     if (best->constexpr_kind() != ConstexprKind::Consteval)
         return call;

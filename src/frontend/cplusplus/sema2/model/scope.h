@@ -51,6 +51,9 @@ class Scope : public Handle<ScopeIndex>
     /* [temp.local]/6: the region of a template-declaration's parameters
        (owned by no entity) */
     bool is_template_parameters() const;
+    /* [temp.pre]/8: within a template's declaration, so that what it
+       declares is a templated entity */
+    bool is_templated() const;
     ScopeKind kind() const;
     /* [basic.scope.block], [basic.scope.param]: a scope of a function's
        body, where a declaration declares a local entity ([basic.pre]/7) */

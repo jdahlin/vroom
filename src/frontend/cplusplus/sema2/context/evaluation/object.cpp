@@ -1,452 +1,836 @@
 /*
- * object.cpp: the objects of the active calls and their modification
- * (evaluator.h).
+ * object.cpp: the objects glvalues designate, their reads and their
+ * modification (evaluator.h).
  */
+#include <bit>
 #include "evaluator.h"
-#include "../restore.h"
 
 namespace cplusplus::sema2
 {
 
-static EvaluationResult unsupported_object(Location at, const char *what)
-{
-    return {.status = EvaluationStatus::Unsupported,
-            .unsupported_at = at,
-            .subclause = "expr.const",
-            .what = what};
-}
+/* ---- values as bytes ---- */
 
-static EvaluationResult violation_of(Violation violation, Expression at)
+static uint64_t raw_bytes(const uint8_t *from, uint32_t size)
 {
-    return {.status = EvaluationStatus::NotConstant,
-            .violation = violation,
-            .at = at};
-}
-
-void Evaluator::push_object(uint32_t count, DeclarationIndex variable,
-                            bool constant)
-{
-    push({.variable = variable, .constant = constant});
-    for (uint32_t i = 1; i < count; i++)
-        push({.constant = constant});
-}
-
-/* [expr.ref]: the member's slots within its object's */
-Evaluator::Located Evaluator::locate_member(Expression glvalue)
-{
-    Located object = locate(glvalue.object());
-    if (!object.slot)
-        return object;
-    if (auto c = glvalue.object().type().as_class())
-        if (auto offset = member_slot(*c, glvalue.accessed_member()))
-            return {.slot = *object.slot + *offset};
-    return {.failure =
-                unsupported_object(glvalue.where(), "a member of this class")};
-}
-
-void Evaluator::mark_mutable(uint32_t slot, Class c)
-{
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        auto offset = member_slot(c, d);
-        auto count = slot_count(member->type());
-        if (!offset || !count)
-            continue;
-        if (member->is_mutable()) {
-            for (uint32_t i = 0; i < *count; i++) {
-                Binding binding = (*bindings)[slot + *offset + i];
-                binding.unreadable = true;
-                bindings->set(slot + *offset + i, binding);
-            }
-        } else if (auto inner = member->type().as_class()) {
-            mark_mutable(slot + *offset, *inner);
-        }
+    /* (of a constant size, a load each) */
+    uint64_t raw = 0;
+    switch (size) {
+    case 1:
+        return *from;
+    case 4:
+        memcpy(&raw, from, 4);
+        return raw;
+    case 8:
+        memcpy(&raw, from, 8);
+        return raw;
+    default:
+        memcpy(&raw, from, size);
+        return raw;
     }
 }
 
-Optional<Evaluator::Located> Evaluator::constant_object(Expression glvalue,
-                                                        Variable variable)
+static uint64_t low_bits(uint32_t count)
 {
-    auto c = variable.type().as_class();
-    if (!c)
+    if (count >= 64)
+        return UINT64_MAX;
+    return (uint64_t{1} << count) - 1;
+}
+
+/* the bytes of a scalar in memory; none for one the model keeps no value
+   of */
+static uint32_t scalar_size(const Context &context, Type type)
+{
+    switch (type.representation()) {
+    case FundamentalType::LongDouble:
+    case FundamentalType::Float128:
+    case FundamentalType::Float16:
+    case FundamentalType::Bfloat16:
+        return 0;
+    default:
+        break;
+    }
+    auto layout = context.layout(type);
+    if (type.is_enumeration())
+        layout = context.fundamental_layout(type.representation());
+    if (!layout)
+        return 0;
+    return static_cast<uint32_t>(layout->size);
+}
+
+Optional<ConstantView> Evaluator::view(ConstantAddress at)
+{
+    if (at.base() == Base::Temporary)
+        return memory.kept(at.number());
+    if (at.base() != Base::Object)
         return none_value;
-    auto count = class_slot_count(*c);
+    auto place = memory.find(at.number());
+    if (!place)
+        return none_value;
+    return memory.view(*place);
+}
+
+/* an object is there: no null pointer, no object that has ended, none past
+   the end of an array */
+bool Evaluator::ready(ConstantAddress at, Expression why)
+{
+    if (at.is_null()) {
+        (void)stated(why, "read of dereferenced null pointer is not allowed "
+                          "in a constant expression");
+        return false;
+    }
+    if (at.is_past_end()) {
+        (void)stated(why, "read of dereferenced one-past-the-end pointer is "
+                          "not allowed in a constant expression");
+        return false;
+    }
+    if (at.base() == Base::Object && !memory.find(at.number())) {
+        (void)violated(Violation::OutsideLifetime, why);
+        return false;
+    }
+    return true;
+}
+
+/* the subobject of `type` at `place` of `in` is in the active member of
+   each union around it */
+bool Evaluator::active(const ConstantView &in, ConstantAddress place,
+                       Type type) const
+{
+    FoundSubobject found;
+    return find_subobject(context, context.bound_type(in.type), place.offset(),
+                          type, *in.active, found) &&
+           ConstantAddress().through_union(found.path).union_path() ==
+               place.union_path();
+}
+
+Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
+                                ConstantAddress place, Type type,
+                                Optional<DataMember> bit_field)
+{
+    uint32_t size = scalar_size(context, type);
+    uint32_t offset = place.offset();
+    if (!size)
+        return unsupported(at, "a value of this type");
+    if (offset + size > from.size)
+        return stated(at, "read of dereferenced one-past-the-end pointer is "
+                          "not allowed in a constant expression");
+    /* [class.union]/2: only the active member is within its lifetime (its
+       bytes may be another's too) */
+    if (from.unions && !bit_field && !active(from, place, type))
+        return stated(at, "read of an inactive member of a union is not "
+                          "allowed in a constant expression");
+    uint32_t kept = std::min(size, 8U);
+    uint64_t raw = raw_bytes(from.bytes + offset, kept);
+    uint64_t mask = raw_bytes(from.mask + offset, kept);
+    uint64_t wanted = low_bits(kept * 8);
+    if (bit_field) {
+        raw >>= bit_field->bit_shift();
+        mask >>= bit_field->bit_shift();
+        wanted = low_bits(bit_field->bit_width());
+        raw &= wanted;
+    }
+    if ((mask & wanted) != wanted) {
+        /* [expr.const]/5.9 ([dcl.stc]/8): a mutable member of a constant
+           object, which has no value kept */
+        if (place.base() == Base::Variable)
+            return stated(at, "read of mutable member is not allowed in a "
+                              "constant expression");
+        return stated(at, "read of uninitialized object is not allowed in a "
+                          "constant expression");
+    }
+    FundamentalType which = type.representation();
+    if (which == FundamentalType::Float)
+        return value(std::bit_cast<uint64_t>(static_cast<double>(
+            std::bit_cast<float>(static_cast<uint32_t>(raw)))));
+    if (which == FundamentalType::Double || which == FundamentalType::None)
+        return value(raw);
+    if (bit_field && which != FundamentalType::Bool &&
+        context.is_signed(which)) {
+        unsigned unused = 64U - bit_field->bit_width();
+        return value(static_cast<uint64_t>(
+            static_cast<int64_t>(raw << unused) >> unused));
+    }
+    if (size > 8) {
+        high_half = raw_bytes(from.bytes + offset + 8, 8);
+        return value(raw);
+    }
+    return value(context.integral_value(raw, which));
+}
+
+/* the value of a local variable of integral type, when it has one: what a
+   loop reads, without the questions a class or a pointer asks */
+Evaluated Evaluator::local_value(Expression name)
+{
+    auto place = memory.named(name.named().index(), frame.base);
+    if (!place)
+        return {};
+    Type type = name.type();
+    ConstantView held = memory.view(*place);
+    if (!type.is_integral() || type.is_volatile() || held.size > 8 ||
+        context.bound_type(held.type).as_reference() ||
+        raw_bytes(held.mask, held.size) != low_bits(held.size * 8))
+        return {};
+    return value(context.integral_value(raw_bytes(held.bytes, held.size),
+                                        type.representation()));
+}
+
+/* [conv.lval]: the value of the object at `from`, read by `glvalue` */
+Evaluated Evaluator::load(Expression glvalue, ConstantAddress from)
+{
+    Type type = glvalue.type();
+    if (type.is_volatile())
+        return stated(glvalue, "read of volatile-qualified type is not "
+                               "allowed in a constant expression");
+    Optional<DataMember> bit_field;
+    if (glvalue.kind() != ExpressionKind::Name)
+        bit_field = designated_bit_field(glvalue);
+    return load_scalar(glvalue, from, type, bit_field);
+}
+
+Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
+                                 Type type, Optional<DataMember> bit_field)
+{
+    if (!ready(from, glvalue))
+        return {};
+    switch (from.base()) {
+    case Base::Object:
+        return load_bytes(glvalue, memory.view(*memory.find(from.number())),
+                          from, type, bit_field);
+    case Base::Variable: {
+        Variable variable =
+            *context.declaration(from.declaration()).as_variable();
+        /* (whatever the glvalue's own type, after a const_cast) */
+        if (!folding() && variable.type().is_volatile())
+            return stated(glvalue, "read of volatile object is not allowed in "
+                                   "a constant expression");
+        Evaluated known = variable_value(glvalue, variable);
+        if (!known ||
+            (is_scalar_value(variable.type()) && !is_wide(variable.type())))
+            return known;
+        return load_bytes(glvalue,
+                          memory.kept(static_cast<uint32_t>(known.value)), from,
+                          type, bit_field);
+    }
+    case Base::Temporary: {
+        ConstantView kept = memory.kept(from.number());
+        if (!context.bound_type(kept.type).is_const())
+            return stated(glvalue,
+                          "read of temporary is not allowed in a constant "
+                          "expression outside the expression that created "
+                          "the temporary");
+        return load_bytes(glvalue, kept, from, type, bit_field);
+    }
+    case Base::StringLiteral: {
+        StringUnits units = context.expression(from.string()).string_units();
+        uint32_t i = from.offset() / scalar_size(context, type);
+        if (i >= units.count)
+            return value(0);
+        return value(context.integral_value(context.code_unit(units, i),
+                                            type.representation()));
+    }
+    case Base::Null:
+    case Base::Function:
+    case Base::VirtualTable:
+        break;
+    }
+    return violated(Violation::None, glvalue);
+}
+
+bool Evaluator::store(Expression at, ConstantAddress to, Type type,
+                      uint64_t stored, Optional<DataMember> bit_field)
+{
+    uint32_t size = 0;
+    if (type.as_reference())
+        size = static_cast<uint32_t>(context.pointer_layout().size);
+    else
+        size = scalar_size(context, type);
+    if (!size) {
+        (void)unsupported(at, "a value of this type");
+        return false;
+    }
+    auto place = view(to);
+    if (!place || to.offset() + size > place->size) {
+        (void)violated(Violation::OutsideLifetime, at);
+        return false;
+    }
+    uint8_t *bytes = place->bytes + to.offset();
+    uint8_t *mask = place->mask + to.offset();
+    if (bit_field) {
+        uint64_t bits = low_bits(bit_field->bit_width())
+                        << bit_field->bit_shift();
+        uint64_t unit = raw_bytes(bytes, size);
+        unit = (unit & ~bits) | (stored << bit_field->bit_shift() & bits);
+        memcpy(bytes, &unit, size);
+        unit = raw_bytes(mask, size) | bits;
+        memcpy(mask, &unit, size);
+        return true;
+    }
+    if (type.representation() == FundamentalType::Float)
+        stored = std::bit_cast<uint32_t>(
+            static_cast<float>(std::bit_cast<double>(stored)));
+    memcpy(bytes, &stored, std::min(size, 8U));
+    if (size > 8)
+        memcpy(bytes + 8, &high_half, 8);
+    memset(mask, 0xff, size);
+    return true;
+}
+
+/* ---- variables ---- */
+
+Evaluated Evaluator::variable_value(Expression name, Variable variable)
+{
+    bool reference = static_cast<bool>(variable.type().as_reference());
+    /* (a const floating one is no constant in the language; clang folds a
+       read of it all the same) */
+    bool folded = (folding() || reads_floating) && variable.type().is_const() &&
+                  !variable.type().is_volatile() &&
+                  variable.type().is_floating_point();
+    /* (a later definition may be of a constexpr one: no claim that this
+       is never constant) */
+    if (!reference && !folded && !variable.is_potentially_constant() &&
+        !variable.is_defined() && innermost_element(variable.type()).is_const())
+        return violated(Violation::UnknownInitializer, name, variable);
+    if (!reference && !folded && !variable.is_potentially_constant())
+        return violated(Violation::NonConstantVariable, name, variable);
+    if (variable.constant_state() == ConstantState::Constant)
+        return value(variable.constant_value());
+    if (variable.constant_state() == ConstantState::Dependent)
+        return unsupported(name.where(), "temp.dep.constexpr",
+                           "a value-dependent constant expression");
+    /* [basic.life]/1: read inside its own initializer, before its lifetime
+       begins */
+    if (variable.constant_state() == ConstantState::Evaluating)
+        return violated(Violation::OutsideLifetime, name, variable);
+    if (variable.constant_state() == ConstantState::NotConstant)
+        return violated(Violation::InitializerNotConstant, name, variable);
+    /* (none in its own initializer, `constexpr int b = b;`, nor before
+       its definition: /5.8 asks an object "initialized with a constant
+       expression", /4 its initializing declaration reachable; a const one
+       initialized by a call is not constant-initialized, /2) */
     auto initializer = variable.initializer();
-    if (!count)
-        return none_value;
-    /* (its copy reads nothing, [class.copy.ctor]/14, so naming it may
-       be constant) */
-    if (!variable.is_constexpr() && c->is_empty())
-        return Located{.failure = unsupported_object(
-                           glvalue.where(), "a run-time object of an empty "
-                                            "class")};
-    if (!variable.is_constexpr() || !initializer)
-        return Located{.failure = {.status = EvaluationStatus::NotConstant,
-                                   .violation = Violation::NonConstantVariable,
-                                   .at = glvalue,
-                                   .variable = variable}};
-    uint32_t slot = bindings->size();
-    push_object(*count, variable.index(), false);
-    EvaluationResult result = initialize(slot, variable.type(), *initializer);
-    if (result.status != EvaluationStatus::Value)
-        return Located{.failure = result};
-    /* (made: from here on an object from outside the evaluation) */
-    for (uint32_t i = 0; i < *count; i++) {
-        Binding binding = (*bindings)[slot + i];
-        binding.constant = true;
-        bindings->set(slot + i, binding);
+    if (!initializer) {
+        /* [basic.life]/1: a defined variable whose initializer is not yet
+           known is read inside it, before its lifetime begins;
+           [expr.const]/5.8 asks one "whose lifetime began within the
+           evaluation" or that is usable in constant expressions */
+        if (reference)
+            return violated(Violation::NonConstantVariable, name, variable);
+        if (variable.is_defined())
+            return violated(Violation::OutsideLifetime, name, variable);
+        return violated(Violation::UnknownInitializer, name, variable);
     }
-    mark_mutable(slot, *c);
-    return Located{.slot = slot};
-}
-
-/* [class.temporary]: an object for a prvalue, until its scope ends */
-Evaluator::Located Evaluator::temporary(Expression materialize)
-{
-    Expression prvalue = materialize.operand();
-    auto c = prvalue.type().as_class();
-    auto count = slot_count(prvalue.type());
-    if (!count || (c && c->has_nontrivial_destructor()))
-        return {.failure = unsupported_object(materialize.where(),
-                                              "a temporary of this type")};
-    uint32_t slot = bindings->size();
-    push_object(*count, {}, false);
-    EvaluationResult result = initialize(slot, prvalue.type(), prvalue);
-    if (result.status != EvaluationStatus::Value)
-        return {.failure = result};
-    return {.slot = slot};
-}
-
-uint32_t Evaluator::push(Binding binding)
-{
-    binding.serial = ++serials;
-    uint32_t slot = bindings->size();
-    bindings->append(binding);
-    return slot;
-}
-
-uint64_t Evaluator::designator(uint32_t slot) const
-{
-    return (uint64_t{(*bindings)[slot].serial} << 32) | (slot + 1);
-}
-
-Evaluator::Located Evaluator::designated(uint64_t value, Expression at) const
-{
-    if (!value)
-        return {.failure = violation_of(Violation::NullDereference, at)};
-    uint32_t slot = static_cast<uint32_t>(value) - 1;
-    if (!bindings || slot >= bindings->size() ||
-        (*bindings)[slot].serial != value >> 32)
-        return {.failure = violation_of(Violation::Expired, at)};
-    return {.slot = slot};
-}
-
-Optional<Evaluator::Located> Evaluator::local(Expression glvalue,
-                                              Variable variable) const
-{
-    if (!bindings)
-        return none_value;
-    for (uint32_t i = frame_base; i < bindings->size(); i++) {
-        Binding binding = (*bindings)[i];
-        if (binding.variable != variable.index())
-            continue;
-        if (binding.reference)
-            return designated(binding.value, glvalue);
-        return Located{.slot = i};
+    EvaluationResult result;
+    {
+        /* (a constexpr variable has no object to read: its initializer is
+           a constant expression, which lowering's fold evaluates as one) */
+        Restore<EvaluationPurpose> as(purpose);
+        if (variable.is_constexpr())
+            purpose = EvaluationPurpose::Language;
+        Restore<bool> dynamic(dynamic_initializer,
+                              folded && variable.storage_duration() ==
+                                            StorageDuration::Automatic);
+        result = initialize_variable(variable, *initializer);
     }
-    return none_value;
+    if (result.status == EvaluationStatus::Value)
+        return value(result.value);
+    /* the note is of this expression's operations, not of the variable's
+       initializer */
+    result.violation = Violation::InitializerNotConstant;
+    result.at = name;
+    result.variable = variable;
+    failure = result;
+    return {};
 }
 
-/* the value of the object in `slot`, read by `glvalue` */
-EvaluationResult Evaluator::load(Expression glvalue, uint32_t slot)
+Evaluated Evaluator::locate_name(Expression name)
 {
-    Binding binding = (*bindings)[slot];
-    if (glvalue.type().is_volatile())
-        return violation_of(Violation::None, glvalue);
-    if (binding.unreadable)
-        return violation_of(Violation::MutableRead, glvalue);
-    if (!binding.initialized) {
-        EvaluationResult result =
-            violation_of(Violation::OutsideLifetime, glvalue);
-        if (glvalue.kind() == ExpressionKind::Name)
-            result.variable = glvalue.named().as_variable();
-        return result;
+    Declaration named = name.named();
+    if (auto f = named.as_function())
+        return value(ConstantAddress::of_function(f->index()));
+    auto variable = named.as_variable();
+    if (!variable)
+        return unsupported(name, "an object of this kind");
+    bool reference = static_cast<bool>(variable->type().as_reference());
+    if (auto place = memory.named(variable->index(), frame.base)) {
+        if (!reference)
+            return value(memory.address(*place));
+        ConstantView held = memory.view(*place);
+        if (held.mask[0] == 0)
+            return violated(Violation::OutsideLifetime, name, *variable);
+        return value(raw_bytes(held.bytes, held.size));
     }
-    return {.value = binding.value};
+    /* [basic.life]/6, [class.cdtor]/2: a variable in its own initializer */
+    if (initializing && initializing->variable == variable->index() &&
+        !reference && !initializing->object.is_null())
+        return value(initializing->object);
+    if (reference)
+        return variable_value(name, *variable);
+    if (auto layout = context.layout(variable->type());
+        layout && layout->size > ConstantAddress::size_limit)
+        return unsupported(name, "an object of this size");
+    return value(ConstantAddress::of_variable(variable->index()));
 }
 
-/* a read through a pointer, a reference-returning call or an operation
-   that designates an object */
-EvaluationResult Evaluator::read_designated(Expression glvalue)
+/* ---- glvalues ---- */
+
+Evaluated Evaluator::derived_to_base(Expression at, ConstantAddress object,
+                                     Type derived, Type base)
 {
-    return with_objects([&] {
-        Located object = locate(glvalue);
-        if (!object.slot)
-            return object.failure;
-        return load(glvalue, *object.slot);
-    });
+    if (object.is_past_end())
+        return stated(at, "cannot access base class of pointer past the end "
+                          "of object");
+    auto from = derived.as_class();
+    auto to = base.as_class();
+    if (!from || !to)
+        return unsupported(at, "this conversion to a base class");
+    uint64_t offset = from->find_base(*to).first_offset;
+    return value(object.moved(static_cast<uint32_t>(offset)));
 }
 
-EvaluationResult Evaluator::address(Expression glvalue)
+/* [expr.static.cast]/11: the object of type `derived` whose subobject
+   `object` is: "Otherwise, the behavior is undefined" */
+Evaluated Evaluator::base_to_derived(Expression at, ConstantAddress object,
+                                     Type base, Type derived)
 {
-    Located object = locate(glvalue);
-    if (object.slot)
-        return {.value = designator(*object.slot)};
-    /* (an object outside the evaluation: its address is not modelled) */
-    if (object.failure.violation == Violation::Modification)
-        return unsupported_object(glvalue.where(), "an address constant");
-    return object.failure;
+    auto from = base.as_class();
+    auto to = derived.as_class();
+    if (!from || !to)
+        return unsupported(at, "this conversion to a derived class");
+    uint64_t offset = to->find_base(*from).first_offset;
+    Optional<Type> whole;
+    if (auto in = view(object))
+        whole = context.bound_type(in->type);
+    else if (object.base() == Base::Variable)
+        whole = context.declaration(object.declaration()).as_variable()->type();
+    /* (an element's or a member's place in the object is not asked) */
+    Optional<Class> c;
+    if (whole)
+        c = whole->as_class();
+    if (!c || offset > object.offset())
+        return unsupported(at, "this conversion to a derived class");
+    if (*c != *to && c->find_base(*to).count != 1)
+        return stated(at, "cannot cast object to the derived class it is no "
+                          "base of");
+    return value(object.at_offset(
+        static_cast<uint32_t>(object.offset() - offset), object.is_past_end()));
 }
 
-/* the object a glvalue designates, within a call: [expr.const]/5.16 lets it
-   be modified when its lifetime began within the evaluation */
-Evaluator::Located Evaluator::locate(Expression glvalue)
+/* [class.temporary]: an object for a prvalue, until its full-expression
+   ends or as long as the reference bound to it */
+Evaluated Evaluator::temporary(Expression materialize, bool extend)
+{
+    if (folding())
+        return violated(Violation::None, materialize);
+    Expression init = materialize.operand();
+    /* (of the glvalue's type: a scalar's prvalue has no cv) */
+    Evaluated made = make(materialize.where(), materialize.type());
+    if (!made)
+        return made;
+    uint32_t place = *memory.find(made.address().number());
+    memory[place].temporary = true;
+    memory[place].extended = extend;
+    if (!initialize(made.address(), init.type(), init, extend))
+        return {};
+    destroyed_later(made.address(), init.type());
+    return made;
+}
+
+/* [basic.lval]/1.1: the object or function a glvalue determines */
+Evaluated Evaluator::locate(Expression glvalue, bool extend)
 {
     switch (glvalue.kind()) {
-    case ExpressionKind::Name: {
-        auto variable = glvalue.named().as_variable();
-        if (!variable)
-            break;
-        if (auto object = local(glvalue, *variable))
-            return *object;
-        if (auto object = constant_object(glvalue, *variable))
-            return *object;
-        if (variable->type().as_reference() && variable->initializer())
-            return {.failure = unsupported_object(
-                        glvalue.where(), "a reference of an outer scope")};
-        return {.failure = violation_of(Violation::Modification, glvalue)};
+    case ExpressionKind::Name:
+        return locate_name(glvalue);
+    case ExpressionKind::StringLiteral:
+        return value(ConstantAddress::of_string(glvalue.index()));
+    /* [expr.ref]/6.2: the member subobject */
+    case ExpressionKind::Member: {
+        Evaluated object = locate(glvalue.object(), extend);
+        if (!object)
+            return object;
+        ConstantAddress at = object.address();
+        if (at.is_null() || at.is_past_end())
+            return stated(glvalue, "cannot access field of null pointer or "
+                                   "of one past the end of an object");
+        DataMember member = glvalue.accessed_member();
+        at = member_place(at, member);
+        auto reference = member.type().as_reference();
+        if (!reference)
+            return value(at);
+        /* /6.2: "If E2 is declared to have type 'reference to T', then
+           E1.E2 is an lvalue": the object it refers to */
+        Type held = context.pointer_to(reference->referred());
+        if (at.base() == Base::Variable) {
+            Variable variable =
+                *context.declaration(at.declaration()).as_variable();
+            Evaluated known = variable_value(glvalue, variable);
+            if (!known)
+                return known;
+            return load_bytes(glvalue,
+                              memory.kept(static_cast<uint32_t>(known.value)),
+                              at, held, none_value);
+        }
+        if (!ready(at, glvalue))
+            return {};
+        auto in = view(at);
+        if (!in)
+            return violated(Violation::None, glvalue);
+        ConstantView whole = *in;
+        /* (found by its own type, not the pointer's) */
+        whole.unions = 0;
+        return load_bytes(glvalue, whole, at, held, none_value);
     }
-    case ExpressionKind::Member:
-        return locate_member(glvalue);
     case ExpressionKind::Indirection: {
-        EvaluationResult pointer = evaluate(glvalue.operand());
-        if (pointer.status != EvaluationStatus::Value)
-            return {.failure = pointer};
-        return designated(pointer.value, glvalue);
+        Evaluated pointer = prvalue(glvalue.operand());
+        if (pointer && !pointer.value)
+            return stated(glvalue, "dereferencing a null pointer is not "
+                                   "allowed in a constant expression");
+        return pointer;
     }
     case ExpressionKind::Materialize:
-        return temporary(glvalue);
-    case ExpressionKind::Call: {
-        EvaluationResult reference = evaluate(glvalue);
-        if (reference.status != EvaluationStatus::Value)
-            return {.failure = reference};
-        return designated(reference.value, glvalue);
-    }
+        return temporary(glvalue, extend);
+    case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
+    case ExpressionKind::IndirectCall:
+        return call(glvalue);
+    case ExpressionKind::Constant:
+        return value(glvalue.constant());
     case ExpressionKind::Conversion:
         if (glvalue.conversion() == ConversionKind::Qualification ||
             glvalue.conversion() == ConversionKind::Identity)
-            return locate(glvalue.operand());
-        if (glvalue.conversion() == ConversionKind::Pointer && !folding())
-            return {.failure =
-                        violation_of(Violation::ReinterpretCast, glvalue)};
+            return locate(glvalue.operand(), extend);
         if (glvalue.conversion() == ConversionKind::DerivedToBase) {
-            Located object = locate(glvalue.operand());
-            if (!object.slot)
+            Evaluated object = locate(glvalue.operand(), extend);
+            if (!object)
                 return object;
-            auto derived = glvalue.operand().type().as_class();
-            auto base = glvalue.type().as_class();
-            if (derived && base)
-                if (auto offset = base_slot(*derived, *base))
-                    return {.slot = *object.slot + *offset};
+            return derived_to_base(glvalue, object.address(),
+                                   glvalue.operand().type(), glvalue.type());
+        }
+        if (glvalue.conversion() == ConversionKind::BaseToDerived) {
+            Evaluated object = locate(glvalue.operand(), extend);
+            if (!object)
+                return object;
+            return base_to_derived(glvalue, object.address(),
+                                   glvalue.operand().type(), glvalue.type());
+        }
+        /* /5.15: a reinterpret_cast of a glvalue */
+        if (glvalue.conversion() == ConversionKind::Pointer) {
+            if (!casts_addresses())
+                return violated(Violation::ReinterpretCast, glvalue);
+            return locate(glvalue.operand(), extend);
         }
         break;
-    case ExpressionKind::Assignment:
-        return assign(glvalue);
-    case ExpressionKind::Comma: {
-        EvaluationResult left = discard(glvalue.left());
-        if (left.status != EvaluationStatus::Value)
-            return {.failure = left};
-        return locate(glvalue.right());
+    case ExpressionKind::Assignment: {
+        uint64_t before = 0;
+        return assign(glvalue, before);
     }
+    case ExpressionKind::Comma:
+        if (Evaluated left = discard(glvalue.left()); !left)
+            return left;
+        return locate(glvalue.right(), extend);
     case ExpressionKind::Conditional: {
-        EvaluationResult condition = evaluate(glvalue.condition());
-        if (condition.status != EvaluationStatus::Value)
-            return {.failure = condition};
+        Evaluated condition = prvalue(glvalue.condition());
+        if (!condition)
+            return condition;
         if (condition.value)
-            return locate(glvalue.if_true());
-        return locate(glvalue.if_false());
+            return locate(glvalue.if_true(), extend);
+        return locate(glvalue.if_false(), extend);
     }
     default:
         break;
     }
-    return {.failure = unsupported_object(glvalue.where(),
-                                          "an object of this kind in a "
-                                          "constexpr function")};
+    return unsupported(glvalue, "an object of this kind");
+}
+
+ConstantAddress Evaluator::member_place(ConstantAddress object,
+                                        DataMember member) const
+{
+    ConstantAddress place =
+        object.moved(static_cast<uint32_t>(member.offset()));
+    auto c = member.scope().owner()->as_class();
+    if (c && c->key() == ClassKey::Union)
+        place = place.through_union(union_position(*c, member));
+    return place;
+}
+
+/* [class.union]/6: "In an assignment expression of the form E1 = E2 that
+   uses either the built-in assignment operator or a trivial assignment
+   operator, for each element X of S(E1), if modification of X would have
+   undefined behavior under [basic.life], an object of the type of X is
+   implicitly created in the nominated storage" */
+Evaluated Evaluator::locate_assigned(Expression glvalue)
+{
+    if (glvalue.kind() == ExpressionKind::Member &&
+        !glvalue.accessed_member().type().as_reference()) {
+        Evaluated object = locate_assigned(glvalue.object());
+        if (!object)
+            return object;
+        if (object.address().is_null() || object.address().is_past_end())
+            return locate(glvalue);
+        auto c = glvalue.object().type().as_class();
+        if (c && c->key() == ClassKey::Union) {
+            if (!modifiable(glvalue, object.address()))
+                return {};
+            activate(object.address(), *c, glvalue.accessed_member());
+        }
+        return value(member_place(object.address(), glvalue.accessed_member()));
+    }
+    /* (a[b] of an array: *(a + b)) */
+    if (glvalue.kind() == ExpressionKind::Indirection &&
+        glvalue.operand().kind() == ExpressionKind::Binary) {
+        Expression sum = glvalue.operand();
+        Expression array = sum.left();
+        if (sum.binary_operator() == BinaryOperator::Add &&
+            array.kind() == ExpressionKind::Conversion &&
+            array.conversion() == ConversionKind::ArrayToPointer) {
+            Evaluated first = locate_assigned(array.operand());
+            if (!first)
+                return first;
+            Evaluated index = prvalue(sum.right());
+            if (!index)
+                return index;
+            return pointer_binary(sum, first.value, index.value);
+        }
+    }
+    return locate(glvalue);
+}
+
+/* ---- modification ---- */
+
+/* [expr.const]/5.16: a modification is "applied to a non-volatile lvalue
+   of literal type that refers to a non-volatile object whose lifetime
+   began within the evaluation of E" */
+bool Evaluator::modifiable(Expression at, ConstantAddress to)
+{
+    if (to.is_null()) {
+        (void)stated(at, "assignment to dereferenced null pointer is not "
+                         "allowed in a constant expression");
+        return false;
+    }
+    if (to.is_past_end()) {
+        (void)stated(at, "assignment to dereferenced one-past-the-end "
+                         "pointer is not allowed in a constant expression");
+        return false;
+    }
+    if (to.base() != Base::Object) {
+        (void)violated(Violation::Modification, at);
+        return false;
+    }
+    auto place = memory.find(to.number());
+    if (!place) {
+        (void)violated(Violation::OutsideLifetime, at);
+        return false;
+    }
+    if (*place < probe_floor) {
+        (void)violated(Violation::Modification, at);
+        return false;
+    }
+    if (memory[*place].read_only) {
+        /* (a mutable member of a const object may be modified,
+           [dcl.type.cv]/4) */
+        if (at.kind() == ExpressionKind::Member &&
+            at.accessed_member().is_mutable())
+            return true;
+        (void)stated(at, "modification of object of const-qualified type is "
+                         "not allowed in a constant expression");
+        return false;
+    }
+    return true;
 }
 
 /* [expr.ass]/1: "The right operand is sequenced before the left operand";
    /6: E1 of E1 op= E2 evaluated once */
-Evaluator::Located Evaluator::assign(Expression assignment)
+Evaluated Evaluator::assign(Expression e, uint64_t &before)
 {
-    Expression operand = assignment.assigned_operand();
-    if (auto c = assignment.assigned_object().type().as_class())
-        return assign_class(assignment, *c);
-    EvaluationResult right = evaluate(operand);
-    if (right.status != EvaluationStatus::Value)
-        return {.failure = right};
-    Located object = locate(assignment.assigned_object());
-    if (!object.slot) {
-        if (object.failure.violation == Violation::NonConstantVariable)
-            object.failure.violation = Violation::Modification;
-        return object;
-    }
-    Binding target = (*bindings)[*object.slot];
-    if (target.constant || *object.slot < probe_floor)
-        return {.failure = violation_of(Violation::Modification,
-                                        assignment.assigned_object())};
-    if (target.union_member && !target.initialized &&
-        assignment.assigned_object().kind() != ExpressionKind::Member)
-        return {.failure = violation_of(Violation::OutsideLifetime,
-                                        assignment.assigned_object())};
-    if (assignment.assigned_object().type().is_volatile())
-        return {.failure = violation_of(Violation::None,
-                                        assignment.assigned_object())};
-    EvaluationResult value;
+    if (folding())
+        return violated(Violation::None, e);
+    Expression object = e.assigned_object();
+    if (auto c = object.type().as_class())
+        return assign_class(e, *c);
+    Expression operand = e.assigned_operand();
+    Evaluated right = prvalue(operand);
+    if (!right)
+        return right;
+    uint64_t right_high = high_half;
+    bool reads = static_cast<bool>(e.compound_operator());
+    Evaluated place;
+    if (reads)
+        place = locate(object);
+    else
+        place = locate_assigned(object);
+    if (!place || !modifiable(object, place.address()))
+        return {};
+    if (object.type().is_volatile())
+        return violated(Violation::None, object);
+    if (auto in = view(place.address());
+        in->unions && object.kind() == ExpressionKind::Indirection &&
+        !active(*in, place.address(), object.type()))
+        return stated(object, "assignment to an inactive member of a union "
+                              "is not allowed in a constant expression");
+    Optional<DataMember> bit_field;
+    if (object.kind() != ExpressionKind::Name)
+        bit_field = designated_bit_field(object);
+    Evaluated old = value(0);
+    if (reads)
+        old = load(object, place.address());
+    if (!old)
+        return old;
+    uint64_t old_high = high_half;
+    Evaluated assigned;
     {
-        Binding old = (*bindings)[*object.slot];
         Restore<Optional<Assignment>> active(assigning);
         assigning = Assignment{.operand = operand,
                                .right = right.value,
-                               .object = assignment.assigned_object(),
-                               .slot = *object.slot};
-        object.before = old.value;
-        value = evaluate(assignment.assigned_value());
+                               .object = object,
+                               .place = place.address(),
+                               .before = old.value,
+                               .right_high = right_high,
+                               .before_high = old_high};
+        assigned = prvalue(e.assigned_value());
     }
-    if (value.status != EvaluationStatus::Value)
-        return {.failure = value};
-    Binding binding = (*bindings)[*object.slot];
-    binding.initialized = true;
-    binding.value = value.value;
-    bindings->set(*object.slot, binding);
-    activate_assigned(assignment.assigned_object(), *object.slot);
-    return object;
-}
-
-/* [class.union]/6: an assignment to a member makes it the active one */
-void Evaluator::activate_assigned(Expression object, uint32_t slot)
-{
-    if (object.kind() != ExpressionKind::Member)
-        return;
-    auto c = object.object().type().as_class();
-    if (!c || c->key() != ClassKey::Union)
-        return;
-    if (auto offset = member_slot(*c, object.accessed_member()))
-        activate(slot - *offset, *c, object.accessed_member());
+    if (!assigned)
+        return assigned;
+    if (!store(object, place.address(), object.type(), assigned.value,
+               bit_field))
+        return {};
+    before = old.value;
+    high_half = old_high;
+    return place;
 }
 
 /* [class.copy.assign]/12: a trivial copy assignment */
-Evaluator::Located Evaluator::assign_class(Expression assignment, Class c)
+Evaluated Evaluator::assign_class(Expression e, Class)
 {
-    Expression operand = assignment.assigned_operand();
-    auto count = class_slot_count(c);
-    if (!count)
-        return {.failure = unsupported_object(assignment.where(),
-                                              "an assignment of this class")};
-    Located source;
-    if (operand.is_prvalue()) {
-        uint32_t slot = bindings->size();
-        push_object(*count, {}, false);
-        EvaluationResult result = initialize(slot, operand.type(), operand);
-        if (result.status != EvaluationStatus::Value)
-            return {.failure = result};
-        source = {.slot = slot};
-    } else {
+    Expression operand = e.assigned_operand();
+    Expression assigned = e.assigned_object();
+    Evaluated source;
+    if (operand.is_prvalue() &&
+        operand.kind() == ExpressionKind::LvalueToRvalue)
+        source = locate(operand.operand());
+    else if (operand.is_prvalue())
+        source = discard(operand);
+    else
         source = locate(operand);
-    }
-    if (!source.slot)
+    if (!source)
         return source;
-    Located object = locate(assignment.assigned_object());
-    if (!object.slot)
-        return object;
-    if ((*bindings)[*object.slot].constant || *object.slot < probe_floor)
-        return {.failure = violation_of(Violation::Modification,
-                                        assignment.assigned_object())};
-    copy_slots(*object.slot, *source.slot, *count);
+    Evaluated object = locate_assigned(assigned);
+    if (!object || !modifiable(assigned, object.address()))
+        return {};
+    if (!object.address().same_place(source.address()) &&
+        !copy(object.address(), source.address(), assigned.type(), e))
+        return {};
     return object;
 }
 
-/* [stmt.dcl]/2: an object of automatic storage duration, its lifetime
-   beginning after its initialization ([basic.life]/1) */
-Evaluator::Flow Evaluator::declare(Variable variable, Location at,
-                                   bool initialize)
+/* ---- constant values ---- */
+
+/* [expr.const]/11: "a pointer to an object with static storage duration,
+   the address past the end of such an object, the address of a
+   non-immediate function, or a null pointer value"; the object being
+   evaluated, `object`, is the variable `self` afterwards, and a temporary
+   it extends is kept */
+Evaluated Evaluator::constant_address(uint64_t bits, Expression at,
+                                      Optional<DeclarationIndex> self,
+                                      ConstantAddress object, bool reference)
 {
-    Type type = variable.type();
-    auto count = slot_count(type);
-    if (variable.storage_duration() != StorageDuration::Automatic || !count)
-        return {.jump = Jump::Done,
-                .result = unsupported_object(at, "a variable of this kind in a "
-                                                 "constexpr function")};
-    bool reference = static_cast<bool>(type.as_reference());
-    auto initializer = variable.initializer();
-    if (auto c = type.as_class()) {
-        uint32_t object = bindings->size();
-        push_object(*count, variable.index(), false);
-        if (!initialize)
-            return {};
-        EvaluationResult result;
-        if (initializer)
-            result = this->initialize(object, type, *initializer);
-        else if (calling)
-            result = default_initialize(object, *c, *calling);
-        if (result.status != EvaluationStatus::Value)
-            return {.jump = Jump::Done, .result = result};
-        /* (destroyed once it is made) */
-        if (c->has_nontrivial_destructor()) {
-            Binding binding = (*bindings)[object];
-            binding.destroyed_class = c;
-            bindings->set(object, binding);
-        }
-        return {};
-    }
-    uint32_t slot =
-        push({.variable = variable.index(), .reference = reference});
-    if (!initializer || !initialize)
-        return {};
-    EvaluationResult value;
+    ConstantAddress a = ConstantAddress::from_value(bits);
+    const char *temporary = "pointer to temporary is not a constant expression";
     if (reference)
-        value = address(*initializer);
-    else
-        value = evaluate(*initializer);
-    if (value.status != EvaluationStatus::Value)
-        return {.jump = Jump::Done, .result = value};
-    set_value(slot, value.value);
+        temporary = "reference to temporary is not a constant expression";
+    switch (a.base()) {
+    case Base::Null:
+    case Base::StringLiteral:
+    case Base::Temporary:
+    case Base::VirtualTable:
+        return value(a);
+    case Base::Object: {
+        if (self && a.same_object(object))
+            return value(a.in(ConstantAddress::of_variable(*self)));
+        auto place = memory.find(a.number());
+        if (!place)
+            return violated(Violation::OutsideLifetime, at);
+        if (!memory[*place].extended)
+            return stated(at, temporary);
+        Type type = context.bound_type(memory[*place].block.type);
+        /* [impl.clang] ([expr.const]/2 has no such rule before CWG2828): a
+           temporary with a destructor to run is no constant */
+        if (auto c = type.as_class(); c && c->has_nontrivial_destructor())
+            return stated(at, temporary);
+        Evaluated kept =
+            kept_value(ConstantAddress::of_object(a.number()), type, at, self);
+        if (!kept)
+            return kept;
+        return value(a.in(
+            ConstantAddress::of_temporary(static_cast<uint32_t>(kept.value))));
+    }
+    case Base::Variable: {
+        Variable variable = *context.declaration(a.declaration()).as_variable();
+        if (variable.storage_duration() != StorageDuration::Static ||
+            variable.scope().kind() == ScopeKind::FunctionParameters)
+            return violated(Violation::PointerToVariable, at, variable);
+        return value(a);
+    }
+    case Base::Function: {
+        Function f = *context.declaration(a.declaration()).as_function();
+        if (f.constexpr_kind() == ConstexprKind::Consteval)
+            return stated(at, "pointer to a consteval declaration is not a "
+                              "constant expression");
+        return value(a);
+    }
+    }
     return {};
 }
 
-/* [stmt.expr]/1: "The expression is a discarded-value expression" */
-EvaluationResult Evaluator::discard(Expression e)
+/* the object at `place` kept, once each of its values is a constant
+   ([expr.const]/11); its kept block's number */
+Evaluated Evaluator::kept_value(ConstantAddress place, Type type, Expression at,
+                                Optional<DeclarationIndex> self)
 {
-    if (e.kind() == ExpressionKind::Conversion &&
-        e.conversion() == ConversionKind::ToVoid)
-        e = e.operand();
-    if (e.kind() == ExpressionKind::Conditional &&
-        (e.type().is_void() || !e.is_prvalue())) {
-        EvaluationResult condition = evaluate(e.condition());
-        if (condition.status != EvaluationStatus::Value)
-            return condition;
-        if (condition.value)
-            return discard(e.if_true());
-        return discard(e.if_false());
-    }
-    if (e.is_prvalue() || e.is_call())
-        return evaluate(e);
-    /* (a name's glvalue is not read: [expr.context]/2 aside, of a volatile
-       one) */
-    if (e.kind() == ExpressionKind::Name && !e.type().is_volatile())
+    uint32_t object = *memory.find(place.number());
+    if (memory[object].kept)
+        return value(memory[object].kept - 1);
+    uint32_t block = memory.keep(object);
+    /* (the walk reads the stack's copy, which nothing here moves) */
+    ConstantView from = memory.view(object);
+    auto bytes = static_cast<uint32_t>(context.pointer_layout().size);
+    auto visit = [&](const ValuePlace &found) {
+        uint32_t size = bytes;
+        if (found.kind != ValuePlace::Kind::Reference &&
+            found.kind != ValuePlace::Kind::VirtualTablePointer)
+            size = static_cast<uint32_t>(context.layout(found.type)->size) *
+                   found.count;
+        const uint8_t *mask = from.mask + found.offset;
+        bool whole = true;
+        if (found.member) {
+            uint64_t bits = low_bits(found.member->bit_width())
+                            << found.member->bit_shift();
+            whole = (raw_bytes(mask, size) & bits) == bits;
+        } else {
+            for (uint32_t i = 0; i < size; i++)
+                whole = whole && mask[i] == 0xff;
+        }
+        if (!whole) {
+            (void)stated(at, "subobject is not initialized");
+            return false;
+        }
+        bool reference = found.kind == ValuePlace::Kind::Reference;
+        if (reference || (found.kind == ValuePlace::Kind::Scalar &&
+                          found.type.as_pointer())) {
+            Evaluated address =
+                constant_address(raw_bytes(from.bytes + found.offset, size), at,
+                                 self, place, reference);
+            if (!address)
+                return false;
+            memcpy(memory.kept(block).bytes + found.offset, &address.value,
+                   size);
+        }
+        if (found.is_mutable && place.base() == Base::Object && self)
+            memset(memory.kept(block).mask + found.offset, 0, size);
+        return true;
+    };
+    uint32_t unions = 0;
+    if (!each_value(context, type, 0, from, unions, false, visit))
         return {};
-    if (e.kind() == ExpressionKind::Assignment && depth)
-        return assign(e).failure;
-    if (e.kind() == ExpressionKind::Comma) {
-        EvaluationResult left = discard(e.left());
-        if (left.status != EvaluationStatus::Value)
-            return left;
-        return discard(e.right());
-    }
-    if (e.kind() == ExpressionKind::Assignment)
-        return evaluate(e);
-    return unsupported_object(e.where(), "this discarded expression");
+    return value(block);
 }
 
 } // namespace cplusplus::sema2

@@ -94,6 +94,15 @@ static bool defined_where_used(Function f)
            has_local_symbol(f);
 }
 
+/* [dcl.constexpr]/1: "A function or static data member declared with the
+   constexpr or consteval specifier is implicitly an inline function or
+   variable" */
+static bool is_inline_variable(Variable v)
+{
+    return v.is_inline() ||
+           (v.is_constexpr() && v.scope().kind() == ScopeKind::Class);
+}
+
 void Lowering::translation_unit()
 {
     /* (the analysis is done: every declaration is made) */
@@ -196,8 +205,14 @@ void Lowering::scope(Scope region, bool functions)
             if (functions && !defined_where_used(*f) && !instantiated)
                 function(*f);
         } else if (auto v = d.as_variable()) {
-            /* (one of this translation unit alone: at its first use) */
-            if (!functions && (!has_local_symbol(*v) || !constant_object(*v)))
+            /* of internal linkage, inline or instantiated: it gets an object
+               where its address is used (variable_symbol()), unless making
+               it runs code */
+            bool where_used = v->is_constexpr() &&
+                              (is_inline_variable(*v) || v->specialization());
+            if (!where_used && has_local_symbol(*v))
+                where_used = constant_object(*v);
+            if (!functions && !where_used)
                 variable(*v);
         } else if (auto n = d.as_namespace()) {
             scope(n->members(), functions);
@@ -394,17 +409,6 @@ Value Lowering::local_slot(Variable v, Scalar scalar, FunctionBuilder &b)
     return slot;
 }
 
-/* [class.default.ctor]/3: an object of `type` is default-initialized by
-   nothing: a scalar, or (an array of) a class whose default constructor
-   is trivial */
-static bool trivially_default_constructible(Type type)
-{
-    while (auto array = type.as_array())
-        type = array->element();
-    auto c = type.as_class();
-    return !c || c->has_trivial_default_constructor();
-}
-
 /* [class.dtor]/8: an object of `type` is destroyed by nothing: a scalar,
    or (an array of) a class whose destructor is trivial */
 static bool trivially_destructible(Type type)
@@ -421,138 +425,49 @@ static ObjectLinkage object_linkage(Variable v)
         return ObjectLinkage::Internal;
     /* ([abi:vague]: a variable template's implicit specialization, in
        each unit that uses it) */
-    if (v.is_inline() || v.specialization())
+    if (is_inline_variable(v) || v.specialization())
         return ObjectLinkage::Vague;
     return ObjectLinkage::External;
-}
-
-/* the string-literal whose first element the pointer `e` points to */
-static Optional<Expression> string_pointer(Expression e)
-{
-    while (e.kind() == ExpressionKind::Conversion &&
-           (e.conversion() == ConversionKind::Qualification ||
-            e.conversion() == ConversionKind::Identity ||
-            e.conversion() == ConversionKind::Pointer ||
-            e.conversion() == ConversionKind::PointerFromVoid ||
-            e.conversion() == ConversionKind::PointerToVoid))
-        e = e.operand();
-    if (e.kind() == ExpressionKind::Conversion &&
-        e.conversion() == ConversionKind::ArrayToPointer &&
-        e.operand().kind() == ExpressionKind::StringLiteral)
-        return e.operand();
-    return none_value;
 }
 
 /* `v`'s object needs no code run at start or exit */
 bool Lowering::constant_object(Variable v)
 {
+    if (v.constant_state() == ConstantState::Constant)
+        return true;
     if (!trivially_destructible(v.type()))
         return false;
     auto initializer = v.initializer();
     if (!initializer)
         return trivially_default_constructible(v.type());
-    return scalar_of(v.type()) &&
-           (string_pointer(*initializer) || static_value(*initializer));
+    return constant(*initializer) ||
+           initialization.initialize_variable(v, *initializer).status ==
+               EvaluationStatus::Value;
 }
 
-/* [basic.start.static]/2: an int with a constant initializer, or none
-   (zero-initialized) */
+/* [basic.start.static]/2: the object of a variable of a namespace or
+   class, with its initial value */
 void Lowering::variable(Variable v)
 {
-    /* [dcl.constexpr]/10: a constexpr variable is const, so of internal
-       linkage ([basic.link]/3.2): its uses are its value (constant()), it
-       needs no object (a variable template's specialization, made for a
-       use of its object, gets one: a template's name has its linkage) */
-    if (v.is_constexpr() && !v.specialization())
-        return;
     /* [dcl.pre]/11: an extern declaration defines nothing (its symbol is
        made when it is read) */
-    if (!v.is_defined())
+    if (!v.is_defined() || symbols[v.index()])
         return;
-    /* (a reference's object, the address bound, is a dynamic or an
-       address constant: not lowered yet) */
-    Optional<Scalar> scalar = scalar_of(v.type());
     /* [basic.start.term]/1: a destructor registered to run at exit, not
-       lowered yet */
-    if (!trivially_destructible(v.type())) {
+       lowered yet ([dcl.constexpr]/10: a constexpr variable's does
+       nothing) */
+    if (!trivially_destructible(v.type()) && !v.is_constexpr()) {
         context.not_yet(v.where(), "basic.start.term",
                         "lowering a variable with a non-trivial destructor");
         return;
     }
-    /* [basic.start.dynamic]: a default constructor that is not trivial
-       is dynamic initialization, not lowered yet */
-    if (!v.initializer() && !trivially_default_constructible(v.type())) {
-        context.not_yet(v.where(), "basic.start.dynamic",
-                        "lowering a variable of a class with default member "
-                        "initializers");
-        return;
-    }
-    /* [basic.start.static]/2: an object of class type (or an array) with
-       no initializer is zero-initialized: bytes of zero */
-    if (!scalar && !v.initializer()) {
-        if (auto layout = context.layout(v.type())) {
-            OwnedBuffer name;
-            Mangler(context, name.get()).symbol(v);
-            symbols[v.index()] =
-                back_end.defined_bytes(name.data(), name.size(), layout->size,
-                                       layout->alignment, object_linkage(v));
-            return;
-        }
-    }
-    if (!scalar || v.type().as_reference()) {
-        context.not_yet(v.where(), "basic.start.static",
-                        "lowering a variable of this type");
-        return;
-    }
-    int64_t value = 0;
-    Optional<Expression> literal;
-    if (auto initializer = v.initializer()) {
-        literal = string_pointer(*initializer);
-        auto known = static_value(*initializer);
-        if (!known && !literal) {
-            context.not_yet(v.where(), "basic.start.dynamic",
-                            "a dynamic initialization");
-            return;
-        }
-        if (known)
-            value = *known;
-    }
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(v);
-    symbols[v.index()] =
-        static_object(v, name, literal, value, object_linkage(v));
-}
-
-/* [basic.start.static]/2: the object of a variable of scalar type
-   initialized with a constant: `value`, or the address of the
-   string-literal `pointed` ([expr.const]/11: "a pointer to an object with
-   static storage duration") */
-Symbol Lowering::static_object(Variable v, const OwnedBuffer &name,
-                               Optional<Expression> pointed, int64_t value,
-                               ObjectLinkage linkage)
-{
-    if (pointed)
-        return back_end.defined_pointer(name.data(), name.size(),
-                                        string_symbol(*pointed),
-                                        v.type().is_const(), linkage);
-    return back_end.defined_object(name.data(), name.size(),
-                                   *scalar_of(v.type()), value, linkage);
+    static_object(v, name, object_linkage(v));
 }
 
 /* the fold of `e`, the value its code would compute (no diagnostics; a
    node with none is not walked again) */
-Optional<int64_t> Lowering::static_value(Expression e)
-{
-    if (auto known = constant(e))
-        return known;
-    /* [basic.start.static]/2: constant initialization is that of a constant
-       expression, which may call constexpr functions */
-    EvaluationResult result = initialization.evaluate(e);
-    if (result.status != EvaluationStatus::Value)
-        return none_value;
-    return static_cast<int64_t>(result.value);
-}
-
 Optional<int64_t> Lowering::constant(Expression e)
 {
     EvaluationResult result = folding.evaluate(e);
@@ -886,12 +801,16 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
     /* an object of class type: a frame object, initialized by a copy or
        a call's result (none: [dcl.init]/7.1, a trivial default
        constructor, an indeterminate value) */
+    if (v.storage_duration() == StorageDuration::Static) {
+        static_local(v);
+        return;
+    }
+    /* [dcl.constexpr]/10: the value its constant evaluation found */
+    if (v.is_constexpr() && v.constant_state() == ConstantState::Constant) {
+        constant_local(v, b);
+        return;
+    }
     if (v.type().as_class()) {
-        if (v.storage_duration() == StorageDuration::Static) {
-            refuse(v.where(), "stmt.dcl",
-                   "lowering a static local of class type");
-            return;
-        }
         Value object = temporary(v.type(), b);
         locals[v.index()] = object;
         uint32_t mark = live.size();
@@ -906,18 +825,13 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
             live.append({.of = *v.type().as_class(), .at = object});
         return;
     }
-    if (auto array = v.type().as_array();
-        array && v.storage_duration() != StorageDuration::Static) {
+    if (auto array = v.type().as_array(); array) {
         local_array(v, *array, b);
         return;
     }
     Optional<Scalar> scalar = scalar_of(v.type());
     if (!scalar) {
         refuse(v.where(), "basic.stc.auto", "lowering a local of this type");
-        return;
-    }
-    if (v.storage_duration() == StorageDuration::Static) {
-        static_local(v);
         return;
     }
     Value slot = local_slot(v, *scalar, b);
@@ -938,6 +852,34 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
         return;
     }
     end_full_expression(mark, b);
+}
+
+/* a constexpr variable of a block, whose value is found */
+void Lowering::constant_local(Variable v, FunctionBuilder &b)
+{
+    Type type = v.type();
+    auto scalar = scalar_of(type);
+    if (!scalar) {
+        Value object = temporary(type, b);
+        locals[v.index()] = object;
+        copy_constant(static_cast<uint32_t>(v.constant_value()), object,
+                      v.where(), b);
+        if (auto c = type.as_class(); c && c->has_nontrivial_destructor())
+            live.append({.of = *c, .at = object});
+        return;
+    }
+    Value slot = local_slot(v, *scalar, b);
+    Value stored;
+    if (*scalar == Scalar::Ptr)
+        stored = address_value(v.constant_value(), v.where(), b);
+    else
+        stored = constant_value(*scalar,
+                                static_cast<int64_t>(v.constant_value()), b);
+    b.store({.address = slot,
+             .scalar = *scalar,
+             .align = scalar_bytes(*scalar),
+             .is_volatile = type.is_volatile()},
+            stored);
 }
 
 /* [class.default.ctor]/4: "the implicitly-defined default constructor
@@ -1291,6 +1233,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Indirection:
     case ExpressionKind::Unary:
     case ExpressionKind::Materialize:
+    case ExpressionKind::BitCast:
         discarded(e.operand(), b);
         return;
     /* [class.temporary]/2: a temporary the constructor or the elements
@@ -1348,8 +1291,10 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
     case ExpressionKind::ConstantProbe:
+    case ExpressionKind::Constant:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
+    case ExpressionKind::OffsetOf:
         return;
     }
 }
@@ -1554,19 +1499,17 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
 {
     if (auto made = symbols[v.index()])
         return made;
-    /* [temp.inst]/7: a variable template's specialization is defined
-       where its object is first used */
-    if (v.specialization()) {
-        variable(v);
-        return symbols[v.index()];
-    }
-    if (v.storage_duration() == StorageDuration::Static && v.is_defined() &&
-        has_local_symbol(v)) {
-        variable(v);
-        return symbols[v.index()];
-    }
-    if (v.storage_duration() != StorageDuration::Static || v.is_defined())
+    if (v.storage_duration() != StorageDuration::Static)
         return none_value;
+    /* (one defined after its use, a constexpr one, or, [temp.inst]/7, a
+       variable template's specialization, "implicitly instantiated when
+       ... referenced"; a static local, where its declaration is) */
+    ScopeKind region = v.scope().kind();
+    if (v.is_defined() && (region == ScopeKind::Namespace ||
+                           region == ScopeKind::Class || v.specialization()))
+        variable(v);
+    if (v.is_defined())
+        return symbols[v.index()];
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(v);
     Optional<Scalar> scalar = scalar_of(v.type());
@@ -1592,18 +1535,12 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
    [basic.link]/2.3) */
 void Lowering::static_local(Variable v)
 {
-    int64_t value = 0;
-    Optional<Expression> literal;
-    if (auto initializer = v.initializer()) {
-        literal = string_pointer(*initializer);
-        auto known = static_value(*initializer);
-        if (!known && !literal) {
-            refuse(v.where(), "stmt.dcl",
-                   "a static local's dynamic initialization");
-            return;
-        }
-        if (known)
-            value = *known;
+    if (symbols[v.index()])
+        return;
+    if (!trivially_destructible(v.type()) && !v.is_constexpr()) {
+        refuse(v.where(), "basic.start.term",
+               "lowering a variable with a non-trivial destructor");
+        return;
     }
     /* [abi:mangling-scope]: the static locals of its name before it in
        the function */
@@ -1614,10 +1551,10 @@ void Lowering::static_local(Variable v)
     static_locals.append(v.name());
     OwnedBuffer name;
     Mangler(context, name.get()).local_symbol(*lowered, v, earlier);
-    Symbol made =
-        static_object(v, name, literal, value, ObjectLinkage::Internal);
-    back_end.keep(made);
-    symbols[v.index()] = made;
+    if (static_object(v, name, ObjectLinkage::Internal))
+        back_end.keep(*symbols[v.index()]);
+    else
+        failed = true;
 }
 
 /* a prvalue's value: an int's, or a pointer's */
@@ -1644,16 +1581,23 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
             refuse(e.where(), "conv.lval", "reading an object of this type");
             return b.integer(vir::Type::I32, 0);
         }
-        /* a constexpr variable has no object ([dcl.constexpr]/10): its
-           value is its initializer's */
+        /* a constexpr variable's value needs no object */
         Expression object = e.operand();
         while (object.kind() == ExpressionKind::Conversion &&
                object.conversion() == ConversionKind::Identity)
             object = object.operand();
         if (object.kind() == ExpressionKind::Name) {
             auto variable = object.named().as_variable();
-            if (variable && variable->is_constexpr())
-                return expression(*variable->initializer(), b);
+            if (variable &&
+                variable->constant_state() == ConstantState::Constant &&
+                variable->is_constexpr()) {
+                if (*scalar == Scalar::Ptr)
+                    return address_value(variable->constant_value(), e.where(),
+                                         b);
+                return constant_value(
+                    *scalar, static_cast<int64_t>(variable->constant_value()),
+                    b);
+            }
         }
         return read(e.operand(), *scalar, b);
     }
@@ -1701,6 +1645,8 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     /* [expr.unary.op]/3: the operand's address */
     case ExpressionKind::AddressOf:
         return address(e.operand(), b);
+    case ExpressionKind::BitCast:
+        return bit_cast(e, b);
     case ExpressionKind::Binary:
         return binary(e, b);
     case ExpressionKind::Unary:
@@ -1735,6 +1681,9 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         if (e.trait() == TypeTraitKind::IsConstantEvaluated)
             return constant_value(Scalar::Bool, 0, b);
         break;
+    /* [expr.const]/13: (an arithmetic one is folded above) */
+    case ExpressionKind::Constant:
+        return address_value(e.constant(), e.where(), b);
     /* [expr.ass]/6: E1's value, read once by its assignment */
     case ExpressionKind::Assigned:
         if (assignment && assignment->old_left)
@@ -1754,6 +1703,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::ConstantProbe:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
+    case ExpressionKind::OffsetOf:
         break;
     }
     refuse(e.where(), "expr", "lowering this prvalue");
@@ -2100,6 +2050,9 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
             Function function = *e.named().as_function();
             return b.symbol_address(function_symbol(function).reference());
         }
+        if (variable->type().as_reference() && variable->is_constexpr() &&
+            variable->constant_state() == ConstantState::Constant)
+            return address_value(variable->constant_value(), e.where(), b);
         Value at = variable_address(*variable, e.where(), b);
         /* [dcl.ref]: a reference's object holds the address of the one it
            refers to */
@@ -2167,6 +2120,9 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
             live.append({.of = c, .at = object});
         return object;
     }
+    case ExpressionKind::Constant:
+        return address_value(e.constant(), e.where(), b);
+    case ExpressionKind::BitCast:
     case ExpressionKind::Assigned:
     case ExpressionKind::This:
     case ExpressionKind::TypeTrait:
@@ -2174,6 +2130,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::ConstantProbe:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
+    case ExpressionKind::OffsetOf:
     case ExpressionKind::Literal:
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Construct:
@@ -2423,9 +2380,9 @@ Value Lowering::variable_address(Variable v, Location at, FunctionBuilder &b)
         failed = true;
         return b.integer(vir::Type::Ptr, 0);
     }
-    /* (a constexpr variable gets no object: its reads are its value) */
-    if (v.is_constexpr()) {
-        refuse(at, "dcl.constexpr", "the address of a constexpr variable");
+    /* (as static_object() has reported) */
+    if (v.storage_duration() == StorageDuration::Static) {
+        failed = true;
         return b.integer(vir::Type::Ptr, 0);
     }
     refuse(at, "abi:calls",

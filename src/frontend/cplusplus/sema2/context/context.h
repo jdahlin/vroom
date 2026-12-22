@@ -8,6 +8,7 @@
 
 #include <array>
 
+#include "evaluation/memory.h"
 #include "../model/class.h"
 #include "../model/enumeration.h"
 #include "../model/function.h"
@@ -69,6 +70,9 @@ class Context : public Diagnostics
        allocates once it has grown to the deepest nesting met
        (-fcxx-sema2-statistics: its growths, apart from the tables') */
     Scratch scratch;
+    /* [expr.const]: the objects of constant evaluation, and the values of
+       constant variables of class or array type (evaluation/memory.h) */
+    ConstantMemory constants;
 
     Context(TokenStream &tokens, int errfd);
 
@@ -154,6 +158,11 @@ class Context : public Diagnostics
             return Type::array_of(storage, element, *bound);
         return Type::array_of_unknown_bound(storage, element);
     }
+    /* the declaration at `index` */
+    Declaration declaration(DeclarationIndex index) const
+    {
+        return {storage, index};
+    }
     /* the expression at `index` (a variable length array's bound) */
     Expression expression(ExpressionIndex index) const
     {
@@ -226,6 +235,11 @@ class Context : public Diagnostics
     uint32_t instantiation_depth = 0;
     /* [temp.constr.atomic]: the satisfaction checks under way */
     uint32_t constraint_depth = 0;
+    /* [temp.inst]/4: the definition of a function "needed for constant
+       evaluation" ([basic.def.odr]) and not instantiated yet, made by the
+       layer above, which sets this */
+    using DefineFunction = Checked (*)(Context &context, Function function);
+    Optional<DefineFunction> define_function;
     /* [expr.const]: a condition that is manifestly constant-evaluated is
        being analysed */
     bool constant_condition = false;
@@ -342,6 +356,8 @@ class Context : public Diagnostics
     /* [dcl.array]/7 ([basic.link]/11): a later declaration's array bound
        completes the variable's type, an array of unknown bound before */
     void complete_variable_type(Variable variable, Type completed);
+    /* [dcl.constinit]/1: by a declaration after its first */
+    void declared_constinit(Variable variable);
     /* [namespace.def]: a new namespace, a member of the current scope, and
        its declarative region */
     Namespace declare_namespace(Location at, Name name, bool inline_);
@@ -539,6 +555,46 @@ class Context : public Diagnostics
     }
     /* [class.mem]/10: `member`'s default member initializer */
     void default_member_initializer(DataMember member, Expression initializer);
+    /* [expr.const]/13: an immediate invocation without a value in a default
+       member initializer: ill-formed where the initializer is used outside
+       an immediate function */
+    struct PendingInvocation {
+        ExpressionIndex call;
+        /* (none until the initializer is `member`'s) */
+        Optional<DeclarationIndex> member;
+        bool reported = false;
+    };
+    OwnedArray<PendingInvocation> pending_invocations;
+
+    /* [impl.clang]: the names of the library's functions that are builtins
+       (library-identity.cpp), made at the first question */
+    struct LibraryNames {
+        Name std_{0};
+        Name move{0};
+        Name move_if_noexcept{0};
+        Name forward{0};
+        Name forward_like{0};
+        Name as_const{0};
+        Name addressof_{0};
+        Name addressof2{0};
+    };
+    const LibraryNames &library_names()
+    {
+        if (!library_names_known) {
+            library_names_known = true;
+            library_names_made = {
+                .std_ = name_of("std"),
+                .move = name_of("move"),
+                .move_if_noexcept = name_of("move_if_noexcept"),
+                .forward = name_of("forward"),
+                .forward_like = name_of("forward_like"),
+                .as_const = name_of("as_const"),
+                .addressof_ = name_of("addressof"),
+                .addressof2 = name_of("__addressof"),
+            };
+        }
+        return library_names_made;
+    }
 
   private:
     struct RefusedName {
@@ -632,6 +688,8 @@ class Context : public Diagnostics
     Optional<Class> va_list_class;
     /* (in step with builtin_table) */
     std::array<Optional<Function>, builtin_table.size()> builtin_functions;
+    LibraryNames library_names_made;
+    bool library_names_known = false;
     /* (a custom-checked builtin's further signatures) */
     OwnedArray<Function> builtin_overloads;
     /* std, declared for std::__va_list alone: a namespace-definition of

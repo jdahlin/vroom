@@ -13,6 +13,7 @@
 #include <array>
 
 #include "../model/expression.h"
+#include "common/constant-arithmetic.h"
 #include "common/int128.h"
 #include "../model/name.h"
 #include "../model/type.h"
@@ -53,6 +54,11 @@ struct OperationValue {
     /* an Overflow's mathematical value */
     common::Int128 exact;
 };
+
+/* constant-arithmetic.h's name of an operator (one that is no comparison) */
+common::IntegerOperation integer_operation(BinaryOperator op);
+/* the comparison of a relational or equality operator, or none */
+Optional<common::Comparison> comparison(BinaryOperator op);
 
 /* [impl.clang]: __builtin_va_list by target: struct __va_list_tag[1]
    (x86-64 System V), struct std::__va_list (AAPCS64) or char *

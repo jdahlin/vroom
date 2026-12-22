@@ -9,6 +9,7 @@
 #include "lower/back-end.h"
 #include "lower/lowering.h"
 #include "rules/declaration/declarations.h"
+#include "rules/template/templates.h"
 
 namespace cplusplus::sema2
 {
@@ -32,10 +33,17 @@ struct Analysis::State {
     DeclarationRules declarations;
 };
 
+/* Context::define_function */
+static Checked define_function(Context &context, Function function)
+{
+    return TemplateRules(context).define(function);
+}
+
 Analysis::Analysis(const SyntaxTree &tree, TokenStream &tokens,
                    const Parser &parser, int errfd, bool statistics)
     : state(tree, tokens, parser, errfd, statistics)
 {
+    (*state).context.define_function = define_function;
 }
 
 Analysis::~Analysis() = default;

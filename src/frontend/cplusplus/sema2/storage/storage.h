@@ -207,6 +207,11 @@ struct Storage {
             uint32_t low, high;
             LiteralCategory category;
         };
+        /* Constant: its value, as a Literal's, and the call */
+        struct Evaluated {
+            ExpressionIndex invocation;
+            uint32_t low, high;
+        };
         /* Name: the variable it names */
         struct Named {
             DeclarationIndex declaration;
@@ -338,6 +343,7 @@ struct Storage {
         };
         union Payload {
             Literal literal{};
+            Evaluated evaluated;
             StringUnits string;
             DependentOperation dependent;
             Unresolved unresolved;
@@ -556,6 +562,8 @@ struct Storage {
            when it is completed (0: not laid out, a member's type has no
            layout in the model) */
         uint32_t alignment = 0;
+        /* Class::union_objects */
+        uint32_t union_objects = 0;
         uint64_t size = 0;
     };
     struct EnumerationRecord {
@@ -683,6 +691,8 @@ struct Storage {
         bool inline_ = false;
         /* [dcl.stc]/8: a data member declared mutable */
         bool mutable_ = false;
+        /* [dcl.constinit] */
+        bool constinit_ = false;
         StorageDuration duration{};
         /* its initializer's constant value, once evaluated; of a
            non-static data member, its offset in bytes in its class

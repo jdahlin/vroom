@@ -13,6 +13,16 @@ namespace cplusplus::sema2
 {
 
 class BuiltinCode;
+/* [class.default.ctor]/3: an object of `type` is default-initialized by
+   nothing: a scalar, or (an array of) a class whose default constructor
+   is trivial */
+inline bool trivially_default_constructible(Type type)
+{
+    while (auto array = type.as_array())
+        type = array->element();
+    auto c = type.as_class();
+    return !c || c->has_trivial_default_constructor();
+}
 
 class Lowering
 {
@@ -22,7 +32,7 @@ class Lowering
     Lowering(Context &context, BackEnd &back_end)
         : context(context), back_end(back_end),
           folding(context, EvaluationPurpose::Folding),
-          initialization(context, EvaluationPurpose::Language)
+          initialization(context, EvaluationPurpose::StaticObject)
     {
     }
     uint64_t constant_visits() const
@@ -79,6 +89,7 @@ class Lowering
     void call_default_constructor(Class c, codegen::gen::Value at,
                                   codegen::gen::FunctionBuilder &b);
     bool constant_object(Variable v);
+    Optional<uint64_t> numbered_address(Expression e);
     void variable(Variable v);
     void statement(Statement s, codegen::gen::FunctionBuilder &b);
     void substatement(Statement s, codegen::gen::FunctionBuilder &b);
@@ -97,16 +108,30 @@ class Lowering
                                    codegen::gen::FunctionBuilder &b);
     codegen::gen::Value address(Expression e, codegen::gen::FunctionBuilder &b);
     Symbol string_symbol(Expression literal);
-    Symbol static_object(Variable v, const OwnedBuffer &name,
-                         Optional<Expression> pointed, int64_t value,
-                         ObjectLinkage linkage);
+    /* constant initialization (constants.cpp) */
+    /* by a kept constant's number: the static objects of temporaries, and
+       the read-only copies of the constants functions copy */
+    OwnedArray<Optional<Symbol>> kept_objects, copied_objects;
+    /* the variable whose object is being made, which names the
+       temporaries it extends, and how many it has named */
+    Optional<Variable> naming;
+    uint32_t naming_count = 0;
+    bool static_object(Variable v, const OwnedBuffer &name,
+                       ObjectLinkage linkage);
+    bool has_mutable_member(Type type) const;
+    void contents(Symbol symbol, ConstantView kept, Location at);
+    Optional<Symbol> designated_symbol(ConstantAddress address, Location at);
+    Optional<Symbol> temporary_symbol(uint32_t block, Location at);
+    void constant_local(Variable v, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value address_value(uint64_t bits, Location at,
+                                      codegen::gen::FunctionBuilder &b);
+    void copy_constant(uint32_t block, codegen::gen::Value to, Location at,
+                       codegen::gen::FunctionBuilder &b);
     codegen::gen::Value variable_address(Variable v, Location at,
                                          codegen::gen::FunctionBuilder &b);
     codegen::gen::Value initial_value(Type type, Expression initializer,
                                       codegen::gen::FunctionBuilder &b);
     Optional<int64_t> constant(Expression e);
-    /* a static initializer's value: the fold, or a constant expression's */
-    Optional<int64_t> static_value(Expression e);
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value pointer_binary(Expression e,
                                        codegen::gen::FunctionBuilder &b);
@@ -145,6 +170,11 @@ class Lowering
                          codegen::gen::FunctionBuilder &b);
     codegen::gen::Value arithmetic_conversion(Expression e,
                                               codegen::gen::FunctionBuilder &b);
+    /* [ext:clang_bit_cast]: a scalar result, and a class's at `at` */
+    codegen::gen::Value bit_cast(Expression e,
+                                 codegen::gen::FunctionBuilder &b);
+    void bit_cast_object(Expression e, codegen::gen::Value at,
+                         codegen::gen::FunctionBuilder &b);
     void discarded(Expression e, codegen::gen::FunctionBuilder &b);
     /* (a result of class type into `into`, or a temporary: its address) */
     codegen::gen::Value builtin_call(Expression e,

@@ -415,7 +415,7 @@ static common::Int128 wide(uint64_t value, bool is_signed)
     return value;
 }
 
-static common::IntegerOperation integer_operation(BinaryOperator op)
+common::IntegerOperation integer_operation(BinaryOperator op)
 {
     switch (op) {
     case BinaryOperator::Multiply:
@@ -442,8 +442,7 @@ static common::IntegerOperation integer_operation(BinaryOperator op)
     }
 }
 
-/* the comparison of a relational or equality operator, or none */
-static Optional<common::Comparison> comparison(BinaryOperator op)
+Optional<common::Comparison> comparison(BinaryOperator op)
 {
     switch (op) {
     case BinaryOperator::Less:

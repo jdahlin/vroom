@@ -22,6 +22,7 @@ template <typename I, typename Record> class Table;
 class DeclarationDetail;
 class NameIndex;
 class TypeInterner;
+class ConstantAddress;
 
 template <typename Tag> class Index
 {
@@ -60,6 +61,7 @@ template <typename Tag> class Index
     friend class NameIndex;
     friend class TypeInterner;
     friend class SpecializationKeys;
+    friend class ConstantAddress;
     template <typename T> friend class cplusplus::Optional;
     /* the record at position of its table; the last position is none's
        (the number would wrap to 0) */

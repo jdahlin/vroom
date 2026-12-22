@@ -362,8 +362,14 @@ Analysed<Expression> ExpressionRules::reference_cast(Location at,
        is a class type, a prvalue of type T1 can be converted to an xvalue
        of type T2 using the cast const_cast<T2&&>") */
     if (operand.is_prvalue() && from.as_class() && binds_rvalue &&
-        (by_static || (kinds == WrittenCast::Const && !to.is_lvalue())))
-        operand = new (context) Materialize(operand);
+        (by_static || (kinds == WrittenCast::Const && !to.is_lvalue()))) {
+        /* (const where the cast's type is: [expr.const]/4) */
+        Type made = from;
+        if (same)
+            made = referred;
+        operand = new (context) Materialize(operand, made);
+        from = made;
+    }
     /* a function: itself, or the lvalue *reinterpret_cast<T2 *>(p) of
        [expr.reinterpret.cast]/11 */
     if (referred.as_function_type() || from.as_function_type()) {
