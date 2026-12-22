@@ -158,11 +158,17 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                     /* [class.union.anon]/1: an unnamed union with no
                        declarator is an anonymous union (an unnamed struct
                        so, clang's extension) */
-                    if (!declarators && !s.class_head().identifier() &&
-                        !s.class_head().class_head_name())
+                    bool anonymous = !declarators &&
+                                     !s.class_head().identifier() &&
+                                     !s.class_head().class_head_name();
+                    if (anonymous &&
+                        !(specifiers && specifiers->anonymous_allowed))
                         return context.not_yet(s, "class.union.anon",
-                                               "an anonymous union or "
-                                               "struct");
+                                               "an unnamed class without a "
+                                               "declarator");
+                    if (anonymous)
+                        specifiers->anonymous = s;
+                    Restore<bool> of_anonymous(anonymous_body, anonymous);
                     Restore<SyntaxElement> among(class_among, written);
                     class_defined = true;
                     auto c = class_specifier(s);

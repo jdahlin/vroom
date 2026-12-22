@@ -1,0 +1,2 @@
+sema2-deduction-hard-error.cpp:4:48: error: static assertion failed due to requirement 'sizeof(Pair<double>) == 8': Unsupported type [dcl.pre]
+sema2-deduction-hard-error.cpp:4:58: note: expression evaluates to '16 == 8'

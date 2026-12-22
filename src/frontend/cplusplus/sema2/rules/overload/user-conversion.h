@@ -23,6 +23,10 @@ struct UserConversion {
     ConversionSequence second;
 };
 
+/* [dcl.init.ref]/5.4.1: `f` is a conversion function of an lvalue (of an
+   object, [impl.clang]: of whatever type) */
+bool yields_lvalue(Function f);
+
 class UserConversionRules
 {
   public:

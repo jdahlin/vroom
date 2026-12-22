@@ -370,7 +370,7 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
     /* (a namespace's enumerator, [enum.udecl], hidden by nothing) */
     if (!class_)
         return done;
-    Class owner = *class_;
+    Class owner = class_->enclosing_named();
     if (declared == MemberAccess::Public &&
         Declaration(naming) == Declaration(owner))
         return done;

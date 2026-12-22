@@ -122,14 +122,14 @@ ambiguous-reversed-operator-prefer-nonreversed	not-yet	over.match.oper
 analyzer-noreturn-attribute	compiles
 anonymous-struct-mem-initializers	not-yet	over.oper
 anonymous-struct-member-array	not-yet	over.oper
-anonymous-struct-member-constructor	not-yet	class.union.anon
-anonymous-struct-nontrivial	not-yet	class.union.anon
-anonymous-struct-template-unused-constructor	not-yet	class.union.anon
-anonymous-union-flexible	not-yet	class.union.anon
+anonymous-struct-member-constructor	compiles
+anonymous-struct-nontrivial	not-yet	dcl.attr.nouniqueaddr
+anonymous-struct-template-unused-constructor	compiles
+anonymous-union-flexible	not-yet	ext:gnu_zero_length_array
 anonymous-union-nontrivial-member-constructor	not-yet	over.oper
-anonymous-union-trivial-member	not-yet	class.union.anon
-anonymous-union-variables	not-yet	class.union.anon
-anonymous-unions	not-yet	class.union.anon
+anonymous-union-trivial-member	compiles
+anonymous-union-variables	not-yet	namespace.unnamed
+anonymous-unions	compiles
 argdep-overloads-beside-template	not-yet	temp.inst
 arithmetic	compiles
 arm-rbit-cls	compiles
@@ -365,9 +365,9 @@ class.base.init-aggregate-base	compiles
 class.base.init-aggregate-member-braced	compiles
 class.base.init-aggregate-member-destructor	compiles
 class.base.init-aggregate-member-with-default-member-initializer	not-yet	over.call.object
-class.base.init-anonymous-struct-member-template	not-yet	class.union.anon
-class.base.init-anonymous-struct-member	not-yet	class.union.anon
-class.base.init-anonymous-struct-members	not-yet	class.union.anon
+class.base.init-anonymous-struct-member-template	compiles
+class.base.init-anonymous-struct-member	compiles
+class.base.init-anonymous-struct-members	compiles
 class.base.init-array-member-of-calls	compiles
 class.base.init-braced-argument-after-default-constructor	not-yet	class.copy.ctor
 class.base.init-braced-prvalue	not-yet	expr.static.cast
@@ -410,7 +410,7 @@ class.copy.assign-defaulted-move-beside-deleted-copy	not-yet	expr.static.cast
 class.copy.assign-deleted-against-template	not-yet	expr.static.cast
 class.copy.assign-deleted-beside-other-operators	compiles
 class.copy.assign-deleted-by-move-assignment	compiles
-class.copy.assign-hides-base	not-yet	class.union.anon
+class.copy.assign-hides-base	compiles
 class.copy.assign-implicit-beats-template	compiles
 class.copy.assign-member-by-value-operator	not-yet	expr.static.cast
 class.copy.assign-named-trivial	not-yet	expr.prim.id.qual
@@ -421,7 +421,7 @@ class.copy.assign-template-not-viable-for-move	not-yet	dcl.fct.def.delete
 class.copy.assign-through-using	not-yet	expr.static.cast
 class.copy.assign-trivial-beside-templates	not-yet	expr.static.cast
 class.copy.assign.defaulted-with-templates	compiles
-class.copy.assign.implicit-hides-base-operator	not-yet	class.union.anon
+class.copy.assign.implicit-hides-base-operator	compiles
 class.copy.assign.move-only-traits	compiles
 class.copy.assign.unevaluated	compiles
 class.copy.ctor-base-deleted-copy-forwarding	not-yet	dcl.decl
@@ -442,7 +442,7 @@ class.copy.ctor-moved-by-template	not-yet	expr.static.cast
 class.copy.ctor-multidimensional-array-member	not-yet	expr.static.cast
 class.copy.ctor-protected-base	compiles
 class.copy.ctor-union-member-default-initializer	compiles
-class.copy.ctor-union-variant-defaulted-copy-beside-move	not-yet	class.union.anon
+class.copy.ctor-union-variant-defaulted-copy-beside-move	not-yet	dcl.decl
 class.copy.ctor.defaulted-deleted-base	not-yet	expr.static.cast
 class.copy.ctor.deleted-array-arg	compiles
 class.copy.ctor.deleted-nonconst-ref	not-yet	expr.static.cast
@@ -508,7 +508,7 @@ class.mi-stream-diamond	compiles
 class.mi-vtables-thunks-variants	compiles
 class.mi-xvalue-to-virtual-base	not-yet	expr.static.cast
 class.pre-injected-name-hides-base	not-yet	expr.static.cast
-class.pre-unnamed-class-with-bases	not-yet	abi:mangling.named
+class.pre-unnamed-class-with-bases	compiles
 class.prop-empty-no-unique-address	not-yet	dcl.attr.nouniqueaddr
 class.protected-qualified-member-template-call	not-yet	temp.names
 class.qual-constructor-of-member-of-explicit-specialization	not-yet	namespace.udir
@@ -615,7 +615,7 @@ constexpr-defaulted-copy	compiles
 constexpr-defaulted-default-constructor	compiles
 constexpr-defaulted-friend-comparison	not-yet	dcl.fct.def.default
 constexpr-destroyed-after-argument-temporaries	compiles
-constexpr-destructor-instantiated	not-yet	class.union.anon
+constexpr-destructor-instantiated	not-yet	expr.ref
 constexpr-destructors	compiles
 constexpr-discarded-temporary-destroyed	compiles
 constexpr-downcast-array-element	not-yet	expr.static.cast
@@ -634,7 +634,7 @@ constexpr-function-pointer-drops-noexcept	compiles
 constexpr-functions	compiles
 constexpr-generic-lambda-pending	not-yet	expr.prim.lambda
 constexpr-implicit-default-local	compiles
-constexpr-implicit-destructor-anonymous-struct	not-yet	class.union.anon
+constexpr-implicit-destructor-anonymous-struct	not-yet	dcl.attr.nouniqueaddr
 constexpr-implicit-members	not-yet	expr.static.cast
 constexpr-inherited-member-on-runtime-object	compiles
 constexpr-local-static-initializer	compiles
@@ -674,7 +674,7 @@ constexpr-subobject-order	compiles
 constexpr-switch-arrays	compiles
 constexpr-temporary-member-call	compiles
 constexpr-under-contraction-pragma	compiles
-constexpr-unions-bitfields	not-yet	class.union.anon
+constexpr-unions-bitfields	compiles
 constexpr-vector-splat-call	not-yet	dcl.attr.grammar
 constexpr-vector	not-yet	dcl.attr.grammar
 constexpr-virtual-member-pointer-null-compare	compiles
@@ -843,7 +843,7 @@ dcl.init.aggr-member-default-names-member	compiles
 dcl.init.aggr-member-initializer-naming-members	compiles
 dcl.init.aggr-omitted-aggregate-element	compiles
 dcl.init.aggr-paren-bases-trait	compiles
-dcl.init.aggr-paren-functional-cast	not-yet	class.union.anon
+dcl.init.aggr-paren-functional-cast	compiles
 dcl.init.aggr-uninstantiated-element	not-yet	expr.prim.lambda
 dcl.init.aggr.array-constructible	not-yet	dcl.init
 dcl.init.aggr.member-default-construct	compiles
@@ -961,7 +961,7 @@ defaulted-deleted	compiles
 defaulted-equality-member	not-yet	dcl.fct.def.default
 defaulted-equality	not-yet	dcl.fct.def.default
 defaulted-inequality	not-yet	dcl.fct.def.default
-defaulted-members-beside-user-move	not-yet	class.union.anon
+defaulted-members-beside-user-move	not-yet	expr.static.cast
 defaulted-move-assignment-beside-template	not-yet	expr.static.cast
 defaulted-move-beside-constructor-template	compiles
 defaulted-move	not-yet	expr.static.cast
@@ -1244,7 +1244,7 @@ ext.gnu-extension-in-parentheses	not-yet	expr.static.cast
 ext.gnu-float128-arithmetic	not-yet	expr.arith.conv
 ext.gnu-float128-type-traits	compiles
 ext.gnu-inline-overloadable-address	not-yet	dcl.attr.grammar
-ext.gnu-offsetof-base	not-yet	class.union.anon
+ext.gnu-offsetof-base	compiles
 ext.gnu-used-member-function	compiles
 ext.gnu-vector-lax-integer-conversion-overload	not-yet	dcl.attr.grammar
 ext.gnu.builtin-va-list-signature	not-yet	ext:gnu_va_arg
@@ -1388,7 +1388,7 @@ gnu-conditional-omitted	not-yet	expr.pre
 gnu-constructor-destructor	compiles
 gnu-diagnose-if-typedef-aligned	not-yet	ext:gnu_attributes
 gnu-enable-if-preferred	not-yet	dcl.attr.grammar
-gnu-extension-keyword	not-yet	class.union.anon
+gnu-extension-keyword	compiles
 gnu-fallthrough	compiles
 gnu-inline-attribute	compiles
 gnu-internal-linkage-empty-parentheses	not-yet	dcl.attr.grammar
@@ -1619,7 +1619,7 @@ mangle-this-and-assignment	not-yet	temp.inst
 mangle-type-constraint-arguments	compiles
 mangle-type-productions	not-yet	temp.inst
 mangle-typename-member-template	not-yet	temp.names
-mangle-unnamed-member-class	not-yet	abi:mangling.named
+mangle-unnamed-member-class	compiles
 mangle-unresolved-specialization-call	not-yet	over.call.object
 math-builtins	not-yet	lex.name
 mem-init-braced-argument	compiles
@@ -1658,7 +1658,7 @@ member-named-as-parameter	compiles
 member-of-member-class-template	not-yet	temp.pre
 member-operator-function-id	not-yet	expr.ref
 member-overloads-defined-outside	not-yet	expr.prim.lambda
-member-pointer-anonymous-union	not-yet	class.union.anon
+member-pointer-anonymous-union	not-yet	dcl.decl
 member-pointer-array-value-init	compiles
 member-pointer-class-result	not-yet	expr.new
 member-pointer-dynamic-table	compiles
@@ -1830,7 +1830,7 @@ object-size-bounds	not-yet	lex.name
 object-size-member	not-yet	lex.name
 object-size-members	not-yet	lex.name
 object-size-operand-effects	not-yet	lex.name
-offsetof-anonymous-union	not-yet	class.union.anon
+offsetof-anonymous-union	not-yet	expr.static.cast
 offsetof-runtime-subscript	compiles
 old-adl-calls	not-yet	over.match.oper
 old-adl-friend-after-conversion	not-yet	over.oper
@@ -1838,7 +1838,7 @@ old-aggregate-array-members	compiles
 old-aggregate-class-arrays	not-yet	expr.cond
 old-alias-pack-partial	not-yet	temp.variadic
 old-alignas-layout	not-yet	class.derived
-old-anonymous-members	not-yet	class.union.anon
+old-anonymous-members	not-yet	dcl.attr.nouniqueaddr
 old-arith-loops	compiles
 old-array-unknown-bound	compiles
 old-arrow-convert	not-yet	expr.const.cast
@@ -2273,6 +2273,8 @@ secondary-vtables	compiles
 sema-handle-regressions	not-yet	dcl.attr.grammar
 sema2-access-paths	compiles
 sema2-adl-enumerations	compiles
+sema2-anonymous-initializers	compiles
+sema2-anonymous-unions	compiles
 sema2-assignment	compiles
 sema2-attributes	compiles
 sema2-auto	compiles
@@ -2430,6 +2432,7 @@ sema2-temporaries	compiles
 sema2-trailing-return	compiles
 sema2-traits	compiles
 sema2-type-traits	compiles
+sema2-union-copies	compiles
 sema2-unnamed-class	compiles
 sema2-using-declaration	compiles
 sema2-value-initialization	compiles
@@ -2920,7 +2923,7 @@ template-argument-parenthesized-address	not-yet	dcl.decl
 template-argument-qualified-alias-template	not-yet	temp.param
 template-argument-static-member	not-yet	dcl.spec.auto
 template-base-qualified-operator	not-yet	expr.prim.id.qual
-template-constructor-initializers	not-yet	class.union.anon
+template-constructor-initializers	compiles
 template-declared-after-instantiation	compiles
 template-deduction-derived-pointer	not-yet	temp.deduct.call
 template-dependent-names	compiles
@@ -2996,13 +2999,13 @@ underlying-type	not-yet	ext.clang
 unevaluated-braced-reference-argument	not-yet	temp.inst
 union-class-members	compiles
 union-copy-no-active-member	compiles
-union-default-member-initializer	not-yet	class.union.anon
+union-default-member-initializer	compiles
 union-user-copy-member	not-yet	over.oper
 union-user-default-constructor	not-yet	expr.new
 union-variant-member-copy-deleted	not-yet	expr.ref
 unions	compiles
-unnamed-class-default-member-initializer	not-yet	class.union.anon
-unrestricted-union-member	not-yet	class.union.anon
+unnamed-class-default-member-initializer	compiles
+unrestricted-union-member	compiles
 unsafe-buffer-usage-attribute	compiles
 unused-member-instantiates-ill-formed	compiles
 unused-member-needs	not-yet	expr.delete
@@ -3159,7 +3162,7 @@ vir-direct-goto-volatile-bit-field	compiles
 vir-direct-goto	compiles
 vir-direct-half-class	not-yet	over.oper
 vir-direct-half-store	not-yet	dcl.init.list
-vir-direct-half-union	not-yet	class.union.anon
+vir-direct-half-union	not-yet	conv.double
 vir-direct-handlers	not-yet	expr.throw
 vir-direct-initializer-conditional	compiles
 vir-direct-inlined-labels	compiles

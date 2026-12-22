@@ -270,6 +270,19 @@ class Class : public Declaration
        bases' and its members' (constant evaluation keeps the active member
        of each) */
     uint32_t union_objects() const;
+    /* [class.union.anon]/1: "it defines an unnamed type and an unnamed
+       object of that type called an anonymous union object" (or an
+       anonymous struct's, [impl.clang]): the non-static data
+       member or variable that is; none for another class */
+    Optional<Declaration> anonymous_object() const;
+    /* the class whose member a member of it is by name: itself, or, of an
+       anonymous union that is a member, the enclosing class; the offset of
+       an object of it in one of that class */
+    Class enclosing_named() const;
+    uint64_t offset_in_named() const;
+    /* [class.union.anon]/1: it is the anonymous union (or struct) `object`,
+       declared after it */
+    void become_anonymous(Context &context, Declaration object) const;
     /* [abi:class-types]: its size and alignment in bytes once complete;
        0 for one the model cannot lay out */
     uint64_t size() const;
@@ -353,6 +366,15 @@ class DataMember : public Declaration
        bit) */
     uint8_t bit_width() const;
     uint8_t bit_shift() const;
+    /* [class.union.anon]/1: the anonymous union (or struct) it is the object
+       of */
+    Optional<Class> anonymous_class() const;
+    /* [class.dtor]/14: a destructor destroys the "non-variant" members:
+       nothing of an anonymous union */
+    bool is_anonymous_union() const;
+    /* [class.union.anon]/4: it, or a member of the anonymous union or struct it
+       is, has a default member initializer */
+    bool has_variant_initializer() const;
     /* [class.mem]/10: its default member initializer, once analysed */
     Optional<Expression> default_initializer() const;
     /* [dcl.array]/1: its type with every array bound taken off: what each

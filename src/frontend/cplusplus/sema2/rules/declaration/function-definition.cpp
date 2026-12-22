@@ -263,7 +263,8 @@ Checked DeclarationRules::subobject_destructors(Class c)
 {
     AccessRules access(context);
     for (Declaration d : c.members())
-        if (auto member = d.as_data_member())
+        if (auto member = d.as_data_member();
+            member && !member->is_anonymous_union())
             if (auto inner = destroyed_class(member->type()))
                 if (Checked checked = access.destructor_accessible(
                         member->where(), *inner, AccessRules::Destroyed::Field);

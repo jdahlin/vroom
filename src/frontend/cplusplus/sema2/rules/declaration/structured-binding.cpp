@@ -382,8 +382,19 @@ Checked DeclarationRules::bind_members(Variable e, Class c,
     ScratchFrame<DataMember> members(context.scratch);
     if (of)
         for (Declaration d : of->members())
-            if (auto member = d.as_data_member())
+            if (auto member = d.as_data_member()) {
+                if (auto inner = member->anonymous_class()) {
+                    const char *kind = "struct";
+                    if (inner->key() == ClassKey::Union)
+                        kind = "union";
+                    return context.ill_formed(
+                        at, "dcl.struct.bind",
+                        "cannot bind class type '{}' because it has an "
+                        "anonymous {} member",
+                        type, kind);
+                }
                 members.append(*member);
+            }
     if (Checked checked = as_many_names(at, type, members.size(), names.size());
         !checked)
         return checked.failure();

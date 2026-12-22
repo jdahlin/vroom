@@ -224,6 +224,10 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
 {
     if (auto key = class_key(syntax::class_key(written.class_head())))
         context.defined_with_key(defined, *key);
+    /* (of a class's member, not a namespace's or a block's) */
+    bool anonymous = anonymous_body && context.scope().owner() &&
+                     context.scope().owner()->as_class();
+    Restore<bool> nested_specifiers(anonymous_body, false);
     ImmediateAccess immediate(context);
     syntax::ClassHead head = written.class_head();
     /* [class.pre]/5: "If a class is marked with the class-virt-specifier
@@ -288,11 +292,17 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
         return aligned.failure();
     /* [class.mem]/6: a default member initializer is a complete-class
        context, too (each a recovery point) */
-    /* [class.union]/1: at most one of a union's variant members has a
+    /* [class.union.anon]/4: at most one of a union's variant members has a
        default member initializer (clang's words) */
-    if (defined.key() == ClassKey::Union && initializers.size() > 1)
-        return context.ill_formed(initializers[1].initializer, "class.union",
-                                  "initializing multiple members of union");
+    if (Checked one = one_variant_initializer(defined, initializers); !one)
+        return one.failure();
+    /* [class.mem]/6: a default member initializer is a complete-class context
+       of the enclosing class too */
+    if (anonymous && deferred_initializers) {
+        for (DeferredInitializer deferred : initializers)
+            deferred_initializers->append(deferred);
+        initializers.clear();
+    }
     /* (before the initializers and bodies, whose calls use them) */
     if (!nested) {
         deferred_default_arguments(defined, defaults);
@@ -703,6 +713,9 @@ void DeclarationRules::member_specification(
         }
         for (Declaration member : context.scope().members_after(before)) {
             context.member_accessed(member, access, access_written);
+            if (auto object = member.as_data_member())
+                if (auto c = object->anonymous_class())
+                    names_accessed(*c, access, access_written);
             if (member.kind() == DeclarationKind::DataMember)
                 context.data_member_accessed(defined, access);
         }
@@ -738,7 +751,8 @@ void DeclarationRules::member_declaration(
     else if (SyntaxElement gnu = syntax::declared_gnu_declarator(written))
         declarators.append(gnu);
     DeclSpecifiers flags{.attributes = written.attribute_specifier_seq(),
-                         .placeholder_allowed = true};
+                         .placeholder_allowed = true,
+                         .anonymous_allowed = true};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    !declarators.empty(), flags);
     if (!type) {
@@ -767,6 +781,10 @@ void DeclarationRules::member_declaration(
         if (!attributes(context, flags.attributes, AttributeSubject::Declared))
             return;
         friend_declaration(written, *type, flags, declarators);
+        return;
+    }
+    if (flags.anonymous) {
+        (void)anonymous_object(*type, flags);
         return;
     }
     /* [class.mem]/1: a member-declaration of a class and no declarator
@@ -1057,7 +1075,8 @@ Checked DeclarationRules::bit_field(const syntax::MemberDeclaratorParts &parts,
 Checked DeclarationRules::default_member_initializer(
     Class of, const DeferredInitializer &deferred)
 {
-    MemberInitializerScope scope(context, of);
+    MemberInitializerScope scope(context,
+                                 *deferred.member.scope().owner()->as_class());
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable,
                   .written = deferred.initializer});
@@ -1488,6 +1507,11 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
         !checked)
         return checked.failure();
     Name name = context.name(id);
+    if (Checked checked =
+            no_reference_in_union(*context.scope().owner()->as_class(),
+                                  context.location(id), name, type);
+        !checked)
+        return checked.failure();
     /* ([class.mem]/21 forbids the class's name only once it has a
        user-declared constructor: none is analysed yet) */
     /* [class.mem]/5: "A member shall not be declared twice in the

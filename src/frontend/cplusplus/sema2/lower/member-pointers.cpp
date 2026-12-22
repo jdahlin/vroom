@@ -79,8 +79,10 @@ int64_t Lowering::data_member_offset(Type pointer, uint64_t value)
     if (!value)
         return -1;
     Declaration member = context.member_of_value(value);
-    return static_cast<int64_t>(member.as_data_member()->offset()) +
-           member_adjustment(pointer, *member.scope().owner()->as_class());
+    Class of = *member.scope().owner()->as_class();
+    uint64_t offset = of.offset_in_named() + member.as_data_member()->offset();
+    return static_cast<int64_t>(offset) +
+           member_adjustment(pointer, of.enclosing_named());
 }
 
 /* ... of a pointer to member function: the two words */

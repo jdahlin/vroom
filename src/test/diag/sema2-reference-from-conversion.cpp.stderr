@@ -1,0 +1,8 @@
+sema2-reference-from-conversion.cpp:8:8: error: no viable conversion from 'Hex' to 'unsigned long' [dcl.init]
+sema2-reference-from-conversion.cpp:10:22: error: no viable conversion from 'HV' to 'V' [dcl.init]
+sema2-reference-from-conversion.cpp:11:24: error: no viable conversion from 'Hex' to 'int' [dcl.init]
+sema2-reference-from-conversion.cpp:12:26: error: no viable conversion from 'HW' to 'V' [dcl.init]
+sema2-reference-from-conversion.cpp:14:26: error: no viable conversion from 'HX' to 'const V' [dcl.init]
+sema2-reference-from-conversion.cpp:16:28: error: no viable conversion from 'HY' to 'const unsigned long' [dcl.init]
+sema2-reference-from-conversion.cpp:17:23: error: no viable conversion from 'HY' to 'unsigned long' [dcl.init]
+sema2-reference-from-conversion.cpp:18:26: error: -fsema2 does not analyse a cast to a reference type yet [expr.static.cast]

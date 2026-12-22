@@ -337,6 +337,9 @@ class Function : public Declaration
        mem-initializer gives the base class or data member `target`, if
        one does */
     Optional<Expression> member_initializer(Declaration target) const;
+    /* a mem-initializer designates a member of `c`, or one of an anonymous
+       union or struct in it */
+    bool initializes_member_of(Class c) const;
     /* [class.mfct.non-static]: the class of a non-static member function,
        whose object it is called for; none of another function */
     Optional<Class> object_class() const;

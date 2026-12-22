@@ -31,7 +31,8 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     /* (first: an enumeration it declares is refused as such) */
     DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
                               .placeholder_allowed = true,
-                              .thread_allowed = true};
+                              .thread_allowed = true,
+                              .anonymous_allowed = true};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    static_cast<bool>(list), specifiers);
     access.collected();
@@ -69,6 +70,8 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     if (specifiers.thread_ && (!list || specifiers.typedef_))
         return context.not_yet(specifiers.thread_, "dcl.stc",
                                "thread_local where no variable is declared");
+    if (specifiers.anonymous)
+        return anonymous_object(*type, specifiers);
     /* [dcl.pre]/5: a class it declares is the whole declaration */
     if (!list && (type->as_class() || type->is_enumeration()))
         return done;
@@ -1044,7 +1047,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     Name name = context.name(id);
     Optional<Variable> defined;
     if (auto introduced = context.scope().introduction(name);
-        introduced && introduced->kind() == DeclarationKind::Using)
+        introduced && introduced->kind() == DeclarationKind::Using &&
+        !LookupEntry(*introduced).target().as_data_member())
         return using_conflict(id, LookupEntry(*introduced));
     if (auto previous = context.scope().find(name)) {
         if (previous->as_class())

@@ -160,6 +160,10 @@ struct DeclSpecifiers {
     /* [ext:gnu_attributes]: what GNU's attributes among the specifiers ask
        of each entity declared */
     AttributeEffects effects;
+    /* [class.union.anon]: a declaration that may be one of an anonymous
+       union, and the class-specifier when it is */
+    bool anonymous_allowed = false;
+    SyntaxElement anonymous;
 };
 
 /* [class.virtual]: what a member function's declaration says of its
@@ -265,6 +269,14 @@ class DeclarationRules
     /* what a class's layout has no rules for refused, before it is laid
        out */
     Checked close_layout(Class defined);
+    /* [class.union.anon]/1: the names of the members of the anonymous union
+       (`what`: or struct) `c`, declared in the current scope */
+    Checked bind_anonymous(Class c, const char *what);
+    /* [class.access]: the access of those names, the anonymous union's */
+    void names_accessed(Class c, MemberAccess access, bool written);
+    /* [class.union]/1: the member `name` of `of` is of no reference type when
+       that is a union */
+    Checked no_reference_in_union(Class of, Location at, Name name, Type type);
     /* [dcl.pre]/1: a declaration of the translation unit */
     /* [basic.link]/1: the translation unit's declarations, in order */
     void translation_unit(syntax::TranslationUnit written);
@@ -806,6 +818,18 @@ class DeclarationRules
     Analysed<Type> base_class(const syntax::BaseSpecifierParts &parts);
     Checked bit_field(const syntax::MemberDeclaratorParts &parts, Type type,
                       const DeclSpecifiers &flags);
+    /* [class.union.anon] (rules/class/anonymous-unions.cpp): the unnamed
+       object of `type`, the class of the class-specifier
+       `specifiers.anonymous`: a member of the class being defined, or a
+       variable of the namespace or block */
+    Checked anonymous_object(Type type, const DeclSpecifiers &specifiers);
+    Checked anonymous_member(Declaration member, const char *what);
+    Checked anonymous_variable(Class c, Type type,
+                               const DeclSpecifiers &specifiers);
+    /* [class.union.anon]/4: at most one variant member of the union `defined` has
+       a default member initializer */
+    Checked one_variant_initializer(
+        Class defined, const OwnedArray<DeferredInitializer> &initializers);
     Checked default_member_initializer(Class of,
                                        const DeferredInitializer &deferred);
     void member_declarator(SyntaxElement member, Type type,
@@ -959,6 +983,9 @@ class DeclarationRules
     /* the variable being analysed is a static data member declared in its
        class ([class.static.data]/3) */
     bool static_member_declaration = false;
+    /* [class.union.anon]: the class-specifier to analyse is an anonymous
+       union's or struct's */
+    bool anonymous_body = false;
     /* the decl-specifier-seq a class-specifier is among, whose GNU
        attributes after it are the class's too (class_attributes) */
     SyntaxElement class_among;

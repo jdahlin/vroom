@@ -336,7 +336,12 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
             }
         }
         SourcePosition p = position(d.where());
-        out.append("(unnamed ");
+        const char *how = "(unnamed ";
+        if (auto class_ = d.as_class())
+            if (auto object = class_->anonymous_object();
+                object && object->as_data_member())
+                how = "(anonymous ";
+        out.append(how);
         out.append(kind);
         out.append(" at ");
         out.append(p.file_name);

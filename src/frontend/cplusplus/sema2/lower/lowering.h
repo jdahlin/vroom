@@ -204,6 +204,9 @@ class Lowering
     void initialize_subobjects(Class c, codegen::gen::Value at,
                                Optional<Function> constructor, bool complete,
                                codegen::gen::FunctionBuilder &b);
+    void initialize_members(Class c, codegen::gen::Value at,
+                            Optional<Function> constructor,
+                            codegen::gen::FunctionBuilder &b);
     void initialize_base(Class base, codegen::gen::Value at,
                          const BaseSubobject &subobject,
                          Optional<Function> constructor,

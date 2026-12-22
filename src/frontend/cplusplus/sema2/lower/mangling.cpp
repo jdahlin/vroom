@@ -675,6 +675,23 @@ bool Mangler::is_std(Declaration entity) const
     return length == 3 && !memcmp(spelled, "std", 3);
 }
 
+/* the name of the first named data member of the anonymous union `c`, one of
+   an anonymous struct or union in it in its place */
+static Optional<Name> first_member_name(Class c)
+{
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        if (!(member->name() == Name(0)))
+            return member->name();
+        if (auto inner = member->anonymous_class())
+            if (auto name = first_member_name(*inner))
+                return name;
+    }
+    return none_value;
+}
+
 /*
  * [abi:mangle.name]:
  *
@@ -724,7 +741,9 @@ void Mangler::unqualified_name(Declaration entity)
             writer.write(itanium::Terminal::D2BaseDestructor);
         return;
     }
-    if (entity.has_internal_linkage())
+    /* ([impl.clang]: none before an anonymous union's or an operator) */
+    if (entity.has_internal_linkage() && !entity.name().is_operator() &&
+        !(entity.as_variable() && entity.name() == Name(0)))
         writer.write(itanium::Terminal::LInternalLinkage);
     /* [abi:mangling-operator]: "<operator-name>": an operator function's
        name, by its operator and (of + - * &) whether it is unary */
@@ -754,6 +773,34 @@ void Mangler::unqualified_name(Declaration entity)
         }
         if (bindings) {
             writer.write(itanium::Terminal::EEnd);
+            return;
+        }
+    }
+    /* [abi:mangle.name]: "<unnamed-type-name> ::= Ut [ <nonnegative number>
+       ] _", of a member: its place among its class's unnamed types */
+    if (entity.name() == Name(0) && !entity.as_variable() &&
+        entity.scope().owner() && entity.scope().owner()->as_class()) {
+        uint32_t before = 0;
+        for (Declaration other : entity.scope()) {
+            if (other == entity)
+                break;
+            bool type = other.as_class() || other.as_enumeration();
+            before += static_cast<uint32_t>(type && other.name() == Name(0));
+        }
+        writer.write(itanium::Terminal::UtUnnamedType);
+        writer.ordinal_underscore(before);
+        return;
+    }
+    /* [impl.clang]: an anonymous union variable has its first named member's
+       name */
+    if (auto variable = entity.as_variable();
+        variable && entity.name() == Name(0)) {
+        auto union_ = variable->type().as_class();
+        Optional<Name> first;
+        if (union_ && union_->anonymous_object())
+            first = first_member_name(*union_);
+        if (first) {
+            source_name(*first);
             return;
         }
     }

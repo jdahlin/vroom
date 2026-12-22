@@ -17,6 +17,7 @@
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
 #include "../conversion/standard-conversions.h"
+#include "user-conversion.h"
 
 namespace cplusplus::sema2
 {
@@ -286,6 +287,10 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
         s = *converted;
         if (s.form == Sequence::Form::Bad)
             return s;
+        /* /5.4.1: the result of the conversion function initializes the
+           reference: an rvalue reference no lvalue */
+        if (rvalue_reference && s.by && yields_lvalue(*s.by))
+            return bad();
         s.temporary = true;
         lvalue = false;
     }

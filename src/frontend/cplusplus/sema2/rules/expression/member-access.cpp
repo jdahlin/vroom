@@ -395,6 +395,11 @@ Expression ExpressionRules::to_member_class(Expression object,
     Class of = *object.type().as_class();
     if (Declaration(of) == Declaration(owner))
         return object;
+    /* [class.union.anon]/1: a member of an anonymous union is one of its
+       object */
+    if (auto holder = owner.anonymous_object())
+        if (auto union_ = holder->as_data_member())
+            return data_member_access(object.where(), object, *union_, false);
     return new (context) BaseSubobject(object, owner);
 }
 
@@ -432,7 +437,13 @@ bool ExpressionRules::implies_object(Declaration member)
     Optional<Class> class_;
     if (auto object = this_object())
         class_ = object->as_class();
-    Declaration owner = *member.scope().owner();
+    Class of = *member.scope().owner()->as_class();
+    /* ([class.union.anon]/1: of the anonymous union, or a class it is in) */
+    for (auto holder = of.anonymous_object();
+         holder && holder->as_data_member() && !(class_ && *class_ == of);
+         holder = of.anonymous_object())
+        of = *holder->scope().owner()->as_class();
+    Declaration owner = of;
     /* "if either ... C is X or a base class of X" */
     return class_ && (Declaration(*class_) == owner ||
                       class_->derives_from(*owner.as_class()));

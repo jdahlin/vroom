@@ -982,6 +982,19 @@ Conversion function templates are deduced by [temp.deduct.conv].  Not yet:
 `E.B::operator T()`, a class operand of `?:`, a surrogate beside an
 `operator()`, a function template's argument deduced from a base class.
 
+### Anonymous unions and structs
+
+`Class::anonymous_object()` is the unnamed member or variable an anonymous
+union ([class.union.anon]) or struct is of; its members are declared in the
+enclosing scope as introductions, like a using-declaration's
+(`rules/class/anonymous-unions.cpp`).  A member access goes through the
+unnamed object; a constructor initializes the members of one as the class's
+own (`this` in their default member initializers is the unnamed object); an
+aggregate's designator may name such a member.  A union's defaulted copy
+members copy its bytes.  Not yet: a storage class or a base class of an
+anonymous struct, a block's `static` one, a cv-qualified or dependent
+variable.  Programs that compile: 1304 -> 1326.
+
 ### Loops, switch, break, continue, ++ and --
 
 `while`, `do` and `for` ([stmt.iter]) are `While`, `Do` and `For`

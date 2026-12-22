@@ -277,6 +277,9 @@ class TemplateRules
     Checked defined_from(Substitution &substitution, Class pattern, Class made);
     Checked instantiate_member(Substitution &substitution, Class made,
                                Declaration member);
+    /* [class.mem]/10: the default member initializers of `members`, a class,
+       and of the anonymous unions in it */
+    Checked instantiate_initializers(Substitution &substitution, Class members);
     /* what of a specialization is needed, from its pattern */
     enum class Needed : uint8_t { Definition, ExceptionSpecification };
     Checked instantiate_definition(Function used, Needed needed);

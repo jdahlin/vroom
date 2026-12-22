@@ -587,6 +587,11 @@ struct Storage {
         bool inherits_constructors : 1 = false;
         /* [class.mem]/10: a member has a default member initializer */
         bool member_initialized : 1 = false;
+        /* [class.copy.ctor]/1: it declares a copy or move constructor;
+           /11: its copy constructor is not trivial (declared, or a base's
+           or member's is not) */
+        bool copy_constructor_declared : 1 = false;
+        bool nontrivial_copy : 1 = false;
         /* [class.ctor]: how many constructors it declares, and its default
            constructor among them ([class.default.ctor]/1: "a constructor
            for which each parameter that is not a function parameter pack
@@ -594,11 +599,6 @@ struct Storage {
            no parameters)") */
         uint32_t constructors = 0;
         Optional<DeclarationIndex> default_constructor;
-        /* [class.copy.ctor]/1: it declares a copy or move constructor;
-           /11: its copy constructor is not trivial (declared, or a base's
-           or member's is not) */
-        bool copy_constructor_declared : 1 = false;
-        bool nontrivial_copy : 1 = false;
         /* [class.dtor]: its declared destructor; /8: its destructor is
            not trivial (declared, or a base's or member's is not) */
         Optional<DeclarationIndex> destructor;
@@ -609,12 +609,12 @@ struct Storage {
         bool polymorphic : 1 = false;
         /* [class.abstract]/4 (once it is complete) */
         bool abstract : 1 = false;
+        /* [class.pre]/5: its class-virt-specifier final */
+        bool final_ : 1 = false;
         /* the slot of its virtual destructor, declared or implicit
            ([class.dtor]/13), once it is complete */
         Optional<uint32_t> destructor_slot;
         uint32_t vtable_functions = 0;
-        /* [class.pre]/5: its class-virt-specifier final */
-        bool final_ : 1 = false;
         /* [class.derived]/2: its direct base classes, a run of `bases` */
         BaseIndex first_base;
         uint32_t base_count = 0;
@@ -663,6 +663,9 @@ struct Storage {
            when it is completed (0: not laid out, a member's type has no
            layout in the model) */
         uint32_t alignment = 0;
+        /* [class.union.anon]/1: the object an anonymous union (or struct)
+           is of: a data member, or a variable of a namespace or block */
+        Optional<DeclarationIndex> anonymous_object;
         /* Class::union_objects */
         uint32_t union_objects = 0;
         uint64_t size = 0;

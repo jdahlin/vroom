@@ -302,6 +302,17 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
        (*this).name, named in the object's class ([class.access.base]/5,
        [class.protected]/1) */
     if (auto data_member = found.first()->as_data_member()) {
+        /* [class.union.anon]/1: "the members of the anonymous union are
+           considered to have been defined in the scope in which the
+           anonymous union is declared": of a variable, a namespace's or a
+           block's */
+        Class of = data_member->scope().owner()->as_class()->enclosing_named();
+        if (auto holder = of.anonymous_object()) {
+            Location at = context.location(identifier);
+            Expression variable =
+                new (context) VariableName(at, *holder->as_variable());
+            return data_member_access(at, variable, *data_member, false);
+        }
         auto object =
             implicit_object(context.location(identifier), *data_member);
         if (!object)

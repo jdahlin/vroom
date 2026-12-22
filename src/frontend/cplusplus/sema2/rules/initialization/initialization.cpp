@@ -1225,7 +1225,7 @@ InitializationRules::bind_reference(ReferenceType reference,
                                           "non-const reference cannot bind "
                                           "to bit-field '{}'",
                                           field->name());
-            return temporary_bound(t1, initializer);
+            return temporary_bound(t1, initializer, !reference.is_lvalue());
         }
     /* 5.1: an lvalue reference and an lvalue initializer, T1
        reference-compatible with T2: "the reference is bound to the
@@ -1286,7 +1286,7 @@ InitializationRules::bind_reference(ReferenceType reference,
                                   "binding reference of type '{}' to value "
                                   "of type '{}' drops qualifiers",
                                   t1, t2);
-    return temporary_bound(t1, initializer);
+    return temporary_bound(t1, initializer, !reference.is_lvalue());
 }
 
 /* [dcl.init.ref]/5.4.2: "the initializer expression is implicitly converted
@@ -1294,10 +1294,36 @@ InitializationRules::bind_reference(ReferenceType reference,
    is applied and the reference is bound to the result." (5.4.1 of a class:
    by a user-defined conversion) */
 Analysed<Expression>
-InitializationRules::temporary_bound(Type referred, Expression initializer)
+InitializationRules::temporary_bound(Type referred, Expression initializer,
+                                     bool rvalue_reference)
 {
     if (referred.as_function_type() || referred.as_array())
         return no_conversion(referred, initializer);
+    /* 5.4.1: "The result of the call to the conversion function, as described
+       for the non-reference copy-initialization, is then used to
+       direct-initialize the reference.": an rvalue reference to no lvalue
+       (/5.4.4), and to one no more cv-qualified (/5.4.3) */
+    if (auto from = initializer.type().as_class();
+        from && !(context.unqualified(referred) ==
+                  context.unqualified(initializer.type()))) {
+        UserConversionRules conversions(context, direct);
+        Type value = context.unqualified(referred);
+        Analysed<UserConversion> chosen = UserConversion{};
+        if (value.as_class())
+            chosen = conversions.to_class(initializer, value);
+        else
+            chosen = conversions.to_value(initializer, value);
+        if (!chosen)
+            return chosen.failure();
+        if (chosen->function && yields_lvalue(*chosen->function)) {
+            Type yielded =
+                chosen->function->return_type().as_reference()->referred();
+            if (rvalue_reference || (context.unqualified(yielded) == value &&
+                                     yielded.qualifiers().volatile_ &&
+                                     !referred.qualifiers().volatile_))
+                return no_conversion(referred, initializer);
+        }
+    }
     auto value = copy_initialize(referred.unqualified(), initializer);
     if (!value)
         return value.failure();

@@ -1,0 +1,36 @@
+_Z4pass3Big global
+_ZN1MC2Ei weak comdat
+_ZN1MC2Ev weak comdat
+_ZN1QC2Ev weak comdat
+_ZN1RC2Ei weak comdat
+_ZN1RC2Ev weak comdat
+_ZN1SC2ERKS_ weak comdat
+_ZN1SC2Ev weak comdat
+_ZN1SD2Ev weak comdat
+_ZN1SaSERKS_ weak comdat
+_ZN1VC2ERKS_ weak comdat
+_ZN1VC2Ev weak comdat
+_ZN1VD2Ev weak comdat
+_ZN1WC2ERKS_ weak comdat
+_ZN1WC2Ev weak comdat
+_ZN1WD2Ev weak comdat
+_ZN1WUt_C2ERKS0_ weak comdat
+_ZN1WUt_D2Ev weak comdat
+_ZN1WUt_aSERKS0_ weak comdat
+_ZN1WaSERKS_ weak comdat
+_ZN1XC1EOS_ global
+_ZN1XC1ERKS_ global
+_ZN1XC2EOS_ global
+_ZN1XC2ERKS_ global
+_ZN1XC2Ei weak comdat
+_ZN1XaSEOS_ global
+_ZN1XaSERKS_ global
+_ZN1YC2ERKS_ weak comdat
+_ZN1YC2Ev weak comdat
+_ZN1YD2Ev weak comdat
+_ZN1YUt0_C2ERKS0_ weak comdat
+_ZN1YUt0_D2Ev weak comdat
+_ZN1YUt0_aSERKS0_ weak comdat
+_ZN1YaSERKS_ weak comdat
+log_ global
+main global

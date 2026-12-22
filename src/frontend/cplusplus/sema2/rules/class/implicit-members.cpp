@@ -555,6 +555,16 @@ SpecialMemberRules::assigned_subobjects(CopyMember kind, Location at,
     Class c = *from.type().as_class();
     Expression object =
         new (context) Indirection(at, *this_, Type::of_class(c));
+    /* [class.copy.ctor]/15, [class.copy.assign]/13: a union's "copies the
+       object representation ([basic.types]) of X" */
+    if (c.key() == ClassKey::Union) {
+        Expression copied = new (context)
+            AssignmentExpression(at, object, from, from, none_value);
+        statements.append(new (context) ExpressionStatementNode(at, copied));
+        if (!is_constructor(kind))
+            statements.append(new (context) ReturnNode(at, object));
+        return done;
+    }
     for (BaseClass base : c.bases()) {
         auto assigned = expressions.class_assignment(
             at, new (context) BaseSubobject(object, base.base),
@@ -619,9 +629,6 @@ Checked SpecialMemberRules::define_after_declaration(Function f, Location at)
         deleted_copy_because(of, kind, from);
         return failed;
     }
-    if (of.key() == ClassKey::Union)
-        return context.not_yet(at, "class.copy.ctor",
-                               "the definition of a union's copy member");
     return define_memberwise(f, kind);
 }
 
@@ -663,7 +670,7 @@ Checked SpecialMemberRules::define_memberwise(Function f, CopyMember kind)
         from = moved(context, at, from);
     ScratchFrame<Statement> statements(context.scratch);
     Checked made = done;
-    if (is_constructor(kind))
+    if (is_constructor(kind) && of.key() != ClassKey::Union)
         made = copied_subobjects(f, kind, at, from);
     else
         made = assigned_subobjects(kind, at, from, statements);
@@ -724,12 +731,17 @@ void SpecialMemberRules::deleted_copy_because(Class c, CopyMember kind,
                                               CvQualifiers from)
 {
     using Reason = DeletedBecause::Reason;
-    Declaration of(c);
+    /* (an anonymous union: said of the class it is in) */
+    Declaration of(variant_class(c));
     Optional<DeletedBecause> because;
     (void)defaulted_copy(c, kind, from, &because);
     if (!because)
         return;
     const Subobject &s = because->subobject;
+    if (s.member && s.member->is_anonymous_union()) {
+        deleted_copy_because(*s.member->anonymous_class(), kind, from);
+        return;
+    }
     if (because->reason == Reason::Reference ||
         because->reason == Reason::Const) {
         const char *is = "reference type";
@@ -738,14 +750,15 @@ void SpecialMemberRules::deleted_copy_because(Class c, CopyMember kind,
         context.note(s.member->where(),
                      "{} of '{}' is implicitly deleted because field '{}' is "
                      "of {} '{}'",
-                     spelled(kind), of, s.member->name(), is, s.member->type());
+                     spelled(kind), of, FieldName{*s.member}, is,
+                     s.member->type());
         return;
     }
     if (because->reason == Reason::RvalueReference) {
         context.note(s.member->where(),
                      "copy constructor of '{}' is implicitly deleted because "
                      "field '{}' is of rvalue reference type '{}'",
-                     of, s.member->name(), s.member->type());
+                     of, FieldName{*s.member}, s.member->type());
         return;
     }
     /* (which of the subobject's is meant: the first of its kind) */
@@ -784,12 +797,12 @@ void SpecialMemberRules::deleted_copy_because(Class c, CopyMember kind,
         context.note(s.member->where(),
                      "{} of '{}' is implicitly deleted because variant field "
                      "'{}' has {} {}",
-                     spelled(kind), of, s.member->name(), has, what);
+                     spelled(kind), of, FieldName{*s.member}, has, what);
     else
         context.note(s.member->where(),
                      "{} of '{}' is implicitly deleted because field '{}' has "
                      "{} {}",
-                     spelled(kind), of, s.member->name(), has, what);
+                     spelled(kind), of, FieldName{*s.member}, has, what);
     if (!chosen || !chosen->is_deleted())
         return;
     if (chosen->is_defaulted() && copy_member(*chosen, inner))

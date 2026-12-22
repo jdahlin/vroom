@@ -265,6 +265,7 @@ class InitializationRules
     Analysed<Expression> designated_clause(SyntaxElement designation,
                                            Expression clause);
     Analysed<uint32_t> designator_index(SyntaxElement written);
+    static bool designates(DataMember member, Name name);
     Analysed<uint32_t>
     designated_member(Class c, const ScratchFrame<Declaration> &elements,
                       Expression clause);
@@ -293,7 +294,8 @@ class InitializationRules
        another type, by a converting constructor */
     Analysed<Expression> user_converted(Class c, Type destination,
                                         Expression initializer);
-    Analysed<Expression> temporary_bound(Type referred, Expression initializer);
+    Analysed<Expression> temporary_bound(Type referred, Expression initializer,
+                                         bool rvalue_reference);
     /* /17.7: an object of type `destination`, no class, from one of a
        class, by its conversion functions */
     Analysed<Expression> converted_by_function(Type destination,

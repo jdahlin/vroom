@@ -369,6 +369,14 @@ Checked InitializationRules::default_initialize_subobjects(
             if (!member || member->default_initializer() ||
                 named_in(initialized, d))
                 continue;
+            /* [class.union.anon]/1: its members are the class's */
+            if (auto inner = member->anonymous_class()) {
+                if (Checked used =
+                        default_initialize_subobjects(*inner, initialized, at);
+                    !used)
+                    return used;
+                continue;
+            }
             Type type = member->type();
             while (auto array = type.as_array())
                 type = array->element();

@@ -24,6 +24,13 @@ Type UserConversionRules::yielded(Context &context, Function f)
     return context.unqualified(type);
 }
 
+bool yields_lvalue(Function f)
+{
+    auto reference = f.return_type().as_reference();
+    return !f.is_constructor() && reference && reference->is_lvalue() &&
+           !reference->referred().as_function_type();
+}
+
 /* `d` hidden by one of the first `own` of `out`, or there already (through
    a virtual base class, or two base classes) */
 static bool is_known(const OwnedArray<Declaration> &out, uint32_t own,
@@ -98,6 +105,10 @@ Checked UserConversionRules::functions(Expression a, Type to, Yields yields,
     for (Declaration d : found) {
         Optional<Function> f = d.as_function();
         if (auto t = d.as_template()) {
+            /* (one never a candidate is not deduced) */
+            if (!direct && t->pattern() && t->pattern()->as_function() &&
+                t->pattern()->as_function()->is_explicit())
+                continue;
             auto made = TemplateRules(context).conversion_candidate(*t, to);
             if (!made)
                 return made.failure();
