@@ -18,7 +18,7 @@ Evaluated Evaluator::full(Expression e)
     return result;
 }
 
-/* a block, whose objects end with it */
+/* [stmt.block]: a block, whose objects end with it */
 Evaluator::Flow Evaluator::block(Statement s)
 {
     uint32_t mark = memory.top();
@@ -219,6 +219,7 @@ Evaluator::Flow Evaluator::declare(Variable variable, Location at,
     return {};
 }
 
+/* [stmt.return] */
 Evaluator::Flow Evaluator::returned(Statement s)
 {
     auto operand = s.operand();
@@ -242,6 +243,7 @@ Evaluator::Flow Evaluator::returned(Statement s)
     return {.value = result.constant(), .jump = Jump::Return};
 }
 
+/* [stmt.stmt] */
 Evaluator::Flow Evaluator::execute(Statement s)
 {
     /* (on the way to a case label the statements that may hold it are
@@ -334,8 +336,8 @@ Evaluator::Flow Evaluator::execute(Statement s)
     case StatementKind::Fallthrough:
     case StatementKind::StaticAssert:
         return {};
-    /* ([ext:clang_later_edition_features]) a goto statement is no part of a constant
-       expression */
+    /* ([ext:clang_later_edition_features]) a goto statement is no part of a
+       constant expression */
     case StatementKind::Goto:
     /* ([dcl.constexpr]/3.3: nor is an asm-definition) */
     case StatementKind::Assembly:
@@ -355,6 +357,7 @@ Evaluator::Flow Evaluator::execute(Statement s)
     return failed();
 }
 
+/* [impl.clang] */
 Evaluated Evaluator::statement_expression(Expression e, ConstantAddress into)
 {
     uint32_t mark = memory.top();

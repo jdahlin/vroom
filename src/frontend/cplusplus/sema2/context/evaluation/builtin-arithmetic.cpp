@@ -11,7 +11,8 @@
 namespace cplusplus::sema2
 {
 
-/* the operation of frontend/builtin-fold.h's vfold_integer a builtin is */
+/* [impl.clang]: the operation of frontend/builtin-fold.h's vfold_integer a
+   builtin is */
 static Optional<VfoldOp> integer_operation_of(BuiltinId id)
 {
     switch (id) {
@@ -78,8 +79,8 @@ static Optional<VfoldStdcKind> stdc_operation_of(BuiltinId id)
     }
 }
 
-/* the bit operations of `x`, an unsigned number of `width` bits, with a
-   rotation's `count`; none: one that has no value (the zeros of zero), or
+/* [impl.clang]: the bit operations of `x`, an unsigned number of `width` bits,
+   with a rotation's `count`; none: one that has no value (the zeros of zero), or
    no such builtin */
 static Optional<common::UInt128> bit_value(BuiltinId id, common::UInt128 x,
                                            unsigned width,
@@ -109,8 +110,8 @@ static Optional<common::UInt128> bit_value(BuiltinId id, common::UInt128 x,
     }
 }
 
-/* the classes of a number as __builtin_isfpclass's mask has them; `bits`:
-   its value in binary128's form, `least`: the exponent of its format's
+/* [impl.clang]: the classes of a number as __builtin_isfpclass's mask has them;
+   `bits`: its value in binary128's form, `least`: the exponent of its format's
    smallest normal number there */
 static uint32_t floating_class(common::UInt128 bits, uint32_t least)
 {
@@ -145,6 +146,7 @@ static Optional<common::UInt128> widened(Optional<uint64_t> value)
     return common::UInt128{*value};
 }
 
+/* [impl.clang] */
 static Optional<uint64_t> classified(BuiltinId id, common::UInt128 bits,
                                      uint32_t least)
 {
@@ -185,6 +187,7 @@ static Optional<uint64_t> classified(BuiltinId id, common::UInt128 bits,
     return static_cast<uint64_t>((of & wanted) != 0);
 }
 
+/* [impl.clang] */
 static Optional<uint64_t> compared(BuiltinId id, common::UInt128 x,
                                    common::UInt128 y)
 {
@@ -224,9 +227,9 @@ static uint32_t least_exponent(const Context &context, FundamentalType type)
     }
 }
 
-/* the value of a call whose arguments all are numbers, an integer's extended
-   to 128 bits as its type's signedness says; none: the call has no value, or
-   is no such builtin's */
+/* [impl.clang]: the value of a call whose arguments all are numbers, an
+   integer's extended to 128 bits as its type's signedness says; none: the call
+   has no value, or is no such builtin's */
 Optional<common::UInt128>
 Evaluator::arithmetic_builtin(Expression call, BuiltinId id,
                               CheckedSpan<const common::UInt128> operands,

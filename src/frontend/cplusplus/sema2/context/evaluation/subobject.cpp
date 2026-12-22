@@ -12,6 +12,7 @@ namespace cplusplus::sema2
 
 static constexpr uint32_t union_limit = 1U << 20;
 
+/* [class.union] */
 Optional<uint32_t> union_objects(Type type)
 {
     uint64_t count = 1;
@@ -28,6 +29,7 @@ Optional<uint32_t> union_objects(Type type)
     return static_cast<uint32_t>(count * c->union_objects());
 }
 
+/* [basic.types] */
 ConstantValue value_at(const Context &context, const ConstantView &view,
                        uint32_t offset, Type type,
                        Optional<DataMember> bit_field)
@@ -76,6 +78,7 @@ bool is_scalar_value(Type type)
            type.fundamental_type() == FundamentalType::StdNullptrT;
 }
 
+/* [basic.lval] */
 bool same_object_type(Type a, Type b)
 {
     StoredType s = a.stored();
@@ -211,6 +214,7 @@ class SubobjectSearch
 
 } // namespace
 
+/* [intro.object] */
 bool find_subobject(const Context &context, Type root, uint32_t offset,
                     Type target, Optional<const uint16_t &> active,
                     FoundSubobject &found)
@@ -237,6 +241,7 @@ static bool holds_value(Type type)
     return holds;
 }
 
+/* [expr.const] */
 static bool has_mutable(Type type)
 {
     while (auto array = type.as_array())
@@ -256,6 +261,7 @@ static bool has_mutable(Type type)
     return found;
 }
 
+/* [expr.const] */
 bool reads_mutable(const Context &context, Type root, uint32_t offset,
                    Type target)
 {
@@ -296,6 +302,7 @@ bool reads_mutable(const Context &context, Type root, uint32_t offset,
     return reads;
 }
 
+/* [dcl.init] */
 bool zero_initializes(Type type)
 {
     while (auto array = type.as_array())

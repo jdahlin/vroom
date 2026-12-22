@@ -11,6 +11,7 @@
 namespace cplusplus::sema2
 {
 
+/* [impl.clang], [basic.start.static] */
 bool Evaluator::static_data(Expression init, Type type, StaticBytes &made)
 {
     auto layout = context.layout(type);
@@ -23,6 +24,7 @@ bool Evaluator::static_data(Expression init, Type type, StaticBytes &made)
     return fold_part(init, type, 0, made);
 }
 
+/* [impl.clang] */
 bool Evaluator::fold_part(Expression e, Type type, uint64_t offset,
                           StaticBytes &made)
 {
@@ -89,7 +91,7 @@ EvaluationResult Evaluator::fold_leaf(Expression e)
     return evaluate_condition(e);
 }
 
-/* a scalar of one word */
+/* [impl.clang]: a scalar of one word */
 bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
                            StaticBytes &made)
 {

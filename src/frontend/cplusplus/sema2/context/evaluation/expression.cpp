@@ -6,6 +6,7 @@
 namespace cplusplus::sema2
 {
 
+/* [expr.prop] */
 Evaluated Evaluator::prvalue(Expression e)
 {
     ++visit_count;
@@ -74,7 +75,7 @@ Evaluated Evaluator::within_enumeration(Expression conversion,
     return {};
 }
 
-/* a null pointer's value is the constant's; a qualification or void
+/* [conv]: a null pointer's value is the constant's; a qualification or void
    conversion keeps its operand's */
 Evaluated Evaluator::conversion(Expression e)
 {
@@ -258,6 +259,7 @@ Evaluated Evaluator::three_way(Expression e, ConstantValue left,
     return value(static_cast<uint64_t>(int64_t{e.unordered_value()}));
 }
 
+/* [expr.compound] */
 Evaluated Evaluator::binary(Expression e)
 {
     Expression l = e.left();
@@ -370,6 +372,7 @@ Evaluated Evaluator::discard(Expression e)
     return locate(e);
 }
 
+/* [expr.prop] */
 Evaluated Evaluator::node(Expression e)
 {
     /* (the right operand of the assignment being evaluated, evaluated

@@ -10,6 +10,7 @@
 namespace cplusplus::sema2
 {
 
+/* [class.dtor] */
 static bool may_need_destruction(Type type)
 {
     auto c = innermost_element(type).as_class();
@@ -30,6 +31,7 @@ static uint32_t own_size(const Context &context, Type type)
     return 0;
 }
 
+/* [dcl.constexpr] */
 bool Evaluator::has_virtual_base(Type type)
 {
     auto c = innermost_element(type).as_class();
@@ -44,6 +46,7 @@ Evaluated Evaluator::virtual_base_object(Expression init)
                         "constructor");
 }
 
+/* [basic.life] */
 Evaluated Evaluator::make(Location at, Type type,
                           Optional<DeclarationIndex> name)
 {
@@ -205,6 +208,7 @@ bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
     return true;
 }
 
+/* [dcl.init] */
 bool Evaluator::initialize_member(ConstantAddress object, DataMember member,
                                   Expression init, bool extend)
 {
@@ -477,6 +481,7 @@ bool Evaluator::copy(ConstantAddress to, ConstantAddress from, Type type,
     return true;
 }
 
+/* [class.union] */
 uint16_t Evaluator::union_position(Class c, Declaration member)
 {
     uint16_t position = 0;

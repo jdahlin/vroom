@@ -48,6 +48,7 @@ static uint32_t scalar_size(const Context &context, Type type)
     return static_cast<uint32_t>(layout->size);
 }
 
+/* [basic.life] */
 Optional<ConstantView> Evaluator::view(ConstantAddress at)
 {
     if (at.base() == Base::Temporary)
@@ -60,8 +61,8 @@ Optional<ConstantView> Evaluator::view(ConstantAddress at)
     return memory.view(*place);
 }
 
-/* an object is there: no null pointer, no object that has ended, none past
-   the end of an array */
+/* [basic.life], [expr.add]: an object is there: no null pointer, no object that
+   has ended, none past the end of an array */
 bool Evaluator::ready(ConstantAddress at, Expression why)
 {
     if (at.is_null()) {
@@ -81,8 +82,8 @@ bool Evaluator::ready(ConstantAddress at, Expression why)
     return true;
 }
 
-/* the subobject of `type` at `place` of `in` is in the active member of
-   each union around it */
+/* [class.union]: the subobject of `type` at `place` of `in` is in the active
+   member of each union around it */
 bool Evaluator::active(const ConstantView &in, ConstantAddress place,
                        Type type) const
 {
@@ -137,6 +138,7 @@ static void set_bit_field_bits(uint8_t *bytes, DataMember member,
     }
 }
 
+/* [conv.lval] */
 Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
                                 ConstantAddress place, Type type,
                                 Optional<DataMember> bit_field)
@@ -220,6 +222,7 @@ static Location first_place(Expression glvalue)
     return glvalue.where();
 }
 
+/* [dcl.init] */
 Evaluated Evaluator::uninitialized(Expression at, ConstantAddress from)
 {
     (void)violated(Violation::Uninitialized, at);
@@ -237,8 +240,8 @@ Evaluated Evaluator::uninitialized(Expression at, ConstantAddress from)
     return {};
 }
 
-/* the outermost union member on the way to `place` that is not active, as
-   `at` names it */
+/* [class.union]: the outermost union member on the way to `place` that is not
+   active, as `at` names it */
 Evaluated Evaluator::inactive(Expression at, const ConstantView &in,
                               ConstantAddress place)
 {
@@ -273,8 +276,8 @@ Evaluated Evaluator::inactive(Expression at, const ConstantView &in,
     return {};
 }
 
-/* the value of a local variable of integral type, when it has one: what a
-   loop reads, without the questions a class or a pointer asks */
+/* [conv.lval]: the value of a local variable of integral type, when it has one:
+   what a loop reads, without the questions a class or a pointer asks */
 Evaluated Evaluator::local_value(Expression name)
 {
     auto place = memory.named(name.named().index(), frame.base);
@@ -312,6 +315,7 @@ Evaluated Evaluator::load(Expression glvalue, ConstantAddress from)
     return loaded;
 }
 
+/* [conv.lval] */
 Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
                                  Type type, Optional<DataMember> bit_field)
 {
@@ -368,6 +372,7 @@ Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
     return violated(Violation::None, glvalue);
 }
 
+/* [expr.const] */
 Evaluated Evaluator::mutable_read(Expression at)
 {
     if (at.kind() != ExpressionKind::Member ||
@@ -379,6 +384,7 @@ Evaluated Evaluator::mutable_read(Expression at)
     return {};
 }
 
+/* [expr.ass] */
 bool Evaluator::store(Expression at, ConstantAddress to, Type type,
                       ConstantValue stored, Optional<DataMember> bit_field)
 {
@@ -433,6 +439,7 @@ bool Evaluator::store(Expression at, ConstantAddress to, Type type,
 
 /* ---- variables ---- */
 
+/* [expr.const] */
 Evaluated Evaluator::variable_value(Expression name, Variable variable)
 {
     bool reference = static_cast<bool>(variable.type().as_reference());
@@ -509,6 +516,7 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
     return {};
 }
 
+/* [expr.prim.id] */
 Evaluated Evaluator::locate_name(Expression name)
 {
     if (auto bound = structured_binding(name))
@@ -542,6 +550,7 @@ Evaluated Evaluator::locate_name(Expression name)
 
 /* ---- glvalues ---- */
 
+/* [conv.ptr], [class.derived] */
 Evaluated Evaluator::derived_to_base(Expression at, ConstantAddress object,
                                      Type derived, Type base)
 {
@@ -640,6 +649,7 @@ static Optional<Expression> captured_by_reference(Expression named)
     return none_value;
 }
 
+/* [impl.clang] */
 Evaluated Evaluator::share_common(Expression conditional)
 {
     auto operand = conditional.common_operand();
@@ -803,8 +813,8 @@ Evaluated Evaluator::locate_through_pointer(Expression access)
     return value(member_place(object.address(), member));
 }
 
-/* the subobject of `object`, the left operand of `access`, whose class
-   `owner` declares the member designated */
+/* [expr.ref]: the subobject of `object`, the left operand of `access`, whose
+   class `owner` declares the member designated */
 Evaluated Evaluator::member_object(Expression access, ConstantAddress object,
                                    Class owner)
 {
@@ -821,6 +831,7 @@ Evaluated Evaluator::member_object(Expression access, ConstantAddress object,
                            Type::of_class(owner));
 }
 
+/* [expr.ref] */
 ConstantAddress Evaluator::member_place(ConstantAddress object,
                                         DataMember member) const
 {
