@@ -72,6 +72,26 @@ that case. Picking the last candidate would make source order decide meaning.
 | Where are records kept and how are they found? | Tables, indexes and model accessors in `storage/` |
 | How does the established meaning become symbols and VIR? | `lower/`, consuming the model |
 
+**Semantic analysis owns language decisions.** The semantic model records
+their results. Constant evaluation and lowering consume those results.
+Neither independently repeats overload resolution, name recognition,
+access checking or conversion validation. So:
+
+- A function called without being written (a constructor, destructor,
+  `operator delete`, conversion) is chosen by a rule, which also checks
+  that it is accessible and not deleted. The model holds the choice, with
+  its default arguments, and the evaluator and the lowering read it.
+- A function or namespace that means something by its name is recognized
+  once, when it is declared. Its handle answers by an enumerator, such as
+  a `BuiltinId`. A spelling is read again only to be written out: a
+  symbol, a section, an assembly text.
+- When a consumer needs a fact the model lacks, add it to the model where
+  the rule decides it. Sharing the selecting function is not enough: the
+  second caller selects again, and drops the checks around the first.
+- What only exists in a consumer stays there: the final overrider of an
+  object's dynamic type during evaluation, how the ABI passes a value,
+  which instruction to use.
+
 Keep state that lasts for one operation on that operation. For example,
 `OverloadResolution` owns the candidates of one call. A recursive call must
 be able to start another resolution without saving the outer candidates.
