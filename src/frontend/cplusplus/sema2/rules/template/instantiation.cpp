@@ -1551,6 +1551,9 @@ Checked TemplateRules::member_initializer(DataMember member)
        (clang's words) */
     if (state == Instantiation::Used && !member.default_initializer()) {
         Class within = *member.scope().owner()->as_class();
+        /* (in a template the use is the instantiation's, which asks again) */
+        if (within.is_pattern())
+            return done;
         while (auto outer = within.scope().owner()) {
             auto c = outer->as_class();
             if (!c)
@@ -1690,8 +1693,13 @@ Checked TemplateRules::member_parameters(Substitution &substitution,
                template's arguments are, both substituted then */
             Restore<bool> partial(substitution.partial, true);
             substitution.mixed = false;
-            Diagnostics::Trap trap(context);
-            auto type = substitution.type(context.bound_type(parameter.type));
+            Analysed<Optional<Type>> type(Optional<Type>{});
+            {
+                /* (the substitution's own message is replaced by the one
+                   below, which the trap must not swallow) */
+                Diagnostics::Trap trap(context);
+                type = substitution.type(context.bound_type(parameter.type));
+            }
             if (substitution.mixed) {
                 parameters.append(parameter);
                 continue;

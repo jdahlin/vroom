@@ -376,8 +376,8 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     OwnedArray<MemberFunctionBody> nested_bodies;
     /* [class.mem]/6: the default arguments and bodies of a nested class
        are complete-class contexts of the enclosing class too: they wait for
-       the outermost class (not in a template yet) */
-    bool nested = deferred_bodies && !Type::of_class(defined).is_dependent();
+       the outermost class */
+    bool nested = static_cast<bool>(deferred_bodies);
     {
         Optional<OwnedArray<DeferredDefault> &> outer_defaults = defaults;
         Optional<OwnedArray<MemberFunctionBody> &> outer_bodies = nested_bodies;
@@ -431,10 +431,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
         return one.failure();
     /* [class.mem]/6: a default member initializer is a complete-class context
        of the enclosing class too */
-    /* (a templated class's are analysed at its own end: they may name the
-       enclosing template, which is complete once instantiated) */
-    bool waits = nested && !defined.is_pattern();
-    if ((anonymous || waits) && deferred_initializers) {
+    if ((anonymous || nested) && deferred_initializers) {
         for (DeferredInitializer deferred : initializers)
             deferred_initializers->append(deferred);
         initializers.clear();
@@ -447,7 +444,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     }
     for (DeferredInitializer deferred : initializers)
         (void)default_member_initializer(deferred);
-    if (!waits)
+    if (!nested)
         constexpr_defaulted(defined);
     if (Checked compared = ComparisonRules(context, defined).define(defined);
         !compared)

@@ -290,17 +290,20 @@ Analysed<Type> TemplateRules::placeholder_argument_type(Type type,
 {
     if (value.is_type_dependent())
         return type;
-    Diagnostics::Trap trap(context);
-    auto deduced =
-        DeclarationRules(context).deduced_type(at, none_value, type, value);
-    if (deduced) {
-        if (Checked checked = structural(deduced->completed, at); !checked)
-            return checked.failure();
-        return deduced->completed;
+    {
+        /* (the deduction's message is replaced by the one below) */
+        Diagnostics::Trap trap(context);
+        auto deduced =
+            DeclarationRules(context).deduced_type(at, none_value, type, value);
+        if (deduced) {
+            if (Checked checked = structural(deduced->completed, at); !checked)
+                return checked.failure();
+            return deduced->completed;
+        }
+        if (deduced.failure().why != Failure::Diagnosed || !trap.sprung())
+            return deduced.failure();
+        trap.answered();
     }
-    if (deduced.failure().why != Failure::Diagnosed || !trap.sprung())
-        return deduced.failure();
-    trap.answered();
     return context.ill_formed(at, "temp.arg.nontype",
                               "non-type template parameter with type '{}' has "
                               "incompatible initializer of type '{}'",
