@@ -1,0 +1,50 @@
+_Z4madei weak comdat
+_Z8constanti weak comdat
+_ZL10befriendedv local
+_ZL5checkiii local
+_ZL6blocksv local
+_ZL7membersi local
+_ZL7unnamedi local
+_ZL8failures local
+_ZL9enclosingi local
+_ZL9hierarchyi local
+_ZN5Owner4peekEv weak comdat
+_ZN5Owner6hiddenEv weak comdat
+_ZN5OwnerC2Ev weak comdat
+_ZTVZL9hierarchyiE5Shape local
+_ZTVZL9hierarchyiE6Square local
+_ZZ4madeiEN6Result4plusEi weak comdat
+_ZZ8constantiENK4Pair3sumEv weak comdat
+_ZZ8constantiENK4PaireqERKS_ weak comdat
+_ZZL10befriendedvEN4SafeC2Ev local
+_ZZL10befriendedvEN5Thief5stealERZL10befriendedvE4Safe local
+_ZZL6blocksvEN1A1fE_0v local
+_ZZL6blocksvEN1A1fE_1v local
+_ZZL6blocksvEN1A1fEv local
+_ZZL7membersiE9destroyed local
+_ZZL7membersiEN7Counter4nextEv local
+_ZZL7membersiEN7Counter5afterEv local
+_ZZL7membersiEN7Counter5laterEv local
+_ZZL7membersiEN7Counter5twiceEi local
+_ZZL7membersiEN7CounterC2Ei local
+_ZZL7membersiEN7CounterD2Ev local
+_ZZL7unnamediEN3$_03getEv local
+_ZZL7unnamediEN3Two3getEv local
+_ZZL7unnamediEN4FlagcvbEv local
+_ZZL9enclosingiE5calls local
+_ZZL9enclosingiEN4Uses3sumEv local
+_ZZL9enclosingiEN4Uses4sizeEv local
+_ZZL9enclosingiEN4Uses5untilEi local
+_ZZL9hierarchyiEN5Shape4areaEv local
+_ZZL9hierarchyiEN5ShapeC2Ev local
+_ZZL9hierarchyiEN5ShapeD0Ev local
+_ZZL9hierarchyiEN5ShapeD2Ev local
+_ZZL9hierarchyiEN6Square4areaEv local
+_ZZL9hierarchyiEN6Square6Corner5angleEv local
+_ZZL9hierarchyiEN6Square6cornerEv local
+_ZZL9hierarchyiEN6SquareC2Ei local
+_ZZL9hierarchyiEN6SquareD0Ev local
+_ZZL9hierarchyiEN6SquareD2Ev local
+_ZZN5Owner4peekEvEN6Reader4readEv weak comdat
+_ZZZL9hierarchyiEN6Square6cornerEvEN4Half2ofEi local
+main global

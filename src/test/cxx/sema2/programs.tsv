@@ -34,7 +34,7 @@ abi.mangle-inline-namespace-constraint	not-yet	dcl.spec.auto
 abi.mangle-inline-variable-closure-argument	not-yet	expr.prim.lambda
 abi.mangle-lambda-constraint	not-yet	abi:mangle.template-arg
 abi.mangle-local-enumeration	not-yet	expr.prim.lambda
-abi.mangle-local-in-constructor	not-yet	class.local
+abi.mangle-local-in-constructor	not-yet	expr.prim.lambda
 abi.mangle-make-integer-seq-braced	not-yet	dcl.decl
 abi.mangle-member-of-decltype-alias	not-yet	temp.inst
 abi.mangle-member-of-type-transformation	compiles
@@ -44,7 +44,7 @@ abi.mangle-nested-namespace-callee	not-yet	dcl.decl
 abi.mangle-nullptr-in-decltype	not-yet	expr.prim.lambda
 abi.mangle-outer-parameter-constraint	not-yet	ext:clang_type_traits
 abi.mangle-overloadable-fortify	not-yet	dcl.attr.grammar
-abi.mangle-parameter-after-nested-name	not-yet	class.local
+abi.mangle-parameter-after-nested-name	compiles
 abi.mangle-qualified-braced-cast	not-yet	temp.deduct
 abi.mangle-requirement-template-argument	not-yet	abi:mangle.template-arg
 abi.mangle-requires-decltype-parameter	not-yet	temp.variadic
@@ -52,7 +52,7 @@ abi.mangle-requires-enumerator	not-yet	abi:mangle.template-arg
 abi.mangle-requires-parameters	not-yet	temp.names
 abi.mangle-subscript-enumerator-qualified-cast	not-yet	dcl.decl
 abi.mangle-substituted-pack	not-yet	expr.unary
-abi.mangle-unnamed-enumeration	not-yet	class.local
+abi.mangle-unnamed-enumeration	compiles
 abi.mangle-unresolved-name-levels	not-yet	dcl.decl
 abi.mangle-unresolved-written-arguments	not-yet	abi:mangle.expression
 abi.mangle.requires-class-template-member	not-yet	abi:mangle.template-arg
@@ -206,7 +206,7 @@ base-explicit-specialization-member	compiles
 basic.def.odr-pure-virtual-not-instantiated	compiles
 basic.fundamental-gnu-complex-copy	not-yet	ext:gnu_complex
 basic.link-block-extern-and-overloads	compiles
-basic.link-deeply-nested-specialization-arguments	not-yet	class.local
+basic.link-deeply-nested-specialization-arguments	compiles
 basic.lookup-adl-associated-sets	not-yet	temp.param
 basic.lookup-horizon-and-shadowing	compiles
 basic.lookup.argdep-ignores-class-template	compiles
@@ -222,7 +222,7 @@ basic.scope.hiding-class-then-function-template	not-yet	basic.scope.hiding
 basic.scope.hiding-enum-after-data-member	compiles
 basic.scope.hiding-enum-beside-function-template	not-yet	basic.scope.hiding
 basic.scope.hiding-enumerator-hides-nested-class	compiles
-basic.scope.hiding-using-enum-hides-class	not-yet	class.local
+basic.scope.hiding-using-enum-hides-class	compiles
 basic.scope.hiding-using-enum-redeclared-enumeration	compiles
 basic.scope.pdecl-elaborated-class-in-template-member-before-declaration	not-yet	temp.pre
 basic.scope.pdecl.ctor-param-later-member	compiles
@@ -416,7 +416,7 @@ class.copy.assign-deleted-beside-other-operators	compiles
 class.copy.assign-deleted-by-move-assignment	compiles
 class.copy.assign-hides-base	compiles
 class.copy.assign-implicit-beats-template	compiles
-class.copy.assign-member-by-value-operator	not-yet	class.local
+class.copy.assign-member-by-value-operator	not-yet	class.copy.assign
 class.copy.assign-named-trivial	not-yet	class.qual
 class.copy.assign-nonconst-member-operator-unevaluated	compiles
 class.copy.assign-prvalue-left-operand	compiles
@@ -493,7 +493,7 @@ class.inhctor.init-deleted-unused	compiles
 class.inhctor.init-template-constructor	compiles
 class.inhctor.init-through-classes	compiles
 class.inhctor.init-virtual-base	not-yet	class.inhctor.init
-class.local-decltype-member	not-yet	class.local
+class.local-decltype-member	not-yet	basic.lookup.qual
 class.mem-flexible-array-only-size-zero	not-yet	ext:gnu_zero_length_array
 class.mem-friend-default-argument	compiles
 class.mem-nested-auto-member-before-outer-body	compiles
@@ -843,7 +843,7 @@ dcl.init.aggr-constructible-array-member	compiles
 dcl.init.aggr-designated-argument	compiles
 dcl.init.aggr-empty-aggregate-not-a-candidate	not-yet	class.copy.ctor
 dcl.init.aggr-empty-overlapping-member-copy	not-yet	dcl.attr.nouniqueaddr
-dcl.init.aggr-member-default-call	not-yet	class.local
+dcl.init.aggr-member-default-call	compiles
 dcl.init.aggr-member-default-names-member	compiles
 dcl.init.aggr-member-initializer-naming-members	compiles
 dcl.init.aggr-omitted-aggregate-element	compiles
@@ -1000,7 +1000,7 @@ dependent-pointer-to-member	compiles
 dependent-sizeof-bound	not-yet	abi:expressions
 dependent_template_nns	not-yet	basic.lookup.qual
 depr.static.constexpr-template-redeclaration	compiles
-derived-nested-local	not-yet	class.local
+derived-nested-local	compiles
 derived	compiles
 designated-empty-base	compiles
 designated-initializers	not-yet	dcl.init.aggr
@@ -1081,7 +1081,7 @@ explicit-deleted-constructor	compiles
 explicit-destructor-calls	not-yet	over.oper
 explicit-inline-constructor	not-yet	abi:mangle.abi-tag
 explicit-instantiation-enclosing-namespace	compiles
-explicit-instantiation-internal-linkage-structors	not-yet	basic.stc.auto
+explicit-instantiation-internal-linkage-structors	compiles
 explicit-instantiation-member-deferred	compiles
 explicit-instantiation-member-pack	not-yet	dcl.decl
 explicit-instantiation-member-trailing-pack	not-yet	dcl.decl
@@ -1299,7 +1299,7 @@ friend-class-template-inline-namespace	not-yet	temp.friend
 friend-class-template	compiles
 friend-constexpr-specialization	not-yet	temp.friend
 friend-default-argument-specialization	not-yet	temp.friend
-friend-definition-local-type	not-yet	class.local
+friend-definition-local-type	compiles
 friend-definitions	compiles
 friend-function-private-types	compiles
 friend-function-template-declared	compiles
@@ -1430,7 +1430,7 @@ harfbuzz-operators	compiles
 harfbuzz-shapes	not-yet	dcl.decl
 has-trivial-constructor-pair-like	not-yet	ext:clang_type_traits
 hidden-class-forward-declaration	not-yet	ext:gnu_attributes
-hiding-and-elaborated	not-yet	class.local
+hiding-and-elaborated	compiles
 hold-names-template-declarator	not-yet	temp.deduct.guide
 horizon-first-template	not-yet	temp.inst
 if-constexpr	compiles
@@ -1517,7 +1517,7 @@ lambda-generic-pack-discriminator	not-yet	expr.prim.lambda
 lambda-gnu-attributes	not-yet	expr.prim.lambda
 lambda-in-array-argument	not-yet	expr.prim.lambda
 lambda-init-capture-return-type	not-yet	expr.prim.lambda
-lambda-invoker-parameter	not-yet	class.local
+lambda-invoker-parameter	not-yet	expr.prim.lambda
 lambda-member-alias-template	not-yet	expr.prim.lambda
 lambda-namespace-scope	not-yet	expr.prim.lambda
 lambda-requires-parameter	not-yet	expr.prim.lambda
@@ -1555,10 +1555,10 @@ llvm-2003-05-14-array-init	compiles
 llvm-2003-06-08-BaseType	compiles
 llvm-2003-09-29-NonPODsByValue	compiles
 llvm-global_type	compiles
-local-class-decltype-member	not-yet	class.local
-local-class-members	not-yet	class.local
-local-class-virtual	not-yet	class.local
-local-classes	not-yet	class.local
+local-class-decltype-member	not-yet	basic.lookup.qual
+local-class-members	compiles
+local-class-virtual	not-yet	expr.new
+local-classes	compiles
 local-declaration-base-member-type	compiles
 local-static-thread-local	not-yet	dcl.type.simple
 local-statics	compiles
@@ -1568,7 +1568,7 @@ logical-operator-through-conversion	compiles
 long-double-libm	not-yet	conv.double
 long-double-literal-narrowing	not-yet	conv.double
 lookup-past-horizon-goes-outward	not-yet	temp.dep.candidate
-loop-bound-reload-fold	not-yet	class.local
+loop-bound-reload-fold	compiles
 make-integer-seq-dependent-length-expression	not-yet	dcl.decl
 make-integer-seq	not-yet	dcl.decl
 make-signedness	not-yet	dcl.pre
@@ -1600,7 +1600,7 @@ mangle-dependent-nested-member-value	not-yet	dcl.decl
 mangle-explicit-instantiation-pack	not-yet	expr.unary
 mangle-inline-namespace-string	compiles
 mangle-literal-for-dependent-parameter	not-yet	temp.inst
-mangle-local-type-lambda-parameter	not-yet	class.local
+mangle-local-type-lambda-parameter	not-yet	expr.prim.lambda
 mangle-member-class-value-argument	compiles
 mangle-member-template-call-of-parameter	not-yet	temp.dep.expr
 mangle-member-template-dependent-member	compiles
@@ -1927,7 +1927,7 @@ old-integer-literal-types	compiles
 old-lambda-ret-auto-inside	not-yet	expr.prim.lambda
 old-lambdas	not-yet	expr.prim.lambda
 old-literals-auto-arrays	compiles
-old-local-unnamed-template-arg	not-yet	class.local
+old-local-unnamed-template-arg	compiles
 old-long-brace-list	compiles
 old-long-double	not-yet	conv.double
 old-mangle-array-bound	compiles
@@ -2388,6 +2388,9 @@ sema2-int128	compiles
 sema2-integer-widths	compiles
 sema2-integral-conversions	compiles
 sema2-list-initialization	compiles
+sema2-local-class-names	compiles
+sema2-local-class-template	compiles
+sema2-local-class	compiles
 sema2-local-variables	compiles
 sema2-logical-operators	compiles
 sema2-lookup-hidden-bases	compiles
@@ -2859,7 +2862,7 @@ temp.inst-recursive-unused-member	not-yet	over.oper
 temp.inst-reference-member-access	compiles
 temp.inst-static-member-array-of-member-class-crtp	compiles
 temp.inst-unchosen-overload-not-instantiated	compiles
-temp.inst-unused-friend-body	not-yet	class.local
+temp.inst-unused-friend-body	compiles
 temp.inst-unused-return-type-never-instantiated	compiles
 temp.inst.array-is-first-use	compiles
 temp.inst.crtp-member-class-data	compiles
@@ -3031,7 +3034,7 @@ user-defined-literals	not-yet	over.literal
 user-sqrt-not-folded	not-yet	conv.double
 using-access-friend-of-intervening-base	compiles
 using-access-through-derived	not-yet	class.inhctor.init
-using-access	not-yet	class.local
+using-access	compiles
 using-base-member-template-hidden	not-yet	dcl.decl
 using-conversion-function	compiles
 using-declaration-after-template-and-directive	compiles

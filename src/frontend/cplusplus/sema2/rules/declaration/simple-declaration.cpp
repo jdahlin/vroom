@@ -229,6 +229,8 @@ Checked DeclarationRules::declare_typedef_name(SyntaxElement id, Type type)
     Optional<Type> earlier = previous->as_type_alias();
     if (previous->as_class())
         earlier = Type::of_class(*previous);
+    if (auto enumeration = previous->as_enumeration())
+        earlier = Type::of_enumeration(*enumeration);
     /* [basic.scope.declarative]/4: a variable, function, namespace or
        template of the name */
     if (!earlier) {

@@ -418,7 +418,7 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
         Mangler(context, name.get()).local_symbol(*lowered, v, earlier);
     /* ([abi:vague]: an inline function's or a specialization's is one
        object in the program) */
-    bool shared = lowered && !lowered->has_internal_linkage() &&
+    bool shared = lowered && !has_local_symbol(*lowered) &&
                   (made_where_used(*lowered) ||
                    lowered->explicitly() == Explicitly::Instantiated);
     ObjectLinkage linkage = ObjectLinkage::Internal;

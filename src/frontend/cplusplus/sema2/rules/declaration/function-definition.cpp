@@ -12,6 +12,7 @@
  */
 #include "../class/defaulted-comparison.h"
 #include "../class/abstract-classes.h"
+#include "../class/local-class.h"
 #include "declarations.h"
 #include "../../context/specializations.h"
 #include "../../context/statement-nodes.h"
@@ -688,6 +689,9 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
         if (Checked deduced = finish_return_deduction(f); !deduced)
             return deduced.failure();
         SpecialMemberRules(context).prepare_calls(f);
+        if (Checked checked = LocalClassRules(context).definition(f, *body);
+            !checked)
+            return checked.failure();
         f.define(context, *body, parameters, parameter_scope);
         if (f.constexpr_kind() == ConstexprKind::Constexpr &&
             !f.object_class() && !f.specialization() &&

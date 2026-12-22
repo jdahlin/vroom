@@ -180,8 +180,8 @@ Expression ExpressionRules::dependent_qualified_call(
 
 /* [temp.dep.type]/1, /7.1: the current instantiation is a dependent type
    (an argument of it makes a call's name dependent, [temp.dep]/2: its
-   associated entities are the specialization's); the pattern class, by
-   its place in its template's parameters */
+   associated entities are the specialization's), and so is a class nested in
+   it or of a template's body (/9.2, /9.3) */
 static bool of_current_instantiation(Type type)
 {
     Type t = type;
@@ -190,7 +190,7 @@ static bool of_current_instantiation(Type type)
     if (auto pointer = t.as_pointer())
         t = pointer->pointee();
     auto c = t.as_class();
-    return c && Declaration(*c).scope().is_template_parameters();
+    return c && c->is_pattern();
 }
 
 /* [temp.arg.explicit]: a call of the function templates `found` by the

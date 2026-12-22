@@ -16,6 +16,7 @@
  * ([dcl.meaning] is the meaning of a declarator)
  */
 #include "../class/abstract-classes.h"
+#include "../class/local-class.h"
 #include "declarations.h"
 #include "../template/templates.h"
 #include "../../context/evaluation/evaluator.h"
@@ -1133,6 +1134,8 @@ Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
     Restore<Optional<Scope>> of(context.default_argument_of, context.scope());
     Restore<bool> analysing(context.in_default_argument, true);
     auto value = ExpressionRules(context).expression(written);
+    if (value && context.scope().enclosing()->function())
+        LocalClassRules(context).initializer(*value, type);
     if (!value || type.is_dependent() || value->is_type_dependent())
         return value;
     InitializationRules initialization(

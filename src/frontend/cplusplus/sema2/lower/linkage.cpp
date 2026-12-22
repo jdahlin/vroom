@@ -45,6 +45,16 @@ static bool local_arguments(Optional<Specialization> specialization)
     return false;
 }
 
+/* [basic.def.odr]/12: `f` may be defined in several translation units: the
+   types of its body are one in the program */
+static bool defined_in_each_unit(Function f)
+{
+    bool instantiated = f.explicitly() != Explicitly::Specialized &&
+                        (f.specialization() || f.instantiated_from());
+    return f.is_inline() || f.constexpr_kind() != ConstexprKind::None ||
+           instantiated;
+}
+
 bool has_local_symbol(Declaration entity)
 {
     /* [dcl.link]/6: a name with C language linkage is the same entity
@@ -63,13 +73,21 @@ bool has_local_symbol(Declaration entity)
         if (local_arguments(class_->specialization()))
             return true;
     }
+    /* [basic.link]/8: a class or enumeration of a block has no linkage */
+    if ((entity.as_class() || entity.as_enumeration()) && in.is_block()) {
+        auto f = in.function();
+        return !f || !defined_in_each_unit(*f) || has_local_symbol(*f);
+    }
     if (entity.as_enumeration() && entity.name() == Name(0) &&
         in.kind() == ScopeKind::Namespace)
         return true;
     if (auto function = entity.as_function()) {
         if (local_arguments(function->specialization()))
             return true;
-        if (local_type(function->return_type()))
+        /* (a deduced one may be a class of the function itself: [impl.clang],
+           no part of what names it) */
+        if (!function->declared_return_type().has_placeholder() &&
+            local_type(function->return_type()))
             return true;
         for (Parameter parameter : function->parameters())
             if (local_type(parameter.type))

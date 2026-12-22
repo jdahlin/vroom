@@ -2,6 +2,7 @@
  * mangling.cpp: [abi:mangling] the symbols of sema2's entities.
  */
 #include "mangling.h"
+#include "linkage.h"
 #include "../context/encodable.h"
 #include "../model/type-trait.h"
 
@@ -54,10 +55,15 @@ void Mangler::implicit_member_symbol(Class c, itanium::Terminal variant)
 
 void Mangler::implicit_member_encoding(Class c, itanium::Terminal variant)
 {
+    auto local = c.local_type();
+    if (local)
+        local_function(*local);
     writer.write(itanium::Terminal::NNestedName);
     prefix(c);
     writer.write(variant);
     writer.write(itanium::Terminal::EEnd);
+    if (local)
+        local_discriminator(*local);
     writer.write(itanium::Builtin::Void);
 }
 
@@ -153,16 +159,77 @@ void Mangler::local_symbol(Function function, Declaration entity,
 {
     writer.write(itanium::Terminal::UnderscoreZMangledName);
     writer.write(itanium::Terminal::ZLocalName);
-    /* [impl.clang] (and GCC): main's encoding is its name alone, as its
-       symbol is ([abi:mangling-structure] exempts it): _ZZ4mainE1k */
-    if (function.is_main())
-        name(function);
-    else
-        encoding(function);
+    function_encoding(function);
     writer.write(itanium::Terminal::EEnd);
     unqualified_name(entity);
     if (earlier)
         writer.discriminator(earlier - 1);
+}
+
+/* the <function encoding> of a <local-name> */
+void Mangler::function_encoding(Function function)
+{
+    /* [impl.clang] (and GCC): the encoding of main, and of a function of C
+       language linkage, is its name alone, as its symbol is
+       ([abi:mangling-structure] exempts it): _ZZ4mainE1k; of a constructor
+       or destructor, the complete object one's */
+    if (is_exempt(function)) {
+        name(function);
+        return;
+    }
+    bool complete = complete_constructor;
+    bool deleting = deleting_destructor;
+    complete_constructor = true;
+    deleting_destructor = false;
+    encoding(function);
+    complete_constructor = complete;
+    deleting_destructor = deleting;
+}
+
+/* [abi:mangling-scope]: a <local-name>: the entity relative to the
+   closest function around it */
+void Mangler::local_name(Declaration entity, Declaration local,
+                         Optional<Specialization> dependent)
+{
+    local_function(local);
+    if (entity == local)
+        unqualified_name(entity);
+    else
+        nested_name(entity, dependent);
+    local_discriminator(local);
+}
+
+/* ... Z <function encoding> E, of the function `local` is a class or
+   enumeration of */
+void Mangler::local_function(Declaration local)
+{
+    auto function = local.scope().function();
+    if (!function || function->is_templated()) {
+        context.not_yet(local.where(), "abi:mangling-scope",
+                        "a local class of a template in a mangled name");
+        return;
+    }
+    writer.write(itanium::Terminal::ZLocalName);
+    function_encoding(*function);
+    writer.write(itanium::Terminal::EEnd);
+}
+
+/* ... its <discriminator> (an unnamed one's number is in its name) */
+void Mangler::local_discriminator(Declaration local)
+{
+    if (local.name() == Name(0))
+        return;
+    /* [impl.clang]: one of this translation unit alone, which no other names,
+       is numbered as its members are met: of a function of external linkage
+       by its body's uses, of another by the classes' definitions */
+    uint32_t number = 0;
+    bool unit = has_local_symbol(local);
+    if (unit && !has_local_symbol(*local.scope().function()))
+        number = context.local_unit_number(local);
+    else
+        number = context.local_number(local, unit);
+    if (number)
+        writer.discriminator(number - 1);
 }
 
 /*
@@ -510,13 +577,15 @@ void Mangler::expression(Expression e)
  *            ::= <unscoped-template-name> <template-args>
  *            ::= <local-name>
  *
- * no template, no local entity yet: a member of the global namespace or of
- * ::std is an <unscoped-name>, of another namespace a <nested-name>
+ * a member of the global namespace or of ::std is an <unscoped-name>, of
+ * another namespace a <nested-name>
  */
 void Mangler::name(Declaration entity, Optional<Specialization> dependent)
 {
     Scope region = entity.scope();
-    if (region.is_global() || is_std(region))
+    if (auto local = entity.local_type())
+        local_name(entity, *local, dependent);
+    else if (region.is_global() || is_std(region))
         unscoped_name(entity, dependent);
     else
         nested_name(entity, dependent);
@@ -582,8 +651,6 @@ void Mangler::nested_name(Declaration entity,
     }
     if (auto owner = entity.scope().owner())
         prefix(*owner);
-    else
-        local_entity = true;
     entity_name(entity, dependent);
     writer.write(itanium::Terminal::EEnd);
 }
@@ -609,13 +676,9 @@ void Mangler::prefix(Declaration enclosing)
     }
     if (substitution(enclosing))
         return;
-    if (!region.is_global() && !region.owner()) {
-        context.not_yet(enclosing.where(), "abi:mangling-scope",
-                        "a local class in a mangled name");
-        return;
-    }
-    if (!region.is_global())
-        prefix(*region.owner());
+    /* (a class of a block: relative to the function) */
+    if (auto owner = region.owner(); owner && !region.is_global())
+        prefix(*owner);
     entity_name(enclosing);
     candidates.append({.declaration = enclosing.index()});
 }
@@ -817,12 +880,13 @@ void Mangler::unqualified_name(Declaration entity)
 }
 
 /* [abi:mangling.named]: "<unnamed-type-name> ::= Ut [ <nonnegative number> ]
-   _", numbered in its class; [impl.clang]: one of a namespace is unique to
-   the translation unit, $_N in the order symbols name them */
+   _", numbered in its class or function; [impl.clang]: one of this
+   translation unit alone is $_N, in the order symbols name them */
 void Mangler::unnamed_type_name(Declaration entity)
 {
     Scope in = entity.scope();
-    if (in.kind() == ScopeKind::Namespace) {
+    if (in.kind() == ScopeKind::Namespace ||
+        (in.is_block() && has_local_symbol(entity))) {
         /* (`$_` and at most ten digits) */
         std::array<char, 16> spelled{'$', '_'};
         size_t length = 2;
@@ -836,6 +900,11 @@ void Mangler::unnamed_type_name(Declaration entity)
         return;
     }
     uint64_t before = 0;
+    if (in.is_block()) {
+        writer.write(itanium::Terminal::UtUnnamedType);
+        writer.ordinal_underscore(context.local_number(entity, false));
+        return;
+    }
     for (Declaration other : in) {
         if (other == entity)
             break;

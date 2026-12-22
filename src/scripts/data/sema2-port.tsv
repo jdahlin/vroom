@@ -170,12 +170,12 @@ abi/itanium/mangling/scopes.cpp:ItaniumMangler::closure_numbered	18	abi-itanium	
 abi/itanium/mangling/scopes.cpp:ItaniumMangler::closure_type_name	122	abi-itanium	unclassified
 abi/itanium/mangling/scopes.cpp:ItaniumMangler::default_argument_scope	13	abi-itanium	unclassified
 abi/itanium/mangling/scopes.cpp:ItaniumMangler::explicit_head	13	abi-itanium	unclassified
-abi/itanium/mangling/scopes.cpp:ItaniumMangler::keep_local_entity_ordinal	10	abi-itanium	unclassified
-abi/itanium/mangling/scopes.cpp:ItaniumMangler::local_class_discriminator	9	abi-itanium	unclassified
-abi/itanium/mangling/scopes.cpp:ItaniumMangler::local_class_ordinal	27	abi-itanium	unclassified
-abi/itanium/mangling/scopes.cpp:ItaniumMangler::local_function	22	abi-itanium	unclassified
-abi/itanium/mangling/scopes.cpp:ItaniumMangler::local_name	35	abi-itanium	unclassified
-abi/itanium/mangling/scopes.cpp:ItaniumMangler::local_name_scope	20	abi-itanium	unclassified
+abi/itanium/mangling/scopes.cpp:ItaniumMangler::keep_local_entity_ordinal	10	abi-itanium	ported	lower/mangling.cpp
+abi/itanium/mangling/scopes.cpp:ItaniumMangler::local_class_discriminator	9	abi-itanium	ported	lower/mangling.cpp
+abi/itanium/mangling/scopes.cpp:ItaniumMangler::local_class_ordinal	27	abi-itanium	ported	lower/mangling.cpp
+abi/itanium/mangling/scopes.cpp:ItaniumMangler::local_function	22	abi-itanium	ported	lower/mangling.cpp
+abi/itanium/mangling/scopes.cpp:ItaniumMangler::local_name	35	abi-itanium	ported	lower/mangling.cpp
+abi/itanium/mangling/scopes.cpp:ItaniumMangler::local_name_scope	20	abi-itanium	ported	lower/mangling.cpp
 abi/itanium/mangling/scopes.cpp:ItaniumMangler::translation_unit_number	30	abi-itanium	unclassified
 abi/itanium/mangling/scopes.cpp:enclosing_function	9	abi-itanium	unclassified
 abi/itanium/mangling/scopes.cpp:next_enclosing_function	10	abi-itanium	unclassified
@@ -1425,7 +1425,7 @@ sema/class/class-specifier.cpp:SemanticAnalysis::class_defined_with_errors	5	cla
 sema/class/class-specifier.cpp:SemanticAnalysis::class_definition	10	classes	obsolete		it held what a definition given up on left of its entity; sema2 keeps the class and says what it refuses
 sema/class/class-specifier.cpp:SemanticAnalysis::class_definition_body	1322	classes	partial	rules/class/class-specifier.cpp	flexible array members, layout pragmas other than #pragma pack, and a packed polymorphic class are refused
 sema/class/class-specifier.cpp:SemanticAnalysis::class_head_name	12	classes	replaced	syntax/	the generated syntax views name the parts
-sema/class/class-specifier.cpp:SemanticAnalysis::class_specifier	37	classes	partial	rules/class/class-specifier.cpp	a local class, and a class and a variable or function of one name, are refused
+sema/class/class-specifier.cpp:SemanticAnalysis::class_specifier	37	classes	partial	rules/class/class-specifier.cpp	a class and a variable or function of one name are refused
 sema/class/class-specifier.cpp:SemanticAnalysis::constraint_unsatisfied_now	37	classes	missing		a requires-clause of a member-declarator is refused
 sema/class/class-specifier.cpp:SemanticAnalysis::current_class	40	classes	replaced	context/context.cpp	the enclosing function's object class (Context::enclosing_function), or enclosing_initializer_class
 sema/class/class-specifier.cpp:SemanticAnalysis::declare_class	27	classes	replaced	context/context.cpp	Context::declare_class
@@ -1439,7 +1439,7 @@ sema/class/class-specifier.cpp:SemanticAnalysis::held_property	33	classes	out-of
 sema/class/class-specifier.cpp:SemanticAnalysis::implicit_member_equality	35	classes	missing		defaulted comparisons are refused ([class.compare.default])
 sema/class/class-specifier.cpp:SemanticAnalysis::instantiated_member_body	66	classes	replaced	rules/template/instantiation.cpp	a member function is instantiated where it is used, its errors the use's
 sema/class/class-specifier.cpp:SemanticAnalysis::is_aggregate	47	classes	ported	storage/model.cpp
-sema/class/class-specifier.cpp:SemanticAnalysis::is_local_class	8	classes	missing		local classes are refused ([class.local])
+sema/class/class-specifier.cpp:SemanticAnalysis::is_local_class	8	classes	ported	storage/model.cpp
 sema/class/class-specifier.cpp:SemanticAnalysis::make_members_contiguous	11	classes	obsolete		it kept sema1's members of one class one range; sema2 chains a scope's declarations
 sema/class/class-specifier.cpp:SemanticAnalysis::member_declaration	91	classes	partial	rules/class/class-specifier.cpp	the kinds of member-declaration MemberDeclaration(e).visit has no rule for are refused by name
 sema/class/class-specifier.cpp:SemanticAnalysis::member_declaration_with_specifiers	316	classes	partial	rules/class/class-specifier.cpp	conversion functions, a placeholder type of a data member and a requires-clause are refused
@@ -1453,8 +1453,8 @@ sema/class/class-specifier.cpp:SemanticAnalysis::member_redeclaration	132	classe
 sema/class/class-specifier.cpp:SemanticAnalysis::member_requires_clause	10	classes	missing		a requires-clause of a member-declarator is refused
 sema/class/class-specifier.cpp:SemanticAnalysis::member_tail	19	classes	replaced	syntax/	the generated syntax views name the parts
 sema/class/class-specifier.cpp:SemanticAnalysis::member_typedef	71	classes	ported	rules/declaration/simple-declaration.cpp
-sema/class/class-specifier.cpp:SemanticAnalysis::names_local_class	7	classes	missing		local classes are refused ([class.local])
-sema/class/class-specifier.cpp:SemanticAnalysis::namespace_scope_class	7	classes	missing		local classes are refused ([class.local])
+sema/class/class-specifier.cpp:SemanticAnalysis::names_local_class	7	classes	ported	rules/class/class-specifier.cpp
+sema/class/class-specifier.cpp:SemanticAnalysis::namespace_scope_class	7	classes	ported	rules/class/class-specifier.cpp
 sema/class/class-specifier.cpp:SemanticAnalysis::nested_class_awaits	53	classes	replaced	rules/template/instantiation.cpp	a member class is instantiated where it must be complete, never with its class
 sema/class/class-specifier.cpp:SemanticAnalysis::static_member_definition	84	classes	ported	rules/declaration/simple-declaration.cpp
 sema/class/class-specifier.cpp:SemanticAnalysis::static_member_initializer	295	classes	partial	rules/declaration/simple-declaration.cpp	a static data member's initializer in some instantiated classes is refused; clang's extension for a floating-point one is an error
@@ -1620,8 +1620,8 @@ sema/class/friend.cpp:SemanticAnalysis::implicitly_declares	66	classes	replaced	
 sema/class/friend.cpp:SemanticAnalysis::in_friend_of	11	classes	ported	rules/class/access.cpp
 sema/class/friend.cpp:SemanticAnalysis::last_overload	15	classes	replaced	rules/class/friends.cpp	the functions of the name in the scope are compared by parameter-type-list where one is declared
 sema/class/friend.cpp:SemanticAnalysis::lexical_parent	24	classes	replaced	rules/class/friends.cpp	a friend's body is analysed with the class's member bodies, in the class's scope
-sema/class/friend.cpp:SemanticAnalysis::local_friend_function	27	classes	missing		local classes are refused ([class.local])
-sema/class/friend.cpp:SemanticAnalysis::local_scope_of	10	classes	missing		local classes are refused ([class.local])
+sema/class/friend.cpp:SemanticAnalysis::local_friend_function	27	classes	ported	rules/class/friends.cpp
+sema/class/friend.cpp:SemanticAnalysis::local_scope_of	10	classes	ported	rules/class/friends.cpp
 sema/class/friend.cpp:SemanticAnalysis::overload_with_parameters	12	classes	replaced	rules/class/friends.cpp	the functions of the name in the scope are compared by parameter-type-list where one is declared
 sema/class/friend.cpp:SemanticAnalysis::qualified_friend_function	100	classes	ported	rules/class/friends.cpp
 sema/class/friend.cpp:SemanticAnalysis::same_signature	7	classes	replaced	rules/class/friends.cpp	the functions of the name in the scope are compared by parameter-type-list where one is declared
@@ -2406,7 +2406,7 @@ sema/expression/member-access.cpp:SemanticAnalysis::overload_set_called	6	expres
 sema/expression/member-access.cpp:SemanticAnalysis::property_accessor	13	expressions	unclassified
 sema/expression/member-access.cpp:SemanticAnalysis::property_use	149	expressions	unclassified
 sema/expression/member-access.cpp:SemanticAnalysis::this_object	17	expressions	unclassified
-sema/expression/member-access.cpp:SemanticAnalysis::this_outside_local_class	20	expressions	unclassified
+sema/expression/member-access.cpp:SemanticAnalysis::this_outside_local_class	20	expressions	ported	rules/expression/member-access.cpp
 sema/expression/member-access.cpp:SemanticAnalysis::this_pointer	7	expressions	unclassified
 sema/expression/member-access.cpp:SemanticAnalysis::trivial_zero_initialized	15	expressions	unclassified
 sema/expression/member-access.cpp:SemanticAnalysis::vector_element	8	expressions	unclassified

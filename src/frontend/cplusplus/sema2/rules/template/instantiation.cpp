@@ -16,6 +16,7 @@
  */
 #include "../class/defaulted-comparison.h"
 #include "../class/abstract-classes.h"
+#include "../class/local-class.h"
 #include "../class/access.h"
 #include "../declaration/attributes.h"
 #include "../declaration/declarations.h"
@@ -540,6 +541,9 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
                                       .name = written.name});
     }
     SpecialMemberRules(context).prepare_calls(used);
+    if (Checked checked = LocalClassRules(context).definition(used, *made);
+        !checked)
+        return checked.failure();
     used.define(context, *made, named, parameter_scope);
     return DeclarationRules(context).finish_return_deduction(used);
 }
@@ -549,6 +553,101 @@ bool TemplateRules::enclose(Template of, Substitution &substitution)
     Optional<Declaration> owner = of.scope().owner();
     return owner && owner->as_class() &&
            enclose(*owner->as_class(), substitution);
+}
+
+/* [class.local]: `made`, a class of the body of an instantiation: that
+   function's arguments, and the classes its body has made */
+bool TemplateRules::enclose_local(Class made, Substitution &substitution)
+{
+    auto function = made.scope().function();
+    if (!function)
+        return false;
+    if (auto specialization = function->specialization()) {
+        Template of = specialization->of();
+        OwnedArray<TemplateArgument> arguments;
+        for (uint32_t i = 0; i < specialization->argument_count(); i++)
+            arguments.append(specialization->argument(i));
+        substitution.enclosing(of.depth(), arguments_of(arguments));
+        (void)enclose(of, substitution);
+    } else {
+        auto of = function->member_of();
+        if (!of || !enclose(*of, substitution))
+            return false;
+    }
+    for (Context::BlockType at : context.block_types()) {
+        Class other = made;
+        if (auto c = context.declaration(at.type).as_class())
+            other = *c;
+        auto from = other.instantiated_from();
+        if (from && other.scope().function() == function)
+            substitution.current_instantiation(*from->as_class(), other);
+    }
+    return true;
+}
+
+/* [temp.inst]: a class the pattern's body declares, made where the
+   instantiation first names it, its members' definitions with it: no other
+   place can (their names are those of this body) */
+Analysed<Class> TemplateRules::local_class(Substitution &substitution,
+                                           Class pattern)
+{
+    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    Restore<bool> condition(context.constant_condition, false);
+    Scope block = context.scope().namespace_or_block();
+    if (!block.is_block())
+        return context.not_yet(pattern.where(), "class.local",
+                               "a local class of a template named outside its "
+                               "function");
+    EnteredScope in(context, block);
+    Class made =
+        context.declare_class(pattern.where(), pattern.name(), pattern.key());
+    context.instantiated_from(made, pattern);
+    substitution.rename(pattern, made);
+    if (!pattern.is_defined())
+        return made;
+    if (Checked defined = defined_from(substitution, pattern, made); !defined)
+        return defined.failure();
+    if (Checked defined = define_local_members(substitution, made); !defined)
+        return defined.failure();
+    return made;
+}
+
+Checked TemplateRules::define_local_members(Substitution &substitution,
+                                            Class made)
+{
+    Specializations published(context);
+    for (Declaration member : made.members()) {
+        if (auto nested = member.as_class();
+            nested && nested->instantiated_from()) {
+            if (Checked completed = complete(*nested); !completed)
+                return completed;
+            if (Checked defined = define_local_members(substitution, *nested);
+                !defined)
+                return defined;
+            continue;
+        }
+        auto function = member.as_function();
+        auto from = member.instantiated_from();
+        if (!function || !from || function->is_deleted() || function->body() ||
+            function->instantiation() != Instantiation::NotBegun)
+            continue;
+        Function pattern = *from->as_function();
+        if (!pattern.body())
+            continue;
+        if (Checked known = exception_needed(*function); !known)
+            return known;
+        published.instantiation(*function, Instantiation::Defining);
+        Checked defined = instantiate_body(substitution, *function, pattern);
+        if (!defined) {
+            Instantiation state = Instantiation::Unsupported;
+            if (defined.failure().why == Failure::Diagnosed)
+                state = Instantiation::Diagnosed;
+            published.instantiation(*function, state);
+            return defined;
+        }
+        published.instantiation(*function, Instantiation::Defined);
+    }
+    return done;
 }
 
 bool TemplateRules::enclose(Class made, Substitution &substitution)
@@ -561,6 +660,8 @@ bool TemplateRules::enclose(Class made, Substitution &substitution)
     if (!specialization) {
         /* [temp.inst]/3: a member class */
         Optional<Declaration> owner = made.scope().owner();
+        if (made.instantiated_from() && made.scope().is_block())
+            return enclose_local(made, substitution);
         return made.instantiated_from() && owner && owner->as_class() &&
                enclose(*owner->as_class(), substitution);
     }
@@ -1132,6 +1233,8 @@ Checked TemplateRules::instantiate_initializers(Substitution &substitution,
         auto value = substitution.expression(*initializer);
         if (!value)
             return value.failure();
+        if (members.local_type())
+            LocalClassRules(context).initializer(*value, data->type());
         context.default_member_initializer(*data, *value);
     }
     return done;

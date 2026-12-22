@@ -416,6 +416,9 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
     if (!sum)
         return sum.failure();
     auto element = built_in_address_or_indirection(at, true, *sum);
+    if (element && element->kind() == ExpressionKind::Indirection &&
+        (left.type().as_array() || right.type().as_array()))
+        context.mark_array_element(*element);
     /* [expr.sub]/1: "in the case of an array operand, the result is an
        lvalue if that operand is an lvalue and an xvalue otherwise" */
     if (!element || element->kind() != ExpressionKind::Indirection ||
