@@ -1903,6 +1903,14 @@ Optional<Scope> Scope::enclosing() const
     return handle<Scope>(*home, home->scopes[slot].enclosing);
 }
 
+bool Scope::encloses(Scope inner) const
+{
+    for (Optional<Scope> around = inner; around; around = around->enclosing())
+        if (*around == *this)
+            return true;
+    return false;
+}
+
 Optional<Declaration> Scope::owner() const
 {
     return handle<Declaration>(*home, home->scopes[slot].owner);

@@ -84,6 +84,8 @@ class Scope : public Handle<ScopeIndex>
     ScopeEntry entry() const;
     /* the scope it is in; none for the global namespace */
     Optional<Scope> enclosing() const;
+    /* whether `inner` is this scope or one in it */
+    bool encloses(Scope inner) const;
     /* the namespace, class or function whose region it is; none for the
        global namespace, a template's parameters and a block */
     Optional<Declaration> owner() const;

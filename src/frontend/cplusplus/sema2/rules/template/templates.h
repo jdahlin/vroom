@@ -35,7 +35,7 @@ class Substitution;
 /* [temp.inst]/16: "There is an implementation-defined quantity that
    specifies the limit on the total depth of recursive instantiations";
    sema1's and clang's 1024 */
-static constexpr uint32_t instantiation_limit = 1024;
+inline constexpr uint32_t instantiation_limit = 1024;
 
 /* a substitution's result: none, invalid with the arguments
    ([temp.deduct]/8, nothing reported); a failure, reported, of what it

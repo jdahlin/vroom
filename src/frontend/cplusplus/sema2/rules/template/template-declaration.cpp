@@ -604,11 +604,8 @@ Checked DeclarationRules::may_instantiate(SyntaxElement at, Declaration named,
                                           Explicitly before, bool qualified,
                                           bool definition)
 {
-    bool enclosing = false;
-    for (Optional<Scope> region = named.scope(); region && !enclosing;
-         region = region->enclosing())
-        enclosing = *region == context.scope();
-    if (!enclosing || (!qualified && !in_namespace_of(context.scope(), named)))
+    if (!context.scope().encloses(named.scope()) ||
+        (!qualified && !in_namespace_of(context.scope(), named)))
         return context.ill_formed(at, "temp.explicit",
                                   "explicit instantiation of '{}' not in its "
                                   "template's namespace",

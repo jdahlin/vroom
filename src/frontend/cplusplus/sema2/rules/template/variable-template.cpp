@@ -179,11 +179,7 @@ Checked DeclarationRules::specialized_in_scope(Template of, SyntaxElement name)
     const char *kind = "class";
     if (of.templated() == DeclarationKind::Variable)
         kind = "variable";
-    bool enclosed = false;
-    for (Optional<Scope> region = of.scope(); region && !enclosed;
-         region = region->enclosing())
-        enclosed = *region == context.scope();
-    if (enclosed)
+    if (context.scope().encloses(of.scope()))
         return done;
     if (!of.scope().enclosing())
         return context.ill_formed(name, "temp.expl.spec",

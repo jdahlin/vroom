@@ -139,7 +139,7 @@ Checked DeclarationRules::explicit_type_specialization(
     Optional<syntax::ClassSpecifier> specifier;
     Optional<SyntaxElement> class_keyword;
     /* (a class named qualified: a specialization of a namespace's
-               template, or a member class of one) */
+       template, or a member class of one) */
     NestedNameSpecifier qualifier{SyntaxElement()};
     SyntaxElement member;
     Optional<EnumSpecifier> enumeration;
@@ -333,11 +333,7 @@ Checked DeclarationRules::explicit_member_class_specialization(
     if (Checked counted = template_headers(declared->scope(), false, id);
         !counted)
         return counted;
-    bool enclosed = false;
-    for (Optional<Scope> region = declared->scope(); region && !enclosed;
-         region = region->enclosing())
-        enclosed = *region == context.scope();
-    if (!enclosed)
+    if (!context.scope().encloses(declared->scope()))
         return context.ill_formed(id, "temp.expl.spec",
                                   "specialization of '{}' not in a namespace "
                                   "enclosing its class",
@@ -412,11 +408,7 @@ Checked DeclarationRules::explicit_enumeration_specialization(
                                   "class template specialization",
                                   name);
     Enumeration e = *found;
-    bool enclosed = false;
-    for (Optional<Scope> around = of.scope(); around && !enclosed;
-         around = around->enclosing())
-        enclosed = *around == context.scope();
-    if (!enclosed)
+    if (!context.scope().encloses(of.scope()))
         return context.ill_formed(head.name, "temp.expl.spec",
                                   "specialization of '{}' not in a namespace "
                                   "enclosing its class",
