@@ -2220,22 +2220,22 @@ Type Type::template_parameter(Storage &storage,
                               TemplateParameterPosition position)
 {
     CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = CompoundKind::TemplateTypeParameter,
-         .bound = position.packed()});
+        CompoundTypeRecord{.kind = CompoundKind::TemplateTypeParameter,
+                           .bound = position.packed()});
     return bound(storage, StoredType::compound(made));
 }
 
 Type Type::dependent(Storage &storage)
 {
-    CompoundTypeIndex made =
-        storage.compound_types.intern({.kind = CompoundKind::Dependent});
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::Dependent});
     return bound(storage, StoredType::compound(made));
 }
 
 Type Type::decltype_auto(Storage &storage)
 {
-    CompoundTypeIndex made =
-        storage.compound_types.intern({.kind = CompoundKind::DecltypeAuto});
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::DecltypeAuto});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -2269,9 +2269,9 @@ bool Type::is_dependent() const
 Type Type::dependent_specialization(Storage &storage,
                                     SpecializationIndex specialization)
 {
-    CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = CompoundKind::DependentSpecialization,
-         .bound = TypeInterner::bound_specialization(specialization)});
+    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
+        .kind = CompoundKind::DependentSpecialization,
+        .bound = TypeInterner::bound_specialization(specialization)});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -2296,10 +2296,10 @@ Optional<SpecializationIndex> Type::as_dependent_specialization() const
 
 Type Type::dependent_name(Storage &storage, Type qualifier, Name name)
 {
-    CompoundTypeIndex made =
-        storage.compound_types.intern({.kind = CompoundKind::DependentName,
-                                       .element = qualifier.stored(),
-                                       .bound = name.packed()});
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::DependentName,
+                           .element = qualifier.stored(),
+                           .bound = name.packed()});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -2343,8 +2343,8 @@ Type Type::pointer_to(Storage &storage, Type pointee)
     /* the record holds the pointee as its storage's: a type of another
        storage would mean another declaration there */
     VCHECK(!pointee.home || pointee.home == &storage);
-    CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = CompoundKind::Pointer, .element = pointee.stored_});
+    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
+        .kind = CompoundKind::Pointer, .element = pointee.stored_});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -2352,12 +2352,12 @@ Type Type::member_pointer_to(Storage &storage, Type class_, Type member)
 {
     VCHECK(!class_.home || class_.home == &storage);
     VCHECK(!member.home || member.home == &storage);
-    CompoundTypeIndex of = storage.compound_types.intern(
-        {.kind = CompoundKind::ParameterTypeLink, .element = class_.stored_});
-    CompoundTypeIndex made =
-        storage.compound_types.intern({.kind = CompoundKind::MemberPointer,
-                                       .element = member.stored_,
-                                       .bound = TypeInterner::link_to(of)});
+    CompoundTypeIndex of = storage.compound_types.intern(CompoundTypeRecord{
+        .kind = CompoundKind::ParameterTypeLink, .element = class_.stored_});
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::MemberPointer,
+                           .element = member.stored_,
+                           .bound = TypeInterner::link_to(of)});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -2389,8 +2389,8 @@ Type MemberPointerType::member_type() const
 
 Type Type::complex_of(Storage &storage, Type part)
 {
-    CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = CompoundKind::Complex, .element = part.stored_});
+    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
+        .kind = CompoundKind::Complex, .element = part.stored_});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -2425,7 +2425,7 @@ Type Type::reference_to(Storage &storage, Type referred, bool lvalue)
     if (lvalue)
         kind = CompoundKind::LvalueReference;
     CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = kind, .element = referred.stored_});
+        CompoundTypeRecord{.kind = kind, .element = referred.stored_});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -2448,8 +2448,8 @@ Optional<PointerType> Type::compound_as_pointer() const
 Type Type::array_of(Storage &storage, Type element, uint32_t n)
 {
     VCHECK(!element.home || element.home == &storage);
-    CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = CompoundKind::Array, .element = element.stored_, .bound = n});
+    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
+        .kind = CompoundKind::Array, .element = element.stored_, .bound = n});
     return Type::bound(storage, StoredType::compound(made));
 }
 
@@ -2475,9 +2475,8 @@ Type Type::qualified_in(Storage &storage, Type type, CvQualifiers added)
 Type Type::array_of_unknown_bound(Storage &storage, Type element)
 {
     VCHECK(!element.home || element.home == &storage);
-    CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = CompoundKind::ArrayOfUnknownBound,
-         .element = element.stored_});
+    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
+        .kind = CompoundKind::ArrayOfUnknownBound, .element = element.stored_});
     return Type::bound(storage, StoredType::compound(made));
 }
 
@@ -2486,9 +2485,9 @@ Type Type::array_of_variable_bound(Storage &storage, Type element,
 {
     VCHECK(!element.home || element.home == &storage);
     CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = CompoundKind::VariableLengthArray,
-         .element = element.stored_,
-         .bound = TypeInterner::bound_expression(bound)});
+        CompoundTypeRecord{.kind = CompoundKind::VariableLengthArray,
+                           .element = element.stored_,
+                           .bound = TypeInterner::bound_expression(bound)});
     return Type::bound(storage, StoredType::compound(made));
 }
 
@@ -2497,9 +2496,9 @@ Type Type::array_of_dependent_bound(Storage &storage, Type element,
 {
     VCHECK(!element.home || element.home == &storage);
     CompoundTypeIndex made = storage.compound_types.intern(
-        {.kind = CompoundKind::DependentBoundArray,
-         .element = element.stored_,
-         .bound = TypeInterner::bound_expression(bound)});
+        CompoundTypeRecord{.kind = CompoundKind::DependentBoundArray,
+                           .element = element.stored_,
+                           .bound = TypeInterner::bound_expression(bound)});
     return Type::bound(storage, StoredType::compound(made));
 }
 
@@ -2513,16 +2512,16 @@ Type Type::function_of(Storage &storage, Type returns,
     for (uint32_t i = parameters.size(); i-- > 0;) {
         VCHECK(!parameters[i].home || parameters[i].home == &storage);
         CompoundTypeIndex link = storage.compound_types.intern(
-            {.kind = CompoundKind::ParameterTypeLink,
-             .element = parameters[i].stored_,
-             .bound = next});
+            CompoundTypeRecord{.kind = CompoundKind::ParameterTypeLink,
+                               .element = parameters[i].stored_,
+                               .bound = next});
         next = TypeInterner::link_to(link);
     }
-    CompoundTypeIndex made =
-        storage.compound_types.intern({.kind = CompoundKind::Function,
-                                       .function = qualifiers,
-                                       .element = returns.stored_,
-                                       .bound = next});
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::Function,
+                           .function = qualifiers,
+                           .element = returns.stored_,
+                           .bound = next});
     return Type::bound(storage, StoredType::compound(made));
 }
 

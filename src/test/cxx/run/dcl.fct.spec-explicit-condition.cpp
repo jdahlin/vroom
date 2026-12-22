@@ -19,7 +19,7 @@ static int plain(Plain p) { return p.which; }
 template <class To, class From>
 concept converts = requires(void f(To), From from) { f(from); };
 static_assert(converts<Wrap<int>, int>);
-static_assert(!converts<Wrap<long>, long>);
+static_assert(!converts<Wrap<long long>, long long>);
 static_assert(converts<Any, int> && !converts<Any, char>);
 
 int main()

@@ -44,9 +44,9 @@ int main()
 {
     Halves a = __builtin_bit_cast(Halves, shifted);
     Halves b = __builtin_bit_cast(Halves, pair.wide);
-    if (a.low != 0 || a.high != 3ul << 36)
+    if (a.low != 0 || a.high != 3ull << 36)
         return 1;
-    if (b.low != ~5ul || b.high != ~0ul || pair.narrow != 2)
+    if (b.low != ~5ull || b.high != ~0ull || pair.narrow != 2)
         return 2;
     return 0;
 }

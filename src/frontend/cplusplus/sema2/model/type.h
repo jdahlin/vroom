@@ -84,7 +84,8 @@ constexpr const char *cv_spelling(CvQualifiers cv)
 enum class RefQualifier : uint8_t { None, Lvalue, Rvalue };
 
 /* [dcl.fct]/1, /8: what a function type has beside its return and
-   parameter types; (bit-fields: two bytes of its record's padding) */
+   parameter types; (bit-fields: two bytes of its record's padding;
+   named where one is made: g++ 14 takes no braced list alone for it) */
 struct FunctionQualifiers {
     /* the cv-qualifier-seq and ref-qualifier, of a type that only a
        non-static member function has ([dcl.fct]/6) */
@@ -290,9 +291,10 @@ class Type
        `returns`", interned in `storage`; the parameters'
        types as [dcl.fct]/5 forms the parameter-type-list (adjusted,
        top-level cv deleted: the caller's) */
-    static Type function_of(Storage &storage, Type returns,
-                            CheckedSpan<const Type> parameters,
-                            FunctionQualifiers qualifiers = {});
+    static Type
+    function_of(Storage &storage, Type returns,
+                CheckedSpan<const Type> parameters,
+                FunctionQualifiers qualifiers = FunctionQualifiers());
     /* [dcl.array]/4: "array of unknown bound of `element`" */
     static Type array_of_unknown_bound(Storage &storage, Type element);
     /* [ext:clang_vla] an array of `element` whose bound is the value of

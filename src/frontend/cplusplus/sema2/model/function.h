@@ -124,7 +124,7 @@ struct FunctionParameters {
     /* (these two alone, for a message) */
     FunctionQualifiers object_qualifiers() const
     {
-        return {.cv = object_cv, .ref = object_ref};
+        return FunctionQualifiers{.cv = object_cv, .ref = object_ref};
     }
 };
 
@@ -211,10 +211,10 @@ class ParameterList
        exception specification beside them */
     [[nodiscard]] FunctionQualifiers qualifiers() const
     {
-        return {.cv = list.object_cv,
-                .ref = list.object_ref,
-                .variadic = list.variadic,
-                .non_throwing = non_throwing()};
+        return FunctionQualifiers{.cv = list.object_cv,
+                                  .ref = list.object_ref,
+                                  .variadic = list.variadic,
+                                  .non_throwing = non_throwing()};
     }
     [[nodiscard]] FunctionQualifiers object_qualifiers() const
     {
