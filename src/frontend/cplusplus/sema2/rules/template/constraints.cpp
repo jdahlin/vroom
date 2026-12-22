@@ -103,6 +103,13 @@ Analysed<bool> TemplateRules::constraint_satisfied(
     Expression constraint, uint16_t of_depth,
     CheckedSpan<const TemplateArgument> arguments, Location at)
 {
+    /* (a constraint whose check asks for itself; each level is a deep
+       stack) */
+    if (context.constraint_depth >= 64)
+        return context.not_yet(at, "temp.constr.atomic",
+                               "constraints nested this deeply");
+    Restore<uint32_t> deeper(context.constraint_depth,
+                             context.constraint_depth + 1);
     Substitution substitution(context, at, of_depth, arguments);
     return substitution.satisfied(constraint);
 }

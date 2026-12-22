@@ -48,12 +48,15 @@ StatementRules::selection_statement(SelectionStatement written)
             return analysed.failure();
         init = *analysed;
     }
+    Restore<bool> constant(context.constant_condition,
+                           static_cast<bool>(parts.qualifier));
     auto condition = bool_condition(parts.condition);
     if (!condition)
         return condition.failure();
     /* (a case label in a substatement is not analysed yet) */
     Context::Nesting inner = context.nesting;
     inner.case_here = false;
+    context.constant_condition = false;
     Restore<Context::Nesting> nesting(context.nesting, inner);
     auto then = substatement(parts.then);
     if (!then)

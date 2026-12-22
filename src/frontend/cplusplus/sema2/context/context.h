@@ -218,6 +218,11 @@ class Context : public Diagnostics
     bool after_first_parameter = false;
     /* [temp.inst]/16: the instantiations being made, one inside another */
     uint32_t instantiation_depth = 0;
+    /* [temp.constr.atomic]: the satisfaction checks under way */
+    uint32_t constraint_depth = 0;
+    /* [expr.const]: a condition that is manifestly constant-evaluated is
+       being analysed */
+    bool constant_condition = false;
     /* [temp.alias]/3: while a partial specialization's template-id or a
        function template's signature is analysed, the dependent arguments
        of its alias templates: `default_of` the parameter whose default

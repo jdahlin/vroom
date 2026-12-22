@@ -51,6 +51,14 @@ Analysed<bool> InitializationRules::template_beats_implicit_copy(
     return better;
 }
 
+static bool takes_itself_by_value(Function constructor, Class c)
+{
+    ParameterList parameters = constructor.parameters();
+    if (parameters.size() != 1)
+        return false;
+    return (*parameters.begin()).type.unqualified() == Type::of_class(c);
+}
+
 /* [dcl.init]/17.6.2: "Otherwise, if the initialization is
    direct-initialization, or if it is copy-initialization where the
    cv-unqualified version of the source type is the same class as, or a
@@ -120,11 +128,17 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
             auto candidate = templates.call_candidate(*t, arguments);
             if (!candidate)
                 return candidate.failure();
-            if (*candidate)
+            /* [class.copy.ctor]/5: "A member function template is never
+               instantiated to produce a constructor signature of the form
+               X(X)" */
+            if (*candidate && !takes_itself_by_value(**candidate, c))
                 resolution.consider(**candidate);
             continue;
         }
-        resolution.consider(*d.as_function());
+        /* (a class template's A(A<V, T>), instantiated as X(X): ill-formed,
+           [class.copy.ctor]/4; choosing it would never end) */
+        if (!takes_itself_by_value(*d.as_function(), c))
+            resolution.consider(*d.as_function());
     }
     ScratchFrame<ConversionSequence> sequences(context.scratch);
     auto best = resolution.best_viable_function(sequences);

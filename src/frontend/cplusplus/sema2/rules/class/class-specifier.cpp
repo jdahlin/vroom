@@ -1269,7 +1269,7 @@ void DeclarationRules::deferred_default_arguments(
                     continue;
                 /* [temp.local]/6: a member template's in its parameters'
                    region */
-                Scope around = context.scope();
+                Scope around = of.members();
                 if (function.scope().is_template_parameters())
                     around = function.scope();
                 EnteredScope in(context, around);

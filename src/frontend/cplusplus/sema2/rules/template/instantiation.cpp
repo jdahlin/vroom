@@ -103,14 +103,20 @@ Checked TemplateRules::instantiate_definition(Function used)
     Optional<Declaration> member = used.instantiated_from();
     if (specialization) {
         Template of = specialization->of();
+        /* (a template known by a friend declaration only) */
+        if (!of.pattern())
+            return done;
         Function pattern = *of.pattern()->as_function();
         Substitution substitution(context, pattern.where(), of.depth(),
                                   *specialization);
         /* [temp.mem]/1: of a class template specialization's member
            template, the body is the class template's member template's,
            with the class's arguments too */
-        if (enclose(of, substitution))
-            pattern = *pattern.instantiated_from()->as_function();
+        if (enclose(of, substitution)) {
+            /* (a friend template of a class template: its own pattern) */
+            if (auto member_pattern = pattern.instantiated_from())
+                pattern = *member_pattern->as_function();
+        }
         return instantiate_body(substitution, used, pattern);
     }
     /* [temp.inst]/4: a member function of a class template
@@ -119,7 +125,14 @@ Checked TemplateRules::instantiate_definition(Function used)
     Optional<Class> in = used.friend_of_instance();
     if (!in)
         in = used.member_of();
+    if (!in)
+        return context.not_yet(used.where(), "temp.inst",
+                               "this function's definition");
     Class made = *in;
+    if (!member || !made.specialization())
+        return context.not_yet(used.where(), "temp.inst",
+                               "a member of a member class of a class "
+                               "template");
     Specialization of_class = *made.specialization();
     Template of = of_class.of();
     /* [temp.class.spec.mfunc]/1: of a partial specialization's member,
@@ -139,6 +152,11 @@ Checked TemplateRules::instantiate_definition(Function used)
         for (TemplateArgument argument : deduced)
             arguments.append(argument);
     }
+    /* (a template known by a friend declaration only) */
+    if (!from.pattern() || !from.pattern()->as_class() ||
+        !member->as_function())
+        return context.not_yet(used.where(), "temp.inst",
+                               "this function's definition");
     Substitution substitution(context, used.where(), from.depth(),
                               arguments_of(arguments));
     (void)enclose(of, substitution);

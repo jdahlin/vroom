@@ -139,6 +139,15 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
                         "a friend template naming a member");
         return none_value;
     }
+    /* [temp.friend]/9: one whose constraint depends on the enclosing
+       template's parameters must be a definition: not checked yet */
+    if (!definition && constraints.joined &&
+        befriending.scope().is_template_parameters()) {
+        context.drop_parameters(meaning.parameters);
+        context.not_yet(meaning.id, "temp.friend",
+                        "a constrained friend template of a class template");
+        return none_value;
+    }
     if (!definition) {
         context.drop_parameters(meaning.parameters);
         record_friend_template(name, context.location(meaning.id),
