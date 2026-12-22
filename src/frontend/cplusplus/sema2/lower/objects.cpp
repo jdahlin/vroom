@@ -129,6 +129,38 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
     return true;
 }
 
+/* [abi:calls] a union of at most 16 bytes holding a binary128 value: one
+   of nothing else travels as that value does (a homogeneous aggregate,
+   SSE and SSEUP); AAPCS64 passes a mixed one in general registers; false:
+   not such a union, or SysV's mixed one (not built) */
+bool Lowering::quad_union(const OwnedArray<Field> &fields, uint64_t size,
+                          Passing &out) const
+{
+    bool quads = false, others = false, overlapped = false;
+    for (uint32_t i = 0; i < fields.size(); i++) {
+        bool quad = fields[i].vector == 16 && fields[i].scalar == Scalar::F64;
+        quads = quads || quad;
+        others = others || !quad;
+        overlapped =
+            overlapped || (i > 0 && fields[i].offset == fields[i - 1].offset);
+    }
+    if (!quads || !overlapped || size > 16)
+        return false;
+    if (!others) {
+        out = wide_passing(WideKind::Binary128, false);
+        return true;
+    }
+    if (back_end.target() == vir::Target::X8664linux)
+        return false;
+    out = {.kind = Passing::Kind::Registers,
+           .pieces = 2,
+           .classes = {vir::VirClassInt, vir::VirClassInt},
+           .offsets = {0, 8},
+           .size = 16,
+           .align = 16};
+    return true;
+}
+
 bool Lowering::passed_as(Type type, bool result, Passed &out) const
 {
     if (auto scalar = scalar_of(type)) {
@@ -227,6 +259,8 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
                            .align = layout->alignment};
             return true;
         }
+    if (quad_union(fields, layout->size, out.passing))
+        return true;
     return codegen::gen::classify(
         back_end.target(), fields.data(), fields.size(), layout->size,
         layout->alignment, result, out.passing, vectors.bytes);

@@ -33,6 +33,20 @@ struct T {
 struct U {
     long double a, b;
 };
+union V {
+    long double a;
+    double d;
+};
+union W {
+    long double a;
+    long double b;
+};
+V tripled(V v)
+{
+    v.a = v.a * 3;
+    return v;
+}
+W doubled(W w) { return {w.a * 2}; }
 T g_t = {1, 2.5L, 3};
 long double g_array[3] = {1, 2, 3};
 
@@ -173,6 +187,7 @@ void objects()
     CHECK(t.c == 4 && t.a == 7 && t.i == 5);
     CHECK(takes(make_s(a), u, t, 1, 2.0, 3) == 34);
     CHECK(sum(3, 1.0L, 2, u, 1.0L, 2, u, 1.0L, 2, u) == 51);
+    CHECK(tripled(V{4}).a == 12 && doubled(W{4}).a == 8);
     long double *p = new long double(3.5L);
     long double *pa = new long double[2];
     pa[0] = 1;

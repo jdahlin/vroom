@@ -257,6 +257,8 @@ class Lowering
     /* (wide.cpp: the values held as 16-byte objects) */
     WideKind wide_kind(Type type) const;
     Type sole_member(Type type) const;
+    bool quad_union(const OwnedArray<codegen::gen::Field> &fields,
+                    uint64_t size, codegen::gen::Passing &out) const;
     bool is_wide(Type type) const
     {
         return wide_kind(type) != WideKind::None;
