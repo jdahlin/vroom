@@ -13,21 +13,31 @@ namespace cplusplus::sema2
 {
 
 /* [meta.unary.prop]/9: "the expression is well-formed": none, when the
-   analysis of it reports an error; a refusal is no answer, and stays one */
+   analysis of it reports an error; a refusal is no answer, and stays one.
+   `chose_none`: the error is that overload resolution found no function */
 template <typename Analyse>
-Analysed<Optional<Expression>> well_formed(Context &context, Analyse analyse)
+Analysed<Optional<Expression>> well_formed(Context &context, Analyse analyse,
+                                           bool &chose_none)
 {
     Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
     Diagnostics::Trap trap(context);
     uint32_t refused = context.refusals();
     Analysed<Expression> made = analyse();
     bool failed = trap.sprung() && context.refusals() == refused;
+    chose_none = trap.chose_none();
     trap.answered();
     if (failed)
         return Optional<Expression>(none_value);
     if (!made)
         return made.failure();
     return Optional<Expression>(*made);
+}
+
+template <typename Analyse>
+Analysed<Optional<Expression>> well_formed(Context &context, Analyse analyse)
+{
+    bool chose_none = false;
+    return well_formed(context, analyse, chose_none);
 }
 
 } // namespace cplusplus::sema2

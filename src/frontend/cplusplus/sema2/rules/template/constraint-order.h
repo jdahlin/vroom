@@ -26,6 +26,12 @@ class ConstraintOrder
     }
     /* /3, of two templates whose parameters correspond */
     bool more_constrained(Template a, Template b);
+    /* ... of two functions that are no templates, by their trailing
+       requires-clauses */
+    bool more_constrained(Function a, Function b);
+    /* the one of `functions` more constrained than each other; none when
+       there is no such one */
+    Optional<Function> most_constrained(CheckedSpan<const Function> functions);
 
   private:
     struct Form {

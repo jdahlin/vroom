@@ -54,6 +54,8 @@ struct DeclaratorMeaning {
     bool trailing_return = false;
     /* [dcl.fct]/21, [temp.param]/17: it declares a parameter pack */
     bool pack = false;
+    /* [dcl.decl]/4: a function's trailing requires-clause */
+    Optional<Expression> trailing_requires_clause;
 };
 
 /* [dcl.attr.grammar]/5: the attributes of the entity a declarator
@@ -307,6 +309,14 @@ class DeclarationRules
     Checked trailing_constraint(SyntaxElement written,
                                 const DeclaratorMeaning &meaning,
                                 TemplateConstraints &constraints);
+    /* `meaning` with the requires-clause `written` (or none) of a function
+       that is no template: [dcl.decl]/4 */
+    Analysed<DeclaratorMeaning> constrained(SyntaxElement written,
+                                            DeclaratorMeaning meaning);
+    /* [over.dcl]/1: whether the declaration `meaning` has the trailing
+       requires-clause of `earlier`, so that it may redeclare it */
+    Analysed<bool> same_constraint(Function earlier,
+                                   const DeclaratorMeaning &meaning);
     Analysed<Expression> clause_expression(SyntaxElement written);
     Checked conjoin(TemplateConstraints &constraints, Expression constraint);
     /* [temp.concept]/1 */
@@ -508,7 +518,8 @@ class DeclarationRules
     /* [dcl.decl]/3: one init-declarator of a declaration whose
        decl-specifiers specify `type` */
     Checked init_declarator(Type type, SyntaxElement written,
-                            const DeclSpecifiers &specifiers);
+                            const DeclSpecifiers &specifiers,
+                            SyntaxElement requires_clause = {});
     /* [dcl.typedef]: the typedef-name a declarator of a typedef
        declaration declares */
     Checked typedef_name(SyntaxElement written, Type type,
@@ -808,9 +819,9 @@ class DeclarationRules
                          Optional<Scope> here);
     static bool in_namespace_of(Scope here, Declaration d);
     bool specializes_member_template() const;
-    void specialized_member(const DeclaratorMeaning &meaning,
-                            CheckedSpan<const Declaration> found,
-                            NamedSpecialization &named);
+    Checked specialized_member(const DeclaratorMeaning &meaning,
+                               CheckedSpan<const Declaration> found,
+                               NamedSpecialization &named);
     Checked signature_encodable(Type type, SyntaxElement at);
     Optional<MemberFunctionBody>
     member_function_template(syntax::FunctionDefinition d,
@@ -882,8 +893,8 @@ class DeclarationRules
                       const DeclSpecifiers &flags);
     Checked default_member_initializer(Class of,
                                        const DeferredInitializer &deferred);
-    void member_declarator(SyntaxElement member, Type type,
-                           const DeclSpecifiers &flags);
+    void member_declarator(SyntaxElement member, SyntaxElement requires_clause,
+                           Type type, const DeclSpecifiers &flags);
     Analysed<DataMember> data_member(SyntaxElement id, Type type,
                                      bool mutable_);
     /* [temp.param] */

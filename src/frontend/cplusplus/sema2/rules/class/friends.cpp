@@ -260,6 +260,29 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
             return checked.failure();
     Scope target = enclosing_namespace(context.scope());
     Optional<Function> earlier;
+    /* [temp.friend]/9: "A non-template friend declaration with a
+       requires-clause shall be a definition"; "Such a constrained friend
+       function ... does not declare the same function ... as a declaration
+       in any other scope" */
+    if (meaning.trailing_requires_clause) {
+        for (Optional<FriendIndex> f = befriending.first_friend(); f;) {
+            Optional<Function> other = context.next_friend(f).as_function();
+            if (!other || !(other->name() == name) ||
+                !(other->parameters() == parameters))
+                continue;
+            auto same = same_constraint(*other, meaning);
+            if (!same)
+                return same.failure();
+            if (*same)
+                return *other;
+        }
+        Function declared = context.declare_hidden_function(
+            target, context.location(id), name, meaning.type,
+            meaning.parameters, flags.constexpr_.kind);
+        declared.constrain(context, *meaning.trailing_requires_clause);
+        context.befriend(befriending, declared);
+        return declared;
+    }
     for (Declaration previous : context.lookup_in(target, name))
         if (auto function = previous.as_function();
             function && function->parameters() == parameters)

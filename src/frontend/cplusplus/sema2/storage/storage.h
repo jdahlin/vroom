@@ -830,6 +830,12 @@ struct Storage {
         bool explicit_ : 1 = false;
         /* ... /4: explicit ( constant-expression ), value-dependent */
         Optional<ExpressionIndex> explicit_condition;
+        /* [dcl.decl]/4: a templated function's trailing requires-clause;
+           [temp.constr.decl]/3: whether an instantiated member satisfies
+           it, once asked */
+        Optional<ExpressionIndex> trailing_requires_clause;
+        Optional<bool> satisfied;
+        bool ineligible : 1 = false;
         /* [class.ctor]: a constructor; its ctor-initializer's
            mem-initializers ([class.base.init]): the base class or data
            member each initializes, and its initializer, in step */

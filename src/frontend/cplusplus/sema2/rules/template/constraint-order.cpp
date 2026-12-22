@@ -206,4 +206,31 @@ bool ConstraintOrder::more_constrained(Template a, Template b)
     return subsumes(p, q) && !subsumes(q, p);
 }
 
+Optional<Function>
+ConstraintOrder::most_constrained(CheckedSpan<const Function> functions)
+{
+    Optional<Function> best;
+    for (Function f : functions)
+        if (!best || more_constrained(f, *best))
+            best = f;
+    /* (the order is partial: the last one taken against all) */
+    for (Function f : functions)
+        if (!(f == *best) && !more_constrained(*best, f))
+            return none_value;
+    return best;
+}
+
+bool ConstraintOrder::more_constrained(Function a, Function b)
+{
+    Optional<Expression> ca = a.trailing_requires_clause();
+    Optional<Expression> cb = b.trailing_requires_clause();
+    if (!ca)
+        return false;
+    if (!cb)
+        return true;
+    uint32_t p = normalize(*ca, 0, none_value);
+    uint32_t q = normalize(*cb, 0, none_value);
+    return subsumes(p, q) && !subsumes(q, p);
+}
+
 } // namespace cplusplus::sema2

@@ -200,6 +200,17 @@ Checked DeclarationRules::overrides(Context &context, Function f, Class of)
     return done;
 }
 
+/* [class.virtual]/6: "A virtual function shall not have a trailing
+   requires-clause ([dcl.decl])." */
+static Checked unconstrained(Context &context, Function f)
+{
+    if (!f.trailing_requires_clause())
+        return done;
+    return context.ill_formed(f.where(), "class.virtual",
+                              "virtual function cannot have a requires "
+                              "clause");
+}
+
 Checked DeclarationRules::instantiated_virtual_function(Context &context,
                                                         Function f, Class of,
                                                         Function pattern)
@@ -208,6 +219,8 @@ Checked DeclarationRules::instantiated_virtual_function(Context &context,
     overridden_functions(f, of, overridden);
     if (!pattern.is_virtual() && overridden.empty())
         return done;
+    if (Checked checked = unconstrained(context, pattern); !checked)
+        return checked;
     if (Checked checked = overrides(context, f, of); !checked)
         return checked;
     f.mark_virtual(context, of, pattern.is_final(), pattern.is_pure());
@@ -252,6 +265,8 @@ Checked DeclarationRules::virtual_function(SyntaxElement id, Function f,
                                   f.name());
     if (!virtual_)
         return done;
+    if (Checked checked = unconstrained(context, f); !checked)
+        return checked;
     if (f.declared_return_type().has_placeholder())
         return context.ill_formed(id, "dcl.spec.auto",
                                   "function with deduced return type cannot "

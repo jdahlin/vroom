@@ -90,6 +90,60 @@ TemplateRules::concept_satisfied(Template concept_,
                                 concept_, arguments, at);
 }
 
+Analysed<bool> TemplateRules::satisfies(Function f, Location at)
+{
+    if (auto known = f.satisfied())
+        return *known;
+    Optional<Expression> constraint = f.trailing_requires_clause();
+    if (!constraint)
+        return true;
+    Function declared = f;
+    while (auto from = declared.inherited_from())
+        declared = *from;
+    Optional<Class> made = declared.friend_of_instance();
+    if (Optional<Declaration> owner = declared.scope().owner(); owner && !made)
+        made = owner->as_class();
+    Substitution substitution(context, at);
+    if (!made || !enclose(*made, substitution))
+        return true;
+    if (context.constraint_depth >= 64)
+        return context.not_yet(at, "temp.constr.atomic",
+                               "constraints nested this deeply");
+    Restore<uint32_t> deeper(context.constraint_depth,
+                             context.constraint_depth + 1);
+    auto result = substitution.satisfied(*constraint);
+    if (result)
+        f.set_satisfied(context, *result);
+    return result;
+}
+
+Analysed<bool> TemplateRules::eligible_member(Substitution &substitution,
+                                              Function pattern)
+{
+    if (!pattern.is_constructor() && !pattern.name().is_destructor() &&
+        !(pattern.name() == Name::operator_of(PreprocessingOpOrPunc::Equal)))
+        return true;
+    if (auto own = pattern.trailing_requires_clause()) {
+        auto satisfied = substitution.satisfied(*own);
+        if (!satisfied || !*satisfied)
+            return satisfied;
+    }
+    for (Declaration d : context.lookup_in(pattern.scope(), pattern.name())) {
+        Optional<Function> other = d.as_function();
+        if (!other || *other == pattern || !other->trailing_requires_clause() ||
+            !(other->parameters() == pattern.parameters()) ||
+            !ConstraintOrder(context).more_constrained(*other, pattern))
+            continue;
+        auto satisfied =
+            substitution.satisfied(*other->trailing_requires_clause());
+        if (!satisfied)
+            return satisfied;
+        if (*satisfied)
+            return false;
+    }
+    return true;
+}
+
 static bool names_diagnosed(Expression e)
 {
     if (e.kind() != ExpressionKind::Name || !e.declaration())

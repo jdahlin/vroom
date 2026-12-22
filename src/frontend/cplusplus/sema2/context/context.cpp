@@ -677,8 +677,10 @@ Optional<Function> Context::hidden_friend(Scope target, Name name,
     for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
          d; d = storage.declarations[*d].next) {
         auto function = Declaration(storage, *d).as_function();
+        /* ([temp.friend]/9: a constrained one is its class's alone) */
         if (function && function->name() == name &&
-            function->parameters() == parameters)
+            function->parameters() == parameters &&
+            !function->trailing_requires_clause())
             return function;
     }
     return none_value;

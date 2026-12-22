@@ -473,7 +473,9 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
     /* [temp.explicit]/12: the class instantiated first */
     if (definition) {
         uint32_t errors = context.errors();
+        context.explicitly_instantiated_at = context.location(at);
         Checked made = templates.complete(c);
+        context.explicitly_instantiated_at = none_value;
         if (context.errors() != errors)
             context.note(context.location(at),
                          "in instantiation of template class '{}' requested "
@@ -500,6 +502,13 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
             continue;
         Optional<Declaration> from = member.instantiated_from();
         if (!from || !from->as_function() || !from->as_function()->body())
+            continue;
+        /* [temp.explicit]/10: "... those members that ... satisfy the
+           constraints" */
+        auto satisfied = templates.satisfies(*f, context.location(at));
+        if (!satisfied)
+            return satisfied.failure();
+        if (!*satisfied)
             continue;
         if (!definition) {
             published.instantiated_elsewhere(member);

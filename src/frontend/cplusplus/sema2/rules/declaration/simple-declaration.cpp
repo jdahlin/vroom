@@ -91,7 +91,9 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
         if (specifiers.typedef_)
             declared = typedef_name(written_declarator, *type, specifiers);
         else
-            declared = init_declarator(*type, written_declarator, specifiers);
+            declared = init_declarator(
+                *type, written_declarator, specifiers,
+                syntax::simple_declaration_requires_clause(written));
         if (result && !declared)
             result = declared;
     }
@@ -249,13 +251,12 @@ Checked DeclarationRules::declare_typedef_name(SyntaxElement id, Type type)
 }
 
 Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
-                                          const DeclSpecifiers &specifiers)
+                                          const DeclSpecifiers &specifiers,
+                                          SyntaxElement requires_clause)
 {
     syntax::InitDeclaratorParts parts = syntax::init_declarator_parts(written);
-    if (parts.requires_clause) {
-        return context.not_yet(parts.requires_clause, "temp.pre",
-                               "a requires-clause");
-    }
+    if (parts.requires_clause)
+        requires_clause = parts.requires_clause;
     /* [dcl.meaning]/1: a qualified declarator-id's declaration is
        analysed in the namespace it names */
     Scope target = context.scope();
@@ -300,8 +301,17 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
     if (meaning->function && specifiers.type_constraint)
         return context.not_yet(specifiers.type_constraint, "dcl.spec.auto",
                                "a constrained placeholder return type");
-    if (meaning->function)
+    if (meaning->function) {
+        meaning = constrained(requires_clause, *meaning);
+        if (!meaning)
+            return meaning.failure();
         return function_declarator(*meaning, parts, specifiers);
+    }
+    /* [dcl.decl]/4 (clang's words) */
+    if (requires_clause)
+        return context.ill_formed(requires_clause, "dcl.decl",
+                                  "trailing requires clause can only be used "
+                                  "when declaring a function");
     /* [dcl.stc]/8: "The mutable specifier shall appear only in the
        declaration of a non-static data member" */
     if (specifiers.storage.kind == StorageClass::Mutable) {
@@ -584,6 +594,11 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
                                       "entity");
         /* [over.load]/1: another parameter-type-list, an overload */
         if (!(function->parameters() == parameters))
+            continue;
+        auto same_constraints = same_constraint(*function, meaning);
+        if (!same_constraints)
+            return same_constraints.failure();
+        if (!*same_constraints)
             continue;
         /* (a member of a class template, declared out of it) */
         if (!(function->return_type() == returns) &&

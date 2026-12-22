@@ -909,6 +909,13 @@ void DeclarationRules::member_declaration(
     if (flags.friend_) {
         if (!attributes(context, flags.attributes, AttributeSubject::Declared))
             return;
+        /* [temp.friend]/9 (clang's words) */
+        if (SyntaxElement clause = syntax::member_requires_clause(written)) {
+            context.ill_formed(clause, "temp.friend",
+                               "non-template friend declaration with a "
+                               "requires clause must be a definition");
+            return;
+        }
         friend_declaration(written, *type, flags, declarators);
         return;
     }
@@ -922,7 +929,8 @@ void DeclarationRules::member_declaration(
         return;
     }
     for (SyntaxElement member : declarators)
-        member_declarator(member, *type, flags);
+        member_declarator(member, syntax::member_requires_clause(written),
+                          *type, flags);
 }
 
 /*
@@ -934,13 +942,13 @@ void DeclarationRules::member_declaration(
  *         declarator brace-or-equal-initializer_opt
  *         identifier_opt attribute-specifier-seq_opt ':' constant-expression brace-or-equal-initializer_opt
  */
-void DeclarationRules::member_declarator(SyntaxElement member, Type type,
-                                         const DeclSpecifiers &flags)
+void DeclarationRules::member_declarator(SyntaxElement member,
+                                         SyntaxElement requires_clause,
+                                         Type type, const DeclSpecifiers &flags)
 {
     SyntaxElement gnu = syntax::gnu_declarator(member);
     member = syntax::declarator_of_gnu(member);
     syntax::MemberDeclaratorParts parts{.declarator = member};
-    bool other = false;
     /* [class.mem]/1: a bit-field's attribute-specifier-seq, after its
        identifier, appertains to it */
     SyntaxElement own_attributes;
@@ -951,17 +959,13 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
             [&](MemberDeclarator) {},
             [&](MemberDeclaratorWithParts with) {
                 parts = syntax::member_declarator_parts(with);
-                other = static_cast<bool>(with.requires_clause());
+                if (!requires_clause)
+                    requires_clause = with.requires_clause();
                 virtuals.pure = SyntaxElement(with.pure_specifier());
                 own_attributes = with.attribute_specifier_seq();
                 virt_specifiers(parts.virt_specifiers, virtuals);
             },
         });
-    if (other) {
-        context.not_yet(member, "class.mem",
-                        "a member-declarator with a requires-clause");
-        return;
-    }
     if (parts.bit_field && flags.placeholder) {
         context.not_yet(flags.placeholder, "dcl.spec.auto",
                         "a placeholder type");
@@ -998,6 +1002,9 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     meaning = through_function_type(*meaning);
     if (!return_placeholder(flags, *meaning) ||
         !member_storage(flags.storage, meaning->function))
+        return;
+    meaning = constrained(requires_clause, *meaning);
+    if (!meaning)
         return;
     meaning = entity_attributes(
         context, flags.attributes, flags.effects, gnu, *meaning,
@@ -1218,11 +1225,6 @@ void DeclarationRules::member_function_definition(
     syntax::FunctionDefinition written,
     ScratchFrame<MemberFunctionBody> *bodies)
 {
-    if (written.requires_clause()) {
-        context.not_yet(written, "class.mfct",
-                        "this member function definition");
-        return;
-    }
     /* [class.ctor]/1, /7: a constructor, of no decl-specifiers and no
        return type */
     DeclSpecifiers specifiers{.placeholder_allowed = true};
@@ -1245,6 +1247,9 @@ void DeclarationRules::member_function_definition(
         declared_name(meaning->id) ==
             Name::operator_of(PreprocessingOpOrPunc::Spaceship);
     if (!deduced_order && !return_placeholder(specifiers, *meaning))
+        return;
+    meaning = constrained(written.requires_clause(), *meaning);
+    if (!meaning)
         return;
     /* [dcl.fct.def.general]/1: they appertain to the function */
     meaning = entity_attributes(context, written.attribute_specifier_seq(),
@@ -1442,6 +1447,15 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
             continue;
         if (function && !function->parameters().same_types(parameters))
             continue;
+        if (function) {
+            auto same = same_constraint(*function, meaning);
+            if (!same) {
+                context.drop_parameters(meaning.parameters);
+                return same.failure();
+            }
+            if (!*same)
+                continue;
+        }
         if (function && !(function->parameters() == parameters)) {
             if (Checked overloads =
                     overloads_by_object(id, *function, parameters, static_);
@@ -1466,6 +1480,8 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
                                                  false, constexpr_.kind, false);
     if (static_)
         declared.mark_static_member(context);
+    if (meaning.trailing_requires_clause)
+        declared.constrain(context, *meaning.trailing_requires_clause);
     Class of = *context.scope().owner()->as_class();
     if (name.is_destructor())
         declared.mark_destructor_of(context, of);
@@ -1559,6 +1575,7 @@ void DeclarationRules::constructor_declaration(
     Restore<bool> constructor(constructor_declarator, true);
     Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::NonStaticMember);
     for (SyntaxElement member : declarators) {
+        SyntaxElement requires_clause = syntax::member_requires_clause(written);
         /* (a destructor's virt-specifiers: ~C() override) */
         VirtualSpecifiers virtuals;
         SyntaxElement gnu = syntax::gnu_declarator(member);
@@ -1569,8 +1586,7 @@ void DeclarationRules::constructor_declaration(
             MemberDeclaratorWithParts with(member);
             syntax::MemberDeclaratorParts parts =
                 syntax::member_declarator_parts(with);
-            if (with.pure_specifier() || with.requires_clause() ||
-                parts.initializer || parts.bit_field) {
+            if (with.pure_specifier() || parts.initializer || parts.bit_field) {
                 context.not_yet(member, "class.ctor",
                                 "a constructor's declarator with an "
                                 "initializer");
@@ -1592,6 +1608,9 @@ void DeclarationRules::constructor_declaration(
                             "that declares no constructor");
             continue;
         }
+        meaning = constrained(requires_clause, *meaning);
+        if (!meaning)
+            continue;
         meaning = entity_attributes(context, {}, {}, gnu, *meaning,
                                     AttributeSubject::Function);
         if (!meaning)

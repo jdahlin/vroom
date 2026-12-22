@@ -5,6 +5,7 @@
 #include "../basic/name-lookup.h"
 #include "../class/access.h"
 #include "../declaration/declarations.h"
+#include "constraint-order.h"
 #include "templates.h"
 #include "../../context/specializations.h"
 
@@ -177,7 +178,7 @@ Checked DeclarationRules::explicit_class_specialization(
 Checked
 DeclarationRules::explicit_function_specialization(FunctionDefinition written)
 {
-    if (written.virt_specifier_seq() || written.requires_clause())
+    if (written.virt_specifier_seq())
         return context.not_yet(written, "temp.expl.spec",
                                "this explicit specialization");
     SyntaxElement declarator_written = syntax::function_declarator(written);
@@ -202,6 +203,8 @@ DeclarationRules::explicit_function_specialization(FunctionDefinition written)
                                   specifiers.typeless);
     auto meaning = declarator(declarator_written, *returns);
     access.waived();
+    if (meaning)
+        meaning = constrained(written.requires_clause(), *meaning);
     if (!meaning)
         return meaning.failure();
     if (constructor_declarator && !names_constructor(*meaning))
@@ -501,7 +504,9 @@ DeclarationRules::named_specialization(const DeclaratorMeaning &meaning,
     /* [temp.mem]/2: the member that is no template, unless a template-id
        (or a "template <>" of its own) says otherwise */
     if (!specified && instantiating && !specializes_member_template())
-        specialized_member(meaning, found.span(), named);
+        if (Checked checked = specialized_member(meaning, found.span(), named);
+            !checked)
+            return checked.failure();
     if (named.matches)
         return named;
     ScratchFrame<SyntaxElement> items(context.scratch);
@@ -587,11 +592,13 @@ bool DeclarationRules::specializes_member_template() const
 
 /* [temp.explicit]/4: the member function of a class template specialization
    of the declared type */
-void DeclarationRules::specialized_member(const DeclaratorMeaning &meaning,
-                                          CheckedSpan<const Declaration> found,
-                                          NamedSpecialization &named)
+Checked
+DeclarationRules::specialized_member(const DeclaratorMeaning &meaning,
+                                     CheckedSpan<const Declaration> found,
+                                     NamedSpecialization &named)
 {
     ParameterList declared = context.parameter_list(meaning.parameters);
+    OwnedArray<Function> left;
     for (Declaration d : found) {
         auto f = d.as_function();
         if (!f || !d.instantiated_from() ||
@@ -608,11 +615,23 @@ void DeclarationRules::specialized_member(const DeclaratorMeaning &meaning,
             ++theirs;
             ++mine;
         }
-        if (theirs == of.end() && mine == declared.end()) {
-            named.chosen = *f;
-            named.matches++;
-        }
+        if (theirs != of.end() || mine != declared.end())
+            continue;
+        /* [temp.expl.spec]/14 (CWG 2406) and [temp.explicit]/10: of the
+           members whose constraints hold, the most constrained */
+        auto satisfied = TemplateRules(context).satisfies(*f, f->where());
+        if (!satisfied)
+            return satisfied.failure();
+        if (!*satisfied)
+            continue;
+        left.append(*f);
     }
+    named.matches = left.size();
+    named.chosen =
+        ConstraintOrder(context).most_constrained({left.data(), left.size()});
+    if (named.chosen)
+        named.matches = 1;
+    return done;
 }
 
 } // namespace cplusplus::sema2

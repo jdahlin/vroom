@@ -150,7 +150,8 @@ SpecialMemberRules::selected(Class of, Class inner, CopyMember kind,
     Optional<Class> base_of;
     if (base)
         base_of = of;
-    auto made = well_formed(context, [&]() -> Analysed<Expression> {
+    bool chose_none = false;
+    auto tried = [&]() -> Analysed<Expression> {
         if (!is_constructor(kind))
             return ExpressionRules(context).class_assignment(
                 at,
@@ -167,11 +168,14 @@ SpecialMemberRules::selected(Class of, Class inner, CopyMember kind,
         arguments.append(argument);
         return InitializationRules(context, entity)
             .construct(SyntaxElement(), at, inner, arguments);
-    });
+    };
+    auto made = well_formed(context, tried, chose_none);
     if (!made)
         return {.refused = true};
+    /* ([impl.clang]: a deleted or inaccessible one chosen is taken as
+       trivial) */
     if (!*made)
-        return {};
+        return {.trivial = !chose_none};
     Expression call = **made;
     bool trivial = call.kind() != ExpressionKind::Construct &&
                    call.kind() != ExpressionKind::MemberCall;
@@ -415,7 +419,7 @@ void SpecialMemberRules::declare_copies(Class c)
     for (Declaration d : c.members()) {
         auto f = d.as_function();
         auto kind = Optional<CopyMember>();
-        if (f && f->is_constructor() && !f->is_deleted())
+        if (f && f->is_constructor() && !f->is_deleted() && !f->is_ineligible())
             kind = copy_member(*f, c);
         if (!kind)
             continue;
@@ -441,8 +445,9 @@ void SpecialMemberRules::prepare_calls(Function f)
 
 /* [class.prop]/1: "each eligible copy constructor, move constructor, copy
    assignment operator, and move assignment operator is trivial", and the
-   destructor; [ext:clang_type_traits] a deleted one is trivial too, and
-   none has to be left */
+   destructor; [ext:clang_type_traits] one written as deleted is trivial
+   too, one defined as deleted when its subobjects' are, and none has to be
+   left */
 bool SpecialMemberRules::is_trivially_copyable(Class c)
 {
     if (c.has_nontrivial_destructor())
@@ -453,7 +458,8 @@ bool SpecialMemberRules::is_trivially_copyable(Class c)
     bool trivial = !c.is_dynamic();
     for (Declaration d : c.members()) {
         auto f = d.as_function();
-        if (f && !f->is_deleted() && copy_member(*f, c))
+        if (f && (!f->is_deleted() || f->is_defaulted()) &&
+            !f->is_ineligible() && copy_member(*f, c))
             trivial = trivial && f->is_defaulted() && f->is_trivial();
     }
     return trivial;

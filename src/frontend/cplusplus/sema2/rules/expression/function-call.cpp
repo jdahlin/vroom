@@ -141,7 +141,8 @@ ExpressionRules::dependent_call(Location at, Expression callee,
 
 /* [temp.dep]/1: overload resolution of a call of `found` is the
    instantiation's: an argument is type-dependent, or a function's return
-   type is deduced from a templated body ([dcl.spec.auto]/12) */
+   type is deduced from a templated body ([dcl.spec.auto]/12), or its
+   constraint is one of the class's arguments */
 static bool instantiation_decides(const LookupResult &found,
                                   const ScratchFrame<Expression> &arguments)
 {
@@ -151,7 +152,9 @@ static bool instantiation_decides(const LookupResult &found,
     for (Declaration d : found)
         if (auto f = d.as_function())
             decides =
-                decides || (f->has_undeduced_return() && f->is_templated());
+                decides ||
+                ((f->has_undeduced_return() || f->trailing_requires_clause()) &&
+                 f->is_templated());
     return decides;
 }
 
@@ -486,7 +489,8 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 in && (in->kind() == QualifiedRegion::Kind::Namespace ||
                        in->kind() == QualifiedRegion::Kind::Global);
             /* ([class.static]/1: a class's static member function
-               templates, too, called without an object) */
+               templates, too, called without an object; the others through
+               (*this)) */
             bool of_class = in && !named->dependent &&
                             in->kind() == QualifiedRegion::Kind::Class;
             if (of_class) {
@@ -502,7 +506,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
                     if (auto t = d.as_template())
                         if (auto pattern = t->pattern())
                             f = pattern->as_function();
-                    of_class = of_class && f && !f->object_class();
+                    of_class = of_class && f;
                 }
             }
             if (of_namespace || of_class) {
@@ -827,6 +831,55 @@ Analysed<Expression> ExpressionRules::named_call(
             continue;
         resolution.consider(*d->as_function());
     }
+    return resolved_call(resolution, callee, place, arguments, written);
+}
+
+/* [over.match.call]/1: the callee is an overload set, or the address of
+   one: "the set F of functions ... Overload resolution is applied using the
+   call syntax", the non-static members among them no candidates */
+Analysed<Expression>
+ExpressionRules::overload_set_call(SyntaxElement callee, Expression set,
+                                   const ScratchFrame<Expression> &arguments,
+                                   const ScratchFrame<SyntaxElement> &written)
+{
+    OwnedArray<TemplateArgument> specified;
+    if (auto explicit_ = set.overload_arguments())
+        for (TemplateArgument argument :
+             context.specialization(*explicit_).arguments())
+            specified.append(argument);
+    Location place = context.location(callee);
+    OverloadResolution resolution(context, place, set.unresolved_name(),
+                                  arguments);
+    for (uint32_t i = 0; i < set.overload_count(); i++) {
+        Optional<Function> f = set.overload(i).as_function();
+        auto t = set.overload(i).as_template();
+        if (t && t->pattern())
+            f = t->pattern()->as_function();
+        if (!f || f->object_class())
+            continue;
+        if (t) {
+            auto candidate = TemplateRules(context).call_candidate(
+                *t, arguments,
+                CheckedSpan<const TemplateArgument>{specified.data(),
+                                                    specified.size()});
+            if (!candidate)
+                return candidate.failure();
+            f = *candidate;
+        }
+        if (f)
+            resolution.consider(*f);
+    }
+    if (!resolution.has_candidates())
+        return OverloadedAddress(context).without_target(set);
+    return resolved_call(resolution, callee, place, arguments, written);
+}
+
+Analysed<Expression>
+ExpressionRules::resolved_call(OverloadResolution &resolution,
+                               SyntaxElement callee, Location place,
+                               const ScratchFrame<Expression> &arguments,
+                               const ScratchFrame<SyntaxElement> &written)
+{
     ScratchFrame<ConversionSequence> sequences(context.scratch);
     auto best = resolution.best_viable_function(sequences);
     if (!best)
@@ -938,21 +991,23 @@ Analysed<Expression> ExpressionRules::member_function_call(
     if (!passed)
         return passed.failure();
     /* [class.static]/2: a static member function called through a class
-       member access: "the object expression is evaluated" ([expr.ref]/2,
-       not lowered yet but for a name or *this, which do nothing), the
-       call of no object */
+       member access: "the object expression is evaluated" ([expr.ref]/2;
+       a name's or *this does nothing), the call of no object */
     if (best->is_static_member()) {
         bool plain = object.kind() == ExpressionKind::Name ||
                      (object.kind() == ExpressionKind::Indirection &&
                       object.operand().kind() == ExpressionKind::This);
-        if (!plain)
-            return context.not_yet(place, "expr.ref",
-                                   "a static member function called "
-                                   "through an object expression");
         Expression call = new (context) CallExpression(place, *best, converted);
-        if (best->constexpr_kind() != ConstexprKind::Consteval)
+        if (best->constexpr_kind() == ConstexprKind::Consteval) {
+            auto constant =
+                ConstantExpressionRules(context).immediate(place, call, *best);
+            if (!constant)
+                return constant.failure();
+            call = *constant;
+        }
+        if (plain)
             return call;
-        return ConstantExpressionRules(context).immediate(place, call, *best);
+        return new (context) CommaResult(place, object, call);
     }
     /* [over.match.funcs]/5: the implicit object parameter of a base's
        member function is bound to the base class subobject */
@@ -983,12 +1038,18 @@ ExpressionRules::call_through(PostfixOperationCall call,
 {
     SyntaxElement callee = call.callee();
     if (!analysed) {
-        auto target = expression(callee);
+        auto target = operand_of_target(callee);
         if (!target)
             return target.failure();
+        bool dependent = target->is_type_dependent();
+        for (Expression argument : arguments)
+            dependent = dependent || argument.is_type_dependent();
         /* [temp.dep.expr]/3 */
-        if (target->is_type_dependent())
+        if (target->is_type_dependent() ||
+            (dependent && target->kind() == ExpressionKind::OverloadSet))
             return dependent_call(call.node, *target, arguments);
+        if (target->kind() == ExpressionKind::OverloadSet)
+            return overload_set_call(callee, *target, arguments, written);
         return call_through(call, *target, arguments, written);
     }
     /* [temp.dep.expr]/1: made at instantiation; [temp.variadic]/7: so is

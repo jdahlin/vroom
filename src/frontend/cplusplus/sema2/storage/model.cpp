@@ -1087,6 +1087,31 @@ Optional<Expression> Function::explicit_condition() const
     return none_value;
 }
 
+Optional<Expression> Function::trailing_requires_clause() const
+{
+    Function declared = *this;
+    while (!declared.record().trailing_requires_clause) {
+        Optional<Function> from = declared.inherited_from();
+        if (!from)
+            if (auto member = declared.instantiated_from())
+                from = member->as_function();
+        if (!from)
+            return none_value;
+        declared = *from;
+    }
+    return Expression(*home, *declared.record().trailing_requires_clause);
+}
+
+Optional<bool> Function::satisfied() const
+{
+    return record().satisfied;
+}
+
+bool Function::is_ineligible() const
+{
+    return record().ineligible;
+}
+
 bool Function::is_explicit() const
 {
     return record().explicit_;

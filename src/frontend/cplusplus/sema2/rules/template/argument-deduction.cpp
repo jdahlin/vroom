@@ -380,8 +380,15 @@ bool TemplateRules::deduce_from_overloads(Type parameter, Expression set,
     OwnedArray<Deduced> only;
     uint32_t matches = 0;
     for (uint32_t i = 0; i < set.overload_count(); i++) {
-        Type a = context.type_of(*set.overload(i).as_function());
-        if (!to_function)
+        Function f = *set.overload(i).as_function();
+        auto of = f.object_class();
+        /* ([over.over]/4) */
+        if (of && !set.overload_address())
+            continue;
+        Type a = context.type_of(f);
+        if (of)
+            a = context.member_pointer_to(Type::of_class(*of), a);
+        else if (!to_function)
             a = context.pointer_to(a);
         for (uint32_t k = 0; k < before.size(); k++)
             deduced.set(k, before[k]);
@@ -895,6 +902,13 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
     if (auto member = parameter.as_member_pointer()) {
         auto a = argument.as_member_pointer();
         if (!a)
+            return false;
+        /* (a function type of no parameter of the template's: its
+           cv-qualifiers and ref-qualifier too) */
+        auto wanted = member->member_type().as_function_type();
+        auto given = a->member_type().as_function_type();
+        if (wanted && !member->member_type().is_dependent() &&
+            (!given || !(wanted->qualifiers() == given->qualifiers())))
             return false;
         return deduce_type(member->class_type(), a->class_type(), deduced) &&
                deduce_type(member->member_type(), a->member_type(), deduced);

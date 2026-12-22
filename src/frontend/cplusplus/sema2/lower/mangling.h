@@ -77,6 +77,9 @@ class Mangler
     void encoding(Declaration entity);
     void specialization_encoding(Specialization specialization,
                                  Optional<Function> inheriting = {});
+    /* [impl.clang]: a function's trailing requires-clause, Q <expression>
+       after its type */
+    void requires_clause(Optional<Expression> trailing);
     /* (`constrained`: a function template's, its parameters'
        type-constraints and its requires-clause written too; `from`: the
        arguments before it left out) */

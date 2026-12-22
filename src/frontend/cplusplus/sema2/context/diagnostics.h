@@ -129,6 +129,12 @@ class Diagnostics : public SourceReader
         deleted_error = trapped_count + 1;
         deleted_depth = trapping;
     }
+    /* the error reported next is that no function was viable, or none best */
+    void none_chosen()
+    {
+        unchosen_error = trapped_count + 1;
+        deleted_depth = trapping;
+    }
     /* how many refusals (not_yet) were reported */
     uint32_t refusals() const
     {
@@ -166,10 +172,18 @@ class Diagnostics : public SourceReader
             return sprung() && d.deleted_error == d.trapped_count &&
                    d.deleted_depth == d.trapping;
         }
+        bool chose_none() const
+        {
+            return sprung() && d.unchosen_error == d.trapped_count &&
+                   d.deleted_depth == d.trapping;
+        }
         /* its errors were an answer: an enclosing trap does not see them */
         void answered()
         {
             d.trapped_count = before;
+            /* (the counts after it are given out again) */
+            d.deleted_error = 0;
+            d.unchosen_error = 0;
         }
 
       private:
@@ -259,6 +273,7 @@ class Diagnostics : public SourceReader
     uint32_t trapping = 0;
     uint32_t trapped_count = 0;
     uint32_t deleted_error = 0;
+    uint32_t unchosen_error = 0;
     uint32_t deleted_depth = 0;
     uint32_t error_count = 0;
     uint32_t refusal_count = 0;

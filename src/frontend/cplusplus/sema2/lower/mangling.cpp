@@ -233,8 +233,10 @@ void Mangler::encoding(Declaration entity)
             return;
         }
     name(entity);
-    if (auto function = entity.as_function())
+    if (auto function = entity.as_function()) {
         bare_function_type(*function);
+        requires_clause(function->trailing_requires_clause());
+    }
 }
 
 /*
@@ -290,12 +292,16 @@ void Mangler::specialization_encoding(Specialization specialization,
     }
     /* [impl.clang]: a trailing requires-clause, Q <expression> after the
        function's type */
-    if (Optional<Expression> trailing =
-            of.origin().trailing_requires_clause()) {
-        Restore<bool> levels(in_constraint, true);
-        writer.write(itanium::Terminal::QRequiresClause);
-        expression(*trailing);
-    }
+    requires_clause(of.origin().trailing_requires_clause());
+}
+
+void Mangler::requires_clause(Optional<Expression> trailing)
+{
+    if (!trailing)
+        return;
+    Restore<bool> levels(in_constraint, true);
+    writer.write(itanium::Terminal::QRequiresClause);
+    expression(*trailing);
 }
 
 /*
@@ -632,6 +638,18 @@ void Mangler::expr_primary(Type of, uint64_t value)
 void Mangler::name(Declaration entity, Optional<Specialization> dependent)
 {
     Scope region = entity.scope();
+    /* [impl.clang]: a constrained friend, "member-like"
+       ([temp.friend]/9), is F <unqualified-name> of its class */
+    if (auto function = entity.as_function();
+        function && function->trailing_requires_clause())
+        if (auto befriending = function->friend_of_instance()) {
+            writer.write(itanium::Terminal::NNestedName);
+            prefix(*befriending);
+            writer.write(itanium::Terminal::FMemberLikeFriend);
+            entity_name(entity, dependent);
+            writer.write(itanium::Terminal::EEnd);
+            return;
+        }
     if (region.is_global() || is_std(region))
         unscoped_name(entity, dependent);
     else

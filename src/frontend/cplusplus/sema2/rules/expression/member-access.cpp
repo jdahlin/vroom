@@ -281,6 +281,18 @@ ExpressionRules::member_expression(const MemberLookup &member)
     else if (auto enumerator = member.found.first()->as_enumerator())
         named =
             Expression(new (context) EnumeratorName(member.place, *enumerator));
+    /* /6.3.1: "If E1.E2 refers to a static member function and the type of
+       E2 is “function of parameter-type-list returning T”, then E1.E2 is an
+       lvalue"; /6.3.2: of a non-static one, "The expression can be used only
+       as the left-hand operand of a member function call" */
+    if (auto f = member.found.first()->as_function();
+        f && member.member && !named) {
+        auto function = named_entity(member.member, member.found);
+        if (!function)
+            return function.failure();
+        if (function->kind() == ExpressionKind::Name)
+            named = *function;
+    }
     if (named) {
         /* (in an instantiation its definition's access held, [temp.res]) */
         if (member.member)

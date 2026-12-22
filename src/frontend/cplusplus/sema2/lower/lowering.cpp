@@ -466,7 +466,10 @@ void Lowering::function(Function f, Optional<Symbol> as)
             b.trap();
     }
     finish_body(f.where(), symbol, built, b);
-    if (as || defined_where_used(f) || !of)
+    /* ([temp.explicit]/2: an explicit instantiation's too, inline or not) */
+    bool where_used =
+        defined_where_used(f) && f.explicitly() != Explicitly::Instantiated;
+    if (as || where_used || !of)
         return;
     /* a function of external linkage: the variants another unit may call
        are defined with it (an implicit instantiation's: where they are
@@ -1590,9 +1593,11 @@ Symbol Lowering::variant_symbol(Optional<Function> f, bool local,
                      f->explicitly() != Explicitly::InstantiatedElsewhere);
     if (!emitted)
         return back_end.declared_function(name.data(), name.size());
-    if (!f || (made_where_used(*f) && !f->has_internal_linkage()))
+    bool instantiated = f && f->explicitly() == Explicitly::Instantiated;
+    if (!f ||
+        (!instantiated && made_where_used(*f) && !f->has_internal_linkage()))
         return back_end.inline_function(name.data(), name.size(), local);
-    if (f->explicitly() == Explicitly::Instantiated)
+    if (instantiated && !local)
         return back_end.explicitly_instantiated_function(name.data(),
                                                          name.size());
     return back_end.defined_function(name.data(), name.size(),

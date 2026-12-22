@@ -120,6 +120,7 @@ class OverloadResolution
     built_in_is_better(Function best,
                        const ScratchFrame<ConversionSequence> &sequences);
     bool viable_by_count(Function f) const;
+    Checked check_constraints();
     /* clang's word for a candidate in its notes */
     const char *candidate_kind() const
     {

@@ -73,6 +73,10 @@ const char *cast_spelling(WrittenCast kinds);
 class ExpressionRules
 {
   public:
+    /* &C::m, a pointer to the member */
+    Expression pointer_to(Location at, Declaration member);
+    /* [expr.prim.id]/4 */
+    Failed unsatisfied(Location at, Function f);
     explicit ExpressionRules(Context &context) : context(context)
     {
     }
@@ -198,8 +202,13 @@ class ExpressionRules
     Analysed<Expression> id_expression(SyntaxElement identifier);
     /* [over.over]: the function templates and functions `found` as a
        template-id `written` names them, or a name with no arguments */
-    Analysed<Expression> overload_set(SyntaxElement at, LookupResult found,
-                                      Optional<SimpleTemplateId> written);
+    /* ... (`address_of_member`: where &C::f is, which may name non-static
+       members) */
+    Analysed<Expression>
+    overload_set(SyntaxElement at, LookupResult found,
+                 Optional<SimpleTemplateId> written,
+                 Optional<Location> address_of_member = {});
+    Failed non_static_named(SyntaxElement at);
     Checked not_being_deduced(SyntaxElement identifier, Name name,
                               Optional<Declaration> found);
     Analysed<Expression> unary_operation(UnaryOperation written);
@@ -210,7 +219,6 @@ class ExpressionRules
     Analysed<Optional<Expression>> member_address(Location at, Location name,
                                                   const LookupResult &found,
                                                   Class naming);
-    Expression pointer_to(Location at, Declaration member);
     /* [expr.mptr.oper] */
     Analysed<Expression>
     pointer_to_member_operation(PointerToMemberOperation written);
@@ -632,6 +640,15 @@ class ExpressionRules
         return named_call(callee, context.location(callee), name, found,
                           argument_dependent, arguments, written);
     }
+    Analysed<Expression>
+    overload_set_call(SyntaxElement callee, Expression set,
+                      const ScratchFrame<Expression> &arguments,
+                      const ScratchFrame<SyntaxElement> &written);
+    /* [over.match.best]/3: the call of the function `resolution` chooses */
+    Analysed<Expression>
+    resolved_call(OverloadResolution &resolution, SyntaxElement callee,
+                  Location place, const ScratchFrame<Expression> &arguments,
+                  const ScratchFrame<SyntaxElement> &written);
     /* [expr.call]/1: a call of a function lvalue or through a prvalue of
        function pointer type */
     /* (`analysed`: the callee, when the call's rule analysed it already:

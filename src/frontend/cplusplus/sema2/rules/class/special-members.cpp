@@ -219,6 +219,7 @@ Optional<UninitializedSubobject> SpecialMemberRules::uninitialized_subobject(
     bool initialized_variant = false;
     Optional<DataMember> first;
     Optional<DataMember> nontrivial;
+    Optional<UninitializedSubobject> unusable;
     for (Declaration d : of.members()) {
         auto member = d.as_data_member();
         if (!member)
@@ -232,6 +233,13 @@ Optional<UninitializedSubobject> SpecialMemberRules::uninitialized_subobject(
             initialized_variant =
                 initialized_variant || member->default_initializer();
             auto inner = element_type(member->type()).as_class();
+            if (inner && !unusable)
+                if (auto reason = default_initialization(
+                        of, Type::of_class(*inner), false))
+                    unusable =
+                        UninitializedSubobject{.reason = *reason,
+                                               .subobject = {.member = member},
+                                               .class_ = inner};
             if (inner && !nontrivial &&
                 !inner->has_trivial_default_constructor())
                 nontrivial = member;
@@ -251,6 +259,8 @@ Optional<UninitializedSubobject> SpecialMemberRules::uninitialized_subobject(
     /* [class.default.ctor]/2.1: "X is a union that has a variant member with
        a non-trivial default constructor and no variant member of X has a
        default member initializer" */
+    if (implicit && unusable && !initialized_variant)
+        return unusable;
     if (implicit && nontrivial && !initialized_variant)
         return UninitializedSubobject{
             .reason = UninitializedSubobject::Reason::Variant,

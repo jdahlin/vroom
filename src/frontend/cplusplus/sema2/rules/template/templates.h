@@ -199,6 +199,17 @@ class TemplateRules
     Checked constraints_hold(Template of,
                              CheckedSpan<const TemplateArgument> arguments,
                              Location at);
+    /* [temp.constr.decl]/3: whether the instantiated member or friend `f`
+       satisfies the trailing requires-clause it was declared with (asked
+       once; a pattern's is each instantiation's) */
+    Analysed<bool> satisfies(Function f, Location at);
+    /* [special]/6: whether the special member of `made` instantiated from
+       `pattern` is eligible as far as constraints say: satisfied, and no
+       other of the same parameters is satisfied and more constrained */
+    Analysed<bool> eligible_member(Substitution &substitution,
+                                   Function pattern);
+    Checked destructor_selected(Substitution &substitution, Class pattern,
+                                Class made, Location at);
     /* [temp.constr.constr]: whether `constraint`, of the template
        `of`, is satisfied by `arguments` */
     Analysed<bool>

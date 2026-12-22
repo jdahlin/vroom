@@ -33,9 +33,6 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
     if (written.virt_specifier_seq())
         return context.not_yet(written.virt_specifier_seq(), "class.mem",
                                "a virt-specifier-seq");
-    if (written.requires_clause())
-        return context.not_yet(written.requires_clause(), "temp.pre",
-                               "a requires-clause");
     /* [class.ctor]/1: a constructor's declarator has no decl-specifiers
        (its function-specifiers are not analysed yet); [class.ctor]/7: "A
        return type shall not be specified for a constructor" */
@@ -90,7 +87,11 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
                                   specifiers.typeless);
     Analysed<DeclaratorMeaning> meaning = [&] {
         EnteredScope in_head(context, named);
-        return declarator(syntax::function_declarator(written), *return_type);
+        auto declared =
+            declarator(syntax::function_declarator(written), *return_type);
+        if (declared)
+            declared = constrained(written.requires_clause(), *declared);
+        return declared;
     }();
     access.collected();
     if (!meaning)

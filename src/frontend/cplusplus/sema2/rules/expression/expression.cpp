@@ -377,11 +377,15 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
     if (declarations != 1 || !function)
         return overload_set(identifier, found, none_value);
     if (function->object_class())
-        return context.not_yet(identifier, "expr.prim.id.unqual",
-                               "a name of a non-static member function "
-                               "outside a call");
+        return non_static_named(identifier);
     if (Checked checked = not_deleted(identifier, *function); !checked)
         return checked.failure();
+    auto satisfied = TemplateRules(context).satisfies(
+        *function, context.location(identifier));
+    if (!satisfied)
+        return satisfied.failure();
+    if (!*satisfied)
+        return unsatisfied(context.location(identifier), *function);
     /* [except.spec]/13.1: "in an expression, the function is the unique
        lookup result": its type has the exception specification */
     if (Checked known = TemplateRules(context).exception_needed(*function);
@@ -396,13 +400,39 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
     return new (context) FunctionName(identifier, *function);
 }
 
+/* [expr.prim.id]/2: "An id-expression that denotes a non-static data member
+   or non-static member function of a class can only be used" in a class
+   member access, to form a pointer to member, ...; [expr.ref]/6.3.2: "The
+   expression can be used only as the left-hand operand of a member function
+   call" (clang's words) */
+Failed ExpressionRules::non_static_named(SyntaxElement at)
+{
+    return context.ill_formed(at, "expr.prim.id",
+                              "reference to non-static member function must "
+                              "be called");
+}
+
+/* [expr.prim.id]/4: "A program that refers explicitly or implicitly to a
+   function with a trailing requires-clause whose constraint-expression is
+   not satisfied, other than to declare it, is ill-formed." (clang's words) */
+Failed ExpressionRules::unsatisfied(Location at, Function f)
+{
+    Failed failed = context.ill_formed(at, "expr.prim.id",
+                                       "invalid reference to function '{}': "
+                                       "constraints not satisfied",
+                                       f.name());
+    context.note(f.where(), "'{}' declared here", f.name());
+    return failed;
+}
+
 /* [over.over]/1: "A use of a function name without arguments is resolved
    to a function, a pointer to function, or a pointer to member function
    for a specific function that is chosen from a set of selected functions
    determined based on the target type required in the context (if any)" */
 Analysed<Expression>
 ExpressionRules::overload_set(SyntaxElement at, LookupResult found,
-                              Optional<SimpleTemplateId> written)
+                              Optional<SimpleTemplateId> written,
+                              Optional<Location> address_of_member)
 {
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (written)
@@ -421,6 +451,7 @@ ExpressionRules::overload_set(SyntaxElement at, LookupResult found,
     Optional<Type> arguments;
     bool dependent = false;
     uint32_t templates = 0;
+    uint32_t of_objects = 0;
     for (Declaration d : found) {
         auto function = d.as_function();
         if (auto t = d.as_template()) {
@@ -444,15 +475,16 @@ ExpressionRules::overload_set(SyntaxElement at, LookupResult found,
                                    "a name of anything but a variable or "
                                    "functions");
         if (function->object_class())
-            return context.not_yet(at, "expr.prim.id.unqual",
-                                   "a name of a non-static member function "
-                                   "outside a call");
+            of_objects++;
         candidates.append(d);
     }
+    if (of_objects && of_objects == candidates.size() && !address_of_member)
+        return non_static_named(at);
     if (candidates.empty())
         return context.not_yet(at, "temp.names", "a template-id");
-    Expression set = new (context)
-        OverloadSetNode(at, candidates.span(), arguments, false, dependent);
+    Expression set = new (context) OverloadSetNode(
+        address_of_member.value_or(context.location(at)), candidates.span(),
+        arguments, address_of_member.has_value(), dependent);
     if (dependent)
         return set;
     return OverloadedAddress(context).alone(set);
@@ -523,10 +555,11 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
             AccessRules(context).accessible_found(identifier, *found);
         !checked)
         return checked.failure();
-    /* [class.static]/1: a static data member is named X::s; a class's
-       other members named so wait */
+    /* [class.static]/1: a static member is named X::s; a class's other
+       members named so wait */
     if (region->kind() == QualifiedRegion::Kind::Class &&
         !found->first()->as_enumerator() && !found->first()->as_variable() &&
+        !found->first()->as_function() && !found->first()->as_template() &&
         (!found->first()->as_data_member() || context.unevaluated))
         return context.not_yet(written, "expr.prim.id.qual",
                                "a qualified-id naming a member of a class");

@@ -55,6 +55,7 @@ class OverloadedAddress
     bool compatible(Type from, Type to);
 
   private:
+    Analysed<Expression> most_constrained(Expression set);
     /* a set where no target chooses of it */
     [[gnu::cold, gnu::noinline]] Failed unresolved(Expression set);
     /* the function type a target of that type asks for */

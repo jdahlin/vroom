@@ -258,4 +258,46 @@ Checked DeclarationRules::trailing_constraint(SyntaxElement written,
     return conjoin(constraints, *analysed);
 }
 
+Analysed<DeclaratorMeaning>
+DeclarationRules::constrained(SyntaxElement written, DeclaratorMeaning meaning)
+{
+    if (!written)
+        return meaning;
+    TemplateConstraints constraints;
+    if (Checked analysed = trailing_constraint(written, meaning, constraints);
+        !analysed)
+        return analysed.failure();
+    /* [dcl.decl]/4 (clang's words) */
+    if (!context.scope().is_templated()) {
+        context.drop_parameters(meaning.parameters);
+        return context.ill_formed(
+            syntax::requires_clause_expression(RequiresClause(written)),
+            "dcl.decl",
+            "non-templated function cannot have a "
+            "requires clause");
+    }
+    meaning.trailing_requires_clause = constraints.trailing;
+    return meaning;
+}
+
+/* [over.load]/1 with [temp.over.link]/7: functions of one
+   parameter-type-list are one only when their trailing requires-clauses are
+   equivalent */
+Analysed<bool>
+DeclarationRules::same_constraint(Function earlier,
+                                  const DeclaratorMeaning &meaning)
+{
+    switch (TemplateRules(context).equivalent(
+        earlier.trailing_requires_clause(), meaning.trailing_requires_clause)) {
+    case Equivalence::Same:
+        return true;
+    case Equivalence::Different:
+        return false;
+    default:
+        return context.not_yet(meaning.id, "temp.over.link",
+                               "a redeclaration whose requires-clause has "
+                               "this dependent expression");
+    }
+}
+
 } // namespace cplusplus::sema2

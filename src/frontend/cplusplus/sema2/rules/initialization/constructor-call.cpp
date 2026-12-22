@@ -665,6 +665,21 @@ InitializationRules::default_initialize(SyntaxElement written, Location at,
             return context.not_yet(at, "class.default.ctor",
                                    "an implicitly-defined constructor that is "
                                    "an immediate function");
+    /* [expr.const]/13: the call of a defaulted consteval one is an
+       immediate invocation (/7 of [dcl.init]: a scalar it leaves without a
+       value makes it no constant) */
+    auto declared = c.default_constructor();
+    if (!declared || tried ||
+        declared->constexpr_kind() != ConstexprKind::Consteval)
+        return Optional<Expression>();
+    if (!c.is_const_default_constructible())
+        return context.not_yet(at, "class.default.ctor",
+                               "an implicitly-defined constructor that is "
+                               "an immediate function");
+    auto invoked = ConstantExpressionRules(context).immediate_construction(
+        at, new (context) ValueInitialized(at, Type::of_class(c)), *declared);
+    if (!invoked)
+        return invoked.failure();
     return Optional<Expression>();
 }
 

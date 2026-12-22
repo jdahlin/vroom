@@ -251,12 +251,14 @@ ITANIUM_TERMINAL(PParameterOfLevel, "p")
  *     <template-arg> ::= X <expression> E
  *                    ::= J <template-arg>* E
  *
- * and [impl.clang]'s Q <requires-clause expression> before the E.
+ * and [impl.clang]'s Q <requires-clause expression> before the E, and its
+ * F before the name of a constrained friend.
  */
 ITANIUM_TERMINAL(ITemplateArgs, "I")
 ITANIUM_TERMINAL(XTemplateArgExpression, "X")
 ITANIUM_TERMINAL(JTemplateArgPack, "J")
 ITANIUM_TERMINAL(QRequiresClause, "Q")
+ITANIUM_TERMINAL(FMemberLikeFriend, "F")
 /*
  * [abi:expressions]:
  *

@@ -994,7 +994,8 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             return context.ill_formed(pattern.where(), "temp.inst",
                                       "a friend's type invalid with the "
                                       "template's arguments");
-        if (context.hidden_friend(function->scope(), function->name(),
+        if (!function->trailing_requires_clause() &&
+            context.hidden_friend(function->scope(), function->name(),
                                   context.parameter_list(*parameters)))
             return context.not_yet(pattern.where(), "temp.friend",
                                    "a friend function two specializations "
@@ -1063,8 +1064,46 @@ Checked TemplateRules::instantiate_base(Substitution &substitution,
     return done;
 }
 
+/* [class.dtor]/4: "At the end of the definition of a class, overload
+   resolution is performed among the prospective destructors declared in that
+   class with an empty argument list to select the destructor for the class
+   ... The program is ill-formed if overload resolution fails." */
+Checked TemplateRules::destructor_selected(Substitution &substitution,
+                                           Class pattern, Class made,
+                                           Location at)
+{
+    uint32_t selected = 0;
+    LookupResult prospective =
+        context.lookup_in(pattern.members(), pattern.destructor()->name());
+    bool constrained = false;
+    for (Declaration d : prospective)
+        constrained =
+            constrained || d.as_function()->trailing_requires_clause();
+    if (!constrained)
+        return done;
+    for (Declaration d : prospective) {
+        auto eligible = eligible_member(substitution, *d.as_function());
+        if (!eligible)
+            return eligible.failure();
+        selected += static_cast<uint32_t>(*eligible);
+    }
+    if (selected == 0)
+        return context.ill_formed(at, "class.dtor",
+                                  "no viable destructor found for class '{}'",
+                                  Type::of_class(made));
+    if (selected > 1)
+        return context.ill_formed(at, "class.dtor",
+                                  "destructor of class '{}' is ambiguous",
+                                  Type::of_class(made));
+    return done;
+}
+
 Checked TemplateRules::instantiate_class(Class pattern, Class made)
 {
+    /* (clang: a class explicitly instantiated is where it is named) */
+    Location named_at =
+        context.explicitly_instantiated_at.value_or(pattern.where());
+    context.explicitly_instantiated_at = none_value;
     ImmediateAccess immediate(context);
     if (port::stack_guard_low())
         return context.not_yet(pattern.where(), "temp.inst",
@@ -1157,6 +1196,11 @@ Checked TemplateRules::instantiate_class(Class pattern, Class made)
                 return checked.failure();
         }
     }
+    if (pattern.destructor())
+        if (Checked selected =
+                destructor_selected(substitution, pattern, made, named_at);
+            !selected)
+            return selected;
     /* [class.mem]/7: complete at its closing brace */
     SpecialMemberRules(context).inherit_constructors(made);
     if (Checked laid_out = DeclarationRules(context).close_layout(made);
@@ -1385,6 +1429,15 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
     if (auto function = member.as_function()) {
         DeclaratorScope in(context, context.scope(),
                            object_of_declaration(made, *function));
+        /* [class.dtor]/4: the destructor is the one of the prospective
+           destructors overload resolution selects */
+        auto eligible = eligible_member(substitution, *function);
+        if (!eligible)
+            return eligible.failure();
+        if (!*eligible && member.name().is_destructor())
+            return done;
+        if (member.name().is_destructor() && made.destructor())
+            return done;
         auto returns_substituted = substitution.type(function->return_type());
         if (!returns_substituted)
             return returns_substituted.failure();
@@ -1405,10 +1458,14 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                                      false, function->constexpr_kind(), false);
         if (function->is_static_member())
             declared.mark_static_member(context);
+        if (function->trailing_requires_clause())
+            context.instantiated_from(declared, member);
         if (member.name().is_destructor())
             declared.mark_destructor_of(context, made);
         else if (function->is_constructor())
-            declared.mark_constructor_of(context, made);
+            declared.mark_constructor_of(context, made, *eligible);
+        if (!*eligible)
+            declared.mark_ineligible(context);
         if (declared.object_class() && !declared.is_constructor())
             if (Checked checked =
                     DeclarationRules::instantiated_virtual_function(

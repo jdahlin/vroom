@@ -379,6 +379,8 @@ class Context : public Diagnostics
     OwnedArray<DeclarationIndex> friend_templates;
     /* [temp.inst]/16: the instantiations being made, one inside another */
     uint32_t instantiation_depth = 0;
+    /* where the class about to be instantiated is explicitly instantiated */
+    Optional<Location> explicitly_instantiated_at;
     /* [temp.point]/7: the functions and variables used (Instantiation::Used) whose
        definitions are made at the end of the translation unit, each with
        the depth of the instantiation that used it */
