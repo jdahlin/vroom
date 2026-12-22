@@ -65,7 +65,7 @@ access-overload-set	compiles
 address-argument-deferred-member	not-yet	dcl.decl
 address-of-set-partial-ordering	compiles
 address-pack-and-template-bases	not-yet	dcl.spec.auto
-address_of_temporary	rejects	/source/vroom/.claude/worktrees/sema2-m-names/src/test/cxx/run/address_of_temporary.cpp:13:19: error: the address of an rvalue [expr.unary.op]
+address_of_temporary	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/address_of_temporary.cpp:13:19: error: the address of an rvalue [expr.unary.op]
 adl-call-statement-undeclared	compiles
 adl-class-template-name	compiles
 adl-enum-class-hidden-friend	compiles
@@ -112,7 +112,7 @@ alias-template-own-name	not-yet	expr.unary
 alias-template-pack-after-default	not-yet	expr.unary
 alias-template-pack-mixed	not-yet	expr.unary
 alias-template-packs	compiles
-alias-template-redeclared	rejects	/source/vroom/.claude/worktrees/sema2-m-names/src/test/cxx/run/alias-template-redeclared.cpp:14:26: error: redefinition of a template [basic.def.odr]
+alias-template-redeclared	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/alias-template-redeclared.cpp:14:26: error: redefinition of a template [basic.def.odr]
 alias-template-sfinae-parameter	not-yet	temp.inst
 alias-template-type-constraint	compiles
 alias-unused-parameter-call	compiles
@@ -361,7 +361,7 @@ class.access-each-use	not-yet	temp.names
 class.access-member-template	compiles
 class.access-overload-after-private	compiles
 class.access.member-class-template-static-definition	compiles
-class.access.member-definition-template-head	rejects	/source/vroom/.claude/worktrees/sema2-m-names/src/test/cxx/run/class.access.member-definition-template-head.cpp:19:22: error: 'Category' is a private member of 'Collector' [class.access]
+class.access.member-definition-template-head	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/class.access.member-definition-template-head.cpp:19:22: error: 'Category' is a private member of 'Collector' [class.access]
 class.access.member-template-definition-nested	compiles
 class.access.out-of-class-template-member	not-yet	temp.dep.type
 class.base.init-aggregate-base	compiles
@@ -1112,6 +1112,7 @@ expr.ass-empty-member-through-reference	not-yet	dcl.attr.nouniqueaddr
 expr.ass-overloaded-right-operand-first	compiles
 expr.call-ellipsis-class-argument-unevaluated	not-yet	basic.lookup.qual
 expr.call-ellipsis-class	not-yet	expr.call
+expr.call-narrowed-result	compiles
 expr.comma-class-prvalue	compiles
 expr.comma-unevaluated-temporary	not-yet	temp.inst
 expr.compound-temporaries-of-inlined-arguments	compiles
@@ -1782,7 +1783,7 @@ nested-class-member-template	not-yet	temp.arg.explicit
 nested-class-members-before-declaration	compiles
 nested-class-members	compiles
 nested-class-of-own-type	not-yet	dcl.init.list
-nested-default-member-initializer-later-member	rejects	/source/vroom/.claude/worktrees/sema2-m-names/src/test/cxx/run/nested-default-member-initializer-later-member.cpp:7:23: error: use of undeclared identifier 'invalid' [basic.lookup.unqual]
+nested-default-member-initializer-later-member	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/nested-default-member-initializer-later-member.cpp:7:23: error: use of undeclared identifier 'invalid' [basic.lookup.unqual]
 nested-name-lookup-ignores-variables	compiles
 nested-name-of-waiting-specialization	not-yet	temp.inst
 new-aggregate-parenthesized-list	not-yet	over.oper
@@ -2697,7 +2698,7 @@ temp.class.order-non-type-pack-elements	not-yet	dcl.decl
 temp.class.order-trailing-packs	not-yet	temp.variadic
 temp.class.order.function-parameter-pack	not-yet	temp.variadic
 temp.class.spec-constraint-judged-early	compiles
-temp.class.spec-integral-parameter-of-another-type	rejects	/source/vroom/.claude/worktrees/sema2-m-names/src/test/cxx/run/temp.class.spec-integral-parameter-of-another-type.cpp:10:8: error: class template partial specialization does not specialize any template argument; to define the primary template, remove the template argument list [temp.class.spec]
+temp.class.spec-integral-parameter-of-another-type	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/temp.class.spec-integral-parameter-of-another-type.cpp:10:8: error: class template partial specialization does not specialize any template argument; to define the primary template, remove the template argument list [temp.class.spec]
 temp.class.spec-member-variable-template	not-yet	dcl.decl
 temp.class.spec-nested-argument	not-yet	temp.dep.constexpr
 temp.class.spec-nested-template-id-argument	not-yet	temp.dep.constexpr
@@ -2803,7 +2804,7 @@ temp.explicit.member-templates	not-yet	temp.pre
 temp.explicit.variable-template	not-yet	temp.explicit
 temp.friend-constraint-class-scope	not-yet	temp.friend
 temp.friend-global-qualified-template	not-yet	temp.friend
-temp.friend-member-class-template-declared-in-enclosing-class	rejects	/source/vroom/.claude/worktrees/sema2-m-names/src/test/cxx/run/temp.friend-member-class-template-declared-in-enclosing-class.cpp:13:30: error: 'a' is a private member of 'Outer::Handle' [class.access]
+temp.friend-member-class-template-declared-in-enclosing-class	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/temp.friend-member-class-template-declared-in-enclosing-class.cpp:13:30: error: 'a' is a private member of 'Outer::Handle' [class.access]
 temp.friend-specialization-access	compiles
 temp.friend-then-defaults	not-yet	temp.dep.candidate
 temp.friend.namespace-qualified-template	compiles
@@ -2888,7 +2889,7 @@ temp.param.ctad-nttp	not-yet	temp.dep.type
 temp.param.declarator-forms-dependent	not-yet	dcl.decl
 temp.param.declarator-forms	not-yet	dcl.decl
 temp.param.qualified-type-constraint	compiles
-temp.param.redeclaration-defaults	rejects	/source/vroom/.claude/worktrees/sema2-m-names/src/test/cxx/run/temp.param.redeclaration-defaults.cpp:26:37: error: a template parameter missing a default argument after one that has one [temp.param]
+temp.param.redeclaration-defaults	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/temp.param.redeclaration-defaults.cpp:26:37: error: a template parameter missing a default argument after one that has one [temp.param]
 temp.pre-instantiation-in-c-linkage-function	not-yet	temp.friend
 temp.res-forward-member-class	not-yet	temp.class
 temp.res-no-implicit-typename-in-member-body	compiles

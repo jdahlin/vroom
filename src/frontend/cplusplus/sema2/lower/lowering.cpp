@@ -462,6 +462,9 @@ void Lowering::function(Function f, Optional<Symbol> as)
         } else
             b.trap();
     }
+    if (auto scalar = scalar_of(returns))
+        if (*scalar == Scalar::I32 || *scalar == Scalar::U32)
+            back_end.returns_int32(symbol);
     finish_body(f.where(), symbol, built, b);
     if (as || defined_where_used(f) || !of)
         return;

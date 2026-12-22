@@ -129,6 +129,14 @@ default.
 - For the same target a class with virtual bases has the Itanium layout, not
   vbptr and vtordisp (sema1 too, TODO.md).
 
+- About 140 attributes are accepted as hints (`rules/declaration/attributes.cpp`)
+  though some change the program or must be diagnosed: `noinline`, `optnone`,
+  `returns_twice`, `error`, `disable_tail_calls`, `tls_model`, ...
+
+What the back ends read from C's types and symbols, not from the VIR, is a
+trap: sema2 gives them none.  Found so: variadic, the 32-bit result, arm64's
+result registers.  `VTEST_QEMU=1 vtest sema2-run` runs the programs as arm64.
+
 ## Switching
 
 sema2 becomes the default when: every row is judged and none in scope is
