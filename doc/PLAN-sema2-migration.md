@@ -134,11 +134,33 @@ ABI and lowering, a sweep of the whole inventory.  sema1's source decides
 what to implement, not the list of failing programs.  This section is kept
 current; it is where work resumes.
 
-- **Package**: verification (before the port goes on).
-- **Groups done**: none.
-- **Next**: a downcast through a virtual base
-  (`rules/expression/cast-expression.cpp`).
-- **Open dependencies**: none recorded.
+- **Package**: templates.
+- **Groups done**: verification: downcasts through virtual bases; the x86
+  header intrinsics' signatures; empty packs' substitution; `sema2-claims`
+  compares sets of observations in both directions; nested classes' default
+  member initializers (with a data-size layout fix the comparison found).
+- **Next**: substitute member template declarations at class instantiation
+  (`rules/template/instantiation.cpp`, the class's member loop; below).
+- **Open dependencies**, found by verification:
+  - templates: `template<class T> struct M { template<typename T::type> static
+    void f(int); static int &f(...); }; M<int>::f(0)` is accepted, clang
+    rejects it.  A templated nested class's default member initializers are
+    analysed at its own end, so they cannot name later members of the
+    enclosing template.
+  - names: an `extern "C"` variable declared in two namespaces is two
+    entities, [dcl.link]/7 says one (functions and a second definition
+    likely too).
+  - declarations: a second declaration of an aligned typedef-name is refused
+    (`typedef-aligned-class-name`, the one file `sema2-claims` still fails).
+  - builtins: lowering refuses `__cpuid`/`__cpuidex` with two or three
+    operands and `xgetbv`.
+  - claims: most observations one side alone has are unexamined:
+    sema1's lookups of names in clang's intrinsic headers, and sema2's many
+    more claims (`vtest sema2-claims --observations` lists them).
+- **Results**: `vtest sema2` 503 agree, 0 wrong; 2,796 of 3,361 programs
+  compile, 564 not yet, 1 rejected; `sema2-run -O2` all pass, `-O0` 30 differ
+  in symbols; `sema2-claims` 1 file differs, 22 lookup places partial;
+  `cxx-run` passes at -O0 and -O2, also with VIR's verifiers.
 - **Baseline** (`8012183c62`): `vtest sema2` 503 agree, 0 wrong; 2,790 of
   3,356 programs compile, 2 rejected; `sema2-run -O2` all pass, `-O0` 30
   differ in symbols; `sema2-claims` 5 files differ; the manifest 16.2% of
@@ -167,11 +189,8 @@ default.
   of closures, member aliases and constraints; `vtest sema2-run -O 0`
   lists them.
 
-Two programs are rejected.  `address_of_temporary` takes the address of an
+One program is rejected: `address_of_temporary` takes the address of an
 rvalue, an error clang lets a flag turn into a warning.
-`nested-default-member-initializer-later-member` is valid, and refusing it a
-bug: a nested class's default member initializers are analysed at the end of
-that class, not of the outermost one ([class.mem]/6).
 
 Refused for the Microsoft ABI target, where sema1 has them: pointers to
 members (values, locals, calls) and classes with a destructor passed by
