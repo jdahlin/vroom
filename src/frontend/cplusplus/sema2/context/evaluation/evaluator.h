@@ -481,7 +481,9 @@ class Evaluator
     /* (builtin-arithmetic.cpp) */
     Optional<uint64_t>
     arithmetic_builtin(Expression call, BuiltinId id,
-                       CheckedSpan<const uint64_t> operands) const;
+                       CheckedSpan<const uint64_t> operands,
+                       CheckedSpan<const common::UInt128> floats) const;
+    Evaluated signed_magnitude(Expression call, BuiltinId id);
     /* a call of `f` for the object `object`, with the arguments of
        `call` when it has them; `bound`: the parameters made already */
     Evaluated invoke(Expression call, Function f, ConstantAddress object,

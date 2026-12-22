@@ -198,6 +198,51 @@ void objects()
     CHECK(braced + long(braced) == 4);
 }
 
+constexpr bool k_nan = __builtin_isnan(__builtin_nanl(""));
+constexpr bool k_inf = __builtin_isinf(__builtin_infl());
+constexpr bool k_negative = __builtin_signbit(-0.0L);
+constexpr bool k_ordered = __builtin_isgreater(2.0L, 1.0L);
+constexpr bool k_unordered = __builtin_isunordered(__builtin_nanl(""), 1.0L);
+constexpr long double k_three = __builtin_fabsl(-3.0L);
+constexpr long double k_minus = __builtin_copysignl(3.0L, -0.0L);
+static_assert(k_nan && k_inf && k_negative && k_ordered && k_unordered);
+static_assert(k_three == 3 && k_minus == -3);
+static_assert(__builtin_fpclassify(1, 2, 3, 4, 5, __builtin_infl()) == 2);
+static_assert(__builtin_copysign(2.0, -1.0) == -2.0);
+long double g_copied = __builtin_copysignl(1.5L, -0.0L);
+long double g_huge = __builtin_huge_vall();
+
+/* the classification and sign builtins of values known at run time */
+void builtins()
+{
+    volatile long double zero = 0;
+    long double x = -2.5L + zero, z = zero, nan = z / z, inf = 1 / z;
+    CHECK(g_copied == -1.5L && g_huge == inf);
+    CHECK(__builtin_fabsl(x) == 2.5L && __builtin_copysignl(3, x) == -3);
+    CHECK(__builtin_copysignl(x, 1.0L) == 2.5L);
+    CHECK(__builtin_copysignl(inf, -z) == -inf);
+    CHECK(__builtin_signbit(x) && __builtin_signbitl(x));
+    CHECK(!__builtin_signbit(z) && __builtin_signbit(-z));
+    CHECK(__builtin_isnan(nan) && !__builtin_isnan(inf));
+    CHECK(__builtin_isinf(inf) && __builtin_isinf(-inf));
+    CHECK(!__builtin_isinf(nan) && !__builtin_isinf(x));
+    CHECK(__builtin_isfinite(x) && !__builtin_isfinite(inf));
+    CHECK(__builtin_isnormal(x) && !__builtin_isnormal(z));
+    CHECK(__builtin_iszero(-z) && !__builtin_issubnormal(x));
+    CHECK(__builtin_isinf_sign(inf) == 1 && __builtin_isinf_sign(-inf) == -1);
+    CHECK(__builtin_isinf_sign(x) == 0);
+    CHECK(__builtin_fpclassify(1, 2, 3, 4, 5, nan) == 1);
+    CHECK(__builtin_fpclassify(1, 2, 3, 4, 5, inf) == 2);
+    CHECK(__builtin_fpclassify(1, 2, 3, 4, 5, x) == 3);
+    CHECK(__builtin_fpclassify(1, 2, 3, 4, 5, z) == 5);
+    CHECK(__builtin_isfpclass(x, 8) && !__builtin_isfpclass(x, 0x100));
+    CHECK(__builtin_isless(x, z) && !__builtin_isgreater(x, z));
+    CHECK(!__builtin_islessequal(nan, z) && __builtin_isunordered(x, nan));
+    CHECK(__builtin_islessgreater(x, z) && __builtin_isgreaterequal(x, x));
+    CHECK(__builtin_powil(x, 3) == -15.625L);
+    CHECK(__builtin_powi(-2.0, 3) == -8);
+}
+
 /* what a double does not hold */
 void precision()
 {
@@ -220,6 +265,7 @@ int main()
     comparisons();
     conversions();
     objects();
+    builtins();
     precision();
     printf("%d %d\n", failed, (int)(sizeof(S) == sizeof(long double)));
     return failed != 0;

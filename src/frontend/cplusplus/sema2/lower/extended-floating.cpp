@@ -19,6 +19,7 @@ namespace cplusplus::sema2
 using codegen::gen::Binary;
 using codegen::gen::Compare;
 using codegen::gen::FunctionBuilder;
+using codegen::gen::Passing;
 using codegen::gen::Runtime;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
@@ -320,6 +321,311 @@ Value Lowering::float_compare(Compare c, Value x, Value y, WideKind kind,
     Value result = wide_call(helpers[static_cast<size_t>(c)], {given.data(), 2},
                              Scalar::I32, b);
     return b.compare(c, result, b.integer(vir::Type::I32, 0), true);
+}
+
+/* the class of the number at `x`, the one bit of __builtin_isfpclass's
+   mask: 1 a signaling NaN, 2 a quiet one; of a negative number 4 infinite,
+   8 normal, 16 subnormal, 32 zero; of a positive one 64 zero, 128
+   subnormal, 256 normal, 512 infinite */
+Value Lowering::float_class(Value x, WideKind kind, FunctionBuilder &b)
+{
+    auto number = [&](uint64_t v) {
+        return b.integer(vir::Type::I64, static_cast<int64_t>(v));
+    };
+    auto op = [&](Binary o, Value left, Value right) {
+        return b.binary(o, left, right, false, false);
+    };
+    auto is = [&](Value left, Compare c, uint64_t right) {
+        return b.compare(c, left, number(right), false);
+    };
+    Value low = wide_word(x, 0, false, b);
+    Value high = wide_word(x, 1, false, b);
+    /* x87's integer bit and 63 of fraction in the low word, the sign and
+       exponent below them; binary128's from the top of the high word */
+    uint32_t sign_at = 15;
+    uint64_t quiet = uint64_t{1} << 62;
+    Value quiet_word = low;
+    Value fraction = op(Binary::And, low, number(INT64_MAX));
+    Value significand = low;
+    Value exponent = op(Binary::And, high, number(0x7fff));
+    if (kind == WideKind::Binary128) {
+        sign_at = 63;
+        quiet = uint64_t{1} << 47;
+        quiet_word = high;
+        fraction =
+            op(Binary::Or, low, op(Binary::And, high, number(0xffffffffffff)));
+        significand = fraction;
+        exponent = op(Binary::And,
+                      b.binary(Binary::Shr, high, number(48), false, false),
+                      number(0x7fff));
+    }
+    Value negative = is(op(Binary::And, high, number(uint64_t{1} << sign_at)),
+                        Compare::Ne, 0);
+    Value most = is(exponent, Compare::Eq, 0x7fff);
+    Value least = is(exponent, Compare::Eq, 0);
+    Value empty = is(fraction, Compare::Eq, 0);
+    Value nothing = is(significand, Compare::Eq, 0);
+    Value quiet_bit =
+        is(op(Binary::And, quiet_word, number(quiet)), Compare::Ne, 0);
+    auto word = [&](uint32_t v) {
+        return b.integer(vir::Type::I32, static_cast<int64_t>(v));
+    };
+    auto no = [&](Value flag) { return op(Binary::Xor, flag, word(1)); };
+    /* `flag` times the bit of its sign */
+    auto signed_class = [&](Value flag, uint32_t positive, uint32_t minus) {
+        Value bit = op(Binary::Sub, word(positive),
+                       op(Binary::Mul, negative, word(positive - minus)));
+        return op(Binary::Mul, flag, bit);
+    };
+    Value nan = op(Binary::And, most, no(empty));
+    Value made = op(Binary::Mul, op(Binary::And, nan, no(quiet_bit)), word(1));
+    made = op(Binary::Or, made,
+              op(Binary::Mul, op(Binary::And, nan, quiet_bit), word(2)));
+    made = op(Binary::Or, made,
+              signed_class(op(Binary::And, most, empty), 512, 4));
+    made = op(Binary::Or, made,
+              signed_class(op(Binary::And, no(most), no(least)), 256, 8));
+    made = op(Binary::Or, made,
+              signed_class(op(Binary::And, least, no(nothing)), 128, 16));
+    return op(Binary::Or, made,
+              signed_class(op(Binary::And, least, nothing), 64, 32));
+}
+
+/* the object at `out`: the magnitude of the one at `x`, the sign of the one
+   at `sign` if there is one */
+void Lowering::float_copy_sign(Value out, Value x, Optional<Value> sign,
+                               WideKind kind, FunctionBuilder &b)
+{
+    uint32_t at = 15;
+    if (kind == WideKind::Binary128)
+        at = 63;
+    Value mask =
+        b.integer(vir::Type::I64, static_cast<int64_t>(uint64_t{1} << at));
+    Value high =
+        b.binary(Binary::Or, wide_word(x, 1, false, b), mask, false, false);
+    high = b.binary(Binary::Xor, high, mask, false, false);
+    if (sign)
+        high = b.binary(Binary::Or, high,
+                        b.binary(Binary::And, wide_word(*sign, 1, false, b),
+                                 mask, false, false),
+                        false, false);
+    store_wide(out, wide_word(x, 0, false, b), high, false, b);
+}
+
+/* [impl.clang]: a builtin of an operand or a result VIR has no scalar of;
+   none: not one of these */
+Optional<Value> Lowering::float_builtin(Expression e, FunctionBuilder &b,
+                                        Optional<Value> into)
+{
+    BuiltinId id = e.called().builtin();
+    auto result = [&]() { return into.value_or(temporary(e.type(), b)); };
+    ScratchFrame<Value> values(context.scratch);
+    WideKind kind = WideKind::None;
+    switch (id) {
+    case BuiltinId::IsNan:
+    case BuiltinId::IsInf:
+    case BuiltinId::IsFinite:
+    case BuiltinId::IsNormal:
+    case BuiltinId::IsSubnormal:
+    case BuiltinId::IsZero:
+    case BuiltinId::IsSignaling:
+    case BuiltinId::IsInfSign:
+    case BuiltinId::Signbit:
+    case BuiltinId::IsFpClass:
+    case BuiltinId::FpClassify:
+    case BuiltinId::IsGreater:
+    case BuiltinId::IsGreaterEqual:
+    case BuiltinId::IsLess:
+    case BuiltinId::IsLessEqual:
+    case BuiltinId::IsLessGreater:
+    case BuiltinId::IsUnordered:
+    case BuiltinId::Fabsl:
+    case BuiltinId::CopySign:
+        break;
+    default:
+        return none_value;
+    }
+    /* (the answers of fpclassify and the mask of isfpclass are int, the
+       numbers of the type) */
+    for (Expression argument : e.arguments()) {
+        WideKind of = wide_kind(argument.type());
+        if (!is_extended(of)) {
+            values.append(expression(argument, b));
+            continue;
+        }
+        kind = of;
+        values.append(wide_address(argument, b));
+    }
+    if (!is_extended(kind))
+        return none_value;
+    auto word = [&](uint32_t v) {
+        return b.integer(vir::Type::I32, static_cast<int64_t>(v));
+    };
+    auto op = [&](Binary o, Value left, Value right) {
+        return b.binary(o, left, right, false, false);
+    };
+    auto compared = [&](Compare c, Value x, Value y) {
+        return float_compare(c, x, y, kind, b);
+    };
+    auto among = [&](Value of, uint32_t classes) {
+        return b.compare(Compare::Ne, op(Binary::And, of, word(classes)),
+                         word(0), false);
+    };
+    switch (id) {
+    case BuiltinId::Fabsl: {
+        Value out = result();
+        float_copy_sign(out, values[0], none_value, kind, b);
+        return out;
+    }
+    case BuiltinId::CopySign: {
+        Value out = result();
+        float_copy_sign(out, values[0], values[1], kind, b);
+        return out;
+    }
+    case BuiltinId::IsGreater:
+        return compared(Compare::Gt, values[0], values[1]);
+    case BuiltinId::IsGreaterEqual:
+        return compared(Compare::Ge, values[0], values[1]);
+    case BuiltinId::IsLess:
+        return compared(Compare::Lt, values[0], values[1]);
+    case BuiltinId::IsLessEqual:
+        return compared(Compare::Le, values[0], values[1]);
+    case BuiltinId::IsLessGreater: {
+        Value less = compared(Compare::Lt, values[0], values[1]);
+        return op(Binary::Or, less,
+                  compared(Compare::Gt, values[0], values[1]));
+    }
+    case BuiltinId::IsUnordered: {
+        Value x_is_nan = compared(Compare::Ne, values[0], values[0]);
+        return op(Binary::Or, x_is_nan,
+                  compared(Compare::Ne, values[1], values[1]));
+    }
+    case BuiltinId::Signbit: {
+        uint32_t at = 15;
+        if (kind == WideKind::Binary128)
+            at = 63;
+        Value bit = b.binary(Binary::Shr, wide_word(values[0], 1, false, b),
+                             b.integer(vir::Type::I64, at), false, false);
+        return b.convert(op(Binary::And, bit, b.integer(vir::Type::I64, 1)),
+                         Scalar::U64, Scalar::I32);
+    }
+    case BuiltinId::FpClassify: {
+        Value of = float_class(values[5], kind, b);
+        /* (a NaN, an infinity, a normal number, a subnormal, a zero) */
+        static constexpr std::array<uint32_t, 5> classes = {0x3, 0x204, 0x108,
+                                                            0x90, 0x60};
+        Value made = word(0);
+        for (uint32_t i = 0; i < classes.size(); i++) {
+            Value mask = op(Binary::Sub, word(0), among(of, classes[i]));
+            made = op(Binary::Or, made, op(Binary::And, mask, values[i]));
+        }
+        return made;
+    }
+    default:
+        break;
+    }
+    Value of = float_class(values[0], kind, b);
+    switch (id) {
+    case BuiltinId::IsNan:
+        return among(of, 0x3);
+    case BuiltinId::IsInf:
+        return among(of, 0x204);
+    case BuiltinId::IsFinite:
+        return among(of, 0x1f8);
+    case BuiltinId::IsNormal:
+        return among(of, 0x108);
+    case BuiltinId::IsSubnormal:
+        return among(of, 0x90);
+    case BuiltinId::IsZero:
+        return among(of, 0x60);
+    case BuiltinId::IsSignaling:
+        return among(of, 0x1);
+    case BuiltinId::IsInfSign:
+        return op(Binary::Sub, among(of, 0x200), among(of, 0x4));
+    default:
+        break;
+    }
+    auto classes = constant(*std::next(e.arguments().begin()));
+    if (!classes) {
+        refuse(e.where(), "expr.call", "lowering a builtin of this type");
+        return word(0);
+    }
+    return among(of, static_cast<uint32_t>(*classes));
+}
+
+/* [impl.clang]: __builtin_powi, a call of compiler-rt's (libgcc's) of the
+   number's format */
+Value Lowering::power_of_integer(Expression e, FunctionBuilder &b,
+                                 Optional<Value> into)
+{
+    WideKind kind = wide_kind(e.type());
+    auto argument = e.arguments().begin();
+    Value x = expression(*argument, b);
+    Value n = expression(*++argument, b);
+    Scalar type = scalar_of(e.type()).value_or(Scalar::F64);
+    codegen::gen::Signature signature;
+    OwnedArray<Value> words;
+    const char *name = "__powidf2";
+    if (type == Scalar::F32 && kind == WideKind::None)
+        name = "__powisf2";
+    else if (kind == WideKind::X87)
+        name = "__powixf2";
+    else if (kind == WideKind::Binary128)
+        name = "__powitf2";
+    if (kind == WideKind::None) {
+        signature.result(type);
+        signature.parameter(type);
+        words.append(b.to_piece(x, type));
+    } else {
+        Passing p = wide_passing(kind, false);
+        signature.result(wide_passing(kind, true));
+        signature.parameter(p);
+        if (p.kind == Passing::Kind::Memory) {
+            words.append(x);
+        } else {
+            std::array<Value, 4> pieces;
+            b.load_pieces(p, x, 16, pieces.data());
+            for (uint32_t i = 0; i < p.pieces; i++)
+                words.append(pieces[i]);
+        }
+    }
+    signature.parameter(Scalar::I32);
+    words.append(b.to_piece(n, Scalar::I32));
+    Symbol library = back_end.declared_function(name, strlen(name));
+    Value callee = b.symbol_address(library.reference());
+    if (kind == WideKind::None)
+        return b.call(callee, signature, words.data(), words.size(), type,
+                      true);
+    Value out = into.value_or(temporary(e.type(), b));
+    Passing whole = wide_passing(kind, true);
+    std::array<Value, 4> pieces;
+    b.call(callee, signature, words.data(), words.size(), &whole,
+           pieces.data());
+    b.store_pieces(whole, out, 16, pieces.data());
+    return out;
+}
+
+/* a NaN of another string than a literal's: the C library's */
+Value Lowering::wide_nan(Expression e, Value text, FunctionBuilder &b,
+                         Optional<Value> into)
+{
+    WideKind kind = wide_kind(e.type());
+    const char *name = "nanl";
+    if (e.called().builtin() == BuiltinId::SignalingNan)
+        name = "nansl";
+    if (e.type().representation() == FundamentalType::Float128)
+        name = "nanf128";
+    Value out = into.value_or(temporary(e.type(), b));
+    Passing whole = wide_passing(kind, true);
+    codegen::gen::Signature signature;
+    signature.result(whole);
+    signature.parameter(Scalar::Ptr);
+    Symbol library = back_end.declared_function(name, strlen(name));
+    std::array<Value, 4> pieces;
+    b.call(b.symbol_address(library.reference()), signature, &text, 1, &whole,
+           pieces.data());
+    b.store_pieces(whole, out, 16, pieces.data());
+    return out;
 }
 
 } // namespace cplusplus::sema2

@@ -288,6 +288,9 @@ SEMA2_ALIASES |= dict.fromkeys(
     ('memchr', 'memcpy', 'memmove', 'memset', 'strcmp', 'strlen'), 'string.h')
 SEMA2_LIBRARY = ('memchr', 'memcmp', 'memcpy', 'memmove', 'memset', 'strcmp',
                  'strlen', 'abs', 'labs', 'llabs')
+# the library functions' builtin forms that clang computes itself, of their
+# own prototypes
+SEMA2_OPERATIONS = {'Copysign': 'CopySign', 'PowI': 'Powi'}
 SEMA2_BASES = {
     'void': 'Void', 'bool': 'Bool', 'char': 'Char',
     'signed char': 'SignedChar', 'unsigned char': 'UnsignedChar',
@@ -329,6 +332,7 @@ SEMA2_FAMILIES = {
     'IsSubnormal': ('IsSubnormal', 1, 1), 'IsZero': ('IsZero', 1, 1),
     'IsSignaling': ('IsSignaling', 1, 1), 'IsInfSign': ('IsInfSign', 1, 1),
     'Signbit': ('Signbit', 1, 1), 'IsFPClass': ('IsFpClass', 2, 2),
+    'SignbitF': ('Signbit', 1, 1), 'SignbitL': ('Signbit', 1, 1),
     'FPClassify': ('FpClassify', 6, 6),
     'IsGreater': ('IsGreater', 2, 2),
     'IsGreaterEqual': ('IsGreaterEqual', 2, 2), 'IsLess': ('IsLess', 2, 2),
@@ -520,7 +524,9 @@ def sema2_families(rows, taken):
                 'C11AtomicInit', 'C11AtomicCompareExchangeStrong',
                 'C11AtomicCompareExchangeWeak'):
             continue
-        if record in SEMA2_FAMILIES:
+        if record in SEMA2_OPERATIONS:
+            id_, custom = SEMA2_OPERATIONS[record], []
+        elif record in SEMA2_FAMILIES:
             id_, *custom = SEMA2_FAMILIES[record]
         elif 'CustomTypeChecking' in row['attributes']:
             continue
@@ -586,7 +592,8 @@ def generate_sema2(reader):
     operations = ''.join(f'    {name},\n' for name in dict.fromkeys(
         (*SEMA2_X86_OPERATIONS.values(), 'ExtractLane', 'InsertLane',
          *SEMA2_X86_HEADER_OPERATIONS)))
-    ids = ['Library', *(entry[1] for entry in SEMA2_BUILTINS)]
+    ids = ['Library', *SEMA2_OPERATIONS.values(),
+           *(entry[1] for entry in SEMA2_BUILTINS)]
     ids += ['VaArg', 'X86']
     ids += (family[0] for family in SEMA2_FAMILIES.values())
     ids = list(dict.fromkeys(ids))

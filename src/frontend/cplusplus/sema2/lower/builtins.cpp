@@ -433,6 +433,21 @@ Value BuiltinCode::classification(BuiltinId id, BuiltinOperand of,
     return made;
 }
 
+/* [impl.clang]: the magnitude of `x`, the sign of `sign` */
+Value BuiltinCode::copy_sign(BuiltinOperand x, BuiltinOperand sign)
+{
+    FloatingFormat format = floating_format(x.scalar);
+    auto number = [&](uint64_t v) {
+        return b.integer(format.type, static_cast<int64_t>(v));
+    };
+    Value magnitude = op(Binary::And, b.bitcast(x.value, format.type),
+                         number(format.sign - 1));
+    Value taken = op(Binary::And, b.bitcast(sign.value, format.type),
+                     number(format.sign));
+    return b.bitcast(op(Binary::Or, magnitude, taken),
+                     codegen::gen::scalar_type(x.scalar));
+}
+
 /* __builtin_fpclassify's answers, for a NaN, an infinity, a normal and a
    subnormal number and zero */
 Value BuiltinCode::classify(const ScratchFrame<Value> &answers,
@@ -524,8 +539,9 @@ static bool object_bits(const Context &context, Type type, uint64_t base,
         uint64_t size = layout->size;
         /* (x87's: ten bytes of its sixteen) */
         if (type.is_floating_point() &&
-            type.fundamental_type() == FundamentalType::LongDouble)
-            return false;
+            context.float_format(type.representation()) ==
+                common::FloatFormat::X87Extended)
+            size = 10;
         for (uint64_t i = 0; i < size; i++)
             bits[base + i] = 0xff;
         return true;
@@ -786,6 +802,13 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
             size = 0;
         return b.integer(vir::Type::I64, size);
     }
+    if (id == BuiltinId::Powi)
+        return power_of_integer(e, b, into);
+    if (auto made = float_builtin(e, b, into))
+        return *made;
+    if ((id == BuiltinId::QuietNan || id == BuiltinId::SignalingNan) &&
+        is_extended(wide_kind(e.type())))
+        return wide_nan(e, expression(*e.arguments().begin(), b), b, into);
     Scalar to = Scalar::I32;
     ScratchFrame<Value> values(context.scratch);
     std::array<BuiltinOperand, 8> operands;
@@ -925,7 +948,11 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
         return nan(e, values[0], b);
     case BuiltinId::Fabs:
     case BuiltinId::Fabsf:
+    /* (a long double that is a double) */
+    case BuiltinId::Fabsl:
         return b.absolute(values[0]);
+    case BuiltinId::CopySign:
+        return code.copy_sign(operands[0], operands[1]);
     case BuiltinId::ReturnAddress:
     case BuiltinId::FrameAddress: {
         auto level = constant(*e.arguments().begin());

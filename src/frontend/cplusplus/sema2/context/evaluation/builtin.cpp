@@ -289,10 +289,38 @@ Evaluated Evaluator::carried(Expression call, bool subtract)
                                         type.representation()));
 }
 
+/* fabs and copysign: the first operand's magnitude, the second's sign or
+   none */
+Evaluated Evaluator::signed_magnitude(Expression call, BuiltinId id)
+{
+    FundamentalType which = call.type().representation();
+    common::UInt128 sign_bit = common::UInt128{1} << 127;
+    common::UInt128 made = 0;
+    common::UInt128 sign = 0;
+    uint32_t i = 0;
+    for (Expression argument : call.arguments()) {
+        Evaluated operand = prvalue(argument);
+        if (!operand)
+            return operand;
+        common::UInt128 bits =
+            context.binary128_of(held(operand, argument.type()), which);
+        if (i++ == 0)
+            made = bits;
+        else
+            sign = bits & sign_bit;
+    }
+    made &= ~sign_bit;
+    if (id == BuiltinId::CopySign)
+        made |= sign;
+    return valued(context.floating_value(made, which));
+}
+
 /* a builtin of numbers alone: its operands' values, then its own */
 Evaluated Evaluator::arithmetic(Expression call, BuiltinId id)
 {
     std::array<uint64_t, 6> operands = {};
+    /* (the floating operands, in binary128's form) */
+    std::array<common::UInt128, 6> floats = {};
     uint32_t count = 0;
     for (Expression argument : call.arguments()) {
         /* (the value of an address is not known) */
@@ -303,13 +331,18 @@ Evaluated Evaluator::arithmetic(Expression call, BuiltinId id)
         Evaluated operand = prvalue(argument);
         if (!operand)
             return operand;
+        Type type = argument.type();
+        if (type.is_floating_point())
+            floats[count] = context.binary128_of(held(operand, type),
+                                                 type.representation());
         operands[count++] = operand.value;
     }
     /* (the infinity of a long double) */
     if (!count)
         return unsupported(call, "the value of this builtin");
     auto made = arithmetic_builtin(
-        call, id, CheckedSpan<const uint64_t>(operands.data(), count));
+        call, id, CheckedSpan<const uint64_t>(operands.data(), count),
+        CheckedSpan<const common::UInt128>(floats.data(), count));
     if (!made)
         return violated(Violation::None, call);
     return value(*made);
@@ -340,15 +373,10 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
     }
     case BuiltinId::Abs:
     case BuiltinId::LAbs:
-    case BuiltinId::LLAbs:
-    case BuiltinId::Fabs:
-    case BuiltinId::Fabsf: {
+    case BuiltinId::LLAbs: {
         Evaluated operand = prvalue(*call.arguments().begin());
         if (!operand)
             return operand;
-        /* (a double's bits, of a float too) */
-        if (builtin == BuiltinId::Fabs || builtin == BuiltinId::Fabsf)
-            return value(operand.value & ~(uint64_t{1} << 63));
         if (!(operand.value >> 63))
             return operand;
         return operated(call,
@@ -357,6 +385,11 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
                                             call.type().representation()),
                         {});
     }
+    case BuiltinId::Fabs:
+    case BuiltinId::Fabsf:
+    case BuiltinId::Fabsl:
+    case BuiltinId::CopySign:
+        return signed_magnitude(call, builtin);
     case BuiltinId::ObjectSize:
         return object_size(call);
     /* (its operand is not evaluated) */
@@ -393,9 +426,6 @@ Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
        type T" */
     case BuiltinId::Launder:
         return prvalue(*call.arguments().begin());
-    case BuiltinId::Fabsl:
-        return unsupported(call.where(), "lex.fcon",
-                           "the value of a long double");
     /* (expressions of their own, builtin-call.cpp) */
     case BuiltinId::None:
     case BuiltinId::AddressOf:

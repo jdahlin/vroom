@@ -5,7 +5,7 @@
  * (evaluator.h; what lower/builtins.cpp emits of run-time operands).
  */
 #include <bit>
-#include <limits>
+#include "common/softfloat.h"
 #include "evaluator.h"
 
 namespace cplusplus::sema2
@@ -113,39 +113,39 @@ static Optional<uint64_t> bit_value(BuiltinId id, uint64_t x, unsigned width)
     }
 }
 
-/* the classes of a number as __builtin_isfpclass's mask has them */
-static uint32_t floating_class(uint64_t bits, bool single)
+/* the classes of a number as __builtin_isfpclass's mask has them; `bits`:
+   its value in binary128's form, `least`: the exponent of its format's
+   smallest normal number there */
+static uint32_t floating_class(common::UInt128 bits, uint32_t least)
 {
-    auto x = std::bit_cast<double>(bits);
-    if (x != x) {
-        if (bits >> 51 & 1)
+    auto exponent = static_cast<uint32_t>(bits >> 112) & 0x7fff;
+    common::UInt128 fraction = bits & ((common::UInt128{1} << 112) - 1);
+    if (exponent == 0x7fff && fraction != 0) {
+        if (bits >> 111 & 1)
             return 0x2;
         return 0x1;
     }
-    double least = std::numeric_limits<double>::min();
-    if (single)
-        least = std::numeric_limits<float>::min();
-    auto magnitude = std::bit_cast<double>(bits & ~(uint64_t{1} << 63));
     uint32_t negative = 0x8;
     uint32_t positive = 0x100;
-    if (magnitude == 0) {
+    if (exponent == 0 && fraction == 0) {
         negative = 0x20;
         positive = 0x40;
-    } else if (magnitude == std::numeric_limits<double>::infinity()) {
+    } else if (exponent == 0x7fff) {
         negative = 0x4;
         positive = 0x200;
-    } else if (magnitude < least) {
+    } else if (exponent < least) {
         negative = 0x10;
         positive = 0x80;
     }
-    if (bits >> 63)
+    if (bits >> 127 & 1)
         return negative;
     return positive;
 }
 
-static Optional<uint64_t> classified(BuiltinId id, uint64_t bits, bool single)
+static Optional<uint64_t> classified(BuiltinId id, common::UInt128 bits,
+                                     uint32_t least)
 {
-    uint32_t of = floating_class(bits, single);
+    uint32_t of = floating_class(bits, least);
     uint32_t wanted = 0;
     switch (id) {
     case BuiltinId::IsNan:
@@ -170,7 +170,7 @@ static Optional<uint64_t> classified(BuiltinId id, uint64_t bits, bool single)
         wanted = 0x1;
         break;
     case BuiltinId::Signbit:
-        return bits >> 63;
+        return static_cast<uint64_t>(bits >> 127 & 1);
     case BuiltinId::IsInfSign:
         if (of == 0x4)
             return ~uint64_t{0};
@@ -182,25 +182,39 @@ static Optional<uint64_t> classified(BuiltinId id, uint64_t bits, bool single)
     return static_cast<uint64_t>((of & wanted) != 0);
 }
 
-static Optional<uint64_t> compared(BuiltinId id, uint64_t left, uint64_t right)
+static Optional<uint64_t> compared(BuiltinId id, common::UInt128 x,
+                                   common::UInt128 y)
 {
-    auto x = std::bit_cast<double>(left);
-    auto y = std::bit_cast<double>(right);
+    /* (-1, 0, 1; 2 unordered) */
+    int order = common::softfloat_compare(x, y);
     switch (id) {
     case BuiltinId::IsGreater:
-        return static_cast<uint64_t>(x > y);
+        return static_cast<uint64_t>(order == 1);
     case BuiltinId::IsGreaterEqual:
-        return static_cast<uint64_t>(x >= y);
+        return static_cast<uint64_t>(order == 1 || order == 0);
     case BuiltinId::IsLess:
-        return static_cast<uint64_t>(x < y);
+        return static_cast<uint64_t>(order == -1);
     case BuiltinId::IsLessEqual:
-        return static_cast<uint64_t>(x <= y);
+        return static_cast<uint64_t>(order == -1 || order == 0);
     case BuiltinId::IsLessGreater:
-        return static_cast<uint64_t>(x < y || x > y);
+        return static_cast<uint64_t>(order == -1 || order == 1);
     case BuiltinId::IsUnordered:
-        return static_cast<uint64_t>(x != x || y != y);
+        return static_cast<uint64_t>(order == 2);
     default:
         return none_value;
+    }
+}
+
+/* the exponent in binary128 of the smallest normal number of a format */
+static uint32_t least_exponent(const Context &context, FundamentalType type)
+{
+    switch (context.float_format(type)) {
+    case common::FloatFormat::Binary32:
+        return 16383 - 126;
+    case common::FloatFormat::Binary64:
+        return 16383 - 1022;
+    default:
+        return 1;
     }
 }
 
@@ -208,24 +222,25 @@ static Optional<uint64_t> compared(BuiltinId id, uint64_t left, uint64_t right)
    none: the call has no value, or is no such builtin's */
 Optional<uint64_t>
 Evaluator::arithmetic_builtin(Expression call, BuiltinId id,
-                              CheckedSpan<const uint64_t> operands) const
+                              CheckedSpan<const uint64_t> operands,
+                              CheckedSpan<const common::UInt128> floats) const
 {
     Type first = (*call.arguments().begin()).type();
     if (first.is_floating_point()) {
-        bool single = first.fundamental_type() == FundamentalType::Float;
+        uint32_t least = least_exponent(context, first.representation());
         if (operands.size() == 1)
-            return classified(id, operands[0], single);
+            return classified(id, floats[0], least);
         if (id == BuiltinId::IsFpClass)
             return static_cast<uint64_t>(
-                (floating_class(operands[0], single) & operands[1]) != 0);
-        return compared(id, operands[0], operands[1]);
+                (floating_class(floats[0], least) & operands[1]) != 0);
+        return compared(id, floats[0], floats[1]);
     }
     if (id == BuiltinId::FpClassify) {
         Type of = first;
         for (Expression argument : call.arguments())
             of = argument.type();
-        switch (floating_class(operands[5], of.fundamental_type() ==
-                                                FundamentalType::Float)) {
+        switch (floating_class(floats[5],
+                               least_exponent(context, of.representation()))) {
         case 0x1:
         case 0x2:
             return operands[0];

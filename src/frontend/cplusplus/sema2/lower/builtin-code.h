@@ -45,6 +45,7 @@ class BuiltinCode
     Value carry(bool subtract, BuiltinOperand x, Value y, Value carried,
                 Value at);
     /* the classifications of a float or double, an int */
+    Value copy_sign(BuiltinOperand x, BuiltinOperand sign);
     Value classification(BuiltinId id, BuiltinOperand of, uint64_t classes);
     Value classify(const ScratchFrame<Value> &answers, BuiltinOperand of);
     Value comparison(BuiltinId id, Value x, Value y);

@@ -740,8 +740,8 @@ class ExpressionRules
                                       SyntaxElement list_written,
                                       Expression list, Type named);
     Analysed<Expression> va_arg_expression(GnuVaArgExpression written);
-    ConstantValue wide_special(FundamentalType type,
-                               Optional<uint64_t> payload) const;
+    ConstantValue wide_special(FundamentalType type, Optional<uint64_t> payload,
+                               bool signaling) const;
     /* ... of a builtin that is a constant, whatever its arguments are;
        none: this call is not */
     Analysed<Optional<Expression>>

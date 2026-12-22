@@ -334,6 +334,20 @@ class Lowering
                       codegen::gen::FunctionBuilder &b);
     void float_negate(codegen::gen::Value out, codegen::gen::Value x,
                       WideKind kind, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value float_class(codegen::gen::Value x, WideKind kind,
+                                    codegen::gen::FunctionBuilder &b);
+    void float_copy_sign(codegen::gen::Value out, codegen::gen::Value x,
+                         Optional<codegen::gen::Value> sign, WideKind kind,
+                         codegen::gen::FunctionBuilder &b);
+    Optional<codegen::gen::Value>
+    float_builtin(Expression e, codegen::gen::FunctionBuilder &b,
+                  Optional<codegen::gen::Value> into);
+    codegen::gen::Value power_of_integer(Expression e,
+                                         codegen::gen::FunctionBuilder &b,
+                                         Optional<codegen::gen::Value> into);
+    codegen::gen::Value wide_nan(Expression e, codegen::gen::Value text,
+                                 codegen::gen::FunctionBuilder &b,
+                                 Optional<codegen::gen::Value> into);
     codegen::gen::Value float_compare(codegen::gen::Compare c,
                                       codegen::gen::Value x,
                                       codegen::gen::Value y, WideKind kind,

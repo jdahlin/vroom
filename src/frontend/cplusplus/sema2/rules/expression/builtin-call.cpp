@@ -156,11 +156,12 @@ static Optional<uint64_t> nan_payload(const Context &context, Expression text)
     return context.nan_payload(text.string_units());
 }
 
-/* an infinity, or a quiet NaN of `payload`, of a type whose values are
+/* an infinity, or a NaN of `payload`, of a type whose values are
    kept in binary128's form: the payload at the bottom of its format's
    fraction */
 ConstantValue ExpressionRules::wide_special(FundamentalType type,
-                                            Optional<uint64_t> payload) const
+                                            Optional<uint64_t> payload,
+                                            bool signaling) const
 {
     uint32_t fraction = 112;
     if (type == FundamentalType::LongDouble)
@@ -169,7 +170,13 @@ ConstantValue ExpressionRules::wide_special(FundamentalType type,
     if (payload) {
         common::UInt128 kept = *payload;
         kept &= (common::UInt128{1} << (fraction - 1)) - 1;
-        bits |= common::UInt128{1} << 111 | kept << (112 - fraction);
+        /* (a signaling one of no payload would be an infinity: clang sets
+           the next bit) */
+        if (signaling && !kept)
+            kept = common::UInt128{1} << (fraction - 2);
+        if (!signaling)
+            bits |= common::UInt128{1} << 111;
+        bits |= kept << (112 - fraction);
     }
     return ConstantValue::of_bits(bits);
 }
@@ -225,6 +232,16 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
     }
     case BuiltinId::Infinity:
         break;
+    /* (of a double or a float, the lowering's: a signaling NaN is quieted
+       where a constant is converted) */
+    case BuiltinId::SignalingNan: {
+        auto payload = nan_payload(context, arguments[0]);
+        if (!payload || !has_two_words(type.representation()))
+            return none;
+        return Optional<Expression>(new (context) LiteralExpression(
+            place, type, wide_special(type.representation(), *payload, true),
+            LiteralCategory::Floating));
+    }
     case BuiltinId::ClassifyType: {
         auto of = type_class(
             context.adjusted_parameter(arguments[0].type()).unqualified());
@@ -241,7 +258,7 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
     /* (a value of two words is binary128's) */
     if (has_two_words(type.representation()))
         return Optional<Expression>(new (context) LiteralExpression(
-            place, type, wide_special(type.representation(), nan),
+            place, type, wide_special(type.representation(), nan, false),
             LiteralCategory::Floating));
     return Optional<Expression>(new (context) LiteralExpression(
         place, type, value, LiteralCategory::Floating));
@@ -379,6 +396,7 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         break;
     case BuiltinId::Infinity:
     case BuiltinId::QuietNan:
+    case BuiltinId::SignalingNan:
     case BuiltinId::ClassifyType: {
         auto value = constant_builtin(*builtin, place, arguments);
         if (!value || *value)
