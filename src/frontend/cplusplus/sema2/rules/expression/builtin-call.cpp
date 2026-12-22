@@ -114,12 +114,21 @@ static FundamentalType builtin_base(const Context &context, BuiltinBase base)
         return context.uint64_type();
     case BuiltinBase::Float16:
         return FundamentalType::Float16;
+    case BuiltinBase::VaList:
+        break;
     }
     VBUG("a builtin's type outside its table");
 }
 
-static Type builtin_type(Context &context, BuiltinType written)
+static Type builtin_type(Context &context, BuiltinType written, Location at)
 {
+    /* ([dcl.fct]/5: of an array va_list, a parameter is a pointer) */
+    if (written.base == BuiltinBase::VaList) {
+        Type list = context.builtin_va_list(at);
+        if (auto array = list.as_array())
+            return context.pointer_to(array->element());
+        return list;
+    }
     Type type = Type::fundamental(builtin_base(context, written.base))
                     .qualified({.const_ = written.const_,
                                 .volatile_ = written.volatile_});
@@ -215,7 +224,7 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
                                   const ScratchFrame<Expression> &arguments)
 {
     Optional<Expression> none;
-    Type type = builtin_type(context, builtin.returns);
+    Type type = builtin_type(context, builtin.returns, place);
     auto value =
         std::bit_cast<uint64_t>(std::numeric_limits<double>::infinity());
     Optional<uint64_t> nan;
@@ -409,6 +418,16 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         return Optional<Expression>(*probed);
     }
     /* [meta.const.eval] */
+    /* [impl.gnu]: the number of the register the exception handling data
+       of an index is in: the index, on x86-64 and arm64 */
+    case BuiltinId::EhReturnDataRegno:
+        if (arguments.size() == 1 &&
+            arguments[0].kind() == ExpressionKind::Literal &&
+            arguments[0].type().is_integral())
+            return Optional<Expression>(arguments[0]);
+        return context.not_yet(place, "expr.call",
+                               "__builtin_eh_return_data_regno of an operand "
+                               "that is no literal");
     case BuiltinId::IsConstantEvaluated:
         return Optional<Expression>(new (context) TypeTraitExpression(
             place, Type::fundamental(FundamentalType::Bool), 0,
@@ -457,8 +476,8 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         returns = x86_builtin_signature(*builtin, types);
     } else {
         for (uint32_t i = 0; i < builtin->least; i++)
-            types.append(builtin_type(context, builtin->parameters[i]));
-        returns = builtin_type(context, builtin->returns);
+            types.append(builtin_type(context, builtin->parameters[i], place));
+        returns = builtin_type(context, builtin->returns, place);
     }
     Function function =
         context.builtin_function(*builtin, place, name, returns, types.span());

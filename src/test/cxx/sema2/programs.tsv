@@ -1271,8 +1271,8 @@ ext.gnu-inline-overloadable-address	not-yet	dcl.attr.grammar
 ext.gnu-offsetof-base	compiles
 ext.gnu-used-member-function	compiles
 ext.gnu-vector-lax-integer-conversion-overload	not-yet	ext:gnu_attributes
-ext.gnu.builtin-va-list-signature	not-yet	lex.name
-ext.gnu.builtin-vprintf-chk	not-yet	lex.name
+ext.gnu.builtin-va-list-signature	compiles
+ext.gnu.builtin-vprintf-chk	compiles
 ext.gnu.cleanup-order	not-yet	dcl.attr.grammar
 ext.gnu.conditional-omitted-values	compiles
 ext.gnu.definition-hint-attributes	compiles
@@ -1394,7 +1394,7 @@ gnu-builtin-constexpr-integers	compiles
 gnu-builtin-constexpr-strings	not-yet	expr.const
 gnu-builtin-coroutine	compiles
 gnu-builtin-destructible	compiles
-gnu-builtin-eh-return-data-regno	not-yet	lex.name
+gnu-builtin-eh-return-data-regno	not-yet	expr.call
 gnu-builtin-fp-classify	not-yet	expr.const
 gnu-builtin-invoke	not-yet	lex.name
 gnu-builtin-launder	compiles

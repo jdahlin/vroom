@@ -301,6 +301,7 @@ SEMA2_BASES = {
     'uint32_t': 'UnsignedInt', 'uint64_t': 'UnsignedInt64',
     'wchar_t': 'Wchar', 'float': 'Float', 'double': 'Double',
     'long double': 'LongDouble', 'size_t': 'Size', '_Float16': 'Float16',
+    '__builtin_va_list': 'VaList',
 }
 # The rest of what sema2 implements: Clang's record and the BuiltinId of its
 # rule and lowering.  The signature is the record's; of a custom-checked one
@@ -328,6 +329,7 @@ SEMA2_FAMILIES = {
     'SmulOverflow': ('MulOverflow',), 'UmulOverflow': ('MulOverflow',),
     'AddOverflow': ('AddOverflow', 3, 3), 'SubOverflow': ('SubOverflow', 3, 3),
     'Clzg': ('Clzg', 1, 2), 'Ctzg': ('Ctzg', 1, 2),
+    'EHReturnDataRegNo': ('EhReturnDataRegno',),
     'BSwapg': ('Bswapg', 1, 1), 'Bitreverseg': ('Bitreverseg', 1, 1),
     'IsNan': ('IsNan', 1, 1), 'IsInf': ('IsInf', 1, 1),
     'IsFinite': ('IsFinite', 1, 1), 'IsNormal': ('IsNormal', 1, 1),
