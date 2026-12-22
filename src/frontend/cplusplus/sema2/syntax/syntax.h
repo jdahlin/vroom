@@ -398,6 +398,14 @@ inline SyntaxElement attribute_only_argument(SyntaxElement arguments)
         return {};
     return arguments[open + 1];
 }
+/* [dcl.align]: the type-id or constant-expression of alignas ( ... ), {}
+   for a pack expansion's */
+inline SyntaxElement alignment_operand(AlignmentSpecifier a)
+{
+    if (a.size() != 4)
+        return {};
+    return a[2];
+}
 /* [stmt.pre]/1: attribute-specifier-seq_opt statement: the
    attribute-specifier-seq (or its one attribute-specifier) and the
    statement */

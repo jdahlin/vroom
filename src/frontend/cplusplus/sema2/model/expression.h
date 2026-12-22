@@ -315,6 +315,9 @@ class Expression : public Handle<ExpressionIndex>
     ExpressionKind kind() const;
     /* Has lowering already tried and failed to fold this expression? */
     bool lowering_nonconstant() const;
+    /* [over.match.oper]/2, [expr.ass]/1: a call written as an assignment
+       operator: its right operand is evaluated first */
+    bool right_first() const;
     /* where it was written */
     Location where() const;
     /* [expr.prim.literal]: an integer literal's value */

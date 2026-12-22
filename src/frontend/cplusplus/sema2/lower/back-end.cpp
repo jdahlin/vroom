@@ -280,6 +280,11 @@ Symbol BackEnd::object(const char *name, size_t length, uint64_t size,
     return Symbol(s);
 }
 
+void BackEnd::align(Symbol object, uint32_t alignment)
+{
+    cc::ast_builder_symbol_align(&unit, object.reference(), alignment);
+}
+
 void BackEnd::contents(Symbol object, const uint8_t *bytes, uint32_t size,
                        CheckedSpan<const cc::RawRelocation> relocations)
 {

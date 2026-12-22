@@ -56,6 +56,7 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     /* [class.friend]/3: a friend's elaborated-type-specifier names a class
        (friend before or after it) */
     bool befriends = false;
+    bool class_defined = false;
     for (SyntaxElement specifier : syntax::decl_specifiers(written))
         befriends =
             befriends || (specifier.is_token() &&
@@ -75,8 +76,27 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             continue;
         }
         if (specifier.is_node() &&
-            specifier.is(SyntaxKind::GnuAttributeSpecifier,
-                         SyntaxKind::AlignmentSpecifier)) {
+            specifier.is(SyntaxKind::AlignmentSpecifier)) {
+            if (Checked checked =
+                    attributes(context, specifier, AttributeSubject::Type);
+                !checked)
+                return checked.failure();
+            continue;
+        }
+        if (specifier.is_node() &&
+            specifier.is(SyntaxKind::GnuAttributeSpecifier)) {
+            /* (after a class-specifier, the class's alignment:
+               class_specifier) */
+            if (class_defined) {
+                AttributeEffects rest;
+                if (Checked checked = attributes(
+                        context, specifier, AttributeSubject::Declared, rest);
+                    !checked)
+                    return checked.failure();
+                rest.symbol = rest.symbol.without_alignment();
+                if (rest.symbol == SymbolAttributes() && !rest.mode)
+                    continue;
+            }
             Optional<AttributeEffects &> effects;
             if (specifiers)
                 effects = specifiers->effects;
@@ -110,6 +130,8 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                         return context.not_yet(s, "class.union.anon",
                                                "an anonymous union or "
                                                "struct");
+                    Restore<SyntaxElement> among(class_among, written);
+                    class_defined = true;
                     auto c = class_specifier(s);
                     if (!c)
                         return c.failure();

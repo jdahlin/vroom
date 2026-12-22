@@ -506,7 +506,10 @@ class DeclarationRules
                                     Optional<Template> pattern_of = {});
     /* [class.nest]/3: `class X::Y { ... }` */
     Analysed<Class> member_class_definition(syntax::ClassSpecifier written,
-                                            ClassKey key);
+                                            ClassKey key,
+                                            const AttributeEffects &effects);
+    [[nodiscard]] Checked class_attributes(syntax::ClassSpecifier written,
+                                           AttributeEffects &effects);
     Analysed<Class> elaborated_class(syntax::ElaboratedClassSpecifier written,
                                      bool declaration_alone);
     /* [dcl.enum]: the enumeration an enum-specifier defines, an
@@ -777,6 +780,9 @@ class DeclarationRules
     /* the variable being analysed is a static data member declared in its
        class ([class.static.data]/3) */
     bool static_member_declaration = false;
+    /* the decl-specifier-seq a class-specifier is among, whose GNU
+       attributes after it are the class's too (class_attributes) */
+    SyntaxElement class_among;
     /* [temp.static]/1: where the names of a static data member's definition
        outside its class template are looked up: the template-head's
        parameters, then the class */

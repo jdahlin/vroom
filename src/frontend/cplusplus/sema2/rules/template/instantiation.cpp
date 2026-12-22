@@ -15,10 +15,13 @@
  * user's.
  */
 #include "../class/access.h"
+#include "../declaration/attributes.h"
 #include "templates.h"
 #include "../../context/specializations.h"
 #include "../../context/expression-nodes.h"
 #include "../initialization/initialization.h"
+
+#include <algorithm>
 
 namespace cplusplus::sema2
 {
@@ -907,6 +910,10 @@ TemplateRules::instantiate_class(Template of, Class pattern, Class made,
                                       "base class has incomplete type");
         bases.append({.base = base, .access = access, .where = where});
     }
+    if (Checked aligned = instantiate_alignment(substitution, pattern, made,
+                                                Type::of_class(made));
+        !aligned)
+        return aligned.failure();
     for (MadeBase base : bases)
         context.add_base(made, base.base, base.access, base.where);
     {
@@ -924,6 +931,11 @@ TemplateRules::instantiate_class(Template of, Class pattern, Class made,
     }
     /* [class.mem]/7: complete at its closing brace */
     context.define_class(made);
+    if (Checked aligned =
+            strict_enough(context, made.where(), made.symbol_attributes(),
+                          Type::of_class(made));
+        !aligned)
+        return aligned.failure();
     /* [class.mem]/10: the default member initializers, substituted */
     for (Declaration member : made.members()) {
         auto data = member.as_data_member();
@@ -947,6 +959,40 @@ TemplateRules::instantiate_class(Template of, Class pattern, Class made,
     if (auto destructor = made.provided_destructor())
         if (Checked defined = define(*destructor); !defined)
             return defined.failure();
+    return done;
+}
+
+Checked TemplateRules::instantiate_alignment(Substitution &substitution,
+                                             Declaration pattern,
+                                             Declaration made, Type type)
+{
+    SymbolAttributes of_pattern = pattern.symbol_attributes();
+    if (!of_pattern.asks_alignment())
+        return done;
+    SymbolAttributes asked;
+    asked.alignas_ = of_pattern.alignas_;
+    asked.alignment = of_pattern.alignment;
+    if (of_pattern.dependent_alignment) {
+        auto value = substitution.expression(
+            context.expression(*of_pattern.dependent_alignment));
+        if (!value)
+            return value.failure();
+        /* (of a member template's class, for its own instantiation) */
+        if (value->is_type_dependent() || value->is_value_dependent()) {
+            asked.dependent_alignment = value->index();
+        } else {
+            auto bytes =
+                alignment_value(context, made.where(), *value, asked.alignas_);
+            if (!bytes)
+                return bytes.failure();
+            asked.alignment = std::max(asked.alignment, *bytes);
+        }
+    }
+    if (!made.as_class())
+        if (Checked checked = strict_enough(context, made.where(), asked, type);
+            !checked)
+            return checked;
+    made.add_symbol_attributes(context, asked);
     return done;
 }
 
@@ -974,7 +1020,7 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                                 member.access_written());
         context.data_member_accessed(made, member.member_access());
         context.instantiated_from(declared, member);
-        return done;
+        return instantiate_alignment(substitution, member, declared, *type);
     }
     if (auto function = member.as_function()) {
         if (function->is_virtual())
@@ -1095,6 +1141,10 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         context.member_accessed(declared, member.member_access(),
                                 member.access_written());
         context.instantiated_from(declared, member);
+        if (Checked aligned =
+                instantiate_alignment(substitution, member, declared, *type);
+            !aligned)
+            return aligned.failure();
         Optional<Expression> initializer = variable->initializer();
         if (!initializer || variable->is_initialized_outside())
             return done;

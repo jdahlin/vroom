@@ -9,6 +9,8 @@
 #include "name.h"
 #include "location.h"
 
+#include <algorithm>
+
 namespace cplusplus::sema2
 {
 
@@ -103,6 +105,14 @@ struct SymbolAttributes {
     /* a call of it throws nothing (its type does not say so) */
     bool nothrow = false;
     SymbolVisibility visibility = SymbolVisibility::Unsaid;
+    /* [dcl.align], aligned(N): the strictest alignment asked for in bytes
+       (0: none; also a class's or data member's), and whether alignas
+       asked */
+    bool alignas_ = false;
+    uint32_t alignment = 0;
+    /* ... of a templated entity, the value-dependent one: its value is
+       each instantiation's */
+    Optional<ExpressionIndex> dependent_alignment;
 
     /* the attributes of another declaration of the entity added */
     void merge(const SymbolAttributes &other)
@@ -125,6 +135,23 @@ struct SymbolAttributes {
         nothrow = nothrow || other.nothrow;
         if (other.visibility != SymbolVisibility::Unsaid)
             visibility = other.visibility;
+        alignas_ = alignas_ || other.alignas_;
+        alignment = std::max(alignment, other.alignment);
+        if (other.dependent_alignment)
+            dependent_alignment = other.dependent_alignment;
+    }
+    /* what it asks besides an alignment */
+    SymbolAttributes without_alignment() const
+    {
+        SymbolAttributes rest = *this;
+        rest.alignas_ = false;
+        rest.alignment = 0;
+        rest.dependent_alignment = none_value;
+        return rest;
+    }
+    bool asks_alignment() const
+    {
+        return alignment || dependent_alignment;
     }
     friend bool operator==(const SymbolAttributes &,
                            const SymbolAttributes &) = default;

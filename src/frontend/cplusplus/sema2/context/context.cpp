@@ -17,6 +17,11 @@
 namespace cplusplus::sema2
 {
 
+void Context::mark_right_first(Expression e)
+{
+    storage.expressions[e.index()].right_first = true;
+}
+
 void Context::mark_lowering_nonconstant(Expression e)
 {
     storage.expressions[e.index()].lowering_nonconstant = true;
@@ -1147,8 +1152,12 @@ void Context::set_symbol_attributes(Declaration entity,
     if (entity.kind() == DeclarationKind::Function)
         storage.functions[detail.function_record()].symbol =
             storage.symbol_attributes.append(asked);
-    else if (entity.kind() == DeclarationKind::Variable)
+    else if (entity.kind() == DeclarationKind::Variable ||
+             entity.kind() == DeclarationKind::DataMember)
         storage.variables[detail.variable_record()].symbol =
+            storage.symbol_attributes.append(asked);
+    else if (entity.kind() == DeclarationKind::Class)
+        storage.classes[detail.class_record()].attributes =
             storage.symbol_attributes.append(asked);
 }
 

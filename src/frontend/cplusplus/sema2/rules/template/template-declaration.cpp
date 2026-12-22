@@ -1036,8 +1036,15 @@ void DeclarationRules::class_template(
     for (SyntaxElement specifier : syntax::decl_specifiers(specifiers)) {
         if (!specifier.is_token() &&
             specifier.is(SyntaxKind::GnuAttributeSpecifier)) {
-            if (!attributes(context, specifier, AttributeSubject::Declared))
+            /* (its alignment: class_attributes) */
+            AttributeEffects effects;
+            if (!attributes(context, specifier, AttributeSubject::Declared,
+                            effects))
                 return;
+            if (!(effects.symbol.without_alignment() == SymbolAttributes())) {
+                (void)no_effects(context, effects);
+                return;
+            }
             continue;
         }
         only = specifier;
@@ -1078,6 +1085,7 @@ void DeclarationRules::class_template(
             if (!declared)
                 return;
             /* [temp.class]: the class specializations are made from */
+            Restore<SyntaxElement> among(class_among, specifiers);
             (void)class_specifier(s, *declared);
         },
         [&](ElaboratedClassSpecifier s) {

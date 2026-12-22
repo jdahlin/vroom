@@ -101,6 +101,9 @@ class Lowering
         codegen::gen::Passing passing;
     };
     bool passed_as(Type type, bool result, Passed &out) const;
+    void argument_pieces(Expression argument, Type type, const Passed &p,
+                         OwnedArray<codegen::gen::Value> &out,
+                         codegen::gen::FunctionBuilder &b);
     /* [abi:calls]: how a function is called, the same for its definition
        and each call of it: its result, the object pointer of a member
        function ([class.this]/1), each parameter, and the signature VIR
@@ -121,6 +124,9 @@ class Lowering
     bool fields_of(Type type, uint64_t base,
                    OwnedArray<codegen::gen::Field> &out) const;
     /* a frame object for an object of `type` (one with a layout) */
+    /* the object of the local variable `v`, of the alignment it asks */
+    codegen::gen::Value object_slot(Variable v,
+                                    codegen::gen::FunctionBuilder &b);
     codegen::gen::Value temporary(Type type, codegen::gen::FunctionBuilder &b);
     /* [dcl.init]/17.6: the object of class type at `at` initialized by
        `initializer`, a prvalue of its class */

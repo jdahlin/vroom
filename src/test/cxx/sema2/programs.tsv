@@ -191,7 +191,7 @@ auto-member-beside-template	not-yet	dcl.spec.auto
 auto-nontype-template-parameter	not-yet	dcl.spec.auto
 auto-nttp-dependent-argument	not-yet	basic.link
 auto-nttp-qualified-dependent-argument	not-yet	dcl.spec.auto
-auto-reference-to-variable-length-array	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2328: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/auto-reference-to-variable-length-array.cpp; this is a bug in vcc, not in the program)
+auto-reference-to-variable-length-array	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2336: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/auto-reference-to-variable-length-array.cpp; this is a bug in vcc, not in the program)
 auto-return-operator-template	not-yet	namespace.unnamed
 auto-return-operator	not-yet	dcl.spec.auto
 auto-return-overloads	not-yet	dcl.spec.auto
@@ -270,7 +270,7 @@ braced-initializer-values	not-yet	expr.cond
 braced-reference-argument	not-yet	expr.pre
 braced-scalar-constructor-argument	not-yet	dcl.init.ref
 builtin-addressof	compiles
-builtin-align-pointer-constant	not-yet	dcl.align
+builtin-align-pointer-constant	not-yet	lex.name
 builtin-align-pointer-runtime	not-yet	lex.name
 builtin-align	not-yet	lex.name
 builtin-assume-constant	not-yet	lex.name
@@ -302,7 +302,7 @@ builtin-unary-conversion	not-yet	class.conv.fct
 by-address	not-yet	dcl.init
 c-style-cast-to-virtual-base	not-yet	class.mi
 c11-atomic-pointer	not-yet	dcl.ptr
-c11-keywords	not-yet	dcl.align
+c11-keywords	not-yet	temp.res
 c11-thread-local	not-yet	dcl.type.simple
 call-address-of-overload-set	not-yet	over.over
 call-argument-conversions	not-yet	class.conv.fct
@@ -317,7 +317,7 @@ clang-has-builtin-not-had	compiles
 clang-is-convertible	not-yet	class.conv.fct
 clang-type-transformations	not-yet	ext.clang
 clang-unary-type-traits	compiles
-class-alignas	not-yet	dcl.align
+class-alignas	not-yet	expr.reinterpret.cast
 class-argument-empty-bases	not-yet	dcl.init.aggr
 class-arrays	not-yet	dcl.init.aggr
 class-assign-converted	not-yet	over.match.oper
@@ -336,7 +336,7 @@ class-hidden-by-enumerator	not-yet	dcl.type.elab
 class-matching-recursion	not-yet	temp.inst
 class-member-default-before-parameter	compiles
 class-pointer-cycle-layout	compiles
-class-template-alignas-declaration	not-yet	dcl.align
+class-template-alignas-declaration	compiles
 class-template-argument	not-yet	dcl.init
 class-template-declaration-hide-from-abi	not-yet	ext:gnu_attributes
 class-template-forward-forms	not-yet	dcl.type.elab
@@ -378,7 +378,7 @@ class.base.init-dmi-value-initialized-noncopyable	not-yet	dcl.fct.def.delete
 class.base.init-parenthesized-braced-list	not-yet	dcl.init.aggr
 class.base.init-prvalue-call-tail-padding	not-yet	dcl.attr.nouniqueaddr
 class.base.init.aggregate-base	not-yet	dcl.init.aggr
-class.base.init.array-value	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2328: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/class.base.init.array-value.cpp; this is a bug in vcc, not in the program)
+class.base.init.array-value	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2336: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/class.base.init.array-value.cpp; this is a bug in vcc, not in the program)
 class.base.init.base-pack-expansion	not-yet	class.derived
 class.base.init.delegating-incomplete-member	not-yet	class.base.init
 class.base.init.delegating-trivial-copy	not-yet	class.base.init
@@ -677,7 +677,7 @@ constexpr-weak-address	compiles
 constexpr-zero-init	not-yet	class.bit
 constinit-address-constants	not-yet	abi:calls
 constinit-atomic-member	not-yet	ext.clang
-constinit-pointer-into-own-array	not-yet	dcl.align
+constinit-pointer-into-own-array	not-yet	dcl.init.aggr
 constinit-static-member-definition	compiles
 constinit-temporary-member-reference	not-yet	dcl.init.ref
 constinit-thread-local	not-yet	basic.stc.thread
@@ -771,8 +771,9 @@ ctor-template-explicit-condition	not-yet	dcl.fct.spec
 cv-qualified-alias-in-nested-name	compiles
 data-member-pointer-aggregate-constant	not-yet	dcl.init.aggr
 data	not-yet	dcl.init.aggr
-dcl.align-class-head-attributes-and-alignas	not-yet	dcl.align
-dcl.align-definition-qualified	not-yet	dcl.align
+dcl.align-class-head-attributes-and-alignas	not-yet	dcl.init.ref
+dcl.align-definition-qualified	not-yet	dcl.init.aggr
+dcl.align-entities	compiles
 dcl.align-forward-declaration	not-yet	dcl.align
 dcl.align-unscoped-enum	not-yet	conv
 dcl.ambig.res-member-of-specialization	not-yet	temp.inst
@@ -1047,7 +1048,7 @@ except.spec-inheriting-constructor	not-yet	namespace.udecl
 except.spec-nested-copy-nsdmi	not-yet	class.copy.ctor
 except.spec-noexcept-nested-function-type-keeps-parameters	not-yet	over.call.object
 except.spec.implicit-move-ctor	not-yet	dcl.fct.def.delete
-except.throw-catchable-rules	not-yet	dcl.align
+except.throw-catchable-rules	not-yet	except.pre
 except.throw-pointer-and-dynamic	not-yet	except.pre
 except.throw-unwind	not-yet	expr.throw
 except.throw-virtual-bases	not-yet	class.mi
@@ -1069,7 +1070,7 @@ explicit-instantiation-internal-linkage-structors	not-yet	namespace.unnamed
 explicit-instantiation-member-deferred	compiles
 explicit-instantiation-member-pack	not-yet	dcl.decl
 explicit-instantiation-member-trailing-pack	not-yet	dcl.decl
-explicit-instantiation-non-deduced-parameter	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2328: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/explicit-instantiation-non-deduced-parameter.cpp; this is a bug in vcc, not in the program)
+explicit-instantiation-non-deduced-parameter	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2336: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/explicit-instantiation-non-deduced-parameter.cpp; this is a bug in vcc, not in the program)
 explicit-instantiation-omits-noexcept	compiles
 explicit-instantiation-virtual	not-yet	class.mi
 explicit-list-init	not-yet	over.call.object
@@ -1247,8 +1248,8 @@ ext.gnu.overloadable-static-redecl	not-yet	dcl.attr.grammar
 ext.gnu.ptr-cv-attribute	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/ext.gnu.ptr-cv-attribute.cpp:11:22: error: an array initialized by an expression [dcl.init]
 ext.gnu.scoped-attributes	not-yet	dcl.attr.grammar
 ext.gnu.static-member-visibility	not-yet	dcl.attr.grammar
-ext.gnu.tls-model-assume-aligned	not-yet	dcl.align
-ext.gnu.typedef-lower-alignment	not-yet	dcl.attr.grammar
+ext.gnu.tls-model-assume-aligned	not-yet	basic.stc.thread
+ext.gnu.typedef-lower-alignment	not-yet	ext:gnu_attributes
 ext.zero-size-class	not-yet	over.oper
 extern-c-const-linkage	not-yet	dcl.init.aggr
 extern-c-same-default	compiles
@@ -1346,10 +1347,10 @@ gnu-attr-retain-optnone	compiles
 gnu-attribute-sequence	compiles
 gnu-attributes	not-yet	dcl.attr.grammar
 gnu-builtin-addc	not-yet	lex.name
-gnu-builtin-assume-aligned	not-yet	dcl.attr.grammar
+gnu-builtin-assume-aligned	not-yet	dcl.init.aggr
 gnu-builtin-assume-separate-storage	not-yet	lex.name
 gnu-builtin-assume-trap	not-yet	lex.name
-gnu-builtin-atomic-types	not-yet	dcl.align
+gnu-builtin-atomic-types	not-yet	lex.name
 gnu-builtin-bswapg	not-yet	lex.name
 gnu-builtin-clear-padding	not-yet	lex.name
 gnu-builtin-complex	not-yet	ext:gnu_complex
@@ -1374,7 +1375,7 @@ gnu-complex-arithmetic	not-yet	expr.unary
 gnu-complex-types	not-yet	ext:gnu_complex
 gnu-conditional-omitted	not-yet	expr.pre
 gnu-constructor-destructor	not-yet	abi:calls
-gnu-diagnose-if-typedef-aligned	not-yet	dcl.attr.grammar
+gnu-diagnose-if-typedef-aligned	not-yet	ext:gnu_attributes
 gnu-enable-if-preferred	not-yet	dcl.attr.grammar
 gnu-extension-keyword	not-yet	ext.gnu
 gnu-fallthrough	not-yet	abi:calls
@@ -1517,7 +1518,7 @@ lex.ext-raw-literal-operator	not-yet	over.literal
 lex.name-builtin-in-reopened-namespace	not-yet	basic.start.dynamic
 libcxx-namespace-attributes	not-yet	namespace.udecl
 libcxx-standard-attributes	compiles
-libcxx-trait-attributes	not-yet	dcl.attr.grammar
+libcxx-trait-attributes	not-yet	abi:calls
 libcxx-unqualified-names	not-yet	dcl.init.aggr
 library-abs	not-yet	lex.name
 library-builtins	not-yet	lex.name
@@ -1615,7 +1616,7 @@ mem-initializer-base-alias	not-yet	dcl.init.aggr
 mem-initializer-template-base	not-yet	namespace.udecl
 member-access-instantiates	not-yet	expr.prim.lambda
 member-alias-template	not-yet	temp.names
-member-alignas	not-yet	dcl.align
+member-alignas	not-yet	expr.reinterpret.cast
 member-auto-friend-noexcept-constrained	not-yet	dcl.spec.auto
 member-class-complete-in-instantiation	not-yet	temp.class
 member-class-deduced-in-alias	not-yet	dcl.spec.auto
@@ -1824,7 +1825,7 @@ old-adl-friend-after-conversion	not-yet	class.conv.fct
 old-aggregate-array-members	not-yet	dcl.init.aggr
 old-aggregate-class-arrays	not-yet	dcl.init.aggr
 old-alias-pack-partial	not-yet	temp.variadic
-old-alignas-layout	not-yet	dcl.align
+old-alignas-layout	not-yet	class.derived
 old-anonymous-members	not-yet	class.union.anon
 old-arith-loops	compiles
 old-array-unknown-bound	not-yet	dcl.init.aggr
@@ -1949,7 +1950,7 @@ old-requires-invalid-deref	compiles
 old-requires-params	not-yet	temp.constr.decl
 old-reversed-equality	not-yet	over.match.oper
 old-reversed-packs	not-yet	expr.cond
-old-rewritten-ne	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2328: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/old-rewritten-ne.cpp; this is a bug in vcc, not in the program)
+old-rewritten-ne	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2336: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/old-rewritten-ne.cpp; this is a bug in vcc, not in the program)
 old-scalars	not-yet	dcl.init.aggr
 old-spaceship-pack-candidate	not-yet	expr.prim.fold
 old-spaceship	not-yet	dcl.init.list
@@ -2085,6 +2086,7 @@ over.match.list-nested-braces-copy	not-yet	over.match.list
 over.match.list-no-viable-initializer-list-constructor	not-yet	stmt.ranged
 over.match.list-templates-only-member-class	not-yet	namespace.udecl
 over.match.list.trivial-copy-list-init	not-yet	class.base.init
+over.match.oper-assignment-right-operand-first	compiles
 over.match.oper-braced-assignment-implicit	not-yet	expr.pre
 over.match.oper-compound-assignment-sfinae	not-yet	class.conv.fct
 over.match.oper-member-operator-beats-builtin-pointer-conversion	not-yet	class.conv.fct
@@ -2186,7 +2188,7 @@ placement-new-constructor-template-only	not-yet	over.oper
 pointer-to-member-incomplete-class	not-yet	abi:calls
 postponed-bodies-grow	not-yet	abi:calls
 pragma-pack-labels	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/pragma-pack-labels.cpp:34:15: error: static assertion failed due to requirement 'sizeof(G) == 6 && sizeof(H) == 5' [dcl.pre]
-pragma-pack-layout	not-yet	dcl.align
+pragma-pack-layout	not-yet	dcl.init.aggr
 predefined-func-name	not-yet	class.conv.fct
 predefined-name-unnamed-template-parameter	not-yet	expr.prim
 predefined-pretty-function-clang	not-yet	expr.prim
@@ -2498,7 +2500,7 @@ static-raw-const-aggregate	not-yet	dcl.init.aggr
 static-raw-data	not-yet	dcl.init.aggr
 static-reference-temporaries	not-yet	dcl.init.ref
 static-reference-temporary	not-yet	basic.start.dynamic
-static-temporary-in-function-built-twice	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2328: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/static-temporary-in-function-built-twice.cpp; this is a bug in vcc, not in the program)
+static-temporary-in-function-built-twice	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2336: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/static-temporary-in-function-built-twice.cpp; this is a bug in vcc, not in the program)
 static-variable-template	not-yet	basic.link
 static_cast_prvalue_to_base_reference	not-yet	expr.static.cast
 std-inline-library-builtins	not-yet	expr.static.cast
@@ -2943,9 +2945,9 @@ type-constraint-trailing-pack	not-yet	temp.variadic
 type-pack-element	not-yet	lex.name
 type-traits-class-properties	not-yet	ext:clang_type_traits
 type-traits-relocatable	not-yet	class.mi
-typedef-aligned-below-scalar	not-yet	dcl.attr.grammar
-typedef-aligned-class-name	not-yet	dcl.attr.grammar
-typedef-aligned	not-yet	dcl.attr.grammar
+typedef-aligned-below-scalar	not-yet	ext:gnu_attributes
+typedef-aligned-class-name	not-yet	ext:gnu_attributes
+typedef-aligned	not-yet	ext:gnu_attributes
 typedef-of-specialization-with-argument	compiles
 typeid-constant	not-yet	dcl.init.aggr
 typeid-polymorphic-glvalue	not-yet	dcl.init.aggr
@@ -3108,7 +3110,7 @@ vir-direct-elementwise-popcount	not-yet	dcl.attr.grammar
 vir-direct-elementwise-sqrt	not-yet	lex.name
 vir-direct-empty-classes	compiles
 vir-direct-extended-subobjects	not-yet	dcl.init.aggr
-vir-direct-fallbacks-assign	not-yet	dcl.align
+vir-direct-fallbacks-assign	compiles
 vir-direct-fallbacks-types	not-yet	dcl.attr.grammar
 vir-direct-fallbacks	not-yet	dcl.attr.grammar
 vir-direct-ffs-expect-probability	not-yet	lex.name
@@ -3189,7 +3191,7 @@ vir-direct-vector-shuffle	not-yet	dcl.attr.grammar
 vir-direct-vectors	not-yet	dcl.attr.grammar
 vir-direct-virtual-base-pointer	not-yet	class.mi
 vir-direct-virtual-calls	not-yet	dcl.init.aggr
-vir-direct-vla	not-yet	dcl.attr.grammar
+vir-direct-vla	not-yet	ext:gnu_attributes
 vir-direct-void-comma	not-yet	expr.type.conv
 vir-direct-volatile-wide-assign	not-yet	expr.arith.conv
 vir-direct-wide-arithmetic	not-yet	dcl.init.aggr
@@ -3225,7 +3227,7 @@ volatile-vector-local	not-yet	dcl.attr.grammar
 wide-thread-local	not-yet	basic.stc.thread
 x86-builtin-constexpr-immediate	not-yet	dcl.attr.grammar
 x86-builtin-pause-rdtsc	not-yet	lex.name
-x86-const-array-written-at-startup	not-yet	dcl.align
+x86-const-array-written-at-startup	not-yet	dcl.init.aggr
 x86-fences	not-yet	lex.name
 x86-header-calls	not-yet	lex.name
 x86-invoke-clobbers-memory	not-yet	namespace.unnamed

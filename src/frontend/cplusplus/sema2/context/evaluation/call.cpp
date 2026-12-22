@@ -75,6 +75,35 @@ Optional<Function> Evaluator::member_pointer_callee(Expression call,
     return f;
 }
 
+/* (the call's order is left to right here) */
+static bool order_free(Expression e)
+{
+    Expression left = e;
+    if (e.kind() == ExpressionKind::MemberCall)
+        left = e.object_pointer();
+    else if (e.kind() == ExpressionKind::Call && !e.arguments().empty())
+        left = *e.arguments().begin();
+    else
+        return false;
+    for (;;) {
+        switch (left.kind()) {
+        case ExpressionKind::Name:
+        case ExpressionKind::This:
+            return true;
+        case ExpressionKind::Member:
+            left = left.object();
+            break;
+        case ExpressionKind::AddressOf:
+        case ExpressionKind::Indirection:
+        case ExpressionKind::LvalueToRvalue:
+            left = left.operand();
+            break;
+        default:
+            return false;
+        }
+    }
+}
+
 Evaluated Evaluator::call(Expression e, ConstantAddress into)
 {
     Optional<Function> f;
@@ -90,6 +119,9 @@ Evaluated Evaluator::call(Expression e, ConstantAddress into)
             f = dynamic_overrider(e, *f, object);
         if (!f)
             return {};
+    } else if (e.right_first() && !order_free(e)) {
+        return unsupported(e, "an assignment operator's operands with side "
+                              "effects");
     } else if (e.kind() == ExpressionKind::IndirectCall) {
         Evaluated callee = prvalue(e.callee());
         if (!callee)

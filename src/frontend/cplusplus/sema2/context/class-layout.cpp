@@ -46,6 +46,10 @@ ClassLayout::ClassLayout(Context &context, Class c)
            ~static_cast<uint8_t>(MemberAccess::Public)) == 0 &&
           c.has_trivial_default_constructor())
 {
+    /* [dcl.align]/5: the strictest of its alignment-specifiers and what its
+       subobjects need */
+    if (uint32_t asked = c.symbol_attributes().alignment)
+        alignment = asked;
 }
 
 /*
@@ -74,7 +78,7 @@ void ClassLayout::place_vptr()
     ObjectLayout pointer = context.pointer_layout();
     data_bits = pointer.size * 8;
     size = pointer.size;
-    alignment = pointer.alignment;
+    alignment = std::max(alignment, pointer.alignment);
 }
 
 bool ClassLayout::place_bases()
@@ -137,21 +141,24 @@ bool ClassLayout::place_members()
    all at 0) */
 bool ClassLayout::place_member(DataMember member)
 {
-    auto layout = context.layout(member.type());
-    if (!layout)
+    auto natural = context.layout(member.type());
+    if (!natural)
         return false;
-    alignment = std::max(alignment, layout->alignment);
+    ObjectLayout layout = *natural;
+    layout.alignment =
+        std::max(layout.alignment, member.symbol_attributes().alignment);
+    alignment = std::max(alignment, layout.alignment);
     pod = pod && member.is_pod_for_layout();
     if (member.bit_width()) {
-        place_bit_field(member, *layout);
+        place_bit_field(member, layout);
         return true;
     }
     uint64_t offset = 0;
     auto elements = class_elements(member.type());
     if (!union_) {
-        offset = aligned(data_bytes(), layout->alignment);
+        offset = aligned(data_bytes(), layout.alignment);
         if (elements)
-            offset = free_offset(elements->type, offset, layout->alignment,
+            offset = free_offset(elements->type, offset, layout.alignment,
                                  elements->count, elements->type.size());
     }
     /* (a member's empty subobjects are not recorded: each later member
@@ -159,8 +166,8 @@ bool ClassLayout::place_member(DataMember member)
        an offset with them) */
     holds = holds || (elements && elements->type.holds_empty());
     member.place(context, offset);
-    data_bits = std::max(data_bits, (offset + layout->size) * 8);
-    size = std::max(size, offset + layout->size);
+    data_bits = std::max(data_bits, (offset + layout.size) * 8);
+    size = std::max(size, offset + layout.size);
     return true;
 }
 

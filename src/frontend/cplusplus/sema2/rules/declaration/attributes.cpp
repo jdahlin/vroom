@@ -14,6 +14,13 @@
  */
 #include "attributes.h"
 
+#include "../expression/expressions.h"
+#include "../initialization/initialization.h"
+#include "declarations.h"
+
+#include <bit>
+#include <algorithm>
+
 namespace cplusplus::sema2
 {
 
@@ -294,6 +301,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "functions", "ext:gnu_attributes", true),
     rule("always_inline", AttributeMeaning::AlwaysInline, vendor, function,
          "functions", "ext:gnu_attributes", true),
+    rule("aligned", AttributeMeaning::Aligned, vendor, anything, "",
+         "ext:gnu_attributes", true),
     rule("mode", AttributeMeaning::Mode, vendor, anything, "",
          "ext:gnu_attributes", true),
     rule("type_visibility", AttributeMeaning::Visibility, vendor, anything, "",
@@ -355,7 +364,8 @@ Checked visibility(Context &context, const syntax::SyntaxAttribute &a,
     else if (token && context.spells(only, "\"protected\""))
         value = SymbolVisibility::Protected;
     /* (every symbol's without -fvisibility, which sema2 has none of) */
-    if (value == SymbolVisibility::Default && !effects)
+    if (value == SymbolVisibility::Default &&
+        (!effects || subject == AttributeSubject::Class))
         return done;
     bool of_symbol = subject == AttributeSubject::Declared ||
                      subject == AttributeSubject::Function ||
@@ -389,6 +399,60 @@ Checked at_start_or_exit(Context &context, const syntax::SyntaxAttribute &a,
     else
         effects.symbol.destructor = true;
     return done;
+}
+
+/* [dcl.align]/1: alignas ( type-id ) is alignas ( alignof ( type-id ) );
+   [ext:gnu_attributes] aligned without an argument: the target's largest
+   alignment, 16 ([impl.clang]) */
+Checked alignment(Context &context, SyntaxElement at, SyntaxElement operand,
+                  bool alignas_, AttributeEffects &effects)
+{
+    effects.at = at;
+    effects.symbol.alignas_ = effects.symbol.alignas_ || alignas_;
+    uint32_t asked = 16;
+    if (operand) {
+        Location place = context.location(at);
+        Analysed<Expression> value = [&]() -> Analysed<Expression> {
+            ExpressionRules expressions(context);
+            if (operand.is_token() || !TypeId::accepts(operand.kind()))
+                return expressions.expression(operand);
+            auto type = DeclarationRules(context).type_id(operand);
+            if (!type)
+                return type.failure();
+            return expressions.measure(place, place, true, *type, none_value);
+        }();
+        if (!value)
+            return value.failure();
+        if (value->is_type_dependent() || value->is_value_dependent()) {
+            if (effects.symbol.dependent_alignment)
+                return context.not_yet(at, "dcl.align",
+                                       "a second dependent alignment");
+            effects.symbol.dependent_alignment = value->index();
+            return done;
+        }
+        auto found = alignment_value(context, place, *value, alignas_);
+        if (!found)
+            return found.failure();
+        asked = *found;
+    }
+    effects.symbol.alignment = std::max(effects.symbol.alignment, asked);
+    return done;
+}
+
+/* [dcl.align]/1: what an alignment-specifier may not be applied to, in
+   clang's words (none: it may) */
+Optional<const char *> not_aligned(AttributeSubject subject)
+{
+    switch (subject) {
+    case AttributeSubject::Type:
+        return "types";
+    case AttributeSubject::Parameter:
+        return "a function parameter";
+    case AttributeSubject::Enumeration:
+        return "an enumeration";
+    default:
+        return none_value;
+    }
 }
 
 /* an attribute with an effect, taken by the declaration */
@@ -436,6 +500,13 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
                                    "a function of several versions");
         effects.symbol.target = *features;
         return done;
+    }
+    case AttributeMeaning::Aligned: {
+        SyntaxElement operand = syntax::attribute_only_argument(a.arguments);
+        if (a.arguments && !operand)
+            return context.not_yet(a.name, "ext:gnu_attributes",
+                                   "an aligned attribute of these arguments");
+        return alignment(context, a.name, operand, false, effects);
     }
     case AttributeMeaning::Mode: {
         SyntaxElement mode = syntax::attribute_only_argument(a.arguments);
@@ -516,9 +587,18 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
                   AttributeSubject subject,
                   Optional<AttributeEffects &> effects)
 {
-    /* [dcl.align]: an alignment-specifier changes a layout */
-    if (a.other)
-        return context.not_yet(a.other, "dcl.align", "an alignment-specifier");
+    if (a.other) {
+        if (Optional<const char *> refused = not_aligned(subject))
+            return context.ill_formed(a.other, "dcl.align",
+                                      "'alignas' attribute cannot be applied "
+                                      "to {}",
+                                      *refused);
+        if (!effects || !AlignmentSpecifier::accepts(a.other.kind()))
+            return context.not_yet(a.other, "dcl.align",
+                                   "an alignment-specifier");
+        return alignment(context, a.other, syntax::alignment_operand(a.other),
+                         true, *effects);
+    }
     SourceReader::AttributeToken token = context.attribute_token(a);
     auto found = attribute_rule(context, a);
     DiagnosticText named;
@@ -559,6 +639,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Nothrow:
     case AttributeMeaning::Overloadable:
     case AttributeMeaning::AlwaysInline:
+    case AttributeMeaning::Aligned:
     case AttributeMeaning::Mode:
         if (effects)
             return effect(context, a, r.meaning, *effects);
@@ -650,6 +731,48 @@ Optional<const AttributeRule &> attribute_rule(Context &context,
         if ((r.scopes & scope_bit(token.scope)) && token.names(r.identifier))
             return r;
     return none_value;
+}
+
+Analysed<uint32_t> alignment_value(Context &context, Location at,
+                                   Expression asked, bool alignas_)
+{
+    InitializationRules conversion(context,
+                                   {.kind = InitializedEntity::Kind::Argument,
+                                    .written = {},
+                                    .place = at});
+    auto value = conversion.converted_constant(
+        Type::fundamental(context.size_type()), asked, "requested alignment");
+    if (!value)
+        return value.failure();
+    if (!*value)
+        return context.ill_formed(at, "dcl.align",
+                                  "'aligned' attribute requires integer "
+                                  "constant");
+    uint64_t bytes = **value;
+    if (!bytes && alignas_)
+        return 0;
+    if (!std::has_single_bit(bytes))
+        return context.ill_formed(at, "dcl.align",
+                                  "requested alignment is not a power of 2");
+    if (bytes > (1u << 28))
+        return context.not_yet(at, "dcl.align", "an alignment this large");
+    return static_cast<uint32_t>(bytes);
+}
+
+Checked strict_enough(Context &context, Location at,
+                      const SymbolAttributes &asked, Type type)
+{
+    if (!asked.alignas_ || !asked.alignment || type.is_dependent())
+        return done;
+    if (auto reference = type.as_reference())
+        type = reference->referred();
+    auto natural = context.layout(type);
+    if (!natural || asked.alignment >= natural->alignment)
+        return done;
+    return context.ill_formed(at, "dcl.align",
+                              "requested alignment is less than minimum "
+                              "alignment of {} for type '{}'",
+                              ModelInteger{.value = natural->alignment}, type);
 }
 
 Checked no_effects(Context &context, const AttributeEffects &effects)

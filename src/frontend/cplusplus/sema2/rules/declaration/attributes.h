@@ -57,6 +57,8 @@ enum class AttributeMeaning : uint8_t {
     Overloadable,
     AlwaysInline,
     Mode,
+    /* GNU's aligned, of a class, variable or data member */
+    Aligned,
     /* what it changes sema2 does not do yet */
     NotAnalysed,
 };
@@ -119,6 +121,17 @@ attribute_rule(Context &context, const syntax::SyntaxAttribute &a);
 [[nodiscard]] Checked
 attributes(Context &context, SyntaxElement seq, AttributeSubject subject,
            Optional<AttributeEffects &> effects = none_value);
+
+/* [dcl.align]/2, [ext:gnu_attributes]: the alignment in bytes `asked` for
+   at `at` (0: alignas(0), "has no effect") */
+Analysed<uint32_t> alignment_value(Context &context, Location at,
+                                   Expression asked, bool alignas_);
+/* [dcl.align]/5: "The combined effect of all alignment-specifiers in a
+   declaration shall not specify an alignment that is less strict than the
+   alignment that would be required for the entity being declared if all
+   alignment-specifiers appertaining to that entity were omitted" */
+[[nodiscard]] Checked strict_enough(Context &context, Location at,
+                                    const SymbolAttributes &asked, Type type);
 
 /* [ext:gnu_attributes]: `type` with the machine mode `mode` names */
 Analysed<Type> type_of_mode(Context &context, SyntaxElement mode, Type type);

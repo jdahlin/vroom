@@ -1205,6 +1205,10 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
              .defined = true,
              .constinit_ = variable.is_constinit()});
         rename(variable, instance);
+        if (Checked aligned = TemplateRules(context).instantiate_alignment(
+                *this, variable, instance, *declared);
+            !aligned)
+            return aligned.failure();
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Variable,
                       .place = variable.where()});

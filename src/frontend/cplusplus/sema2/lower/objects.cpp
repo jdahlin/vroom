@@ -9,6 +9,8 @@
 #include "lowering.h"
 #include "../model/class.h"
 
+#include <algorithm>
+
 namespace cplusplus::sema2
 {
 
@@ -141,6 +143,13 @@ void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
         else
             out.signature.parameter(p.scalar);
     }
+}
+
+Value Lowering::object_slot(Variable v, FunctionBuilder &b)
+{
+    ObjectLayout layout = *context.layout(v.type());
+    return b.slot(layout.size,
+                  std::max(layout.alignment, v.symbol_attributes().alignment));
 }
 
 Value Lowering::temporary(Type type, FunctionBuilder &b)

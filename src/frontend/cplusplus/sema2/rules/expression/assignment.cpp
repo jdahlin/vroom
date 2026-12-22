@@ -175,8 +175,10 @@ ExpressionRules::assignment_values(Location at,
         if (*called && (*called)->kind() == ExpressionKind::MemberCall &&
             (*called)->called().is_defaulted())
             return class_assignment(at, left, right);
-        if (*called)
+        if (*called) {
+            context.mark_right_first(**called);
             return **called;
+        }
         if (left.type().as_class() || right.type().as_class())
             return context.not_yet(at, "over.match.oper",
                                    "an assignment of an operand of class "

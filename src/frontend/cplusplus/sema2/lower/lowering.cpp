@@ -7,6 +7,7 @@
 #include <array>
 #include <bit>
 #include <ranges>
+#include <algorithm>
 
 namespace cplusplus::sema2
 {
@@ -446,7 +447,9 @@ void Lowering::parameter_slots(Function f, const OwnedArray<Passed> &passed,
 /* a slot of the frame for a local variable held in `scalar` */
 Value Lowering::local_slot(Variable v, Scalar scalar, FunctionBuilder &b)
 {
-    Value slot = b.slot(scalar_bytes(scalar), scalar_bytes(scalar));
+    uint32_t alignment =
+        std::max(scalar_bytes(scalar), v.symbol_attributes().alignment);
+    Value slot = b.slot(scalar_bytes(scalar), alignment);
     locals[v.index()] = slot;
     return slot;
 }
@@ -860,7 +863,7 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
         return;
     }
     if (v.type().as_class()) {
-        Value object = temporary(v.type(), b);
+        Value object = object_slot(v, b);
         locals[v.index()] = object;
         uint32_t mark = live.size();
         if (auto initializer = v.initializer())
@@ -875,7 +878,7 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
         return;
     }
     if (points_to_member_function(v.type()) && held_in_memory(v.type())) {
-        Value object = temporary(v.type(), b);
+        Value object = object_slot(v, b);
         locals[v.index()] = object;
         uint32_t mark = live.size();
         if (auto initializer = v.initializer())
@@ -918,7 +921,7 @@ void Lowering::constant_local(Variable v, FunctionBuilder &b)
     Type type = v.type();
     auto scalar = scalar_of(type);
     if (!scalar) {
-        Value object = temporary(type, b);
+        Value object = object_slot(v, b);
         locals[v.index()] = object;
         if (points_to_member_function(type)) {
             store_member_function(
@@ -1248,6 +1251,7 @@ void Lowering::local_array(Variable v, ArrayType array, FunctionBuilder &b)
             refuse(v.where(), "dcl.array", "lowering an array of this type");
             return;
         }
+        align = std::max(align, v.symbol_attributes().alignment);
         locals[v.index()] = b.slot(element, align);
         return;
     }
@@ -1442,6 +1446,28 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b)
     VBUG("a call of no builtin function lowered as one");
 }
 
+/* the argument `argument` of a parameter of `type`, as it is passed: a
+   scalar, or an object's pieces or its address */
+void Lowering::argument_pieces(Expression argument, Type type, const Passed &p,
+                               OwnedArray<Value> &out, FunctionBuilder &b)
+{
+    if (!p.aggregate) {
+        out.append(b.to_piece(initial_value(type, argument, b), p.scalar));
+        return;
+    }
+    Value object = temporary(type, b);
+    initialize_object(argument, object, b);
+    if (p.passing.kind != Passing::Kind::Registers) {
+        out.append(object);
+        return;
+    }
+    std::array<Value, 4> pieces{};
+    b.load_pieces(p.passing, object, context.layout(type)->alignment,
+                  pieces.data());
+    for (uint32_t k = 0; k < p.passing.pieces; k++)
+        out.append(pieces[k]);
+}
+
 Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
 {
     Optional<Function> named;
@@ -1502,6 +1528,17 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
        before the parameters ([abi:calls]: an sret pointer is apart from
        them, SPEC-vir.md 9.2) */
     Optional<Value> object_pointer;
+    /* [expr.ass]/1: "The right operand is sequenced before the left
+       operand" */
+    OwnedArray<Value> right;
+    Optional<Expression> last;
+    if (e.right_first())
+        for (auto [argument, type, p] :
+             std::views::zip(e.arguments(), parameter_types, passed))
+            last = argument;
+    if (last)
+        argument_pieces(*last, parameter_types[parameter_types.size() - 1],
+                        passed[passed.size() - 1], right, b);
     if (e.kind() == ExpressionKind::MemberCall)
         object_pointer = expression(e.object_pointer(), b);
     Value callee;
@@ -1540,22 +1577,12 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
        address */
     for (auto [argument, type, p] :
          std::views::zip(e.arguments(), parameter_types, passed)) {
-        if (!p.aggregate) {
-            arguments.append(
-                b.to_piece(initial_value(type, argument, b), p.scalar));
+        if (last && argument.index() == last->index()) {
+            for (Value piece : right)
+                arguments.append(piece);
             continue;
         }
-        Value object = temporary(type, b);
-        initialize_object(argument, object, b);
-        if (p.passing.kind != Passing::Kind::Registers) {
-            arguments.append(object);
-            continue;
-        }
-        std::array<Value, 4> pieces{};
-        b.load_pieces(p.passing, object, context.layout(type)->alignment,
-                      pieces.data());
-        for (uint32_t k = 0; k < p.passing.pieces; k++)
-            arguments.append(pieces[k]);
+        argument_pieces(argument, type, p, arguments, b);
     }
     if (has_result && result.aggregate) {
         std::array<Value, 4> pieces{};
@@ -1599,6 +1626,11 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
     size_t length = 0;
     if (asked.weak)
         back_end.weak(made);
+    /* [dcl.align]/5: (less than its type's changes nothing) */
+    if (auto v = entity.as_variable(); v && asked.alignment)
+        if (auto natural = context.layout(v->type());
+            natural && asked.alignment > natural->alignment)
+            back_end.align(made, asked.alignment);
     if (asked.used && entity.is_defined())
         back_end.keep(made);
     if (asked.visibility == SymbolVisibility::Hidden)

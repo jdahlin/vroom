@@ -115,6 +115,10 @@ class ExpressionRules
                               CheckedSpan<const Expression> operands,
                               Optional<Type> type);
 
+    /* the size or alignment of `operand` (of the expression `measured`) */
+    Analysed<Expression> measure(Location at, Location written, bool alignof_,
+                                 Type operand, Optional<Expression> measured);
+
   private:
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
     friend class Substitution;
@@ -162,8 +166,6 @@ class ExpressionRules
                                              WrittenCast kinds);
     /* [expr.sizeof], [expr.alignof] */
     Analysed<Expression> size_or_alignment(UnaryOperation written);
-    Analysed<Expression> measure(Location at, Location written, bool alignof_,
-                                 Type operand, Optional<Expression> measured);
     [[gnu::cold, gnu::noinline]] Failed incomplete_operand(Location at,
                                                            const char *label,
                                                            const char *spelled,

@@ -20,6 +20,11 @@ ValueCategory Expression::category() const
     return home->expressions[slot].category;
 }
 
+bool Expression::right_first() const
+{
+    return home->expressions[slot].right_first;
+}
+
 bool Expression::lowering_nonconstant() const
 {
     return home->expressions[slot].lowering_nonconstant;
@@ -795,8 +800,11 @@ SymbolAttributes Declaration::symbol_attributes() const
     Optional<SymbolAttributesIndex> asked;
     if (kind() == DeclarationKind::Function)
         asked = home->functions[detail.function_record()].symbol;
-    else if (kind() == DeclarationKind::Variable)
+    else if (kind() == DeclarationKind::Variable ||
+             kind() == DeclarationKind::DataMember)
         asked = home->variables[detail.variable_record()].symbol;
+    else if (kind() == DeclarationKind::Class)
+        asked = home->classes[detail.class_record()].attributes;
     if (!asked)
         return {};
     return home->symbol_attributes[*asked];

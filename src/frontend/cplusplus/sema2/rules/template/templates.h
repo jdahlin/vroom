@@ -215,6 +215,11 @@ class TemplateRules
        (false: of no such class) */
     bool enclose(Template of, Substitution &substitution);
 
+    /* [dcl.align]: `made`, an entity of `type`, aligned as `pattern` */
+    Checked instantiate_alignment(Substitution &substitution,
+                                  Declaration pattern, Declaration made,
+                                  Type type);
+
   private:
     Equivalence equivalent_operands(Expression a, Expression b);
     /* [temp.deduct.type]/9: the arguments of the specialization `pattern`

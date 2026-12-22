@@ -170,6 +170,14 @@ entity_attributes(Context &context, SyntaxElement leading,
     if (Checked checked = gnu_declarator(context, gnu, effects); !checked)
         return checked.failure();
     meaning.effects = effects;
+    /* [dcl.align]/1 */
+    if (meaning.function && effects.symbol.alignas_)
+        return context.ill_formed(effects.at, "dcl.align",
+                                  "'alignas' attribute only applies to "
+                                  "variables, data members and tag types");
+    if (meaning.function && effects.symbol.asks_alignment())
+        return context.not_yet(effects.at, "ext:gnu_attributes",
+                               "an aligned function");
     if (!effects.mode)
         return meaning;
     if (meaning.function)

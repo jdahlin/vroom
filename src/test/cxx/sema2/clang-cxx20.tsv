@@ -85,7 +85,7 @@ CXX/drs/cwg24xx.cpp	not-yet	class.conv.fct
 CXX/drs/cwg2504.cpp	not-yet	class.mi
 CXX/drs/cwg25xx.cpp	not-yet	dcl.type.simple
 CXX/drs/cwg26xx.cpp	not-parsed
-CXX/drs/cwg273.cpp	not-yet	dcl.attr.grammar
+CXX/drs/cwg273.cpp	not-yet	lex.name
 CXX/drs/cwg2771.cpp	agree
 CXX/drs/cwg27xx.cpp	not-yet	class.conv.fct
 CXX/drs/cwg2881.cpp	agree
@@ -148,7 +148,7 @@ CXX/expr/expr.prim/expr.prim.req/p3.cpp	not-yet	expr.static.cast
 CXX/expr/expr.prim/expr.prim.req/requires-expr.cpp	not-yet	temp.names
 CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	dcl.fct.def.delete
 CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp	not-yet	temp.names
-CXX/expr/expr.unary/expr.delete/p10.cpp	not-yet	dcl.align
+CXX/expr/expr.unary/expr.delete/p10.cpp	not-yet	over.oper
 CXX/module/dcl.dcl/dcl.module/p2.cpp	not-parsed
 CXX/module/module.interface/p2-2.cpp	not-parsed
 CXX/module/module.interface/p3.cpp	not-parsed
@@ -636,7 +636,7 @@ SemaTemplate/dependent-expr.cpp	not-yet	expr.const.cast
 SemaTemplate/dependent-friend-constraints.cpp	not-yet	temp.friend
 SemaTemplate/diagnose-enable-if-t.cpp	not-yet	dcl.decl
 SemaTemplate/explicit-instantiation-cxx20.cpp	not-yet	class.mfct
-SemaTemplate/fun-template-def.cpp	not-yet	dcl.attr.grammar
+SemaTemplate/fun-template-def.cpp	not-yet	expr.dynamic.cast
 SemaTemplate/generic-lambda.cpp	not-yet	temp.names
 SemaTemplate/gh57362.cpp	not-yet	temp.names
 SemaTemplate/gh57943.cpp	not-yet	abi:mangle.template-arg
@@ -774,7 +774,7 @@ src/test/cxx/sema/gram/enum.udecl-dependent.cpp	not-yet	temp.dep.type
 src/test/cxx/sema/gram/enum.udecl-enumerators.cpp	not-yet	namespace.udecl
 src/test/cxx/sema/gram/enum.udecl-scopes.cpp	agree
 src/test/cxx/sema/gram/enum.udecl-typedef-name.cpp	agree
-src/test/cxx/sema/gram/expr.alignof-variable.cpp	not-yet	dcl.align
+src/test/cxx/sema/gram/expr.alignof-variable.cpp	not-yet	ext:gnu_alignof_expression
 src/test/cxx/sema/gram/expr.const-address-of-call-opaque-array.cpp	agree
 src/test/cxx/sema/gram/expr.const-allocation-leak.ill-formed.cpp	not-yet	expr.prim.id.qual
 src/test/cxx/sema/gram/expr.const-array-bound-consteval-lambda.cpp	not-yet	expr.prim.lambda

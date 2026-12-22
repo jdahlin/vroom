@@ -40,29 +40,63 @@ Optional<ClassKey> class_key(SyntaxElement keyword)
     }
 }
 
+/* [class.pre]/2: in a class-head, "The optional attribute-specifier-seq
+   appertains to the class", and so does GNU's after the class-specifier
+   ([ext:gnu_attributes]): of what they ask, its alignment */
+Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
+                                           AttributeEffects &effects)
+{
+    if (Checked checked =
+            attributes(context, written.class_head().attribute_specifier_seq(),
+                       AttributeSubject::Class, effects);
+        !checked)
+        return checked;
+    if (!(effects.symbol.without_alignment() == SymbolAttributes()))
+        return no_effects(context, effects);
+    SyntaxElement among = class_among;
+    class_among = {};
+    if (!among)
+        return done;
+    AttributeEffects after;
+    for (SyntaxElement specifier : syntax::decl_specifiers(SyntaxRef(among)))
+        if (!specifier.is_token() &&
+            specifier.is(SyntaxKind::GnuAttributeSpecifier))
+            if (Checked checked = attributes(context, specifier,
+                                             AttributeSubject::Declared, after);
+                !checked)
+                return checked;
+    /* (what else they ask is of the entities declared) */
+    SymbolAttributes aligned;
+    aligned.alignment = after.symbol.alignment;
+    aligned.dependent_alignment = after.symbol.dependent_alignment;
+    if (aligned.dependent_alignment && effects.symbol.dependent_alignment)
+        return context.not_yet(written, "dcl.align",
+                               "a second dependent alignment");
+    effects.symbol.merge(aligned);
+    return done;
+}
+
 Analysed<Class>
 DeclarationRules::class_specifier(syntax::ClassSpecifier written,
                                   Optional<Template> pattern_of)
 {
     syntax::ClassHead head = written.class_head();
-    /* [class.pre]/2: in a class-head, "The optional
-       attribute-specifier-seq appertains to the class" */
-    if (Checked checked = attributes(context, head.attribute_specifier_seq(),
-                                     AttributeSubject::Class);
-        !checked)
+    AttributeEffects effects;
+    if (Checked checked = class_attributes(written, effects); !checked)
         return checked.failure();
     auto key = class_key(syntax::class_key(head));
     if (!key) {
         return context.not_yet(head, "class.pre", "this class-head");
     }
     if (head.class_head_name())
-        return member_class_definition(written, *key);
+        return member_class_definition(written, *key, effects);
     /* [class.pre]/1: "A class-specifier whose class-head omits the
        class-head-name defines an unnamed class"; a typedef may name it for
        linkage ([dcl.typedef]/9) */
     if (!head.identifier()) {
         Class unnamed =
             context.declare_class(context.location(head), Name(0), *key);
+        unnamed.add_symbol_attributes(context, effects.symbol);
         return class_body(written, unnamed);
     }
     auto defined =
@@ -72,6 +106,7 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written,
     /* [temp.dep.type]/1: its members name the current instantiation */
     if (pattern_of)
         pattern_of->set_pattern(context, *defined);
+    defined->add_symbol_attributes(context, effects.symbol);
     return class_body(written, *defined);
 }
 
@@ -81,7 +116,8 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written,
    of class X" (and [class.local]/[dcl.meaning] so of a namespace's) */
 Analysed<Class>
 DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
-                                          ClassKey key)
+                                          ClassKey key,
+                                          const AttributeEffects &effects)
 {
     syntax::QualifiedClassHeadName qualified =
         syntax::qualified_class_head_name(
@@ -120,6 +156,7 @@ DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
     /* [basic.scope.class]/1: its definition is in the region that declares
        it */
     EnteredScope in(context, declared->scope());
+    declared->add_symbol_attributes(context, effects.symbol);
     return class_body(written, *declared);
 }
 
@@ -190,6 +227,12 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     /* [class.mem]/7: "A class is considered a completely-defined object
        type (or complete type) at the closing } of the class-specifier." */
     context.define_class(defined);
+    /* [dcl.align]/5 (its layout has the stricter of the two) */
+    if (Checked aligned =
+            strict_enough(context, defined.where(), defined.symbol_attributes(),
+                          Type::of_class(defined));
+        !aligned)
+        return aligned.failure();
     /* [class.mem]/6: a default member initializer is a complete-class
        context, too (each a recovery point) */
     /* [class.union]/1: at most one of a union's variant members has a
@@ -796,11 +839,18 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         return;
     }
     /* (a mode is in the type) */
-    if (!(meaning->effects.symbol == SymbolAttributes()) &&
+    SymbolAttributes asked = meaning->effects.symbol;
+    if (!(asked.without_alignment() == SymbolAttributes()) &&
         !no_effects(context, meaning->effects))
         return;
     auto member_declared = data_member(
         meaning->id, type, flags.storage.kind == StorageClass::Mutable);
+    if (member_declared && asked.asks_alignment()) {
+        if (!strict_enough(context, context.location(meaning->effects.at),
+                           asked, type))
+            return;
+        member_declared->add_symbol_attributes(context, asked);
+    }
     /* [class.mem]/10: "A brace-or-equal-initializer shall appear only in
        the declaration of a data member" (it is its default member
        initializer), analysed once the class is complete */

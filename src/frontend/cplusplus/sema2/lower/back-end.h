@@ -109,6 +109,8 @@ class BackEnd
        addresses stored in it (after its symbol: they may be its own) */
     Symbol object(const char *name, size_t length, uint64_t size,
                   uint32_t alignment, bool constant, ObjectLinkage linkage);
+    /* [dcl.align]: `object` aligned to `alignment` bytes */
+    void align(Symbol object, uint32_t alignment);
     void contents(Symbol object, const uint8_t *bytes, uint32_t size,
                   CheckedSpan<const cc::RawRelocation> relocations);
     /* read-only data of `size` bytes, `alignment`, with the addresses in

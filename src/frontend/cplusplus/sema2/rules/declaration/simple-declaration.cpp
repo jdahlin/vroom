@@ -325,8 +325,33 @@ Checked DeclarationRules::variable_effects(Variable variable,
     /* (an automatic variable has no symbol; register's asm label names a
        machine register) */
     if (variable.storage_duration() != StorageDuration::Static &&
-        !(asked == SymbolAttributes()))
+        !(asked.without_alignment() == SymbolAttributes()))
         return no_effects(context, effects);
+    if (asked.asks_alignment()) {
+        if (auto array = variable.type().as_array();
+            array && array->is_variable())
+            return context.not_yet(effects.at, "ext:gnu_attributes",
+                                   "an aligned variable length array");
+        if (Checked checked = strict_enough(
+                context, context.location(effects.at), asked, variable.type());
+            !checked)
+            return checked;
+    }
+    /* [dcl.align]/6: "if any declaration of an entity has an
+       alignment-specifier, every defining declaration of that entity shall
+       specify an equivalent alignment" */
+    SymbolAttributes before = variable.symbol_attributes();
+    if (before.alignas_ && !asked.alignas_ && variable.is_defined())
+        return context.not_yet(variable.where(), "dcl.align",
+                               "a variable declared with and without an "
+                               "alignment-specifier");
+    if (before.alignas_ && asked.alignas_ &&
+        before.alignment != asked.alignment)
+        return context.ill_formed(
+            effects.at, "dcl.align",
+            "redeclaration has different alignment requirement ({} vs {})",
+            ModelInteger{.value = asked.alignment},
+            ModelInteger{.value = before.alignment});
     variable.add_symbol_attributes(context, asked);
     return done;
 }

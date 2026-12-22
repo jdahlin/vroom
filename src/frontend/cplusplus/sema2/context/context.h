@@ -93,6 +93,8 @@ class Context : public Diagnostics
     void parenthesized(Expression e);
     /* A failed lowering fold says nothing about constant-expression eligibility. */
     void mark_lowering_nonconstant(Expression e);
+    /* [expr.ass]/1: the call `e` is an assignment operator's */
+    void mark_right_first(Expression e);
     /* [dcl.fct]/1: a function's type */
     Type type_of(Function function);
     /* how many operators (binary, unary or assignment) were applied: a
