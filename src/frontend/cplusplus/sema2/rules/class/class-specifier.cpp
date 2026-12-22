@@ -759,12 +759,15 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
     OwnedArray<DependentBaseRecord> dependent;
     uint32_t written_before = 0;
     for (syntax::BaseSpecifierParts parts : specifiers) {
-        if (parts.other || (!parts.identifier && !parts.template_id))
+        if (parts.other || (!parts.identifier && !parts.template_id &&
+                            !parts.decltype_specifier))
             return context.not_yet(parts.at, "class.derived",
                                    "this base-specifier");
         SyntaxElement named_at = parts.identifier;
         if (parts.template_id)
             named_at = parts.template_id;
+        else if (parts.decltype_specifier)
+            named_at = parts.decltype_specifier;
         MemberAccess access = MemberAccess::Public;
         if (derived.key() == ClassKey::Class)
             access = MemberAccess::Private;
@@ -876,6 +879,8 @@ Checked DeclarationRules::direct_base(Class derived, Class base, Location at)
 Analysed<Type>
 DeclarationRules::base_class_type(const syntax::BaseSpecifierParts &parts)
 {
+    if (parts.decltype_specifier)
+        return decltype_specifier(DecltypeSpecifier(parts.decltype_specifier));
     SyntaxElement identifier = parts.identifier;
     if (parts.template_id)
         identifier = parts.template_id.template_id().name();

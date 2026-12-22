@@ -1,0 +1,34 @@
+_GLOBAL__sub_I_sema2_dependent_names_declarations.cpp local
+_Z12nondependentIiEiv weak comdat
+_Z14inherited_namev global
+_Z27defaulted_template_argumentI5NamesNS0_1XEEiv weak comdat
+_Z27dependent_template_argumentI5NamesEiv weak comdat
+_Z3adlIN1N1SEEiT_ weak comdat
+_Z5boundi global
+_Z5boundl global
+_Z9elsewhereI5TwiceEii weak comdat
+_ZN10ByDecltypeI3LibEC2Ei weak comdat
+_ZN10TemplateIdI3LibEC2Ei weak comdat
+_ZN1N12found_by_adlENS_1SE global
+_ZN2G1C2Ev weak comdat
+_ZN2G2C2Ev weak comdat
+_ZN3Lib4BaseC2Ei weak comdat
+_ZN3Lib6Friend4peekEv global
+_ZN3Lib6HolderIiEC2Ei weak comdat
+_ZN3Lib6objectE global
+_ZN3Lib6peekerEv global
+_ZN4PackIJ2G12G2EEC2Ev weak comdat
+_ZN5ApplyIN5Names1XEEC2Ev weak comdat
+_ZN5Twice5twiceEi weak comdat
+_ZN5UsingI3LibECI2NS0_4BaseEEi weak comdat
+_ZN6ShadowI7HasNameE1fEv weak comdat
+_ZN8DecltypeI3LibEC2Ei weak comdat
+_ZN9QualifiedI3LibEC2Ei weak comdat
+_ZNK2G13getEi weak comdat
+_ZNK2G23getEv weak comdat
+_ZNK3Lib4Base3getEv weak comdat
+_ZNK3Lib4BasecvlEv weak comdat
+_ZNK3Lib4BasengEv weak comdat
+_ZZ9elsewhereI5TwiceEiiENKUliE_clEi weak comdat
+__cxx_global_var_init local
+main global

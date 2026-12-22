@@ -1,0 +1,11 @@
+sema2-dependent-names-ill-formed.cpp:17:61: error: a data member's type invalid with the template's arguments [temp.inst]
+sema2-dependent-names-ill-formed.cpp:19:55: error: no member named 'nothing' in 'S' [namespace.udecl]
+sema2-dependent-names-ill-formed.cpp:21:65: error: 'typename' keyword used on a non-type [namespace.udecl]
+sema2-dependent-names-ill-formed.cpp:8:9: note: target of using declaration
+sema2-dependent-names-ill-formed.cpp:24:51: error: no member named 'nothing' in namespace 'N' [basic.lookup.qual]
+sema2-dependent-names-ill-formed.cpp:26:21: error: declaration of 'T' shadows template parameter [temp.local]
+sema2-dependent-names-ill-formed.cpp:28:43: error: redeclaration of a template parameter [temp.local]
+sema2-dependent-names-ill-formed.cpp:12:51: error: no member named 'nothing' in 'S' [basic.lookup.qual]
+sema2-dependent-names-ill-formed.cpp:13:9: note: in instantiation of function template specialization 'not_a_member' requested here
+sema2-dependent-names-ill-formed.cpp:14:58: error: 'm' following the 'template' keyword does not refer to a template [temp.names]
+sema2-dependent-names-ill-formed.cpp:15:12: note: in instantiation of function template specialization 'not_a_template' requested here

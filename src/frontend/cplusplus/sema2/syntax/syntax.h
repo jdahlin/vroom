@@ -2301,6 +2301,8 @@ struct BaseSpecifierParts {
     /* [temp.names]: a class template's simple-template-id, in place of
        the identifier */
     SimpleTemplateId template_id;
+    /* [class.derived]/1: a decltype-specifier as class-or-decltype */
+    SyntaxElement decltype_specifier;
     /* [temp.variadic]/5.2: a pack expansion's */
     SyntaxElement ellipsis;
     bool virtual_ = false, other = false;
@@ -2313,6 +2315,10 @@ inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
             parts.identifier = e;
         else
             parts.other = true;
+        return parts;
+    }
+    if (DecltypeSpecifier::accepts(e.kind())) {
+        parts.decltype_specifier = e;
         return parts;
     }
     BaseSpecifier(e).visit(Overloaded{
@@ -2348,6 +2354,7 @@ inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
                 parts.nested_name_specifier = inner.nested_name_specifier;
                 parts.identifier = inner.identifier;
                 parts.template_id = inner.template_id;
+                parts.decltype_specifier = inner.decltype_specifier;
                 parts.other = parts.other || inner.other;
             }
         },
