@@ -85,7 +85,8 @@ int main()
     l.d = -0x123456789abcd;
     bytes("limited", l);
     printf("%d %x %d %llx\n", l.a, l.b, l.c, static_cast<long long>(l.d));
-    bytes("passed", passed({1, 0xfffffff0u}, 0x20));
+    Made made = passed({1, 0xfffffff0u}, 0x20);
+    printf("passed %d %x\n", made.a, made.b);
     return !(folded() == 1125899906842616342 && g.before == 0xa5 &&
              g.after == 0xa5 && l.c == -200);
 }
