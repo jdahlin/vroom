@@ -95,8 +95,22 @@ void objects()
     }
 }
 
+/* [ext:clang_bit_cast] the quad word's bytes, both ways */
+struct Words {
+    unsigned long long low, high;
+};
+void bits()
+{
+    volatile quad x = -3;
+    Words w = __builtin_bit_cast(Words, (quad)x);
+    CHECK(w.low == 0 && w.high == 0xc000800000000000ull);
+    CHECK(__builtin_bit_cast(quad, w) == -3);
+    CHECK(__builtin_issignaling(x) == 0 && __builtin_isfpclass((quad)x, 0x8));
+}
+
 int main()
 {
+    bits();
     operators();
     conversions();
     objects();
