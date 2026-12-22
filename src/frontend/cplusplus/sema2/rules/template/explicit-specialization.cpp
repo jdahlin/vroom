@@ -127,9 +127,13 @@ Checked DeclarationRules::explicit_class_specialization(
     ScratchFrame<SyntaxElement> items(context.scratch);
     template_argument_items(id.template_id().arguments(), &items);
     ScratchFrame<TemplateArgument> arguments(context.scratch);
+    /* [class.access]/6: its arguments are the specialization's to name
+       (a friend perhaps) */
+    DeferredAccessCheck access(context);
     if (Checked checked = template_arguments(*of, items, id, &arguments);
         !checked)
         return checked.failure();
+    access.collected();
     for (TemplateArgument argument : arguments)
         if (context.is_dependent(argument))
             return context.not_yet(id, "temp.spec.partial",
@@ -137,6 +141,7 @@ Checked DeclarationRules::explicit_class_specialization(
     Specializations published(context);
     if (auto earlier = published.find(*of, arguments.span())) {
         Class made = *earlier->declaration().as_class();
+        context.access_from = made.members();
         /* (declared again, or first declared after its definition) */
         if (!written && made.explicitly() == Explicitly::Specialized)
             return done;
@@ -164,6 +169,7 @@ Checked DeclarationRules::explicit_class_specialization(
     }
     Class made = context.declare_hidden_class(of->scope(), context.location(id),
                                               name, *key);
+    context.access_from = made.members();
     published.add(*of, arguments.span(), made);
     published.explicitly(made, Explicitly::Specialized);
     if (!written)

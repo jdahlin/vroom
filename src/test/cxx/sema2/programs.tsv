@@ -1313,7 +1313,7 @@ friend-template-default-argument	not-yet	temp.friend
 friend-template-defined-outside	compiles
 friend-template-overload-set	not-yet	temp.friend
 friend-template-redeclared-after-definition	compiles
-friend-template-specialization-member	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/friend-template-specialization-member.cpp:11:40: error: 'Inline' is a private member of 'Resolver' [class.access]
+friend-template-specialization-member	compiles
 friends	compiles
 func-order-equal-templates	not-yet	dcl.fct.def.delete
 funcaddr-deduct-non-deduced-pack	not-yet	dcl.decl
@@ -1918,7 +1918,7 @@ old-member-access-in-lambda	not-yet	expr.prim.lambda
 old-member-of-local-in-const-member	not-yet	over.sub
 old-member-pointers	compiles
 old-member-templates	not-yet	dcl.decl
-old-members	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/old-members.cpp:40:38: error: invalid operands to binary expression ('const int &' and 'int') [expr.compound]
+old-members	compiles
 old-multiple-polymorphic-bases	not-yet	class.virtual
 old-namespace-vars	not-yet	dcl.init.ref
 old-nested-destructors	not-yet	temp.inst
@@ -2808,6 +2808,7 @@ temp.inst-overload-not-chosen-not-instantiated	not-yet	class.base.init
 temp.inst-pointer-to-specialization-lazy	not-yet	temp.res
 temp.inst-postponed-virtual-bodies	not-yet	namespace.unnamed
 temp.inst-recursive-unused-member	not-yet	dcl.fct.def.delete
+temp.inst-reference-member-access	compiles
 temp.inst-static-member-array-of-member-class-crtp	not-yet	class.base.init
 temp.inst-unchosen-overload-not-instantiated	not-yet	expr.static.cast
 temp.inst-unused-friend-body	not-yet	over.match.oper

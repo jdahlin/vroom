@@ -642,6 +642,18 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     }
     if (!changed && same_declaration && *made_type == pattern.type())
         return pattern;
+    /* [expr.ref]/6.1, [expr.prim.id.unqual]/2: a member or variable of a
+       reference type the arguments gave: an lvalue of what it refers to */
+    if (auto reference = made_type->as_reference(); reference && renamed) {
+        auto member = renamed->as_data_member();
+        if (member && pattern.kind() == ExpressionKind::Member)
+            return new (context) DataMemberAccess(
+                at, substituted[0], *member, reference->referred(),
+                ValueCategory::Lvalue, pattern.through_arrow());
+        auto variable = renamed->as_variable();
+        if (variable && pattern.kind() == ExpressionKind::Name)
+            return new (context) VariableName(at, *variable);
+    }
     Expression made =
         context.rebuilt(pattern, substituted.span(), *made_type, renamed);
     /* [expr.const]/13: an immediate invocation no longer value-dependent */
