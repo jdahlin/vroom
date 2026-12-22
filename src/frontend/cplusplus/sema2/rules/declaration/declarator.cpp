@@ -92,6 +92,9 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
     auto found = QualifiedNameRules(context).lookup(*region, name, identifier);
     if (!found)
         return found.failure();
+    /* [class.qual]/2: the class's own name names its constructor */
+    if (found->is_injected())
+        found = LookupResult();
     if (found->scope() && !(*found->scope() == nominated))
         return context.not_yet(identifier, "dcl.meaning",
                                "a member of an inline namespace declared "

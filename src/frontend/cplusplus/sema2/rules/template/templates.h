@@ -342,6 +342,11 @@ class TemplateRules
     /* [temp.deduct.partial]: deducing for partial ordering, where a P
        must match its A */
     bool ordering = false;
+    /* [ext:clang_trailing_pack_ordering]: ... which ignored a pack expansion
+       of A that P has nothing for ([temp.deduct.type]/9): of two templates
+       at least as specialized as each other, the one whose pack alone was
+       ignored is the less specialized */
+    bool ignored_expansion = false;
     /* [temp.class.spec.match]: deducing a partial specialization's */
     bool matching_partial = false;
     Optional<Location> needed_at;

@@ -872,16 +872,23 @@ static bool without_trailing_pack(Template f, Template g)
    lists and function parameter types", as clang) */
 bool TemplateRules::more_specialized(Template a, Template b, uint32_t count)
 {
+    ignored_expansion = false;
     bool as_a = at_least_as_specialized(a, b, count);
+    bool a_ignored = ignored_expansion;
+    ignored_expansion = false;
     bool as_b = at_least_as_specialized(b, a, count);
+    bool b_ignored = ignored_expansion;
     if (as_a != as_b)
         return as_a;
     if (!as_a)
         return false;
     if (without_trailing_pack(a, b))
         return true;
-    if (without_trailing_pack(b, a) ||
-        equivalent_parameters(a, b) != Equivalence::Same)
+    if (without_trailing_pack(b, a))
+        return false;
+    if (a_ignored != b_ignored)
+        return b_ignored;
+    if (equivalent_parameters(a, b) != Equivalence::Same)
         return false;
     ParameterList pa = a.pattern()->as_function()->parameters();
     ParameterList pb = b.pattern()->as_function()->parameters();

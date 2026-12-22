@@ -489,14 +489,20 @@ struct PartialOrder {
     }
     Analysed<bool> better(uint32_t a, uint32_t b)
     {
+        rules.ignored_expansion = false;
         auto more = rules.more_specialized(matched[a], matched[b]);
+        bool a_ignored = rules.ignored_expansion;
         if (!more)
             return more;
+        rules.ignored_expansion = false;
         auto less = rules.more_specialized(matched[b], matched[a]);
+        bool b_ignored = rules.ignored_expansion;
         if (!less)
             return less;
         if (*more != *less)
             return *more;
+        if (a_ignored != b_ignored)
+            return *more && b_ignored;
         /* [temp.class.order]/1: as function templates of the two
            specializations, so by their constraints when neither or both
            deduce ([temp.func.order]/2) */

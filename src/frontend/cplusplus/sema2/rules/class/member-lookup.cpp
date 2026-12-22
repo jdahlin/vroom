@@ -38,12 +38,28 @@ static bool any_non_static(const LookupResult &found)
    subobjects joins them; another is "ambiguous" */
 Analysed<ClassLookup> MemberLookupRules::lookup(Class c, Name name, Location at)
 {
+    auto found = lookup_set(c, name, at);
+    if (!found || found->found.empty())
+        return found;
+    ClassLookup named = *found;
+    named.found.name_in(c);
+    return named;
+}
+
+Analysed<ClassLookup> MemberLookupRules::lookup_set(Class c, Name name,
+                                                    Location at)
+{
     LookupResult here = context.lookup_in(c.members(), name);
     if (!here.empty())
         return ClassLookup{.found = here, .in = c};
+    /* [class.pre]/2: "The class-name is also inserted into the scope of
+       the class itself; this is known as the injected-class-name." */
+    if (c.name() == name)
+        return ClassLookup{.found = LookupResult::injected_class_name(c),
+                           .in = c};
     ClassLookup merged;
     for (BaseClass base : c.bases()) {
-        auto from = lookup(base.base, name, at);
+        auto from = lookup_set(base.base, name, at);
         if (!from)
             return from.failure();
         if (from->found.empty())
@@ -54,6 +70,14 @@ Analysed<ClassLookup> MemberLookupRules::lookup(Class c, Name name, Location at)
         }
         if (Declaration(*merged.in) == Declaration(*from->in))
             continue;
+        /* [temp.local]/4: an ambiguity only when a type is named */
+        auto one = merged.in->specialization();
+        auto two = from->in->specialization();
+        if (merged.found.is_injected() && from->found.is_injected() && one &&
+            two && Declaration(one->of()) == Declaration(two->of())) {
+            merged.found.also_injected(*from->in);
+            continue;
+        }
         Failed failed = context.ill_formed(
             at, "class.member.lookup",
             "member '{}' found in multiple base classes of different types",

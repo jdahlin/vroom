@@ -14,6 +14,7 @@
  *         inline
  */
 #include "declarations.h"
+#include "../template/templates.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
@@ -420,6 +421,14 @@ Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
     if (!found)
         return context.ill_formed(identifier, "basic.lookup.unqual",
                                   "a type-name that names nothing declared");
+    if (Checked checked =
+            AccessRules(context).accessible_found(identifier, *looked_up);
+        !checked)
+        return checked.failure();
+    if (Checked one =
+            AccessRules(context).injected_unambiguous(identifier, *looked_up);
+        !one)
+        return one.failure();
     /* [temp.dep.type]/1: inside a class template, its name is the current
        instantiation, the pattern class (an instantiation's substitution
        makes it the specialization) */
@@ -548,11 +557,17 @@ DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
         return not_found_in(context, identifier, *region, "type");
     if (template_id) {
         auto of = found->as_template();
+        if (in->is_injected())
+            of = injected_template(*found);
         if (!of)
             return context.ill_formed(identifier, "temp.names",
                                       "'{}' is not a template", name);
         return template_id_type(template_id, *of);
     }
+    if (Checked one =
+            AccessRules(context).injected_unambiguous(identifier, *in);
+        !one)
+        return one.failure();
     if (found->as_template() || found->scope().is_template_parameters())
         return context.not_yet(identifier, "temp.dep.type",
                                "a type of a template");

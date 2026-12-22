@@ -191,7 +191,7 @@ auto-member-beside-template	not-yet	dcl.spec.auto
 auto-nontype-template-parameter	not-yet	dcl.spec.auto
 auto-nttp-dependent-argument	not-yet	basic.link
 auto-nttp-qualified-dependent-argument	not-yet	dcl.spec.auto
-auto-reference-to-variable-length-array	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2335: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/auto-reference-to-variable-length-array.cpp; this is a bug in vcc, not in the program)
+auto-reference-to-variable-length-array	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2337: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/auto-reference-to-variable-length-array.cpp; this is a bug in vcc, not in the program)
 auto-return-operator-template	not-yet	namespace.unnamed
 auto-return-operator	not-yet	dcl.spec.auto
 auto-return-overloads	not-yet	dcl.spec.auto
@@ -378,7 +378,7 @@ class.base.init-dmi-value-initialized-noncopyable	not-yet	dcl.fct.def.delete
 class.base.init-parenthesized-braced-list	not-yet	dcl.init.aggr
 class.base.init-prvalue-call-tail-padding	not-yet	dcl.attr.nouniqueaddr
 class.base.init.aggregate-base	not-yet	dcl.init.aggr
-class.base.init.array-value	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2335: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/class.base.init.array-value.cpp; this is a bug in vcc, not in the program)
+class.base.init.array-value	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2337: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/class.base.init.array-value.cpp; this is a bug in vcc, not in the program)
 class.base.init.base-pack-expansion	not-yet	namespace.udecl
 class.base.init.delegating-incomplete-member	not-yet	class.base.init
 class.base.init.delegating-trivial-copy	not-yet	class.base.init
@@ -457,7 +457,7 @@ class.default.ctor-none-beside-defaulted-move	not-yet	namespace.udecl
 class.default.ctor-trivial-beside-template	not-yet	class.base.init
 class.default.ctor.union-default-arg	not-yet	over.ics.user
 class.derived-decltype-base	not-yet	class.derived
-class.derived-qualified-argument-base	rejects	/source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/class.derived-qualified-argument-base.cpp:23:28: error: use of undeclared identifier 'State' [basic.lookup.qual]
+class.derived-qualified-argument-base	not-yet	class.qual
 class.derived.base-naming-derived-class	compiles
 class.derived.template-base-pack	not-yet	temp.names
 class.dtor-deleted-virtual-deleted-delete	not-yet	over.oper
@@ -472,7 +472,7 @@ class.dtor.virtual-declared-placement-delete	not-yet	over.oper
 class.eq-no-subobjects	not-yet	dcl.inline
 class.friend-aggregate-private-copy-constructor	not-yet	dcl.fct.def.delete
 class.friend-class-named-through-using-directive	not-yet	namespace.udir
-class.friend-declared-after-template	crash	vcc: internal error: ../../../src/include/frontend/cplusplus/owned.h:81: index out of an array's bounds (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/class.friend-declared-after-template.cpp; this is a bug in vcc, not in the program)
+class.friend-declared-after-template	compiles
 class.friend-default-argument-constrained	not-yet	class.mfct
 class.friend-template-friend-defined-per-signature	compiles
 class.friend.elaborated-return	compiles
@@ -1068,7 +1068,7 @@ explicit-instantiation-internal-linkage-structors	not-yet	namespace.unnamed
 explicit-instantiation-member-deferred	compiles
 explicit-instantiation-member-pack	not-yet	dcl.decl
 explicit-instantiation-member-trailing-pack	not-yet	dcl.decl
-explicit-instantiation-non-deduced-parameter	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2335: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/explicit-instantiation-non-deduced-parameter.cpp; this is a bug in vcc, not in the program)
+explicit-instantiation-non-deduced-parameter	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2337: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/explicit-instantiation-non-deduced-parameter.cpp; this is a bug in vcc, not in the program)
 explicit-instantiation-omits-noexcept	compiles
 explicit-instantiation-virtual	not-yet	class.mi
 explicit-list-init	not-yet	over.call.object
@@ -1441,8 +1441,8 @@ init-priority-static-member-definition	not-yet	dcl.attr.grammar
 init-priority	not-yet	dcl.attr.grammar
 init-statement-alias	not-yet	stmt.pre
 initializer-list-static-backing	not-yet	stmt.ranged
-injected-class-name-of-base	not-yet	dcl.init.ref
-injected-class-name-qualified	rejects	/source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/injected-class-name-qualified.cpp:17:25: error: no member named 'Display' in 'Outer::Display' [basic.lookup.qual]
+injected-class-name-of-base	compiles
+injected-class-name-qualified	compiles
 injected-class-name-specialization	not-yet	except.spec
 injected-name-two-private-bases	compiles
 inline-function-static-guard	not-yet	basic.start.dynamic
@@ -1605,7 +1605,7 @@ mangle-type-constraint-arguments	compiles
 mangle-type-productions	not-yet	basic.scope.param
 mangle-typename-member-template	not-yet	temp.names
 mangle-unnamed-member-class	not-yet	ext.gnu
-mangle-unresolved-specialization-call	not-yet	over.call.object
+mangle-unresolved-specialization-call	not-yet	basic.scope.param
 math-builtins	not-yet	lex.name
 mem-init-braced-argument	not-yet	class.base.init
 mem-initializer-base-alias	not-yet	dcl.init.aggr
@@ -1921,7 +1921,7 @@ old-null-macro	not-yet	expr.prim
 old-nullptr-args	not-yet	dcl.init.list
 old-ooc-member-class	not-yet	temp.class
 old-ooc-member-template-overloads	not-yet	temp.pre
-old-ooc-partial-overloads	not-yet	temp.names
+old-ooc-partial-overloads	not-yet	ext:gnu_attributes
 old-operator-member-vs-free	not-yet	expr.static.cast
 old-operators	not-yet	dcl.fct
 old-overload-promotion	compiles
@@ -1945,7 +1945,7 @@ old-requires-invalid-deref	compiles
 old-requires-params	not-yet	temp.constr.decl
 old-reversed-equality	not-yet	over.match.oper
 old-reversed-packs	not-yet	expr.cond
-old-rewritten-ne	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2335: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/old-rewritten-ne.cpp; this is a bug in vcc, not in the program)
+old-rewritten-ne	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2337: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/old-rewritten-ne.cpp; this is a bug in vcc, not in the program)
 old-scalars	not-yet	dcl.init.aggr
 old-spaceship-pack-candidate	not-yet	dcl.init.list
 old-spaceship	not-yet	dcl.init.list
@@ -1966,7 +1966,7 @@ old-this-const-out-of-class	not-yet	over.sub
 old-this-out-of-class-colortype	compiles
 old-this-out-of-class	compiles
 old-tn-dependent-values	not-yet	dcl.decl
-old-tn-member-templates	crash	vcc: internal error: ../../../src/include/frontend/cplusplus/owned.h:81: index out of an array's bounds (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/old-tn-member-templates.cpp; this is a bug in vcc, not in the program)
+old-tn-member-templates	compiles
 old-ttp-patterns-vdtor	not-yet	over.oper
 old-typedef-unnamed-linkage	compiles
 old-union-converting-assign	not-yet	over.match.oper
@@ -2494,7 +2494,7 @@ static-raw-const-aggregate	not-yet	dcl.init.aggr
 static-raw-data	not-yet	dcl.init.aggr
 static-reference-temporaries	not-yet	dcl.init.ref
 static-reference-temporary	not-yet	basic.start.dynamic
-static-temporary-in-function-built-twice	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2335: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/static-temporary-in-function-built-twice.cpp; this is a bug in vcc, not in the program)
+static-temporary-in-function-built-twice	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2337: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/static-temporary-in-function-built-twice.cpp; this is a bug in vcc, not in the program)
 static-variable-template	not-yet	basic.link
 static_cast_prvalue_to_base_reference	not-yet	expr.static.cast
 std-inline-library-builtins	not-yet	expr.static.cast
@@ -2704,7 +2704,7 @@ temp.deduct.implicit-guide-no-member	not-yet	temp.deduct.guide
 temp.deduct.non-deduced-type-transformation	not-yet	ext.clang
 temp.deduct.nontype-pointer-to-member	not-yet	dcl.mptr
 temp.deduct.partial-pack-before-default	not-yet	dcl.init.ref
-temp.deduct.partial-pack-expansion	rejects	/source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/temp.deduct.partial-pack-expansion.cpp:102:9: error: call to 'head' is ambiguous [over.match.best]
+temp.deduct.partial-pack-expansion	compiles
 temp.deduct.partial-pointer-non-deduced	compiles
 temp.deduct.partial.unused-template-template-parameter	not-yet	dcl.decl
 temp.deduct.recursive-placeholder-return	not-yet	dcl.spec.auto
@@ -2778,7 +2778,7 @@ temp.inst-deduced-member-in-decltype	not-yet	dcl.spec.auto
 temp.inst-deduced-member-incomplete-argument	not-yet	dcl.spec.auto
 temp.inst-default-argument-specialization	not-yet	dcl.init
 temp.inst-deferred-member-class-bodies	compiles
-temp.inst-deferred-specialization-required	crash	vcc: internal error: ../../../src/include/frontend/cplusplus/owned.h:81: index out of an array's bounds (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/temp.inst-deferred-specialization-required.cpp; this is a bug in vcc, not in the program)
+temp.inst-deferred-specialization-required	compiles
 temp.inst-explicit-names-only	not-yet	temp.res
 temp.inst-ill-formed-leading-default-argument	not-yet	expr.pre
 temp.inst-implicit-move-forwarding-ctor	not-yet	dcl.decl
@@ -2962,7 +2962,7 @@ union-copy-no-active-member	compiles
 union-default-member-initializer	not-yet	dcl.init.aggr
 union-user-copy-member	not-yet	over.oper
 union-user-default-constructor	not-yet	expr.new
-union-variant-member-copy-deleted	not-yet	temp.names
+union-variant-member-copy-deleted	not-yet	namespace.udecl
 unions	compiles
 unnamed-class-default-member-initializer	not-yet	class.union.anon
 unrestricted-union-member	not-yet	class.union.anon

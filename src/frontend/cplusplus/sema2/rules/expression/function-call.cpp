@@ -465,9 +465,13 @@ Checked ExpressionRules::call_arguments(
     const ScratchFrame<SyntaxElement> &written_arguments,
     ScratchFrame<Expression> *out)
 {
+    /* (every argument's errors, not the first one's alone) */
+    Checked result = done;
     for (SyntaxElement argument : written_arguments) {
         /* [temp.variadic]/5: of the argument before it */
         if (argument.is(PreprocessingOpOrPunc::Ellipsis)) {
+            if (!result)
+                continue;
             auto expansion = pack_expansion(argument, out->back());
             if (!expansion)
                 return expansion.failure();
@@ -475,12 +479,12 @@ Checked ExpressionRules::call_arguments(
             continue;
         }
         auto analysed = expression(argument);
-        if (!analysed)
-            return analysed.failure();
-        out->append(*analysed);
+        if (analysed)
+            out->append(*analysed);
+        else if (result)
+            result = analysed.failure();
     }
-
-    return done;
+    return result;
 }
 
 /* [temp.arg.explicit]/3: a template-id's arguments `specified` read for

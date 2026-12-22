@@ -137,8 +137,10 @@ bool TemplateRules::deduce_list(CheckedSpan<const TemplateArgument> pattern,
         fixed--;
     uint32_t given = actual.size();
     if (ordering && given == fixed + 1 && !expands &&
-        actual[given - 1].expansion)
+        actual[given - 1].expansion) {
+        ignored_expansion = true;
         given--;
+    }
     if (given < fixed || (!expands && given != fixed))
         return false;
     for (uint32_t i = 0; i < fixed; i++)

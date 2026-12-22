@@ -366,13 +366,47 @@ Checked AccessRules::accessible(SyntaxElement at, LookupEntry found)
     return accessible(at, found.introduction());
 }
 
-Checked AccessRules::accessible_found(SyntaxElement at,
-                                      const LookupResult &found)
+Checked AccessRules::accessible_found(Location at, const LookupResult &found)
 {
     auto entry = found.first_entry();
     if (!entry || entry->target().as_function())
         return done;
-    return accessible(at, *entry);
+    Optional<Class> naming;
+    if (auto in = found.named_in())
+        naming = in->as_class();
+    if (!found.is_injected()) {
+        if (naming)
+            return accessible(at, entry->introduction(), *naming);
+        return accessible(at, entry->introduction());
+    }
+    /* (a public member of the class it names) */
+    Class named = *entry->target().as_class();
+    if (!naming || Declaration(*naming) == Declaration(named) ||
+        context.access_exempt || is_base_accessible(here(), *naming, named))
+        return done;
+    auto access = as_member_of(*naming, named, MemberAccess::Public);
+    Failed failed = context.ill_formed(
+        at, "class.access", "'{}' is a {} member of '{}'", named.name(),
+        spelled(access.value_or(MemberAccess::Private)), Declaration(named));
+    constrained_here(*naming, named);
+    context.note(named.where(), "member is declared here");
+    return failed;
+}
+
+Checked AccessRules::injected_unambiguous(SyntaxElement at,
+                                          const LookupResult &found)
+{
+    auto other = found.other_injected();
+    if (!other)
+        return done;
+    Declaration first = *found.first();
+    Failed failed = context.ill_formed(
+        at, "class.member.lookup",
+        "member '{}' found in multiple base classes of different types",
+        first.name());
+    context.note(first.where(), "member found by ambiguous name lookup");
+    context.note(other->where(), "member found by ambiguous name lookup");
+    return failed;
 }
 
 } // namespace cplusplus::sema2

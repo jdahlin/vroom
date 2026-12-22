@@ -35,6 +35,7 @@ class MemberLookupRules
     }
 
   private:
+    Analysed<ClassLookup> lookup_set(Class c, Name name, Location at);
     Context &context;
 };
 

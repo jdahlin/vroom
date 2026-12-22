@@ -250,7 +250,7 @@ Substituted<Type> Substitution::member_type(Type qualifier, Name name)
        keeps the access rule's message out) */
     {
         Diagnostics::Trap trap(context);
-        Checked checked = AccessRules(context).accessible(point, *first, *c);
+        Checked checked = AccessRules(context).accessible_found(point, *found);
         if (!checked && trap.sprung())
             return invalid();
         if (!checked)

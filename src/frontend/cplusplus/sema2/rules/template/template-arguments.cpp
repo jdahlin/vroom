@@ -424,7 +424,14 @@ Optional<Template> injected_template(Declaration found)
 {
     if (auto of = found.as_template())
         return of;
-    if (!found.as_class() || !found.scope().is_template_parameters())
+    auto class_ = found.as_class();
+    if (!class_)
+        return none_value;
+    /* (a specialization's, found as a member of it or of a class derived
+       from it) */
+    if (auto made = class_->specialization())
+        return made->of();
+    if (!found.scope().is_template_parameters())
         return none_value;
     Optional<Scope> around = found.scope().enclosing();
     if (!around)
