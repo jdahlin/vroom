@@ -211,8 +211,10 @@ Checked DeclarationRules::explicit_variable_specialization(
     if (Checked checked = specialized_in_scope(*of, id.template_id().name());
         !checked)
         return checked;
-    /* [dcl.stc]/1: none ([impl.clang] warns of one and ignores it) */
-    if (specifiers.storage.kind != StorageClass::None)
+    /* [dcl.stc]/1: none ([impl.clang] warns of one, and an extern one is
+       a declaration that the specialization's definition follows) */
+    if (specifiers.storage.kind != StorageClass::None &&
+        specifiers.storage.kind != StorageClass::Extern)
         return context.not_yet(specifiers.storage.at, "dcl.stc",
                                "an explicit specialization with a storage "
                                "class");
@@ -245,7 +247,9 @@ Checked DeclarationRules::explicit_variable(
     /* [temp.expl.spec]/15: of a static data member template, a definition
        when it is initialized */
     auto owner = of.scope().owner();
-    bool defines = initializer || !(owner && owner->as_class());
+    bool defines =
+        initializer || (!(owner && owner->as_class()) &&
+                        specifiers.storage.kind != StorageClass::Extern);
     Type type = meaning.type;
     if (Checked checked = template_variable_type(
             meaning, specifiers, static_cast<bool>(initializer), defines, type);

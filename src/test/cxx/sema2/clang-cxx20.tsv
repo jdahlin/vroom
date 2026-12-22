@@ -937,7 +937,7 @@ src/test/cxx/sema/gram/temp.expl.spec.inline-namespace.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.member-class-template-of-specialization.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.member-class.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.member-of-specialized-class.cpp	agree
-src/test/cxx/sema/gram/temp.expl.spec.member-partial-of-specialization.cpp	not-yet	temp.expl.spec
+src/test/cxx/sema/gram/temp.expl.spec.member-partial-of-specialization.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.member-template-declaration.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.member-variable-template-of-specialization.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.overloaded-unique.cpp	agree

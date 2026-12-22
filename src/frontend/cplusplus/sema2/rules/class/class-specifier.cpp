@@ -215,12 +215,6 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written,
     /* [temp.expl.spec]/16: a member class template's own definition, for
        one specialization of the class template */
     if (pattern_of && respecializes(*pattern_of)) {
-        /* [temp.class.spec.mfunc]/2: the template's partial
-           specializations are ignored for this one */
-        if (pattern_of->origin().first_partial())
-            return context.not_yet(id, "temp.class.spec.mfunc",
-                                   "a specialized member class template with "
-                                   "partial specializations");
         Class made = context.declare_hidden_class(
             pattern_of->scope(), context.location(id), context.name(id), *key);
         context.enclose_members(made, context.scope());

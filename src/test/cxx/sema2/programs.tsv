@@ -2448,6 +2448,7 @@ sema2-member-class-templates	compiles
 sema2-member-functions	compiles
 sema2-member-operator-lookup	compiles
 sema2-member-out-of-class	compiles
+sema2-member-partial-specialization	compiles
 sema2-member-template-declaration	compiles
 sema2-member-template-overload	compiles
 sema2-member-template-requires	compiles
@@ -2784,7 +2785,7 @@ temp.class.spec-nested-argument	compiles
 temp.class.spec-nested-template-id-argument	compiles
 temp.class.spec.match-defaulted-enumerator-argument	compiles
 temp.class.spec.match-partial-declared-after-alias	compiles
-temp.class.spec.mfunc-explicit-member	not-yet	temp.class.spec.mfunc
+temp.class.spec.mfunc-explicit-member	compiles
 temp.class.spec.qualified-namespace	compiles
 temp.constr.mangled-alias-grows-entities	compiles
 temp.constr.order-abbreviated	compiles

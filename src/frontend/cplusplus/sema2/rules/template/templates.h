@@ -527,6 +527,9 @@ class TemplateRules
                                    OwnedArray<TemplateArgument> &deduced);
     /* [temp.class.order]: `a` more specialized than `b` */
     Analysed<bool> more_specialized(Template a, Template b);
+    /* [temp.class.spec.mfunc]/2: `of`'s partial specializations, added
+       to `found` */
+    void partial_specializations(Template of, OwnedArray<Template> &found);
     /* [temp.class.spec.match]/1: the partial specialization that `of`'s
        specialization for `arguments`, needed at `at`, is instantiated from
        (none: the primary), its deduced arguments */

@@ -278,10 +278,6 @@ Analysed<Template> DeclarationRules::partial_specialization(
 {
     SyntaxElement name_written = id.template_id().name();
     Name name = of.name();
-    if (specializing_member_template)
-        return context.not_yet(id, "temp.expl.spec",
-                               "a partial specialization of a member template "
-                               "of a class template's specialization");
     const char *kind = "class";
     if (of.templated() == DeclarationKind::Variable)
         kind = "variable";
@@ -583,6 +579,48 @@ struct PartialOrder {
     }
 };
 
+static bool same_arguments(const Context &context, Template a, Template b)
+{
+    Specialization x =
+        context.specialization(*a.partial_of()->as_dependent_specialization());
+    Specialization y =
+        context.specialization(*b.partial_of()->as_dependent_specialization());
+    if (x.argument_count() != y.argument_count())
+        return false;
+    for (uint32_t i = 0; i < x.argument_count(); i++)
+        if (!(x.argument(i) == y.argument(i)))
+            return false;
+    return true;
+}
+
+/* [temp.class.spec.mfunc]/2: those of the member template as declared
+   in the class template, and those declared for this specialization of it,
+   each in place of one of the former of its arguments; "If the primary
+   member template is explicitly specialized for a given (implicit)
+   specialization of the enclosing class template, the partial
+   specializations of the member template are ignored for this
+   specialization" */
+void TemplateRules::partial_specializations(Template of,
+                                            OwnedArray<Template> &found)
+{
+    Template from = origin(of);
+    if (!(from == of))
+        for (Optional<Template> partial = of.first_partial(); partial;
+             partial = partial->next_partial())
+            found.append(*partial);
+    if (!(from == of) && of.pattern() && !(of.pattern() == from.pattern()))
+        return;
+    uint32_t own = found.size();
+    for (Optional<Template> partial = from.first_partial(); partial;
+         partial = partial->next_partial()) {
+        bool replaced = false;
+        for (uint32_t i = 0; i < own; i++)
+            replaced = replaced || same_arguments(context, found[i], *partial);
+        if (!replaced)
+            found.append(*partial);
+    }
+}
+
 /*
  * [temp.class.spec.match]/1: which template `of`'s specialization for
  * `arguments` is instantiated from: the one matching partial
@@ -599,10 +637,11 @@ Analysed<Optional<Template>> TemplateRules::instantiated_from(
     OwnedArray<TemplateArgument> all;
     OwnedArray<uint32_t> counts;
     Optional<Failed> failed;
-    for (Optional<Template> partial = origin(of).first_partial(); partial;
-         partial = partial->next_partial()) {
+    OwnedArray<Template> candidates;
+    partial_specializations(of, candidates);
+    for (Template partial : candidates) {
         OwnedArray<TemplateArgument> mine;
-        auto matches = partial_matches(of, *partial, arguments, mine);
+        auto matches = partial_matches(of, partial, arguments, mine);
         /* (ill-formed: the others are still looked at, as clang does) */
         if (!matches && matches.failure().why == Failure::Diagnosed) {
             failed = matches.failure();
@@ -612,7 +651,7 @@ Analysed<Optional<Template>> TemplateRules::instantiated_from(
             return matches.failure();
         if (!*matches)
             continue;
-        matched.append(*partial);
+        matched.append(partial);
         counts.append(mine.size());
         for (TemplateArgument argument : mine)
             all.append(argument);
