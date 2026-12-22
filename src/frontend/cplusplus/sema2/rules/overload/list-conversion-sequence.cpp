@@ -115,7 +115,8 @@ Analysed<Sequence> ConversionSequenceRules::list_object(Expression list,
        function's own conversions) */
     Restore<uint32_t> unused(context.unevaluated, context.unevaluated + 1);
     auto made = initialization.list_initialize(to, list, false);
-    if (!made && !trap.sprung())
+    /* (a refusal does not make the list no conversion) */
+    if (!made && (made.unsupported() || !trap.sprung()))
         return made.failure();
     if (!made)
         return Sequence{};

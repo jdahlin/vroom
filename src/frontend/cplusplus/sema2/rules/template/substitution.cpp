@@ -252,7 +252,8 @@ Substituted<Type> Substitution::type(Type pattern)
         Diagnostics::Trap trap(context);
         auto transformed = TypeTransformationRules(context).transformed(
             point, transformation->which, **operand);
-        if (!transformed && trap.sprung())
+        /* (a refusal is no substitution failure) */
+        if (!transformed && !transformed.unsupported() && trap.sprung())
             return invalid();
         if (!transformed)
             return transformed.failure();
@@ -437,7 +438,8 @@ Substituted<Type> Substitution::member_type(Type written)
     } else {
         Diagnostics::Trap trap(context);
         Checked checked = AccessRules(context).accessible_found(point, *found);
-        if (!checked && trap.sprung())
+        /* (a refusal is no substitution failure) */
+        if (!checked && !checked.unsupported() && trap.sprung())
             return invalid();
         if (!checked)
             return checked.failure();
@@ -816,7 +818,8 @@ Substituted<Type> Substitution::vector_type(VectorType pattern, CvQualifiers cv)
             context.vector_of(of, pattern.lanes(), extended).qualified(cv));
     Diagnostics::Trap trap(context);
     auto lanes = vector_lanes(context, point, of, *size, extended);
-    if (!lanes && trap.sprung())
+    /* (a refusal is no substitution failure) */
+    if (!lanes && !lanes.unsupported() && trap.sprung())
         return invalid();
     if (!lanes)
         return lanes.failure();

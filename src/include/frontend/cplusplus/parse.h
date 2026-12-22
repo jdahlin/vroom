@@ -1105,9 +1105,9 @@ class Parser
            DiagnosticConsumer &diagnostics);
     Parser(const Parser &) = delete;
     Parser &operator=(const Parser &) = delete;
-    /* the first attribute passed over whose arguments clang checks
-       (at_ignored_attribute_specifier): its position */
-    Optional<TokenIndex> unread_attribute;
+    /* the attributes passed over whose arguments clang checks
+       (at_ignored_attribute_specifier): their positions */
+    OwnedArray<TokenIndex> unread_attributes;
     void share_from(const Parser &base)
     {
         /* [temp.names]/2 before C++20 */
@@ -1132,7 +1132,7 @@ class Parser
         speculation_limit_exceeded = base.speculation_limit_exceeded;
         failure = base.failure;
         standard_attributes_first = base.standard_attributes_first;
-        unread_attribute = base.unread_attribute;
+        unread_attributes.clone_from(base.unread_attributes);
         last_type_region = base.last_type_region;
         qualifier_dependent = base.qualifier_dependent;
         lookup_in_member_scope = base.lookup_in_member_scope;
