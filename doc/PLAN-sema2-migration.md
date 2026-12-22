@@ -135,8 +135,7 @@ what to implement, not the list of failing programs.  This section is kept
 current; it is where work resumes.
 
 - **Package**: templates, part 1 of 3 (declaring, specializing,
-  instantiating); not finished: what the groups below leave refused, and
-  the manifest.
+  instantiating); not finished: two refusals and the manifest.
 - **Groups done**: verification.  Templates groups 1-3 (member declarations
   at class instantiation, members defined outside their templates, function
   and variable template declarations).  Then: static data member
@@ -144,38 +143,39 @@ current; it is where work resumes.
   specialization of members (member templates with their own head, a member
   enumeration, a conversion function, a constexpr member, in a non-template
   class) and the count of 'template<>'; explicit instantiation of member
-  classes, constructors, destructors and conversion functions; the depth
-  limit of variable templates.  Points of instantiation, recursion limits
-  and errors reported once were probed against clang and needed only that
-  limit.
+  classes, constructors, destructors and conversion functions, and with
+  attributes (visibility); the depth limit of variable templates; friends of
+  class templates (dependent, qualified, constrained definitions); a member
+  template's partial specializations for one specialization of its class
+  template; `extern` with an explicit variable specialization; narrowing
+  that a template argument decides.
 - **Left in part 1** (each refuses):
-  - `rules/template/explicit-specialization.cpp`: a specialization in a
-    class template (instantiated with it), a member variable template's in
-    its class, a partial specialization of a member template of a
-    specialization; `rules/template/variable-template.cpp`
-    `explicit_variable_specialization`: with `extern`.
-  - `rules/template/template-declaration.cpp` `explicit_instantiation`: an
-    attribute before the declaration (visibility among them).
-  - friends (`rules/class/friends.cpp`, `rules/template/friend-template.cpp`):
-    `friend T;` of a class template, a friend template-id in a template, a
-    constrained friend template of a class template, `friend void
-    B<T>::f();` and a friend named through `T::`, qualified friend class
-    templates.  Each needs the friend declaration kept with the class
-    template and matched at its instantiation
-    (`TemplateRules::instantiate_friends`).
-- **Next**: the manifest.  20 of templates part 1's rows are judged from
-  both functions; the large ones are unclassified
-  (`sema2-port.py report --package templates`), first
-  `explicit_specialization`, `instantiate_class`,
+  - `rules/class/class-specifier.cpp`: an explicit specialization written in
+    a class template.  It needs the specialization kept with the template and
+    looked for when the member template of a specialization is specialized
+    (classes, functions and variables each).
+  - `rules/template/explicit-specialization.cpp` `explicit_specialization`:
+    a member variable template's specialization in its class (the
+    member-declarator's parts have to reach
+    `explicit_variable_specialization`); a partial specialization of a member
+    variable template defined outside its class (`dcl.meaning`).
+  - friends: `friend void A<T>::f();` with a head of its own
+    (`dependent_member_friend`), a friend member of a dependent class, an
+    access in a class template one of whose specializations is a friend
+    (`rules/class/access.cpp`), a constrained friend template that is only
+    declared, or that two declarations declare, a friend function two
+    specializations define or declare differently.
+  - `rules/initialization/`: an enumeration's and a constructor argument's
+    value-dependent narrowing.
+- **Next**: the two specialization refusals above, then the manifest: the
+  large rows are unclassified (`sema2-port.py report --package templates`),
+  first `explicit_specialization`, `instantiate_class`,
   `member_definition_of_template`, `function_template_definition` and
-  `named_specialization`.  Then templates part 2.
+  `named_specialization`, none compared yet.  Then templates part 2.
 - **Open dependencies**:
   - templates, part 3: `*this` in a template's member is not
     type-dependent, so `int x = *this;` with a dependent conversion
     function is rejected.
-  - initialization: a narrowing check refuses a value-dependent initializer
-    in a template (`int t{sizeof(T)};`), and instantiation does not check
-    again, so skipping it in the template would accept narrowing.
   - codegen: an explicit instantiation's constructors and destructors are
     not in clang's C5/D5 comdat groups.
   - declarations: a qualified enum-head-name is refused outside an explicit
@@ -193,10 +193,11 @@ current; it is where work resumes.
     the program accepted: two were found and fixed, then every trap in
     sema2 was read (2026-12-22) and none is left; there is no check, so a
     new trap ends before its rule reports anything.
-- **Results**: `vtest sema2` 514 agree, 0 wrong; 2,812 of 3,366 programs
-  compile, 553 not yet, 1 rejected; `sema2-run -O2` all pass, `-O0` 30
-  differ in symbols; `sema2-claims` 1 file differs, 22 lookup places
-  partial; `cxx-run` passes at -O0 and -O2, also with VIR's verifiers.
+- **Results**: `vtest sema2` 516 agree, 0 wrong; 2,833 of 3,369 programs
+  compile, 535 not yet, 1 rejected; `sema2-run -O2` all pass (also with
+  VIR's verifiers), `-O0` 31 differ in symbols; `sema2-claims` 1 file
+  differs, 22 lookup places partial; `diag` and `cxx-run` pass at -O0 and
+  -O2; `--check all`, spec-refs, spec-anchors and g++-14 clean.
 - **Baseline** (`8012183c62`): `vtest sema2` 503 agree, 0 wrong; 2,790 of
   3,356 programs compile, 2 rejected; `sema2-run -O2` all pass, `-O0` 30
   differ in symbols; `sema2-claims` 5 files differ; the manifest 16.2% of

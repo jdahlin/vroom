@@ -3323,13 +3323,13 @@ sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::templat
 sema/template/dependent-using-enum.cpp:SemanticAnalysis::dependent_using_enum	108	templates	unclassified
 sema/template/dependent-using-enum.cpp:name_position	8	templates	unclassified
 sema/template/friend-template.cpp:SemanticAnalysis::befriend_member	79	templates	missing		a friend member of a class template (friend void B<T>::f();) is refused
-sema/template/friend-template.cpp:SemanticAnalysis::constraint_names_enclosing_parameter	87	templates	unclassified
-sema/template/friend-template.cpp:SemanticAnalysis::dependent_member_friend	138	templates	unclassified
-sema/template/friend-template.cpp:SemanticAnalysis::friend_class_template	112	templates	partial	rules/template/friend-template.cpp	refused: qualified and template-id names
-sema/template/friend-template.cpp:SemanticAnalysis::friend_function_template	189	templates	unclassified
+sema/template/friend-template.cpp:SemanticAnalysis::constraint_names_enclosing_parameter	87	templates	partial	rules/template/friend-template.cpp	dependence through a member of the templated class is not told
+sema/template/friend-template.cpp:SemanticAnalysis::dependent_member_friend	138	templates	missing		friend void A<T>::f(); in a template head of its own is refused
+sema/template/friend-template.cpp:SemanticAnalysis::friend_class_template	112	templates	partial	rules/template/friend-template.cpp	a friend member class template of a dependent class is refused
+sema/template/friend-template.cpp:SemanticAnalysis::friend_function_template	189	templates	partial	rules/template/friend-template.cpp	a friend member of a class named by a qualified-id in a class template, and a constrained declaration, are refused
 sema/template/friend-template.cpp:SemanticAnalysis::friend_member_template	22	templates	missing		a friend member class template by a qualified name is refused
 sema/template/friend-template.cpp:SemanticAnalysis::member_friends_of	13	templates	unclassified
-sema/template/friend-template.cpp:SemanticAnalysis::qualified_friend_class_template	62	templates	missing		a qualified friend class template is refused
+sema/template/friend-template.cpp:SemanticAnalysis::qualified_friend_class_template	62	templates	ported	rules/template/friend-template.cpp
 sema/template/friend-template.cpp:SemanticAnalysis::redeclared_member_function	53	templates	unclassified
 sema/template/friend-template.cpp:SemanticAnalysis::redeclares_member_class	11	templates	unclassified
 sema/template/friend-template.cpp:last_component	14	templates	unclassified
@@ -3495,7 +3495,7 @@ sema/template/specializations.cpp:SemanticAnalysis::sole_member_pattern	9	templa
 sema/template/specializations.cpp:SemanticAnalysis::specialization_namespace	86	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::specialized_member_class_owner	25	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::variable_explicit_instantiation	131	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::variable_specialization	107	templates	partial	rules/template/variable-template.cpp	refused: with a storage class (extern declaration), a member variable template's in its class
+sema/template/specializations.cpp:SemanticAnalysis::variable_specialization	107	templates	partial	rules/template/variable-template.cpp	a member variable template's in its class is refused
 sema/template/specializations.cpp:SemanticAnalysis::variable_specialization_id	29	templates	unclassified
 sema/template/specializations.cpp:declared_class_name	10	templates	unclassified
 sema/template/template-argument.cpp:SemanticAnalysis::address_argument	341	templates	unclassified
