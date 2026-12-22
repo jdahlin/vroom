@@ -1317,6 +1317,17 @@ inline AssignmentParts assignment_parts(Assignment a)
     return {.left = a[0], .op = a[1], .right = a[2]};
 }
 
+/* [ext:clang_type_traits]: a type transformation's keyword and its
+   type-id ("__remove_cv ( type-id )") */
+struct TypeTransformationParts {
+    SyntaxElement keyword, operand;
+};
+inline TypeTransformationParts
+type_transformation_parts(ClangTypeTransformation e)
+{
+    return {.keyword = e[0], .operand = e[2]};
+}
+
 /* [ext:clang_type_traits]: keyword ( type-id , type-id ... ): the keyword,
  * the arguments between the parentheses appended to `out`; their count */
 inline SyntaxElement type_trait_keyword(ClangTypeTraitExpression e)

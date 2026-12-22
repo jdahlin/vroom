@@ -239,7 +239,7 @@ SemaCXX/addr-label-in-coroutines.cpp	not-yet	temp.names
 SemaCXX/aggregate-default-member-initializers.cpp	not-yet	dcl.init
 SemaCXX/aggregate-initialization.cpp	not-yet	dcl.init.aggr
 SemaCXX/anonymous-struct.cpp	not-yet	class.union.anon
-SemaCXX/array-type-trait-with-template.cpp	not-yet	ext.clang
+SemaCXX/array-type-trait-with-template.cpp	not-yet	ext:clang_type_traits
 SemaCXX/atomic-auto.cpp	not-yet	dcl.type.simple
 SemaCXX/atomic-constexpr.cpp	not-yet	ext.clang
 SemaCXX/attr-annotate-ast.cpp	not-yet	stmt.label
@@ -899,7 +899,7 @@ src/test/cxx/sema/gram/friend-defined-in-namespace.cpp	agree
 src/test/cxx/sema/gram/friend-placeholder.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/friend-template-hidden.cpp	not-yet	temp.friend
 src/test/cxx/sema/gram/held-class-template-base.cpp	agree
-src/test/cxx/sema/gram/hold-names-initializer.cpp	not-yet	ext.clang
+src/test/cxx/sema/gram/hold-names-initializer.cpp	agree
 src/test/cxx/sema/gram/int128-constant-table.cpp	not-yet	dcl.init.aggr
 src/test/cxx/sema/gram/intro.object.repeated-empty-bases.cpp	not-yet	dcl.init.aggr
 src/test/cxx/sema/gram/lambda-capture.ill-formed.cpp	not-yet	expr.prim.lambda

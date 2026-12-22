@@ -11,6 +11,7 @@
  * sema1 analysed the syntax again under a binding (sema/instantiation.cpp);
  * only its order and limits are kept (instantiation.cpp here).
  */
+#include "../declaration/type-transformation.h"
 #include "../../context/statement-nodes.h"
 #include "../../context/specializations.h"
 #include "templates.h"
@@ -153,6 +154,24 @@ Substituted<Type> Substitution::type(Type pattern)
         if ((*named)->as_reference() || (*named)->as_function_type())
             return made(**named);
         return made(context.qualified(**named, cv));
+    }
+    /* [ext:clang_type_traits]: a transformation, of the substituted type */
+    if (auto transformation = unqualified.as_transformation()) {
+        auto operand = type(transformation->operand);
+        if (!operand)
+            return operand.failure();
+        if (!*operand)
+            return invalid();
+        Diagnostics::Trap trap(context);
+        auto transformed = TypeTransformationRules(context).transformed(
+            point, transformation->which, **operand);
+        if (!transformed && trap.sprung())
+            return invalid();
+        if (!transformed)
+            return transformed.failure();
+        if (transformed->as_reference() || transformed->as_function_type())
+            return made(*transformed);
+        return made(context.qualified(*transformed, cv));
     }
     return context.not_yet(point, "temp.inst",
                            "this dependent type substituted");

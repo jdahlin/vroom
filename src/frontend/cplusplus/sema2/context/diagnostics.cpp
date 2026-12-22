@@ -238,6 +238,11 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         size_t length = 0;
         const char *name = d.spelling(dependent->name, &length);
         out.append(name, length);
+    } else if (auto made = type.as_transformation()) {
+        out.append(type_transformation_names[static_cast<size_t>(made->which)]);
+        out.append("(");
+        spell(d, out, made->operand, DiagnosticText());
+        out.append(")");
     } else if (auto class_ = type.as_class()) {
         d.append_qualified_name(out, *class_);
         if (auto s = class_->specialization())

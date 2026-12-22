@@ -13,6 +13,7 @@
  *         constinit
  *         inline
  */
+#include "type-transformation.h"
 #include "declarations.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
@@ -105,6 +106,9 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                 },
                 [&](EnumSpecifier s) -> Analysed<Type> {
                     return enum_specifier(s);
+                },
+                [&](ClangTypeTransformation s) -> Analysed<Type> {
+                    return TypeTransformationRules(context).written(s);
                 },
                 [&](DecltypeSpecifier s) -> Analysed<Type> {
                     return decltype_specifier(s);
@@ -364,6 +368,9 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
         return decltype_specifier(DecltypeSpecifier(written));
     if (written.is_node() && SimpleTemplateId::accepts(written.kind()))
         return template_id_type(SimpleTemplateId(written));
+    if (written.is_node() && ClangTypeTransformation::accepts(written.kind()))
+        return TypeTransformationRules(context).written(
+            ClangTypeTransformation(written));
     if (written.is_node())
         return context.not_yet(written, syntax_kind_subclause(written.kind()),
                                syntax_kind_name(written.kind()));

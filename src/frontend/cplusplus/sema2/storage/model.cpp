@@ -2065,6 +2065,29 @@ Type Type::dependent_name(Storage &storage, Type qualifier, Name name)
     return bound(storage, StoredType::compound(made));
 }
 
+Type Type::transformation(Storage &storage, TypeTransformation which,
+                          Type operand)
+{
+    CompoundTypeIndex made =
+        storage.compound_types.intern({.kind = CompoundKind::Transformation,
+                                       .element = operand.stored(),
+                                       .bound = static_cast<uint32_t>(which)});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<Type::TransformationParts> Type::as_transformation() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    const CompoundTypeRecord &r = home->compound_types[*record];
+    if (r.kind != CompoundKind::Transformation)
+        return none_value;
+    return TransformationParts{.operand = bound(*home, r.element),
+                               .which =
+                                   static_cast<TypeTransformation>(r.bound)};
+}
+
 Optional<Type::DependentNameParts> Type::as_dependent_name() const
 {
     auto record = stored_.compound_record();

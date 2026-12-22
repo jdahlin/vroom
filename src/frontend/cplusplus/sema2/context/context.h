@@ -136,6 +136,11 @@ class Context : public Diagnostics
     {
         return Type::dependent_name(storage, qualifier, name);
     }
+    /* [ext:clang_type_traits]: `which` of the dependent type `operand` */
+    Type type_transformation(TypeTransformation which, Type operand)
+    {
+        return Type::transformation(storage, which, operand);
+    }
     Type pointer_to(Type pointee)
     {
         return Type::pointer_to(storage, pointee);

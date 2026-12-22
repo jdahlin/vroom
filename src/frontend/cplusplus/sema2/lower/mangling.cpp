@@ -1003,6 +1003,18 @@ void Mangler::compound_type(Type written)
         writer.write(itanium::Terminal::EEnd);
         return;
     }
+    /* [abi:mangling-type]: "<type> ::= u <source-name> [<template-args>]"
+       (clang's, of a transformation) */
+    if (auto made = written.as_transformation()) {
+        writer.write(itanium::Terminal::UVendorType);
+        const char *keyword =
+            type_transformation_names[static_cast<size_t>(made->which)];
+        writer.source_name(keyword, strlen(keyword));
+        writer.write(itanium::Terminal::ITemplateArgs);
+        type(made->operand);
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    }
     VBUG("a compound type the mangler has no production for");
 }
 

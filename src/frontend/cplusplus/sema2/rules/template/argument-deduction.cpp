@@ -478,7 +478,8 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
     /* [temp.deduct.type]/5.1: a nested-name-specifier's parameters are not
        deduced; [temp.deduct.partial]/4: such a P "is not used to determine
        the ordering" */
-    if (bare_parameter.as_dependent_name())
+    if (bare_parameter.as_dependent_name() ||
+        bare_parameter.as_transformation())
         return true;
     if (auto written = bare_parameter.as_dependent_specialization()) {
         /* [temp.deduct.partial]: A a template's own dependent
