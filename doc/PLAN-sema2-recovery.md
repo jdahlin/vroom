@@ -899,6 +899,18 @@ Acceptance:
 
 ### SR3. Complete refusal inventory
 
+Status: done for what SR3 can do without SR2 (`vtest sema2 --inventory DIR`
+and `vtest sema2-programs --inventory DIR`, `bin/vtest/sema2-inventory.cpp`,
+self-check `vtest sema2-inventory`).  The suites go on reading the diagnostic
+text.  `DIR/SUITE.tsv` has a row per translation unit and per refusal;
+`DIR/report.txt` ranks the sites of every `SUITE.tsv` in DIR by occurrences
+and groups them by subclause and file.  Without SR2 there is no failure
+kind (every row is a refusal), identity or trap mark.  A file named by a
+`#line` directive is listed as the directive names it.  First run, without
+SR1: 4261 occurrences at 2921 sites in 131 subclauses; [expr.const] 714,
+[ext:clang_builtin_functions] 432, [ext:clang_type_traits] 412,
+[ext:gnu_attributes] 272, [dcl.attr.grammar] 227.
+
 Expose the results of recovery through the test infrastructure.
 
 - Collect all refusals in `vtest sema2-programs`.
