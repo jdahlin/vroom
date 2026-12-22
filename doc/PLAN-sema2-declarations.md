@@ -157,8 +157,8 @@ differences), `sema2-claims` 1 (one layout differs).
 - `DeclaratorMeaning`, `DeclSpecifiers` and `SimpleTypeKeywords` have
   their own headers (`declarator-meaning.h`, `decl-specifiers.h`,
   `simple-type-keywords.h`), which `declarations.h` includes.
-- `declarations.h`: 1,440 lines to 1,187.  `sizeof(DeclarationRules)`
-  and every lifetime unchanged.
+- `declarations.h`: 1,440 lines to 1,187.  No field or lifetime changed
+  (`sizeof(DeclarationRules)` not measured again).
 - Suite outcomes as in D0, the two earlier failures included.
 
 Left in the class:
