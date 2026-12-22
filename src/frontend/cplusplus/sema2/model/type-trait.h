@@ -57,6 +57,11 @@ enum class TypeTraitKind : uint8_t {
     HasVirtualDestructor,
     IsDestructible,
     IsNothrowDestructible,
+    /* clang's deprecated GNU traits of special members, and
+       has_unique_object_representations */
+    HasTrivialConstructor,
+    HasTrivialDestructor,
+    HasUniqueObjectRepresentations,
     /* [meta.unary.prop]: of an initialization or assignment */
     IsConstructible,
     IsTriviallyConstructible,
@@ -64,6 +69,8 @@ enum class TypeTraitKind : uint8_t {
     IsAssignable,
     IsTriviallyAssignable,
     IsNothrowAssignable,
+    ReferenceConstructsFromTemporary,
+    ReferenceConvertsFromTemporary,
     /* [meta.rel] */
     IsBaseOf,
     IsConvertible,
@@ -97,6 +104,8 @@ constexpr TraitShape trait_shape(TypeTraitKind trait)
     case TypeTraitKind::IsNothrowConvertible:
     case TypeTraitKind::IsLayoutCompatible:
     case TypeTraitKind::IsPointerInterconvertibleBaseOf:
+    case TypeTraitKind::ReferenceConstructsFromTemporary:
+    case TypeTraitKind::ReferenceConvertsFromTemporary:
         return {.arity = 2, .related = true};
     case TypeTraitKind::IsSame:
         return {.arity = 2};
@@ -177,6 +186,16 @@ inline constexpr std::array type_trait_names = {
                   .trait = TypeTraitKind::IsDestructible},
     TraitSpelling{.name = "__is_nothrow_destructible",
                   .trait = TypeTraitKind::IsNothrowDestructible},
+    TraitSpelling{.name = "__has_trivial_constructor",
+                  .trait = TypeTraitKind::HasTrivialConstructor},
+    TraitSpelling{.name = "__has_trivial_destructor",
+                  .trait = TypeTraitKind::HasTrivialDestructor},
+    TraitSpelling{.name = "__has_unique_object_representations",
+                  .trait = TypeTraitKind::HasUniqueObjectRepresentations},
+    TraitSpelling{.name = "__reference_constructs_from_temporary",
+                  .trait = TypeTraitKind::ReferenceConstructsFromTemporary},
+    TraitSpelling{.name = "__reference_converts_from_temporary",
+                  .trait = TypeTraitKind::ReferenceConvertsFromTemporary},
     TraitSpelling{.name = "__is_constructible",
                   .trait = TypeTraitKind::IsConstructible},
     TraitSpelling{.name = "__is_trivially_constructible",

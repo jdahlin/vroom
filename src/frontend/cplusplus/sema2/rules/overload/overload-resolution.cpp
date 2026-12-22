@@ -847,7 +847,7 @@ OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
     SpecialMemberRules(context).prepare_calls(chosen);
     /* [class.dtor]/15: the result object, a temporary, and the parameters
        are destroyed */
-    if (!context.unevaluated) {
+    if (context.unevaluated == context.requirement_unevaluated) {
         AccessRules access(context);
         /* [basic.def.odr]/12.9: "A class type T must be complete if ... a
            function with a return type or argument type of type T is

@@ -42,7 +42,7 @@ abi.mangle-member-template-call	compiles
 abi.mangle-member-template-of-specialization	compiles
 abi.mangle-nested-namespace-callee	compiles
 abi.mangle-nullptr-in-decltype	compiles
-abi.mangle-outer-parameter-constraint	not-yet	ext:clang_type_traits
+abi.mangle-outer-parameter-constraint	compiles
 abi.mangle-overloadable-fortify	not-yet	dcl.attr.grammar
 abi.mangle-parameter-after-nested-name	compiles
 abi.mangle-qualified-braced-cast	compiles
@@ -483,7 +483,7 @@ class.dtor-protected-base-trait	compiles
 class.dtor-qualified-base-name	compiles
 class.dtor-thunk-complete-variant	compiles
 class.dtor-union-variant-members	compiles
-class.dtor-virtual-defaulted-not-trivial	not-yet	ext:clang_type_traits
+class.dtor-virtual-defaulted-not-trivial	compiles
 class.dtor.virtual-declared-placement-delete	compiles
 class.eq-no-subobjects	compiles
 class.friend-aggregate-private-copy-constructor	compiles
@@ -1445,7 +1445,7 @@ goto-destroys	compiles
 guide-noexcept-and-lambda-requires	compiles
 harfbuzz-operators	compiles
 harfbuzz-shapes	compiles
-has-trivial-constructor-pair-like	not-yet	ext:clang_type_traits
+has-trivial-constructor-pair-like	compiles
 hidden-class-forward-declaration	not-yet	dcl.type.elab
 hiding-and-elaborated	compiles
 hold-names-template-declarator	compiles
@@ -1599,9 +1599,9 @@ mangle-alias-decltype-bindings	compiles
 mangle-alias-expansion	compiles
 mangle-alias-ladder	compiles
 mangle-alias-only-dependent-type	compiles
-mangle-alias-template-callee-other-namespace	not-yet	ext:clang_type_traits
+mangle-alias-template-callee-other-namespace	compiles
 mangle-array-decay-template-argument	compiles
-mangle-builtin-traits-in-template-parameter-type	not-yet	ext:clang_type_traits
+mangle-builtin-traits-in-template-parameter-type	compiles
 mangle-c-function-template-argument	compiles
 mangle-cast-fold-alias	compiles
 mangle-conditional-expression	compiles
@@ -2274,7 +2274,7 @@ reference-from-braced-list	compiles
 reference-member-incomplete	compiles
 reference-members	compiles
 reference-temporary-enum	compiles
-reference-temporary-trait-incomplete	not-yet	ext:clang_type_traits
+reference-temporary-trait-incomplete	compiles
 references	compiles
 reinterpret-cast-enum-to-pointer	compiles
 reinterpret-cast-function-reference	compiles
@@ -2371,6 +2371,7 @@ sema2-constexpr-statements	compiles
 sema2-constrained-alias-constraints	compiles
 sema2-constrained-alias-members	compiles
 sema2-constrained-alias-signature	compiles
+sema2-constraint-private-member	compiles
 sema2-constructor-template	compiles
 sema2-constructors	compiles
 sema2-conversion-choice	compiles

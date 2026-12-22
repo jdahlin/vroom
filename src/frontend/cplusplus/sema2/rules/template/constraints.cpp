@@ -120,6 +120,9 @@ Analysed<bool> TemplateRules::satisfies(Function f, Location at)
                                "constraints nested this deeply");
     Restore<uint32_t> deeper(context.constraint_depth,
                              context.constraint_depth + 1);
+    /* [class.access]/1: a member's requires-clause names what the class's
+       members may, wherever its satisfaction is asked */
+    EnteredScope member(context, made->members());
     auto result = substitution.satisfied(*constraint);
     if (result)
         f.set_satisfied(context, *result);
@@ -330,6 +333,11 @@ Analysed<bool> Substitution::requirement(Expression pattern)
     case RequirementKind::Compound:
         break;
     }
+    /* [expr.prim.req]/2: "Expressions appearing within a requirement-body
+       are unevaluated operands" */
+    Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
+    Restore<uint32_t> destroys(context.requirement_unevaluated,
+                               context.unevaluated);
     auto substituted = trapped(pattern.requirement_expression());
     if (!substituted)
         return substituted.failure();

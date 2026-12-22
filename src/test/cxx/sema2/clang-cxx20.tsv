@@ -686,7 +686,7 @@ src/test/cxx/sema/gram/clang-assignable-traits.cpp	agree
 src/test/cxx/sema/gram/clang-base-of.cpp	agree
 src/test/cxx/sema/gram/clang-builtin-align.cpp	agree
 src/test/cxx/sema/gram/clang-builtin-get-vtable-pointer.cpp	agree
-src/test/cxx/sema/gram/clang-class-traits.cpp	not-yet	ext:clang_type_traits
+src/test/cxx/sema/gram/clang-class-traits.cpp	agree
 src/test/cxx/sema/gram/clang-complete-type.cpp	not-yet	ext:clang_type_traits
 src/test/cxx/sema/gram/clang-constructible-traits.cpp	not-yet	dcl.init
 src/test/cxx/sema/gram/clang-expression-traits.cpp	not-yet	ext:clang_type_traits
@@ -702,7 +702,7 @@ src/test/cxx/sema/gram/clang-standard-layout-bitfields.cpp	agree
 src/test/cxx/sema/gram/clang-standard-layout-empty-member.cpp	agree
 src/test/cxx/sema/gram/clang-trivially-constructible-copy.cpp	agree
 src/test/cxx/sema/gram/clang-unique-representation-bitfields.cpp	not-yet	ext:clang_type_traits
-src/test/cxx/sema/gram/clang-unique-representation-types.cpp	not-yet	ext:clang_type_traits
+src/test/cxx/sema/gram/clang-unique-representation-types.cpp	not-yet	ext.clang
 src/test/cxx/sema/gram/clang-vector-scalar-splat.cpp	agree
 src/test/cxx/sema/gram/class.access.base-virtual-nested-friend.cpp	agree
 src/test/cxx/sema/gram/class.access.base-virtual.cpp	agree

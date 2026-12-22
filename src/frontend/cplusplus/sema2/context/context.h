@@ -1187,6 +1187,9 @@ class Context : public Diagnostics
     /* [expr.context]/1: how many unevaluated operands enclose what is being
        analysed, held by a Restore */
     uint32_t unevaluated = 0;
+    /* [expr.prim.req]/2: `unevaluated` in the requirement being
+       substituted, whose temporaries are destroyed all the same */
+    uint32_t requirement_unevaluated = 0;
     /* [temp.res]/5: in an implicit typename context (a named cast's or
        new's type-id, an alias's, a trailing return type) */
     bool typename_implied = false;

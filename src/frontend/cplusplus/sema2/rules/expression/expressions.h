@@ -709,6 +709,7 @@ class ExpressionRules
                                  CheckedSpan<const Type> types);
     Analysed<Optional<Expression>>
     direct_initialization(Location at, CheckedSpan<const Type> types);
+    Analysed<bool> binds_temporary(Location at, Type to, Type from);
     Analysed<Optional<Expression>> assignment_of(Location at, Type to,
                                                  Type from);
     Analysed<Optional<Expression>> conversion_of(Location at, Type from,

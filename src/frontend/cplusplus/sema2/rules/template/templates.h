@@ -133,6 +133,7 @@ class TemplateRules
     friend class PackDeduction;
     friend class ClassDeduction;
     friend class LambdaRules;
+    friend class Substitution;
 
   public:
     explicit TemplateRules(Context &context) : context(context)

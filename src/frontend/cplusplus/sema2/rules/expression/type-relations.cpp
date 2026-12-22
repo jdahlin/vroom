@@ -280,6 +280,50 @@ Analysed<bool> ExpressionRules::layout_compatible(Location at, Type a, Type b)
     return i == left.size();
 }
 
+/* [meta.unary.prop] reference_constructs_from_temporary and
+   reference_converts_from_temporary: "T is a reference type, and the
+   initialization ... is well-formed and binds t to a temporary object
+   whose lifetime is not extended".  Answered where no user-defined
+   conversion may take part: a source reference-related to the referred
+   type ([dcl.init.ref]/4), and arithmetic types */
+Analysed<bool> ExpressionRules::binds_temporary(Location at, Type to, Type from)
+{
+    auto reference = to.as_reference();
+    if (!reference)
+        return false;
+    Type target = reference->referred();
+    Type source = from;
+    bool lvalue_source = false;
+    if (auto given = from.as_reference()) {
+        source = given->referred();
+        lvalue_source = given->is_lvalue();
+    }
+    /* [dcl.init.ref]/5.3: an rvalue reference and a const lvalue reference
+       bind a temporary */
+    bool takes_rvalue =
+        !reference->is_lvalue() || (target.is_const() && !target.is_volatile());
+    Type one = unqualified(target);
+    Type other = unqualified(source);
+    bool related = one == other;
+    auto base = one.as_class();
+    auto derived = other.as_class();
+    if (base && derived && !related) {
+        if (Checked made = TemplateRules(context).complete(*derived); !made)
+            return made.failure();
+        related = other.is_complete() && derived->derives_from(*base);
+    }
+    if (related) {
+        bool qualified = (target.is_const() || !source.is_const()) &&
+                         (target.is_volatile() || !source.is_volatile());
+        return !from.as_reference() && takes_rvalue && qualified;
+    }
+    if (one.is_arithmetic() && other.is_arithmetic())
+        return takes_rvalue &&
+               !(lvalue_source && !reference->is_lvalue() && one == other);
+    return context.not_yet(at, "dcl.init.ref",
+                           "a reference-temporary trait of a conversion");
+}
+
 /* [ext:clang_type_traits]: the trait's answer for `types`, each class of
    which it reads complete */
 Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
@@ -317,6 +361,9 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
                (trait == TypeTraitKind::IsBaseOf ||
                 derived->is_standard_layout());
     }
+    case TypeTraitKind::ReferenceConstructsFromTemporary:
+    case TypeTraitKind::ReferenceConvertsFromTemporary:
+        return binds_temporary(at, types[0], types[1]);
     default:
         break;
     }

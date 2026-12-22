@@ -79,7 +79,7 @@ Checked InitializationRules::object_made(Location at, Class c)
     if (!context.unevaluated && !elsewhere)
         context.mark_constructed(c, at, !allocated);
     if (entity.kind == InitializedEntity::Kind::Temporary &&
-        !context.unevaluated)
+        context.unevaluated == context.requirement_unevaluated)
         if (Checked checked = AccessRules(context).destructor_accessible(
                 at, c, AccessRules::Destroyed::Temporary);
             !checked)

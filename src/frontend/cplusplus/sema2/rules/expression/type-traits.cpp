@@ -172,6 +172,9 @@ static Completeness completeness(TypeTraitKind trait)
     case TypeTraitKind::IsPod:
     case TypeTraitKind::IsLiteral:
     case TypeTraitKind::HasVirtualDestructor:
+    case TypeTraitKind::HasTrivialConstructor:
+    case TypeTraitKind::HasTrivialDestructor:
+    case TypeTraitKind::HasUniqueObjectRepresentations:
         return Completeness::Element;
     case TypeTraitKind::IsTriviallyDestructible:
     case TypeTraitKind::IsDestructible:
@@ -224,6 +227,8 @@ static Completeness completeness(TypeTraitKind trait)
     case TypeTraitKind::IsPointerInterconvertibleBaseOf:
     case TypeTraitKind::IsSame:
     case TypeTraitKind::IsConstantEvaluated:
+    case TypeTraitKind::ReferenceConstructsFromTemporary:
+    case TypeTraitKind::ReferenceConvertsFromTemporary:
         return Completeness::None;
     }
     return Completeness::None;
@@ -398,25 +403,29 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
        copyable and has one or more eligible default constructors, all of
        which are trivial" */
     case TypeTraitKind::IsTrivial:
-        if (c)
+        if (auto k = e.as_class())
             /* (clang: a constructor template callable without arguments, its
                constraints not asked, is a default constructor that is not
                trivial; not so of __is_pod) */
-            return object && has_trivial_default(*c) &&
-                   !c->has_default_constructor_template() &&
-                   SpecialMemberRules(context).is_trivially_copyable(*c);
+            return object && has_trivial_default(*k) &&
+                   !k->has_default_constructor_template() &&
+                   SpecialMemberRules(context).is_trivially_copyable(*k);
         return object && !atomic;
     case TypeTraitKind::IsTriviallyCopyable:
-        return object && !atomic &&
-               (!c || SpecialMemberRules(context).is_trivially_copyable(*c));
+        if (auto k = e.as_class())
+            return object && !atomic &&
+                   SpecialMemberRules(context).is_trivially_copyable(*k);
+        return object && !atomic;
     case TypeTraitKind::IsStandardLayout:
-        if (c)
-            return c->is_standard_layout();
+        if (auto k = e.as_class())
+            return k->is_standard_layout();
         return object && !u.as_atomic();
     case TypeTraitKind::IsPod:
-        return object && !atomic &&
-               (!c || (c->is_standard_layout() && has_trivial_default(*c) &&
-                       SpecialMemberRules(context).is_trivially_copyable(*c)));
+        if (auto k = e.as_class())
+            return object && k->is_standard_layout() &&
+                   has_trivial_default(*k) &&
+                   SpecialMemberRules(context).is_trivially_copyable(*k);
+        return object && !atomic;
     case TypeTraitKind::IsLiteral:
         return is_literal(t);
     /* [dcl.init.aggr]/1: an array, or a class with "no user-declared or
@@ -465,6 +474,22 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
                 return false;
         }
         return !function && !is_void && !w.unbounded;
+    /* [ext:clang_type_traits] __has_trivial_constructor: a scalar or an
+       array of one, and a class whose default constructor is trivial */
+    case TypeTraitKind::HasTrivialConstructor:
+        if (auto element = e.as_class())
+            return has_trivial_default(*element);
+        return !function && !is_void && !reference;
+    /* __has_trivial_destructor: also a reference, and a deleted one */
+    case TypeTraitKind::HasTrivialDestructor:
+        if (auto element = e.as_class())
+            return !element->has_nontrivial_destructor();
+        return !function && !is_void;
+    /* [meta.unary.prop] has_unique_object_representations, of a scalar or
+       an array of one (a class is refused before) */
+    case TypeTraitKind::HasUniqueObjectRepresentations:
+        return !atomic && (e.is_integral() || e.is_enumeration() ||
+                           e.as_pointer().has_value());
     case TypeTraitKind::IsConstructible:
     case TypeTraitKind::IsTriviallyConstructible:
     case TypeTraitKind::IsNothrowConstructible:
@@ -476,6 +501,8 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
     case TypeTraitKind::IsNothrowConvertible:
     case TypeTraitKind::IsLayoutCompatible:
     case TypeTraitKind::IsPointerInterconvertibleBaseOf:
+    case TypeTraitKind::ReferenceConstructsFromTemporary:
+    case TypeTraitKind::ReferenceConvertsFromTemporary:
     case TypeTraitKind::IsSame:
     case TypeTraitKind::IsConstantEvaluated:
         break;
@@ -500,16 +527,26 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
         return context.not_yet(written, "ext:clang_type_traits",
                                "this type trait");
     TraitShape shape = trait_shape(*trait);
-    /* [impl.clang] how many arguments each takes is not grammar */
-    if (arguments < shape.arity ||
-        (arguments != shape.arity && !shape.variadic))
-        return wrong_arity(keyword, shape.arity, arguments);
+    /* [temp.variadic]/5: an argument may be a pack expansion, its `...`
+       the element after it */
+    uint32_t expansions = 0;
+    for (uint32_t i = 0; i < arguments; i++)
+        expansions += static_cast<uint32_t>(
+            argument[i].is(PreprocessingOpOrPunc::Ellipsis));
+    /* [impl.clang] how many arguments each takes is not grammar, and is
+       asked of them as written */
+    uint32_t written_types = arguments - expansions;
+    if (written_types < shape.arity ||
+        (written_types != shape.arity && !shape.variadic))
+        return wrong_arity(keyword, shape.arity, written_types);
     /* (not on the scratch stack: analysing the trait grows it) */
     OwnedArray<Type> types;
     DeclarationRules declarations(context);
     /* each type is analysed whatever another's was */
     Failures failures;
     for (uint32_t i = 0; i < arguments; i++) {
+        if (argument[i].is(PreprocessingOpOrPunc::Ellipsis))
+            continue;
         SyntaxElement id = syntax::trait_argument_type_id(argument[i]);
         if (!id) {
             failures.add(context.not_yet(argument[i], "ext:clang_type_traits",
@@ -526,7 +563,12 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
                                 "a type trait of a variable length array"));
             continue;
         }
-        types.append(*type);
+        bool expanded = i + 1 < arguments &&
+                        argument[i + 1].is(PreprocessingOpOrPunc::Ellipsis);
+        if (expanded)
+            types.append(context.pack_expansion(*type));
+        else
+            types.append(*type);
     }
     if (failures)
         return failures.failed();
@@ -549,6 +591,17 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
         dependent = dependent || type.is_instantiation_dependent();
     if (dependent)
         return new (context) TypeTraitExpression(at, result, 0, which, types);
+    TraitShape shape = trait_shape(which);
+    if (types.size() < shape.arity ||
+        (types.size() != shape.arity && !shape.variadic))
+        return context.ill_formed(at, "ext:clang_type_traits",
+                                  "type trait requires {} arguments; have {}",
+                                  common::Int128{shape.arity},
+                                  common::Int128{types.size()});
+    if (which == TypeTraitKind::HasUniqueObjectRepresentations &&
+        without_extents(types[0]).element.as_class())
+        return context.not_yet(at, "ext:clang_type_traits",
+                               "the unique object representations of a class");
     if (which == TypeTraitKind::IsSame)
         return new (context)
             TypeTraitExpression(at, result, types[0] == types[1], which, types);

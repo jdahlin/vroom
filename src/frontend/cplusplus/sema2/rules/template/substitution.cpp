@@ -982,14 +982,14 @@ Analysed<Expression> Substitution::type_trait(Expression pattern)
         return pattern;
     OwnedArray<Type> types;
     for (uint32_t i = 0; i < pattern.trait_arity(); i++) {
-        auto made = type(pattern.trait_argument(i));
+        auto made = TemplateRules(context).expanded(
+            *this, pattern.trait_argument(i), types);
         if (!made)
             return made.failure();
         if (!*made)
             return context.not_yet(at, "temp.inst",
                                    "a type trait of a type invalid with "
                                    "the template's arguments");
-        types.append(**made);
     }
     return ExpressionRules(context).trait_value(at, pattern.trait(),
                                                 {types.data(), types.size()});
