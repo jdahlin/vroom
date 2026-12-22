@@ -415,6 +415,9 @@ void Mangler::enable_if_qualifier(Function f)
         return;
     /* (a condition names functions, which may have their own) */
     Restore<Optional<Function>> outer(condition_of, f);
+    /* ([impl.clang]: what one names does not give the function internal
+       linkage) */
+    Restore<bool> named_before(names_unit_local, names_unit_local);
     writer.write(itanium::Terminal::UVendorQualifier);
     writer.write(itanium::Terminal::A9enableIfAttribute);
     writer.write(itanium::Terminal::ITemplateArgs);

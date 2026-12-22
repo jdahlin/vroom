@@ -167,6 +167,17 @@ template <class T> int nested(T n)
     return kind(1) + kind(n) + first(n);
 }
 
+/* a static constant in a condition leaves the function external */
+static constexpr int limit = 3;
+int bounded(int n) IF(n < limit)
+{
+    return n;
+}
+int bounded(int)
+{
+    return limit;
+}
+
 /* its address: only of one that is always enabled */
 int address(int n) IF(n)
 {
@@ -235,6 +246,8 @@ int main(int argc, char **)
     check("other member template", box.at<5>(0), 50);
     check("template", first('\5'), 5);
     check("other template", first(5), 6);
+    check("bounded", bounded(2), 2);
+    check("not bounded", bounded(9), 3);
     check("nested", nested(3), 5);
     int (*chosen)(int) = address;
     check("address", chosen(1), 2);

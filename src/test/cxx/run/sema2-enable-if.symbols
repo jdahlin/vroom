@@ -17,6 +17,8 @@ _Z6nestedIiEiT_ weak comdat
 _Z7addressUa9enable_ifILb1EEi global
 _Z7addressUa9enable_ifIXfL0p_EEi global
 _Z7addressi global
+_Z7boundedUa9enable_ifIXltfL0p_L_ZL5limitEEEi global
+_Z7boundedi global
 _Z7closestPc global
 _Z7closestUa9enable_ifIXeqclL_Z21__builtin_object_sizeEfL0p_Li1EELi5EEEPc global
 _ZL5checkPKcii local
