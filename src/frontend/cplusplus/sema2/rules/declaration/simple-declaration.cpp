@@ -22,6 +22,28 @@
 namespace cplusplus::sema2
 {
 
+static Checked constinit_redeclared(Context &context, SyntaxElement constinit_,
+                                    SyntaxElement id, Variable earlier,
+                                    bool defines);
+/* [dcl.typedef]/1, /2: `id` declared as a typedef-name of `type` */
+static Checked declare_typedef_name(Context &context, SyntaxElement id,
+                                    Type type, uint32_t alignment = 0);
+static Type earlier_bound(Context &context, SyntaxElement id, Type type);
+static Failed exception_specification_mismatch(Context &context,
+                                               SyntaxElement id,
+                                               Function earlier);
+static Analysed<Expression> initial_value(InitializationRules &initialization,
+                                          Type type,
+                                          Optional<Expression> analysed,
+                                          SyntaxElement initializer);
+/* [dcl.fct.default]/4: a redeclaration's default arguments added to
+   `function`'s */
+static bool is_memcpy(Context &context, Function declared);
+static Checked merge_default_arguments(Context &context, Function function,
+                                       FunctionParameters redeclared);
+static Failed using_conflict(Context &context, SyntaxElement id,
+                             LookupEntry using_);
+
 Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
 {
     /* [dcl.pre]/8: "A simple-declaration with an identifier-list is called a
@@ -161,7 +183,7 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
     if (specified.as_complex() && !type.as_complex())
         return context.not_yet(written, "ext:gnu_complex",
                                "a type made of a complex type");
-    return declare_typedef_name(meaning->id, type, alignment);
+    return declare_typedef_name(context, meaning->id, type, alignment);
 }
 
 /* [dcl.typedef]/2: "A typedef-name can also be introduced by an
@@ -173,7 +195,7 @@ Checked DeclarationRules::alias_declaration(syntax::AliasDeclaration written)
     auto aliased = alias_type(written);
     if (!aliased)
         return aliased.failure();
-    return declare_typedef_name(written.identifier(), *aliased);
+    return declare_typedef_name(context, written.identifier(), *aliased);
 }
 
 /* [dcl.typedef]/2: the type an alias-declaration's defining-type-id
@@ -232,8 +254,8 @@ Failed DeclarationRules::incomplete_variable(SyntaxElement id, Type type)
                               "variable has incomplete type '{}'", incomplete);
 }
 
-Checked DeclarationRules::declare_typedef_name(SyntaxElement id, Type type,
-                                               uint32_t alignment)
+static Checked declare_typedef_name(Context &context, SyntaxElement id,
+                                    Type type, uint32_t alignment)
 {
     Name name = context.name(id);
     auto previous = context.scope().find(name);
@@ -654,7 +676,7 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
                               function->has_c_language_linkage();
             if (!c_function && !previous.as_class() &&
                 !previous.as_enumeration())
-                return using_conflict(id, entry.entry());
+                return using_conflict(context, id, entry.entry());
         }
         /* [basic.scope.declarative]/4: declarations of one name in one
            declarative region "shall all refer to the same entity, or all
@@ -723,7 +745,7 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
         /* [basic.def]/1: a redeclaration of the function (its parameters
            are kept: a definition's names are its own) */
         if (Checked merged =
-                merge_default_arguments(*function, meaning.parameters);
+                merge_default_arguments(context, *function, meaning.parameters);
             !merged)
             return merged.failure();
         return *function;
@@ -756,10 +778,11 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
         declared.mark_header_instruction(
             context, x86_header_operation({spelled, length}, declared));
         if (std::string_view(spelled, length) == "memcpy" &&
-            context.builtin_memcpy() && is_memcpy(declared))
+            context.builtin_memcpy() && is_memcpy(context, declared))
             declared.mark_library_builtin(context, BuiltinId::MemCpy);
     }
-    if (Checked merged = merge_default_arguments(declared, meaning.parameters);
+    if (Checked merged =
+            merge_default_arguments(context, declared, meaning.parameters);
         !merged)
         return merged.failure();
     return declared;
@@ -767,7 +790,7 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
 
 /* [ext:gnu_library_builtins]: of the C library's signature, void
    *(void *, const void *, size_t) */
-bool DeclarationRules::is_memcpy(Function declared)
+static bool is_memcpy(Context &context, Function declared)
 {
     ParameterList parameters = declared.parameters();
     if (parameters.size() != 3 || parameters.variadic())
@@ -784,8 +807,8 @@ bool DeclarationRules::is_memcpy(Function declared)
     return same;
 }
 
-Checked DeclarationRules::merge_default_arguments(Function function,
-                                                  FunctionParameters redeclared)
+static Checked merge_default_arguments(Context &context, Function function,
+                                       FunctionParameters redeclared)
 {
     ParameterList kept = function.parameters();
     ParameterList added = context.parameter_list(redeclared);
@@ -872,7 +895,8 @@ Checked DeclarationRules::named_types(SyntaxElement id, Type returns,
 
 /* [namespace.udecl]/14: a declaration of a name a using-declaration
    introduced in its scope, of another entity (clang's words) */
-Failed DeclarationRules::using_conflict(SyntaxElement id, LookupEntry using_)
+static Failed using_conflict(Context &context, SyntaxElement id,
+                             LookupEntry using_)
 {
     Failed failed = context.ill_formed(
         id, "namespace.udecl",
@@ -912,7 +936,7 @@ Checked DeclarationRules::same_exception_specification(SyntaxElement id,
             context.in_system_header(earlier.where()))
             return done;
         if (first.non_throwing() != later.non_throwing())
-            return exception_specification_mismatch(id, earlier);
+            return exception_specification_mismatch(context, id, earlier);
         return done;
     }
     if (first.exception_state() == ExceptionState::Dependent &&
@@ -923,7 +947,7 @@ Checked DeclarationRules::same_exception_specification(SyntaxElement id,
         case Equivalence::Same:
             return done;
         case Equivalence::Different:
-            return exception_specification_mismatch(id, earlier);
+            return exception_specification_mismatch(context, id, earlier);
         case Equivalence::Unknown:
             return context.not_yet(id, "except.spec",
                                    "a redeclaration with this dependent "
@@ -932,15 +956,16 @@ Checked DeclarationRules::same_exception_specification(SyntaxElement id,
     }
     if ((known && later.exception_state() == ExceptionState::Dependent) ||
         (later_known && first.exception_state() == ExceptionState::Dependent))
-        return exception_specification_mismatch(id, earlier);
+        return exception_specification_mismatch(context, id, earlier);
     return ExpressionRules(context).exception_unknown(context.location(id),
                                                       earlier);
 }
 
 /* clang's messages of a redeclaration whose exception specification is
    not the earlier one's */
-Failed DeclarationRules::exception_specification_mismatch(SyntaxElement id,
-                                                          Function earlier)
+static Failed exception_specification_mismatch(Context &context,
+                                               SyntaxElement id,
+                                               Function earlier)
 {
     Failed failed = Failed();
     if (earlier.parameters().exception_state() == ExceptionState::Known &&
@@ -1140,7 +1165,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        specifies the bound ... the omitted bound is taken to be the same
        as in that earlier declaration" */
     if (!block && type.as_array())
-        type = earlier_bound(id, type);
+        type = earlier_bound(context, id, type);
     /* [dcl.pre]/11: "An object declaration, however, is also a definition
        unless it contains the extern specifier and has no initializer";
        [class.static.data]/3: "The declaration of a non-inline static data
@@ -1264,7 +1289,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
             context.note(introduced->where(), "previous definition is here");
             return failed;
         }
-        return using_conflict(id, LookupEntry(*introduced));
+        return using_conflict(context, id, LookupEntry(*introduced));
     }
     /* [basic.link]/6: a variable a block-scope declaration first
        declared: this declaration introduces its name */
@@ -1302,8 +1327,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                                       "inline declaration of '{}' follows "
                                       "non-inline definition",
                                       Declaration(*earlier));
-        if (Checked checked = constinit_redeclared(specifiers.constinit_, id,
-                                                   *earlier, defines);
+        if (Checked checked = constinit_redeclared(
+                context, specifiers.constinit_, id, *earlier, defines);
             !checked)
             return checked.failure();
         /* [dcl.stc]/1: "If thread_local appears in any declaration of a
@@ -1536,10 +1561,10 @@ Checked DeclarationRules::in_class_initializer(SyntaxElement id, Type type,
 
 /* the initialization of a variable: of a deduced one, its initializer
    analysed already */
-Analysed<Expression>
-DeclarationRules::initial_value(InitializationRules &initialization, Type type,
-                                Optional<Expression> analysed,
-                                SyntaxElement initializer)
+static Analysed<Expression> initial_value(InitializationRules &initialization,
+                                          Type type,
+                                          Optional<Expression> analysed,
+                                          SyntaxElement initializer)
 {
     /* (as written, for the instantiation that deduces the type again) */
     if (analysed && analysed->is_type_dependent())
@@ -1552,7 +1577,7 @@ DeclarationRules::initial_value(InitializationRules &initialization, Type type,
 /* [dcl.array]/3: `type`, a namespace-scope array, or the earlier
    declaration's when `type` is of unknown bound of the same element (another element is left
    to variable_redeclaration's [basic.link]/11) */
-Type DeclarationRules::earlier_bound(SyntaxElement id, Type type)
+static Type earlier_bound(Context &context, SyntaxElement id, Type type)
 {
     auto array = type.as_array();
     if (array->has_bound())
@@ -1573,9 +1598,9 @@ Type DeclarationRules::earlier_bound(SyntaxElement id, Type type)
 /* [dcl.constinit]/1: "If the specifier is applied to any declaration of a
    variable, it shall be applied to the initializing declaration."  (The
    other way round clang only warns, as the constinit one is reachable) */
-Checked DeclarationRules::constinit_redeclared(SyntaxElement constinit_,
-                                               SyntaxElement id,
-                                               Variable earlier, bool defines)
+static Checked constinit_redeclared(Context &context, SyntaxElement constinit_,
+                                    SyntaxElement id, Variable earlier,
+                                    bool defines)
 {
     if (constinit_ && !earlier.is_constinit()) {
         if (earlier.is_defined()) {

@@ -11,6 +11,14 @@
 namespace cplusplus::sema2
 {
 
+/* [namespace.def]/2, /5: the namespace a definition of this name
+   extends, or a new one */
+static Analysed<Namespace>
+namespace_named(Context &context, SyntaxElement identifier, bool inline_);
+/* [namespace.def]/2: a namespace of this name introduced in the
+   current namespace or in a member of its inline namespace set */
+static Optional<Namespace> previous_namespace(Scope region, Name name);
+
 /*
  * [namespace.def]/1:
  *
@@ -35,7 +43,7 @@ void DeclarationRules::named_namespace_definition(
     rest.abi_tag = none_value;
     if (!(rest == SymbolAttributes()) && !no_effects(context, effects))
         return;
-    auto defined = namespace_named(written.identifier(),
+    auto defined = namespace_named(context, written.identifier(),
                                    syntax::namespace_is_inline(written));
     if (!defined)
         return;
@@ -69,7 +77,8 @@ void DeclarationRules::nested_namespace(
     const ScratchFrame<syntax::NestedNamespace> &path, uint32_t i,
     Optional<syntax::DeclarationSeq> body)
 {
-    auto defined = namespace_named(path[i].identifier, path[i].inline_);
+    auto defined =
+        namespace_named(context, path[i].identifier, path[i].inline_);
     if (!defined)
         return;
     if (i + 1 == path.size()) {
@@ -80,8 +89,8 @@ void DeclarationRules::nested_namespace(
     nested_namespace(path, i + 1, body);
 }
 
-Analysed<Namespace> DeclarationRules::namespace_named(SyntaxElement identifier,
-                                                      bool inline_)
+static Analysed<Namespace>
+namespace_named(Context &context, SyntaxElement identifier, bool inline_)
 {
     Name name = context.name(identifier);
     Location at = context.location(identifier);
@@ -119,8 +128,7 @@ Analysed<Namespace> DeclarationRules::namespace_named(SyntaxElement identifier,
 
 /* [namespace.def]/8: "The inline namespace set of N is the transitive
    closure of all inline namespaces in N." */
-Optional<Namespace> DeclarationRules::previous_namespace(Scope region,
-                                                         Name name)
+static Optional<Namespace> previous_namespace(Scope region, Name name)
 {
     if (auto found = region.find(name))
         if (auto named = found->as_namespace();

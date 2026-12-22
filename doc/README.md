@@ -16,6 +16,7 @@ Plans, specifications, research notes and reviews. `TODO.md` is at the repositor
 - [PLAN-sema2-migration.md](PLAN-sema2-migration.md): Plan: the old analysis's behaviour ported to sema2 by subsystem: inventory, differential suites, packages (M1-M11), what switching needs
 - [PLAN-sema2-constexpr.md](PLAN-sema2-constexpr.md): Plan: constant evaluation in sema2, [expr.const] (steps EC0-EC7)
 - [PLAN-sema2-recovery.md](PLAN-sema2-recovery.md): Plan: sema2 goes on after a refusal: recovery boundaries, failure identity and poison, the inventory of every refusal (steps SR0-SR8, a proposal)
+- [PLAN-sema2-declarations.md](PLAN-sema2-declarations.md): Plan: DeclarationRules split by ownership, per-operation state on the operation (steps D0-D7)
 - [PLAN-sema-handles.md](PLAN-sema-handles.md): Sema handles for parameters of more than one kind (steps H1-H5, a proposal)
 - [PLAN-sema-rules.md](PLAN-sema-rules.md): Making C++ semantic analysis read like the standard (a proposal)
 - [PLAN-cxx-parse.md](PLAN-cxx-parse.md): The C++ parser, written against the standard
