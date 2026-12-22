@@ -409,8 +409,10 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
                                            "a function type with a "
                                            "cv-qualifier-seq");
                 }
-                Type function = context.function_type(specified, *parameters);
-                context.drop_parameters(*parameters);
+                auto made = type_of_function(specified, *parameters);
+                if (!made)
+                    return made.failure();
+                Type function = *made;
                 /* `int (*)(int)`: the inner one's type made of it */
                 if (inner)
                     return abstract_declarator(inner, function, true);
@@ -462,12 +464,24 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     /* [expr.const]/10: of an integral type, converted by integral
        promotions and conversions "other than narrowing conversions"
        ([dcl.init.list]/7.4: a negative value to an unsigned type is one);
-       an enumeration's or a class's conversion is not in the model yet */
-    if (!value->type().is_integral())
-        return context.not_yet(bound, "conv", "an array bound of this type");
+       of a class, a conversion function's, not in the model yet */
+    if (value->type().as_class())
+        return context.not_yet(bound, "conv", "an array bound of class type");
+    if (!value->type().is_integral() &&
+        (!value->type().is_enumeration() ||
+         value->type().is_scoped_enumeration())) {
+        if (!declared)
+            return context.ill_formed(bound, "dcl.array",
+                                      "array size is not an integral constant "
+                                      "expression");
+        return context.ill_formed(bound, "dcl.array",
+                                  "size of array has non-integer type '{}'",
+                                  value->type());
+    }
     Expression prvalue = *value;
     if (!prvalue.is_prvalue())
         prvalue = new (context) LvalueToRvalue{prvalue};
+    prvalue = ConversionRules(context).promote_enumeration(prvalue);
     InitializationRules initialization(context);
     auto constant = initialization.constant_value(prvalue);
     if (!constant)
@@ -610,9 +624,10 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
                                    "a function type with a "
                                    "cv-qualifier-seq");
         }
-        Type function = context.function_type(specified, parameters);
-        context.drop_parameters(parameters);
-        return declarator(d1, function, true);
+        auto function = type_of_function(specified, parameters);
+        if (!function)
+            return function.failure();
+        return declarator(d1, *function, true);
     }
     return DeclaratorMeaning{.id = id,
                              .type = specified,
@@ -826,6 +841,27 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
  *
  * one parameter, added to `list`; its name, if it has one, to `names`
  */
+/* the type of a function declarator that declares no function, a typedef's
+   or a part of another declarator, its parameters' names gone with it.
+   [dcl.fct.default]/3: "A default argument shall be specified only in the
+   parameter-declaration-clause of a function declaration" (clang's words) */
+Analysed<Type>
+DeclarationRules::type_of_function(Type returns,
+                                   const FunctionParameters &parameters)
+{
+    Optional<Location> defaulted;
+    for (Parameter parameter : context.parameter_list(parameters))
+        if (parameter.has_default && !defaulted)
+            defaulted = parameter.where;
+    Type made = context.function_type(returns, parameters);
+    context.drop_parameters(parameters);
+    if (defaulted)
+        return context.ill_formed(*defaulted, "dcl.fct.default",
+                                  "default arguments can only be specified "
+                                  "for parameters in a function declaration");
+    return made;
+}
+
 /* [dcl.fct.default]/5: "The default argument has the semantic constraints
    of the initializer in a declaration of a variable of the parameter type":
    analysed where it is written, checked here and converted by each call
@@ -906,9 +942,11 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
                                    "a function type with a cv-qualifier-seq");
         }
         if (meaning->function) {
-            parameter.type =
-                context.function_type(meaning->type, meaning->parameters);
-            context.drop_parameters(meaning->parameters);
+            auto function =
+                type_of_function(meaning->type, meaning->parameters);
+            if (!function)
+                return function.failure();
+            parameter.type = *function;
         }
         id = meaning->id;
     }

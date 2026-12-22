@@ -113,8 +113,10 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type)
        function": the typedef-name of a function declarator names the
        function type, its parameters' names gone with it */
     if (meaning->function) {
-        type = context.function_type(meaning->type, meaning->parameters);
-        context.drop_parameters(meaning->parameters);
+        auto function = type_of_function(meaning->type, meaning->parameters);
+        if (!function)
+            return function.failure();
+        type = *function;
     }
     return declare_typedef_name(meaning->id, type);
 }

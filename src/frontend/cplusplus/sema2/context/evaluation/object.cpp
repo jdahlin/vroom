@@ -823,6 +823,8 @@ Evaluated Evaluator::kept_value(ConstantAddress place, Type type, Expression at,
     if (memory[object].kept)
         return value(memory[object].kept - 1);
     uint32_t block = memory.keep(object);
+    if (initializing)
+        memory.own(block, initializing->variable);
     /* (the walk reads the stack's copy, which nothing here moves) */
     ConstantView from = memory.view(object);
     auto bytes = static_cast<uint32_t>(context.pointer_layout().size);

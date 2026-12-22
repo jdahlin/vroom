@@ -194,6 +194,56 @@ Analysed<uint32_t> InitializationRules::designated_member(
                               designator.member, Type::of_class(c));
 }
 
+/* [ext:gnu_designated_initializers] a designator names an element already
+   initialized: the later initializer is the element's, the earlier one not
+   evaluated (-Winitializer-overrides) */
+Checked InitializationRules::overridden(Expression earlier, Expression clause)
+{
+    static constexpr const char *message =
+        "initializer overrides prior initialization of this subobject";
+    if (context.is_error(DiagnosticId::SemaInitializerRepeated,
+                         clause.where())) {
+        Failed failed =
+            context.ill_formed(clause.where(), "dcl.init.aggr", message);
+        context.note(earlier.where(), "previous initialization is here");
+        return failed;
+    }
+    context.warning(clause.where(), "initializer-overrides", message);
+    context.note(earlier.where(), "previous initialization is here");
+    return done;
+}
+
+/* /3.1: "the ordered identifiers in the designators of the
+   designated-initializer-list shall form a subsequence of the ordered
+   identifiers in the direct non-static data members of T": [impl.clang] a
+   warning unless -Werror (-Wreorder-init-list), `member` being designated
+   after the later `before` */
+Checked InitializationRules::reordered(Name before, Name member,
+                                       Expression earlier, Expression clause)
+{
+    /* (clang: a substitution failure, which an overload candidate's
+       conversion is not) */
+    if (context.errors_trapped())
+        return context.not_yet(clause.where(), "dcl.init.aggr",
+                               "designators out of order in a substitution");
+    static constexpr const char *message =
+        "ISO C++ requires field designators to be specified in declaration "
+        "order; field '{}' will be initialized after field '{}'";
+    static constexpr const char *previous =
+        "previous initialization for field '{}' is here";
+    if (context.is_error(DiagnosticId::SemaDesignatorsReordered,
+                         clause.where())) {
+        Failed failed = context.ill_formed(clause.where(), "dcl.init.aggr",
+                                           message, before, member);
+        context.note(earlier.where(), previous, before);
+        return failed;
+    }
+    context.warning(clause.where(), "reorder-init-list", message, before,
+                    member);
+    context.note(earlier.where(), previous, before);
+    return done;
+}
+
 /* /3: the elements of a class from the clauses at `cursor`, in braces of
    their own (`elided`: only as many clauses as they take) */
 Analysed<Expression>
@@ -221,14 +271,21 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
             auto named = designated_member(c, elements, clause);
             if (!named)
                 return named.failure();
+            /* (`position` is past the clause before's) */
+            if (*named + 1 < position && given[position - 1])
+                if (Checked ordered = reordered(elements[position - 1].name(),
+                                                elements[*named].name(),
+                                                *given[position - 1], clause);
+                    !ordered)
+                    return ordered.failure();
             position = *named;
         }
         if (position == elements.size())
             break;
         if (given[position])
-            return context.not_yet(clause.where(), "dcl.init.aggr",
-                                   "a designator overriding an earlier "
-                                   "initializer");
+            if (Checked replaced = overridden(*given[position], clause);
+                !replaced)
+                return replaced.failure();
         auto value =
             aggregate_element(element_type(elements[position]), cursor);
         if (!value)
@@ -364,9 +421,9 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
             given.append(none_value);
         for (; position <= last; position++) {
             if (given[position])
-                return context.not_yet(clause.where(), "dcl.init.aggr",
-                                       "a designator overriding an earlier "
-                                       "initializer");
+                if (Checked replaced = overridden(*given[position], clause);
+                    !replaced)
+                    return replaced.failure();
             given.set(position, Optional<Expression>(*value));
         }
     }

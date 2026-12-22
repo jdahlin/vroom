@@ -198,6 +198,11 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
             (context.unqualified(single->type()) == Type::of_class(*c) ||
              derived_to_base(single->type(), Type::of_class(*c))))
             return copy_initialize(destination, *single);
+        /* (a library's initializer_list that is an aggregate: [impl.clang]
+           /3.6 all the same) */
+        if (auto element = initializer_list_element(destination);
+            element && !designated && count > 0)
+            return initializer_list_object(*c, *element, list);
         /* /3.4: "Otherwise, if T is an aggregate, aggregate initialization
            is performed ([dcl.init.aggr])." */
         ListCursor cursor{.list = list};

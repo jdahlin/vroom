@@ -755,6 +755,9 @@ Substitution::dependent(Expression pattern,
     case DependentForm::Logical:
         return expressions.logical_values(at, op != 0, operands[0],
                                           operands[1]);
+    case DependentForm::Conditional:
+        return expressions.conditional_values(at, at, operands[0], operands[1],
+                                              operands[2]);
     case DependentForm::Subscript:
         return expressions.subscript_values(at, operands[0], operands[1]);
     case DependentForm::AddressOf:

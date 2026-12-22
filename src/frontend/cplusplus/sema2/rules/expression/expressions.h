@@ -69,7 +69,7 @@ class ExpressionRules
     {
         return contextually_converted(context.location(at), e);
     }
-    Failed not_contextually_bool(SyntaxElement at, Expression e);
+    Failed not_contextually_bool(Location at, Expression e);
 
     /* [temp.dep.expr]: the operation `form` (`op`) of `operands`, kept
        for instantiation when one of them is type-dependent; none when
@@ -176,6 +176,10 @@ class ExpressionRules
                                          BinaryOperands parts);
     /* [expr.cond] */
     Analysed<Expression> conditional_operation(ConditionalOperation written);
+    Analysed<Expression> conditional_values(Location at, Location question,
+                                            Expression condition,
+                                            Expression if_true,
+                                            Expression if_false);
     Checked consider_operator(OverloadResolution &resolution,
                               TemplateRules &templates, Declaration d,
                               const ScratchFrame<Expression> &operands);

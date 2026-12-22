@@ -231,7 +231,7 @@ basic.start.dynamic-array	not-yet	abi:calls
 basic.start.dynamic-order-of-definitions	compiles
 basic.start.dynamic-reference-bound-to-reference	compiles
 basic.start.dynamic.const-class-global	compiles
-basic.start.static-constexpr-before-dynamic	not-yet	conv
+basic.start.static-constexpr-before-dynamic	compiles
 basic.start.static-constructor-constant	not-yet	dcl.meaning
 basic.start.static-data-seen-first	compiles
 basic.start.static-evaluated-as-constant	not-yet	expr.cond
@@ -253,7 +253,7 @@ bit.cast-constant-class-array-wide	not-yet	expr.const
 bit.cast-enumeration	compiles
 block-extern-array-bound	not-yet	basic.link
 block-extern-late-namespace-declaration	not-yet	basic.link
-block-extern-variable-defined-later	not-yet	conv
+block-extern-variable-defined-later	not-yet	basic.link
 block-linkage	not-yet	basic.link
 block-pointer-declarator	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/block-pointer-declarator.cpp:14:9: error: invalid application of 'sizeof' to a function type [expr.sizeof]
 block-storage-pad	not-yet	dcl.attr.grammar
@@ -485,7 +485,7 @@ class.inhctor.init-template-constructor	not-yet	namespace.udecl
 class.inhctor.init-virtual-base	not-yet	class.mi
 class.local-decltype-member	not-yet	class.local
 class.mem-flexible-array-only-size-zero	not-yet	ext:gnu_zero_length_array
-class.mem-friend-default-argument	not-yet	dcl.fct.default
+class.mem-friend-default-argument	compiles
 class.mem-nested-auto-member-before-outer-body	compiles
 class.mem-nested-base-member-in-sibling	compiles
 class.mem-nested-class-member-type	compiles
@@ -512,7 +512,7 @@ class.spaceship.crtp-auto-default	not-yet	dcl.inline
 class.spaceship.defaulted-nested-auto-op	not-yet	dcl.inline
 class.spaceship.implicit-eq	not-yet	dcl.inline
 class.static.data-const-member-from-c-block-enumerator	compiles
-class.static.data-constexpr-array	not-yet	conv
+class.static.data-constexpr-array	compiles
 class.static.data.inline	compiles
 class.static.mfct.mixed-overload	not-yet	class.mem
 class.temporary-assignment-operand	not-yet	basic.start.main
@@ -644,8 +644,8 @@ constexpr-new-delete	not-yet	expr.new
 constexpr-nullptr-t-value	compiles
 constexpr-pointers	not-yet	expr.cond
 constexpr-postponed-implicit-ctor	compiles
-constexpr-postponed-member-body	not-yet	temp.inst
-constexpr-reference-call	not-yet	temp.inst
+constexpr-postponed-member-body	not-yet	over.call.object
+constexpr-reference-call	compiles
 constexpr-reference-not-odr-used	compiles
 constexpr-reference-read	not-yet	abi:calls
 constexpr-reference-to-element-of-extern-array-member	not-yet	dcl.inline
@@ -743,7 +743,7 @@ conversion-template-default-argument	not-yet	dcl.fct
 conversion-template-no-surrogate-call	not-yet	dcl.fct
 conversion-template-pointer-qualification	not-yet	class.conv.fct
 conversion_template_namespace_scope	not-yet	class.conv.fct
-converted-reference-temporary	not-yet	dcl.init
+converted-reference-temporary	not-yet	abi:calls
 convertible-reference-to-vector	not-yet	dcl.attr.grammar
 converting-constructor-partial-order	not-yet	temp.inst
 converting-constructor-template-tie	compiles
@@ -774,7 +774,7 @@ data	compiles
 dcl.align-class-head-attributes-and-alignas	not-yet	dcl.align
 dcl.align-definition-qualified	not-yet	dcl.align
 dcl.align-forward-declaration	not-yet	dcl.align
-dcl.align-unscoped-enum	not-yet	conv
+dcl.align-unscoped-enum	not-yet	dcl.align
 dcl.ambig.res-member-of-specialization	not-yet	temp.inst
 dcl.array-block-extern-bound	not-yet	basic.link
 dcl.attr-clang-reinitializes	not-yet	dcl.attr.grammar
@@ -811,7 +811,7 @@ dcl.fct.default-generic-lambda	not-yet	expr.prim.lambda
 dcl.fct.default-instantiation-inside-records-nothing	compiles
 dcl.fct.default-lambda-parameter-hides-parameter	not-yet	expr.prim.lambda
 dcl.fct.default-redeclared-template	compiles
-dcl.fct.default-specialization-definition	not-yet	temp.inst
+dcl.fct.default-specialization-definition	not-yet	temp.names
 dcl.fct.default-temporary-destructor-template	not-yet	expr.new
 dcl.fct.default.nested-name-member-shadow	compiles
 dcl.fct.default.qualified-member-shadow	compiles
@@ -864,7 +864,7 @@ dcl.link-unnamed-namespace	not-yet	namespace.unnamed
 dcl.meaning-qualified-beside-template	not-yet	abi:calls
 dcl.mptr-template-id-qualifier	not-yet	dcl.mptr
 dcl.spec.auto-lambda-decltype-auto	not-yet	expr.prim.lambda
-dcl.spec.auto-later-member	not-yet	dcl.spec.auto
+dcl.spec.auto-later-member	compiles
 dcl.spec.auto-member-declared-then-defined	compiles
 dcl.spec.auto-overloaded-member-deduces-chosen-only	not-yet	expr.prim.lambda
 dcl.spec.auto-trailing-return-placeholder	not-yet	dcl.mptr
@@ -1035,7 +1035,7 @@ enumeration-operator-declared-after-template	compiles
 enumerator-attributes	compiles
 enumerator-member-call-sfinae	not-yet	basic.scope.param
 enumerator-template-argument	compiles
-enums	not-yet	conv
+enums	compiles
 except.dtor-throw-and-function-try	not-yet	expr.throw
 except.handle-switch-inside-try	not-yet	except.pre
 except.pre-function-try-block	not-yet	except.pre
@@ -1452,8 +1452,8 @@ inlined-noexcept-in-try	not-yet	expr.throw
 instantiated-member-unused-ill-formed	compiles
 instantiation-depth-1000	compiles
 int128-constant-arithmetic	compiles
-int128-constant-array-initializer	not-yet	dcl.init.list
-int128-overflow	not-yet	dcl.init.list
+int128-constant-array-initializer	not-yet	basic.stc.auto
+int128-overflow	not-yet	lex.name
 int128-switch	not-yet	stmt.ranged
 int128	not-yet	abi:calls
 internal-const-pointer-folded	compiles
@@ -1558,7 +1558,7 @@ mangle-array-decay-template-argument	not-yet	dcl.decl
 mangle-builtin-traits-in-template-parameter-type	not-yet	ext.clang
 mangle-c-function-template-argument	not-yet	dcl.decl
 mangle-cast-fold-alias	not-yet	expr.prim.fold
-mangle-conditional-expression	not-yet	temp.inst
+mangle-conditional-expression	compiles
 mangle-decltype-declval-type-id-arguments	not-yet	temp.inst
 mangle-decltype-non-type-template-parameter	not-yet	basic.scope.param
 mangle-decltype-qualified-call-template-id	not-yet	temp.inst
@@ -1613,9 +1613,9 @@ mem-initializer-template-base	not-yet	namespace.udecl
 member-access-instantiates	not-yet	expr.prim.lambda
 member-alias-template	not-yet	temp.names
 member-alignas	not-yet	dcl.align
-member-auto-friend-noexcept-constrained	not-yet	dcl.spec.auto
+member-auto-friend-noexcept-constrained	not-yet	class.mfct
 member-class-complete-in-instantiation	not-yet	temp.class
-member-class-deduced-in-alias	not-yet	dcl.spec.auto
+member-class-deduced-in-alias	not-yet	temp.inst
 member-class-member-of-class-template	not-yet	temp.dep.type
 member-class-of-member-class	not-yet	temp.inst
 member-class-template-constrained-method	not-yet	temp.pre
@@ -1697,11 +1697,11 @@ meta.unary.prop-unrelated-access	not-yet	abi:mangle.template-arg
 move-assignment-deletes-copy-constructor	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/move-assignment-deletes-copy-constructor.cpp:22:15: error: static assertion failed due to requirement '!__is_constructible(Q, Q)' [dcl.pre]
 move-constructors	not-yet	expr.static.cast
 move-only-union-storage	not-yet	dcl.fct.def.delete
-ms-alignas-member-layout	not-yet	conv
+ms-alignas-member-layout	not-yet	dcl.align
 ms-calling-convention-abstract-declarator	not-yet	dcl.type.simple
 ms-direct-thread-local	not-yet	basic.stc.thread
 ms-direct-windows-abi	not-yet	dcl.type.simple
-ms-enumerator-through-object-bound	not-yet	conv
+ms-enumerator-through-object-bound	compiles
 ms-extra-qualification	not-yet	dcl.meaning
 ms-friend-class-declares	rejects	/source/vroom/.claude/worktrees/sema2-m-init/src/test/cxx/run/ms-friend-class-declares.cpp:14:14: error: 'f' is a private member of 'B' [class.access]
 ms-sealed-mutable-reference	not-yet	abi:calls
@@ -1803,7 +1803,7 @@ nontype-member-pointer-template	not-yet	dcl.decl
 nontype-pack-abstract-declarator	not-yet	dcl.decl
 noreturn-call-last-with-landing-pad	not-yet	lex.name
 noreturn-member-definition	compiles
-noreturn-unreachable-code	not-yet	dcl.init
+noreturn-unreachable-code	compiles
 nothrow-postponed-implicit-ctor	not-yet	namespace.udecl
 nothrow-trait-default-member-initializer	not-yet	class.mfct
 nullability-parenthesized-less	not-yet	dcl.ptr
@@ -1861,7 +1861,7 @@ old-constexpr-objects	compiles
 old-control	compiles
 old-conversion-function-arithmetic	not-yet	dcl.fct
 old-conversion-template	not-yet	dcl.fct
-old-converting-bind	not-yet	dcl.init
+old-converting-bind	compiles
 old-ctors	compiles
 old-decltype-returns	not-yet	basic.scope.param
 old-deduce-const-array	compiles
@@ -1884,7 +1884,7 @@ old-friend-templates	not-yet	temp.friend
 old-function-explicit-specialization	not-yet	temp.expl.spec
 old-function-pointers	compiles
 old-function-reference	compiles
-old-function-templates	not-yet	temp.inst
+old-function-templates	compiles
 old-globals	compiles
 old-gnu-conditional-omitted	not-yet	expr.pre
 old-goto-labels	not-yet	stmt.label
@@ -1935,7 +1935,7 @@ old-partial-later	compiles
 old-postfix-class-ops	not-yet	over.match.oper
 old-prefix-increment-lvalue	not-yet	expr.static.cast
 old-pseudo-destructor-side-effects	not-yet	expr.ref
-old-qualified-calls	not-yet	temp.inst
+old-qualified-calls	compiles
 old-range-for-arrays	not-yet	stmt.ranged
 old-range-for-classes	not-yet	stmt.ranged
 old-ref-param-converting-ctor	not-yet	over.call.object
@@ -2033,7 +2033,7 @@ over.ics.list-narrowing-reference-candidate	not-yet	basic.start.main
 over.ics.list-new-argument	not-yet	expr.new
 over.ics.list-string-to-char-list	not-yet	class.copy.ctor
 over.ics.list-unchosen-constructor-not-used	not-yet	dcl.fct.def.delete
-over.ics.list.template-call	not-yet	temp.inst
+over.ics.list.template-call	compiles
 over.ics.rank-array-reference-cv	not-yet	temp.deduct.guide
 over.ics.rank-different-conversions-ambiguous	not-yet	class.derived
 over.ics.ref-array-reference-from-scalar	compiles
@@ -2317,6 +2317,7 @@ sema2-dependent-default	compiles
 sema2-dependent-sizeof	compiles
 sema2-dependent-template-id-key	compiles
 sema2-dependent-template-ids	compiles
+sema2-designator-order	compiles
 sema2-destructors	compiles
 sema2-empty-subobjects	compiles
 sema2-enumeration-ranking	compiles
@@ -2326,6 +2327,7 @@ sema2-explicit-specialization-state	compiles
 sema2-explicit-specialization	compiles
 sema2-explicit-template-arguments	compiles
 sema2-explicit	compiles
+sema2-extended-temporary-identity	compiles
 sema2-extern-template	compiles
 sema2-float128	compiles
 sema2-floating	compiles
@@ -2775,7 +2777,7 @@ temp.func.order-template-template-parameter	not-yet	temp.param
 temp.inst-base-named-in-own-base-clause	not-yet	abi:calls
 temp.inst-constant-member-definition	not-yet	dcl.fct
 temp.inst-deduced-member-in-decltype	not-yet	temp.inst
-temp.inst-deduced-member-incomplete-argument	not-yet	dcl.spec.auto
+temp.inst-deduced-member-incomplete-argument	not-yet	expr.static.cast
 temp.inst-default-argument-specialization	not-yet	abi:calls
 temp.inst-deferred-member-class-bodies	not-yet	temp.inst
 temp.inst-deferred-specialization-required	compiles
@@ -3059,7 +3061,7 @@ vector-size-specifier	not-yet	dcl.attr.grammar
 vector-type-overload	not-yet	dcl.attr.grammar
 vir-direct-aggregate-calls	not-yet	dcl.attr.grammar
 vir-direct-always-inline-asm	not-yet	ext:gnu_asm
-vir-direct-always-inline-recursive	not-yet	temp.inst
+vir-direct-always-inline-recursive	compiles
 vir-direct-always-inline-trivial-abi	not-yet	dcl.attr.grammar
 vir-direct-always-inline	not-yet	lex.name
 vir-direct-array-destroyer	not-yet	abi:calls

@@ -1392,6 +1392,16 @@ bool Class::is_friend(Declaration d) const
     return false;
 }
 
+Optional<Declaration> Class::next_friend(Optional<FriendIndex> &cursor) const
+{
+    if (!cursor)
+        return none_value;
+    const FriendRecord &record = home->friends[*cursor];
+    Declaration befriended(*home, record.friend_);
+    cursor = record.next;
+    return befriended;
+}
+
 bool Declaration::is_hidden() const
 {
     return home->declarations[index()].hidden;

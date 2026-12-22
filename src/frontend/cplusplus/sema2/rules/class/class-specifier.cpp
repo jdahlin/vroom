@@ -186,6 +186,9 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     if (defined.key() == ClassKey::Union && initializers.size() > 1)
         return context.ill_formed(initializers[1].initializer, "class.union",
                                   "initializing multiple members of union");
+    /* (before the initializers and bodies, whose calls use them) */
+    if (!nested)
+        deferred_default_arguments(defined, defaults);
     for (DeferredInitializer deferred : initializers)
         (void)default_member_initializer(defined, deferred);
     if (nested) {
@@ -193,7 +196,6 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
             deferred_bodies->append(deferred);
         return defined;
     }
-    deferred_default_arguments(defined, defaults);
     /* [class.mem]/6: a function body is a complete-class context: analysed
        once the class is complete */
     for (MemberFunctionBody deferred : nested_bodies)
@@ -1281,6 +1283,13 @@ void DeclarationRules::deferred_default_arguments(
                 members.append(*pattern->as_function());
         }
     }
+    /* (a friend definition's are in the class's complete-class context,
+       too) */
+    Optional<FriendIndex> cursor = of.first_friend();
+    while (auto befriended = of.next_friend(cursor))
+        if (auto function = befriended->as_function();
+            function && !function->member_of())
+            members.append(*function);
     for (Function function : members) {
         uint32_t i = 0;
         for (Parameter parameter : function.parameters()) {

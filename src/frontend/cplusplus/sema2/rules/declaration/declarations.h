@@ -746,6 +746,8 @@ class DeclarationRules
     Optional<OwnedArray<DeferredDefault> &> deferred_defaults;
     Optional<OwnedArray<MemberFunctionBody> &> deferred_bodies;
     void member_body(const MemberFunctionBody &deferred, Scope around);
+    Analysed<Type> type_of_function(Type returns,
+                                    const FunctionParameters &parameters);
     Analysed<Expression> default_argument(SyntaxElement written, Type type);
     void
     deferred_default_arguments(Class of,

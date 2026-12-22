@@ -84,7 +84,9 @@ TemplateRules::function_default_argument(Function used, Expression pattern)
         (void)enclose(of, substitution);
         return substitution.expression(pattern);
     }
-    Optional<Class> made = used.member_of();
+    Optional<Class> made = used.friend_of_instance();
+    if (!made)
+        made = used.member_of();
     if (!used.instantiated_from() || !made || !made->specialization())
         return pattern;
     Specialization of_class = *made->specialization();

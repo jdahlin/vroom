@@ -110,8 +110,8 @@ char *cxx20(const char *options)
     return nullptr;
 }
 
-/* the -D, -U, -I and -isystem options of a RUN line's options (the latter two with their
-   directory as the next word) */
+/* the -D, -U, -I, -isystem, -Wno- and -Werror= options of a RUN line's options (-I and -isystem with
+   their directory as the next word) */
 char *defines_of(const char *options)
 {
     char *out = text_dup("");
@@ -136,6 +136,9 @@ char *defines_of(const char *options)
         bool joined =
             n > 2 && p[0] == '-' && (p[1] == 'D' || p[1] == 'U' || p[1] == 'I');
         joined = joined || (n > 8 && !memcmp(p, "-isystem", 8));
+        /* -Wno-X and -Werror=X decide which of clang's warnings are errors */
+        joined = joined || (n > 5 && !memcmp(p, "-Wno-", 5)) ||
+                 (n > 8 && !memcmp(p, "-Werror=", 8));
         if (include || joined)
             out = text_format("%s %.*s", out, static_cast<int>(n), p);
         p = end;

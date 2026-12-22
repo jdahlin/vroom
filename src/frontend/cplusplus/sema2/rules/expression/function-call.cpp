@@ -137,6 +137,22 @@ ExpressionRules::dependent_call(SyntaxElement at, Expression callee,
                           operands.span(), none_value);
 }
 
+/* [temp.dep]/1: overload resolution of a call of `found` is the
+   instantiation's: an argument is type-dependent, or a function's return
+   type is deduced from a templated body ([dcl.spec.auto]/12) */
+static bool instantiation_decides(const LookupResult &found,
+                                  const ScratchFrame<Expression> &arguments)
+{
+    bool decides = false;
+    for (Expression argument : arguments)
+        decides = decides || argument.is_type_dependent();
+    for (Declaration d : found)
+        if (auto f = d.as_function())
+            decides =
+                decides || (f->has_undeduced_return() && f->is_templated());
+    return decides;
+}
+
 /* ... of the functions `name` names in the namespace or class `region`:
    Call's operator 1 (no argument-dependent lookup), or the class's
    DependentScopeName */
@@ -262,11 +278,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
             functions = functions && (d.as_function() || d.as_template());
         /* [temp.dep]/1: a type-dependent argument: overload resolution is
            the instantiation's (its object analysed already, `->` gone) */
-        bool dependent_arguments = false;
-        for (Expression argument : arguments)
-            dependent_arguments =
-                dependent_arguments || argument.is_type_dependent();
-        if (functions && dependent_arguments) {
+        if (functions && instantiation_decides(member->found, arguments)) {
             if (member->specified)
                 return context.not_yet(*member->specified, "temp.names",
                                        "a member template-id called with "
@@ -326,10 +338,9 @@ ExpressionRules::function_call(PostfixOperationCall written)
            argument is looked up again at instantiation, by ADL too, from
            where it was written ([temp.res]/10: the functions declared
            before the definition, which lookup from here finds) */
-        bool dependent_arguments = false;
+        bool dependent_arguments = instantiation_decides(found, arguments);
         for (Expression argument : arguments)
             dependent_arguments = dependent_arguments ||
-                                  argument.is_type_dependent() ||
                                   of_current_instantiation(argument.type());
         /* [impl.clang]: a builtin, which no declaration names */
         if (found.empty() && !dependent_arguments) {
@@ -486,11 +497,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
             }
             /* [temp.dep]/1: overload resolution of type-dependent arguments
                is the instantiation's, among the declarations found here */
-            bool dependent_arguments = false;
-            for (Expression argument : arguments)
-                dependent_arguments =
-                    dependent_arguments || argument.is_type_dependent();
-            if (functions && dependent_arguments)
+            if (functions && instantiation_decides(*found, arguments))
                 return dependent_qualified_call(written.node, identifier, name,
                                                 *region, arguments);
             if (functions)

@@ -163,6 +163,8 @@ class Lowering
     /* the name of the variable being initialized, which names the
        temporaries it extends, and how many it has named */
     Optional<const OwnedBuffer &> naming;
+    /* a vague object's temporaries are vague, too; others are the unit's */
+    ObjectLinkage naming_linkage = ObjectLinkage::Internal;
     uint32_t naming_count = 0;
     enum class StaticInitialization : uint8_t { Refused, Constant, Dynamic };
     StaticInitialization static_object(Variable v, const OwnedBuffer &name,

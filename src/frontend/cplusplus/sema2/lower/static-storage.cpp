@@ -64,9 +64,8 @@ Value Lowering::static_temporary(Expression materialized, FunctionBuilder &b)
     Type type = materialized.type();
     ObjectLayout layout = *context.layout(type);
     const OwnedBuffer &name = temporary_name();
-    Symbol object =
-        back_end.object(name.data(), name.size(), layout.size, layout.alignment,
-                        false, ObjectLinkage::Internal);
+    Symbol object = back_end.object(name.data(), name.size(), layout.size,
+                                    layout.alignment, false, naming_linkage);
     Value at = b.symbol_address(object.reference());
     initialize(type, materialized.operand(), at, true, b);
     register_destruction(type, materialized.where(), at, b);
@@ -297,6 +296,9 @@ void Lowering::dynamic_initialization(const char *main_path)
         Restore<Optional<const OwnedBuffer &>> named(naming);
         Restore<uint32_t> counted(naming_count, 0);
         naming = own_name;
+        Restore<ObjectLinkage> linked(naming_linkage, ObjectLinkage::Internal);
+        if (d.guarded)
+            naming_linkage = ObjectLinkage::Vague;
         /* [basic.start.dynamic]/1: an inline variable's or a
            specialization's, once in the program ([abi:guards]) */
         if (d.guarded) {

@@ -232,6 +232,10 @@ class InitializationRules
     Analysed<Expression> string_initialize(Type destination,
                                            Expression literal);
     Analysed<Expression> aggregate_element(Type type, ListCursor &cursor);
+    Analysed<bool> keeps_wide_value(Expression source, Type to);
+    Checked overridden(Expression earlier, Expression clause);
+    Checked reordered(Name before, Name member, Expression earlier,
+                      Expression clause);
     Analysed<Expression> omitted_element(Declaration element, Location at);
     Analysed<Expression> empty_list_initialize(Type type, Location at);
     Analysed<Expression> aggregate_class(Class c, ListCursor &cursor,

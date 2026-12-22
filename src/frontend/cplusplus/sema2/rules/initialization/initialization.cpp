@@ -304,6 +304,44 @@ common::Int128 integer_value(const Context &context, uint64_t value,
 
 } // namespace
 
+/* [dcl.init.list]/7.4 of [ext:gnu_int128] a 128-bit type: `source` is a
+   constant whose value `to` holds: converted and back it is the same, of
+   the same sign */
+Analysed<bool> InitializationRules::keeps_wide_value(Expression source, Type to)
+{
+    Type from = source.type().unqualified();
+    Type truth = Type::fundamental(FundamentalType::Bool);
+    Expression converted = new (context)
+        ConversionExpression(source, to, ConversionKind::Integral);
+    Expression back = new (context)
+        ConversionExpression(converted, from, ConversionKind::Integral);
+    Expression same = new (context) BinaryExpression(
+        source.where(), BinaryOperator::Equal, source, back, truth);
+    auto equal =
+        constants.evaluate(same, ConstantExpressionRules::Report::Nothing);
+    if (!equal)
+        return equal.failure();
+    bool from_signed = context.is_signed(from.fundamental_type());
+    if (!*equal || !**equal ||
+        from_signed == context.is_signed(to.fundamental_type()))
+        return equal->value_or(0) != 0;
+    Expression kept = converted;
+    if (from_signed)
+        kept = source;
+    Expression zero = new (context) ConversionExpression(
+        new (context) LiteralExpression(source.where(),
+                                        Type::fundamental(FundamentalType::Int),
+                                        0, LiteralCategory::Integer),
+        kept.type().unqualified(), ConversionKind::Integral);
+    Expression negative = new (context) BinaryExpression(
+        source.where(), BinaryOperator::Less, kept, zero, truth);
+    auto below =
+        constants.evaluate(negative, ConstantExpressionRules::Report::Nothing);
+    if (!below)
+        return below.failure();
+    return !below->value_or(1);
+}
+
 /*
  * [dcl.init.list]/7: "A narrowing conversion is an implicit conversion
  *   - from a floating-point type to an integer type, or
@@ -387,8 +425,16 @@ Checked InitializationRules::check_narrowing(Type destination,
     }
     if (!may_narrow)
         return done;
-    /* (long double's values are not in the model, nor are those of an
-       integer wider than 64 bits) */
+    if (from_type.is_integral() && to_type.is_integral() &&
+        (context.width(f) > 64 || context.width(t) > 64)) {
+        auto kept = keeps_wide_value(source, to_type);
+        if (!kept)
+            return kept.failure();
+        if (*kept)
+            return done;
+    }
+    /* (long double's values are not in the model, nor does a message print
+       an integer wider than 64 bits) */
     if (unmodelled_floating(f) || unmodelled_floating(t) ||
         context.width(f) > 64 || context.width(t) > 64)
         return context.not_yet(at, "dcl.init.list",
@@ -507,6 +553,8 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     if (source.as_array() || source.as_function_type()) {
         if (auto pointer = destination.as_pointer())
             return pointer_conversion(destination, *pointer, initializer);
+        if (auto c = destination.as_class())
+            return user_converted(*c, destination, initializer);
         return converted_value(destination, initializer);
     }
     /* [over.ics.scs]: the identity conversion; [conv.lval]/1: "A glvalue

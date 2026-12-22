@@ -59,6 +59,12 @@ Optional<Symbol> Lowering::temporary_symbol(uint32_t block, Location at)
 {
     if (block < kept_objects.size() && kept_objects[block])
         return kept_objects[block];
+    /* (made with the object of the variable that extends it) */
+    if (auto owner = context.constants.owner(block)) {
+        (void)variable_symbol(*context.declaration(*owner).as_variable());
+        if (block < kept_objects.size() && kept_objects[block])
+            return kept_objects[block];
+    }
     if (!naming) {
         refuse(at, "class.temporary", "lowering this temporary's address");
         return none_value;
@@ -68,7 +74,7 @@ Optional<Symbol> Lowering::temporary_symbol(uint32_t block, Location at)
     Type type = context.bound_type(kept.type);
     Symbol symbol = back_end.object(
         name.data(), name.size(), kept.size, context.layout(type)->alignment,
-        type.is_const() && !has_mutable_member(type), ObjectLinkage::Internal);
+        type.is_const() && !has_mutable_member(type), naming_linkage);
     while (kept_objects.size() <= block)
         kept_objects.append(none_value);
     kept_objects[block] = symbol;
@@ -230,6 +236,9 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
     Restore<Optional<const OwnedBuffer &>> named(naming);
     Restore<uint32_t> counted(naming_count, 0);
     naming = name;
+    Restore<ObjectLinkage> linked(naming_linkage, ObjectLinkage::Internal);
+    if (linkage == ObjectLinkage::Vague)
+        naming_linkage = linkage;
     if (type.as_class() || type.as_array() || is_wide(type)) {
         contents(
             symbol,

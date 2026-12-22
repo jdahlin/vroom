@@ -118,6 +118,11 @@ class Diagnostics : public SourceReader
         refusal_count++;
         return {Failure::Unsupported};
     }
+    /* an error now is a Trap's */
+    bool errors_trapped() const
+    {
+        return trapping > 0;
+    }
     /* how many refusals (not_yet) were reported */
     uint32_t refusals() const
     {
