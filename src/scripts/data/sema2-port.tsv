@@ -2515,7 +2515,7 @@ sema/expression/throw-expression.cpp:SemanticAnalysis::throw_expression	90	excep
 sema/expression/unary-expression.cpp:SemanticAnalysis::address_of_bit_field	7	expressions	unclassified
 sema/expression/unary-expression.cpp:SemanticAnalysis::address_of_glvalue	10	expressions	unclassified
 sema/expression/unary-expression.cpp:SemanticAnalysis::alignment_of_type	45	expressions	unclassified
-sema/expression/unary-expression.cpp:SemanticAnalysis::atomic_layout	11	expressions	unclassified
+sema/expression/unary-expression.cpp:SemanticAnalysis::atomic_layout	11	expressions	ported	context/context.cpp	the layout of the Atomic compound
 sema/expression/unary-expression.cpp:SemanticAnalysis::defaulted_member_throws	22	expressions	unclassified
 sema/expression/unary-expression.cpp:SemanticAnalysis::has_variable_bound	33	expressions	unclassified
 sema/expression/unary-expression.cpp:SemanticAnalysis::increment	20	expressions	unclassified
@@ -2541,10 +2541,10 @@ sema/expression/unary-expression.cpp:power_of_two_at_least	7	expressions	unclass
 sema/ext/clang/assignable-traits.cpp:SemanticAnalysis::clang_assignable_trait	69	type-traits	partial	rules/expression/type-relations.cpp	refused: a declared assignment operator
 sema/ext/clang/assignable-traits.cpp:SemanticAnalysis::clang_reference_temporary_trait	110	type-traits	missing		refused [ext:clang_type_traits]
 sema/ext/clang/assignable-traits.cpp:SemanticAnalysis::operation_triviality	50	type-traits	partial	rules/expression/type-relations.cpp	refused: a declared assignment operator
-sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_class_value_type	13	extensions	missing		_Atomic is refused [ext.clang]
-sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_value_check	20	extensions	missing		_Atomic is refused [ext.clang]
-sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_value_type	19	extensions	missing		_Atomic is refused [ext.clang]
-sema/ext/clang/atomic.cpp:SemanticAnalysis::clang_atomic_type	16	extensions	missing		_Atomic is refused [ext.clang]
+sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_class_value_type	13	extensions	ported	rules/declaration/atomic-type.cpp	every value type clang takes; the layout in context/context.cpp; _BitInt is B1
+sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_value_check	20	extensions	ported	rules/declaration/atomic-type.cpp	every value type clang takes; the layout in context/context.cpp; _BitInt is B1
+sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_value_type	19	extensions	ported	rules/declaration/atomic-type.cpp	every value type clang takes; the layout in context/context.cpp; _BitInt is B1
+sema/ext/clang/atomic.cpp:SemanticAnalysis::clang_atomic_type	16	extensions	ported	rules/declaration/atomic-type.cpp	every value type clang takes; the layout in context/context.cpp; _BitInt is B1
 sema/ext/clang/bit-cast.cpp:SemanticAnalysis::clang_bit_cast	71	extensions	missing		Float16 values are refused
 sema/ext/clang/bit-cast.cpp:bit_cast_kept	53	extensions	missing		Float16 values are refused
 sema/ext/clang/bit-cast.cpp:half_kept	15	extensions	missing		Float16 values are refused
@@ -2771,7 +2771,7 @@ sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::check_indirect_gotos	87	exte
 sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::gnu_computed_goto	44	extensions	ported	rules/statement/labels.cpp
 sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::gnu_label_address	26	extensions	ported	rules/statement/statement-expression.cpp
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::align_result	65	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::atomic_builtin_result	236	extensions	partial	rules/expression/atomic-builtins.cpp	refused: floating-point objects, _Atomic
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::atomic_builtin_result	236	extensions	ported	rules/expression/atomic-builtins.cpp	atomics; va_list, overflow and the rest of the dispatch are their own rows
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::bit_count_arguments	49	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::bit_count_builtin	10	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::bswapg_result	48	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
@@ -3287,7 +3287,7 @@ sema/template/deduction-guide.cpp:SemanticAnalysis::implicit_guide_type	42	templ
 sema/template/deduction-guide.cpp:SemanticAnalysis::plain_deduction_guide	40	template-deduction	unclassified
 sema/template/deduction-guide.cpp:guide_parts_of	16	template-deduction	unclassified
 sema/template/definition-check.cpp:SemanticAnalysis::ambiguous_injected_base	65	templates	unclassified
-sema/template/definition-check.cpp:SemanticAnalysis::atomic_function_qualifiers	24	templates	unclassified
+sema/template/definition-check.cpp:SemanticAnalysis::atomic_function_qualifiers	24	templates	ported	rules/declaration/declarator.cpp	the declarator refuses it
 sema/template/definition-check.cpp:SemanticAnalysis::class_template_definition_checks	179	templates	unclassified
 sema/template/definition-check.cpp:SemanticAnalysis::definition_checks	25	templates	unclassified
 sema/template/definition-check.cpp:SemanticAnalysis::dependent_allocation_size	50	templates	unclassified
@@ -3574,7 +3574,7 @@ sema/types.cpp:Types::array_of	9	model	unclassified
 sema/types.cpp:Types::array_of_parameter_bound	12	model	unclassified
 sema/types.cpp:Types::array_of_unknown_bound_of	7	model	unclassified
 sema/types.cpp:Types::array_of_variable_bound	11	model	unclassified
-sema/types.cpp:Types::atomic_of	7	model	unclassified
+sema/types.cpp:Types::atomic_of	7	model	ported	context/context.cpp	Context::atomic_of
 sema/types.cpp:Types::bit_int	12	model	unclassified
 sema/types.cpp:Types::block_pointer_to	7	model	unclassified
 sema/types.cpp:Types::complex_of	7	model	unclassified
@@ -3602,20 +3602,20 @@ vir-build/assignment.cpp:codegen::virbuild::Emitter::complex_binary	98	lowering	
 vir-build/assignment.cpp:codegen::virbuild::Emitter::complex_initialize	96	lowering	unclassified
 vir-build/assignment.cpp:codegen::virbuild::Emitter::complex_wide_initialize	58	lowering	unclassified
 vir-build/assignment.cpp:codegen::virbuild::Emitter::increment	61	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_assignment	52	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_bits(SemanticIndex, QualifiedType, uint32_t)	24	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_bits(Value, Scalar)	10	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_builtin	261	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_extremum	41	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_held	10	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_increment	28	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_operand	13	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_update	26	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_value	11	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::sync_builtin	186	lowering	unclassified
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_assignment	52	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_bits(SemanticIndex, QualifiedType, uint32_t)	24	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_bits(Value, Scalar)	10	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_builtin	261	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_extremum	41	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_held	10	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_increment	28	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_operand	13	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_update	26	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_value	11	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::sync_builtin	186	lowering	ported	lower/atomic-operations.cpp	libatomic sizes too
 vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::va_argument	29	lowering	unclassified
 vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::va_list_address	19	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::atomic_place	10	lowering	unclassified
+vir-build/atomic-builtins.cpp:codegen::virbuild::atomic_place	10	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
 vir-build/builtin.cpp:codegen::virbuild::Emitter::builtin	953	lowering	unclassified
 vir-build/builtin.cpp:codegen::virbuild::Emitter::inline_call	248	lowering	unclassified
 vir-build/builtin.cpp:codegen::virbuild::Emitter::inline_return	50	lowering	unclassified
@@ -3768,7 +3768,7 @@ vir-build/function-internal.h:codegen::virbuild::Name::operator==	4	lowering	unc
 vir-build/function-internal.h:codegen::virbuild::Name::starts_with	5	lowering	unclassified
 vir-build/function-internal.h:codegen::virbuild::align_at	6	lowering	unclassified
 vir-build/function-internal.h:codegen::virbuild::asm_lanes	17	lowering	unclassified
-vir-build/function-internal.h:codegen::virbuild::atomic_scalar	11	lowering	unclassified
+vir-build/function-internal.h:codegen::virbuild::atomic_scalar	11	lowering	ported	lower/atomic-values.cpp	atomic_bits
 vir-build/function-internal.h:codegen::virbuild::ceiling	13	lowering	unclassified
 vir-build/function-internal.h:codegen::virbuild::comparison_of	25	lowering	unclassified
 vir-build/function-internal.h:codegen::virbuild::compound_operator	38	lowering	unclassified
@@ -3796,7 +3796,7 @@ vir-build/integer-builtins.cpp:codegen::virbuild::Emitter::overflow_builtin	148	
 vir-build/integer-builtins.cpp:codegen::virbuild::Emitter::population	4	lowering	unclassified
 vir-build/layout.cpp:codegen::virbuild::Emitter::align_of	7	lowering	unclassified
 vir-build/layout.cpp:codegen::virbuild::Emitter::argument_of	185	lowering	unclassified
-vir-build/layout.cpp:codegen::virbuild::Emitter::atomic_of	5	lowering	unclassified
+vir-build/layout.cpp:codegen::virbuild::Emitter::atomic_of	5	lowering	ported	lower/lowering.cpp	scalar_of looks through Atomic
 vir-build/layout.cpp:codegen::virbuild::Emitter::bool_vector	8	lowering	unclassified
 vir-build/layout.cpp:codegen::virbuild::Emitter::complex	13	lowering	unclassified
 vir-build/layout.cpp:codegen::virbuild::Emitter::constexpr_member_read	13	lowering	unclassified

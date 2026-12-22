@@ -162,10 +162,9 @@ current; it is where work resumes.
     specializations define or declare differently.
   - `rules/initialization/`: an enumeration's and a constructor argument's
     value-dependent narrowing.
-- **Next action**: the arithmetic types, "Arithmetic types" below: done are
-  static data folding, the two-word constant, `__int128` (I1-I3, I5, I9) and
-  long double with `__float128` (L1); next the rest of `__int128` (I4, I6,
-  I7, I8), then F1 (`_Float16`, `__bf16`) and B1 (`_BitInt`), then C1, A1.
+- **Next action**: `_Float16`/`__bf16` and `_BitInt` (F1, B1 of "Arithmetic
+  types" below), then the rest of `__int128` (I4, I6, I7, I8), then
+  `_Complex` (C1); long double, `__float128` and atomics (A1) are done.
   After the feature: builtins, builtin templates, type traits, source
   location.
 - **Left beside the conditional operator**: the `__builtin_common_type`
@@ -216,13 +215,13 @@ current; it is where work resumes.
     the program accepted: two were found and fixed, then every trap in
     sema2 was read (2026-12-22) and none is left; there is no check, so a
     new trap ends before its rule reports anything.
-- **Results**: `vtest sema2` 543 agree, 0 wrong; 2,998 of 3,384 programs
-  compile, 385 not yet, 1 rejected; `sema2-run -O2` all pass (also with
-  VIR's verifiers), `-O0` 39 differ in symbols (the same 39 as at
-  `31c9f250c6`); `sema2-claims` 1 file differs; `diag` and `cxx-run` pass at
-  -O0 and -O2; `--check all`, spec-refs, spec-anchors and g++-14 clean.
-  `-fsyntax-only` against `5baa09d292`: instructions at most +0.3% (the
-  smaller vector inputs), peak memory the same.
+- **Results**: `vtest sema2` 547 agree, 0 wrong; 3,052 of 3,387 programs
+  compile, 334 not yet, 1 rejected; `sema2-run -O2` all pass (also with
+  VIR's verifiers), `-O0` 39 differ in symbols (the same 39);
+  `sema2-claims` 1 file differs; `diag` and `cxx-run` pass at -O0 and -O2;
+  `--check all`, spec-refs, spec-anchors and g++-14 clean.
+  `-fsyntax-only` against `baee9510ac`: instructions at most +0.23%, peak
+  memory the same.
 - **Baseline** (`8012183c62`): `vtest sema2` 503 agree, 0 wrong; 2,790 of
   3,356 programs compile, 2 rejected; `sema2-run -O2` all pass, `-O0` 30
   differ in symbols; `sema2-claims` 5 files differ; the manifest 16.2% of
@@ -469,7 +468,8 @@ Mark: [x] implemented and probed against clang; [ ] not yet.
   symbols as clang's); a case label and a case range of more than 64 bits
   (compared in turn: `Lowering::wide_dispatch`)
 - [ ] I6 bit-fields of `__int128` (lowering refuses)
-- [ ] I7 the builtins on `__int128`: overflow, bit counts, `__atomic_*`
+- [ ] I7 the builtins on `__int128`: overflow, bit counts (`__atomic_*` and
+  `__sync_*` are done: "Atomics")
 - [ ] I8 vectors of `__int128` (lowering refuses); a user-defined literal
   operator returning it (user-defined literals are not analysed at all:
   [over.literal], not of this feature)
@@ -489,8 +489,7 @@ Mark: [x] implemented and probed against clang; [ ] not yet.
 - [ ] F1 `_Float16`, `__bf16`
 - [ ] B1 `_BitInt(N)`
 - [ ] C1 `_Complex`, `_Imaginary` literals
-- [ ] A1 `_Atomic(T)` (sema2 has no atomic type: `CompoundKind`) and the
-  `__c11_atomic` builtins
+- [x] A1 `_Atomic(T)` and the atomic builtins: "Atomics (A1)" below
 
 ## Atomics (A1)
 
@@ -520,6 +519,44 @@ Design.
   other than 1, 2, 4 and 8 or an object aligned less than its size.
 - Constant evaluation reads an atomic object as its T and refuses (as clang)
   to write one; of the builtins only the lock-free queries are constant.
+- An atomic class is clang's: it takes no braced-init-list, is read only
+  through the builtins, its members have no access, and a by-value parameter
+  takes a prvalue of the atomic type alone.
+
+### Checklist
+
+Probed against clang++-23 (output at -O0 and -O2, errors and warnings,
+symbols; calls between clang's and vcc's objects on x86-64 and arm64).
+
+- [x] the type: both spellings, layout, every refused value type with
+  clang's message, cv, typedefs, pointers, references, members, arrays,
+  template arguments, deduction, partial specialization, substitution,
+  printing, `U7_Atomic`
+- [x] values: initialization (static and constant too), load, assignment,
+  compound assignment, `++`, `--`, conversions, overloading, conditions,
+  conditional, comma, comparisons, captures, parameters and results,
+  `sizeof`, `alignof`, the type traits, constant evaluation
+- [x] `__c11_atomic_*`, `__atomic_*`, `__sync_*` (the sized forms too) and
+  the lock-free queries, on 1 to 8 bytes by instructions, else libatomic
+- [x] tests: `cxx/run/atomic-operations`, `atomic-mangling`,
+  `atomic/cxx_wide` (threads), `asm-shape/*-sema2-atomics`,
+  `diag/sema2-atomic-ill-formed`
+
+Differences and refusals that are left:
+
+- Every operation is sequentially consistent, whatever order is asked, as
+  sema1's (clang weakens them; on arm64 it is `ldr` for a relaxed load).
+- A struct with an atomic class member has a deleted copy and move
+  constructor: an error where clang's is, under another message.
+- A template argument that `_Atomic(T)` does not take gives the general
+  substitution error, not clang's message.
+- Refused, of other features: `_Atomic` written after `&` (the parser keeps
+  it as tokens; ill-formed); an atomic class through an ellipsis, and as a
+  parameter or result on Windows (not run there); `_Atomic(_BitInt)` (B1),
+  `_Atomic(_Complex)` (C1).
+- libstdc++'s `<atomic>` is not analysed yet for other features' reasons:
+  type traits of expressions, several traits, a dependent signature
+  expression (`<type_traits>`), unnamed bit-fields (`<bits/timex.h>`).
 
 ## Intentional differences from clang
 
