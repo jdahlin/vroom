@@ -467,26 +467,16 @@ Evaluated Evaluator::assign_vector(Expression e)
         place = locate_assigned(object);
     if (!place)
         return place;
-    if (!modifiable(object, place.address()))
-        return noted_at(e.where());
-    if (object.type().is_volatile())
-        return violated(Violation::None, object);
+    if (!assignable(e, place.address()))
+        return {};
     Evaluated old = value(0);
     if (reads) {
         old = make(object.where(), object.type().unqualified());
         if (!old || !copy(old.address(), place.address(), object.type(), e))
             return {};
     }
-    Evaluated assigned;
-    {
-        Restore<Optional<Assignment>> active(assigning);
-        assigning = Assignment{.operand = operand,
-                               .right = right.constant(),
-                               .object = object,
-                               .place = place.address(),
-                               .before = old.constant()};
-        assigned = prvalue(e.assigned_value());
-    }
+    Evaluated assigned =
+        assigned_value(e, right.constant(), place.address(), old.constant());
     if (!assigned ||
         !copy(place.address(), assigned.address(), object.type(), e))
         return {};

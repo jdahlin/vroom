@@ -383,6 +383,43 @@ Evaluated Evaluator::mutable_read(Expression at)
     return {};
 }
 
+/* [expr.ass]: the object at `place` may be assigned to, by `e` */
+bool Evaluator::assignable(Expression e, ConstantAddress place)
+{
+    Expression object = e.assigned_object();
+    if (!modifiable(object, place)) {
+        (void)noted_at(e.where());
+        return false;
+    }
+    if (object.type().is_volatile()) {
+        (void)violated(Violation::None, object);
+        return false;
+    }
+    /* [class.union]: through a pointer, which makes no member active */
+    if (auto in = view(place); in && in->unions &&
+                               object.kind() == ExpressionKind::Indirection &&
+                               !active(*in, place, object.type())) {
+        (void)stated(object, "assignment to an inactive member of a union "
+                             "is not allowed in a constant expression");
+        return false;
+    }
+    return true;
+}
+
+/* [expr.ass]: the value `e` gives its object, its right operand's and the
+   object's value until then at hand */
+Evaluated Evaluator::assigned_value(Expression e, ConstantValue right,
+                                    ConstantAddress place, ConstantValue before)
+{
+    Restore<Optional<Assignment>> active(assigning);
+    assigning = Assignment{.operand = e.assigned_operand(),
+                           .right = right,
+                           .object = e.assigned_object(),
+                           .place = place,
+                           .before = before};
+    return prvalue(e.assigned_value());
+}
+
 /* [expr.ass] */
 bool Evaluator::store(Expression at, ConstantAddress to, Type type,
                       ConstantValue stored, Optional<DataMember> bit_field)
@@ -996,15 +1033,8 @@ Evaluated Evaluator::assign(Expression e, ConstantValue &before)
         place = locate_assigned(object);
     if (!place)
         return place;
-    if (!modifiable(object, place.address()))
-        return noted_at(e.where());
-    if (object.type().is_volatile())
-        return violated(Violation::None, object);
-    if (auto in = view(place.address());
-        in->unions && object.kind() == ExpressionKind::Indirection &&
-        !active(*in, place.address(), object.type()))
-        return stated(object, "assignment to an inactive member of a union "
-                              "is not allowed in a constant expression");
+    if (!assignable(e, place.address()))
+        return {};
     if (!either && object.kind() != ExpressionKind::Name)
         bit_field = designated_bit_field(object);
     Evaluated old = value(0);
@@ -1014,16 +1044,8 @@ Evaluated Evaluator::assign(Expression e, ConstantValue &before)
         old = load(object, place.address());
     if (!old)
         return noted_at(e.where());
-    Evaluated assigned;
-    {
-        Restore<Optional<Assignment>> active(assigning);
-        assigning = Assignment{.operand = operand,
-                               .right = right.constant(),
-                               .object = object,
-                               .place = place.address(),
-                               .before = old.constant()};
-        assigned = prvalue(e.assigned_value());
-    }
+    Evaluated assigned =
+        assigned_value(e, right.constant(), place.address(), old.constant());
     if (!assigned)
         return assigned;
     if (!store(object, place.address(), object.type(), assigned.constant(),

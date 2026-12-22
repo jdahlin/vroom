@@ -48,6 +48,45 @@ Checked DeclarationRules::block_name(SyntaxElement id, Declaration entity)
     return done;
 }
 
+Optional<Function> DeclarationRules::earlier_function(Scope target, Name name,
+                                                      ParameterList parameters)
+{
+    Optional<Function> earlier;
+    for (Declaration previous : context.lookup_in(target, name))
+        if (auto function = previous.as_function();
+            function && function->parameters() == parameters)
+            earlier = function;
+    if (!earlier)
+        earlier = context.hidden_friend(target, name, parameters);
+    return earlier;
+}
+
+Checked DeclarationRules::redeclares(SyntaxElement id, Function earlier,
+                                     Type returns, ParameterList parameters,
+                                     ConstexprKind constexpr_)
+{
+    /* [over.load]/2.1: "Function declarations that differ only in the
+       return type ... cannot be overloaded" (of a deduced one, the type
+       written) */
+    if (!(earlier.declared_return_type() == returns)) {
+        Failed failed = context.ill_formed(
+            id, "over.load",
+            "functions that differ only in their return type cannot be "
+            "overloaded");
+        context.note(earlier.where(), "previous declaration is here");
+        return failed;
+    }
+    /* [dcl.constexpr]/1: "If any declaration of a function or function
+       template has a constexpr or consteval specifier, then all its
+       declarations shall contain the same specifier." */
+    if (earlier.constexpr_kind() != constexpr_)
+        return context.ill_formed(id, "dcl.constexpr",
+                                  "a redeclaration that differs in "
+                                  "constexpr or consteval");
+    /* [basic.link]/11: the types of its declarations are identical */
+    return same_exception_specification(id, earlier, parameters);
+}
+
 Analysed<Function>
 DeclarationRules::block_function(const DeclaratorMeaning &meaning, Type returns,
                                  const DeclSpecifiers &specifiers)
@@ -73,34 +112,15 @@ DeclarationRules::block_function(const DeclaratorMeaning &meaning, Type returns,
         return named.failure();
     Scope target = innermost_namespace(context.scope());
     Name name = declared_name(id);
-    Optional<Function> earlier;
-    for (Declaration previous : context.lookup_in(target, name))
-        if (auto function = previous.as_function();
-            function && function->parameters() == parameters)
-            earlier = function;
-    if (!earlier)
-        earlier = context.hidden_friend(target, name, parameters);
+    Optional<Function> earlier = earlier_function(target, name, parameters);
     if (!earlier)
         earlier = context.declare_hidden_function(
             target, context.location(id), name, returns, meaning.parameters,
             specifiers.constexpr_.kind);
-    /* [dcl.constexpr]/1: "If any declaration of a function or function
-       template has a constexpr or consteval specifier, then all its
-       declarations shall contain the same specifier." */
-    if (earlier->constexpr_kind() != specifiers.constexpr_.kind)
-        return context.ill_formed(id, "dcl.constexpr",
-                                  "a redeclaration that differs in "
-                                  "constexpr or consteval");
-    /* [over.load]/2.1: "Function declarations that differ only in the
-       return type ... cannot be overloaded" */
-    if (!(earlier->return_type() == returns)) {
-        Failed failed = context.ill_formed(
-            id, "over.load",
-            "functions that differ only in their return type cannot be "
-            "overloaded");
-        context.note(earlier->where(), "previous declaration is here");
-        return failed;
-    }
+    else if (Checked same = redeclares(id, *earlier, returns, parameters,
+                                       specifiers.constexpr_.kind);
+             !same)
+        return same.failure();
     if (Checked introduced = block_name(id, *earlier); !introduced)
         return introduced.failure();
     return *earlier;

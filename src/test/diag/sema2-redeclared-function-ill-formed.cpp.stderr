@@ -1,0 +1,2 @@
+sema2-redeclared-function-ill-formed.cpp:6:10: error: 'f' is missing exception specification 'noexcept' [except.spec]
+sema2-redeclared-function-ill-formed.cpp:3:6: note: previous declaration is here

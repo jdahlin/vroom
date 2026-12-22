@@ -919,6 +919,15 @@ class DeclarationRules
     void unnamed_namespace_definition(UnnamedNamespaceDefinition written);
     /* [basic.link]/6: the member of the innermost enclosing namespace a
        block-scope declaration names (block-declaration.cpp) */
+    /* [namespace.memdef]/3: the function of `name` and `parameters` that
+       `target` has, a friend's not yet declared there too
+       (block-declaration.cpp) */
+    Optional<Function> earlier_function(Scope target, Name name,
+                                        ParameterList parameters);
+    /* [over.load]/2.1, [dcl.constexpr]/1, [except.spec]: a friend or
+       block-scope declaration of `earlier` agrees with it */
+    Checked redeclares(SyntaxElement id, Function earlier, Type returns,
+                       ParameterList parameters, ConstexprKind constexpr_);
     Analysed<Function> block_function(const DeclaratorMeaning &meaning,
                                       Type returns,
                                       const DeclSpecifiers &specifiers);
