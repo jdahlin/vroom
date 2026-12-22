@@ -1674,6 +1674,15 @@ void Lowering::type_symbol_visibility(Symbol made, Type type)
         give_visibility(made, visibilities.of_type(type));
 }
 
+/* ... another unit's: -fvisibility= says nothing of it */
+void Lowering::declared_type_visibility(Symbol declared, Type type)
+{
+    if (visibilities.all_default())
+        return;
+    SymbolVisibilities elsewhere(context, SymbolVisibility::Default, false);
+    give_visibility(declared, elsewhere.of_type(type));
+}
+
 /* another symbol of the function (none: a member of `c` that no
    declaration makes): a complete constructor, a destructor's variant or a
    thunk */

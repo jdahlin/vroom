@@ -433,8 +433,13 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
     auto found = elaborated_class_found(written, *key);
     if (!found)
         return found.failure();
-    if (*found)
+    if (*found) {
+        /* ([ext:gnu_attributes]: an explicit instantiation's) */
+        auto named = (*found)->as_class();
+        if (instantiating && named && !(effects.symbol == SymbolAttributes()))
+            named->add_symbol_attributes(context, effects.symbol);
         return **found;
+    }
     /* [basic.scope.pdecl]/7.2: "the identifier is declared in the smallest
        namespace or block scope that contains the declaration" */
     EnteredScope entered(context, context.scope().namespace_or_block());

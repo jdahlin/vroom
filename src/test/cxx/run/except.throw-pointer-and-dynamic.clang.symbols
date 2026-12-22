@@ -1,0 +1,20 @@
+_ZL6copies local
+_ZN4BaseC2ERKS_ weak comdat
+_ZN4BaseC2Ei weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN7DerivedC2ERKS_ weak comdat
+_ZN7DerivedC2Ei weak comdat
+_ZN7DerivedD0Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZNK4Base2idEv weak comdat
+_ZNK7Derived2idEv weak comdat
+_ZTI4Base weak comdat
+_ZTI7Derived weak comdat
+_ZTS4Base weak comdat
+_ZTS7Derived weak comdat
+_ZTV4Base weak comdat
+_ZTV7Derived weak comdat
+__clang_call_terminate weak comdat hidden
+main global
+target global

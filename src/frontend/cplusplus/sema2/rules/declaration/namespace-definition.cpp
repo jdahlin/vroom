@@ -25,6 +25,12 @@ void DeclarationRules::named_namespace_definition(
     if (!attributes(context, written.attribute_specifier_seq(),
                     AttributeSubject::Namespace, effects))
         return;
+    /* [ext:gnu_attributes]: GNU's follow the name */
+    ScratchFrame<SyntaxElement> specifiers(context.scratch);
+    syntax::gnu_attribute_specifiers(written, &specifiers);
+    for (SyntaxElement e : specifiers)
+        if (!attributes(context, e, AttributeSubject::Namespace, effects))
+            return;
     if (!(effects.symbol.without_visibility() == SymbolAttributes()) &&
         !no_effects(context, effects))
         return;

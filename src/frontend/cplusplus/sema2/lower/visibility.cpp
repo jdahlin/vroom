@@ -136,27 +136,60 @@ SymbolVisibility SymbolVisibilities::arguments_visibility(Declaration entity,
     return found;
 }
 
+/* the function's own definition is inline (a class template's member is
+   marked so, made where it is used, whatever its pattern is) */
+static bool defined_inline(Function f)
+{
+    if (f.constexpr_kind() != ConstexprKind::None)
+        return true;
+    for (;;) {
+        auto from = f.instantiated_from();
+        if (auto made = f.specialization(); made && !from)
+            if (auto pattern = made->of().pattern())
+                from = pattern;
+        if (!from || !from->as_function() || f == *from->as_function())
+            return f.is_inline();
+        f = *from->as_function();
+    }
+}
+
+/* [basic.stc.dynamic]/2: the library's allocation and deallocation functions,
+   which clang declares of default visibility: a program's replace them
+   ([replacement.functions]) */
+static bool replaceable(Function f)
+{
+    if (f.scope().owner() || !f.name().is_allocation())
+        return false;
+    bool first = true;
+    for (Parameter parameter : f.parameters()) {
+        Type type = parameter.type;
+        if (!first && !type.is_integral() && !type.as_enumeration())
+            return false;
+        first = false;
+    }
+    return true;
+}
+
 SymbolVisibility
 SymbolVisibilities::of_entity(Declaration entity,
                               const SymbolAttributes &asked) const
 {
     if (asked.visibility != SymbolVisibility::Unsaid)
         return asked.visibility;
+    if (auto operator_ = entity.as_function();
+        operator_ && replaceable(*operator_))
+        return SymbolVisibility::Default;
     auto around = entity.scope().owner();
     auto f = entity.as_function();
     bool member = around && around->as_class();
-    /* a member of an explicitly instantiated class with a visibility keeps
-       it, inline or not (not a member template's specialization, which is
-       not the class's to instantiate, [temp.explicit]/10) */
-    bool by_class =
-        member && !(f && f->specialization()) &&
-        around->as_class()->explicitly() != Explicitly::No &&
-        around->as_class()->explicitly() != Explicitly::Specialized &&
-        attributed(around, true) != SymbolVisibility::Unsaid;
-    bool is_inline =
-        f && (f->is_inline() || f->constexpr_kind() != ConstexprKind::None);
+    /* -fvisibility-inlines-hidden: the inline functions defined here, but an
+       explicitly instantiated one's definition is for other units too */
+    bool hides = inlines_hidden && f && f->is_defined() && !asked.gnu_inline &&
+                 defined_inline(*f) &&
+                 (f->explicitly() == Explicitly::No ||
+                  f->explicitly() == Explicitly::Specialized);
     SymbolVisibility found = SymbolVisibility::Unsaid;
-    if (inlines_hidden && is_inline && !by_class && !asked.gnu_inline) {
+    if (hides) {
         /* hidden whatever its class says; at namespace scope, unless its
            namespace has a visibility */
         if (!member)

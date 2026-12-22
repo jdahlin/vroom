@@ -907,6 +907,8 @@ void DeclarationRules::templated_simple_declaration(
                                             specifiers.constexpr_.kind, false);
         if (first && specifiers.storage.kind == StorageClass::Static)
             context.declared_static(pattern);
+        if (specifiers.inline_)
+            pattern.mark_inline(context);
         (void)noreturn_declared(*meaning, leading.attributes, pattern, first);
         return;
     }
@@ -1343,6 +1345,9 @@ void DeclarationRules::function_template_definition(
         function_pattern(*declared, *meaning, specifiers.constexpr_.kind, true);
     if (first && specifiers.storage.kind == StorageClass::Static)
         context.declared_static(pattern);
+    /* [dcl.inline]/2: and so each specialization */
+    if (specifiers.inline_)
+        pattern.mark_inline(context);
     if (!noreturn_declared(*meaning, written.attribute_specifier_seq(), pattern,
                            first))
         return;

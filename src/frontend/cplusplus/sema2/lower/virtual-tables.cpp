@@ -197,7 +197,7 @@ Symbol Lowering::vtable_symbol(Class c)
         uint32_t size = 8 * VtableLayout(asked).components.size();
         Symbol declared =
             back_end.declared_bytes(name.data(), name.size(), size, 8);
-        type_symbol_visibility(declared, Type::of_class(c));
+        declared_type_visibility(declared, Type::of_class(c));
         symbols_of(c).vtable = declared;
         return declared;
     }
@@ -224,7 +224,7 @@ Symbol Lowering::vtt_symbol(Class c)
     if (home == TableHome::Elsewhere) {
         Symbol declared =
             back_end.declared_bytes(name.data(), name.size(), size, 8);
-        type_symbol_visibility(declared, Type::of_class(c));
+        declared_type_visibility(declared, Type::of_class(c));
         symbols_of(c).vtt = declared;
         return declared;
     }
@@ -350,7 +350,7 @@ Symbol Lowering::typeinfo_symbol(Class c)
     if (home == TableHome::Elsewhere) {
         Symbol declared =
             back_end.declared_bytes(name.data(), name.size(), size, 8);
-        type_symbol_visibility(declared, Type::of_class(c));
+        declared_type_visibility(declared, Type::of_class(c));
         symbols_of(c).typeinfo = declared;
         return declared;
     }

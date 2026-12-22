@@ -336,16 +336,16 @@ class-deduction-explicit-specialization	not-yet	temp.names
 class-deduction-specifiers	not-yet	temp.names
 class-final	compiles
 class-friend-unnamed-namespace	compiles
-class-from-conversion-function	not-yet	class.inhctor.init
+class-from-conversion-function	compiles
 class-head-attributes	compiles
-class-head-gnu-attributes	not-yet	ext:gnu_attributes
+class-head-gnu-attributes	not-yet	dcl.attr.grammar
 class-hidden-by-enumerator	compiles
 class-matching-recursion	not-yet	temp.inst
 class-member-default-before-parameter	compiles
 class-pointer-cycle-layout	compiles
 class-template-alignas-declaration	compiles
 class-template-argument	not-yet	temp.arg.nontype
-class-template-declaration-hide-from-abi	not-yet	ext:gnu_attributes
+class-template-declaration-hide-from-abi	not-yet	dcl.attr.grammar
 class-template-forward-forms	not-yet	dcl.type.elab
 class-template-head-attribute	not-yet	dcl.attr.grammar
 class-template-hidden-declaration	compiles
@@ -793,7 +793,7 @@ data	compiles
 dcl.align-class-head-attributes-and-alignas	compiles
 dcl.align-definition-qualified	compiles
 dcl.align-entities	compiles
-dcl.align-forward-declaration	not-yet	dcl.align
+dcl.align-forward-declaration	not-yet	ext:gnu_attributes
 dcl.align-unscoped-enum	compiles
 dcl.ambig.res-member-of-specialization	compiles
 dcl.array-block-extern-bound	compiles
@@ -1440,7 +1440,7 @@ guide-noexcept-and-lambda-requires	not-yet	over.match.class.deduct
 harfbuzz-operators	compiles
 harfbuzz-shapes	not-yet	dcl.decl
 has-trivial-constructor-pair-like	not-yet	ext:clang_type_traits
-hidden-class-forward-declaration	not-yet	ext:gnu_attributes
+hidden-class-forward-declaration	not-yet	dcl.type.elab
 hiding-and-elaborated	not-yet	class.local
 hold-names-template-declarator	not-yet	temp.deduct.guide
 horizon-first-template	not-yet	temp.inst
@@ -2331,6 +2331,7 @@ sema2-comma-temporary	compiles
 sema2-completion-on-demand	compiles
 sema2-concepts	compiles
 sema2-const-constants	compiles
+sema2-const-scalar-read-only	compiles
 sema2-constant-chain	compiles
 sema2-constant-cycle	compiles
 sema2-constant-data	compiles
@@ -2474,6 +2475,7 @@ sema2-variadic-class	compiles
 sema2-variadic-partial	compiles
 sema2-virtual-assignment	compiles
 sema2-virtual-functions	compiles
+sema2-visibility-flags	compiles
 sema2-vla	compiles
 sema2-void-function	compiles
 sema2-void-t-function	compiles
@@ -3046,7 +3048,7 @@ unused-member-needs	compiles
 user-defined-literals	not-yet	over.literal
 user-sqrt-not-folded	not-yet	conv.double
 using-access-friend-of-intervening-base	compiles
-using-access-through-derived	not-yet	class.inhctor.init
+using-access-through-derived	compiles
 using-access	not-yet	class.local
 using-base-member-template-hidden	not-yet	dcl.decl
 using-conversion-function	compiles
