@@ -4,7 +4,7 @@
  * converted by a constructor, ported from sema/overload/
  * implicit-conversion-sequence.cpp's list_sequence and user_sequence.
  */
-#include "implicit-conversion-sequence.h"
+#include "user-conversion.h"
 #include "../initialization/initialization.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/restore.h"
@@ -29,15 +29,26 @@ static Sequence user_sequence(Type to, Optional<Function> by)
 
 Analysed<Sequence> ConversionSequenceRules::user(Expression argument, Type to)
 {
-    InitializationRules initialization(
-        context, {.kind = InitializedEntity::Kind::Parameter});
-    auto chosen = initialization.one_argument_constructor(
-        *to.as_class(), argument, OneArgument::Converting);
+    UserConversionRules conversions(context, false);
+    if (auto reference = to.as_reference())
+        return by_user(conversions.to_reference(argument, *reference));
+    if (to.as_class())
+        return by_user(conversions.to_class(argument, to));
+    return by_user(conversions.to_value(argument, to));
+}
+
+Analysed<Sequence>
+ConversionSequenceRules::by_user(const Analysed<UserConversion> &chosen)
+{
     if (!chosen)
         return chosen.failure();
-    if (!chosen->best)
+    if (!chosen->function)
         return Sequence{};
-    Sequence s = user_sequence(to, chosen->best);
+    /* (the second standard conversion sequence, compared when the function is
+       the same, [over.ics.rank]/3.3) */
+    Sequence s = chosen->second;
+    s.form = Sequence::Form::User;
+    s.by = chosen->function;
     /* [over.best.ics]/10: "the ambiguous conversion sequence" */
     s.ambiguous = chosen->ambiguous;
     if (s.ambiguous)

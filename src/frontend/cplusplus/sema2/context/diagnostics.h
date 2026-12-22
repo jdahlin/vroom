@@ -10,6 +10,7 @@
 
 #include "common/fail.h"
 
+#include "../model/class.h"
 #include "../model/declaration.h"
 #include "../model/template.h"
 #include "../model/type.h"
@@ -20,6 +21,11 @@
 namespace cplusplus::sema2
 {
 
+/* clang: a data member by its name, an anonymous union or struct by its
+   class: "(anonymous struct at FILE:LINE:COL)" */
+struct FieldName {
+    DataMember member;
+};
 /* a diagnostic's arguments, besides a Type, a Name, text and an integer
    (common::Int128, in decimal): a value of the model of a type of that
    signedness, a value with its digits grouped by ' (clang's -Winteger-
@@ -40,6 +46,11 @@ struct FloatingValue {
    template's parameter names, "T = int, U = char" */
 struct TemplateBindings {
     Specialization of;
+};
+/* a member's name, not qualified: a conversion function's with the type it
+   converts to, "operator int" */
+struct MemberName {
+    Declaration of;
 };
 
 /* (a SourceReader: a diagnostic is at a place in the source) */
@@ -177,6 +188,30 @@ class Diagnostics : public SourceReader
         uint32_t before;
     };
 
+    /* [temp.deduct]/8: "Only invalid types and expressions in the immediate
+       context of the function type, its template parameter types, and its
+       explicit-specifier can result in a deduction failure": while one
+       lives, of the instantiation of a class, an enclosing Trap takes no
+       error */
+    class NotImmediate
+    {
+      public:
+        explicit NotImmediate(Diagnostics &d) : d(d), trapping(d.trapping)
+        {
+            d.trapping = 0;
+        }
+        ~NotImmediate()
+        {
+            d.trapping = trapping;
+        }
+        NotImmediate(const NotImmediate &) = delete;
+        NotImmediate &operator=(const NotImmediate &) = delete;
+
+      private:
+        Diagnostics &d;
+        uint32_t trapping;
+    };
+
   private:
     template <typename Argument>
     void format_hole(DiagnosticText &out, const char *&rest,
@@ -225,7 +260,22 @@ class Diagnostics : public SourceReader
     {
         out.append_floating(value.value, value.digits);
     }
+    void append_argument(DiagnosticText &out, FieldName field) const
+    {
+        if (auto c = field.member.anonymous_class())
+            append_qualified_name(out, *c);
+        else
+            append_argument(out, field.member.name());
+    }
     void append_argument(DiagnosticText &out, TemplateBindings bindings) const;
+    void append_argument(DiagnosticText &out, MemberName name) const
+    {
+        append_argument(out, name.of.name());
+        append_conversion_type(out, name.of);
+    }
+    /* [class.conv.fct]/1: a conversion function's conversion-type-id, after
+       `operator`; of another declaration nothing */
+    void append_conversion_type(DiagnosticText &out, Declaration d) const;
     /* a function type's cv-qualifier-seq and ref-qualifier: "const &" */
     void append_argument(DiagnosticText &out, FunctionQualifiers of) const;
     /* the includes that lead to the place's file, before a diagnostic there

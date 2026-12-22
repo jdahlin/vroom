@@ -6,8 +6,10 @@
  * aggregate_class_elements and designated_elements.
  */
 #include "initialization.h"
+#include "../expression/expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../overload/implicit-conversion-sequence.h"
+#include "../overload/user-conversion.h"
 
 namespace cplusplus::sema2
 {
@@ -120,7 +122,20 @@ Analysed<Expression> InitializationRules::aggregate_element(Type type,
         elided = c->is_aggregate() &&
                  !(context.unqualified(source) == Type::of_class(*c)) &&
                  !derived_to_base(source, type);
+        /* ([over.match.copy]: by a conversion function of the source's) */
+        if (elided && ExpressionRules(context).has_conversions(clause)) {
+            auto chosen =
+                UserConversionRules(context, false).to_class(clause, type);
+            if (!chosen)
+                return chosen.failure();
+            elided = !chosen->function && !chosen->ambiguous;
+        }
     }
+    /* (a designator of the anonymous union's member) */
+    if (c && designated && c->anonymous_object() &&
+        designates(*c->anonymous_object()->as_data_member(),
+                   cursor.clause().designator().member))
+        return aggregate_class(*c, cursor, true);
     if (elided && designated)
         return context.not_yet(clause.where(), "dcl.init.aggr",
                                "brace elision after a designator");
@@ -177,6 +192,20 @@ Analysed<Expression> InitializationRules::empty_list_initialize(Type type,
     return list_initialize(type, new (context) BracedListNode(at, none), true);
 }
 
+/* [class.union.anon]/1: the member `name` is `member`, or one of the
+   anonymous union or struct it is */
+bool InitializationRules::designates(DataMember member, Name name)
+{
+    auto inner = member.anonymous_class();
+    if (!inner)
+        return member.name() == name;
+    bool found = false;
+    for (Declaration d : inner->members())
+        if (auto one = d.as_data_member())
+            found = found || designates(*one, name);
+    return found;
+}
+
 /* the element of `elements` a designator names: /3.1: "the identifier in
    each designator shall name a direct non-static data member of the
    class" */
@@ -190,8 +219,8 @@ Analysed<uint32_t> InitializationRules::designated_member(
                                   "non-array type '{}'",
                                   Type::of_class(c));
     for (uint32_t i = 0; i < elements.size(); i++)
-        if (elements[i].as_data_member() &&
-            elements[i].name() == designator.member)
+        if (auto member = elements[i].as_data_member();
+            member && designates(*member, designator.member))
             return i;
     return context.ill_formed(clause.where(), "dcl.init.aggr",
                               "field designator '{}' does not refer to any "
@@ -271,12 +300,21 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
     while (!cursor.done()) {
         Expression clause = cursor.clause();
         if (clause.kind() == ExpressionKind::Designated) {
-            if (elided)
+            if (elided &&
+                !(c.anonymous_object() && !clause.designator().array &&
+                  designates(*c.anonymous_object()->as_data_member(),
+                             clause.designator().member)))
                 break;
             auto named = designated_member(c, elements, clause);
             if (!named)
                 return named.failure();
             /* (`position` is past the clause before's) */
+            if (*named + 1 < position && given[position - 1] &&
+                (elements[*named].name() == Name(0) ||
+                 elements[position - 1].name() == Name(0)))
+                return context.not_yet(clause.where(), "dcl.init.aggr",
+                                       "a designator of an anonymous union's "
+                                       "member out of order");
             if (*named + 1 < position && given[position - 1])
                 if (Checked ordered = reordered(elements[position - 1].name(),
                                                 elements[*named].name(),
@@ -287,6 +325,11 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
         }
         if (position == elements.size())
             break;
+        /* (clang's error: -Winitializer-overrides of a part) */
+        if (given[position] && elements[position].name() == Name(0))
+            return context.ill_formed(clause.where(), "dcl.init.aggr",
+                                      "initializer partially overrides prior "
+                                      "initialization of this subobject");
         if (given[position])
             if (Checked replaced = overridden(*given[position], clause);
                 !replaced)
@@ -334,7 +377,7 @@ InitializationRules::aggregate_union(Class c, ListCursor &cursor, bool elided)
     for (Declaration d : elements) {
         if (!member)
             member = d.as_data_member();
-        if (cursor.done() && d.as_data_member()->default_initializer()) {
+        if (cursor.done() && d.as_data_member()->has_variant_initializer()) {
             member = d.as_data_member();
             break;
         }

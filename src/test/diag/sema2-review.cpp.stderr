@@ -1,6 +1,6 @@
 sema2-review.cpp:9:1: error: constraints not satisfied for alias template 'Al' [with T = int] [temp.names]
 sema2-review.cpp:13:8: error: requires clause differs in template redeclaration [temp.over.link]
-sema2-review.cpp:16:11: error: initializing multiple members of union [class.union]
+sema2-review.cpp:16:9: error: initializing multiple members of union [class.union]
 sema2-review.cpp:19:19: error: function declared '[[noreturn]]' after its first declaration [dcl.attr.noreturn]
 sema2-review.cpp:21:18: error: assigning to 'E' from incompatible type 'int' [expr.ass]
 sema2-review.cpp:22:28: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]

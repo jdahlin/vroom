@@ -177,7 +177,12 @@ ExpressionRules::assignment_values(Location at,
             return called.failure();
         if (*called)
             return **called;
-        if (left.type().as_class() || right.type().as_class())
+        if (compound)
+            if (Checked converted = built_in_converted(
+                    at, assignment_token(compound), left, right);
+                !converted)
+                return converted.failure();
+        if (left.type().as_class() || (compound && right.type().as_class()))
             return context.not_yet(at, "over.match.oper",
                                    "an assignment of an operand of class "
                                    "type");
@@ -392,6 +397,13 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
             return called.failure();
         if (*called)
             return **called;
+        if (type.as_class()) {
+            if (Checked converted =
+                    built_in_converted(at, token, operand, zero);
+                !converted)
+                return converted.failure();
+            type = operand.type();
+        }
         /* [expr.pre.incr]/1: no enumeration is incremented by the built-in
            operator (clang's words) */
         const char *what = "decrement";
@@ -401,8 +413,10 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
             return context.ill_formed(at, "expr.pre.incr",
                                       "cannot {} expression of enum type '{}'",
                                       what, type);
-        return context.ill_formed(at, "expr.pre.incr",
-                                  "cannot {} value of type '{}'", what, type);
+        if (type.as_class())
+            return context.ill_formed(at, "expr.pre.incr",
+                                      "cannot {} value of type '{}'", what,
+                                      type);
     }
     if (type.as_vector()) {
         const char *what = "decrement";

@@ -320,6 +320,17 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
        (*this).name, named in the object's class ([class.access.base]/5,
        [class.protected]/1) */
     if (auto data_member = found.first()->as_data_member()) {
+        /* [class.union.anon]/1: "the members of the anonymous union are
+           considered to have been defined in the scope in which the
+           anonymous union is declared": of a variable, a namespace's or a
+           block's */
+        Class of = data_member->scope().owner()->as_class()->enclosing_named();
+        if (auto holder = of.anonymous_object()) {
+            Location at = context.location(identifier);
+            Expression variable =
+                new (context) VariableName(at, *holder->as_variable());
+            return data_member_access(at, variable, *data_member, false);
+        }
         auto object =
             implicit_object(context.location(identifier), *data_member);
         if (!object)
@@ -651,7 +662,14 @@ Analysed<Expression> ExpressionRules::address_or_indirection(Location at,
             return called.failure();
         if (*called)
             return **called;
-        if (star)
+        if (star) {
+            Optional<Expression> alone;
+            if (Checked converted = built_in_converted(at, op, operand, alone);
+                !converted)
+                return converted.failure();
+        }
+        if (star &&
+            (operand.type().as_class() || operand.type().is_enumeration()))
             return context.ill_formed(at, "expr.unary.op",
                                       "indirection requires pointer operand "
                                       "('{}' invalid)",
@@ -737,8 +755,7 @@ Analysed<Expression>
 ExpressionRules::unary_values(Location at, UnaryOperator op, Expression operand)
 {
     /* [over.match.oper]/2: an operand of class type finds an operator
-       function, or none: with no conversion function, no built-in
-       candidate takes it ([over.unary]/1: "@x" as "x.operator@()" or
+       function, or a built-in one by its conversion functions ([over.unary]/1: "@x" as "x.operator@()" or
        "operator@(x)") */
     if (overloadable(operand)) {
         auto called =
@@ -747,6 +764,19 @@ ExpressionRules::unary_values(Location at, UnaryOperator op, Expression operand)
             return called.failure();
         if (*called)
             return **called;
+        /* ([expr.unary.op]/9: by an explicit conversion function too) */
+        if (op == UnaryOperator::Not && operand.type().as_class()) {
+            auto truth = contextually_converted(at, operand);
+            if (!truth)
+                return truth.failure();
+            if (*truth)
+                operand = **truth;
+        }
+        Optional<Expression> alone;
+        if (Checked converted =
+                built_in_converted(at, unary_token(op), operand, alone);
+            !converted)
+            return converted.failure();
         if (operand.type().as_class())
             return invalid_argument(at, operand);
     }

@@ -612,15 +612,10 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
         e->vir_try = false;
         return false;
     }
+    e->result_registers = a64_vir_result_registers(f);
     /* -fstack-protector*: whether the builder's walk asked for a canary (walk_local_slot_t:
        arrays, aggregates, address-taken locals, alloca; every function under -all); its slot
        first, above every local, the guard stored at the entry and checked at each return */
-    e->returns_in_register = false;
-    for (uint32_t i = 1; i < a64_vir_context.function->insn_count; i++)
-        if (a64_vir_context.function->insns[i].op == vir::Op::Ret &&
-            a64_vir_context.function
-                ->extra[a64_vir_context.function->insns[i].c])
-            e->returns_in_register = true;
     e->canary_needed = e->unit->options->sprot && e->walk_state->canary &&
                        e->walk_state->stack_pointer_needed;
     if (e->canary_needed) {

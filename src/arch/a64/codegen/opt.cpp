@@ -2666,28 +2666,7 @@ VPRIV void opt_function(CodegenContext *e)
     uint32_t n = 0;
 
     rawp = e->raw.p;
-    retreads = RB(0) | RB(1);
-    cc::AstQualifiedType result_type =
-        T(e->compile_context, e->compile_context->syms[e->top_symbol].ty)->base;
-    if (codegen_type_is_bool_vector(e->compile_context, result_type)) {
-        unsigned lanes = T(e->compile_context, result_type)->n;
-        if (lanes <= 8 && lanes != 2 && lanes != 4 && lanes != 8)
-            retreads = RB(lanes) - 1;
-    }
-    /* what the return value takes */
-    bool is_void = codegen_type_is_void(e->compile_context, result_type);
-    bool small =
-        !is_void && codegen_type_size(e->compile_context, result_type) <= 8;
-    bool is_float =
-        !is_void && codegen_type_is_float(e->compile_context, result_type);
-    bool in_x0 = (is_void && e->returns_in_register) ||
-                 (small && !is_float &&
-                  (codegen_type_is_integer(e->compile_context, result_type) ||
-                   codegen_type_is_pointer(e->compile_context, result_type)));
-    if (in_x0)
-        retreads = RB(0);
-    else if (is_void || (is_float && small))
-        retreads = 0;
+    retreads = e->result_registers;
     A64_RECORD_PASS_BEGIN(e);
     bool lv = liveness(e);
 

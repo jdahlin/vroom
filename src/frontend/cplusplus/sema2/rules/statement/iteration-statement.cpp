@@ -9,6 +9,7 @@
  *         for ( init-statement condition_opt ; expression_opt ) statement
  *         for ( init-statement_opt for-range-declaration : for-range-initializer ) statement
  */
+#include "../overload/user-conversion.h"
 #include "../../context/statement-nodes.h"
 #include "range-for.h"
 #include "statements.h"
@@ -329,9 +330,26 @@ Analysed<Expression> StatementRules::switch_condition(Location at,
 {
     if (condition.is_type_dependent())
         return condition;
-    if (condition.type().as_class())
-        return context.not_yet(condition.where(), "stmt.switch",
-                               "a condition of class type");
+    /* "If of class type, the condition is contextually implicitly converted
+       ([conv]) to an integral or enumeration type." */
+    if (condition.type().as_class()) {
+        auto found = UserConversionRules(context, false).to_integral(condition);
+        if (!found)
+            return found.failure();
+        if (found->several)
+            return context.ill_formed(condition.where(), "conv",
+                                      "multiple conversions from switch "
+                                      "condition type '{}' to an integral or "
+                                      "enumeration type",
+                                      condition.type());
+        if (found->explicit_)
+            return context.ill_formed(condition.where(), "conv",
+                                      "switch condition type '{}' requires "
+                                      "explicit conversion to '{}'",
+                                      condition.type(), *found->explicit_);
+        if (found->value)
+            condition = *found->value;
+    }
     auto value = InitializationRules(context).pointer_value(condition);
     if (!value)
         return value.failure();
@@ -506,13 +524,16 @@ Analysed<Expression> StatementRules::case_constant(Expression written,
         return written;
     Location at = written.where();
     InitializationRules initialization(context);
+    if (written.type().as_class()) {
+        auto called = initialization.conversion_result(type, written);
+        if (!called)
+            return called.failure();
+        written = *called;
+    }
     auto prvalue = initialization.pointer_value(written);
     if (!prvalue)
         return prvalue.failure();
     Type from = prvalue->type().unqualified();
-    if (from.as_class())
-        return context.not_yet(at, "class.conv.fct",
-                               "a case value of class type");
     if (type.is_scoped_enumeration() || from.is_scoped_enumeration()) {
         if (!(from == type))
             return context.ill_formed(at, "expr.const",

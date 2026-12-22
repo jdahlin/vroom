@@ -189,11 +189,17 @@ Analysed<Type> DeclarationRules::specified_type(
                     /* [class.union.anon]/1: an unnamed union with no
                        declarator is an anonymous union (an unnamed struct
                        so, clang's extension) */
-                    if (!declarators && !s.class_head().identifier() &&
-                        !s.class_head().class_head_name())
+                    bool anonymous = !declarators &&
+                                     !s.class_head().identifier() &&
+                                     !s.class_head().class_head_name();
+                    if (anonymous &&
+                        !(specifiers && specifiers->anonymous_allowed))
                         return context.not_yet(s, "class.union.anon",
-                                               "an anonymous union or "
-                                               "struct");
+                                               "an unnamed class without a "
+                                               "declarator");
+                    if (anonymous)
+                        specifiers->anonymous = s;
+                    Restore<bool> of_anonymous(anonymous_body, anonymous);
                     Restore<SyntaxElement> among(class_among, written);
                     class_defined = true;
                     auto c = class_specifier(s);
@@ -444,6 +450,7 @@ Analysed<Type> DeclarationRules::specified_type(
     if (!type && specifiers && !cv.const_ && !cv.volatile_ &&
         (specifiers->virtual_ || specifiers->explicit_ || specifiers->inline_ ||
          specifiers->friend_ ||
+         specifiers->storage.kind == StorageClass::Static ||
          specifiers->constexpr_.kind != ConstexprKind::None)) {
         specifiers->typeless = true;
         return Type::fundamental(FundamentalType::Void);

@@ -162,6 +162,10 @@ struct DeclSpecifiers {
     AttributeEffects effects;
     /* ... aligned of the typedef-name the type is */
     uint32_t alias_alignment = 0;
+    /* [class.union.anon]: a declaration that may be one of an anonymous
+       union, and the class-specifier when it is */
+    bool anonymous_allowed = false;
+    SyntaxElement anonymous;
 };
 
 /* [class.virtual]: what a member function's declaration says of its
@@ -267,6 +271,14 @@ class DeclarationRules
     /* what a class's layout has no rules for refused, before it is laid
        out */
     Checked close_layout(Class defined);
+    /* [class.union.anon]/1: the names of the members of the anonymous union
+       (`what`: or struct) `c`, declared in the current scope */
+    Checked bind_anonymous(Class c, const char *what);
+    /* [class.access]: the access of those names, the anonymous union's */
+    void names_accessed(Class c, MemberAccess access, bool written);
+    /* [class.union]/1: the member `name` of `of` is of no reference type when
+       that is a union */
+    Checked no_reference_in_union(Class of, Location at, Name name, Type type);
     /* [dcl.pre]/1: a declaration of the translation unit */
     /* [basic.link]/1: the translation unit's declarations, in order */
     void translation_unit(syntax::TranslationUnit written);
@@ -278,6 +290,8 @@ class DeclarationRules
     Checked static_assert_declaration(StaticAssertDeclaration written);
     Analysed<Optional<Expression>>
     static_assert_kept(StaticAssertDeclaration written);
+    /* [class.conv.fct]/1: the type a conversion-function-id converts to */
+    Analysed<Type> conversion_type(ConversionFunctionId written);
     Checked static_assert_holds(StaticAssertDeclaration written,
                                 Expression analysed);
     /* [dcl.link]: a linkage-specification */
@@ -732,7 +746,8 @@ class DeclarationRules
     /* the members `name` of `base`, a base class of the class whose scope is
        current, introduced in it */
     Checked introduce_members(Location at, Class base, Name name,
-                              bool typename_, MemberAccessGiven access);
+                              bool typename_, MemberAccessGiven access,
+                              Optional<Type> conversion = none_value);
     /* (none: it was there already) */
     Analysed<Optional<Declaration>> introduce(Location id, Declaration target);
     Analysed<Type> base_class_type(const syntax::BaseSpecifierParts &parts);
@@ -836,6 +851,18 @@ class DeclarationRules
     Analysed<Type> base_class(const syntax::BaseSpecifierParts &parts);
     Checked bit_field(const syntax::MemberDeclaratorParts &parts, Type type,
                       const DeclSpecifiers &flags);
+    /* [class.union.anon] (rules/class/anonymous-unions.cpp): the unnamed
+       object of `type`, the class of the class-specifier
+       `specifiers.anonymous`: a member of the class being defined, or a
+       variable of the namespace or block */
+    Checked anonymous_object(Type type, const DeclSpecifiers &specifiers);
+    Checked anonymous_member(Declaration member, const char *what);
+    Checked anonymous_variable(Class c, Type type,
+                               const DeclSpecifiers &specifiers);
+    /* [class.union.anon]/4: at most one variant member of the union `defined` has
+       a default member initializer */
+    Checked one_variant_initializer(
+        Class defined, const OwnedArray<DeferredInitializer> &initializers);
     Checked default_member_initializer(Class of,
                                        const DeferredInitializer &deferred);
     void member_declarator(SyntaxElement member, Type type,
@@ -962,6 +989,16 @@ class DeclarationRules
        qualified-id whose last name is): the declarator `meaning` declared
        in the current scope declares a constructor */
     bool names_constructor(const DeclaratorMeaning &meaning);
+    /* [class.ctor]/1, [class.conv.fct]/1: a declarator without a
+       type-specifier declares a constructor, a destructor or a conversion
+       function (which constructor_declarator is no longer set for); false:
+       this one declares none of them */
+    bool names_typeless(const DeclaratorMeaning &meaning);
+    /* a declaration of the conversion function to `type`: that type */
+    Analysed<Type> conversion_function(ConversionFunctionId written, Type type,
+                                       FunctionParameters parameters);
+    Checked conversion_specifiers(const DeclSpecifiers &specifiers,
+                                  SyntaxElement id);
     Analysed<Function>
     defaulted_after_declaration(syntax::FunctionBody written, Function function,
                                 FunctionParameters parameters);
@@ -979,6 +1016,9 @@ class DeclarationRules
     /* the variable being analysed is a static data member declared in its
        class ([class.static.data]/3) */
     bool static_member_declaration = false;
+    /* [class.union.anon]: the class-specifier to analyse is an anonymous
+       union's or struct's */
+    bool anonymous_body = false;
     /* the decl-specifier-seq a class-specifier is among, whose GNU
        attributes after it are the class's too (class_attributes) */
     SyntaxElement class_among;

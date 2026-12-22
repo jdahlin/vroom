@@ -354,6 +354,8 @@ VPRIV uint32_t a64_vir_block_chase(A64VirContext *context24, uint32_t t);
 VPRIV void a64_vir_callee_saved_float_save(A64VirContext *context25,
                                            bool restore, int t);
 VPRIV void a64_vir_return_lower(A64VirContext *context26);
+/* the general registers the returns leave the result in (bit r: xr) */
+VPRIV uint32_t a64_vir_result_registers(const vir::Function *f);
 VPRIV void a64_vir_goto_emit(A64VirContext *context27, uint32_t b, uint32_t t);
 VPRIV bool a64_vir_call_is_sibling_candidate(A64VirContext *context28,
                                              uint32_t b, uint32_t i);
