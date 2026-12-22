@@ -1274,21 +1274,28 @@ Equivalence DeclarationRules::equivalent_function_template(
                           .constraints = constraints});
 }
 
-/* [temp.over.link]/6: "corresponding template-parameters are equivalent"
-   (kind and pack alone so far: a non-type parameter's type is int) */
-static bool equivalent_parameters(TemplateParameter a, TemplateParameter b)
-{
-    return a.kind == b.kind && a.pack == b.pack;
-}
-
 /* [temp.over.link]/6: "Two template-heads are equivalent if their
    template-parameter-lists have the same length, corresponding
    template-parameters are equivalent" */
 bool DeclarationRules::same_template_head(
     Template earlier, const ScratchFrame<TemplateParameter> &parameters)
 {
-    return std::ranges::equal(parameters, earlier.parameters(),
-                              equivalent_parameters);
+    if (earlier.parameter_count() != parameters.size())
+        return false;
+    for (uint32_t i = 0; i < parameters.size(); i++) {
+        TemplateParameter a = earlier.parameter(i);
+        TemplateParameter b = parameters[i];
+        if (a.kind != b.kind || a.pack != b.pack)
+            return false;
+        /* (types not known to be equivalent or not are taken for
+           equivalent) */
+        if (a.kind == TemplateParameterKind::NonType &&
+            TemplateRules(context).equivalent(context.bound_type(a.type),
+                                              context.bound_type(b.type)) ==
+                Equivalence::Different)
+            return false;
+    }
+    return true;
 }
 
 } // namespace cplusplus::sema2
