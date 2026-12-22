@@ -24,8 +24,16 @@ void DeclarationRules::friend_class_template(
 {
     Optional<syntax::ElaboratedClassSpecifier> elaborated;
     for (SyntaxElement specifier : syntax::decl_specifiers(specifiers))
-        if (!specifier.is_token() &&
-            syntax::ElaboratedClassSpecifier::accepts(specifier.kind()))
+        /* [dcl.type.cv]/1: a cv-qualifier needs a declarator here */
+        if (specifier.is_token() &&
+            (specifier.keyword() == StandardKeyword::Const ||
+             specifier.keyword() == StandardKeyword::Volatile)) {
+            context.ill_formed(specifier, "class.friend",
+                               "'const' and 'volatile' are invalid in a "
+                               "friend declaration of a class");
+            return;
+        } else if (!specifier.is_token() &&
+                   syntax::ElaboratedClassSpecifier::accepts(specifier.kind()))
             elaborated = syntax::ElaboratedClassSpecifier(specifier);
     if (!elaborated || !elaborated->identifier() ||
         elaborated->nested_name_specifier() ||

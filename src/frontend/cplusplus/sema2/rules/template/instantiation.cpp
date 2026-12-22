@@ -36,11 +36,6 @@
 namespace cplusplus::sema2
 {
 
-/* [temp.inst]/16: "There is an implementation-defined quantity that
-   specifies the limit on the total depth of recursive instantiations";
-   sema1's and clang's 1024 */
-static constexpr uint32_t instantiation_limit = 1024;
-
 Checked TemplateRules::exception_needed(Function used)
 {
     auto at = used.declared_parameters().exception;

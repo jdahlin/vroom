@@ -9,6 +9,7 @@
 #include "../initialization/initialization.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/specializations.h"
+#include "port/stack-guard.h"
 #include "templates.h"
 
 namespace cplusplus::sema2
@@ -388,6 +389,17 @@ Analysed<Variable> TemplateRules::variable_specialization(
                                "a variable template declared without its "
                                "type");
     Variable pattern = *declared->as_variable();
+    /* (its initializer may name the next specialization) */
+    if (port::stack_guard_low())
+        return context.not_yet(at, "temp.inst",
+                               "an instantiation nested deeper than the "
+                               "stack allows");
+    if (context.instantiation_depth >= instantiation_limit)
+        return context.ill_formed(at, "temp.inst",
+                                  "recursive template instantiation "
+                                  "exceeded maximum depth of 1024");
+    Restore<uint32_t> deeper(context.instantiation_depth,
+                             context.instantiation_depth + 1);
     Substitution substitution(context, pattern.where(), from.depth(), kept);
     (void)enclose(of, substitution);
     Type type = pattern.type();
