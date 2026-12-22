@@ -351,7 +351,8 @@ void Context::set_default_argument(Function function, uint32_t i,
 
 void Context::drop_parameters(FunctionParameters list)
 {
-    if (list.first.after(list.count) == storage.parameters.next())
+    /* (an empty list may have no first record) */
+    if (list.count && list.first.after(list.count) == storage.parameters.next())
         storage.parameters.truncate(list.first);
 }
 

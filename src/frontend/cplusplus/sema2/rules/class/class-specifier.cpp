@@ -118,6 +118,22 @@ DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
     return class_body(written, *declared);
 }
 
+/* (a recovery point: a body that fails is reported, and the next is
+   analysed; the class stays defined) */
+void DeclarationRules::member_body(const MemberFunctionBody &deferred,
+                                   Scope around)
+{
+    if (!parameters_complete(deferred.function))
+        return;
+    /* [temp.local]/6: a member template's pattern in its parameters'
+       region */
+    if (deferred.function.scope().is_template_parameters())
+        around = deferred.function.scope();
+    EnteredScope in(context, around);
+    (void)function_body(deferred.body, deferred.function.return_type(),
+                        deferred.parameters, deferred.function);
+}
+
 /* [class.mem]: the class-specifier's base-clause and members, of the class
    `defined` it declares */
 Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
@@ -139,9 +155,22 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     ScratchFrame<MemberFunctionBody> bodies(context.scratch);
     OwnedArray<DeferredInitializer> initializers;
     OwnedArray<DeferredDefault> defaults;
+    OwnedArray<MemberFunctionBody> nested_bodies;
+    /* [class.mem]/6: the default arguments and bodies of a nested class
+       are complete-class contexts of the enclosing class too: they wait for
+       the outermost class (not in a template yet) */
+    bool nested = deferred_bodies && !Type::of_class(defined).is_dependent();
     {
+        Optional<OwnedArray<DeferredDefault> &> outer_defaults = defaults;
+        Optional<OwnedArray<MemberFunctionBody> &> outer_bodies = nested_bodies;
+        if (nested) {
+            outer_defaults = deferred_defaults;
+            outer_bodies = deferred_bodies;
+        }
         Restore<Optional<OwnedArray<DeferredDefault> &>> pending(
-            deferred_defaults, defaults);
+            deferred_defaults, *outer_defaults);
+        Restore<Optional<OwnedArray<MemberFunctionBody> &>> later(
+            deferred_bodies, *outer_bodies);
         Restore<Optional<OwnedArray<DeferredInitializer> &>> deferred(
             deferred_initializers, initializers);
         if (written.member_specification())
@@ -159,23 +188,18 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
                                   "initializing multiple members of union");
     for (DeferredInitializer deferred : initializers)
         (void)default_member_initializer(defined, deferred);
+    if (nested) {
+        for (MemberFunctionBody deferred : bodies)
+            deferred_bodies->append(deferred);
+        return defined;
+    }
     deferred_default_arguments(defined, defaults);
     /* [class.mem]/6: a function body is a complete-class context: analysed
        once the class is complete */
-    /* (a recovery point: a body that fails is reported, and the next is
-       analysed; the class stays defined) */
-    for (MemberFunctionBody deferred : bodies) {
-        if (!parameters_complete(deferred.function))
-            continue;
-        /* [temp.local]/6: a member template's pattern in its parameters'
-           region */
-        Scope around = context.scope();
-        if (deferred.function.scope().is_template_parameters())
-            around = deferred.function.scope();
-        EnteredScope in(context, around);
-        (void)function_body(deferred.body, deferred.function.return_type(),
-                            deferred.parameters, deferred.function);
-    }
+    for (MemberFunctionBody deferred : nested_bodies)
+        member_body(deferred, deferred.function.scope());
+    for (MemberFunctionBody deferred : bodies)
+        member_body(deferred, context.scope());
     return defined;
 }
 
@@ -1219,6 +1243,11 @@ void DeclarationRules::deferred_default_arguments(
 {
     if (deferred.empty())
         return;
+    /* (a nested class's are resolved with the outermost class) */
+    for (Declaration member : of.members())
+        if (auto inner = member.as_class();
+            inner && inner->is_defined() && inner->scope() == of.members())
+            deferred_default_arguments(*inner, deferred);
     ScratchFrame<Function> members(context.scratch);
     for (Declaration member : of.members()) {
         if (auto function = member.as_function())

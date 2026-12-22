@@ -677,6 +677,8 @@ class DeclarationRules
        the declarations that give them) */
     Optional<OwnedArray<DeferredInitializer> &> deferred_initializers;
     Optional<OwnedArray<DeferredDefault> &> deferred_defaults;
+    Optional<OwnedArray<MemberFunctionBody> &> deferred_bodies;
+    void member_body(const MemberFunctionBody &deferred, Scope around);
     Analysed<Expression> default_argument(SyntaxElement written, Type type);
     void
     deferred_default_arguments(Class of,

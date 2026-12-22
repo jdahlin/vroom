@@ -131,6 +131,14 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
     Class befriending = *context.scope().enclosing()->owner()->as_class();
     Scope target = enclosing_namespace(context.scope());
     Name name = declared_name(meaning.id);
+    /* [temp.friend]/1: of a member (`friend void A<T>::f();`), not
+       analysed yet */
+    if (QualifiedId::accepts(meaning.id.kind())) {
+        context.drop_parameters(meaning.parameters);
+        context.not_yet(meaning.id, "temp.friend",
+                        "a friend template naming a member");
+        return none_value;
+    }
     if (!definition) {
         context.drop_parameters(meaning.parameters);
         record_friend_template(name, context.location(meaning.id),
