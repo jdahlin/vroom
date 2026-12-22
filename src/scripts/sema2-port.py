@@ -9,6 +9,8 @@
     sema2-port.py report [--package P] [--since REV]
                                     coverage by package, or the functions left in one; what changed since REV
     sema2-port.py graph             packages' dependencies, cycles, the shared state each package touches
+    sema2-port.py rules [CLASS]     sema2's CLASS (DeclarationRules): each method's group, callers and fields, the
+                                    fields' writers, the cycles between groups (PLAN-sema2-declarations.md D0)
     sema2-port.py candidates        unclassified functions with a sema2 function of the same name (to review)
 
 The manifest is src/scripts/data/sema2-port.tsv, one function definition a row:
@@ -25,7 +27,7 @@ called; a call that depends on a template parameter has no edge; an operation wr
 function the macro is expanded in; two functions coupled only by a member of SemanticAnalysis have no call edge
 (`graph` lists that state apart); generated tables (.inc) are not functions.  Reads and writes are not told apart.
 """
-import argparse, collections, concurrent.futures, ctypes as C, fnmatch, glob, hashlib, json, os, shlex
+import argparse, collections, concurrent.futures, ctypes as C, fnmatch, glob, hashlib, json, os, re, shlex
 import subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -539,10 +541,178 @@ def candidates(functions):
             print(f"{r['lines']:5} {id_} ~ {' '.join(sorted(set(new[name]))[:3])}")
 
 
+# ---- one class's methods and state (doc/PLAN-sema2-declarations.md, D0)
+
+WRITES_AFTER = re.compile(rb'\s*(?:=(?!=)|\+=|-=|\|=|&=|\+\+|--|(?:\.|->)(?:push|clear|emplace|truncate)\b)')
+WRITES_BEFORE = re.compile(rb'(?:\+\+|--|\bRestore(?:<[^;{}()]*>)?\s+\w+\s*[({])\s*$')
+
+
+def scan_class(job):
+    """one source's definitions of front-end functions that are of class `name` or use it"""
+    path, command, name = job
+    lib = libclang()
+
+    def text(s):
+        r = lib.clang_getCString(s)
+        r = r.decode() if r else ''
+        lib.clang_disposeString(s)
+        return r
+
+    def place(location):
+        f, line, offset = C.c_void_p(), C.c_uint(), C.c_uint()
+        lib.clang_getExpansionLocation(location, C.byref(f), C.byref(line), None, C.byref(offset))
+        return text(lib.clang_getFileName(f)) if f else '', line.value, offset.value
+
+    def owner(c):
+        return text(lib.clang_getCursorSpelling(lib.clang_getCursorSemanticParent(c)))
+
+    args = [a.encode() for a in arguments(command)]
+    tu = lib.clang_parseTranslationUnit(lib.clang_createIndex(0, 0), path.encode(),
+                                        (C.c_char_p * len(args))(*args), len(args), None, 0, 0)
+    functions, files, contents = {}, {}, {}
+    for k in range(lib.clang_getNumDiagnostics(tu)):
+        d = lib.clang_getDiagnostic(tu, k)
+        if lib.clang_getDiagnosticSeverity(d) >= 3:
+            sys.exit(f'sema2-port: {short(path)}: {text(lib.clang_getDiagnosticSpelling(d))}')
+
+    def inside(facts):
+        def visit(c, _parent, _data):
+            if c.kind in (101, 102, 103):
+                r = lib.clang_getCursorReferenced(c)
+                if lib.clang_Cursor_isNull(r):
+                    return 2
+                if r.kind in FUNCTION_KINDS:
+                    if owner(r) == name:
+                        facts['calls'].add(text(lib.clang_getCursorUSR(r)))
+                elif r.kind == 6 and owner(r) == name:
+                    file, _, end = place(lib.clang_getRangeEnd(lib.clang_getCursorExtent(c)))
+                    _, _, start = place(lib.clang_getRangeStart(lib.clang_getCursorExtent(c)))
+                    if file not in contents:
+                        contents[file] = open(file, 'rb').read()
+                    source = contents[file]
+                    written = WRITES_AFTER.match(source, end) or WRITES_BEFORE.search(source[max(0, start - 200):start])
+                    facts['writes' if written else 'reads'].add(text(lib.clang_getCursorSpelling(r)))
+            return 2
+        return VISITOR(visit)
+
+    def visit(c, _parent, _data):
+        location = lib.clang_getCursorLocation(c)
+        if lib.clang_Location_isInSystemHeader(location):
+            return 1
+        file, line, _ = place(location)
+        if file not in files:
+            files[file] = short(file)
+        if files[file] is None:
+            return 1
+        if c.kind in FUNCTION_KINDS and lib.clang_isCursorDefinition(c):
+            facts = {'file': files[file], 'line': line, 'member': owner(c) == name,
+                     'static': bool(lib.clang_CXXMethod_isStatic(c)),
+                     'name': text(lib.clang_getCursorSpelling(c)), 'calls': set(), 'reads': set(), 'writes': set()}
+            lib.clang_visitChildren(c, inside(facts), None)
+            if facts['member'] or facts['calls'] or facts['reads'] or facts['writes']:
+                for k in ('calls', 'reads', 'writes'):
+                    facts[k] = sorted(facts[k])
+                functions[text(lib.clang_getCursorUSR(c))] = facts
+            return 1
+        return 2
+
+    lib.clang_CXXMethod_isStatic.restype, lib.clang_CXXMethod_isStatic.argtypes = C.c_uint, [CXCursor]
+    lib.clang_visitChildren(lib.clang_getTranslationUnitCursor(tu), VISITOR(visit), None)
+    return functions
+
+
+def cycles(edges):
+    """the strongly connected components of more than one node (Tarjan)"""
+    index, low, stack, out = {}, {}, [], []
+
+    def visit(v):
+        index[v] = low[v] = len(index)
+        stack.append(v)
+        for w in edges.get(v, ()):
+            if w not in index:
+                visit(w)
+                low[v] = min(low[v], low[w])
+            elif w in stack:
+                low[v] = min(low[v], index[w])
+        if low[v] == index[v]:
+            found = []
+            while not found or found[-1] != v:
+                found.append(stack.pop())
+            if len(found) > 1:
+                out.append(sorted(found))
+
+    sys.setrecursionlimit(10000)
+    for v in sorted(edges):
+        if v not in index:
+            visit(v)
+    return out
+
+
+def class_report(name, jobs):
+    """NAME's methods, their callers and fields, as TSV; groups' cycles and the fields' writers"""
+    commands = {os.path.realpath(e['file']): e['command'] for e in json.load(open(COMMANDS))}
+    work = [(p, commands[p], name) for p in sources() if p.startswith(f'{FRONT}/sema2/') and p in commands]
+    functions = {}
+    with concurrent.futures.ProcessPoolExecutor(jobs) as pool:
+        for r in pool.map(scan_class, work):
+            functions.update(r)
+
+    def group(f):
+        parts = f['file'].split('/')
+        return parts[2] if len(parts) > 3 else parts[-2]
+
+    members = {u: f for u, f in functions.items() if f['member']}
+    callers = collections.defaultdict(set)
+    for u, f in functions.items():
+        for callee in f['calls']:
+            callers[callee].add(u)
+    # the fields a method reaches through its calls; context apart, which every rule holds
+    reach = {u: set(f['reads'] + f['writes']) for u, f in members.items()}
+    changed = True
+    while changed:
+        changed = False
+        for u, f in members.items():
+            for callee in f['calls']:
+                more = reach.get(callee, set()) - reach[u]
+                if more:
+                    reach[u] |= more
+                    changed = True
+
+    def needs(u):
+        own = reach[u] - {'context'}
+        return 'state' if own else 'context' if reach[u] else 'none'
+
+    print('# METHOD\tGROUP\tFILE\tSTATIC\tNEEDS\tREADS\tWRITES\tCALLERS (' + name + ', sema2-port.py rules)')
+    for u, f in sorted(members.items(), key=lambda m: (group(m[1]), m[1]['file'], m[1]['line'])):
+        who = sorted({functions[c]['name'] if functions[c]['member'] else
+                      f"{functions[c]['file'].split('/')[-1]}:{functions[c]['name']}" for c in callers[u]})
+        print('\t'.join([f['name'], group(f), f['file'], 'static' if f['static'] else '', needs(u),
+                         ','.join(f['reads']), ','.join(f['writes']), ','.join(who)]))
+    fields = collections.defaultdict(lambda: (set(), set()))
+    for f in functions.values():
+        for k, side in (('reads', 0), ('writes', 1)):
+            for field in f[k]:
+                fields[field][side].add(f"{f['name']}@{group(f)}")
+    print('\n# FIELD\tWRITERS\tREADERS')
+    for field in sorted(fields):
+        if field != 'context':
+            print('\t'.join([field, ','.join(sorted(fields[field][1])), ','.join(sorted(fields[field][0]))]))
+    between = collections.defaultdict(set)
+    for f in members.values():
+        for callee in f['calls']:
+            if callee in members and group(members[callee]) != group(f):
+                between[group(f)].add(group(members[callee]))
+    print('\n# cycles between groups: ' + '; '.join(' '.join(c) for c in cycles(between)))
+    print('# calls between groups: ' + '; '.join(f"{g} -> {' '.join(sorted(to))}" for g, to in sorted(between.items())))
+    counted = collections.Counter((group(f), needs(u)) for u, f in members.items())
+    for g in sorted({g for g, _ in counted}):
+        print(f"# {g}: " + ', '.join(f'{counted[g, n]} {n}' for n in ('none', 'context', 'state') if counted[g, n]))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('command', choices=['scan', 'update', 'check', 'set', 'report', 'graph', 'candidates'])
-    p.add_argument('status', nargs='?', choices=STATUSES)
+    p.add_argument('command', choices=['scan', 'update', 'check', 'set', 'report', 'graph', 'candidates', 'rules'])
+    p.add_argument('status', nargs='?', help='set: ' + ', '.join(STATUSES) + '; rules: the class')
     p.add_argument('-j', type=int, default=6)
     p.add_argument('--match')
     p.add_argument('--sema2', default='')
@@ -558,11 +728,13 @@ def main():
     elif o.command == 'check':
         return check(scan(o.j))
     elif o.command == 'set':
-        if not o.status or not o.match:
+        if o.status not in STATUSES or not o.match:
             p.error('set STATUS --match GLOB')
         judge(o)
     elif o.command == 'report':
         report(o)
+    elif o.command == 'rules':
+        class_report(o.status or 'DeclarationRules', o.j)
     elif o.command == 'graph':
         graph_report(graph())
     else:

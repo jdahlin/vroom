@@ -1,6 +1,6 @@
 # PLAN-sema2-declarations: split DeclarationRules by ownership
 
-Status: proposal.
+Status: D0 done (2026-12-22, "D0 results" below); D1-D7 not started.
 
 ## Problem
 
@@ -56,6 +56,98 @@ it and when it dies. Start with the uses of `Restore<T>`.
 
 Record the suite results, include dependencies, `sizeof` the class
 and the performance baseline below.
+
+## D0 results
+
+Measured at `4451f67f73` (`sema2/port-rest`), x86-64, clang 23.
+`src/scripts/sema2-port.py rules` prints the full table (each method's
+group, fields read and written, callers, and each field's writers); run
+it again rather than copying it here.  It sees a write as an assignment,
+`++`, a container's `push`/`clear` or a `Restore` of the field; a write
+through a non-const reference counts as a read.
+
+### Methods
+
+351 definitions.  NEEDS is what a method reaches through its calls: no
+field at all, only `context`, or per-operation state.
+
+| group | no field | context only | state |
+|---|---|---|---|
+| declaration | 10 | 93 | 62 |
+| template | 2 | 32 | 72 |
+| class | 6 | 32 | 35 |
+| expression (lambdas) | | 1 | 4 |
+| basic | | | 1 |
+| exception | | | 1 |
+| total | 18 | 158 | 175 |
+
+`class`, `declaration` and `template` call each other: one cycle, so no
+one of the three can be taken out alone.  D2-D4 move state first and keep
+calls through `DeclarationRules` until D7.
+
+### Fields
+
+`context` and 21 per-operation fields.  "Nested class" is whether
+`class_body` of a class inside the operation sees the outer value.
+
+| field | set by | nested class | dies |
+|---|---|---|---|
+| `heads` | template declaration, abbreviated template | cleared | guard |
+| `abbreviated_head`, `invented` | abbreviated template, parameter clause | inherited | guard; `invented` is assigned plainly |
+| `instantiating` | explicit specialization and instantiation, templated declarations (cleared for variable templates) | inherited | guard |
+| `specialization_heads` | `template <>` | reset for each member | guard |
+| `specializing_member_template` | explicit specialization | inherited | guard |
+| `member_head` | static data member definition | inherited | guard |
+| `anonymous_body` | specified type | cleared | guard |
+| `class_among` | specified type, class templates | consumed by `class_attributes` | guard |
+| `deferred_initializers` | `class_body` | its own | the class's |
+| `deferred_defaults`, `deferred_bodies`, `pending_exceptions` | `class_body` | the outermost class's | the outermost class's |
+| `guide_access` | member specification | inherited | assigned plainly |
+| `declarator_of` | members, friends, conversions; `Other` for nested declarators | inherited until a declaration sets it | guard |
+| `constructor_declarator` | 12 places, some plain assignments | inherited | guard |
+| `qualified_declarator` | 13 places | inherited | guard |
+| `pack_declarator` | parameter declarator | inherited | guard |
+| `static_member_declaration` | member declarator, member template | inherited | guard |
+| `definition_at` | function definition | inherited | guard |
+| `deduces_class` | specified type, converted type | inherited | guard |
+
+So a nested class drops only `heads`, `anonymous_body` and its own
+default member initializers.  Everything else it inherits.
+
+This changes D3: a nested class does not get its own default arguments,
+exception specifications or bodies.  They wait for the outermost class
+([class.mem]/6, complete-class context).  Only the default member
+initializers are per class today.
+
+### Baseline
+
+| | |
+|---|---|
+| `sizeof(DeclarationRules)` | 136 |
+| `declarations.h` | 1,440 lines |
+| C++ compiles that include it | 82 of 1,122 (53 files outside its directory name it) |
+| rebuild after touching it, `-j 6`, CPUs 2-7, no ccache | 14.0 s wall, 72 s CPU |
+
+The front end, `-std=c++20 -fsema2 -fsyntax-only`, on the 20 largest
+programs of `test/cxx/run` that sema2 compiles (112,508 tokens, 4,194
+declarations):
+
+| | |
+|---|---|
+| instructions per token | 10,624 |
+| instructions per declaration | 285,019 |
+| heap allocations, all 20 | 140 |
+| largest resident set | 19,936 kB |
+| deepest stack (drd) | 192,903 bytes |
+
+Region bytes are not reported for sema2 (`-fcxx-dump=stats` prints
+nothing with `-fsema2`); the resident set stands in for them.
+
+Suites: `cxx-layering`, `std-headers` and `sema2-model` pass; `sema2` 978
+passed; `sema2-programs` 3,376 passed (2,910 compile, 465 not yet, 1
+rejected); `sema2-run -O2` 2,910 passed.  Already failing before any
+change, so compare by name: `sema2-run -O0` 33 failures (symbol
+differences), `sema2-claims` 1 (one layout differs).
 
 ## D1 — Narrow the interface
 
