@@ -35,6 +35,8 @@ void Context::mark_overlapping_member(Class c)
 void Context::mark_member_initialized(Class c)
 {
     get_record(c).member_initialized = true;
+    /* [class.default.ctor]/3.3 */
+    get_record(c).nontrivial_default_constructor = true;
 }
 
 bool Context::mark_copies_declared(Class c)

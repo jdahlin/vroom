@@ -192,12 +192,22 @@ void Context::initialize_variable(Variable variable, Expression initializer)
         record.constant = ConstantState::Dependent;
 }
 
+void Context::await_member_initializer(DataMember member)
+{
+    mark_member_initialized(*member.scope().owner()->as_class());
+    Storage::DeclarationRecord &d = storage.declarations[member.index()];
+    storage.variables[d.detail.variable_record()].instantiation =
+        Instantiation::Used;
+}
+
 void Context::default_member_initializer(DataMember member,
                                          Expression initializer)
 {
     Storage::DeclarationRecord &d = storage.declarations[member.index()];
     storage.variables[d.detail.variable_record()].initializer =
         initializer.index();
+    storage.variables[d.detail.variable_record()].instantiation =
+        Instantiation::NotBegun;
     /* [class.default.ctor]/3.3, and /3.4 of each class an anonymous union
        or struct with the member is in */
     Class enclosing = *member.scope().owner()->as_class();

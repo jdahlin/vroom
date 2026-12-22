@@ -3107,7 +3107,7 @@ bool DataMember::is_anonymous_union() const
 
 bool DataMember::has_variant_initializer() const
 {
-    if (default_initializer())
+    if (has_default_initializer())
         return true;
     auto c = anonymous_class();
     if (!c)
@@ -3191,6 +3191,12 @@ bool designates_lane(Expression glvalue)
 Optional<Expression> DataMember::default_initializer() const
 {
     return handle<Expression>(*home, record().initializer);
+}
+
+bool DataMember::has_default_initializer() const
+{
+    return default_initializer() ||
+           initializer_instantiation() != Instantiation::NotBegun;
 }
 
 Instantiation DataMember::initializer_instantiation() const

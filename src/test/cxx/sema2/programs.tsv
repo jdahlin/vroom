@@ -1803,7 +1803,7 @@ nested-class-member-template	compiles
 nested-class-members-before-declaration	compiles
 nested-class-members	compiles
 nested-class-of-own-type	compiles
-nested-default-member-initializer-later-member	rejects	test/cxx/run/nested-default-member-initializer-later-member.cpp:7:23: error: use of undeclared identifier 'invalid' [basic.lookup.unqual]
+nested-default-member-initializer-later-member	compiles
 nested-name-lookup-ignores-variables	compiles
 nested-name-of-waiting-specialization	compiles
 new-aggregate-parenthesized-list	compiles

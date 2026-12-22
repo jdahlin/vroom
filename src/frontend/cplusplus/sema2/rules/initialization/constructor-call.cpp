@@ -421,7 +421,7 @@ Checked InitializationRules::default_initialize_subobjects(
     bool union_ = of.key() == ClassKey::Union;
     for (Declaration d : of.members()) {
         auto member = d.as_data_member();
-        if (!member || member->default_initializer() ||
+        if (!member || member->has_default_initializer() ||
             named_in(initialized, d) ||
             (union_ && !member->has_variant_initializer()))
             continue;

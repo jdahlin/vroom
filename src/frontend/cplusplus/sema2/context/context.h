@@ -1111,6 +1111,8 @@ class Context : public Diagnostics
     }
     /* [class.mem]/10: `member`'s default member initializer */
     void default_member_initializer(DataMember member, Expression initializer);
+    /* ... one written, analysed once the outermost class is complete */
+    void await_member_initializer(DataMember member);
     /* [expr.const]/13: an immediate invocation without a value in a default
        member initializer: ill-formed where the initializer is used outside
        an immediate function */

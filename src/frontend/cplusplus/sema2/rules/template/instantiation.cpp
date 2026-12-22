@@ -1547,6 +1547,22 @@ Checked TemplateRules::member_initializer(DataMember member)
     Instantiation state = member.initializer_instantiation();
     if (state == Instantiation::NotBegun || state == Instantiation::Defined)
         return done;
+    /* [class.mem]/6: written and not yet analysed, its class is not complete
+       (clang's words) */
+    if (state == Instantiation::Used && !member.default_initializer()) {
+        Class within = *member.scope().owner()->as_class();
+        while (auto outer = within.scope().owner()) {
+            auto c = outer->as_class();
+            if (!c)
+                break;
+            within = *c;
+        }
+        return context.ill_formed(
+            member.where(), "class.mem",
+            "default member initializer for '{}' needed within definition of "
+            "enclosing class '{}' outside of member functions",
+            member.name(), within.name());
+    }
     if (state == Instantiation::Defining)
         return context.not_yet(member.where(), "class.mem",
                                "a default member initializer that uses "

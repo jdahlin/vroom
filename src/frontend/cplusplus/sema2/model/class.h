@@ -437,6 +437,8 @@ class DataMember : public Declaration
     bool has_variant_initializer() const;
     /* [class.mem]/10: its default member initializer, once analysed */
     Optional<Expression> default_initializer() const;
+    /* [class.mem]/10: one is written, analysed or not */
+    bool has_default_initializer() const;
     /* [temp.inst]/3: of a specialization's member, whether it is still its
        template's (Used), made when an initialization first uses it
        (TemplateRules::member_initializer) */

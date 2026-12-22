@@ -1127,8 +1127,8 @@ class DeclarationRules
        a default member initializer */
     Checked one_variant_initializer(
         Class defined, const OwnedArray<DeferredInitializer> &initializers);
-    Checked default_member_initializer(Class of,
-                                       const DeferredInitializer &deferred);
+    Checked default_member_initializer(const DeferredInitializer &deferred);
+    void constexpr_defaulted(Class of);
     void member_declarator(SyntaxElement member, SyntaxElement requires_clause,
                            Type type, const DeclSpecifiers &flags);
     Analysed<DataMember> data_member(SyntaxElement id, Type type,

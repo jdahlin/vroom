@@ -297,7 +297,7 @@ Optional<UninitializedSubobject> SpecialMemberRules::uninitialized_subobject(
         uint32_t named = 0;
         for (Declaration e : initialized)
             named += static_cast<uint32_t>(e == d);
-        if (named || member->default_initializer())
+        if (named || member->has_default_initializer())
             continue;
         if (auto reason = default_initialization(of, member->type(), false))
             return UninitializedSubobject{

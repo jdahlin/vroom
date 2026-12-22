@@ -213,7 +213,7 @@ Analysed<Expression> InitializationRules::parenthesized_aggregate(
             value = copy_initialize(type, values[i]);
         } else if (auto member = elements[i].as_data_member();
                    type.as_class() &&
-                   !(member && member->default_initializer())) {
+                   !(member && member->has_default_initializer())) {
             value = value_initialize(type, at);
         } else {
             value = omitted_element(elements[i], at);

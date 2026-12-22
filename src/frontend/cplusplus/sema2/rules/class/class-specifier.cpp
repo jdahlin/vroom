@@ -21,6 +21,7 @@
 #include "../basic/allocation-functions.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
+#include "../../context/specializations.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../initialization/initialization.h"
@@ -329,6 +330,17 @@ void DeclarationRules::overriders_no_laxer(Class of)
     (void)exceptions_no_laxer(context, of);
 }
 
+/* [dcl.fct.def.default]: of the class and its member classes, whose default
+   member initializers are known by now; each a recovery point */
+void DeclarationRules::constexpr_defaulted(Class of)
+{
+    for (Declaration member : of.members())
+        if (auto inner = member.as_class();
+            inner && inner->is_defined() && inner->scope() == of.members())
+            constexpr_defaulted(*inner);
+    SpecialMemberRules(context).constexpr_defaulted(of);
+}
+
 /* [class.mem]: the class-specifier's base-clause and members, of the class
    `defined` it declares */
 Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
@@ -419,7 +431,10 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
         return one.failure();
     /* [class.mem]/6: a default member initializer is a complete-class context
        of the enclosing class too */
-    if (anonymous && deferred_initializers) {
+    /* (a templated class's are analysed at its own end: they may name the
+       enclosing template, which is complete once instantiated) */
+    bool waits = nested && !defined.is_pattern();
+    if ((anonymous || waits) && deferred_initializers) {
         for (DeferredInitializer deferred : initializers)
             deferred_initializers->append(deferred);
         initializers.clear();
@@ -431,8 +446,9 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
         overriders_no_laxer(defined);
     }
     for (DeferredInitializer deferred : initializers)
-        (void)default_member_initializer(defined, deferred);
-    SpecialMemberRules(context).constexpr_defaulted(defined);
+        (void)default_member_initializer(deferred);
+    if (!waits)
+        constexpr_defaulted(defined);
     if (Checked compared = ComparisonRules(context, defined).define(defined);
         !compared)
         return compared.failure();
@@ -1320,7 +1336,7 @@ void DeclarationRules::member_declarator(SyntaxElement member,
        the declaration of a data member" (it is its default member
        initializer), analysed once the class is complete */
     if (member_declared && parts.initializer) {
-        context.mark_member_initialized(*context.scope().owner()->as_class());
+        context.await_member_initializer(*member_declared);
         deferred_initializers->append(
             {.member = *member_declared, .initializer = parts.initializer});
     }
@@ -1435,7 +1451,7 @@ Checked DeclarationRules::bit_field(const syntax::MemberDeclaratorParts &parts,
     declared->add_symbol_attributes(context, asked);
     /* [class.mem]/10: a bit-field may have a default member initializer */
     if (parts.initializer) {
-        context.mark_member_initialized(*context.scope().owner()->as_class());
+        context.await_member_initializer(*declared);
         deferred_initializers->append(
             {.member = *declared, .initializer = parts.initializer});
     }
@@ -1447,18 +1463,31 @@ Checked DeclarationRules::bit_field(const syntax::MemberDeclaratorParts &parts,
    for the member": its initialization of the member's type, as a
    variable's ([dcl.init]), `this` of the class */
 Checked DeclarationRules::default_member_initializer(
-    Class of, const DeferredInitializer &deferred)
+    const DeferredInitializer &deferred)
 {
-    MemberInitializerScope scope(context,
-                                 *deferred.member.scope().owner()->as_class());
+    Class declaring = *deferred.member.scope().owner()->as_class();
+    /* (an anonymous union's are analysed in the class it is a member of) */
+    Class of = declaring;
+    while (auto holder = of.anonymous_object()) {
+        if (!holder->as_data_member())
+            break;
+        of = *holder->scope().owner()->as_class();
+    }
+    EnteredScope in(context, of.members());
+    MemberInitializerScope scope(context, declaring);
     ClosureIndex closures = context.next_closure();
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable,
                   .written = deferred.initializer});
     auto value =
         initialization.initialize(deferred.member.type(), deferred.initializer);
-    if (!value)
+    if (!value) {
+        Instantiation state = Instantiation::Unsupported;
+        if (value.failure().why == Failure::Diagnosed)
+            state = Instantiation::Diagnosed;
+        Specializations(context).instantiation(deferred.member, state);
         return value.failure();
+    }
     if (of.local_type())
         LocalClassRules(context).initializer(*value, deferred.member.type());
     context.default_member_initializer(deferred.member, *value);
