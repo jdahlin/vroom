@@ -325,11 +325,12 @@ StatementRules::bound_range_for(Location at, Optional<Statement> init,
     DeclarationRules declarations(context);
     ScratchFrame<DeclarationRules::BoundName> names(context.scratch);
     auto type = declarations.range_bindings(declaration, &names);
-    if (!type)
-        return type.failure();
     auto range = InitializationRules(context).clause(parts.range_initializer);
+    if (!type)
+        return without_range(declaration, parts.body,
+                             worse(type.failure(), range));
     if (!range)
-        return range.failure();
+        return without_range(declaration, parts.body, range.failure());
     Location place =
         context.location(syntax::structured_binding_bracket(declaration));
     /* [temp.res]/8: what it is equivalent to waits for the range's type */
@@ -362,10 +363,10 @@ StatementRules::bound_range_for(Location at, Optional<Statement> init,
     }
     RangeForRules loop(context, range->where());
     if (Checked begun = loop.begin(*range); !begun)
-        return begun.failure();
+        return without_range(declaration, parts.body, begun.failure());
     BlockScope iteration(context);
     if (Checked bound = loop.bindings(place, *type, names); !bound)
-        return bound.failure();
+        return without_range(declaration, parts.body, bound.failure());
     auto body = loop_body(parts.body);
     if (!body)
         return body.failure();

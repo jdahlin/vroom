@@ -56,6 +56,8 @@ void DeclarationRules::friend_declaration(
                            storage_class_spelling(flags.storage.kind));
         return;
     }
+    if (!not_constinit(flags))
+        return;
     bool of_type = !flags.typeless;
     for (SyntaxElement member : declarators)
         of_type = of_type || syntax::qualified_or_template_declarator_id(
@@ -545,30 +547,10 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
         context.befriend(befriending, declared);
         return declared;
     }
-    for (Declaration previous : context.lookup_in(target, name))
-        if (auto function = previous.as_function();
-            function && function->parameters() == parameters)
-            earlier = function;
-    if (!earlier)
-        earlier = context.hidden_friend(target, name, parameters);
+    earlier = earlier_function(target, name, parameters);
     if (earlier) {
-        /* [over.load]/2.1: "Function declarations that differ only in the
-           return type ... cannot be overloaded" */
-        if (!(earlier->declared_return_type() == meaning.type)) {
-            Failed failed = context.ill_formed(
-                id, "over.load",
-                "functions that differ only in their return type cannot be "
-                "overloaded");
-            context.note(earlier->where(), "previous declaration is here");
-            return failed;
-        }
-        if (earlier->constexpr_kind() != flags.constexpr_.kind)
-            return context.ill_formed(id, "dcl.constexpr",
-                                      "a redeclaration that differs in "
-                                      "constexpr or consteval");
-        /* [basic.link]/11: the types of its declarations are identical */
-        if (Checked same =
-                same_exception_specification(id, *earlier, parameters);
+        if (Checked same = redeclares(id, *earlier, meaning.type, parameters,
+                                      flags.constexpr_.kind);
             !same)
             return same.failure();
         context.befriend(befriending, *earlier);

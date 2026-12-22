@@ -604,6 +604,14 @@ class DeclarationRules
                               bool first);
     DeclaratorMeaning through_function_type(const DeclaratorMeaning &meaning);
     /* [dcl.constinit]/1: a function is not declared constinit */
+    /* what only some declarations may have: each form asks for those it may
+       not (simple-declaration.cpp).  virtual, explicit and friend are a
+       member-declaration's functions'; constinit, thread_local and mutable a
+       variable's or a data member's */
+    Checked not_member_function(const DeclSpecifiers &specifiers);
+    Checked not_mutable(const DeclSpecifiers &specifiers, SyntaxElement at);
+    Checked reference_initialized(SyntaxElement id, Type type,
+                                  bool initialized);
     Checked not_constinit(const DeclSpecifiers &specifiers);
     /* `specifier`, a thread_local, __thread or _Thread_local, as written */
     const char *thread_word(SyntaxElement specifier) const;
@@ -733,6 +741,15 @@ class DeclarationRules
     void unnamed_namespace_definition(UnnamedNamespaceDefinition written);
     /* [basic.link]/6: the member of the innermost enclosing namespace a
        block-scope declaration names (block-declaration.cpp) */
+    /* [namespace.memdef]/3: the function of `name` and `parameters` that
+       `target` has, a friend's not yet declared there too
+       (block-declaration.cpp) */
+    Optional<Function> earlier_function(Scope target, Name name,
+                                        ParameterList parameters);
+    /* [over.load]/2.1, [dcl.constexpr]/1, [except.spec]: a friend or
+       block-scope declaration of `earlier` agrees with it */
+    Checked redeclares(SyntaxElement id, Function earlier, Type returns,
+                       ParameterList parameters, ConstexprKind constexpr_);
     Analysed<Function> block_function(const DeclaratorMeaning &meaning,
                                       Type returns,
                                       const DeclSpecifiers &specifiers);

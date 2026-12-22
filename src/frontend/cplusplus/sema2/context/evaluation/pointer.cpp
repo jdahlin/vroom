@@ -7,6 +7,7 @@
 namespace cplusplus::sema2
 {
 
+/* [expr.add] */
 Optional<Type> Evaluator::root_type(ConstantAddress at) const
 {
     switch (at.base()) {
@@ -31,6 +32,7 @@ Optional<Type> Evaluator::root_type(ConstantAddress at) const
     return none_value;
 }
 
+/* [expr.add] */
 bool Evaluator::array_of(ConstantAddress at, Type element,
                          FoundSubobject &found)
 {
@@ -110,6 +112,7 @@ Evaluated Evaluator::pointer_difference(Expression at, Type pointer,
         static_cast<uint64_t>(bytes / static_cast<int64_t>(layout->size)));
 }
 
+/* [impl.clang] */
 bool Evaluator::of_weak(ConstantAddress address) const
 {
     if (address.base() != Base::Variable && address.base() != Base::Function)
@@ -232,6 +235,7 @@ Evaluated Evaluator::member_pointers_equal(Expression comparison, uint64_t left,
     return value(static_cast<uint64_t>(equal));
 }
 
+/* [expr.add], [expr.rel], [expr.eq] */
 Evaluated Evaluator::pointer_binary(Expression e, uint64_t left, uint64_t right)
 {
     ConstantAddress l = ConstantAddress::from_value(left);

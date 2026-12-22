@@ -319,6 +319,15 @@ void SourceReader::characters(StringUnits units, common::Buffer *out) const
     }
 }
 
+void SourceReader::write_units(StringUnits units, uint32_t count, uint32_t size,
+                               uint8_t *bytes) const
+{
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t unit = code_unit(units, i);
+        memcpy(bytes + size_t{i} * size, &unit, size);
+    }
+}
+
 uint32_t SourceReader::code_unit(StringUnits units, uint32_t i) const
 {
     return tokens.files.phase7().string_code_units()[units.first + i];

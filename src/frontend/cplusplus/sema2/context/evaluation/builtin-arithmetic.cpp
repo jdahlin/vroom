@@ -4,153 +4,114 @@
  * floating-point values classified and compared, integers aligned
  * (evaluator.h; what lower/builtins.cpp emits of run-time operands).
  */
-#include <bit>
 #include "common/softfloat.h"
+#include "frontend/builtin-fold.h"
 #include "evaluator.h"
 
 namespace cplusplus::sema2
 {
 
-/* (an unsigned number of up to 128 bits: <bit>'s functions of its words) */
-static unsigned leading_zeros(common::UInt128 x)
+/* [impl.clang]: the operation of frontend/builtin-fold.h's vfold_integer a
+   builtin is */
+static Optional<VfoldOp> integer_operation_of(BuiltinId id)
 {
-    if (auto high = static_cast<uint64_t>(x >> 64))
-        return static_cast<unsigned>(std::countl_zero(high));
-    return 64 +
-           static_cast<unsigned>(std::countl_zero(static_cast<uint64_t>(x)));
-}
-
-static unsigned trailing_zeros(common::UInt128 x)
-{
-    if (auto low = static_cast<uint64_t>(x))
-        return static_cast<unsigned>(std::countr_zero(low));
-    return 64 + static_cast<unsigned>(
-                    std::countr_zero(static_cast<uint64_t>(x >> 64)));
-}
-
-static unsigned ones_of(common::UInt128 x)
-{
-    return static_cast<unsigned>(std::popcount(static_cast<uint64_t>(x)) +
-                                 std::popcount(static_cast<uint64_t>(x >> 64)));
-}
-
-static common::UInt128 reversed(common::UInt128 x, unsigned width)
-{
-    common::UInt128 made = 0;
-    for (unsigned i = 0; i < width; i++)
-        made |= (x >> i & 1) << (width - 1 - i);
-    return made;
-}
-
-static common::UInt128 byte_swapped(common::UInt128 x, unsigned width)
-{
-    auto low = static_cast<uint64_t>(x);
-    if (width <= 64)
-        return std::byteswap(low) >> (64 - width);
-    return static_cast<common::UInt128>(std::byteswap(low)) << 64 |
-           std::byteswap(static_cast<uint64_t>(x >> 64));
-}
-
-static common::UInt128 rotated(common::UInt128 x, uint64_t count,
-                               unsigned width, bool right)
-{
-    auto by = static_cast<unsigned>(count & (width - 1));
-    if (right)
-        by = (width - by) & (width - 1);
-    if (by == 0)
-        return x;
-    return x << by | x >> (width - by);
-}
-
-/* the bit operations of `x`, an unsigned number of `width` bits; none: one
-   that has no value (the zeros of zero), or no such builtin */
-static Optional<common::UInt128> bit_value(BuiltinId id, common::UInt128 x,
-                                           unsigned width)
-{
-    common::UInt128 inverted = ~x & (~common::UInt128{0} >> (128 - width));
-    auto leading = [&](common::UInt128 y) {
-        return common::UInt128{leading_zeros(y) - (128 - width)};
-    };
-    auto trailing = [&](common::UInt128 y) {
-        return common::UInt128{std::min(trailing_zeros(y), width)};
-    };
-    common::UInt128 none = 0;
     switch (id) {
     case BuiltinId::Clz:
     case BuiltinId::Clzg:
-        if (x == 0)
-            return none_value;
-        return leading(x);
+        return VfoldClz;
     case BuiltinId::Ctz:
     case BuiltinId::Ctzg:
-        if (x == 0)
-            return none_value;
-        return trailing(x);
-    case BuiltinId::StdcLeadingZeros:
-        return leading(x);
-    case BuiltinId::StdcLeadingOnes:
-        return leading(inverted);
-    case BuiltinId::StdcTrailingZeros:
-        return trailing(x);
-    case BuiltinId::StdcTrailingOnes:
-        return trailing(inverted);
+        return VfoldCtz;
+    case BuiltinId::Ffs:
+    case BuiltinId::StdcFirstTrailingOne:
+        return VfoldFfs;
     case BuiltinId::Popcount:
     case BuiltinId::Popcountg:
     case BuiltinId::StdcCountOnes:
-        return common::UInt128{ones_of(x)};
-    case BuiltinId::StdcCountZeros:
-        return common::UInt128{ones_of(inverted)};
+        return VfoldPopcount;
     case BuiltinId::Parity:
-        return common::UInt128{ones_of(x) & 1};
-    case BuiltinId::StdcHasSingleBit:
-        return common::UInt128{ones_of(x) == 1};
-    case BuiltinId::Ffs:
-    case BuiltinId::StdcFirstTrailingOne:
-        if (x == 0)
-            return none;
-        return trailing(x) + 1;
-    case BuiltinId::StdcFirstTrailingZero:
-        if (inverted == 0)
-            return none;
-        return trailing(inverted) + 1;
-    case BuiltinId::StdcFirstLeadingOne:
-        if (x == 0)
-            return none;
-        return leading(x) + 1;
-    case BuiltinId::StdcFirstLeadingZero:
-        if (inverted == 0)
-            return none;
-        return leading(inverted) + 1;
-    case BuiltinId::StdcBitWidth:
-        return width - leading(x);
-    case BuiltinId::StdcBitFloor:
-        if (x == 0)
-            return none;
-        return common::UInt128{1} << (127 - leading_zeros(x));
-    case BuiltinId::StdcBitCeil:
-        if (x <= 1)
-            return common::UInt128{1};
-        /* (past the width it is 0) */
-        return common::UInt128{2} << (127 - leading_zeros(x - 1));
-    case BuiltinId::Clrsb: {
-        common::UInt128 folded = x;
-        if (x >> (width - 1) & 1)
-            folded = inverted;
-        return leading(folded) - 1;
-    }
+        return VfoldParity;
+    case BuiltinId::Clrsb:
+        return VfoldClrsb;
     case BuiltinId::Bswap:
     case BuiltinId::Bswapg:
-        return byte_swapped(x, width);
+        return VfoldBswap;
     case BuiltinId::Bitreverse:
     case BuiltinId::Bitreverseg:
-        return reversed(x, width);
+        return VfoldBitreverse;
     default:
         return none_value;
     }
 }
 
-/* the classes of a number as __builtin_isfpclass's mask has them; `bits`:
-   its value in binary128's form, `least`: the exponent of its format's
+/* ... of its vfold_stdc ([stdbit.h.syn]) */
+static Optional<VfoldStdcKind> stdc_operation_of(BuiltinId id)
+{
+    switch (id) {
+    case BuiltinId::StdcLeadingZeros:
+        return VfoldStdcLeadingZeros;
+    case BuiltinId::StdcLeadingOnes:
+        return VfoldStdcLeadingOnes;
+    case BuiltinId::StdcTrailingOnes:
+        return VfoldStdcTrailingOnes;
+    case BuiltinId::StdcFirstLeadingZero:
+        return VfoldStdcFirstLeadingZero;
+    case BuiltinId::StdcFirstLeadingOne:
+        return VfoldStdcFirstLeadingOne;
+    case BuiltinId::StdcFirstTrailingZero:
+        return VfoldStdcFirstTrailingZero;
+    case BuiltinId::StdcCountZeros:
+        return VfoldStdcCountZeros;
+    case BuiltinId::StdcBitWidth:
+        return VfoldStdcBitWidth;
+    case BuiltinId::StdcHasSingleBit:
+        return VfoldStdcHasSingleBit;
+    case BuiltinId::StdcBitCeil:
+        return VfoldStdcBitCeil;
+    case BuiltinId::StdcBitFloor:
+        return VfoldStdcBitFloor;
+    case BuiltinId::StdcRotateLeft:
+        return VfoldStdcRotateLeftBy;
+    case BuiltinId::StdcRotateRight:
+        return VfoldStdcRotateRightBy;
+    default:
+        return none_value;
+    }
+}
+
+/* [impl.clang]: the bit operations of `x`, an unsigned number of `width`
+   bits, with a rotation's `count`; none: one that has no value (the zeros of
+   zero), or no such builtin */
+static Optional<common::UInt128> bit_value(BuiltinId id, common::UInt128 x,
+                                           unsigned width,
+                                           common::UInt128 count,
+                                           bool count_negative)
+{
+    common::UInt128 made = 0;
+    if (auto operation = integer_operation_of(id)) {
+        if (!vfold_integer(*operation, x, width, &made))
+            return none_value;
+        return made;
+    }
+    if (auto kind = stdc_operation_of(id)) {
+        if (!vfold_stdc(*kind, x, width, count, count_negative, &made))
+            return none_value;
+        return made;
+    }
+    switch (id) {
+    case BuiltinId::StdcTrailingZeros:
+        return common::UInt128{vfold_trailing_zeros_of(x, width)};
+    case BuiltinId::RotateLeft:
+        return vfold_rotate(x, width, count, 0);
+    case BuiltinId::RotateRight:
+        return vfold_rotate(x, width, count, 1);
+    default:
+        return none_value;
+    }
+}
+
+/* [impl.clang]: the classes of a number as __builtin_isfpclass's mask has them;
+   `bits`: its value in binary128's form, `least`: the exponent of its format's
    smallest normal number there */
 static uint32_t floating_class(common::UInt128 bits, uint32_t least)
 {
@@ -185,6 +146,7 @@ static Optional<common::UInt128> widened(Optional<uint64_t> value)
     return common::UInt128{*value};
 }
 
+/* [impl.clang] */
 static Optional<uint64_t> classified(BuiltinId id, common::UInt128 bits,
                                      uint32_t least)
 {
@@ -225,6 +187,7 @@ static Optional<uint64_t> classified(BuiltinId id, common::UInt128 bits,
     return static_cast<uint64_t>((of & wanted) != 0);
 }
 
+/* [impl.clang] */
 static Optional<uint64_t> compared(BuiltinId id, common::UInt128 x,
                                    common::UInt128 y)
 {
@@ -264,9 +227,9 @@ static uint32_t least_exponent(const Context &context, FundamentalType type)
     }
 }
 
-/* the value of a call whose arguments all are numbers, an integer's extended
-   to 128 bits as its type's signedness says; none: the call has no value, or
-   is no such builtin's */
+/* [impl.clang]: the value of a call whose arguments all are numbers, an
+   integer's extended to 128 bits as its type's signedness says; none: the call
+   has no value, or is no such builtin's */
 Optional<common::UInt128>
 Evaluator::arithmetic_builtin(Expression call, BuiltinId id,
                               CheckedSpan<const common::UInt128> operands,
@@ -311,16 +274,6 @@ Evaluator::arithmetic_builtin(Expression call, BuiltinId id,
     common::UInt128 x = operands[0] & mask;
     Optional<common::UInt128> made;
     switch (id) {
-    case BuiltinId::RotateLeft:
-    case BuiltinId::StdcRotateLeft:
-        made =
-            rotated(x, static_cast<uint64_t>(operands[1]), width, false) & mask;
-        break;
-    case BuiltinId::RotateRight:
-    case BuiltinId::StdcRotateRight:
-        made =
-            rotated(x, static_cast<uint64_t>(operands[1]), width, true) & mask;
-        break;
     case BuiltinId::AlignUp:
         made = (operands[0] + operands[1] - 1) & ~(operands[1] - 1);
         break;
@@ -329,13 +282,24 @@ Evaluator::arithmetic_builtin(Expression call, BuiltinId id,
         break;
     case BuiltinId::IsAligned:
         return common::UInt128{(operands[0] & (operands[1] - 1)) == 0};
-    default:
-        made = bit_value(id, x, width);
+    default: {
+        common::UInt128 count = 0;
+        bool count_negative = false;
+        if (operands.size() == 2) {
+            count = operands[1];
+            Type second = first;
+            for (Expression argument : call.arguments())
+                second = argument.type();
+            count_negative = context.is_signed(second.representation()) &&
+                             static_cast<common::Int128>(count) < 0;
+        }
+        made = bit_value(id, x, width, count, count_negative);
         /* (__builtin_clzg's and __builtin_ctzg's second operand is the
            answer for zero) */
         if (!made && operands.size() == 2 && x == 0)
             made = operands[1];
         break;
+    }
     }
     if (!made)
         return none_value;

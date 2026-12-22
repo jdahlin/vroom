@@ -385,6 +385,11 @@ class Evaluator
     bool bit_cast(ConstantAddress place, Expression e);
     bool no_source(Expression e);
     bool castable(Expression at, Type type, bool from);
+    /* what an assignment, a vector's too, asks of its object, and the value
+       it gives it */
+    bool assignable(Expression e, ConstantAddress place);
+    Evaluated assigned_value(Expression e, ConstantValue right,
+                             ConstantAddress place, ConstantValue before);
     /* (`before`: the object's value until then) */
     Evaluated assign(Expression e, ConstantValue &before);
     /* ... of a target that may be one of two bit-fields: the object chosen,

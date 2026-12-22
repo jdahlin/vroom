@@ -162,6 +162,10 @@ class SourceReader
        decoded, appended to `out` */
     void characters(StringUnits units, common::Buffer *out) const;
     uint32_t code_unit(StringUnits units, uint32_t i) const;
+    /* [lex.string]: the first `count` code units, each of `size` bytes,
+       little-endian as the targets are */
+    void write_units(StringUnits units, uint32_t count, uint32_t size,
+                     uint8_t *bytes) const;
     /* the payload __builtin_nan's string gives, an integer as strtoull
        reads it; none: another string, the C library's to read */
     Optional<uint64_t> nan_payload(StringUnits units) const;

@@ -3,14 +3,15 @@
  * constant evaluation (evaluator.h).  A vector's value is the address of an
  * object of the evaluation, as a class's is; an operator works on the lanes.
  */
+#include "frontend/builtin-fold.h"
 #include <array>
-#include <bit>
 #include "evaluator.h"
 
 namespace cplusplus::sema2
 {
 
-/* a vector's lanes are packed bits (a bool vector's), or elements in order */
+/* [ext:gnu_vector_size]: a vector's lanes are packed bits (a bool vector's), or
+   elements in order */
 Evaluated Evaluator::lane(Expression at, ConstantAddress vector,
                           VectorType type, uint32_t i)
 {
@@ -26,6 +27,7 @@ Evaluated Evaluator::lane(Expression at, ConstantAddress vector,
     return load_scalar(at, vector.moved(i * size), type.element(), none_value);
 }
 
+/* [ext:gnu_vector_size] */
 bool Evaluator::store_lane(Expression at, ConstantAddress vector,
                            VectorType type, uint32_t i, ConstantValue stored)
 {
@@ -46,7 +48,7 @@ bool Evaluator::store_lane(Expression at, ConstantAddress vector,
     return store(at, vector.moved(i * size), type.element(), stored);
 }
 
-/* the vector prvalue `e` as an object: its address */
+/* [ext:gnu_vector_size]: the vector prvalue `e` as an object: its address */
 Evaluated Evaluator::vector_value(Expression e)
 {
     if (folding())
@@ -59,8 +61,8 @@ Evaluated Evaluator::vector_value(Expression e)
     return object;
 }
 
-/* the vector object at `place` given a value only vectors have: false, and
-   no failure, when `made` says `e` is another */
+/* [ext:gnu_vector_size]: the vector object at `place` given a value only
+   vectors have: false, and no failure, when `made` says `e` is another */
 bool Evaluator::vector_lanes(ConstantAddress place, VectorType type,
                              Expression e, bool &made)
 {
@@ -99,6 +101,7 @@ bool Evaluator::vector_lanes(ConstantAddress place, VectorType type,
     }
 }
 
+/* [ext:gnu_vector_size] */
 bool Evaluator::vector_conversion(ConstantAddress place, VectorType type,
                                   Expression e)
 {
@@ -118,6 +121,7 @@ bool Evaluator::vector_conversion(ConstantAddress place, VectorType type,
     return from && copy(place, from.address(), type.type(), e);
 }
 
+/* [ext:gnu_vector_size] */
 bool Evaluator::vector_unary(ConstantAddress place, VectorType type,
                              Expression e)
 {
@@ -162,6 +166,7 @@ bool Evaluator::vector_unary(ConstantAddress place, VectorType type,
     return true;
 }
 
+/* [ext:gnu_vector_size] */
 bool Evaluator::vector_binary(ConstantAddress place, VectorType type,
                               Expression e)
 {
@@ -274,20 +279,23 @@ Optional<uint64_t> Evaluator::elementwise(VectorOperator op, Type element,
             return lowest;
         return x - y;
     }
+    /* (the scalar builtins' operations; the zeros of zero: no value) */
     case VectorOperator::PopulationCount:
-        return static_cast<uint64_t>(std::popcount(bits));
     case VectorOperator::BitReverse:
-        for (unsigned i = 0; i < width; i++)
-            made |= (bits >> i & 1) << (width - 1 - i);
-        return context.integral_value(made, which);
     case VectorOperator::LeadingZeros:
-        if (!bits)
+    case VectorOperator::TrailingZeros: {
+        VfoldOp of = VfoldPopcount;
+        if (op == VectorOperator::BitReverse)
+            of = VfoldBitreverse;
+        else if (op == VectorOperator::LeadingZeros)
+            of = VfoldClz;
+        else if (op == VectorOperator::TrailingZeros)
+            of = VfoldCtz;
+        common::UInt128 counted = 0;
+        if (!vfold_integer(of, bits, width, &counted))
             return none_value;
-        return static_cast<uint64_t>(std::countl_zero(bits)) - (64 - width);
-    case VectorOperator::TrailingZeros:
-        if (!bits)
-            return none_value;
-        return static_cast<uint64_t>(std::countr_zero(bits));
+        return context.integral_value(static_cast<uint64_t>(counted), which);
+    }
     /* "z is taken modulo the bit width" */
     case VectorOperator::FunnelLeft:
     case VectorOperator::FunnelRight: {
@@ -333,7 +341,7 @@ Evaluated Evaluator::elementwise(Expression at, Type element, uint64_t x,
     return violated(Violation::None, at);
 }
 
-/* a reduction, or an elementwise builtin of scalars */
+/* [ext:gnu_vector_size]: a reduction, or an elementwise builtin of scalars */
 Evaluated Evaluator::vector_scalar(Expression e)
 {
     if (folding())
@@ -366,6 +374,7 @@ Evaluated Evaluator::vector_scalar(Expression e)
     return elementwise(e, e.type(), given[0], given[1], given[2]);
 }
 
+/* [ext:gnu_vector_size] */
 bool Evaluator::vector_operation(ConstantAddress place, VectorType type,
                                  Expression e)
 {
@@ -458,33 +467,23 @@ Evaluated Evaluator::assign_vector(Expression e)
         place = locate_assigned(object);
     if (!place)
         return place;
-    if (!modifiable(object, place.address()))
-        return noted_at(e.where());
-    if (object.type().is_volatile())
-        return violated(Violation::None, object);
+    if (!assignable(e, place.address()))
+        return {};
     Evaluated old = value(0);
     if (reads) {
         old = make(object.where(), object.type().unqualified());
         if (!old || !copy(old.address(), place.address(), object.type(), e))
             return {};
     }
-    Evaluated assigned;
-    {
-        Restore<Optional<Assignment>> active(assigning);
-        assigning = Assignment{.operand = operand,
-                               .right = right.constant(),
-                               .object = object,
-                               .place = place.address(),
-                               .before = old.constant()};
-        assigned = prvalue(e.assigned_value());
-    }
+    Evaluated assigned =
+        assigned_value(e, right.constant(), place.address(), old.constant());
     if (!assigned ||
         !copy(place.address(), assigned.address(), object.type(), e))
         return {};
     return place;
 }
 
-/* v[i]: the lane's object */
+/* [ext:gnu_vector_size]: v[i]: the lane's object */
 Evaluated Evaluator::locate_lane(Expression e, bool extend)
 {
     VectorType type = *e.left().type().as_vector();
@@ -500,6 +499,7 @@ Evaluated Evaluator::locate_lane(Expression e, bool extend)
     return value(vector.address().moved(*i * size));
 }
 
+/* [ext:gnu_vector_size] */
 Optional<uint32_t> Evaluator::lane_index(Expression e, VectorType type)
 {
     Evaluated index = prvalue(e.right());
@@ -515,7 +515,7 @@ Optional<uint32_t> Evaluator::lane_index(Expression e, VectorType type)
     return none_value;
 }
 
-/* a lane of packed bits, read */
+/* [ext:gnu_vector_size]: a lane of packed bits, read */
 Evaluated Evaluator::packed_lane(Expression e)
 {
     VectorType type = *e.left().type().as_vector();

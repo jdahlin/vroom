@@ -83,8 +83,8 @@ Evaluated Evaluator::out_of_steps()
     return {};
 }
 
-/* the call of `f`, its parameters the objects from `first` on, as clang's
-   "in call to" note shows them */
+/* [expr.const]: the call of `f`, its parameters the objects from `first` on, as
+   clang's "in call to" note shows them */
 void Evaluator::failed_in(Expression call, Function f, uint32_t first,
                           uint32_t given)
 {
@@ -118,8 +118,8 @@ void Evaluator::failed_in(Expression call, Function f, uint32_t first,
 
 /* ---- an evaluation ---- */
 
-/* `run` as an evaluation of its own: its objects end with it, and the
-   steps are counted from the outermost */
+/* [expr.const]: `run` as an evaluation of its own: its objects end with it, and
+   the steps are counted from the outermost */
 template <class Run>
 EvaluationResult Evaluator::outermost(bool two_words, Run run)
 {
@@ -144,6 +144,7 @@ EvaluationResult Evaluator::outermost(bool two_words, Run run)
     return {.value = {.low = result.value, .high = high}};
 }
 
+/* [expr.const] */
 EvaluationResult Evaluator::evaluate(Expression e)
 {
     if (folding() && e.lowering_nonconstant()) {
@@ -185,18 +186,21 @@ EvaluationResult Evaluator::evaluate(Expression e)
     });
 }
 
+/* [impl.clang] */
 EvaluationResult Evaluator::probe_operand(Expression prvalue)
 {
     Restore<bool> reads(reads_floating, true);
     return evaluate(prvalue);
 }
 
+/* [meta.const.eval] */
 EvaluationResult Evaluator::evaluate_condition(Expression prvalue)
 {
     Restore<bool> dynamic(dynamic_initializer, true);
     return probe_operand(prvalue);
 }
 
+/* [dcl.constexpr] */
 EvaluationResult Evaluator::definition(Function f, Statement body)
 {
     return outermost(false, [&] {
@@ -224,6 +228,7 @@ EvaluationResult Evaluator::definition(Function f, Statement body)
     });
 }
 
+/* [expr.const] */
 EvaluationResult Evaluator::evaluate_read(Expression name)
 {
     return outermost(
@@ -231,6 +236,7 @@ EvaluationResult Evaluator::evaluate_read(Expression name)
         [&] { return variable_value(name, *name.named().as_variable()); });
 }
 
+/* [expr.const] */
 EvaluationResult Evaluator::evaluate_result(Expression call)
 {
     if (!call.is_prvalue() ||
@@ -247,8 +253,8 @@ EvaluationResult Evaluator::evaluate_result(Expression call)
     });
 }
 
-/* (as clang: an argument without a value is an error only where the
-   condition reads it) */
+/* [impl.clang]: (as clang: an argument without a value is an error only where
+   the condition reads it) */
 EvaluationResult
 Evaluator::condition(Expression condition, Optional<Scope> scope,
                      ParameterList parameters,

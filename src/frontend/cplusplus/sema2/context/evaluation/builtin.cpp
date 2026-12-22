@@ -21,7 +21,7 @@ static Type pointed_type(Expression argument)
     return argument.type().as_pointer()->pointee();
 }
 
-/* memcmp, strcmp and memchr of integers: byte by byte */
+/* [impl.clang]: memcmp, strcmp and memchr of integers: byte by byte */
 Evaluated Evaluator::byte(Expression at, ConstantAddress from, uint64_t i,
                           Type type)
 {
@@ -41,6 +41,7 @@ Evaluated Evaluator::byte(Expression at, ConstantAddress from, uint64_t i,
     return value(element.value >> (i % size * 8) & 0xff);
 }
 
+/* [impl.clang] */
 Evaluated Evaluator::compared_bytes(Expression call, bool strings)
 {
     Expression::Arguments arguments = call.arguments();
@@ -81,7 +82,8 @@ Evaluated Evaluator::compared_bytes(Expression call, bool strings)
     return value(0);
 }
 
-/* the length of a string; memchr: where a character is, or null */
+/* [impl.clang]: the length of a string; memchr: where a character is, or null
+   */
 Evaluated Evaluator::searched_bytes(Expression call, bool length)
 {
     Expression::Arguments arguments = call.arguments();
@@ -236,8 +238,8 @@ static Exact combined(BuiltinId id, Exact x, Exact y)
     return made;
 }
 
-/* whether the sum, difference or product, of infinite precision, is none
-   of the result's type, which gets it wrapped */
+/* [impl.clang]: whether the sum, difference or product, of infinite precision,
+   is none of the result's type, which gets it wrapped */
 Evaluated Evaluator::overflowing(Expression call, BuiltinId id)
 {
     Expression::Arguments arguments = call.arguments();
@@ -284,8 +286,8 @@ Evaluated Evaluator::overflowing(Expression call, BuiltinId id)
     return value(static_cast<uint64_t>(overflows));
 }
 
-/* __builtin_addc and __builtin_subc: of one unsigned type, the carry
-   through the last operand */
+/* [impl.clang]: __builtin_addc and __builtin_subc: of one unsigned type, the
+   carry through the last operand */
 Evaluated Evaluator::carried(Expression call, bool subtract)
 {
     std::array<uint64_t, 4> operands = {};
@@ -312,8 +314,8 @@ Evaluated Evaluator::carried(Expression call, bool subtract)
                                         type.representation()));
 }
 
-/* fabs and copysign: the first operand's magnitude, the second's sign or
-   none */
+/* [impl.clang]: fabs and copysign: the first operand's magnitude, the second's
+   sign or none */
 Evaluated Evaluator::signed_magnitude(Expression call, BuiltinId id)
 {
     FundamentalType which = call.type().representation();
@@ -338,7 +340,8 @@ Evaluated Evaluator::signed_magnitude(Expression call, BuiltinId id)
     return valued(context.floating_value(made, which));
 }
 
-/* a builtin of numbers alone: its operands' values, then its own */
+/* [impl.clang]: a builtin of numbers alone: its operands' values, then its own
+   */
 Evaluated Evaluator::arithmetic(Expression call, BuiltinId id)
 {
     std::array<common::UInt128, 6> operands = {};
@@ -378,6 +381,7 @@ Evaluated Evaluator::arithmetic(Expression call, BuiltinId id)
     return valued(ConstantValue::of_bits(*made));
 }
 
+/* [expr.const], [impl.clang] */
 Evaluated Evaluator::builtin_call(Expression call, BuiltinId builtin)
 {
     switch (builtin) {

@@ -4,12 +4,14 @@
  * initializer folds (evaluator.h, EvaluationPurpose::StaticData).
  */
 #include <string.h>
+#include "../../model/subobject-initializers.h"
 #include "evaluator.h"
 #include "subobject.h"
 
 namespace cplusplus::sema2
 {
 
+/* [impl.clang], [basic.start.static] */
 bool Evaluator::static_data(Expression init, Type type, StaticBytes &made)
 {
     auto layout = context.layout(type);
@@ -22,6 +24,7 @@ bool Evaluator::static_data(Expression init, Type type, StaticBytes &made)
     return fold_part(init, type, 0, made);
 }
 
+/* [impl.clang] */
 bool Evaluator::fold_part(Expression e, Type type, uint64_t offset,
                           StaticBytes &made)
 {
@@ -59,15 +62,11 @@ bool Evaluator::fold_part(Expression e, Type type, uint64_t offset,
     if (e.kind() != ExpressionKind::Aggregate || c->key() == ClassKey::Union ||
         !c->bases().empty())
         return false;
-    uint32_t i = 0;
-    for (Declaration d : c->members()) {
-        auto member = d.as_data_member();
-        if (!member || (member->bit_width() && member->name() == Name(0)))
-            continue;
-        if (i == e.argument_count())
-            break;
-        Expression element = e.argument(i++);
-        uint64_t at = offset + member->offset();
+    AggregateElements elements(*c, e);
+    while (auto found = elements.next()) {
+        Optional<DataMember> member = found->member;
+        Expression element = found->initializer;
+        uint64_t at = offset + found->offset;
         if (!member->bit_width()) {
             if (!fold_part(element, member->type(), at, made))
                 return false;
@@ -76,11 +75,7 @@ bool Evaluator::fold_part(Expression e, Type type, uint64_t offset,
         EvaluationResult bits = fold_leaf(element);
         if (bits.status != EvaluationStatus::Value)
             return false;
-        for (uint32_t k = 0; k < member->bit_width(); k++) {
-            uint64_t bit = member->bit_shift() + uint64_t{k};
-            made.bytes[at + bit / 8] |=
-                static_cast<uint8_t>((bits.value.bits() >> k & 1) << bit % 8);
-        }
+        set_bit_field_bits(made.bytes.data() + at, *member, bits.value.bits());
     }
     return true;
 }
@@ -92,7 +87,7 @@ EvaluationResult Evaluator::fold_leaf(Expression e)
     return evaluate_condition(e);
 }
 
-/* a scalar of one word */
+/* [impl.clang]: a scalar of one word */
 bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
                            StaticBytes &made)
 {

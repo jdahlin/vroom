@@ -185,4 +185,11 @@ bool each_value(const Context &context, Type type, uint32_t offset,
                             .is_mutable = is_mutable});
 }
 
+/* [class.bit]: the bytes a bit-field's bits are in, from its offset
+   (object.cpp) */
+uint32_t bit_field_bytes(DataMember member);
+/* ... and those bytes given `bits`, the other bits kept */
+void set_bit_field_bits(uint8_t *bytes, DataMember member,
+                        common::UInt128 bits);
+
 } // namespace cplusplus::sema2

@@ -1,6 +1,7 @@
 /*
  * lowering.cpp: sema2's model to VIR and the back end's symbols.
  */
+#include "../model/subobject-initializers.h"
 #include "inline-assembly.h"
 #include "lowering.h"
 #include "vectors.h"
@@ -1250,48 +1251,31 @@ void Lowering::initialize_members(Class c, Value at,
                                   Optional<Function> constructor,
                                   FunctionBuilder &b)
 {
-    /* /9.1, /9.2: of a union's variant members, the one a mem-initializer
-       designates, else the one with a default member initializer; the
-       others are not initialized */
-    bool union_ = c.key() == ClassKey::Union;
-    bool designated = constructor && constructor->initializes_member_of(c);
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
+    ConstructedMembers members(c, constructor);
+    while (auto found = members.next()) {
+        DataMember member = found->member;
         Value place = at;
-        if (member->offset())
-            place = b.offset(at, static_cast<int64_t>(member->offset()));
-        Type type = member->type();
-        Optional<Expression> initializer;
-        if (constructor)
-            initializer = constructor->member_initializer(*member);
-        if (auto inner = member->anonymous_class(); inner && !initializer) {
-            bool chosen =
-                !union_ || (!designated && member->has_variant_initializer());
-            if (union_ && designated)
-                chosen = constructor->initializes_member_of(*inner);
-            if (chosen)
-                initialize_members(*inner, place, constructor, b);
+        if (member.offset())
+            place = b.offset(at, static_cast<int64_t>(member.offset()));
+        if (found->anonymous) {
+            initialize_members(*found->anonymous, place, constructor, b);
             continue;
         }
-        if (!initializer && !(union_ && designated)) {
-            initializer = member->default_initializer();
-            if (member->initializer_instantiation() == Instantiation::Used)
-                refuse(member->where(), "temp.inst",
-                       "a default member initializer not instantiated");
-        }
-        if (!initializer && union_)
+        if (found->uninstantiated)
+            refuse(member.where(), "temp.inst",
+                   "a default member initializer not instantiated");
+        if (!found->initializer && c.key() == ClassKey::Union)
             continue;
         /* [intro.execution]/5: each initializer a full-expression */
         uint32_t mark = live.size();
         /* [expr.prim.this]/3: `this` in a default member initializer is of
            the class the member is of, an anonymous one too */
         Optional<Value> object = this_value;
-        if (initializer == member->default_initializer())
+        if (found->by_default)
             this_value = at;
-        if (initializer)
-            initialize_member(*member, *initializer, place, false, b);
+        Type type = member.type();
+        if (found->initializer)
+            initialize_member(member, *found->initializer, place, false, b);
         else
             default_initialize(type, place, b);
         this_value = object;
@@ -2702,13 +2686,7 @@ Symbol Lowering::string_symbol(Expression literal)
         context.layout(literal.type().as_array()->element())->size);
     OwnedArray<uint8_t> bytes;
     bytes.resize((static_cast<size_t>(units.count) + 1) * size);
-    for (uint32_t i = 0; i < units.count; i++) {
-        uint32_t unit = context.code_unit(units, i);
-        /* little-endian, as the targets are */
-        for (uint8_t b = 0; b < size; b++)
-            bytes[static_cast<size_t>(i) * size + b] =
-                static_cast<uint8_t>(unit >> (8 * b));
-    }
+    context.write_units(units, units.count, size, bytes.data());
     /* [lex.string]/12: "is appended to every string-literal" (resize()
        leaves what the memory held) */
     memset(bytes.data() + static_cast<size_t>(units.count) * size, 0, size);
