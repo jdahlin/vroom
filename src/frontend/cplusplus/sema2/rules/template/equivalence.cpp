@@ -33,6 +33,25 @@ static Equivalence same_if(bool same)
     return Equivalence::Different;
 }
 
+/* [temp.over.link]/5: a function parameter's name does not matter, its
+   position does */
+static bool same_parameter(Declaration a, Declaration b)
+{
+    if (!a.as_variable() || !b.as_variable() ||
+        a.scope().kind() != ScopeKind::FunctionParameters ||
+        b.scope().kind() != ScopeKind::FunctionParameters)
+        return false;
+    auto other = b.scope().begin();
+    for (Declaration parameter : a.scope()) {
+        if (parameter == a)
+            return other != b.scope().end() && *other == b;
+        if (other == b.scope().end())
+            return false;
+        ++other;
+    }
+    return false;
+}
+
 Equivalence TemplateRules::equivalent_operands(Expression a, Expression b)
 {
     if (a.operand_count() != b.operand_count())
@@ -57,7 +76,10 @@ Equivalence TemplateRules::equivalent(Expression a, Expression b)
         return both(types,
                     same_if(a.template_parameter() == b.template_parameter()));
     case ExpressionKind::Name:
+        return both(types, same_if(a.declaration() == b.declaration() ||
+                                   same_parameter(a.named(), b.named())));
     case ExpressionKind::Enumerator:
+    case ExpressionKind::MemberAddress:
         return both(types, same_if(a.declaration() == b.declaration()));
     case ExpressionKind::Binary:
         if (a.binary_operator() != b.binary_operator())
@@ -107,6 +129,13 @@ Equivalence TemplateRules::equivalent(Type a, Type b)
             return Equivalence::Different;
         return equivalent(pa->pointee(), pb->pointee());
     }
+    if (auto ma = a.as_member_pointer()) {
+        auto mb = b.as_member_pointer();
+        if (!mb)
+            return Equivalence::Different;
+        return both(equivalent(ma->class_type(), mb->class_type()),
+                    equivalent(ma->member_type(), mb->member_type()));
+    }
     if (auto ra = a.as_reference()) {
         auto rb = b.as_reference();
         if (!rb || ra->is_lvalue() != rb->is_lvalue())
@@ -128,7 +157,7 @@ Equivalence TemplateRules::equivalent(Type a, Type b)
     }
     if (auto fa = a.as_function_type()) {
         auto fb = b.as_function_type();
-        if (!fb || fa->is_variadic() != fb->is_variadic())
+        if (!fb || !(fa->qualifiers() == fb->qualifiers()))
             return Equivalence::Different;
         Equivalence result = equivalent(fa->return_type(), fb->return_type());
         auto pb = fb->parameter_types().begin();
@@ -144,8 +173,8 @@ Equivalence TemplateRules::equivalent(Type a, Type b)
         return result;
     }
     /* (b of a form a is not) */
-    if (b.as_pointer() || b.as_reference() || b.as_array() ||
-        b.as_function_type() || a.as_template_parameter() ||
+    if (b.as_pointer() || b.as_member_pointer() || b.as_reference() ||
+        b.as_array() || b.as_function_type() || a.as_template_parameter() ||
         b.as_template_parameter())
         return Equivalence::Different;
     /* [temp.dep.type]: typename Q::name, Q and the name */
@@ -223,11 +252,9 @@ Equivalence TemplateRules::equivalent(Template a, Template b)
     Function fb = *pb->as_function();
     return equivalent(FunctionSignature{.returns = fa.declared_return_type(),
                                         .parameters = fa.parameters(),
-                                        .object = fa.object_qualifiers(),
                                         .constraints = a.constraints()},
                       FunctionSignature{.returns = fb.declared_return_type(),
                                         .parameters = fb.parameters(),
-                                        .object = fb.object_qualifiers(),
                                         .constraints = b.constraints()});
 }
 
@@ -258,13 +285,16 @@ Equivalence TemplateRules::equivalent(const FunctionSignature &a,
 {
     if (a.parameters.size() != b.parameters.size() ||
         a.parameters.variadic() != b.parameters.variadic() ||
-        !(a.object == b.object))
+        !(a.parameters.object_qualifiers() == b.parameters.object_qualifiers()))
         return Equivalence::Different;
     Equivalence result = equivalent(a.returns, b.returns);
     result = both(result, equivalent(a.constraints, b.constraints));
     auto other = b.parameters.begin();
+    /* ([dcl.fct]/5: "any top-level cv-qualifiers modifying a parameter type
+       are deleted when forming the function type") */
     for (Parameter parameter : a.parameters) {
-        result = both(result, equivalent(parameter.type, (*other).type));
+        result = both(result, equivalent(parameter.type.unqualified(),
+                                         (*other).type.unqualified()));
         ++other;
     }
     return result;

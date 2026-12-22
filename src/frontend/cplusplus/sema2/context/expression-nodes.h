@@ -425,12 +425,10 @@ struct AssignedValue : ExpressionNode {
 struct CallExpression : ExpressionNode {
     template <class At>
     CallExpression(At at, Function function,
-                   const ScratchFrame<Expression> &arguments,
-                   bool right_first = false)
+                   const ScratchFrame<Expression> &arguments)
         : ExpressionNode(at, function.return_type(), ValueCategory::Prvalue,
                          ExpressionKind::Call,
-                         {.call = {.function = function.index(),
-                                   .right_first = right_first}})
+                         {.call = {.function = function.index()}})
     {
         returns(function.return_type());
         record.payload.call.arguments = made_in().listed(arguments.span());
@@ -442,12 +440,10 @@ struct CallExpression : ExpressionNode {
 struct MemberCall : ExpressionNode {
     template <class At>
     MemberCall(At at, Function function, Expression object_pointer,
-               const ScratchFrame<Expression> &arguments,
-               bool right_first = false)
+               const ScratchFrame<Expression> &arguments)
         : ExpressionNode(at, function.return_type(), ValueCategory::Prvalue,
                          ExpressionKind::MemberCall,
-                         {.call = {.function = function.index(),
-                                   .right_first = right_first}})
+                         {.call = {.function = function.index()}})
     {
         returns(function.return_type());
         /* (the object's pointer first, then the arguments: one run) */
@@ -470,11 +466,11 @@ struct IndirectCall : ExpressionNode {
                          ExpressionKind::IndirectCall,
                          {.call_through = {.callee = callee.index()}})
     {
-        returns(callee.type()
-                    .as_pointer()
-                    ->pointee()
-                    .as_function_type()
-                    ->return_type());
+        /* (a function pointer's, or the function E1.*E2 designates) */
+        Type function = callee.type();
+        if (auto pointer = function.as_pointer())
+            function = pointer->pointee();
+        returns(function.as_function_type()->return_type());
         record.payload.call_through.arguments =
             made_in().listed(arguments.span());
     }
@@ -510,6 +506,30 @@ struct DataMemberAccess : ExpressionNode {
                          {.member = {.object = object.index(),
                                      .member = member.index(),
                                      .arrow = arrow}})
+    {
+    }
+};
+
+/* [expr.unary.op]/3: &C::member, of the pointer-to-member type
+   `pointer` */
+struct MemberAddress : ExpressionNode {
+    template <class At>
+    MemberAddress(At at, Declaration member, Type pointer)
+        : ExpressionNode(at, pointer, ValueCategory::Prvalue,
+                         ExpressionKind::MemberAddress,
+                         {.name = {.declaration = member.index()}})
+    {
+    }
+};
+
+/* [expr.mptr.oper]/2: `object`.*`pointer`, of `result` and `category` */
+struct MemberPointerAccess : ExpressionNode {
+    template <class At>
+    MemberPointerAccess(At at, Expression object, Expression pointer,
+                        Type result, ValueCategory category)
+        : ExpressionNode(
+              at, result, category, ExpressionKind::MemberPointerAccess,
+              {.sequenced = {.left = object.index(), .right = pointer.index()}})
     {
     }
 };
@@ -727,14 +747,20 @@ struct DependentOperationNode : ExpressionNode {
 /* [temp.dep.candidate]: the unqualified name `name`, written in `scope`,
    whose meaning in a call waits for the instantiation's arguments */
 struct UnresolvedNameNode : ExpressionNode {
+    /* ([basic.lookup.argdep]/1: a qualified name, `scope` the namespace or
+       class it names, is not looked up by the arguments) */
+    enum class Written : uint8_t { Unqualified, Qualified };
     template <class At>
-    UnresolvedNameNode(At at, Name name, Scope scope, DeclarationIndex before)
-        : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
-                         ExpressionKind::UnresolvedName,
-                         {.unresolved = {.name = name,
-                                         .in = {.scope = scope.index()},
-                                         .arrow = false,
-                                         .before = before}})
+    UnresolvedNameNode(At at, Name name, Scope scope, DeclarationIndex before,
+                       Written written = Written::Unqualified)
+        : ExpressionNode(
+              at, Type::placeholder(), ValueCategory::Lvalue,
+              ExpressionKind::UnresolvedName,
+              {.unresolved = {.name = name,
+                              .in = {.scope = scope.index()},
+                              .arrow = false,
+                              .qualified = written == Written::Qualified,
+                              .before = before}})
     {
         typed(made_in().dependent_type());
     }

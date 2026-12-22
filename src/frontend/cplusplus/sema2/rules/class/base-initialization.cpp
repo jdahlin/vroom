@@ -136,6 +136,9 @@ Analysed<Declaration> DeclarationRules::initialized_subobject(
             if (Declaration(base.base).name() == name &&
                 !(named && named->as_class() == base.base))
                 named = Type::of_class(base.base);
+        /* (its own: a specialization's constructor is defined outside) */
+        if (!named && Declaration(of).name() == name)
+            named = Type::of_class(of);
         if (!named)
             return unknown_subobject(context, parts);
     } else {

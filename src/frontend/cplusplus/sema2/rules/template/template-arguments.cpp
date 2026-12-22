@@ -165,7 +165,10 @@ Checked DeclarationRules::template_arguments(
             if (type.as_class())
                 return context.not_yet(argument, "temp.arg.nontype",
                                        "a template argument of class type");
-            auto constant = InitializationRules(context).converted_constant(
+            InitializationRules conversion(
+                context, {.kind = InitializedEntity::Kind::Variable,
+                          .written = argument});
+            auto constant = conversion.converted_constant(
                 type, *value, "non-type template argument");
             if (!constant)
                 return constant.failure();

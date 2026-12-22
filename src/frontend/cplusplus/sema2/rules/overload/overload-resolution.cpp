@@ -178,6 +178,16 @@ void OverloadResolution::conversion_note(
         CvQualifiers declared = f.object_qualifiers();
         missing.const_ = missing.const_ && !declared.const_;
         missing.volatile_ = missing.volatile_ && !declared.volatile_;
+        if (!missing.any()) {
+            const char *expected = "lvalue";
+            if (f.ref_qualifier() == RefQualifier::Rvalue)
+                expected = "rvalue";
+            context.note(f.where(),
+                         "candidate function not viable: expects an {} for "
+                         "object argument",
+                         expected);
+            return;
+        }
         context.note(f.where(),
                      "candidate function not viable: 'this' argument has "
                      "type '{}', but method is not marked {}",
@@ -462,6 +472,21 @@ Failed OverloadResolution::object_not_bound(Function f)
     CvQualifiers declared = f.object_qualifiers();
     missing.const_ = missing.const_ && !declared.const_;
     missing.volatile_ = missing.volatile_ && !declared.volatile_;
+    if (!missing.any()) {
+        const char *category = "an rvalue";
+        const char *takes = "non-const lvalue";
+        if (f.ref_qualifier() == RefQualifier::Rvalue) {
+            category = "an lvalue";
+            takes = "rvalue";
+        }
+        Failed wrong = context.ill_formed(
+            object->where(), "over.match.funcs",
+            "'this' argument to member function '{}' is {}, but function has "
+            "{} ref-qualifier",
+            f.name(), category, takes);
+        context.note(f.where(), "'{}' declared here", f.name());
+        return wrong;
+    }
     Failed failed = context.ill_formed(
         object->where(), "over.match.funcs",
         "'this' argument to member function '{}' has type '{}', but "
@@ -562,7 +587,8 @@ OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
         return chosen;
     /* (an ill-formed definition is reported; the call is not, [impl.clang]) */
     bool first = (*chosen)->instantiation() == Instantiation::NotBegun;
-    if (Checked defined = TemplateRules(context).define(**chosen); !defined) {
+    if (Checked defined = TemplateRules(context).function_named(**chosen);
+        !defined) {
         if (defined.failure().why != Failure::Diagnosed)
             return defined.failure();
         if (first && (*chosen)->specialization())

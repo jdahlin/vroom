@@ -308,6 +308,12 @@ Analysed<Optional<Function>> TemplateRules::addressed_specialization(
     depth = of.depth();
     if (target) {
         Function function = *pattern->as_function();
+        /* /2: "the return type is determined from instantiation of the
+           function body" */
+        if (function.has_undeduced_return())
+            return context.not_yet(function.where(), "temp.deduct.funcaddr",
+                                   "the address of a function template of "
+                                   "deduced return type");
         ParameterList parameters = function.parameters();
         if (parameters.variadic() != target->is_variadic())
             return Optional<Function>();
@@ -700,6 +706,14 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
             return false;
         return deduce_type(pointer->pointee(), a->pointee(), deduced);
     }
+    /* /8: T T::*, T(T::*)(), T (type::*)(T) and the others */
+    if (auto member = parameter.as_member_pointer()) {
+        auto a = argument.as_member_pointer();
+        if (!a)
+            return false;
+        return deduce_type(member->class_type(), a->class_type(), deduced) &&
+               deduce_type(member->member_type(), a->member_type(), deduced);
+    }
     if (auto reference = parameter.as_reference()) {
         auto a = argument.as_reference();
         if (!a || a->is_lvalue() != reference->is_lvalue())
@@ -719,10 +733,13 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         auto a = bare_argument.as_function_type();
         /* ([temp.deduct.call]/4.2: a call's argument may be noexcept
            where P is not, converted by [conv.fctptr]) */
-        if (!a || function->is_variadic() != a->is_variadic() ||
-            parameter.qualifiers() != argument.qualifiers() ||
-            (function->is_noexcept() != a->is_noexcept() &&
-             (ordering || function->is_noexcept())))
+        if (!a)
+            return false;
+        FunctionQualifiers expected = function->qualifiers();
+        FunctionQualifiers actual = a->qualifiers();
+        if (!ordering && !expected.non_throwing)
+            actual.non_throwing = false;
+        if (!(expected == actual))
             return false;
         if (!deduce_type(function->return_type(), a->return_type(), deduced))
             return false;
@@ -762,9 +779,9 @@ bool TemplateRules::at_least_as_specialized(Template a, Template b,
     /* /3: "If only one of the function templates M is a non-static member
        function of some class A, M is considered to have a new first
        parameter inserted in its function parameter list"; [impl.clang]:
-       and both when one is reversed */
-    bool with_object = reversed || !pa->as_function()->object_class() ||
-                       !pb->as_function()->object_class();
+       not against a static member's, and both when one is reversed */
+    bool with_object = reversed || !pa->as_function()->member_of() ||
+                       !pb->as_function()->member_of();
     ScratchFrame<Type> as(context.scratch);
     ordered_parameters(a, with_object, false, as);
     if (count == whole_type)
@@ -907,8 +924,9 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
         made.mark_static_member(context);
     if (pattern.is_constructor())
         made.mark_constructor_specialization(context);
-    if (pattern.is_explicit())
-        made.mark_explicit(context);
+    if (Checked explicit_ = instantiate_explicit(substitution, pattern, made);
+        !explicit_)
+        return explicit_.failure();
     published.add(of, kept, made);
     if (own)
         published.explicitly(made, Explicitly::Specialized);

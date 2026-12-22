@@ -115,6 +115,9 @@ Analysed<Expression> ExpressionRules::comma_operation(SyntaxElement written,
     auto right = expression(parts.right);
     if (!right)
         return right.failure();
+    for (Expression operand : {*left, *right})
+        if (Checked used = not_member_function(operand); !used)
+            return used.failure();
     if (auto dependent = dependent_operation(written, DependentForm::Comma, 0,
                                              *left, *right))
         return *dependent;
@@ -240,6 +243,20 @@ Analysed<Expression> ExpressionRules::conditional_values(Location at,
        selected operand" */
     if (x == y && !x.as_pointer())
         return new (context) ConditionalChoice(at, **converted, *a, *b);
+    /* /7.4: "One or both of the second and third operands have
+       pointer-to-member type; pointer to member conversions ([conv.mem]),
+       function pointer conversions ([conv.fctptr]), and qualification
+       conversions ([conv.qual]) are performed to bring them to their
+       composite pointer type ([expr.type])." */
+    if (x.as_member_pointer() || y.as_member_pointer()) {
+        Expression l = *a;
+        Expression r = *b;
+        auto composite = composite_member_pointer(at, l, r);
+        if (!composite)
+            return composite.failure();
+        if (*composite)
+            return new (context) ConditionalChoice(at, **converted, l, r);
+    }
     /* /7.2: "The second and third operands have arithmetic or enumeration
        type; the usual arithmetic conversions are performed to bring them
        to a common type, and the result is of that type." */

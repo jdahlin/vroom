@@ -19,6 +19,15 @@ bool Evaluator::castable(Expression at, Type type, bool from)
         type = array->element();
     auto c = type.as_class();
     bool union_ = c && c->key() == ClassKey::Union;
+    if (type.as_member_pointer()) {
+        const char *note = "bit_cast to a member pointer type is not allowed "
+                           "in a constant expression";
+        if (from)
+            note = "bit_cast from a member pointer type is not allowed in a "
+                   "constant expression";
+        (void)stated(at, note);
+        return false;
+    }
     if (type.as_pointer() || union_ || type.is_volatile()) {
         if (type.as_pointer() && from)
             (void)stated(at, "bit_cast from a pointer type is not allowed in "

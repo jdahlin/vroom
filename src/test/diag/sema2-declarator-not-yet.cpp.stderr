@@ -1,2 +1,1 @@
-sema2-declarator-not-yet.cpp:7:5: error: -fsema2 does not analyse a pointer to member yet [dcl.mptr]
 sema2-declarator-not-yet.cpp:8:6: error: -fsema2 does not analyse a qualifier of a pointer other than const and volatile yet [dcl.ptr]

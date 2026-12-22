@@ -311,11 +311,12 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
         return u.is_enumeration();
     case TypeTraitKind::IsScopedEnum:
         return u.is_scoped_enumeration();
-    /* (no member pointer in the model yet) */
     case TypeTraitKind::IsMemberPointer:
+        return u.as_member_pointer().has_value();
     case TypeTraitKind::IsMemberFunctionPointer:
+        return u.as_member_pointer() && u.as_member_pointer()->to_function();
     case TypeTraitKind::IsMemberObjectPointer:
-        return false;
+        return u.as_member_pointer() && !u.as_member_pointer()->to_function();
     case TypeTraitKind::IsClass:
         return u.as_class() && !is_union;
     case TypeTraitKind::IsUnion:
@@ -418,7 +419,7 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
     case TypeTraitKind::IsDestructible:
     case TypeTraitKind::IsNothrowDestructible:
         if (auto element = e.as_class(); element && !w.unbounded) {
-            Destruction ended = destruction(*element);
+            Destruction ended = destruction(context, *element);
             if (!ended.accessible() ||
                 (trait == TypeTraitKind::IsNothrowDestructible &&
                  !ended.nothrow) ||
@@ -522,6 +523,10 @@ Analysed<Expression> ExpressionRules::trait_value(Location at,
         context.note(c.as_class()->where(), "forward declaration of '{}'", c);
         return failed;
     }
+    if (which == TypeTraitKind::IsNothrowDestructible)
+        if (auto c = without_extents(types[0]).element.unqualified().as_class())
+            if (auto unknown = destruction(context, *c).unknown)
+                return exception_unknown(at, *unknown);
     return new (context) TypeTraitExpression(
         at, result, static_cast<uint32_t>(answer(context, which, types[0])),
         which, types);

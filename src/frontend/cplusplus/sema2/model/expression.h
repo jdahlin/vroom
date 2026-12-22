@@ -36,54 +36,62 @@ enum class ValueCategory : uint8_t { Lvalue, Xvalue, Prvalue };
 
 /* the expressions the model has, by their form */
 enum class ExpressionKind : uint8_t {
-    Literal,         /* [expr.prim.literal] */
-    StringLiteral,   /* [lex.string]: an lvalue, "array of n const" of its
+    Literal,        /* [expr.prim.literal] */
+    StringLiteral,  /* [lex.string]: an lvalue, "array of n const" of its
                        character type */
-    Name,            /* [expr.prim.id.unqual]: an id-expression naming a
+    Name,           /* [expr.prim.id.unqual]: an id-expression naming a
                        variable or a function, an lvalue */
-    LvalueToRvalue,  /* [conv.lval]: a glvalue's value, a prvalue */
-    Call,            /* [expr.call]: a call of a named function */
-    MemberCall,      /* [expr.call]/2: a call of a non-static member function
+    LvalueToRvalue, /* [conv.lval]: a glvalue's value, a prvalue */
+    Call,           /* [expr.call]: a call of a named function */
+    MemberCall,     /* [expr.call]/2: a call of a non-static member function
                        for an object, its address the first of the
                        arguments ([class.this]/1) */
-    This,            /* [expr.prim.this]/2: the object a non-static member
+    This,           /* [expr.prim.this]/2: the object a non-static member
                        function is called for, a prvalue pointer */
-    IndirectCall,    /* [expr.call]/1: a call through a prvalue of function
+    IndirectCall,   /* [expr.call]/1: a call through a prvalue of function
                        pointer type */
-    Conversion,      /* [conv]: a prvalue converted to another type, a
+    Conversion,     /* [conv]: a prvalue converted to another type, a
                        prvalue */
-    AddressOf,       /* [expr.unary.op]/3: & of an lvalue, a prvalue */
-    Indirection,     /* [expr.unary.op]/1: * of a pointer, an lvalue */
-    Binary,          /* [expr.mul] to [expr.or]: a binary operator of
+    AddressOf,      /* [expr.unary.op]/3: & of an lvalue, a prvalue */
+    Indirection,    /* [expr.unary.op]/1: * of a pointer, an lvalue */
+    Binary,         /* [expr.mul] to [expr.or]: a binary operator of
                        arithmetic operands, a prvalue */
-    Unary,           /* [expr.unary.op]/7-/10: +, -, ! or ~ of an arithmetic
+    Unary,          /* [expr.unary.op]/7-/10: +, -, ! or ~ of an arithmetic
                        operand, a prvalue */
-    Assignment,      /* [expr.ass]: the left operand's object given a value,
+    Assignment,     /* [expr.ass]: the left operand's object given a value,
                        the left operand (an lvalue) */
-    Assigned,        /* [expr.ass]/6: in E1 op= E2's value, E1's value (E1
+    Assigned,       /* [expr.ass]/6: in E1 op= E2's value, E1's value (E1
                        evaluated once, by its Assignment), a prvalue;
                        a trait's declval operand, of any category */
-    TypeTrait,       /* [ext:clang_type_traits]: a constant, a prvalue */
-    ConstantProbe,   /* [impl.clang]: __builtin_constant_p, an int prvalue
+    TypeTrait,      /* [ext:clang_type_traits]: a constant, a prvalue */
+    ConstantProbe,  /* [impl.clang]: __builtin_constant_p, an int prvalue
                         that is no literal ([conv.ptr]/1), of an operand
                         probed again where it is constant-evaluated */
-    BitCast,         /* [ext:clang_bit_cast]: a prvalue whose object
+    BitCast,        /* [ext:clang_bit_cast]: a prvalue whose object
                         representation is the operand()'s, a prvalue or the
                         glvalue of a class or an array */
-    OffsetOf,        /* [ext:gnu_offsetof]: a std::size_t constant, a prvalue,
+    OffsetOf,       /* [ext:gnu_offsetof]: a std::size_t constant, a prvalue,
                         of the unevaluated operand(), the subobject
                         designated in a DeclaredValue */
-    Constant,        /* [expr.const]/13: what an immediate invocation came
+    Constant,       /* [expr.const]/13: what an immediate invocation came
                         to, in its place, of its type and category
                         (constant(): ConstantMemory's; the call is its
                         operand(), which nothing evaluates again) */
-    Noexcept,        /* [expr.unary.noexcept]: a bool constant, a prvalue,
+    Noexcept,       /* [expr.unary.noexcept]: a bool constant, a prvalue,
                        of an unevaluated operand */
-    Enumerator,      /* [expr.prim.id.unqual]/2: an id-expression naming an
+    Enumerator,     /* [expr.prim.id.unqual]/2: an id-expression naming an
                        enumerator, a prvalue ([dcl.enum]/2: a constant) */
-    Member,          /* [expr.ref]: a non-static data member of the object a
+    Member,         /* [expr.ref]: a non-static data member of the object a
                        glvalue designates, an lvalue or an xvalue */
-    SizeOf,          /* [expr.sizeof], [expr.alignof]: a std::size_t
+    MemberAddress,  /* [expr.unary.op]/3: &C::m, a non-static member's, a
+                       prvalue of pointer-to-member type (declaration():
+                       the member) */
+    MemberPointerAccess, /* [expr.mptr.oper]/2: E1.*E2 (left() the object, a
+                       glvalue of the pointer's class; right() the
+                       pointer): a data member's lvalue or xvalue; of a
+                       member function a prvalue of its function type,
+                       which only an IndirectCall's callee is (/6) */
+    SizeOf,              /* [expr.sizeof], [expr.alignof]: a std::size_t
                        constant, a prvalue, of a type-id or an unevaluated
                        operand */
     Construct,       /* [class.ctor]/2, [dcl.init]/17.6.2: a constructor's call
@@ -189,13 +197,14 @@ enum class DependentForm : uint8_t {
     Increment,   /* ++, --: `op` bit 0 decrement, bit 1 postfix */
     Logical,     /* && (op 1) or || (op 0) */
     Comma,
-    Conditional, /* operands[0] ? operands[1] : operands[2] */
-    Call,        /* operands[0] the callee, then the arguments */
-    Subscript,   /* operands[0][operands[1]] */
-    Cast,        /* (T) operands[0] and the named casts: `op` the
+    Conditional,   /* operands[0] ? operands[1] : operands[2] */
+    Call,          /* operands[0] the callee, then the arguments */
+    Subscript,     /* operands[0][operands[1]] */
+    MemberPointer, /* operands[0].*operands[1]; `op` 1 for ->* */
+    Cast,          /* (T) operands[0] and the named casts: `op` the
                     WrittenCast, T the expression's type */
-    Construct,   /* T(operands...) or T{operands...}: `op` 1 for braces */
-    Initialize,  /* (in a statement) operands[0] given to an object of the
+    Construct,     /* T(operands...) or T{operands...}: `op` 1 for braces */
+    Initialize,    /* (in a statement) operands[0] given to an object of the
                     expression's type ([dcl.init]) */
 };
 
@@ -302,6 +311,9 @@ enum class ConversionKind : uint8_t {
                            pointer to an object type, the same address */
     IntegralToPointer,  /* [expr.reinterpret.cast]/5 */
     PointerToIntegral,  /* [expr.reinterpret.cast]/4 */
+    MemberOfBase,       /* [conv.mem]/2: a pointer to member of a base class
+                           to one of a class derived from it */
+    MemberOfDerived,    /* [expr.static.cast]/12: the reverse */
 };
 
 /* [dcl.init.aggr]/3.1: what a designator names: a member, or
@@ -353,6 +365,9 @@ class Expression : public Handle<ExpressionIndex>
     ExpressionKind kind() const;
     /* Has lowering already tried and failed to fold this expression? */
     bool lowering_nonconstant() const;
+    /* [over.match.oper]/2, [expr.ass]/1: a call written as an assignment
+       operator: its right operand is evaluated first */
+    bool right_first() const;
     /* where it was written */
     Location where() const;
     /* [expr.prim.literal]: an integer literal's value */
@@ -431,6 +446,8 @@ class Expression : public Handle<ExpressionIndex>
        parameter's value, or an expression made of one or of a
        type-dependent expression (a walk of its operands) */
     bool is_value_dependent() const;
+    /* a function it calls has a value-dependent exception specification */
+    bool has_dependent_exception() const;
     /* a TemplateParameterValue's parameter */
     TemplateParameterPosition template_parameter() const;
     /* a Dependent's form, its operator (as DependentForm says), its
@@ -444,6 +461,8 @@ class Expression : public Handle<ExpressionIndex>
     /* [temp.dep.candidate]: the first declaration made after its
        template's definition */
     DeclarationIndex unresolved_before() const;
+    /* (written with a nested-name-specifier) */
+    bool unresolved_qualified() const;
     Expression dependent_object() const;
     /* an OverloadSet's functions and function templates, the explicit
        template arguments (the first template's written specialization),
@@ -475,7 +494,8 @@ class Expression : public Handle<ExpressionIndex>
     bool is_dependent_arrow() const;
     /* a Designated's designator */
     DesignatedElement designator() const;
-    /* (a Binary's, a Logical's or a Comma's operands) */
+    /* (a Binary's, a Logical's, a Comma's or a MemberPointerAccess's
+       operands) */
     Expression left() const;
     Expression right() const;
     /* a Logical's operator: && (else ||) */
@@ -496,9 +516,6 @@ class Expression : public Handle<ExpressionIndex>
     Optional<BinaryOperator> compound_operator() const;
     /* [expr.call]/1: the function a Call or a MemberCall calls */
     Function called() const;
-    /* Call, MemberCall of an assignment's operator function: the last
-       argument is evaluated first ([expr.ass]/1) */
-    bool is_right_first() const;
     /* [expr.call]/2: a MemberCall's object, as a pointer to it (the value
        of `this` in the call, [class.this]/1) */
     Expression object_pointer() const;

@@ -394,6 +394,14 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
             return;
         }
         return;
+    case ExpressionKind::MemberAddress:
+        context.format(out, "&{}", *e.declaration());
+        return;
+    case ExpressionKind::MemberPointerAccess:
+        print(e.left(), 3);
+        out.append(".*");
+        print(e.right(), 3);
+        return;
     case ExpressionKind::AddressOf:
         out.append("&");
         print(e.operand(), 3);

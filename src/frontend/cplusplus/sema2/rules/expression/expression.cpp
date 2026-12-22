@@ -94,8 +94,7 @@ Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
         },
         [&](CastNotation e) -> Result { return cast_notation(e); },
         [&](PointerToMemberOperation e) -> Result {
-            return context.not_yet(e, "expr.mptr.oper",
-                                   "a pointer-to-member operator");
+            return pointer_to_member_operation(e);
         },
         [&](MultiplicativeOperation e) -> Result {
             return binary_operation(e);
@@ -322,8 +321,20 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
             !checked)
             return checked.failure();
     auto variable = found.first()->as_variable();
-    if (variable)
+    if (variable) {
+        /* [dcl.fct.default]/9: "A parameter shall not appear as a
+           potentially-evaluated expression in a default argument." */
+        if (context.default_argument_of && !context.unevaluated &&
+            variable->scope() == *context.default_argument_of)
+            return context.ill_formed(identifier, "dcl.fct.default",
+                                      "default argument references parameter "
+                                      "'{}'",
+                                      variable->name());
+        if (Checked defined = TemplateRules(context).variable_named(*variable);
+            !defined)
+            return defined.failure();
         return new (context) VariableName(identifier, *variable);
+    }
     /* [temp.param]/8: a non-type template parameter's name is a prvalue
        of its type (value-dependent, [temp.dep.constexpr]/2) */
     if (found.first()->as_template_parameter() ==
@@ -352,6 +363,13 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                                "outside a call");
     if (Checked checked = not_deleted(identifier, *function); !checked)
         return checked.failure();
+    /* [except.spec]/13.1: "in an expression, the function is the unique
+       lookup result": its type has the exception specification */
+    if (Checked known = TemplateRules(context).exception_needed(*function);
+        !known)
+        return known.failure();
+    if (function->parameters().exception_state() != ExceptionState::Known)
+        return exception_unknown(context.location(identifier), *function);
     if (Checked deduced = DeclarationRules(context).return_deduced(
             context.location(identifier), *function);
         !deduced)
@@ -390,7 +408,7 @@ ExpressionRules::overload_set(SyntaxElement at, LookupResult found,
             if (auto pattern = t->pattern())
                 function = pattern->as_function();
             uint32_t i = templates++;
-            if (written && (ends.left_out >> i & 1))
+            if (written && (ends[i] & invalid_arguments))
                 continue;
             /* (the templates of one name that take the list read it alike) */
             if (written && !arguments) {
@@ -547,6 +565,13 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
         return increment(op, syntax::unary_operand(written), false);
     if (!star && !op.is(PreprocessingOpOrPunc::Ampersand))
         return context.not_yet(written, "expr.unary", "a unary-expression");
+    if (!star) {
+        auto member = address_of_member(written);
+        if (!member)
+            return member.failure();
+        if (*member)
+            return **member;
+    }
     Analysed<Expression> operand =
         operand_of_target(syntax::unary_operand(written));
     if (!operand)

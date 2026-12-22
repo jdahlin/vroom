@@ -81,6 +81,10 @@ class SourceReader
     }
     Location location(SyntaxElement written) const;
     Location location(SyntaxRef written) const;
+    /* [cpp.pragma]: the N of the #pragma pack(N) `written` begins under
+       (0: none; other_layout_pragma: another layout pragma) */
+    static constexpr uint8_t other_layout_pragma = 255;
+    uint8_t alignment_limit(SyntaxRef written) const;
     /* (a place already found: an instantiation's, from its pattern) */
     static Location location(Location at)
     {
@@ -145,6 +149,10 @@ class SourceReader
     /* the payload __builtin_nan's string gives, an integer as strtoull
        reads it; none: another string, the C library's to read */
     Optional<uint64_t> nan_payload(StringUnits units) const;
+    /* an ordinary string-literal's characters as a name (an asm label's,
+       a section's); none for another literal, or one with a null
+       character or longer than a symbol may be here */
+    Optional<Name> string_name(SyntaxElement literal);
     /* [lex.fcon]/1: a float or double literal's value, as the model keeps
        a floating-point value: the bits of a double holding it (a float's
        is exactly a double's); none for a long double literal or one the

@@ -92,12 +92,17 @@ bool calls_constexpr(Expression e)
    ([class.compare.default]/4) and exception specification
    ([except.spec]/7) */
 struct Calls {
+    Context &context;
+    Checked known = done;
     bool constexpr_ = true;
     bool throwing = false;
     void add(Expression e)
     {
         constexpr_ = constexpr_ && calls_constexpr(e);
-        throwing = throwing || ExpressionRules::potentially_throwing(e);
+        auto throws = ExpressionRules(context).potentially_throwing(e);
+        if (!throws)
+            known = throws.failure();
+        throwing = throwing || !throws || *throws;
     }
     void add(Statement s)
     {
@@ -334,8 +339,10 @@ Checked ComparisonRules::define(Function function, Class of)
     Statement body = new (context) CompoundNode(at, statements);
     /* [class.compare.default]/4: implicitly constexpr when it is
        constexpr-compatible */
-    Calls calls;
+    Calls calls{.context = context};
     calls.add(body);
+    if (!calls.known)
+        return calls.known;
     if (!calls.constexpr_ && function.constexpr_kind() != ConstexprKind::None &&
         !function.instantiated_from())
         return context.ill_formed(

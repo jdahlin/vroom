@@ -79,7 +79,7 @@ class OverloadResolution
     static bool is_assignment_operator(PreprocessingOpOrPunc op);
     /* [over.match.viable]/2 of a call's one function type (as clang: too
        few at the closing parenthesis, too many at the first argument past
-       the parameters) */
+       the parameters, `written`: empty of an instantiation's) */
     static Checked count_matches(Context &context, Location closing,
                                  uint32_t given,
                                  const ScratchFrame<SyntaxElement> &written,

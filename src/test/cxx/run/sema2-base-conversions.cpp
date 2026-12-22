@@ -31,5 +31,5 @@ int main()
     bref.b = 9;
     A *ap = &c;
     r = r + (c.b - 9) * 128 + (ap->a - 1) * 256;
-    return r;
+    return r != 0; /* (an exit status keeps eight bits) */
 }

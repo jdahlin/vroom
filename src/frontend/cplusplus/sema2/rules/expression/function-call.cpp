@@ -581,25 +581,43 @@ Checked ExpressionRules::explicit_arguments(
     if (!specified)
         return done;
     uint32_t templates_given = 0;
+    uint32_t overloads = 0;
+    for (Declaration d : found)
+        overloads += static_cast<uint32_t>(static_cast<bool>(d.as_template()));
     for (Declaration d : found) {
         auto t = d.as_template();
         if (!t)
             continue;
-        if (templates_given == ends.end.size())
+        if (templates_given == ends.size())
             return context.not_yet(place, "temp.arg.explicit",
                                    "explicit arguments of this many "
                                    "templates");
-        auto fits = could_take(*t, items);
-        if (!fits)
-            return fits.failure();
-        if (!*fits)
-            ends.left_out |= 1u << templates_given;
-        if (*fits)
-            if (Checked checked = DeclarationRules(context).template_arguments(
+        /* [temp.deduct]/2: arguments of too many or of another kind than
+           the template's fail its deduction alone (of the only template
+           they are errors) */
+        if (overloads > 1) {
+            uint32_t before = given.size();
+            Diagnostics::Trap trap(context);
+            Checked checked = done;
+            bool fits =
+                t->trailing_pack() || items.size() <= t->parameter_count();
+            if (fits)
+                checked = DeclarationRules(context).template_arguments(
                     *t, items, *specified, &given, true);
-                !checked)
+            if (!checked && checked.failure().why == Failure::Unsupported)
                 return checked.failure();
-        ends.end[templates_given++] = given.size();
+            if (!fits || !checked) {
+                given.truncate(before);
+                ends[templates_given++] = invalid_arguments | before;
+                continue;
+            }
+        } else if (Checked checked =
+                       DeclarationRules(context).template_arguments(
+                           *t, items, *specified, &given, true);
+                   !checked) {
+            return checked.failure();
+        }
+        ends[templates_given++] = given.size();
     }
     return done;
 }
@@ -611,51 +629,8 @@ ExpressionRules::explicit_of(CheckedSpan<const TemplateArgument> given,
 {
     uint32_t start = 0;
     if (i > 0)
-        start = ends.end[i - 1];
-    return {given.data() + start, ends.end[i] - start};
-}
-
-Analysed<bool>
-ExpressionRules::could_take(Template t,
-                            const ScratchFrame<SyntaxElement> &items)
-{
-    Optional<uint32_t> pack = t.trailing_pack();
-    uint32_t position = 0;
-    for (SyntaxElement item : items) {
-        if (item.is(PreprocessingOpOrPunc::Ellipsis))
-            continue;
-        uint32_t at = position++;
-        if (pack && at > *pack)
-            at = *pack;
-        if (at >= t.parameter_count())
-            return false;
-        /* [temp.arg]/2: "an ambiguity between a type-id and an expression
-           is resolved to a type-id" (the parse's; of an identifier, what
-           it names) */
-        bool type = !item.is_token() && TypeId::accepts(item.kind());
-        if (item.is_token() && !item.is_identifier())
-            type = item.keyword() != StandardKeyword::None &&
-                   item.keyword() != StandardKeyword::True &&
-                   item.keyword() != StandardKeyword::False &&
-                   item.keyword() != StandardKeyword::Nullptr &&
-                   item.keyword() != StandardKeyword::This;
-        if (item.is_identifier()) {
-            auto named =
-                NameLookup(context).unqualified(context.name(item), item);
-            if (!named)
-                return named.failure();
-            if (auto first = named->first())
-                type = first->as_class() || first->as_enumeration() ||
-                       first->as_type_alias() ||
-                       first->as_template_parameter() ==
-                           TemplateParameterKind::Type;
-        }
-        TemplateParameterKind kind = t.parameter(at).kind;
-        if (kind != TemplateParameterKind::Template &&
-            type != (kind == TemplateParameterKind::Type))
-            return false;
-    }
-    return true;
+        start = ends[i - 1] & ~invalid_arguments;
+    return {given.data() + start, (ends[i] & ~invalid_arguments) - start};
 }
 
 Analysed<Optional<Function>> ExpressionRules::argument_dependent_template(
@@ -669,16 +644,19 @@ Analysed<Optional<Function>> ExpressionRules::argument_dependent_template(
         if (SyntaxElement list =
                 SimpleTemplateId(*template_id).template_id().arguments())
             template_argument_items(list, &items);
-        auto fits = could_take(t, items);
-        if (!fits)
-            return fits.failure();
-        if (!*fits)
+        /* [temp.deduct]/2: arguments the template cannot take: it is no
+           candidate */
+        if (!t.trailing_pack() && items.size() > t.parameter_count())
             return Optional<Function>();
         ScratchFrame<TemplateArgument> read(context.scratch);
+        Diagnostics::Trap trap(context);
         if (Checked checked = DeclarationRules(context).template_arguments(
                 t, items, *template_id, &read, true);
-            !checked)
-            return checked.failure();
+            !checked) {
+            if (checked.failure().why == Failure::Unsupported)
+                return checked.failure();
+            return Optional<Function>();
+        }
         for (TemplateArgument argument : read)
             given.append(argument);
     }
@@ -712,12 +690,13 @@ Checked ExpressionRules::consider_found(
     for (Declaration d : found) {
         if (auto t = d.as_template()) {
             CheckedSpan<const TemplateArgument> mine;
-            if (substituted)
-                mine = {written.data(), written.size()};
-            if (specified && (specified->ends.left_out >> next_given & 1)) {
+            if (specified &&
+                (specified->ends[next_given] & invalid_arguments)) {
                 next_given++;
                 continue;
             }
+            if (substituted)
+                mine = {written.data(), written.size()};
             if (specified)
                 mine = explicit_of({written.data(), written.size()},
                                    specified->ends, next_given++);
@@ -915,6 +894,9 @@ ExpressionRules::call_through(PostfixOperationCall call,
             return dependent_call(call.node, *target, arguments);
         return call_through(call, *target, arguments, written);
     }
+    /* [temp.dep.expr]/1: made at instantiation */
+    if (analysed->is_type_dependent())
+        return dependent_call(callee, *analysed, arguments);
     return called_value({.callee = callee,
                          .at = context.location(callee),
                          .parenthesis = context.location(call.parenthesis()),
@@ -935,13 +917,20 @@ ExpressionRules::called_value(const CallPlace &place, Expression target,
        operator() or a surrogate call function */
     if (type.as_class())
         return object_call(place, target, arguments, written);
-    auto pointer = InitializationRules(context).pointer_value(target);
-    if (!pointer)
-        return pointer.failure();
-    auto to = pointer->type().as_pointer();
+    /* [expr.mptr.oper]/6: "If the result of .* or ->* is a function, then
+       that result can be used only as the operand for the function call
+       operator ()." */
     Optional<FunctionType> function;
-    if (to)
-        function = to->pointee().as_function_type();
+    if (target.kind() == ExpressionKind::MemberPointerAccess)
+        function = type.as_function_type();
+    if (!function) {
+        auto pointer = InitializationRules(context).pointer_value(target);
+        if (!pointer)
+            return pointer.failure();
+        target = *pointer;
+        if (auto to = target.type().as_pointer())
+            function = to->pointee().as_function_type();
+    }
     if (!function)
         return context.ill_formed(
             place.parenthesis, "expr.call",
@@ -966,7 +955,7 @@ ExpressionRules::called_value(const CallPlace &place, Expression target,
                                  written, unranked, 0, &converted);
     if (!passed)
         return passed.failure();
-    return new (context) IndirectCall(place.at, *pointer, converted);
+    return new (context) IndirectCall(place.at, target, converted);
 }
 
 /* [expr.call]/7: "When a function is called, each parameter ([dcl.fct])

@@ -1,0 +1,12 @@
+_ZN4HeldIRKiEC2ES1_ weak comdat
+_ZN4HeldIRiE3setEi weak comdat
+_ZN4HeldIRiEC2ES0_ weak comdat
+_ZN5PlainIiE3setEi weak comdat
+_ZN5PlainIiEC2Ei weak comdat
+_ZNK4HeldIRKiE4moreEv weak comdat
+_ZNK4HeldIRKiE4sameEi weak comdat
+_ZNK4HeldIRiE4moreEv weak comdat
+_ZNK4HeldIRiE4sameEi weak comdat
+_ZNK5PlainIiE4sameEi weak comdat
+common global
+main global

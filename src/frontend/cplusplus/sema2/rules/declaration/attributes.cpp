@@ -14,6 +14,13 @@
  */
 #include "attributes.h"
 
+#include "../expression/expressions.h"
+#include "../initialization/initialization.h"
+#include "declarations.h"
+
+#include <bit>
+#include <algorithm>
+
 namespace cplusplus::sema2
 {
 
@@ -123,7 +130,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
        nonnull, returns_nonnull, alloc_size, alloc_align, malloc, pure,
        const, warn_unused_result, format, sentinel, access, nonstring,
        error and warning (a call's diagnostic); inlining and placement
-       hints: always_inline, noinline, cold, hot, leaf, artificial,
+       hints: noinline, cold, hot, leaf, artificial,
        externally_visible, nodebug, noipa, noclone, no_instrument_function
        and the sanitizers' */
     hint("unused"),
@@ -142,7 +149,6 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("nonstring"),
     hint("error"),
     hint("warning"),
-    hint("always_inline"),
     hint("noinline"),
     hint("cold"),
     hint("hot"),
@@ -210,6 +216,102 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("assert_shared_capability"),
     hint("return_capability"),
     hint("no_thread_safety_analysis"),
+    /* GCC's and clang's more: the alias analysis vcc does not do
+       (may_alias), promises about a pointer (noescape, assume_aligned,
+       restrict, noalias, allocator), hints to an optimizer or a linker
+       (flatten, minsize, noclone's kin, retain, tls_model, callback,
+       min_vector_width), instrumentation vcc does not add, a tail call only
+       a backtrace sees, and tools' and debuggers' annotations */
+    hint("may_alias"),
+    hint("noescape"),
+    hint("assume_aligned"),
+    hint("restrict"),
+    hint("noalias"),
+    hint("allocator"),
+    hint("flatten"),
+    hint("minsize"),
+    hint("no_icf"),
+    hint("no_reorder"),
+    hint("no_split_stack"),
+    hint("retain"),
+    hint("tls_model"),
+    hint("callback"),
+    hint("min_vector_width"),
+    hint("returns_twice"),
+    hint("no_profile_instrument_function"),
+    hint("no_sanitize_memory"),
+    hint("no_sanitize_thread"),
+    hint("disable_tail_calls"),
+    hint("cfi_canonical_jump_table"),
+    hint("analyzer_noreturn"),
+    hint("swift_attr"),
+    hint("preferred_type"),
+    hint("uninitialized"),
+    hint("enum_extensibility"),
+    hint("novtable"),
+    hint("reinitializes"),
+    hint("malloc_span"),
+    hint("noderef"),
+    hint("modular_format"),
+    hint("cf_returns_retained"),
+    hint("cf_consumed"),
+    hint("reentrant_capability"),
+    hint("consumable"),
+    hint("callable_when"),
+    hint("set_typestate"),
+    hint("test_typestate"),
+    hint("param_typestate"),
+    hint("return_typestate"),
+    hint("consumable_auto_cast_state"),
+    hint("consumable_set_state_on_read"),
+    hint("guarded_var"),
+    hint("pt_guarded_var"),
+    hint("exclusive_lock_function"),
+    hint("shared_lock_function"),
+    hint("unlock_function"),
+    hint("exclusive_trylock_function"),
+    hint("shared_trylock_function"),
+    hint("exclusive_locks_required"),
+    hint("shared_locks_required"),
+    hint("lock_returned"),
+    hint("assert_exclusive_lock"),
+    hint("assert_shared_lock"),
+    hint("code_align"),
+    /* GCC's of a symbol, and mode, of the type declared */
+    rule("weak", AttributeMeaning::Weak, vendor,
+         function | subject_bit(AttributeSubject::Variable),
+         "variables, functions, and classes", "ext:gnu_attributes", true),
+    rule("used", AttributeMeaning::Used, vendor,
+         function | subject_bit(AttributeSubject::Variable),
+         "variables with non-local storage, functions, and Objective-C methods",
+         "ext:gnu_attributes", true),
+    rule("constructor", AttributeMeaning::Constructor, vendor, function,
+         "functions", "ext:gnu_attributes", true),
+    rule("destructor", AttributeMeaning::Destructor, vendor, function,
+         "functions", "ext:gnu_attributes", true),
+    rule("section", AttributeMeaning::Section, vendor,
+         function | subject_bit(AttributeSubject::Variable),
+         "functions, global variables, Objective-C methods, and Objective-C "
+         "properties",
+         "ext:gnu_attributes", true),
+    rule("target", AttributeMeaning::Target, vendor, function, "functions",
+         "ext:gnu_attributes", true),
+    rule("gnu_inline", AttributeMeaning::GnuInline, vendor, function,
+         "functions", "ext:gnu_attributes", true),
+    rule("nothrow", AttributeMeaning::Nothrow, vendor, function, "functions",
+         "ext:gnu_attributes", true),
+    rule("overloadable", AttributeMeaning::Overloadable, vendor, function,
+         "functions", "ext:gnu_attributes", true),
+    rule("always_inline", AttributeMeaning::AlwaysInline, vendor, function,
+         "functions", "ext:gnu_attributes", true),
+    rule("aligned", AttributeMeaning::Aligned, vendor, anything, "",
+         "ext:gnu_attributes", true),
+    rule("packed", AttributeMeaning::Packed, vendor, anything, "",
+         "ext:gnu_attributes", true),
+    rule("mode", AttributeMeaning::Mode, vendor, anything, "",
+         "ext:gnu_attributes", true),
+    rule("type_visibility", AttributeMeaning::Visibility, vendor, anything, "",
+         "ext:gnu_attributes", true),
 });
 
 /* [dcl.attr.grammar]/5: an attribute on what it may not apply to, as
@@ -238,12 +340,276 @@ Checked misplaced(Context &context, const syntax::SyntaxAttribute &a,
     return done;
 }
 
-Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
-                  AttributeSubject subject)
+/* [ext:gnu_attributes]: the one string-literal argument of an attribute */
+Analysed<Name> string_argument(Context &context,
+                               const syntax::SyntaxAttribute &a)
 {
-    /* [dcl.align]: an alignment-specifier changes a layout */
-    if (a.other)
-        return context.not_yet(a.other, "dcl.align", "an alignment-specifier");
+    SyntaxElement only = syntax::attribute_only_argument(a.arguments);
+    if (auto text = context.string_name(only))
+        return *text;
+    return context.not_yet(a.name, "ext:gnu_attributes",
+                           "an attribute whose argument is not one "
+                           "string-literal");
+}
+
+/* [ext:gnu_attributes] visibility("default"), "hidden", "internal" (hidden
+   too, [impl.clang]) or "protected" of a function's or variable's symbol */
+Checked visibility(Context &context, const syntax::SyntaxAttribute &a,
+                   AttributeSubject subject,
+                   Optional<AttributeEffects &> effects)
+{
+    SyntaxElement only = syntax::attribute_only_argument(a.arguments);
+    bool token = only && only.is_token();
+    auto value = SymbolVisibility::Unsaid;
+    if (token && context.spells(only, "\"default\""))
+        value = SymbolVisibility::Default;
+    else if (token && (context.spells(only, "\"hidden\"") ||
+                       context.spells(only, "\"internal\"")))
+        value = SymbolVisibility::Hidden;
+    else if (token && context.spells(only, "\"protected\""))
+        value = SymbolVisibility::Protected;
+    /* (every symbol's without -fvisibility, which sema2 has none of) */
+    if (value == SymbolVisibility::Default &&
+        (!effects || subject == AttributeSubject::Class))
+        return done;
+    bool of_symbol = subject == AttributeSubject::Declared ||
+                     subject == AttributeSubject::Function ||
+                     subject == AttributeSubject::Variable;
+    if (value == SymbolVisibility::Unsaid || !effects || !of_symbol)
+        return context.not_yet(a.name, "ext:gnu_attributes",
+                               "a visibility other than default");
+    effects->symbol.visibility = value;
+    return done;
+}
+
+/* [ext:gnu_attributes] constructor or destructor, alone or with a
+   priority: "integer constant between 0 and 65535 inclusive" */
+Checked at_start_or_exit(Context &context, const syntax::SyntaxAttribute &a,
+                         AttributeMeaning meaning, AttributeEffects &effects)
+{
+    SyntaxElement only = syntax::attribute_only_argument(a.arguments);
+    if (only) {
+        uint64_t priority = UINT64_MAX;
+        if (only.is_token() &&
+            context.literal_kind(only) == LiteralKind::IntegerLiteral)
+            priority = context.integer_literal_value(only);
+        if (priority > 65535)
+            return context.not_yet(a.name, "ext:gnu_attributes",
+                                   "a constructor or destructor attribute "
+                                   "with this priority");
+        effects.symbol.priority = static_cast<uint16_t>(priority);
+    }
+    if (meaning == AttributeMeaning::Constructor)
+        effects.symbol.before_main = true;
+    else
+        effects.symbol.after_main = true;
+    return done;
+}
+
+/* [dcl.align]/1: alignas ( type-id ) is alignas ( alignof ( type-id ) );
+   [ext:gnu_attributes] aligned without an argument: the target's largest
+   alignment, 16 ([impl.clang]) */
+Checked alignment(Context &context, SyntaxElement at, SyntaxElement operand,
+                  bool alignas_, AttributeEffects &effects)
+{
+    effects.at = at;
+    effects.symbol.alignas_ = effects.symbol.alignas_ || alignas_;
+    uint32_t asked = 16;
+    if (operand) {
+        Location place = context.location(at);
+        Analysed<Expression> value = [&]() -> Analysed<Expression> {
+            ExpressionRules expressions(context);
+            if (operand.is_token() || !TypeId::accepts(operand.kind()))
+                return expressions.expression(operand);
+            auto type = DeclarationRules(context).type_id(operand);
+            if (!type)
+                return type.failure();
+            return expressions.measure(place, place, true, *type, none_value);
+        }();
+        if (!value)
+            return value.failure();
+        if (value->is_type_dependent() || value->is_value_dependent()) {
+            if (effects.symbol.dependent_alignment)
+                return context.not_yet(at, "dcl.align",
+                                       "a second dependent alignment");
+            effects.symbol.dependent_alignment = value->index();
+            return done;
+        }
+        auto found = alignment_value(context, place, *value, alignas_);
+        if (!found)
+            return found.failure();
+        asked = *found;
+    }
+    effects.symbol.alignment = std::max(effects.symbol.alignment, asked);
+    return done;
+}
+
+/* [dcl.align]/1: what an alignment-specifier may not be applied to, in
+   clang's words (none: it may) */
+Optional<const char *> not_aligned(AttributeSubject subject)
+{
+    switch (subject) {
+    case AttributeSubject::Type:
+        return "types";
+    case AttributeSubject::Parameter:
+        return "a function parameter";
+    case AttributeSubject::Enumeration:
+        return "an enumeration";
+    default:
+        return none_value;
+    }
+}
+
+/* an attribute with an effect, taken by the declaration */
+Checked effect(Context &context, const syntax::SyntaxAttribute &a,
+               AttributeMeaning meaning, AttributeEffects &effects)
+{
+    effects.at = a.name;
+    switch (meaning) {
+    case AttributeMeaning::Weak:
+        effects.symbol.weak = true;
+        return done;
+    case AttributeMeaning::Used:
+        effects.symbol.used = true;
+        return done;
+    case AttributeMeaning::GnuInline:
+        effects.symbol.gnu_inline = true;
+        return done;
+    case AttributeMeaning::AlwaysInline:
+        effects.symbol.always_inline = true;
+        return done;
+    case AttributeMeaning::Overloadable:
+        effects.symbol.overloadable = true;
+        return done;
+    case AttributeMeaning::Nothrow:
+        effects.symbol.nothrow = true;
+        return done;
+    case AttributeMeaning::Constructor:
+    case AttributeMeaning::Destructor:
+        return at_start_or_exit(context, a, meaning, effects);
+    case AttributeMeaning::Section: {
+        auto name = string_argument(context, a);
+        if (!name)
+            return name.failure();
+        effects.symbol.section = *name;
+        return done;
+    }
+    case AttributeMeaning::Target: {
+        auto features = string_argument(context, a);
+        if (!features)
+            return features.failure();
+        /* (target("default"): one version of several definitions) */
+        if (context.spells(syntax::attribute_only_argument(a.arguments),
+                           "\"default\""))
+            return context.not_yet(a.name, "ext:gnu_attributes",
+                                   "a function of several versions");
+        effects.symbol.target = *features;
+        return done;
+    }
+    case AttributeMeaning::Packed:
+        if (a.arguments)
+            return context.not_yet(a.name, "ext:gnu_attributes",
+                                   "a packed attribute with arguments");
+        effects.symbol.packed = true;
+        return done;
+    case AttributeMeaning::Aligned: {
+        SyntaxElement operand = syntax::attribute_only_argument(a.arguments);
+        if (a.arguments && !operand)
+            return context.not_yet(a.name, "ext:gnu_attributes",
+                                   "an aligned attribute of these arguments");
+        return alignment(context, a.name, operand, false, effects);
+    }
+    case AttributeMeaning::Mode: {
+        SyntaxElement mode = syntax::attribute_only_argument(a.arguments);
+        if (!mode || !mode.is_identifier() || effects.mode)
+            return context.not_yet(a.name, "ext:gnu_attributes",
+                                   "a mode attribute without one mode name, "
+                                   "or a second one");
+        effects.mode = mode;
+        return done;
+    }
+    default:
+        break;
+    }
+    return context.not_yet(a.name, "ext:gnu_attributes",
+                           "this attribute with an effect");
+}
+
+/* the integer type of 8, 16, 32, 64 or 128 bits a mode's first letter
+   names (QI, HI, SI, DI, TI), None for another letter; 64 bits is long
+   where it has them, as clang's int64_t */
+FundamentalType integer_of_mode(const Context &context, char size,
+                                bool is_signed)
+{
+    struct Row {
+        char size;
+        FundamentalType signed_, unsigned_;
+    };
+    static constexpr auto rows = std::to_array<Row>({
+        {.size = 'Q',
+         .signed_ = FundamentalType::SignedChar,
+         .unsigned_ = FundamentalType::UnsignedChar},
+        {.size = 'H',
+         .signed_ = FundamentalType::ShortInt,
+         .unsigned_ = FundamentalType::UnsignedShortInt},
+        {.size = 'S',
+         .signed_ = FundamentalType::Int,
+         .unsigned_ = FundamentalType::UnsignedInt},
+        {.size = 'D',
+         .signed_ = FundamentalType::LongInt,
+         .unsigned_ = FundamentalType::UnsignedLongInt},
+        {.size = 'T',
+         .signed_ = FundamentalType::Int128,
+         .unsigned_ = FundamentalType::UnsignedInt128},
+    });
+    for (Row row : rows) {
+        if (row.size != size)
+            continue;
+        if (size == 'D' && context.width(FundamentalType::LongInt) != 64)
+            row = {.size = 'D',
+                   .signed_ = FundamentalType::LongLongInt,
+                   .unsigned_ = FundamentalType::UnsignedLongLongInt};
+        if (is_signed)
+            return row.signed_;
+        return row.unsigned_;
+    }
+    return FundamentalType::None;
+}
+
+/* the floating-point type of a mode's first letter: SF and DF, XF (x87's
+   long double) and TF (binary128: long double where that is it, else
+   __float128); None for another letter */
+FundamentalType floating_of_mode(const Context &context, char size)
+{
+    if (size == 'S')
+        return FundamentalType::Float;
+    if (size == 'D')
+        return FundamentalType::Double;
+    if (size == 'X' && context.has_float128())
+        return FundamentalType::LongDouble;
+    if (size == 'T' && context.has_float128())
+        return FundamentalType::Float128;
+    if (size == 'T')
+        return FundamentalType::LongDouble;
+    return FundamentalType::None;
+}
+
+Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
+                  AttributeSubject subject,
+                  Optional<AttributeEffects &> effects)
+{
+    if (a.other) {
+        if (Optional<const char *> refused = not_aligned(subject))
+            return context.ill_formed(a.other, "dcl.align",
+                                      "'alignas' attribute cannot be applied "
+                                      "to {}",
+                                      *refused);
+        if (!effects || !AlignmentSpecifier::accepts(a.other.kind()))
+            return context.not_yet(a.other, "dcl.align",
+                                   "an alignment-specifier");
+        return alignment(context, a.other, syntax::alignment_operand(a.other),
+                         true, *effects);
+    }
     SourceReader::AttributeToken token = context.attribute_token(a);
     auto found = attribute_rule(context, a);
     DiagnosticText named;
@@ -277,14 +643,27 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         if (subject == AttributeSubject::Statement)
             return done;
         return misplaced(context, a, r, named.text(), subject);
-    /* GCC's visibility ("default"): a symbol's default visibility */
-    case AttributeMeaning::Visibility: {
-        SyntaxElement only = syntax::attribute_only_argument(a.arguments);
-        if (only && only.is_token() && context.spells(only, "\"default\""))
+    case AttributeMeaning::Visibility:
+        return visibility(context, a, subject, effects);
+    case AttributeMeaning::Weak:
+    case AttributeMeaning::Used:
+    case AttributeMeaning::Constructor:
+    case AttributeMeaning::Destructor:
+    case AttributeMeaning::Section:
+    case AttributeMeaning::Target:
+    case AttributeMeaning::GnuInline:
+    case AttributeMeaning::Nothrow:
+    case AttributeMeaning::Overloadable:
+    case AttributeMeaning::AlwaysInline:
+    case AttributeMeaning::Aligned:
+    case AttributeMeaning::Packed:
+    case AttributeMeaning::Mode:
+        if (effects)
+            return effect(context, a, r.meaning, *effects);
+        /* (it changes nothing where a function is not declared) */
+        if (r.meaning == AttributeMeaning::AlwaysInline)
             return done;
-        return context.not_yet(a.name, "ext:gnu_attributes",
-                               "a visibility other than default");
-    }
+        break;
     /* [abi:mangle.abi-tag]: a namespace's tags are not in its members'
        names (the namespace's name is) */
     case AttributeMeaning::AbiTag:
@@ -305,13 +684,14 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
 struct EachAttribute {
     Context &context;
     AttributeSubject subject = AttributeSubject::Declared;
+    Optional<AttributeEffects &> effects;
     Optional<Failed> failed;
 
     void operator()(const syntax::SyntaxAttribute &a)
     {
         if (failed)
             return;
-        if (Checked checked = attribute(context, a, subject); !checked)
+        if (Checked checked = attribute(context, a, subject, effects); !checked)
             failed = checked.failure();
     }
 };
@@ -370,10 +750,150 @@ Optional<const AttributeRule &> attribute_rule(Context &context,
     return none_value;
 }
 
-Checked attributes(Context &context, SyntaxElement seq,
-                   AttributeSubject subject)
+Analysed<uint32_t> alignment_value(Context &context, Location at,
+                                   Expression asked, bool alignas_)
 {
-    EachAttribute each{.context = context, .subject = subject, .failed = {}};
+    InitializationRules conversion(context,
+                                   {.kind = InitializedEntity::Kind::Argument,
+                                    .written = {},
+                                    .place = at});
+    auto value = conversion.converted_constant(
+        Type::fundamental(context.size_type()), asked, "requested alignment");
+    if (!value)
+        return value.failure();
+    if (!*value)
+        return context.ill_formed(at, "dcl.align",
+                                  "'aligned' attribute requires integer "
+                                  "constant");
+    uint64_t bytes = **value;
+    if (!bytes && alignas_)
+        return 0;
+    if (!std::has_single_bit(bytes))
+        return context.ill_formed(at, "dcl.align",
+                                  "requested alignment is not a power of 2");
+    if (bytes > (1u << 28))
+        return context.not_yet(at, "dcl.align", "an alignment this large");
+    return static_cast<uint32_t>(bytes);
+}
+
+Checked strict_enough(Context &context, Location at,
+                      const SymbolAttributes &asked, Type type)
+{
+    if (!asked.alignas_ || !asked.alignment || type.is_dependent())
+        return done;
+    if (auto reference = type.as_reference())
+        type = reference->referred();
+    auto natural = context.layout(type);
+    if (!natural || asked.alignment >= natural->alignment)
+        return done;
+    return context.ill_formed(at, "dcl.align",
+                              "requested alignment is less than minimum "
+                              "alignment of {} for type '{}'",
+                              ModelInteger{.value = natural->alignment}, type);
+}
+
+Checked no_effects(Context &context, const AttributeEffects &effects)
+{
+    if (!effects.at)
+        return done;
+    return context.not_yet(effects.at, "ext:gnu_attributes",
+                           "this attribute of this declaration");
+}
+
+Checked gnu_declarator(Context &context, SyntaxElement written,
+                       AttributeEffects &effects)
+{
+    if (!written)
+        return done;
+    if (SyntaxElement label = syntax::gnu_asm_label(written)) {
+        auto name = context.string_name(syntax::asm_label_name(label));
+        if (!name)
+            return context.not_yet(label, "ext:gnu_asm_label",
+                                   "an asm label of these characters");
+        effects.symbol.asm_label = *name;
+        effects.at = label;
+    }
+    ScratchFrame<SyntaxElement> specifiers(context.scratch);
+    syntax::gnu_attribute_specifiers(written, &specifiers);
+    for (SyntaxElement e : specifiers)
+        if (Checked checked =
+                attributes(context, e, AttributeSubject::Declared, effects);
+            !checked)
+            return checked;
+    return done;
+}
+
+/* [ext:gnu_attributes] mode (GCC manual, Common Variable Attributes): "the
+   data type for the declaration", "whichever type corresponds to the mode":
+   an integer type of the mode's width that keeps its signedness, a
+   floating-point type, or a complex type of one */
+Analysed<Type> type_of_mode(Context &context, SyntaxElement mode, Type type)
+{
+    struct Named {
+        const char *name;
+        char size;
+        /* I, F or C; P: an integer of a pointer's width */
+        char form;
+    };
+    static constexpr auto modes = std::to_array<Named>({
+        {.name = "QI", .size = 'Q', .form = 'I'},
+        {.name = "HI", .size = 'H', .form = 'I'},
+        {.name = "SI", .size = 'S', .form = 'I'},
+        {.name = "DI", .size = 'D', .form = 'I'},
+        {.name = "TI", .size = 'T', .form = 'I'},
+        {.name = "byte", .size = 'Q', .form = 'I'},
+        {.name = "word", .size = 'D', .form = 'P'},
+        {.name = "pointer", .size = 'D', .form = 'P'},
+        {.name = "unwind_word", .size = 'D', .form = 'P'},
+        {.name = "SF", .size = 'S', .form = 'F'},
+        {.name = "DF", .size = 'D', .form = 'F'},
+        {.name = "XF", .size = 'X', .form = 'F'},
+        {.name = "TF", .size = 'T', .form = 'F'},
+        {.name = "SC", .size = 'S', .form = 'C'},
+        {.name = "DC", .size = 'D', .form = 'C'},
+        {.name = "XC", .size = 'X', .form = 'C'},
+        {.name = "TC", .size = 'T', .form = 'C'},
+    });
+    SourceReader::AttributeToken written =
+        context.attribute_token({.name = mode});
+    CvQualifiers cv;
+    if (!type.as_array())
+        cv = type.qualifiers();
+    for (Named m : modes) {
+        if (!written.names(m.name))
+            continue;
+        FundamentalType of = FundamentalType::None;
+        if (m.form == 'I' || m.form == 'P') {
+            char size = m.size;
+            if (m.form == 'P' && context.pointer_layout().size == 4)
+                size = 'S';
+            if (type.is_integral() &&
+                type.fundamental_type() != FundamentalType::Bool)
+                of = integer_of_mode(
+                    context, size, context.is_signed(type.fundamental_type()));
+        } else if ((m.form == 'F' && type.is_floating_point()) ||
+                   (m.form == 'C' && type.as_complex())) {
+            of = floating_of_mode(context, m.size);
+        }
+        if (of == FundamentalType::None)
+            break;
+        Type made = Type::fundamental(of);
+        if (m.form == 'C')
+            made = context.complex_of(made);
+        return made.qualified(cv);
+    }
+    return context.not_yet(mode, "ext:gnu_attributes",
+                           "this mode of a declaration of this type");
+}
+
+Checked attributes(Context &context, SyntaxElement seq,
+                   AttributeSubject subject,
+                   Optional<AttributeEffects &> effects)
+{
+    EachAttribute each{.context = context,
+                       .subject = subject,
+                       .effects = effects,
+                       .failed = {}};
     syntax::each_attribute(seq, each);
     if (each.failed)
         return *each.failed;

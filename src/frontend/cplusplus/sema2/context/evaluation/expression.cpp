@@ -85,6 +85,11 @@ Evaluated Evaluator::conversion(Expression e)
     /* /5.15: "a reinterpret_cast" is not a core constant expression */
     if (!casts_addresses() && e.written_cast() == WrittenCast::Reinterpret)
         return violated(Violation::ReinterpretCast, e);
+    /* (the member it designates is known by its declaration: a
+       reinterpret_cast changes the class it is a member of) */
+    if (e.written_cast() == WrittenCast::Reinterpret &&
+        e.operand().type().as_member_pointer())
+        return violated(Violation::ReinterpretCast, e);
     switch (e.conversion()) {
     /* [conv.array]/1: "a pointer to the first element of the array";
        [conv.func]/1 */
@@ -126,6 +131,8 @@ Evaluated Evaluator::conversion(Expression e)
         FundamentalType to = e.type().representation();
         /* [conv.bool]/1: "A ... null pointer value ... is converted to
            false" */
+        if (e.operand().type().as_pointer() && of_weak(operand.address()))
+            return violated(Violation::None, e);
         if (from == FundamentalType::None ||
             from == FundamentalType::StdNullptrT)
             return value(static_cast<uint64_t>(operand.value != 0));
@@ -185,6 +192,9 @@ Evaluated Evaluator::conversion(Expression e)
     case ConversionKind::Qualification:
     case ConversionKind::Identity:
     case ConversionKind::FunctionPointer:
+    /* (the member it designates is known by its declaration) */
+    case ConversionKind::MemberOfBase:
+    case ConversionKind::MemberOfDerived:
         break;
     }
     return prvalue(e.operand());
@@ -247,6 +257,8 @@ Evaluated Evaluator::binary(Expression e)
         high_half = left_high;
         return wide_binary(e, whole(left, left_type), second);
     }
+    if (left_type.as_member_pointer() && right_type.as_member_pointer())
+        return member_pointers_equal(e, left.value, right.value);
     if (left_type.representation() == FundamentalType::None ||
         right_type.representation() == FundamentalType::None ||
         left_type.fundamental_type() == FundamentalType::StdNullptrT)
@@ -434,6 +446,12 @@ Evaluated Evaluator::node(Expression e)
         return value(frame.object);
     case ExpressionKind::AddressOf:
         return locate(e.operand());
+    /* (a glvalue, never a prvalue) */
+    case ExpressionKind::MemberPointerAccess:
+        break;
+    /* [expr.unary.op]/3: member-pointer-value.h's form */
+    case ExpressionKind::MemberAddress:
+        return value(MemberPointerValue::of(*e.declaration()));
     /* [expr.log.and]/1: "the second operand is not evaluated if the first
        operand is false"; [expr.log.or]/1: "if the first operand evaluates
        to true" */

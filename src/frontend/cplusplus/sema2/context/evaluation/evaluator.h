@@ -283,6 +283,8 @@ class Evaluator
     [[gnu::cold]] Evaluated wide_overflow(Expression e);
     /* ---- pointers (pointer.cpp) ---- */
     Evaluated pointer_binary(Expression e, uint64_t left, uint64_t right);
+    Evaluated member_pointers_equal(Expression comparison, uint64_t left,
+                                    uint64_t right);
     Evaluated pointer_sum(Expression at, Type pointer, ConstantAddress from,
                           int64_t elements);
     Evaluated pointer_difference(Expression at, Type pointer,
@@ -292,11 +294,17 @@ class Evaluator
     /* the array an element of type `element` is in */
     bool array_of(ConstantAddress at, Type element, FoundSubobject &found);
     Optional<Type> root_type(ConstantAddress at) const;
+    /* [ext:gnu_attributes]: it is of a weak function or variable, whose
+       address may be null or another's */
+    bool of_weak(ConstantAddress address) const;
     /* ---- glvalues (object.cpp) ---- */
     /* the object or function a glvalue designates; `extend`: bound to a
        reference whose lifetime a temporary gets ([class.temporary]/6) */
     Evaluated locate(Expression glvalue, bool extend = false);
     Evaluated locate_name(Expression name);
+    Evaluated locate_through_pointer(Expression access);
+    Evaluated member_object(Expression access, ConstantAddress object,
+                            Class owner);
     Evaluated temporary(Expression materialize, bool extend);
     Evaluated base_to_derived(Expression at, ConstantAddress object, Type base,
                               Type derived);
@@ -396,10 +404,15 @@ class Evaluator
     arithmetic_builtin(Expression call, BuiltinId id,
                        CheckedSpan<const uint64_t> operands) const;
     /* a call of `f` for the object `object`, with the arguments of
-       `call` when it has them */
+       `call` when it has them; `bound`: the parameters made already */
     Evaluated invoke(Expression call, Function f, ConstantAddress object,
-                     ConstantAddress into, bool arguments);
+                     ConstantAddress into, bool arguments,
+                     Optional<uint32_t> bound = {});
     bool bind_parameters(Expression call, Function f);
+    bool bind_parameter(Expression call, Function f, Type type,
+                        Expression argument);
+    Optional<Function> member_pointer_callee(Expression call,
+                                             ConstantAddress &object);
     /* [class.virtual]/2: the final overrider of `f` for the object, which
        becomes that function's */
     Optional<Function> dynamic_overrider(Expression call, Function f,

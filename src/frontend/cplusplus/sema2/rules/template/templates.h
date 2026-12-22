@@ -86,7 +86,6 @@ Checked atomic_constraints_bool(Context &context, Expression e);
 struct FunctionSignature {
     Type returns;
     ParameterList parameters;
-    CvQualifiers object;
     TemplateConstraints constraints;
 };
 
@@ -123,6 +122,25 @@ class TemplateRules
        when it is used (odr-used, or needed for a constant): its body
        instantiated, once */
     Checked define(Function used);
+    /* [temp.inst]/3: a static data member of a class template
+       specialization likewise: its initializer instantiated, and the
+       bound its type has from it */
+    Checked define(Variable used);
+    /* a variable's name in an expression: [temp.inst]/3, its definition is
+       instantiated when it is used so as to require it (odr-used, a
+       constant's, or for the bound of its type) */
+    Checked variable_named(Variable named);
+    /* [temp.inst]/4: a function chosen or named in an unevaluated operand
+       has its definition instantiated only where that matters: its return
+       type is deduced, or it is constexpr (a constant expression in the
+       operand may call it) */
+    Checked function_named(Function named);
+    /* [temp.point]/7: the uses that waited for a definition later in the
+       translation unit, at its end */
+    void define_awaited();
+    /* [except.spec]/13, [temp.inst]/15: the exception specification of
+       `used` is needed: a specialization's is instantiated, once */
+    Checked exception_needed(Function used);
     /* [temp.spec]/4, [temp.inst]/2: the specialization of the class
        template `of` for `arguments`, its definition instantiated */
     Analysed<Class>
@@ -221,6 +239,15 @@ class TemplateRules
        (false: of no such class) */
     bool enclose(Template of, Substitution &substitution);
 
+    /* [dcl.align]: `made`, an entity of `type`, aligned as `pattern` */
+    /* [dcl.fct.spec]/4: `made` is explicit as `pattern` is with the
+       arguments */
+    Checked instantiate_explicit(Substitution &substitution, Function pattern,
+                                 Function made);
+    Checked instantiate_alignment(Substitution &substitution,
+                                  Declaration pattern, Declaration made,
+                                  Type type);
+
     /* [temp.point]/7: a point of instantiation of the destructors put
        off by a class's instantiation may be the end of the translation
        unit, where the classes they use are complete */
@@ -252,7 +279,21 @@ class TemplateRules
                               CheckedSpan<const TemplateArgument> arguments);
     Checked instantiate_member(Substitution &substitution, Class made,
                                Declaration member);
-    Checked instantiate_definition(Function used);
+    /* what of a specialization is needed, from its pattern */
+    enum class Needed : uint8_t { Definition, ExceptionSpecification };
+    Checked instantiate_definition(Function used, Needed needed);
+    Checked instantiate_definition(Variable used, Variable pattern);
+    Checked instantiation_state(Instantiation state) const;
+    /* [temp.class.spec.mfunc]/1: the template the class specialization
+       `made` was instantiated from (a partial specialization or the
+       primary), its arguments appended to `arguments` */
+    Analysed<Template>
+    instantiated_with(Class made, OwnedArray<TemplateArgument> &arguments);
+    Checked instantiate_needed(Substitution &substitution, Function used,
+                               Function pattern, Needed needed);
+    Checked instantiate_exception(Substitution &substitution, Function used,
+                                  Function pattern);
+    void bind_parameters(Substitution &substitution, Scope pattern);
     /* [temp.inst]/3, [temp.friend] */
     Checked instantiate_friends(Substitution &substitution, Class pattern,
                                 Class made);
@@ -446,6 +487,8 @@ class Substitution
     Analysed<Expression> scoped_call(Expression callee, Location at,
                                      const ScratchFrame<Expression> &operands);
     Analysed<Expression> scoped_name(Expression pattern);
+    Analysed<Optional<Expression>> scoped_member_address(Location at,
+                                                         Expression named);
     Analysed<MemberLookup> dependent_member(Expression pattern);
     Analysed<bool> requirement(Expression pattern);
     /* a substituted expression (none: invalid with these arguments, its

@@ -199,7 +199,10 @@ struct Storage {
         /* how many parentheses it is written in ([expr.prim.paren]), which
            change nothing but how it is printed */
         uint8_t parentheses = 0;
-        bool lowering_nonconstant = false;
+        bool lowering_nonconstant : 1 = false;
+        /* [over.match.oper]/2: a call written as an assignment operator,
+           whose right operand is sequenced before the left ([expr.ass]/1) */
+        bool right_first : 1 = false;
         Location where;
         /* Literal: [lex.icon] an integer literal's value, in two halves
            (a uint64_t would make every record 8-aligned) */
@@ -231,10 +234,6 @@ struct Storage {
         struct Called {
             DeclarationIndex function;
             Run<ExpressionIndex> arguments;
-            /* [over.match.oper]/2: of an assignment's operator function,
-               the right operand is sequenced before the left
-               ([expr.ass]/1) */
-            bool right_first = false;
         };
         /* IndirectCall: the function pointer and the arguments */
         struct CalledThrough {
@@ -315,6 +314,9 @@ struct Storage {
                 ExpressionIndex object;
             } in;
             bool arrow;
+            /* (an UnresolvedName: found in `scope` by a qualified name,
+               which argument-dependent lookup does not follow) */
+            bool qualified;
             /* [temp.dep.candidate]: of a dependent call's name, the
                declarations made before its template's definition (the
                ones its ordinary lookup may find) end before this one */
@@ -574,6 +576,8 @@ struct Storage {
         ScopeIndex members;
         /* [temp.spec]/4: the specialization it is, if one */
         Optional<SpecializationIndex> specialization;
+        /* [dcl.align]: the alignment its class-head asks for, if any */
+        Optional<SymbolAttributesIndex> attributes;
         /* [temp.inst]/1: the class its definition was instantiated from */
         Optional<DeclarationIndex> instantiation_pattern;
         /* [temp.inst]/2: its definition, instantiated (a specialization's) */
@@ -617,19 +621,20 @@ struct Storage {
            a virtual function; its virtual table's function slots
            ([abi:vtable-components]), its primary base's first */
         bool polymorphic = false;
-        uint32_t vtable_functions = 0;
         /* [class.pre]/5: its class-virt-specifier final */
         bool final_ = false;
+        /* [abi:class-types]: "POD for the purpose of layout" (C++03's
+           POD); it is or has a subobject that is an empty class */
+        bool pod_for_layout = false;
+        bool holds_empty = false;
+        uint32_t vtable_functions = 0;
         /* [class.derived]/2: its direct base classes, a run of `bases` */
         BaseIndex first_base;
         uint32_t base_count = 0;
         /* [temp.dep.type]: a pattern's dependent bases */
         DependentBaseIndex first_dependent_base;
         uint32_t dependent_base_count = 0;
-        /* [abi:class-types]: "POD for the purpose of layout" (C++03's
-           POD); its data size, dsize (its size when a POD) */
-        bool pod_for_layout = false;
-        bool holds_empty = false;
+        /* [abi:class-types]: its data size, dsize (its size when a POD) */
         uint64_t data_size = 0;
         /* [abi:class-types]: its size and alignment in bytes, laid out
            when it is completed (0: not laid out, a member's type has no
@@ -723,6 +728,8 @@ struct Storage {
         bool static_member = false;
         /* [dcl.fct.spec]/3: a constructor declared explicit */
         bool explicit_ = false;
+        /* ... /4: explicit ( constant-expression ), value-dependent */
+        Optional<ExpressionIndex> explicit_condition;
         /* [class.ctor]: a constructor; its ctor-initializer's
            mem-initializers ([class.base.init]): the base class or data
            member each initializes, and its initializer, in step */
@@ -758,6 +765,8 @@ struct Storage {
            or a class template specialization's member's */
         Instantiation instantiation{};
         Explicitly explicitly{};
+        /* [ext:gnu_attributes]: what is asked of its symbol, if anything */
+        Optional<SymbolAttributesIndex> symbol;
     };
     struct VariableRecord {
         StoredType type;
@@ -769,6 +778,7 @@ struct Storage {
         bool mutable_ = false;
         /* [dcl.constinit] */
         bool constinit_ = false;
+        bool thread_ = false;
         StorageDuration duration{};
         /* its initializer's constant value, once evaluated; of a
            non-static data member, its offset in bytes in its class
@@ -782,6 +792,15 @@ struct Storage {
         Optional<DeclarationIndex> instantiated_from;
         /* [temp.spec]/4: of a variable template's specialization */
         Optional<SpecializationIndex> specialization;
+        /* [temp.static]/1: of a class template: defined outside it, and
+           initialized there */
+        bool defined_outside = false;
+        bool initialized_outside = false;
+        /* [temp.inst]/3: such a member's definition, instantiated */
+        Instantiation instantiation{};
+        Explicitly explicitly{};
+        /* [ext:gnu_attributes]: what is asked of its symbol, if anything */
+        Optional<SymbolAttributesIndex> symbol;
         uint64_t value = 0;
         /* [dcl.spec.auto]/1: the declared type of a templated variable that
            each instantiation deduces (`type` is dependent) */
@@ -792,6 +811,9 @@ struct Storage {
         /* [basic.def]: where it is defined, when declared before */
         Optional<Location> defined_at;
     };
+    Table<SymbolAttributesIndex, SymbolAttributes> symbol_attributes;
+    Table<ExceptionSpecificationIndex, ExceptionSpecification>
+        exception_specifications;
     Table<ExpressionIndex, ExpressionRecord> expressions;
     Table<StatementIndex, StatementRecord> statements;
     List<StatementIndex> statement_lists;

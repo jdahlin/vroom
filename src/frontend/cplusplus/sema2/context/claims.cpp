@@ -45,6 +45,15 @@ bool write_function(FunctionType function, common::Buffer *out)
     if (function.is_variadic())
         print(out, separator, "...");
     print(out, ")");
+    FunctionQualifiers of = function.qualifiers();
+    if (of.cv.const_)
+        print(out, " const");
+    if (of.cv.volatile_)
+        print(out, " volatile");
+    if (of.ref == RefQualifier::Lvalue)
+        print(out, " &");
+    if (of.ref == RefQualifier::Rvalue)
+        print(out, " &&");
     if (function.is_noexcept())
         print(out, " noexcept");
     print(out, ">");
@@ -216,8 +225,9 @@ void Context::write_declaration_claims(common::Buffer *out)
             if (variable->is_defined() && array && !array->has_bound())
                 continue;
         } else if (auto function = d.as_function()) {
-            /* (a member function's qualifiers are not in the type yet) */
-            if (function->object_qualifiers().any() || function->is_noreturn())
+            if (function->is_noreturn() ||
+                function->parameters().exception_state() !=
+                    ExceptionState::Known)
                 continue;
             type = function_type(function->return_type(),
                                  function->declared_parameters());

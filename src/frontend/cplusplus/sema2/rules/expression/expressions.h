@@ -39,6 +39,9 @@ struct MemberLookup {
     bool dependent = false;
 };
 
+/* the state of an exception specification whose analysis failed */
+ExceptionState failed_exception(Failed failed);
+
 /* [class.dtor]: what destroying an object of class `c` is, seen from a
    context that is no friend of the trait's asker */
 struct Destruction {
@@ -47,12 +50,14 @@ struct Destruction {
     /* declared, or implicitly, public */
     bool public_ = true;
     bool nothrow = true;
+    /* a destructor whose exception specification is not known */
+    Optional<Function> unknown;
     bool accessible() const
     {
         return !subobject_deleted && public_;
     }
 };
-Destruction destruction(Class c);
+Destruction destruction(Context &context, Class c);
 
 /* [expr.cast]/4: the casts a written one may perform the conversions of */
 bool cast_by_static(WrittenCast kinds);
@@ -74,6 +79,9 @@ class ExpressionRules
        call, a return, an explicit conversion or a template argument */
     Analysed<Expression> operand_of_target(SyntaxElement written);
 
+    /* [expr.mptr.oper]/6: `e` is no function that .* or ->* results in,
+       whose one use is a call */
+    Checked not_member_function(Expression e);
     /* [conv]/5: `e` contextually converted to bool; none when it is not */
     Analysed<Optional<Expression>> contextually_converted(Location at,
                                                           Expression e);
@@ -83,10 +91,28 @@ class ExpressionRules
         return contextually_converted(context.location(at), e);
     }
     Failed not_contextually_bool(Location at, Expression e);
+
     /* [except.spec]/6 */
-    static bool potentially_throwing(Expression e);
+    Analysed<bool> potentially_throwing(Expression e);
+    /* [except.spec]/2: what a noexcept-specifier's constant-expression
+       specifies */
+    Analysed<ExceptionSpecification>
+    exception_specification(Location at, Expression argument,
+                            const char *what = "noexcept specifier argument");
+    /* the error of `needed`'s not known yet */
+    Failed exception_unknown(Location at, Function needed);
+    /* [expr.call]/1: a call of `target`, no function's name, at `place`
+       (`callee` when it is written); the parentheses at `parenthesis` and
+       `end` */
+    Analysed<Expression> call_of(SyntaxElement callee, Location place,
+                                 Location parenthesis, Location end,
+                                 Expression target,
+                                 const ScratchFrame<Expression> &arguments,
+                                 const ScratchFrame<SyntaxElement> &written);
+    /* noexcept(operand), its operand analysed */
+    Analysed<Expression> noexcept_of(Location at, Expression operand);
     /* [impl.clang]: `e` has a side effect or calls a function, which may */
-    static bool may_have_side_effects(Expression e);
+    static bool may_have_side_effects(Context &context, Expression e);
 
     /* [temp.dep.expr]: the operation `form` (`op`) of `operands`, kept
        for instantiation when one of them is type-dependent; none when
@@ -106,6 +132,10 @@ class ExpressionRules
     Expression made_dependent(Location at, DependentForm form, uint8_t op,
                               CheckedSpan<const Expression> operands,
                               Optional<Type> type);
+
+    /* the size or alignment of `operand` (of the expression `measured`) */
+    Analysed<Expression> measure(Location at, Location written, bool alignof_,
+                                 Type operand, Optional<Expression> measured);
 
   private:
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
@@ -134,10 +164,34 @@ class ExpressionRules
     Checked not_being_deduced(SyntaxElement identifier, Name name,
                               Optional<Declaration> found);
     Analysed<Expression> unary_operation(UnaryOperation written);
+    /* [expr.unary.op]/3, /4: &C::m (pointer-to-member.cpp) */
+    Analysed<Optional<Expression>> address_of_member(UnaryOperation written);
+    /* (`at` the &, `name` the member's name, `naming` the class the
+       qualifier names) */
+    Analysed<Optional<Expression>> member_address(Location at, Location name,
+                                                  const LookupResult &found,
+                                                  Class naming);
+    Expression pointer_to(Location at, Declaration member);
+    /* [expr.mptr.oper] */
+    Analysed<Expression>
+    pointer_to_member_operation(PointerToMemberOperation written);
+    Analysed<Expression> member_pointer_values(Location at, bool arrow,
+                                               Expression left,
+                                               Expression right);
+    Failed incompatible_object(Location at, const char *spelling, bool arrow,
+                               Type pointer, Type object);
+    Analysed<Optional<Type>>
+    composite_member_pointer(Location at, Expression &left, Expression &right);
+    Optional<Type> common_class(Type a, Type b);
+    Analysed<Expression> member_pointer_comparison(Location at,
+                                                   BinaryOperator op,
+                                                   Expression left,
+                                                   Expression right);
+    Analysed<Expression> member_pointer_cast(Location at, Type result,
+                                             Expression value,
+                                             WrittenCast kinds);
     /* [expr.sizeof], [expr.alignof] */
     Analysed<Expression> size_or_alignment(UnaryOperation written);
-    Analysed<Expression> measure(Location at, Location written, bool alignof_,
-                                 Type operand, Optional<Expression> measured);
     [[gnu::cold, gnu::noinline]] Failed incomplete_operand(Location at,
                                                            const char *label,
                                                            const char *spelled,
@@ -293,6 +347,8 @@ class ExpressionRules
     Analysed<Expression> offset_of(Location at, Expression designated);
     /* [temp.names]/1 */
     Analysed<Expression> template_id(SimpleTemplateId written);
+    /* [expr.prim.this]: the type of `*this`, where there is one */
+    Optional<Type> this_object();
     /* [expr.prim.req] (requires-expression.cpp) */
     Analysed<Expression> requires_expression(RequiresExpression written);
     Analysed<Expression> requirement(cplusplus::Requirement written);
@@ -405,18 +461,10 @@ class ExpressionRules
         const ScratchFrame<SyntaxElement> &written, Location closing,
         Optional<SyntaxElement> specified = none_value,
         Optional<CheckedSpan<const TemplateArgument>> substituted = none_value);
-    /* each template's explicit arguments' end in the list of them all; bit
-       i of `left_out`: the i-th cannot take the arguments as written */
-    struct ExplicitEnds {
-        std::array<uint32_t, 16> end;
-        uint32_t left_out;
-    };
-    /* [temp.arg.explicit]/3, [temp.deduct]/2: "The specified template
-       arguments must match the template parameters in kind (i.e., type,
-       non-type, template).  There must not be more arguments than there are
-       parameters": no candidate otherwise */
-    Analysed<bool> could_take(Template t,
-                              const ScratchFrame<SyntaxElement> &items);
+    using ExplicitEnds = std::array<uint32_t, 16>;
+    /* (in an end: the arguments are none of this template's,
+       [temp.deduct]/2) */
+    static constexpr uint32_t invalid_arguments = 1u << 31;
     /* a function template argument-dependent lookup finds, called by a
        template-id or an instantiation's explicit arguments */
     Analysed<Optional<Function>>

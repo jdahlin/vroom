@@ -60,10 +60,12 @@ DeclarationRules::condition_variable(ConditionDeclaration written)
     auto meaning = declarator(declared, *specified);
     if (!meaning)
         return meaning.failure();
-    if (Checked checked =
-            entity_attributes(context, specifiers.attributes, *meaning,
-                              meaning->declared(false, false));
-        !checked)
+    meaning =
+        entity_attributes(context, specifiers.attributes, specifiers.effects,
+                          {}, *meaning, meaning->declared(false, false));
+    if (!meaning)
+        return meaning.failure();
+    if (Checked checked = no_effects(context, meaning->effects); !checked)
         return checked.failure();
     if (meaning->function || meaning->type.as_function_type())
         return context.ill_formed(meaning->id, "stmt.pre",
@@ -95,10 +97,12 @@ DeclarationRules::range_declaration(cplusplus::ForRangeDeclaration written)
     auto meaning = declarator(declared, *specified);
     if (!meaning)
         return meaning.failure();
-    if (Checked checked =
-            entity_attributes(context, specifiers.attributes, *meaning,
-                              meaning->declared(false, false));
-        !checked)
+    meaning =
+        entity_attributes(context, specifiers.attributes, specifiers.effects,
+                          {}, *meaning, meaning->declared(false, false));
+    if (!meaning)
+        return meaning.failure();
+    if (Checked checked = no_effects(context, meaning->effects); !checked)
         return checked.failure();
     if (meaning->function || meaning->type.as_function_type())
         return context.ill_formed(meaning->id, "stmt.ranged",

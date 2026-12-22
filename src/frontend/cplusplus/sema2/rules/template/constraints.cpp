@@ -237,9 +237,13 @@ Analysed<bool> Substitution::requirement(Expression pattern)
     Expression e = **substituted;
     /* [expr.prim.req.compound]/1: "If the noexcept specifier is present,
        E shall not be a potentially-throwing expression ([except.spec])." */
-    if (pattern.requirement_noexcept() &&
-        ExpressionRules::potentially_throwing(e))
-        return false;
+    if (pattern.requirement_noexcept()) {
+        auto throwing = ExpressionRules(context).potentially_throwing(e);
+        if (!throwing)
+            return throwing.failure();
+        if (*throwing)
+            return false;
+    }
     Optional<Expression> constraint = pattern.requirement_constraint();
     if (!constraint)
         return true;
