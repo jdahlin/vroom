@@ -375,7 +375,7 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
        for them all */
     bool rest = bound && given.size() < *bound;
     bool hole = rest;
-    for (const Optional<Expression> &element_given : given)
+    for (Optional<Expression> element_given : given)
         hole = hole || !element_given;
     Analysed<Expression> omitted(cursor.list);
     if (hole)
@@ -383,7 +383,7 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
     if (!omitted)
         return omitted.failure();
     ScratchFrame<Expression> listed(context.scratch);
-    for (const Optional<Expression> &element_given : given)
+    for (Optional<Expression> element_given : given)
         listed.append(element_given.value_or(*omitted));
     if (rest)
         listed.append(*omitted);
