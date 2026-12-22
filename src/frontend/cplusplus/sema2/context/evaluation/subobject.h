@@ -1,0 +1,156 @@
+/*
+ * subobject.h: the subobjects of an object of constant evaluation, found
+ * by their offset and type (memory.h): what an address alone does not say
+ * is which array it is an element of ([expr.add]/4) and whether it is in
+ * the active member of a union ([class.union]/2).
+ */
+#pragma once
+
+#include "../context.h"
+#include "memory.h"
+
+namespace cplusplus::sema2
+{
+
+/* how many union objects one of `type` has (each element's, each
+   member's), which number them in order; none: more than are kept */
+Optional<uint32_t> union_objects(Type type);
+inline constexpr uint32_t unkept_unions = 1U << 30;
+/* the types of one object read as the other is no reinterpretation: the
+   same but for cv, or both pointers ([conv.qual]/2: similar types) */
+bool same_object_type(Type a, Type b);
+/* a value held in 64 bits: arithmetic, enumeration, pointer,
+   std::nullptr_t, or pointer to member (member-pointer-value.h) */
+bool is_scalar_value(Type type);
+/* [ext:gnu_int128]: __int128 or its unsigned type, whose value is two
+   words (a variable's is kept as an object) */
+bool is_wide(Type type);
+
+/* the subobject of a type at an offset */
+struct FoundSubobject {
+    /* the array it is an element of: where its first element is and how
+       many it has (any other object: itself, one, [expr.add]/4's note; none
+       known: an array of unknown bound) */
+    uint32_t first = 0;
+    Optional<uint32_t> count = 1U;
+    /* the number of its own first union */
+    uint32_t union_ = 0;
+    /* the union members on the way to it (ConstantAddress::union_path) */
+    uint32_t path = 0;
+    /* not there: it is in a member of this union that is not active */
+    Optional<Class> inactive;
+};
+/* the subobject of type `target` at `offset` of an object of type `root`;
+   `active` its unions' active members (none: any member) */
+bool find_subobject(const Context &context, Type root, uint32_t offset,
+                    Type target, Optional<const uint16_t &> active,
+                    FoundSubobject &found);
+
+/* a place in an object that holds a value of its own */
+struct ValuePlace {
+    enum class Kind : uint8_t {
+        Scalar,
+        BitField,
+        /* a run of arithmetic elements, `count` of them */
+        Elements,
+        Reference,
+        VirtualTablePointer
+    };
+    Kind kind = Kind::Scalar;
+    uint32_t offset = 0;
+    Type type;
+    uint32_t count = 1;
+    Optional<DataMember> member;
+    bool is_mutable = false;
+};
+
+/* every place of an object of `type` at `offset`, in order, to
+   `visit(ValuePlace)`, false to stop; of a union, its active member's
+   (`unions`: the number of the first) */
+template <class Visit>
+bool each_value(const Context &context, Type type, uint32_t offset,
+                const ConstantView &view, uint32_t &unions, bool is_mutable,
+                Visit &visit);
+
+template <class Visit>
+bool each_member_value(const Context &context, Class c, uint32_t offset,
+                       const ConstantView &view, uint32_t &unions,
+                       bool is_mutable, Visit &visit)
+{
+    Optional<uint16_t> active;
+    if (c.key() == ClassKey::Union)
+        active = view.active[unions++];
+    if (c.is_polymorphic() && !c.primary_base() &&
+        !visit(ValuePlace{.kind = ValuePlace::Kind::VirtualTablePointer,
+                          .offset = offset,
+                          .type = Type::of_class(c)}))
+        return false;
+    for (BaseClass base : c.bases())
+        if (!each_member_value(context, base.base,
+                               offset + static_cast<uint32_t>(base.offset),
+                               view, unions, is_mutable, visit))
+            return false;
+    uint16_t position = 0;
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        Type type = member->type();
+        position++;
+        if (active && *active != position) {
+            unions += union_objects(type).value_or(0);
+            continue;
+        }
+        uint32_t at = offset + static_cast<uint32_t>(member->offset());
+        bool changes = is_mutable || member->is_mutable();
+        bool more = false;
+        if (member->bit_width())
+            more = visit(ValuePlace{.kind = ValuePlace::Kind::BitField,
+                                    .offset = at,
+                                    .type = type,
+                                    .member = *member,
+                                    .is_mutable = changes});
+        else
+            more = each_value(context, type, at, view, unions, changes, visit);
+        if (!more)
+            return false;
+    }
+    return true;
+}
+
+template <class Visit>
+bool each_value(const Context &context, Type type, uint32_t offset,
+                const ConstantView &view, uint32_t &unions, bool is_mutable,
+                Visit &visit)
+{
+    if (auto c = type.as_class())
+        return each_member_value(context, *c, offset, view, unions, is_mutable,
+                                 visit);
+    if (auto array = type.as_array()) {
+        if (!array->has_bound())
+            return true;
+        Type element = array->element();
+        if (element.is_arithmetic() || element.is_enumeration())
+            return visit(ValuePlace{.kind = ValuePlace::Kind::Elements,
+                                    .offset = offset,
+                                    .type = element,
+                                    .count = array->bound(),
+                                    .is_mutable = is_mutable});
+        auto layout = context.layout(element);
+        for (uint32_t i = 0; layout && i < array->bound(); i++)
+            if (!each_value(context, element,
+                            offset + i * static_cast<uint32_t>(layout->size),
+                            view, unions, is_mutable, visit))
+                return false;
+        return true;
+    }
+    ValuePlace::Kind kind = ValuePlace::Kind::Scalar;
+    if (type.as_reference())
+        kind = ValuePlace::Kind::Reference;
+    return visit(ValuePlace{.kind = kind,
+                            .offset = offset,
+                            .type = type,
+                            .is_mutable = is_mutable});
+}
+
+} // namespace cplusplus::sema2

@@ -263,18 +263,33 @@ static cc::AstQualifiedType bytes_type(cc::Context &unit, uint64_t size)
         &unit, cc::ast_builder_type_basic(cc::AstTypeUnsignedChar), size, true);
 }
 
-Symbol BackEnd::defined_bytes(const char *name, size_t length, uint64_t size,
-                              uint32_t alignment, ObjectLinkage linkage)
+Symbol BackEnd::object(const char *name, size_t length, uint64_t size,
+                       uint32_t alignment, bool constant, ObjectLinkage linkage)
 {
     int storage = 0;
     uint32_t flags = 0;
     object_linkage(linkage, storage, flags);
-    uint32_t s =
-        cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name, length,
-                               bytes_type(unit, size), storage, flags, 0);
+    cc::AstQualifiedType type = bytes_type(unit, size);
+    if (constant)
+        type =
+            cc::ast_builder_type_qualified(&unit, type, cc::AstQualifierConst);
+    uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name,
+                                        length, type, storage, flags, 0);
     cc::ast_builder_symbol_align(&unit, s, alignment);
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
+}
+
+void BackEnd::contents(Symbol object, const uint8_t *bytes, uint32_t size,
+                       CheckedSpan<const cc::RawRelocation> relocations)
+{
+    /* (zeros need no bytes: .bss) */
+    bool zero = relocations.empty();
+    for (uint32_t i = 0; zero && i < size; i++)
+        zero = bytes[i] == 0;
+    if (!zero)
+        cc::ast_builder_symbol_raw_data(&unit, object.reference(), bytes, size,
+                                        relocations.data(), relocations.size());
 }
 
 Symbol BackEnd::defined_data(const char *name, size_t length,
@@ -331,30 +346,6 @@ Symbol BackEnd::string_literal(const uint8_t *bytes, uint32_t count,
         kind = lex::LexTokenUtf32String;
     return Symbol(cc::ast_reference_string(
         cc::ast_builder_string_data(&unit, bytes, count, size, kind)));
-}
-
-Symbol BackEnd::defined_pointer(const char *name, size_t length, Symbol target,
-                                bool constant, ObjectLinkage linkage)
-{
-    int storage = 0;
-    uint32_t flags = 0;
-    object_linkage(linkage, storage, flags);
-    cc::AstQualifiedType type = object_type(unit, codegen::gen::Scalar::Ptr);
-    if (constant)
-        type =
-            cc::ast_builder_type_qualified(&unit, type, cc::AstQualifierConst);
-    uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name,
-                                        length, type, storage, flags, 0);
-    std::array<uint8_t, 8> bytes{};
-    cc::RawRelocation relocation{.offset = 0,
-                                 .reference = target.reference(),
-                                 .addend = 0,
-                                 .size = 8,
-                                 .image_relative = false};
-    cc::ast_builder_symbol_raw_data(&unit, s, bytes.data(), bytes.size(),
-                                    &relocation, 1);
-    cc::ast_builder_toplevel(&unit, s);
-    return Symbol(s);
 }
 
 Symbol BackEnd::declared_bytes(const char *name, size_t length, uint64_t size,

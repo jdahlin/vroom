@@ -1,7 +1,4 @@
 sema2-attributes-not-yet.cpp:5:7: error: -fsema2 does not analyse the attribute 'no_unique_address' yet [dcl.attr.nouniqueaddr]
 sema2-attributes-not-yet.cpp:7:1: error: -fsema2 does not analyse an alignment-specifier yet [dcl.align]
 sema2-attributes-not-yet.cpp:8:22: error: -fsema2 does not analyse the attribute 'aligned' yet [dcl.attr.grammar]
-sema2-attributes-not-yet.cpp:9:30: error: -fsema2 does not analyse the attribute 'mode' yet [dcl.attr.grammar]
-sema2-attributes-not-yet.cpp:10:16: error: -fsema2 does not analyse a visibility other than default yet [ext:gnu_attributes]
 sema2-attributes-not-yet.cpp:11:16: error: -fsema2 does not analyse an abi_tag on a declaration other than a namespace yet [abi:mangle.abi-tag]
-sema2-attributes-not-yet.cpp:12:16: error: -fsema2 does not analyse the attribute 'weak' yet [dcl.attr.grammar]

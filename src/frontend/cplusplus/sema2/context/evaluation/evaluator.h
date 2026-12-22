@@ -8,8 +8,9 @@
 #pragma once
 
 #include "../context.h"
-#include "layout.h"
 #include "../restore.h"
+#include "memory.h"
+#include "subobject.h"
 
 namespace cplusplus::sema2
 {
@@ -20,8 +21,9 @@ enum class EvaluationPurpose : uint8_t {
        variable is published on it */
     Language,
     /* lowering's fold: the value the code would compute, so without the
-       operations only [expr.const]/5 forbids; nothing is published, and a
-       node with no value is marked so that a tree is walked once */
+       operations only [expr.const]/5 forbids; nothing is published, nothing
+       called or modified, and a node with no value is marked so that a
+       tree is walked once */
     Folding,
 };
 
@@ -36,63 +38,86 @@ enum class EvaluationStatus : uint8_t {
 /* why there is no value, where a note can say it */
 enum class Violation : uint8_t {
     None,
+    /* `what` is the whole note */
+    Stated,
     NonConstantVariable,    /* [expr.const]/5.8 */
     UnknownInitializer,     /* [expr.const]/4 */
     OutsideLifetime,        /* [basic.life]/1 */
     InitializerNotConstant, /* [expr.const]/4 */
     Modification,           /* [expr.const]/5.16 */
-    ReinterpretCast,        /* [expr.const]/5.15 */
     NonConstexprCall,       /* [expr.const]/5.2 */
     EnumerationRange,       /* [expr.static.cast]/10 */
     Operation,              /* [expr.const]/5.7, `operation.fault` */
     UndefinedFunction,      /* [expr.const]/5.3 */
-    NoReturn,               /* [stmt.return]/2, of a call */
     DepthExceeded,          /* [implimits] */
     StepsExceeded,          /* [implimits] */
-    NullDereference,        /* [expr.unary.op]/1 */
-    Expired,                /* [basic.life]: through a pointer or reference */
-    NullArgument,           /* a nonnull function's */
-    MutableRead,            /* /5.9 */
+    ElementRange,           /* [expr.add]/4: `operand` of `high` elements */
+    PointerToVariable,      /* [expr.const]/11: no constant address */
 };
 
+/* what an evaluation came to */
 struct EvaluationResult {
     EvaluationStatus status = EvaluationStatus::Value;
     Violation violation = Violation::None;
-    /* a Value's bits, of the expression's type */
+    /* a Value's bits, of the expression's type; a ConstantAddress of a
+       pointer or a glvalue */
     uint64_t value = 0;
     /* the violation's expression */
     Optional<Expression> at;
     Optional<Variable> variable;
+    Optional<Function> function;
     /* an Operation's fault and its right or only operand's value; an
        EnumerationRange's operand */
     OperationValue operation{};
     uint64_t operand = 0;
     /* an EnumerationRange's values */
     uint64_t low = 0, high = 0;
-    /* an Unsupported's place and rule */
+    /* an Unsupported's place and rule, a Stated violation's note */
     Optional<Location> unsupported_at;
     const char *subclause = "";
     const char *what = "";
+};
+
+/* a value, or none: why is the evaluator's `failure` (in two registers:
+   every node evaluated returns one) */
+struct [[nodiscard]] Evaluated {
+    uint64_t value = 0;
+    bool known = false;
+    explicit operator bool() const
+    {
+        return known;
+    }
+    ConstantAddress address() const
+    {
+        return ConstantAddress::from_value(value);
+    }
 };
 
 class Evaluator
 {
   public:
     Evaluator(Context &context, EvaluationPurpose purpose)
-        : context(context), purpose(purpose)
+        : context(context), memory(context.constants), purpose(purpose)
     {
     }
-    /* a prvalue's value */
+    /* a prvalue's value (one of class type: none, only whether it has
+       one) */
     EvaluationResult evaluate(Expression prvalue);
+    /* [impl.clang]: does __builtin_constant_p's operand have a value, the
+       const floating variables read too */
+    EvaluationResult probe_operand(Expression prvalue);
     /* [dcl.constexpr]/6: the one evaluation of a function without
        parameters, at its definition */
     EvaluationResult definition(Function f, Statement body);
-    /* whether an object of class `type` initializes from `init` in a
-       constant expression (no value: the object's members are read where
-       they are used).  One that is also `destroyed` in it has a destructor
-       to run, which is not evaluated yet ([expr.const]/13: an immediate
-       invocation is the constructor's call alone) */
-    EvaluationResult object(Type type, Expression init, bool destroyed = true);
+    /* [expr.const]/2, /11: `variable` initialized with `init`, and its
+       value kept on it (Variable::constant_value, a kept block's number of
+       a class or an array); by_default: default-initialized, `init` being
+       where */
+    EvaluationResult initialize_variable(Variable variable, Expression init,
+                                         bool by_default = false);
+    /* [expr.const]/13: the value of an immediate invocation, kept: of a
+       prvalue of class type the block of its object */
+    EvaluationResult evaluate_result(Expression call);
     /* the nodes asked for, of -fcxx-sema2-statistics */
     uint64_t visits() const
     {
@@ -100,151 +125,256 @@ class Evaluator
     }
 
   private:
-    /* `run` with the objects of the evaluation, made for the outermost */
-    template <class Run> auto with_objects(Run run)
-    {
-        if (bindings)
-            return run();
-        ScratchFrame<Binding> objects(context.scratch);
-        Restore<Optional<ScratchFrame<Binding> &>> active(bindings, objects);
-        Restore<uint32_t> base(frame_base, 0);
-        steps = 0;
-        return run();
-    }
-    EvaluationResult evaluate_node(Expression prvalue);
-    EvaluationResult probe(Expression prvalue);
-    /* an object of automatic storage duration of an active call */
-    struct Binding {
-        DeclarationIndex variable;
-        bool initialized = false;
-        /* a reference, whose value designates its object */
-        bool reference = false;
-        /* a scalar of an object of static storage duration, read in */
-        bool constant = false;
-        /* a mutable member of one: not read ([expr.const]/5.9) */
-        bool unreadable = false;
-        /* a union member's: a write through a pointer does not make it the
-           active one ([class.union]/6) */
-        bool union_member = false;
-        /* the first slot of an object to destroy when its scope ends */
-        Optional<Class> destroyed_class;
-        /* which object of the slot: a designator of an earlier one is of
-           an object that has ended */
-        uint32_t serial = 0;
-        uint64_t value = 0;
+    using Base = ConstantAddress::Base;
+    /* what an active call has of its own */
+    struct Frame {
+        /* its objects, from its parameters on */
+        uint32_t base = 0;
+        /* [class.this]/1: the object pointer (null: `this` has none) */
+        ConstantAddress object;
+        /* the object a class result initializes */
+        ConstantAddress result;
+        Optional<Expression> call;
+        Optional<Function> function;
+        /* the case label a switch is going to */
+        Optional<Statement> seeking;
+        bool returns_reference = false;
     };
-    /* how a statement ended: on to the next, by a jump, or with the
-       call's result (a return's value, or why there is none) */
-    enum class Jump : uint8_t { None, Break, Continue, Done };
-    struct Flow {
-        Jump jump = Jump::None;
-        EvaluationResult result;
-    };
-    /* the object a glvalue designates, or why it has none */
-    struct Located {
-        Optional<uint32_t> slot;
-        /* an assigned object's value before */
-        uint64_t before = 0;
-        EvaluationResult failure;
-    };
-    /* the assignment being evaluated: its right operand's value, and its
-       object, which Assigned reads */
+    /* [expr.ass]: the assignment being evaluated: its right operand's
+       value, evaluated first, and its object, which Assigned reads */
     struct Assignment {
         Expression operand;
         uint64_t right;
         Expression object;
-        uint32_t slot;
+        ConstantAddress place;
+        uint64_t before = 0;
+        /* (of a 128-bit type: their high halves) */
+        uint64_t right_high = 0, before_high = 0;
     };
-    EvaluationResult call(Expression call);
-    EvaluationResult builtin_call(Expression call, BuiltinId builtin);
-    EvaluationResult called(Expression call, Function f, Statement body);
-    EvaluationResult invoke(Expression call, Function f, Statement body,
-                            bool arguments);
-    void set_value(uint32_t slot, uint64_t value);
-    void copy_slots(uint32_t to, uint32_t from, uint32_t count);
-    void end_lifetime(uint32_t slot, uint32_t count);
-    void activate(uint32_t object, Class c, Declaration member);
-    void mark_mutable(uint32_t slot, Class c);
-    void mark_union(uint32_t slot, Class c);
-    EvaluationResult aggregate(uint32_t slot, Class c, Expression init);
-    EvaluationResult construct(uint32_t slot, Expression init);
-    EvaluationResult default_initialize(uint32_t slot, Class c, Expression at);
-    EvaluationResult member_initializers(Function f, Class c, uint32_t slot,
-                                         Expression at);
-    EvaluationResult destroy(uint32_t slot, Class c);
+    /* the variable whose initializer is evaluated: the object that is to
+       be it */
+    struct Initializing {
+        DeclarationIndex variable;
+        ConstantAddress object;
+    };
+    /* how a statement ended: on to the next, by a jump, with the call's
+       result, or without a value (`failure`) */
+    enum class Jump : uint8_t { None, Break, Continue, Return, Failed };
+    struct Flow {
+        uint64_t value = 0;
+        Jump jump = Jump::None;
+    };
+
+    /* ---- failures (evaluator.cpp) ---- */
+    static Evaluated value(uint64_t bits)
+    {
+        return {.value = bits, .known = true};
+    }
+    static Evaluated value(ConstantAddress address)
+    {
+        return {.value = address.value(), .known = true};
+    }
+    [[gnu::cold]] Evaluated violated(Violation violation, Expression at);
+    [[gnu::cold]] Evaluated violated(Violation violation, Expression at,
+                                     Variable variable);
+    [[gnu::cold]] Evaluated violated(Violation violation, Expression at,
+                                     Function function);
+    /* a violation whose note is `note` */
+    [[gnu::cold]] Evaluated stated(Expression at, const char *note);
+    [[gnu::cold]] Evaluated unsupported(Location at, const char *subclause,
+                                        const char *what);
+    [[gnu::cold]] Evaluated unsupported(Expression at, const char *what)
+    {
+        return unsupported(at.where(), "expr.const", what);
+    }
+    /* an operation's value, or its fault at `at` */
+    Evaluated operated(Expression at, const OperationValue &result,
+                       uint64_t operand);
+    Evaluated out_of_steps();
+    template <class Run> EvaluationResult outermost(Run run);
+
+    /* ---- values (expression.cpp) ---- */
+    Evaluated prvalue(Expression e);
+    Evaluated node(Expression e);
+    Evaluated read(Expression glvalue);
+    Evaluated conversion(Expression e);
+    Evaluated within_enumeration(Expression conversion, uint64_t operand,
+                                 uint64_t converted);
+    Evaluated binary(Expression e);
+    Evaluated probe(Expression e);
+    Evaluated discard(Expression e);
+    /* ---- 128-bit integers (wide.cpp) ---- */
+    Evaluated wide(common::Int128 whole);
+    Evaluated narrow(uint64_t bits, Type type);
+    common::Int128 whole(Evaluated evaluated, Type type) const;
+    bool fits(uint64_t value, Type type) const;
+    Evaluated wide_conversion(Expression e, Evaluated operand);
+    Evaluated wide_binary(Expression e, common::Int128 left,
+                          common::Int128 right);
+    Evaluated wide_unary(Expression e, common::Int128 operand);
+    [[gnu::cold]] Evaluated wide_overflow(Expression e);
+    /* ---- pointers (pointer.cpp) ---- */
+    Evaluated pointer_binary(Expression e, uint64_t left, uint64_t right);
+    Evaluated member_pointers_equal(Expression comparison, uint64_t left,
+                                    uint64_t right);
+    Evaluated pointer_sum(Expression at, Type pointer, ConstantAddress from,
+                          int64_t elements);
+    Evaluated pointer_difference(Expression at, Type pointer,
+                                 ConstantAddress left, ConstantAddress right);
+    Evaluated pointer_comparison(Expression at, BinaryOperator op,
+                                 ConstantAddress left, ConstantAddress right);
+    /* the array an element of type `element` is in */
+    bool array_of(ConstantAddress at, Type element, FoundSubobject &found);
+    Optional<Type> root_type(ConstantAddress at) const;
+    /* [ext:gnu_attributes]: it is of a weak function or variable, whose
+       address may be null or another's */
+    bool of_weak(ConstantAddress address) const;
+    /* ---- glvalues (object.cpp) ---- */
+    /* the object or function a glvalue designates; `extend`: bound to a
+       reference whose lifetime a temporary gets ([class.temporary]/6) */
+    Evaluated locate(Expression glvalue, bool extend = false);
+    Evaluated locate_name(Expression name);
+    Evaluated locate_through_pointer(Expression access);
+    Evaluated member_object(Expression access, ConstantAddress object,
+                            Class owner);
+    Evaluated temporary(Expression materialize, bool extend);
+    Evaluated derived_to_base(Expression at, ConstantAddress object,
+                              Type derived, Type base);
+    /* ... of an assignment, which makes the members of a union on the way
+       to it active ([class.union]/6) */
+    Evaluated locate_assigned(Expression glvalue);
+    /* the bytes of an object that has them here */
+    Optional<ConstantView> view(ConstantAddress at);
+    bool ready(ConstantAddress at, Expression why);
+    Evaluated load(Expression glvalue, ConstantAddress from);
+    /* the member subobject of the object at `object` */
+    ConstantAddress member_place(ConstantAddress object,
+                                 DataMember member) const;
+    /* a union's member by its number, from 1 */
+    static uint16_t union_position(Class c, Declaration member);
+    bool active(const ConstantView &in, ConstantAddress place, Type type) const;
+    /* the scalar of `type` at `from` */
+    Evaluated local_value(Expression name);
+    Evaluated load_scalar(Expression glvalue, ConstantAddress from, Type type,
+                          Optional<DataMember> bit_field);
+    Evaluated load_bytes(Expression at, const ConstantView &from,
+                         ConstantAddress place, Type type,
+                         Optional<DataMember> bit_field);
+    bool store(Expression at, ConstantAddress to, Type type, uint64_t stored,
+               Optional<DataMember> bit_field = none_value);
+    /* `to` may be modified (/5.16), by `at` */
+    bool modifiable(Expression at, ConstantAddress to);
+    /* [bit.cast]: the object at `place` given __builtin_bit_cast's value */
+    bool bit_cast(ConstantAddress place, Expression e);
+    bool castable(Expression at, Type type, bool from);
+    /* (`before`: the object's value until then) */
+    Evaluated assign(Expression e, uint64_t &before);
+    Evaluated assign_class(Expression e, Class c);
+    /* a variable of constant value, its bits */
+    Evaluated variable_value(Expression name, Variable variable);
+    Evaluated kept_value(ConstantAddress place, Type type, Expression at,
+                         Optional<DeclarationIndex> self);
+    Evaluated constant_address(uint64_t bits, Expression at,
+                               Optional<DeclarationIndex> self,
+                               ConstantAddress object, bool reference);
+
+    /* ---- objects (class-object.cpp) ---- */
+    /* a new object of `type` on the stack */
+    Evaluated make(Location at, Type type,
+                   Optional<DeclarationIndex> name = none_value);
+    bool initialize(ConstantAddress place, Type type, Expression init,
+                    bool extend = false,
+                    Optional<DataMember> bit_field = none_value);
+    bool initialize_member(ConstantAddress object, DataMember member,
+                           Expression init, bool extend);
+    void seal(ConstantAddress object, Type type);
+    bool aggregate(ConstantAddress place, Class c, Expression init,
+                   bool extend);
+    bool array_elements(ConstantAddress place, ArrayType array, Expression init,
+                        bool extend);
+    bool string_elements(ConstantAddress place, ArrayType array,
+                         Expression literal);
+    bool default_initialize(ConstantAddress place, Type type, Expression at);
+    bool default_members(ConstantAddress place, Class c,
+                         Optional<Function> constructor, Expression at);
+    bool zero_initialize(ConstantAddress place, Type type, Expression at);
+    bool copy(ConstantAddress to, ConstantAddress from, Type type,
+              Expression at);
+    void activate(ConstantAddress union_, Class c, Declaration member);
+    void set_virtual_tables(ConstantAddress place, Class c, Class most_derived,
+                            uint32_t offset);
+    bool destroy(ConstantAddress place, Type type, Expression at);
+    void destroyed_later(ConstantAddress object, Type type);
+    /* the temporaries made since `mark` end with their full-expression */
+    bool end_full_expression(uint32_t mark, Expression at);
     Flow leave(uint32_t mark, Flow flow);
-    Located temporary(Expression materialize);
-    EvaluationResult out_of_steps() const;
+
+    /* ---- calls (call.cpp, builtin.cpp) ---- */
+    /* (a class result initializes the object `into`) */
+    Evaluated call(Expression e, ConstantAddress into = {});
+    Evaluated builtin_call(Expression call, BuiltinId builtin);
+    /* the byte `i` of the integers of `type` at `from` */
+    Evaluated byte(Expression at, ConstantAddress from, uint64_t i, Type type);
+    Evaluated compared_bytes(Expression call, bool strings);
+    Evaluated searched_bytes(Expression call, bool length);
+    Evaluated copied_bytes(Expression call, bool overlapping);
+    Evaluated multiplied(Expression call);
+    /* a call of `f` for the object `object`, with the arguments of
+       `call` when it has them */
+    Evaluated invoke(Expression call, Function f, ConstantAddress object,
+                     ConstantAddress into, bool arguments);
+    bool bind_parameters(Expression call, Function f);
+    Optional<Function> member_pointer_callee(Expression call,
+                                             ConstantAddress &object);
+    /* [class.virtual]/2: the final overrider of `f` for the object, which
+       becomes that function's */
+    Optional<Function> dynamic_overrider(Expression call, Function f,
+                                         ConstantAddress &object);
+
+    /* ---- statements (statement.cpp) ---- */
     Flow execute(Statement s);
-    static Flow failed_flow(const EvaluationResult &result);
     Flow block(Statement s);
     Flow selection(Statement s);
     Flow iteration(Statement s);
     Flow switched(Statement s);
     Flow declare(Variable variable, Location at, bool initialize);
-    EvaluationResult discard(Expression e);
-    EvaluationResult read(Expression prvalue);
-    uint32_t push(Binding binding);
-    /* a class object's scalars, one slot each; the first names it */
-    void push_object(uint32_t count, DeclarationIndex variable, bool constant);
-    EvaluationResult initialize(uint32_t slot, Type type, Expression init);
-    Located locate_member(Expression glvalue);
-    Located locate_through_pointer(Expression glvalue);
-    EvaluationResult member_pointers_equal(Expression comparison, uint64_t left,
-                                           uint64_t right);
-    /* a constexpr object of static storage duration, for its members */
-    Optional<Located> constant_object(Expression glvalue, Variable variable);
-    /* a pointer's or a reference's value: the slot and which object of it
-       (0: the null pointer) */
-    uint64_t designator(uint32_t slot) const;
-    Located designated(uint64_t value, Expression at) const;
-    /* the current call's object of `variable`, if it has one */
-    Optional<Located> local(Expression glvalue, Variable variable) const;
-    EvaluationResult load(Expression glvalue, uint32_t slot);
-    EvaluationResult read_designated(Expression glvalue);
-    Located locate(Expression glvalue);
-    /* the designator of a glvalue's object, to bind or to point to */
-    EvaluationResult address(Expression glvalue);
-    Located assign(Expression assignment);
-    Located assign_class(Expression assignment, Class c);
-    void activate_assigned(Expression object, uint32_t slot);
-    EvaluationResult conversion(Expression prvalue);
-    EvaluationResult within_enumeration(Expression conversion, uint64_t operand,
-                                        uint64_t converted);
+    Flow returned(Statement s);
+    /* a condition's or another prvalue's value, a full-expression */
+    Evaluated full(Expression prvalue);
+    static Flow failed()
+    {
+        return {.jump = Jump::Failed};
+    }
+
     bool folding() const
     {
         return purpose == EvaluationPurpose::Folding;
     }
     Context &context;
+    ConstantMemory &memory;
     EvaluationPurpose purpose;
     /* inside a variable's initializer, where a failed read may depend on
        which variable is being evaluated ([expr.const]/5.8): no marks */
     bool in_initializer = false;
     uint64_t visit_count = 0;
-    /* the outermost call's: the objects of the active calls, the current
-       call's from frame_base on */
-    Optional<ScratchFrame<Binding> &> bindings;
-    uint32_t frame_base = 0;
-    /* inside a __builtin_constant_p probe: the first object it may write */
-    uint32_t probe_floor = 0;
+    EvaluationResult failure;
+    /* the high half of the last value of a 128-bit type evaluated */
+    uint64_t high_half = 0;
+    Frame frame;
     /* the active calls, and the calls and statements since the outermost */
     uint32_t depth = 0;
     uint32_t steps = 0;
-    /* (clang's -fconstexpr-depth and -fconstexpr-steps defaults) */
-    /* the case label a switch is going to, the innermost call and the
-       assignment being evaluated */
-    Optional<Statement> seeking;
-    Optional<Expression> calling;
+    /* inside a __builtin_constant_p probe: the first object it may write */
+    uint32_t probe_floor = 0;
+    /* [impl.clang]: a const variable of floating type is read (in what
+       __builtin_constant_p probes and chooses) */
+    bool reads_floating = false;
+    /* [meta.const.eval]: in the initializer of an automatic variable that
+       is not usable in constant expressions: evaluated when it runs */
+    bool dynamic_initializer = false;
     Optional<Assignment> assigning;
-    /* the innermost call returns a reference */
-    bool returns_reference = false;
-    /* [class.this]: the innermost member function's object */
-    Optional<uint64_t> this_value;
-    /* the object a call returning a class initializes, and the one the
-       constructor being entered makes */
-    Optional<uint64_t> result_object;
-    Optional<uint64_t> constructing;
-    uint32_t serials = 0;
+    Optional<Initializing> initializing;
+    /* (clang's -fconstexpr-depth and -fconstexpr-steps defaults) */
     static constexpr uint32_t depth_limit = 512;
     static constexpr uint32_t step_limit = 1048576;
 };

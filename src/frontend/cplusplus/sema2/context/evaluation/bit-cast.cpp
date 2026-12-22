@@ -1,0 +1,166 @@
+/*
+ * bit-cast.cpp: [bit.cast] __builtin_bit_cast in a constant expression.
+ */
+#include "../../model/class.h"
+#include "../context.h"
+#include "evaluator.h"
+#include "subobject.h"
+
+namespace cplusplus::sema2
+{
+
+/* [bit.cast]/3: "This function is constexpr if and only if To, From, and
+   the types of all subobjects of To and From are types T such that": no
+   union, no pointer, not volatile, and "T has no non-static data members of
+   reference type." */
+bool Evaluator::castable(Expression at, Type type, bool from)
+{
+    while (auto array = type.as_array())
+        type = array->element();
+    auto c = type.as_class();
+    bool union_ = c && c->key() == ClassKey::Union;
+    if (type.as_member_pointer()) {
+        const char *note = "bit_cast to a member pointer type is not allowed "
+                           "in a constant expression";
+        if (from)
+            note = "bit_cast from a member pointer type is not allowed in a "
+                   "constant expression";
+        (void)stated(at, note);
+        return false;
+    }
+    if (type.as_pointer() || union_ || type.is_volatile()) {
+        if (type.as_pointer() && from)
+            (void)stated(at, "bit_cast from a pointer type is not allowed in "
+                             "a constant expression");
+        else if (type.as_pointer())
+            (void)stated(at, "bit_cast to a pointer type is not allowed in a "
+                             "constant expression");
+        else if (union_ && from)
+            (void)stated(at, "bit_cast from a union type is not allowed in a "
+                             "constant expression");
+        else if (union_)
+            (void)stated(at, "bit_cast to a union type is not allowed in a "
+                             "constant expression");
+        else
+            (void)violated(Violation::None, at);
+        return false;
+    }
+    if (!c)
+        return true;
+    for (BaseClass base : c->bases())
+        if (!castable(at, Type::of_class(base.base), from))
+            return false;
+    for (Declaration d : c->members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        if (member->type().as_reference()) {
+            (void)stated(at, "bit_cast of a type with a reference member is "
+                             "not allowed in a constant expression");
+            return false;
+        }
+        if (!castable(at, member->type(), from))
+            return false;
+    }
+    return true;
+}
+
+/* the bytes of a place that holds a value, from its offset */
+static uint32_t place_size(const Context &context, const ValuePlace &place)
+{
+    if (place.kind == ValuePlace::Kind::BitField)
+        return (place.member->bit_shift() + place.member->bit_width() + 7) / 8;
+    return static_cast<uint32_t>(context.layout(place.type)->size) *
+           place.count;
+}
+
+/* the bits of its byte `i` that are of the value representation */
+static uint8_t value_bits(const ValuePlace &place, uint32_t i)
+{
+    /* ([basic.fundamental]/14: a std::nullptr_t's are not) */
+    if (place.type.fundamental_type() == FundamentalType::StdNullptrT)
+        return 0;
+    if (place.kind != ValuePlace::Kind::BitField)
+        return 0xff;
+    uint32_t first = place.member->bit_shift();
+    uint64_t bits = ((uint64_t{2} << (place.member->bit_width() - 1)) - 1)
+                    << first;
+    return static_cast<uint8_t>(bits >> (i * 8));
+}
+
+/* [bit.cast]/2: "Each bit of the value representation of the result is
+   equal to the corresponding bit in the object representation of from.
+   Padding bits of the result are unspecified.  For the result and each
+   object created within it, if there is no value of the object's type
+   corresponding to the value representation produced, the behavior is
+   undefined." */
+bool Evaluator::bit_cast(ConstantAddress place, Expression e)
+{
+    Expression from = e.operand();
+    if (!castable(e, from.type(), true) || !castable(e, e.type(), false))
+        return false;
+    Evaluated source;
+    if (from.is_prvalue()) {
+        source = make(from.where(), from.type());
+        if (!source || !initialize(source.address(), from.type(), from))
+            return false;
+    } else {
+        source = locate(from);
+        if (!source || !ready(source.address(), from))
+            return false;
+        /* (a variable's kept value, in an object of its own) */
+        Evaluated copied = make(from.where(), from.type());
+        if (!copied ||
+            !copy(copied.address(), source.address(), from.type(), from))
+            return false;
+        source = copied;
+    }
+    auto read = view(source.address());
+    auto written = view(place);
+    if (!read || !written)
+        return static_cast<bool>(violated(Violation::OutsideLifetime, e));
+    auto size = static_cast<uint32_t>(context.layout(e.type())->size);
+    uint8_t *bytes = written->bytes + place.offset();
+    uint8_t *mask = written->mask + place.offset();
+    memset(bytes, 0, size);
+    memset(mask, 0, size);
+    /* the source's padding has no value whatever its mask says */
+    uint32_t unions = 0;
+    auto give = [&](const ValuePlace &found) {
+        uint32_t end = place_size(context, found);
+        for (uint32_t i = 0; i < end; i++) {
+            uint8_t known = value_bits(found, i) & read->mask[found.offset + i];
+            mask[found.offset + i] |= known;
+            bytes[found.offset + i] |=
+                static_cast<uint8_t>(read->bytes[found.offset + i] & known);
+        }
+        return true;
+    };
+    (void)each_value(context, from.type(), 0, *read, unions, false, give);
+    Optional<Type> indeterminate;
+    bool valid = true;
+    auto check = [&](const ValuePlace &found) {
+        FundamentalType which = found.type.representation();
+        uint32_t end = place_size(context, found);
+        for (uint32_t i = 0; i < end; i++) {
+            uint8_t wanted = value_bits(found, i);
+            if ((mask[found.offset + i] & wanted) != wanted &&
+                which != FundamentalType::UnsignedChar)
+                indeterminate = found.type;
+            if (which == FundamentalType::Bool && wanted == 0xff &&
+                bytes[found.offset + i] > 1)
+                valid = false;
+        }
+        return !indeterminate && valid;
+    };
+    (void)each_value(context, e.type(), 0, *written, unions, false, check);
+    if (indeterminate)
+        (void)stated(e, "indeterminate value can only initialize an object of "
+                        "type 'unsigned char' or 'std::byte'");
+    else if (!valid)
+        (void)stated(e, "a value other than 0 and 1 cannot be represented in "
+                        "type 'bool'");
+    return !indeterminate && valid;
+}
+
+} // namespace cplusplus::sema2

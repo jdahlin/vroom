@@ -237,6 +237,44 @@ struct ConstantProbeNode : ExpressionNode {
     }
 };
 
+/* [ext:clang_bit_cast]: __builtin_bit_cast(to, operand) */
+struct BitCastNode : ExpressionNode {
+    template <class At>
+    BitCastNode(At at, Type to, Expression operand)
+        : ExpressionNode(at, to, ValueCategory::Prvalue,
+                         ExpressionKind::BitCast,
+                         {.unary = {.glvalue = operand.index()}})
+    {
+    }
+};
+
+/* [ext:gnu_offsetof]: `offset`, of `result`, the place in bytes of the
+   subobject `designated` in its DeclaredValue */
+struct OffsetOfNode : ExpressionNode {
+    template <class At>
+    OffsetOfNode(At at, Type result, Expression designated, uint64_t offset)
+        : ExpressionNode(
+              at, result, ValueCategory::Prvalue, ExpressionKind::OffsetOf,
+              {.evaluated = {.invocation = designated.index(),
+                             .low = static_cast<uint32_t>(offset),
+                             .high = static_cast<uint32_t>(offset >> 32)}})
+    {
+    }
+};
+
+/* [expr.const]/13: the value the immediate invocation `call` came to */
+struct ConstantResult : ExpressionNode {
+    ConstantResult(Expression call, uint64_t value)
+        : ExpressionNode(
+              call.where(), call.type(), call.category(),
+              ExpressionKind::Constant,
+              {.evaluated = {.invocation = call.index(),
+                             .low = static_cast<uint32_t>(value),
+                             .high = static_cast<uint32_t>(value >> 32)}})
+    {
+    }
+};
+
 /* [expr.prim.id.unqual]/2: an enumerator's name, a prvalue of its type */
 struct EnumeratorName : ExpressionNode {
     template <class At>

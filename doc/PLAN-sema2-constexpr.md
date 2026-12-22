@@ -25,12 +25,15 @@ nothing.
 |---|---|---|
 | EC0 | The evaluator's clients and baselines | done |
 | EC1 | Scalar evaluation extracted; notes from structured failures; lowering's second walker removed | done |
-| EC2 | Values, objects, frames, constexpr calls (and code for constexpr functions) | scalars done |
-| EC3 | Statements, loops, mutation, control flow | scalars done |
-| EC4 | References, pointers, subobjects, lifetimes | scalars done |
-| EC5 | Constructors, aggregates, member functions, destruction | aggregates and member functions done |
-| EC6 | Immediate functions, trial evaluation, the rest of [expr.const] | immediate invocations of scalar functions done |
-| EC7 | Transient allocation and library exceptions | |
+| EC2 | Values, objects, frames, constexpr calls (and code for constexpr functions) | done |
+| EC3 | Statements, loops, mutation, control flow | done |
+| EC4 | References, pointers, subobjects, lifetimes | done |
+| EC5 | Constructors, aggregates, member functions, destruction | done but virtual bases |
+| EC6 | Immediate functions, trial evaluation, the rest of [expr.const] | done |
+| EC7 | Transient allocation and library exceptions | waits for `new` and `throw` |
+
+EC2 to EC6 describe the first steps; what they refuse is superseded by
+"Objects as bytes" below.
 
 ## EC0: clients and baselines (main at c1f2f16a6a)
 
@@ -133,11 +136,62 @@ only at a call.
   context is an error.
 - Not done: `if consteval` (C++23), "in call to" notes.
 
-## EC7: not started
+## Objects as bytes (M4)
 
-Compile-time allocation and library exceptions need `new` and `delete`
-expressions, which sema2 does not analyse yet ([expr.new]), and arrays in the
-evaluator.
+- An object is the bytes it has on the target, a mask of those that hold a
+  value, and the active member of each union in it (`evaluation/memory.h`).
+  A pointer or reference is a 64-bit `ConstantAddress`: what it designates
+  (an object of the evaluation, a variable, a function, a string literal, a
+  kept temporary, a virtual table), an offset, a past-the-end mark and the
+  union member it goes through.  `find_subobject` recovers the array or class
+  around it.
+- A constant variable of class, array or 128-bit type keeps its block
+  (`Variable::constant_value` is its number).  Lowering writes the block as
+  static data, its addresses as relocations (`lower/constants.cpp`); a local
+  constexpr object is a copy of one.
+- A 128-bit value has its high half beside the result (`wide.cpp`).
+- `constinit`, constant destruction, `__builtin_bit_cast`,
+  `__builtin_offsetof`, `__builtin_constant_p`, the string and memory builtins
+  and `__builtin_*_overflow`.
+- A specialization's body is instantiated when an evaluation calls it
+  (`Context::define_function`, set by the layer above).
+- P2564R3: a specialization of a constexpr template with an immediate
+  invocation that is no constant becomes an immediate function.  One in a
+  default member initializer waits (`Context::pending_invocations`) for the
+  constructor or aggregate that uses it.
+
+Refused, and what each waits for:
+
+| Refused | Waits for |
+|---|---|
+| value-dependent expressions, non-type arguments of pointer, reference and class type | the templates package; `converted_constant` gives the value |
+| a virtual call through a base that is not primary | secondary virtual tables |
+| `new`, `delete`, `throw`, lambdas, `<=>`, pointers to members | their expressions |
+| `long double`, `__float128`, `_Float16` values | a floating value wider than a double's bits |
+| an operation where a pragma may have set the rounding mode | the pragma's scope |
+| objects larger than an address's offset | nothing uses them but tests |
+
+An implicit default constructor that would be an immediate function is
+refused too.  "in call to" notes are not written.
+
+Instructions (`perf stat -e instructions:u`, whole `v++ -fsyntax-only`, in
+millions; an empty file is 3.1):
+
+| Program | sema1 | sema2 before | sema2 | clang 23 |
+|---|---|---|---|---|
+| collatz, integers in a loop | 1147 | 1033 | 986 | 3115 |
+| fib(20), calls | 150 | 133 | 111 | 554 |
+| a class added 5000 times | 124 | 124 | 117 | 769 |
+| a loop of 100000 | 866 | 773 | 642 | 2213 |
+
+"Before" is the byte representation without `local_value`, which reads a local
+integer without asking what a class or a pointer needs.
+
+## EC7: waiting
+
+Compile-time allocation and library exceptions need `new`, `delete` and
+`throw`, which sema2 does not analyse yet ([expr.new], [expr.throw]).  Storage
+allocated in an evaluation is to be an object of `ConstantMemory`.
 
 A bytecode or JIT engine waits for a profile showing dispatch dominates; no
 instruction set or backend interface before that.

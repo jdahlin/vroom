@@ -10,7 +10,7 @@ sema2-names-ill-formed.cpp:26:15: error: constexpr variable 'from_runtime' must 
 sema2-names-ill-formed.cpp:26:30: note: initializer of 'runtime_const' is not a constant expression
 sema2-names-ill-formed.cpp:25:11: note: declared here
 sema2-names-ill-formed.cpp:28:15: error: constexpr variable 'from_volatile' must be initialized by a constant expression [dcl.constexpr]
-sema2-names-ill-formed.cpp:28:31: note: read of volatile-qualified type 'const volatile int' is not allowed in a constant expression
+sema2-names-ill-formed.cpp:28:31: note: read of volatile-qualified type is not allowed in a constant expression
 sema2-names-ill-formed.cpp:30:15: error: constexpr variable 'before_definition' must be initialized by a constant expression [dcl.constexpr]
 sema2-names-ill-formed.cpp:30:35: note: initializer of 'defined_later' is unknown
 sema2-names-ill-formed.cpp:29:18: note: declared here

@@ -14,6 +14,7 @@
  * instantiation is analysed in the template's own scope, not the
  * user's.
  */
+#include "../class/access.h"
 #include "templates.h"
 #include "../../context/specializations.h"
 #include "../../context/expression-nodes.h"
@@ -65,6 +66,9 @@ Checked TemplateRules::define(Function used)
         return done;
     Specializations published(context);
     published.instantiation(used, Instantiation::Defining);
+    /* (its body is evaluated whatever the use that needs it is part of) */
+    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    Restore<bool> condition(context.constant_condition, false);
     Checked made = instantiate_definition(used, Needed::Definition);
     Instantiation state = Instantiation::Defined;
     if (!made && made.failure().why == Failure::Diagnosed)
@@ -136,6 +140,7 @@ arguments_of(const OwnedArray<TemplateArgument> &a)
 
 Checked TemplateRules::instantiate_definition(Function used, Needed needed)
 {
+    ImmediateAccess immediate(context);
     Optional<Specialization> specialization = used.specialization();
     Optional<Declaration> member = used.instantiated_from();
     if (specialization) {
@@ -241,6 +246,7 @@ Checked TemplateRules::define(Variable used)
 
 Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
 {
+    ImmediateAccess immediate(context);
     Location at = pattern.where();
     Optional<Declaration> owner = used.scope().owner();
     Optional<Class> in;
@@ -636,7 +642,8 @@ Analysed<Variable> TemplateRules::variable_specialization(
                                          .constexpr_ = pattern.is_constexpr(),
                                          .internal = false,
                                          .defined = true,
-                                         .inline_ = pattern.is_inline()});
+                                         .inline_ = pattern.is_inline(),
+                                         .constinit_ = pattern.is_constinit()});
     published.add(of, kept, made);
     context.instantiated_from(made, pattern);
     Optional<Expression> initializer = pattern.initializer();
@@ -654,16 +661,12 @@ Analysed<Variable> TemplateRules::variable_specialization(
             return converted.failure();
         initial = *converted;
     }
-    if (made.is_constexpr()) {
-        auto constant = initialization.is_constant_initializer(type, initial);
-        if (!constant)
-            return constant.failure();
-        if (!*constant)
-            return context.ill_formed(at, "dcl.constexpr",
-                                      "constexpr variable '{}' must be "
-                                      "initialized by a constant expression",
-                                      pattern.name());
-    }
+    if (Checked checked = initialization.check_constexpr(at, made, initial);
+        !checked)
+        return checked.failure();
+    if (Checked checked = initialization.check_constinit(at, made, initial);
+        !checked)
+        return checked.failure();
     context.initialize_variable(made, initial);
     return made;
 }
@@ -843,6 +846,7 @@ Checked
 TemplateRules::instantiate_class(Template of, Class pattern, Class made,
                                  CheckedSpan<const TemplateArgument> arguments)
 {
+    ImmediateAccess immediate(context);
     if (context.instantiation_depth >= instantiation_limit)
         return context.ill_formed(pattern.where(), "temp.inst",
                                   "recursive template instantiation "
@@ -1086,13 +1090,25 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
              .internal = false,
              .defined =
                  variable->is_defined() && !variable->is_defined_outside(),
-             .inline_ = variable->is_inline() || variable->is_constexpr()});
+             .inline_ = variable->is_inline() || variable->is_constexpr(),
+             .constinit_ = variable->is_constinit()});
         context.member_accessed(declared, member.member_access(),
                                 member.access_written());
         context.instantiated_from(declared, member);
         Optional<Expression> initializer = variable->initializer();
         if (!initializer || variable->is_initialized_outside())
             return done;
+        /* [class.static.data]/4: "If a non-volatile non-inline const static
+           data member is of integral or enumeration type, its declaration
+           in the class definition can specify a brace-or-equal-initializer" */
+        if (!declared.is_inline() && !variable->is_defined() &&
+            !type->is_integral() && !type->is_enumeration() &&
+            !type->is_dependent())
+            return context.ill_formed(at, "class.static.data",
+                                      "in-class initializer for static data "
+                                      "member of type '{}' requires "
+                                      "'constexpr' specifier",
+                                      *type);
         auto value = substitution.expression(*initializer);
         if (!value)
             return value.failure();
@@ -1108,18 +1124,14 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                 return converted.failure();
             initial = *converted;
         }
-        if (declared.is_constexpr()) {
-            auto constant =
-                initialization.is_constant_initializer(*type, initial);
-            if (!constant)
-                return constant.failure();
-            if (!*constant)
-                return context.ill_formed(at, "dcl.constexpr",
-                                          "constexpr variable '{}' must be "
-                                          "initialized by a constant "
-                                          "expression",
-                                          member.name());
-        }
+        if (Checked checked =
+                initialization.check_constexpr(at, declared, initial);
+            !checked)
+            return checked.failure();
+        if (Checked checked =
+                initialization.check_constinit(at, declared, initial);
+            !checked)
+            return checked.failure();
         context.initialize_variable(declared, initial);
         return done;
     }

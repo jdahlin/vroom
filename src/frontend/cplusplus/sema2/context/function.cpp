@@ -42,6 +42,12 @@ void Function::declare_inline(Context &context, bool inline_)
     record.inline_ = inline_;
 }
 
+void Function::mark_immediate(Context &context)
+{
+    auto &record = mutable_record(context);
+    record.constexpr_kind = ConstexprKind::Consteval;
+}
+
 void Function::mark_explicit(Context &context)
 {
     auto &record = mutable_record(context);

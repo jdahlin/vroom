@@ -13,6 +13,7 @@
  * alone, with no declarator, is analysed; a class named as the type of
  * something is refused.
  */
+#include "access.h"
 #include "../declaration/declarations.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
@@ -143,6 +144,7 @@ void DeclarationRules::member_body(const MemberFunctionBody &deferred,
 Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
                                              Class defined)
 {
+    ImmediateAccess immediate(context);
     syntax::ClassHead head = written.class_head();
     /* [class.pre]/5: "If a class is marked with the class-virt-specifier
        final and it appears as a class-or-decltype in a base-clause, the
@@ -754,6 +756,10 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
                         "declarator");
         return;
     }
+    /* [dcl.constinit]/1: nor a non-static data member */
+    if (!static_ || meaning->function)
+        if (!not_constinit(flags))
+            return;
     if (meaning->function) {
         auto declared = member_function(*meaning, type, flags.constexpr_,
                                         static_, virtuals);
@@ -1000,6 +1006,7 @@ void DeclarationRules::member_function_definition(
         return;
     }
     if (!member_storage(specifiers.storage, true) ||
+        !not_constinit(specifiers) ||
         !constructor_specifiers(specifiers, *meaning))
         return;
     VirtualSpecifiers virtuals{

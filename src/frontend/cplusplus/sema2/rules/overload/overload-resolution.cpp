@@ -322,9 +322,7 @@ bool OverloadResolution::better(
         return false;
     if (!t1)
         return true;
-    TemplateRules templates(context);
-    return templates.at_least_as_specialized(*t1, *t2, arguments.size()) &&
-           !templates.at_least_as_specialized(*t2, *t1, arguments.size());
+    return TemplateRules(context).more_specialized(*t1, *t2, arguments.size());
 }
 
 /* clang's "candidate function", of a template's specialization with its
@@ -458,7 +456,9 @@ OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
     auto chosen = choose(sequences);
     if (!chosen || !*chosen)
         return chosen;
-    if (Checked defined = TemplateRules(context).define(**chosen); !defined)
+    /* (an ill-formed definition is reported; the call is not, [impl.clang]) */
+    if (Checked defined = TemplateRules(context).define(**chosen);
+        !defined && defined.failure().why != Failure::Diagnosed)
         return defined.failure();
     return chosen;
 }

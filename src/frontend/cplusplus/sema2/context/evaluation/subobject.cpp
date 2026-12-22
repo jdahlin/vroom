@@ -1,0 +1,164 @@
+/*
+ * subobject.cpp: the subobjects of an object (subobject.h).
+ */
+#include "subobject.h"
+
+namespace cplusplus::sema2
+{
+
+static constexpr uint32_t union_limit = 1U << 20;
+
+Optional<uint32_t> union_objects(Type type)
+{
+    uint64_t count = 1;
+    while (auto array = type.as_array()) {
+        if (array->has_bound())
+            count *= array->bound();
+        type = array->element();
+    }
+    auto c = type.as_class();
+    if (!c || !c->union_objects())
+        return 0U;
+    if (count > union_limit || count * c->union_objects() > union_limit)
+        return none_value;
+    return static_cast<uint32_t>(count * c->union_objects());
+}
+
+bool is_scalar_value(Type type)
+{
+    return type.is_integral() || type.is_floating_point() ||
+           type.is_enumeration() || type.as_pointer() ||
+           type.as_member_pointer() ||
+           type.fundamental_type() == FundamentalType::StdNullptrT;
+}
+
+bool same_object_type(Type a, Type b)
+{
+    StoredType s = a.stored();
+    StoredType t = b.stored();
+    s.cv = {};
+    t.cv = {};
+    if (s == t)
+        return true;
+    if (s.form != TypeForm::Compound || t.form != TypeForm::Compound)
+        return false;
+    if (a.as_pointer() && b.as_pointer())
+        return true;
+    auto x = a.as_array();
+    auto y = b.as_array();
+    if (!x || !y || !same_object_type(x->element(), y->element()))
+        return false;
+    return !x->has_bound() || !y->has_bound() || x->bound() == y->bound();
+}
+
+namespace
+{
+
+/* one search, down from the object to the subobject */
+class SubobjectSearch
+{
+  public:
+    SubobjectSearch(const Context &context, Type target,
+                    Optional<const uint16_t &> active, FoundSubobject &found)
+        : context(context), target(target), active(active), found(found)
+    {
+    }
+    /* `offset` into the object of `type` at `base` */
+    bool in(Type type, uint32_t base, uint32_t offset)
+    {
+        if (!offset && same_object_type(type, target)) {
+            found.first = base;
+            found.count = 1U;
+            return true;
+        }
+        if (auto array = type.as_array())
+            return in_array(*array, base, offset);
+        if (auto c = type.as_class())
+            return in_class(*c, base, offset);
+        return false;
+    }
+
+  private:
+    bool in_array(ArrayType array, uint32_t base, uint32_t offset)
+    {
+        Type element = array.element();
+        auto layout = context.layout(element);
+        if (!layout || !layout->size)
+            return false;
+        auto size = static_cast<uint32_t>(layout->size);
+        uint32_t i = offset / size;
+        if (array.has_bound() && i >= array.bound())
+            return false;
+        uint32_t skipped = i * union_objects(element).value_or(0);
+        found.union_ += skipped;
+        if (i * size == offset && same_object_type(element, target)) {
+            found.first = base;
+            found.count = none_value;
+            if (array.has_bound())
+                found.count = array.bound();
+            return true;
+        }
+        if (in(element, base + i * size, offset - i * size))
+            return true;
+        found.union_ -= skipped;
+        return false;
+    }
+    bool in_class(Class c, uint32_t base, uint32_t offset)
+    {
+        uint32_t before = found.union_;
+        Optional<uint16_t> only;
+        if (c.key() == ClassKey::Union) {
+            if (active)
+                only = (&*active)[found.union_];
+            found.union_++;
+        }
+        for (BaseClass direct : c.bases()) {
+            auto at = static_cast<uint32_t>(direct.offset);
+            if (offset >= at && offset - at < direct.base.size() &&
+                in(Type::of_class(direct.base), base + at, offset - at))
+                return true;
+            found.union_ += direct.base.union_objects();
+        }
+        uint16_t position = 0;
+        for (Declaration d : c.members()) {
+            auto member = d.as_data_member();
+            if (!member)
+                continue;
+            position++;
+            Type type = member->type();
+            auto at = static_cast<uint32_t>(member->offset());
+            auto layout = context.layout(type);
+            if (layout && offset >= at &&
+                (offset - at < layout->size || !layout->size)) {
+                uint32_t own = found.union_;
+                bool there = in(type, base + at, offset - at);
+                if (there && c.key() == ClassKey::Union)
+                    found.path += position;
+                if (there && (!only || *only == position))
+                    return true;
+                if (there)
+                    found.inactive = c;
+                found.path = 0;
+                found.union_ = own;
+            }
+            found.union_ += union_objects(type).value_or(0);
+        }
+        found.union_ = before;
+        return false;
+    }
+    const Context &context;
+    Type target;
+    Optional<const uint16_t &> active;
+    FoundSubobject &found;
+};
+
+} // namespace
+
+bool find_subobject(const Context &context, Type root, uint32_t offset,
+                    Type target, Optional<const uint16_t &> active,
+                    FoundSubobject &found)
+{
+    return SubobjectSearch(context, target, active, found).in(root, 0, offset);
+}
+
+} // namespace cplusplus::sema2

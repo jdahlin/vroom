@@ -276,7 +276,7 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
         *access == MemberAccess::Protected &&
         Declaration(naming) == Declaration(owner)) {
         /* (accessible from a derived class, but not through this object) */
-        for (Optional<Scope> s = context.scope(); s; s = s->enclosing()) {
+        for (Optional<Scope> s = here().scope; s; s = s->enclosing()) {
             auto p = scope_class(*s);
             if (!p || !p->derives_from(owner))
                 continue;

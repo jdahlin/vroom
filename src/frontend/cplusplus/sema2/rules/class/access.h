@@ -39,6 +39,21 @@ class DeferredAccessCheck
     Optional<Scope> from;
 };
 
+/* a class's members and an instantiation made while a declaration's names
+   are deferred have their own context: their names are checked where they
+   are */
+class ImmediateAccess
+{
+  public:
+    explicit ImmediateAccess(Context &context)
+        : deferring(context.defer_access, false)
+    {
+    }
+
+  private:
+    Restore<bool> deferring;
+};
+
 class AccessRules
 {
   public:

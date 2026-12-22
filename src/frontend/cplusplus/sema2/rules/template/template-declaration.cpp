@@ -880,7 +880,8 @@ void DeclarationRules::templated_simple_declaration(
          .internal = false,
          .defined = true,
          .inline_ = specifiers.inline_ ||
-                    specifiers.constexpr_.kind != ConstexprKind::None});
+                    specifiers.constexpr_.kind != ConstexprKind::None,
+         .constinit_ = static_cast<bool>(specifiers.constinit_)});
     if (initial)
         context.initialize_variable(pattern, *initial);
     declared->set_pattern(context, pattern);
@@ -1135,7 +1136,7 @@ void DeclarationRules::templated_function_definition(
                                    "template");
                 return;
             }
-        (void)function_definition(written, parameters.span());
+        (void)function_definition(written, parameters);
         return;
     }
     DeferredAccessCheck access(context);

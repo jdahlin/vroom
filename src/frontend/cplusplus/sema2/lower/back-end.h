@@ -100,13 +100,17 @@ class BackEnd
     void section(Symbol symbol, const char *name, size_t length);
     void target_features(Symbol function, const char *features, size_t length);
     void run_at(Symbol function, bool first, bool last, uint32_t priority);
-    /* [basic.start.static]/2: a variable of `size` bytes and alignment
-       `alignment` (an object of class type), zero-initialized */
-    Symbol defined_bytes(const char *name, size_t length, uint64_t size,
-                         uint32_t alignment, ObjectLinkage linkage);
-    /* the same defined in another translation unit */
+    /* a variable of `size` bytes and `alignment` defined in another
+       translation unit */
     Symbol declared_bytes(const char *name, size_t length, uint64_t size,
                           uint32_t alignment);
+    /* a variable of `size` bytes and `alignment`, in read-only memory when
+       `constant`: zeros, until contents() gives it its bytes and the
+       addresses stored in it (after its symbol: they may be its own) */
+    Symbol object(const char *name, size_t length, uint64_t size,
+                  uint32_t alignment, bool constant, ObjectLinkage linkage);
+    void contents(Symbol object, const uint8_t *bytes, uint32_t size,
+                  CheckedSpan<const cc::RawRelocation> relocations);
     /* read-only data of `size` bytes, `alignment`, with the addresses in
        `relocations` stored in it: global, or (`vague`) in each unit that
        needs it, one kept ([abi:vague]) */
@@ -125,9 +129,6 @@ class BackEnd
        `size` bytes each, the '\0' included, not named: one with the same
        bytes may be the same object (/13) */
     Symbol string_literal(const uint8_t *bytes, uint32_t count, uint8_t size);
-    /* a pointer variable holding the address of `target` */
-    Symbol defined_pointer(const char *name, size_t length, Symbol target,
-                           bool constant, ObjectLinkage linkage);
     /* a variable of external linkage defined in another translation unit */
     Symbol declared_object(const char *name, size_t length,
                            codegen::gen::Scalar scalar);

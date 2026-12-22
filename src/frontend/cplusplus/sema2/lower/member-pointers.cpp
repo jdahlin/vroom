@@ -403,44 +403,43 @@ void Lowering::zero_initialize(Type type, Value at, FunctionBuilder &b)
                 b.integer(vir::Type::I64, -1));
 }
 
-/* [basic.start.static]/2: a variable of static storage duration that no
-   scalar holds, zero-initialized, or of pointer to member function type
-   initialized with a constant; none when the initializer is no constant */
-Optional<Symbol> Lowering::static_bytes(Variable v, const OwnedBuffer &name,
-                                        ObjectLinkage linkage)
+/* [basic.start.static]/2: the zero-initialized static object `symbol` of
+   `type`: zeros but for its pointers to data members */
+void Lowering::zero_contents(Symbol symbol, Type type)
 {
-    ObjectLayout layout = *context.layout(v.type());
-    OwnedArray<uint64_t> words;
-    null_data_members(v.type(), 0, words);
-    if (words.empty() && !v.initializer())
-        return back_end.defined_bytes(name.data(), name.size(), layout.size,
-                                      layout.alignment, linkage);
+    OwnedArray<uint64_t> nulls;
+    null_data_members(type, 0, nulls);
+    if (nulls.empty())
+        return;
     OwnedArray<uint8_t> bytes;
-    bytes.resize_zeroed(static_cast<uint32_t>(layout.size));
-    for (uint64_t place : words)
+    bytes.resize_zeroed(static_cast<uint32_t>(context.layout(type)->size));
+    for (uint64_t place : nulls)
         vbytes_store_u64(bytes.data() + place, UINT64_MAX);
-    OwnedArray<cc::RawRelocation> relocations;
-    if (auto initializer = v.initializer()) {
-        EvaluationResult result = initialization.evaluate(*initializer);
-        if (result.status != EvaluationStatus::Value)
-            return none_value;
-        MemberFunctionWords made =
-            member_function_words(v.type(), result.value);
-        vbytes_store_u64(bytes.data(), static_cast<uint64_t>(made.pointer));
-        vbytes_store_u64(bytes.data() + adjustment_at,
-                         static_cast<uint64_t>(made.adjustment));
-        if (made.function)
-            relocations.append({.offset = 0,
-                                .reference = made.function->reference(),
-                                .addend = 0,
-                                .size = 8,
-                                .image_relative = false});
+    back_end.contents(symbol, bytes.data(), bytes.size(), {});
+}
+
+/* the constant of pointer to member type `type` at `offset` of a static
+   object's `bytes`, as the evaluator keeps it, made its representation */
+void Lowering::member_pointer_bytes(Type type, uint8_t *bytes, uint32_t offset,
+                                    OwnedArray<cc::RawRelocation> &relocations)
+{
+    uint8_t *at = bytes + offset;
+    uint64_t value = vbytes_load_u64(at);
+    if (!points_to_member_function(type)) {
+        vbytes_store_u64(
+            at, static_cast<uint64_t>(data_member_offset(type, value)));
+        return;
     }
-    return back_end.defined_contents(
-        name.data(), name.size(), bytes.data(), bytes.size(), layout.alignment,
-        CheckedSpan<const cc::RawRelocation>(relocations.data(),
-                                             relocations.size()),
-        v.type().is_const(), linkage);
+    MemberFunctionWords made = member_function_words(type, value);
+    vbytes_store_u64(at, static_cast<uint64_t>(made.pointer));
+    vbytes_store_u64(at + adjustment_at,
+                     static_cast<uint64_t>(made.adjustment));
+    if (made.function)
+        relocations.append({.offset = offset,
+                            .reference = made.function->reference(),
+                            .addend = 0,
+                            .size = 8,
+                            .image_relative = false});
 }
 
 } // namespace cplusplus::sema2

@@ -198,22 +198,33 @@ Equivalence TemplateRules::equivalent(Type a, Type b)
         xa.argument_count() != xb.argument_count())
         return Equivalence::Different;
     Equivalence result = Equivalence::Same;
-    for (uint32_t i = 0; i < xa.argument_count(); i++) {
-        TemplateArgument ta = xa.argument(i);
-        TemplateArgument tb = xb.argument(i);
-        if (ta.kind != tb.kind)
-            return Equivalence::Different;
-        if (ta.kind == TemplateArgumentKind::Type)
-            result = both(result, equivalent(context.bound_type(ta.type),
-                                             context.bound_type(tb.type)));
-        else if (ta.kind == TemplateArgumentKind::Value)
-            result = both(result, same_if(ta == tb));
-        else
-            result =
-                both(result, equivalent(context.expression(*ta.dependent),
-                                        context.expression(*tb.dependent)));
-    }
+    for (uint32_t i = 0; i < xa.argument_count(); i++)
+        result = both(result, equivalent(xa.argument(i), xb.argument(i)));
     return result;
+}
+
+Equivalence TemplateRules::equivalent(TemplateArgument a, TemplateArgument b)
+{
+    if (a.kind != b.kind || a.expansion != b.expansion)
+        return Equivalence::Different;
+    if (a.kind == TemplateArgumentKind::Type)
+        return equivalent(context.bound_type(a.type),
+                          context.bound_type(b.type));
+    if (a.kind == TemplateArgumentKind::Value)
+        return same_if(a == b);
+    return equivalent(context.expression(*a.dependent),
+                      context.expression(*b.dependent));
+}
+
+bool TemplateRules::equivalent_parameters(Template a, Template b)
+{
+    if (a.parameter_count() != b.parameter_count())
+        return false;
+    for (uint32_t i = 0; i < a.parameter_count(); i++)
+        if (a.parameter(i).kind != b.parameter(i).kind ||
+            a.parameter(i).pack != b.parameter(i).pack)
+            return false;
+    return true;
 }
 
 /* [temp.over.link]/7: "Two function templates are equivalent if they are
@@ -223,12 +234,8 @@ Equivalence TemplateRules::equivalent(Type a, Type b)
    parameters by kind and pack (a non-type parameter's type is int) */
 Equivalence TemplateRules::equivalent(Template a, Template b)
 {
-    if (a.parameter_count() != b.parameter_count())
+    if (!equivalent_parameters(a, b))
         return Equivalence::Different;
-    for (uint32_t i = 0; i < a.parameter_count(); i++)
-        if (a.parameter(i).kind != b.parameter(i).kind ||
-            a.parameter(i).pack != b.parameter(i).pack)
-            return Equivalence::Different;
     Optional<Declaration> pa = a.pattern();
     Optional<Declaration> pb = b.pattern();
     if (!pa || !pb || !pa->as_function() || !pb->as_function())

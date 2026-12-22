@@ -4,4 +4,3 @@ sema2-refused-declared.cpp:7:8: error: -fsema2 does not analyse the attribute 'v
 sema2-refused-declared.cpp:12:31: error: use of undeclared identifier 'vector_size' [basic.lookup.unqual]
 sema2-refused-declared.cpp:13:31: error: use of undeclared identifier 'parameter' [basic.lookup.unqual]
 sema2-refused-declared.cpp:14:28: error: use of undeclared identifier 'member' [basic.lookup.unqual]
-sema2-refused-declared.cpp:16:14: error: -fsema2 does not analyse a declaration without declarators yet [dcl.pre]

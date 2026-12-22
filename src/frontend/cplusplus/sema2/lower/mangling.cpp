@@ -62,6 +62,19 @@ void Mangler::special_symbol(itanium::Terminal which, Class c)
     type(Type::of_class(c));
 }
 
+void Mangler::reference_temporary_symbol(Variable extending, uint32_t earlier)
+{
+    writer.write(itanium::Terminal::UnderscoreZMangledName);
+    writer.write(itanium::Terminal::GRReferenceTemporary);
+    if (auto specialization = extending.specialization())
+        name(specialization->of(), *specialization);
+    else
+        name(extending);
+    if (earlier)
+        writer.seq_id(earlier - 1);
+    writer.write(itanium::Terminal::Underscore);
+}
+
 void Mangler::type_name(Class c)
 {
     type(Type::of_class(c));

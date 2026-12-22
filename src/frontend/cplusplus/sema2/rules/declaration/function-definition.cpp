@@ -21,9 +21,9 @@
 namespace cplusplus::sema2
 {
 
-Analysed<Function>
-DeclarationRules::function_definition(syntax::FunctionDefinition written,
-                                      CheckedSpan<const TemplateParameter> head)
+Analysed<Function> DeclarationRules::function_definition(
+    syntax::FunctionDefinition written,
+    Optional<const ScratchFrame<TemplateParameter> &> head)
 {
     if (written.virt_specifier_seq())
         return context.not_yet(written.virt_specifier_seq(), "class.mem",
@@ -38,7 +38,7 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
         syntax::qualified_declarator_id(syntax::function_declarator(written));
     Restore<Optional<Declaration>> member(context.nesting.member_defined,
                                           context.nesting.member_defined);
-    if (!head.empty()) {
+    if (head) {
         auto named = declarator_region(qualified_id);
         if (!named)
             return named.failure();
@@ -90,8 +90,8 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
                             static_cast<bool>(qualified_id));
     /* [temp.mem.func]/1: the template-head's names are the definition's */
     Scope named = target;
-    if (!head.empty())
-        named = head_scope(target, head);
+    if (head)
+        named = head_scope(target, head->span());
     Restore<bool> constructor(constructor_declarator,
                               !written.decl_specifier_seq() ||
                                   specifiers.typeless);
@@ -116,6 +116,8 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
                                "a function definition without "
                                "decl-specifiers that declares no "
                                "constructor");
+    if (Checked checked = not_constinit(specifiers); !checked)
+        return checked.failure();
     /* [dcl.typedef]/1: not "in the decl-specifier-seq of a
        function-definition" */
     if (specifiers.typedef_)
@@ -150,7 +152,7 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
         return deleted_definition(written.function_body(), *function,
                                   redeclared);
     /* (a pattern's parameters are dependent: its specializations') */
-    if (head.empty())
+    if (!head)
         if (Checked checked = parameters_complete(*function); !checked)
             return checked.failure();
     EnteredScope in_head(context, named);

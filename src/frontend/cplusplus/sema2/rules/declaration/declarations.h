@@ -120,6 +120,8 @@ struct DeclSpecifiers {
     bool typedef_ = false;
     /* [dcl.constexpr] */
     ConstexprSpecifier constexpr_;
+    /* [dcl.constinit]: constinit, where it is written */
+    SyntaxElement constinit_;
     /* [dcl.stc] */
     StorageClassSpecifier storage;
     /* [dcl.pre]/2: the declaration's attribute-specifier-seq, which
@@ -269,10 +271,10 @@ class DeclarationRules
                               bool static_);
     /* [dcl.fct.def.general] */
     /* `head`: the parameters of the template-head of a class template's
-       member defined outside it ([temp.mem.func]/1), else empty */
-    Analysed<Function>
-    function_definition(syntax::FunctionDefinition written,
-                        CheckedSpan<const TemplateParameter> head = {});
+       member defined outside it ([temp.mem.func]/1), else none */
+    Analysed<Function> function_definition(
+        syntax::FunctionDefinition written,
+        Optional<const ScratchFrame<TemplateParameter> &> head = none_value);
     /* [namespace.def] */
     void named_namespace_definition(syntax::NamedNamespaceDefinition written);
     void nested_namespace_definition(syntax::NestedNamespaceDefinition written);
@@ -402,9 +404,8 @@ class DeclarationRules
     [[gnu::cold, gnu::noinline]] Failed incomplete_variable(SyntaxElement id,
                                                             Type type);
     Type earlier_bound(SyntaxElement id, Type type);
-    [[gnu::cold, gnu::noinline]] Failed
-    not_constant(SyntaxElement id, InitializationRules &initialization,
-                 Expression value, Type declared);
+    Checked constinit_redeclared(SyntaxElement constinit_, SyntaxElement id,
+                                 Variable earlier, bool defines);
     /* [dcl.attr.noreturn]/1: the noreturn attribute of a declaration of
        `function`, among `leading` and its declarator's, is its first
        declaration's too */
@@ -414,6 +415,8 @@ class DeclarationRules
                               SyntaxElement leading, Function function,
                               bool first);
     DeclaratorMeaning through_function_type(const DeclaratorMeaning &meaning);
+    /* [dcl.constinit]/1: a function is not declared constinit */
+    Checked not_constinit(const DeclSpecifiers &specifiers);
     Checked function_declarator(const DeclaratorMeaning &meaning,
                                 const syntax::InitDeclaratorParts &parts,
                                 const DeclSpecifiers &specifiers);

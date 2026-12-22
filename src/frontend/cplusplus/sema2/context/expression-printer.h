@@ -23,6 +23,7 @@ class ExpressionPrinter
     {
     }
     void print(Expression e, unsigned allowed = 99);
+    void designator(Expression e);
     void print_written(Expression e, unsigned allowed);
     /* a value of the model of `type`, as clang prints an APValue */
     void value(uint64_t v, Type type);

@@ -4,6 +4,7 @@
  */
 #include "context.h"
 #include "class-layout.h"
+#include "evaluation/subobject.h"
 #include "lists.h"
 #include "expression-nodes.h"
 #include "../storage/expression-shape.h"
@@ -164,8 +165,13 @@ Run<DeclarationIndex> Context::listed(CheckedSpan<const Variable> variables)
 void Context::initialize_variable(Variable variable, Expression initializer)
 {
     Storage::DeclarationRecord &d = storage.declarations[variable.index()];
-    storage.variables[d.detail.variable_record()].initializer =
-        initializer.index();
+    Storage::VariableRecord &record =
+        storage.variables[d.detail.variable_record()];
+    record.initializer = initializer.index();
+    if ((variable.is_potentially_constant() ||
+         variable.type().as_reference()) &&
+        variable.scope().is_templated() && initializer.is_value_dependent())
+        record.constant = ConstantState::Dependent;
 }
 
 void Context::default_member_initializer(DataMember member,
@@ -178,6 +184,9 @@ void Context::default_member_initializer(DataMember member,
         .classes[storage.declarations[member.scope().owner()->index()]
                      .detail.class_record()]
         .nontrivial_default_constructor = true;
+    for (PendingInvocation &pending : pending_invocations)
+        if (!pending.member)
+            pending.member = member.index();
 }
 
 void Context::enter_function(Type returns, ParameterList parameters,
@@ -536,7 +545,14 @@ VariableRecordIndex Context::variable_record(Type type,
                                      .initializer = none_value,
                                      .constexpr_ = specifics.constexpr_,
                                      .inline_ = specifics.inline_,
+                                     .constinit_ = specifics.constinit_,
                                      .duration = specifics.duration});
+}
+
+void Context::declared_constinit(Variable variable)
+{
+    Storage::DeclarationRecord &d = storage.declarations[variable.index()];
+    storage.variables[d.detail.variable_record()].constinit_ = true;
 }
 
 Variable Context::declare_variable(Location at, Name name, Type type,
@@ -1055,11 +1071,19 @@ void Context::define_class(Class defined)
         record.nontrivial_default_constructor = true;
         record.nontrivial_copy = true;
     }
+    if (record.key == ClassKey::Union)
+        record.union_objects = 1;
+    for (BaseClass base : defined.bases())
+        record.union_objects += base.base.union_objects();
     for (Declaration d : defined.members()) {
         auto member = d.as_data_member();
         if (!member)
             continue;
         Type type = member->type();
+        /* (more than are kept: the count stays past the limit) */
+        record.union_objects = std::min(
+            record.union_objects + union_objects(type).value_or(unkept_unions),
+            unkept_unions);
         while (auto array = type.as_array())
             type = array->element();
         auto inner = type.as_class();
@@ -1157,8 +1181,10 @@ Optional<ObjectLayout> Context::layout(Type type) const
     }
     if (type.as_function_type())
         return none_value;
-    /* [dcl.enum]/8: an enumeration as its underlying type */
-    return fundamental_layout(type.representation());
+    /* [dcl.enum]/7: "its underlying type"'s */
+    if (type.is_enumeration())
+        return fundamental_layout(type.representation());
+    return fundamental_layout(type.fundamental_type());
 }
 
 void Context::member_accessed(Declaration member, MemberAccess access,

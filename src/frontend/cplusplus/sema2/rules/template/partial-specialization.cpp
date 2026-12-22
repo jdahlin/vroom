@@ -12,6 +12,7 @@
 #include "../basic/name-lookup.h"
 #include "../declaration/declarations.h"
 #include "templates.h"
+#include "constraint-order.h"
 #include "../overload/best-choice.h"
 #include "../../context/specializations.h"
 
@@ -199,6 +200,14 @@ Checked DeclarationRules::partial_class_specialization(
     for (Optional<Template> earlier = of->first_partial(); earlier;
          earlier = earlier->next_partial())
         if (*earlier->partial_of() == specialized) {
+            /* ([temp.over.link]/6: other constraints, another template) */
+            Equivalence same = TemplateRules(context).equivalent(
+                earlier->constraints(), constraints);
+            if (same == Equivalence::Different)
+                continue;
+            if (same == Equivalence::Unknown)
+                return context.not_yet(id, "temp.over.link",
+                                       "comparing these constraints");
             Failed failed = context.ill_formed(
                 id, "basic.def.odr", "redefinition of '{}'", specialized);
             context.note(earlier->where(), "previous definition is here");
@@ -264,6 +273,10 @@ Analysed<bool> TemplateRules::partial_matches(
         return substituted.failure();
     if (!*substituted || !(**substituted == target))
         return false;
+    /* (ordering: "without considering ... constraints", and the arguments
+       are the other's parameters, which decide nothing) */
+    if (ordering)
+        return true;
     for (uint32_t i = 0; i < partial.obligation_count(); i++) {
         auto valid = substitution.type(partial.obligation(i));
         if (!valid)
@@ -294,12 +307,19 @@ struct PartialOrder {
     Analysed<bool> better(uint32_t a, uint32_t b)
     {
         auto more = rules.more_specialized(matched[a], matched[b]);
-        if (!more || !*more)
+        if (!more)
             return more;
         auto less = rules.more_specialized(matched[b], matched[a]);
         if (!less)
             return less;
-        return !*less;
+        if (*more != *less)
+            return *more;
+        /* [temp.class.order]/1: as function templates of the two
+           specializations, so by their constraints when neither or both
+           deduce ([temp.func.order]/2) */
+        return *more && rules.equivalent_parameters(matched[a], matched[b]) &&
+               ConstraintOrder(rules.context)
+                   .more_constrained(matched[a], matched[b]);
     }
 };
 
@@ -359,7 +379,7 @@ TemplateRules::instantiated_from(Template of, Class made,
 /*
  * [temp.class.order]/1: `a` is more specialized than `b` when `b` matches
  * `a`'s template-id ([temp.func.order]: deduction from a's arguments,
- * its parameters as unique types).  Only type arguments are ordered yet.
+ * its parameters as unique types).
  */
 Analysed<bool> TemplateRules::more_specialized(Template a, Template b)
 {
@@ -372,14 +392,10 @@ Analysed<bool> TemplateRules::more_specialized(Template a, Template b)
             return context.not_yet(a.where(), "temp.class.order",
                                    "partial ordering of partial "
                                    "specializations with packs");
-        if (argument.kind != TemplateArgumentKind::Type)
-            return context.not_yet(a.where(), "temp.class.order",
-                                   "partial ordering of partial "
-                                   "specializations with non-type "
-                                   "arguments");
         mine.append(argument);
     }
     OwnedArray<TemplateArgument> deduced;
+    Restore<bool> partial(ordering, true);
     return partial_matches(b, arguments_of(mine), written, deduced);
 }
 
