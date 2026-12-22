@@ -429,8 +429,11 @@ Checked DeclarationRules::noreturn_declared(const DeclaratorMeaning &meaning,
     if (has_nonnull(context, leading) ||
         has_nonnull(context, meaning.attributes))
         function.mark_nonnull(context);
-    if (!has_noreturn(context, leading) &&
-        !has_noreturn(context, meaning.attributes))
+    NoreturnAttribute before = noreturn_attribute(context, leading);
+    NoreturnAttribute after = noreturn_attribute(context, meaning.attributes);
+    if (before.vendor || after.vendor)
+        function.mark_noreturn(context);
+    if (!before.standard && !after.standard)
         return done;
     if (first)
         function.mark_noreturn(context);

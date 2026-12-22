@@ -146,6 +146,19 @@ class BackEnd
     void visibility(Symbol symbol, const char *name);
     void section(Symbol symbol, const char *name, size_t length);
     void target_features(Symbol function, const char *features, size_t length);
+    /* a call of `function` is replaced by its body at every level, or at
+       none */
+    void always_inline(Symbol function);
+    void noinline(Symbol function);
+    /* `member` is kept or dropped with the COMDAT group of `name`'s (ELF) */
+    void in_group(Symbol member, const char *name, size_t length);
+    /* COMDAT groups may hold a function of this unit alone and its entry in
+       the table of those run before main */
+    bool elf() const;
+    /* [impl.clang]: at -O0 a defined object the program names is emitted,
+       though the code does not refer to it */
+    void named(Symbol object);
+    bool is_unoptimized() const;
     void run_at(Symbol function, bool first, bool last, uint32_t priority);
     /* a variable of `size` bytes and `alignment` defined in another
        translation unit */

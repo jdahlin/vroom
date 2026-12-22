@@ -127,6 +127,9 @@ class Evaluator
     /* a prvalue's value (one of class type: none, only whether it has
        one) */
     EvaluationResult evaluate(Expression prvalue);
+    /* ... of a condition evaluated at run time: [meta.const.eval]: not
+       manifestly constant-evaluated */
+    EvaluationResult evaluate_condition(Expression prvalue);
     /* [impl.clang]: does __builtin_constant_p's operand have a value, the
        const floating variables read too */
     EvaluationResult probe_operand(Expression prvalue);
@@ -166,6 +169,11 @@ class Evaluator
     uint64_t visits() const
     {
         return visit_count;
+    }
+    /* the temporary objects the evaluations so far materialized */
+    uint32_t materialized() const
+    {
+        return temporary_count;
     }
 
   private:
@@ -458,6 +466,7 @@ class Evaluator
        which variable is being evaluated ([expr.const]/5.8): no marks */
     bool in_initializer = false;
     uint64_t visit_count = 0;
+    uint32_t temporary_count = 0;
     EvaluationResult failure;
     OwnedArray<TracedCall> trace;
     OwnedArray<uint64_t> trace_values;

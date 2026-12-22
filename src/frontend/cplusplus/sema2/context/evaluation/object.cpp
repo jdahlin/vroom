@@ -522,6 +522,7 @@ Evaluated Evaluator::base_to_derived(Expression at, ConstantAddress object,
    ends or as long as the reference bound to it */
 Evaluated Evaluator::temporary(Expression materialize, bool extend)
 {
+    temporary_count++;
     if (folding())
         return violated(Violation::None, materialize);
     Expression init = materialize.operand();

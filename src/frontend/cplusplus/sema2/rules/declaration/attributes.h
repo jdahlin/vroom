@@ -61,6 +61,7 @@ enum class AttributeMeaning : uint8_t {
     Nothrow,
     Overloadable,
     AlwaysInline,
+    Noinline,
     Mode,
     /* GNU's aligned, of a class, variable or data member */
     Aligned,
@@ -145,8 +146,12 @@ Analysed<uint32_t> alignment_value(Context &context, Location at,
 /* [ext:gnu_attributes]: `type` with the machine mode `mode` names */
 Analysed<Type> type_of_mode(Context &context, SyntaxElement mode, Type type);
 
-/* [dcl.attr.noreturn]: `seq` has the standard noreturn attribute */
-bool has_noreturn(Context &context, SyntaxElement seq);
+/* [dcl.attr.noreturn]: whether the standard noreturn attribute is in `seq`,
+   and GNU's, which any declaration may have ([ext:gnu_attributes]) */
+struct NoreturnAttribute {
+    bool standard = false, vendor = false;
+};
+NoreturnAttribute noreturn_attribute(Context &context, SyntaxElement seq);
 /* [ext:gnu_attributes]: `seq` has __attribute__((nonnull)) */
 bool has_nonnull(Context &context, SyntaxElement seq);
 

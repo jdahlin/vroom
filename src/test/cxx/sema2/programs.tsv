@@ -2172,7 +2172,7 @@ overload-set-argument-return-type	not-yet	temp.param
 overload-set-argument-template-name	compiles
 overload-set-member-pointer	not-yet	over.over
 overload-using-bases-lambda-ctad	not-yet	class.derived
-overloadable-extern-c	not-yet	ext:gnu_attributes
+overloadable-extern-c	compiles
 overloaded-member-defined-when-used	compiles
 overloaded-template-pack-args	not-yet	temp.variadic
 overloaded-visitor	not-yet	class.derived
@@ -2384,6 +2384,7 @@ sema2-extended-temporary-identity	compiles
 sema2-extern-template	compiles
 sema2-float128	compiles
 sema2-floating	compiles
+sema2-folded-conditions	compiles
 sema2-forwarded-value	compiles
 sema2-friend-instance	compiles
 sema2-friend-template	compiles

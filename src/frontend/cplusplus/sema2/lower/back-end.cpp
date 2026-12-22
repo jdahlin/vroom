@@ -299,6 +299,41 @@ void BackEnd::target_features(Symbol function, const char *features,
                                   length);
 }
 
+void BackEnd::always_inline(Symbol function)
+{
+    cc::ast_builder_symbol_flags_add(&unit, function.reference(),
+                                     cc::AstSymbolFlagAlwaysInline);
+    cc::ast_builder_prebuilt_functions(&unit, target())->always_inline_note();
+}
+
+void BackEnd::noinline(Symbol function)
+{
+    cc::ast_builder_symbol_flags_add(&unit, function.reference(),
+                                     cc::AstSymbolFlagNoinline);
+}
+
+void BackEnd::in_group(Symbol member, const char *name, size_t length)
+{
+    cc::ast_builder_symbol_comdat(&unit, member.reference(), name, length);
+}
+
+bool BackEnd::elf() const
+{
+    int target = cc::ast_builder_options(&unit)->target;
+    return target != pp::PpDarwin && target != pp::PpWin64;
+}
+
+void BackEnd::named(Symbol object)
+{
+    if (is_unoptimized())
+        keep(object);
+}
+
+bool BackEnd::is_unoptimized() const
+{
+    return !cc::ast_builder_options(&unit)->opt;
+}
+
 void BackEnd::run_at(Symbol function, bool first, bool last, uint32_t priority)
 {
     if (first)

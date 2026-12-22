@@ -162,10 +162,12 @@ void Lowering::namespace_object(Variable v)
                         "destroyed by code");
         return;
     }
-    dynamic_initializers.append({.of = v,
-                                 .object = *symbols[v.index()],
-                                 .initialize = dynamic,
-                                 .guarded = linkage == ObjectLinkage::Vague});
+    dynamic_initializers.append(
+        {.of = v,
+         .object = *symbols[v.index()],
+         .initialize = dynamic,
+         .guarded = linkage == ObjectLinkage::Vague ||
+                    linkage == ObjectLinkage::Instantiated});
 }
 
 /* a function `void name()` of the back end's, local to the object file:
@@ -201,16 +203,18 @@ bool Lowering::end_generated(Symbol symbol, vir::Function &built, Location at,
     return true;
 }
 
-/* [impl.clang]: `prefix`, the next `prefix`.1, .2, ... */
-Symbol Lowering::generated_function(const char *prefix, uint32_t &made)
+/* [impl.clang]: `prefix`, the next ones `prefix`.N, N counting the names
+   made so of every prefix */
+Symbol Lowering::generated_function(const char *prefix, bool &made)
 {
     std::array<char, 64> name{};
     int length = 0;
     if (made)
-        length = snprintf(name.data(), name.size(), "%s.%u", prefix, made);
+        length = snprintf(name.data(), name.size(), "%s.%u", prefix,
+                          ++renamed_functions);
     else
         length = snprintf(name.data(), name.size(), "%s", prefix);
-    made++;
+    made = true;
     return back_end.defined_function(name.data(), static_cast<size_t>(length),
                                      true);
 }
@@ -289,17 +293,25 @@ Symbol Lowering::guard_variable(const OwnedBuffer &name, ObjectLinkage linkage)
     return back_end.object(guard.data(), guard.size(), 8, 8, false, linkage);
 }
 
-/* the function that initializes `v`, where its definition is (an inline
-   variable's or a specialization's: after the unit's own functions) */
+static bool instantiated(Variable v)
+{
+    return v.explicitly() == Explicitly::No &&
+           (v.specialization() || v.instantiated_from());
+}
+
+/* the function that initializes `v`, where its definition is (a
+   specialization's: after the unit's own functions) */
 void Lowering::initialize_dynamically(Variable v)
 {
+    if (instantiated(v))
+        return;
     while (first_not_lowered < dynamic_initializers.size() &&
            (dynamic_initializers[first_not_lowered].lowered ||
-            dynamic_initializers[first_not_lowered].guarded))
+            instantiated(dynamic_initializers[first_not_lowered].of)))
         first_not_lowered++;
     for (uint32_t i = first_not_lowered; i < dynamic_initializers.size(); i++) {
         const DynamicInitializer &d = dynamic_initializers[i];
-        if (d.of == v && !d.guarded && !d.lowered) {
+        if (d.of == v && !d.lowered) {
             dynamic_initializer(i);
             return;
         }
@@ -325,12 +337,14 @@ void Lowering::dynamic_initializer(uint32_t i)
     naming = own_name;
     Restore<ObjectLinkage> linked(naming_linkage, ObjectLinkage::Internal);
     if (d.guarded)
-        naming_linkage = ObjectLinkage::Vague;
+        naming_linkage = object_linkage(d.of);
     /* [basic.start.dynamic]/1: an inline variable's or a
        specialization's, once in the program ([abi:guards]) */
     if (d.guarded) {
-        Value guard = b.symbol_address(
-            guard_variable(own_name, ObjectLinkage::Vague).reference());
+        Symbol guarding = guard_variable(own_name, naming_linkage);
+        if (back_end.elf())
+            back_end.in_group(guarding, own_name.data(), own_name.size());
+        Value guard = b.symbol_address(guarding.reference());
         const codegen::gen::Place first = {
             .address = guard, .scalar = Scalar::U8, .align = 8};
         BlockLabel done_ = b.label();
@@ -344,8 +358,16 @@ void Lowering::dynamic_initializer(uint32_t i)
     } else {
         initialize_static(d.of, d.object, d.initialize, b);
     }
-    if (end_generated(symbol, built, d.of.where(), b))
-        dynamic_initializers[i].function = symbol;
+    if (!end_generated(symbol, built, d.of.where(), b))
+        return;
+    /* [impl.clang]: a guarded one is in the group of its variable, run at
+       the start by an entry there: the linker keeps one unit's */
+    if (d.guarded && back_end.elf()) {
+        back_end.in_group(symbol, own_name.data(), own_name.size());
+        back_end.run_at(symbol, true, false, 0);
+        return;
+    }
+    dynamic_initializers[i].function = symbol;
 }
 
 /* [basic.start.dynamic]/2: "the initialization of ... variables with
@@ -372,6 +394,8 @@ void Lowering::dynamic_initialization(const char *main_path)
         if (auto function = dynamic_initializers[i].function)
             calls.append(*function);
     }
+    if (calls.empty())
+        return;
     OwnedBuffer name;
     common::buffer_string_append(name.get(), "_GLOBAL__sub_I_");
     const char *base = main_path;
