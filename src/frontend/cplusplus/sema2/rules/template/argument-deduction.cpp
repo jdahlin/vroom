@@ -552,7 +552,8 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
         return made->declaration().as_function();
     Function pattern = *of.pattern()->as_function();
     Substitution substitution(context, pattern.where(), of.depth(), kept);
-    auto returns_substituted = substitution.type(pattern.return_type());
+    auto returns_substituted =
+        substitution.type(pattern.declared_return_type());
     if (!returns_substituted)
         return returns_substituted.failure();
     Optional<Type> returns = *returns_substituted;

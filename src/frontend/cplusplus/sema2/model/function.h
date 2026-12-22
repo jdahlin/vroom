@@ -166,6 +166,9 @@ class Function : public Declaration
     /* [dcl.fct]/1: "function of (parameter-type-list) ... returning T":
        its return type T (no parameters yet) */
     Type return_type() const;
+    /* [dcl.spec.auto]/3: ... as declared, with the placeholder a deduced
+       return type replaced */
+    Type declared_return_type() const;
     /* [temp.spec]/4: the specialization it is, if one */
     Optional<Specialization> specialization() const;
     /* [temp.inst]/4: its instantiated definition's state (of a
@@ -261,6 +264,9 @@ class Function : public Declaration
     /* [dcl.fct.def.general]: defined, with this body */
     void define(Context &context, Statement body, FunctionParameters parameters,
                 Scope parameter_scope);
+    /* [dcl.spec.auto]/10: its return type deduced from its return
+       statements */
+    void deduce_return_type(Context &context, Type deduced);
     /* [dcl.fct.def.delete]/1: a deleted definition, one with no body */
     void mark_deleted(Context &context);
     /* [class.ctor]: a constructor of `of` */

@@ -228,6 +228,8 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
     for (Parameter parameter : best->parameters())
         parameters.append(parameter.type);
     ScratchFrame<Expression> converted(context.scratch);
+    if (Checked known = return_type_known(context, place, *best); !known)
+        return known.failure();
     auto passed = pass_arguments(callee, place, parameters, arguments, written,
                                  sequences, 0, &converted);
     if (!passed)

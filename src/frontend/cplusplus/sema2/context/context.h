@@ -206,6 +206,9 @@ class Context : public Diagnostics
         /* [class.copy.elision]/3: the first declaration the innermost
            try-block's compound-statement can have made */
         DeclarationIndex try_declarations;
+        /* [stmt.if]/2: in a discarded statement, whose return statements
+           deduce no return type */
+        bool discarded = false;
         /* the innermost switch's promoted condition's type */
         Optional<Type> switch_type;
         /* the scope its body is entered from ([stmt.dcl]/3) */
@@ -238,6 +241,12 @@ class Context : public Diagnostics
     bool after_first_parameter = false;
     /* [temp.inst]/16: the instantiations being made, one inside another */
     uint32_t instantiation_depth = 0;
+    /* ... or a substitution of one is under way: the declarations met are
+       the specialization's, no longer the template's */
+    bool instantiating = false;
+    /* [temp.res]/8: a template's definition is being analysed, whose types
+       and names may depend on its parameters */
+    bool in_template() const;
     /* [temp.constr.atomic]: the satisfaction checks under way */
     uint32_t constraint_depth = 0;
     /* [expr.const]: a condition that is manifestly constant-evaluated is
@@ -517,6 +526,15 @@ class Context : public Diagnostics
     {
         return return_type;
     }
+    /* [dcl.spec.auto]/3: of a function whose return type is deduced, the
+       declared one with its placeholder */
+    Optional<Type> placeholder_return_type() const
+    {
+        return placeholder_return;
+    }
+    /* [dcl.spec.auto]/10: deduced from a return statement, for the rest of
+       the function */
+    void return_type_deduced(Type deduced);
     /* ... the function itself, when the body is a declared one's */
     Optional<Function> enclosing_function() const
     {
@@ -619,6 +637,7 @@ class Context : public Diagnostics
     /* [basic.scope.namespace]/4: the first region made */
     Scope global;
     Optional<Type> return_type;
+    Optional<Type> placeholder_return;
     Optional<Function> function_;
     Optional<Class> initializer_class;
     Optional<Class> va_list_class;
@@ -677,8 +696,9 @@ class FunctionScope
     }
     FunctionScope(Context &context, Type return_type, ParameterList parameters,
                   Optional<Function> function, ParameterList names)
-        : returns(context.return_type), function_(context.function_),
-          current(context.current), nesting(context.nesting, {})
+        : returns(context.return_type), placeholder(context.placeholder_return),
+          function_(context.function_), current(context.current),
+          nesting(context.nesting, {})
     {
         context.enter_function(return_type, parameters, names);
         context.function_ = function;
@@ -686,6 +706,7 @@ class FunctionScope
 
   private:
     Restore<Optional<Type>> returns;
+    Restore<Optional<Type>> placeholder;
     Restore<Optional<Function>> function_;
     Restore<Scope> current;
     /* (a function's body is in no loop nor switch) */

@@ -147,6 +147,9 @@ ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
     auto best = resolution.best_viable_function(sequences);
     if (!best)
         return best.failure();
+    if (Checked known = return_type_known(context, context.location(at), *best);
+        !known)
+        return known.failure();
     if (best->constexpr_kind() == ConstexprKind::Consteval)
         return context.not_yet(at, "expr.const", "an immediate invocation");
     ScratchFrame<Type> parameters(context.scratch);

@@ -534,6 +534,7 @@ void DeclarationRules::member_specification(
         }
         Optional<Declaration> before = context.scope().last();
         uint32_t refusals = context.refusals();
+        uint32_t errors = context.errors();
         MemberDeclaration(e).visit(Overloaded{
             [&](MemberDeclaration d) {
                 context.not_yet(d, syntax_kind_subclause(d.kind()),
@@ -565,7 +566,11 @@ void DeclarationRules::member_specification(
                     bodies->append(*body);
             },
         });
-        if (context.refusals() != refusals)
+        /* (an ill-formed one that declared nothing: its name is not reported
+           again where it is used) */
+        bool failed =
+            context.errors() != errors && context.scope().last() == before;
+        if (context.refusals() != refusals || failed)
             context.names_refused(e);
         for (Declaration member : context.scope().members_after(before)) {
             context.member_accessed(member, access, access_written);

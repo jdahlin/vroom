@@ -306,7 +306,7 @@ class ExpressionRules
                                                 Expression operand, Type to);
     /* [expr.call] */
     Analysed<Expression> function_call(PostfixOperationCall written);
-    Expression dependent_call(SyntaxElement at, Expression callee,
+    Expression dependent_call(Location at, Expression callee,
                               const ScratchFrame<Expression> &arguments);
     Analysed<MemberLookup> member_lookup(PostfixOperationMemberAccess written);
     Analysed<Expression> member_access(PostfixOperationMemberAccess written);
@@ -416,6 +416,19 @@ class ExpressionRules
     call_through(PostfixOperationCall call, Optional<Expression> analysed,
                  const ScratchFrame<Expression> &arguments,
                  const ScratchFrame<SyntaxElement> &written);
+    /* ... of the value `target` (the instantiation's written arguments:
+       none) */
+    Analysed<Expression> value_call(SyntaxElement callee, Location place,
+                                    Expression target,
+                                    const ScratchFrame<Expression> &arguments,
+                                    const ScratchFrame<SyntaxElement> &written,
+                                    Location parenthesis, Location closing);
+    /* [over.call.object] */
+    Analysed<Expression> object_call(SyntaxElement callee, Location place,
+                                     Expression object, Class of,
+                                     const ScratchFrame<Expression> &arguments,
+                                     const ScratchFrame<SyntaxElement> &written,
+                                     Location closing);
     /* [expr.ref]/6: E1.E2 of a member found by member_lookup */
     Analysed<Expression> member_expression(const MemberLookup &member);
     /* [expr.call]/7, /12: each argument passed to its parameter, of

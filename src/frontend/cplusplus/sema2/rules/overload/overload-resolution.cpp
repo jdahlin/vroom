@@ -415,6 +415,26 @@ struct ViableOrder {
     }
 };
 
+/* [dcl.spec.auto]/11: "If the name of an entity with an undeduced
+   placeholder type appears in an expression, the program is ill-formed" */
+Checked return_type_known(Context &context, Location at, Function f)
+{
+    if (!f.return_type().contains_placeholder())
+        return done;
+    /* (a template's own: known in each specialization) */
+    if (context.in_template())
+        return context.not_yet(at, "dcl.spec.auto",
+                               "a use of a template's function whose "
+                               "return type is deduced");
+    Failed failed = context.ill_formed(
+        at, "dcl.spec.auto",
+        "function '{}' with deduced return type cannot be used before it is "
+        "defined",
+        f.name());
+    context.note(f.where(), "'{}' declared here", f.name());
+    return failed;
+}
+
 Analysed<Function> OverloadResolution::best_viable_function(
     ScratchFrame<ConversionSequence> &sequences)
 {

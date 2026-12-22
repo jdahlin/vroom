@@ -784,6 +784,13 @@ variable_record(const Storage &storage, DeclarationIndex declaration)
         .variables[storage.declarations[declaration].detail.variable_record()];
 }
 
+Type Function::declared_return_type() const
+{
+    if (record().placeholder_return)
+        return Type::bound(*home, *record().placeholder_return);
+    return return_type();
+}
+
 Type Function::return_type() const
 {
     return Type::bound(*home, record().return_type);
@@ -2185,6 +2192,39 @@ Optional<FunctionType> Type::compound_as_function_type() const
         kind != CompoundKind::NoexceptVariadicFunction)
         return none_value;
     return FunctionType(*this);
+}
+
+bool Type::contains_placeholder() const
+{
+    Type t = *this;
+    for (;;) {
+        if (auto pointer = t.as_pointer())
+            t = pointer->pointee();
+        else if (auto reference = t.as_reference())
+            t = reference->referred();
+        else
+            return t.is_placeholder();
+    }
+}
+
+bool Type::is_undeduced() const
+{
+    auto record = stored_.compound_record();
+    return record &&
+           home->compound_types[*record].kind == CompoundKind::Dependent;
+}
+
+bool Type::contains_undeduced() const
+{
+    Type t = *this;
+    for (;;) {
+        if (auto pointer = t.as_pointer())
+            t = pointer->pointee();
+        else if (auto reference = t.as_reference())
+            t = reference->referred();
+        else
+            return t.is_undeduced();
+    }
 }
 
 Type FunctionType::return_type() const

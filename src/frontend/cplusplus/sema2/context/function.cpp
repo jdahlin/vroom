@@ -86,6 +86,14 @@ void Function::define(Context &context, Statement body,
     record.parameter_scope = parameter_scope.index();
 }
 
+void Function::deduce_return_type(Context &context, Type deduced)
+{
+    auto &record = mutable_record(context);
+    if (!record.placeholder_return)
+        record.placeholder_return = record.return_type;
+    record.return_type = deduced.stored();
+}
+
 void Function::mark_deleted(Context &context)
 {
     context.get_declaration(*this).defined = true;

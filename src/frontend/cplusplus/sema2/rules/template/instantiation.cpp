@@ -18,6 +18,7 @@
 #include "../../context/specializations.h"
 #include "../../context/expression-nodes.h"
 #include "../initialization/initialization.h"
+#include "../statement/statements.h"
 
 namespace cplusplus::sema2
 {
@@ -230,6 +231,11 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
     auto made = substitution.statement(*body);
     if (!made)
         return made.failure();
+    if (context.enclosing_return_type()->contains_placeholder())
+        if (Checked checked =
+                StatementRules(context).deduce_void_return(pattern.where());
+            !checked)
+            return checked.failure();
     /* (its parameters as the definition names them, the variables of
        `parameter_scope`, which lowering reads by name) */
     FunctionParameters declared = used.declared_parameters();
@@ -584,7 +590,8 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             context.befriend(made, friend_);
             continue;
         }
-        auto returns_substituted = substitution.type(function->return_type());
+        auto returns_substituted =
+            substitution.type(function->declared_return_type());
         if (!returns_substituted)
             return returns_substituted.failure();
         Optional<Type> returns = *returns_substituted;
@@ -749,7 +756,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         if (function->is_virtual())
             return context.not_yet(at, "class.virtual",
                                    "a virtual function of a class template");
-        auto returns_substituted = substitution.type(function->return_type());
+        auto returns_substituted =
+            substitution.type(function->declared_return_type());
         if (!returns_substituted)
             return returns_substituted.failure();
         Optional<Type> returns = *returns_substituted;
@@ -806,7 +814,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                                    "a member class or variable template of "
                                    "a class template instantiated");
         Function pattern = *t->pattern()->as_function();
-        auto returns_substituted = substitution.type(pattern.return_type());
+        auto returns_substituted =
+            substitution.type(pattern.declared_return_type());
         if (!returns_substituted)
             return returns_substituted.failure();
         Optional<Type> returns = *returns_substituted;

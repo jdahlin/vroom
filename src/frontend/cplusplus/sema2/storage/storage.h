@@ -652,6 +652,9 @@ struct Storage {
     };
     struct FunctionRecord {
         StoredType return_type;
+        /* [dcl.spec.auto]/3: the declared return type, with its
+           placeholder, once `return_type` is the deduced one */
+        Optional<StoredType> placeholder_return;
         FunctionParameters parameters, definition_parameters;
         Optional<ScopeIndex> parameter_scope;
         ConstexprKind constexpr_kind{};

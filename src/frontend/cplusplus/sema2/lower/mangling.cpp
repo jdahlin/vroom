@@ -185,7 +185,7 @@ void Mangler::specialization_encoding(Specialization specialization)
     /* [abi:mangling-type]: a constructor template's specialization
        encodes no return type */
     if (!pattern.is_constructor())
-        type(pattern.return_type());
+        type(pattern.declared_return_type());
     bare_function_type(pattern);
     /* [impl.clang]: a trailing requires-clause, Q <expression> after the
        function's type */
@@ -845,6 +845,12 @@ void Mangler::type(Type written)
 {
     CvQualifiers cv = written.qualifiers();
     bool qualified = cv.any() && !written.as_array();
+    /* [abi:mangling-builtin]: "Da # auto", a function template's declared
+       return type */
+    if (written.is_placeholder() && !qualified) {
+        writer.write(itanium::Terminal::DaAutoType);
+        return;
+    }
     if (written.form() == TypeForm::Fundamental && !qualified) {
         writer.write(builtin(written.fundamental_type()));
         return;

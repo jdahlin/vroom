@@ -695,13 +695,24 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
 }
 
 /* [dcl.fct]/2: a trailing-return-type with auto alone; [dcl.spec.auto]/3:
-   a function's placeholder return type deduced from its return statements
-   is not analysed yet, nor a placeholder of anything else here */
+   a function's placeholder return type is deduced from its return
+   statements (return-type-deduction.cpp); a placeholder of anything else
+   here is not analysed yet */
 Checked DeclarationRules::return_placeholder(const DeclSpecifiers &specifiers,
                                              const DeclaratorMeaning &meaning)
 {
     if (meaning.trailing_return == static_cast<bool>(specifiers.placeholder))
         return done;
+    if (meaning.function && !meaning.trailing_return &&
+        meaning.type.contains_placeholder()) {
+        /* [dcl.spec.auto]/15: "A function declared with a return type that
+           uses a placeholder type shall not be virtual" */
+        if (specifiers.virtual_)
+            return context.ill_formed(meaning.id, "dcl.spec.auto",
+                                      "function with deduced return type "
+                                      "cannot be virtual");
+        return done;
+    }
     if (meaning.function)
         context.drop_parameters(meaning.parameters);
     if (meaning.trailing_return)
@@ -750,6 +761,16 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
                                "a dynamic-exception-specification");
     bool non_throwing = false;
     if (written.noexcept_specifier()) {
+        /* [basic.scope.param]/1: it may name a parameter, which this
+           analysis does not declare before the body */
+        bool named = false;
+        {
+            ScratchFrame<syntax::ParameterDeclaration> declarations(
+                context.scratch);
+            syntax::parameter_declarations(SyntaxRef(written), &declarations);
+            named = !declarations.empty();
+        }
+        Restore<bool> later(context.after_first_parameter, named);
         auto specified = noexcept_specifier(written.noexcept_specifier());
         if (!specified)
             return specified.failure();

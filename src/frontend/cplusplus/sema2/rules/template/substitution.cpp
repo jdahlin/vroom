@@ -93,6 +93,10 @@ Substituted<Type> Substitution::type(Type pattern)
     }
     CvQualifiers cv = pattern.qualifiers();
     Type unqualified = pattern.unqualified();
+    if (unqualified.is_undeduced())
+        return context.not_yet(point, "temp.inst",
+                               "the type of a dependent expression "
+                               "substituted");
     if (auto position = unqualified.as_template_parameter()) {
         Optional<TemplateArgument> found = argument(*position);
         if (!found)
@@ -232,9 +236,12 @@ Substitution::substituted_arguments(SpecializationIndex written,
             made.append(TemplateArgument::of_type(**substituted));
             continue;
         }
-        auto value = expression(context.expression(*argument.dependent));
-        if (!value)
-            return value.failure();
+        auto valid = trapped(context.expression(*argument.dependent));
+        if (!valid)
+            return valid.failure();
+        if (!*valid)
+            return false;
+        Optional<Expression> value = *valid;
         if (value->is_type_dependent() || value->is_value_dependent() ||
             (*substituted)->is_dependent()) {
             made.append(
@@ -849,20 +856,28 @@ Substitution::dependent(Expression pattern,
             ScratchFrame<SyntaxElement> written(context.scratch);
             bool functions = !member->found.empty();
             for (Declaration d : member->found)
-                functions = functions && d.as_function();
-            if (!functions)
-                return context.not_yet(at, "temp.dep.expr",
-                                       "a dependent call of a member other "
-                                       "than a function");
+                functions = functions && (d.as_function() || d.as_template());
+            if (!functions) {
+                auto target = expressions.member_expression(*member);
+                if (!target)
+                    return target.failure();
+                return expressions.value_call(SyntaxElement(), at, *target,
+                                              call_arguments, written, at, at);
+            }
             return expressions.member_function_call(
                 SyntaxElement(), at, member->name, member->object,
                 member->found, call_arguments, written, at);
         }
         if (callee.kind() == ExpressionKind::DependentScopeName)
             return scoped_call(callee, at, operands);
-        if (callee.kind() != ExpressionKind::UnresolvedName)
-            return context.not_yet(at, "temp.dep.expr",
-                                   "a call of a dependent callee");
+        if (callee.kind() != ExpressionKind::UnresolvedName) {
+            ScratchFrame<Expression> call_arguments(context.scratch);
+            for (uint32_t i = 1; i < operands.size(); i++)
+                call_arguments.append(operands[i]);
+            ScratchFrame<SyntaxElement> written(context.scratch);
+            return expressions.value_call(SyntaxElement(), at, callee,
+                                          call_arguments, written, at, at);
+        }
         Name name = callee.unresolved_name();
         LookupResult found;
         {
@@ -1059,6 +1074,15 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         auto operand = optional(pattern.operand());
         if (!operand)
             return operand.failure();
+        /* [dcl.spec.auto]/13: the specialization's return type is deduced */
+        if (pattern.kind() == StatementKind::Return &&
+            context.placeholder_return_type()) {
+            StatementRules statements(context);
+            if (*operand)
+                return statements.return_value(at, **operand);
+            if (Checked checked = statements.deduce_void_return(at); !checked)
+                return checked.failure();
+        }
         if (pattern.kind() == StatementKind::Return)
             return new (context) ReturnNode(at, *operand);
         return new (context) ExpressionStatementNode(at, *operand);
@@ -1200,12 +1224,60 @@ Analysed<Statement> Substitution::statement(Statement pattern)
     return context.not_yet(at, "temp.inst", "this statement instantiated");
 }
 
+/* [dcl.type.auto.deduct]: a variable whose placeholder the pattern's
+   type-dependent initializer left undeduced: deduced from the substituted
+   one, which then initializes it */
+Analysed<Variable> Substitution::deduced_variable(Variable pattern)
+{
+    Location at = pattern.where();
+    auto initial = expression(*pattern.initializer());
+    if (!initial)
+        return initial.failure();
+    auto type = DeclarationRules(context).deduced_again(
+        at, pattern.name(), pattern.type(), *initial);
+    if (!type)
+        return type.failure();
+    if (Checked complete = TemplateRules(context).complete(*type); !complete)
+        return complete.failure();
+    Variable instance =
+        context.declare_variable(at, pattern.name(), *type,
+                                 {.duration = pattern.storage_duration(),
+                                  .constexpr_ = pattern.is_constexpr(),
+                                  .internal = false,
+                                  .defined = true});
+    rename(pattern, instance);
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable, .place = at});
+    auto value = initialization.copy_initialize(*type, *initial);
+    if (!value)
+        return value.failure();
+    if (pattern.is_constexpr()) {
+        auto constant = initialization.is_constant(*value);
+        if (!constant)
+            return constant.failure();
+        if (!*constant)
+            return context.ill_formed(at, "dcl.constexpr",
+                                      "constexpr variable '{}' must be "
+                                      "initialized by a constant expression",
+                                      pattern.name());
+    }
+    context.initialize_variable(instance, *value);
+    return instance;
+}
+
 /* [stmt.dcl]: the pattern's variables declared again, of their
    substituted types, with their substituted initializers */
 Analysed<Statement> Substitution::declaration_statement(Statement pattern)
 {
     ScratchFrame<Variable> made(context.scratch);
     for (Variable variable : pattern.variables()) {
+        if (variable.type().contains_undeduced()) {
+            auto instance = deduced_variable(variable);
+            if (!instance)
+                return instance.failure();
+            made.append(*instance);
+            continue;
+        }
         auto declared_substituted = type(variable.type());
         if (!declared_substituted)
             return declared_substituted.failure();

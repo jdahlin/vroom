@@ -274,12 +274,14 @@ class Substitution
        is reported) */
     Substitution(Context &context, Location at, uint16_t depth,
                  CheckedSpan<const TemplateArgument> arguments)
-        : context(context), point(at), depth(depth), arguments(arguments)
+        : context(context), instantiating(context.instantiating, true),
+          point(at), depth(depth), arguments(arguments)
     {
     }
     Substitution(Context &context, Location at, uint16_t depth,
                  Specialization arguments)
-        : context(context), point(at), depth(depth), arguments(arguments)
+        : context(context), instantiating(context.instantiating, true),
+          point(at), depth(depth), arguments(arguments)
     {
     }
     Substitution(const Substitution &) = delete;
@@ -361,6 +363,7 @@ class Substitution
 
   private:
     Context &context;
+    Restore<bool> instantiating;
     Location point;
     uint16_t depth;
     SubstitutedArguments arguments;
@@ -394,6 +397,7 @@ class Substitution
        error trapped, [temp.deduct]/8) */
     Analysed<Optional<Expression>> trapped(Expression pattern);
     Analysed<Statement> declaration_statement(Statement pattern);
+    Analysed<Variable> deduced_variable(Variable pattern);
     Analysed<Expression> dependent_new(Expression pattern);
     Analysed<Optional<Statement>> optional(Optional<Statement> pattern);
     Analysed<Optional<Expression>> optional(Optional<Expression> pattern);

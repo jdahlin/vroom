@@ -96,12 +96,45 @@ static Type without(Context &context, Type a, CvQualifiers of_p)
     return context.qualified(a.unqualified(), left);
 }
 
+/* `declared` with `replacement` in the place of its placeholder (of a
+   dependent one's, when `undeduced`) */
+static Type with_placeholder(Context &context, Type declared, Type replacement)
+{
+    if (auto pointer = declared.as_pointer())
+        return context.qualified(context.pointer_to(with_placeholder(
+                                     context, pointer->pointee(), replacement)),
+                                 declared.qualifiers());
+    if (auto reference = declared.as_reference())
+        return context.reference_to(
+            with_placeholder(context, reference->referred(), replacement),
+            reference->is_lvalue());
+    return context.qualified(replacement, declared.qualifiers());
+}
+
+/* [temp.inst]/1: the pattern's variable's type, dependent() in the place of
+   auto, deduced from the substituted initializer */
+Analysed<Type> DeclarationRules::deduced_again(Location at, Name name,
+                                               Type undeduced,
+                                               Expression initial)
+{
+    Type declared = with_placeholder(context, undeduced, Type::placeholder());
+    auto deduced = deduced_type(at, name, declared, initial);
+    if (!deduced)
+        return deduced.failure();
+    return deduced->completed;
+}
+
 /* [dcl.type.auto.deduct]/4: T' from T and E, U deduced as from the call
    f(E) of `template <class U> void f(P)`, P being T with U for auto */
 Analysed<DeclarationRules::Deduction>
-DeclarationRules::deduced_type(SyntaxElement id, Type declared,
+DeclarationRules::deduced_type(Location id, Name name, Type declared,
                                Expression initial)
 {
+    /* [temp.dep.expr]/1: known in each specialization */
+    if (initial.is_type_dependent())
+        return Deduction{.replacement = context.dependent_type(),
+                         .completed = with_placeholder(
+                             context, declared, context.dependent_type())};
     Type argument = initial.type();
     /* [temp.deduct.call]/3: "If P is a cv-qualified type, the top-level
        cv-qualifiers of P's type are ignored for type deduction" (kept
@@ -170,7 +203,7 @@ DeclarationRules::deduced_type(SyntaxElement id, Type declared,
                 id, "dcl.type.auto.deduct",
                 "variable '{}' with type 'auto *' has incompatible "
                 "initializer of type '{}'",
-                context.name(id), argument);
+                name, argument);
         Type deduced = context.qualified(from->pointee(), pointee.qualifiers());
         return Deduction{
             .replacement =

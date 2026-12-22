@@ -48,6 +48,13 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
 
     /* "A return statement with no operand shall be used only in a function
        whose return type is cv void, a constructor, or a destructor." */
+    if (!operand) {
+        if (Checked checked = deduce_void_return(at); !checked)
+            return checked.failure();
+        returns = *context.enclosing_return_type();
+        if (returns.contains_placeholder())
+            return new (context) ReturnNode(at, none_value);
+    }
     if (!operand && returns.is_void())
         return new (context) ReturnNode(at, none_value);
     if (!operand)
@@ -69,30 +76,14 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
     auto value = expressions.expression(operand);
     if (!value)
         return value.failure();
-    /* "A return statement with an operand of type void shall be used only
-       in a function whose return type is cv void." */
-    if (value->type().is_void()) {
-        if (returns.is_void())
-            return new (context) ReturnNode(at, *value);
-        return context.ill_formed(operand, "stmt.return",
-                                  "a return statement with an operand of "
-                                  "type void in a function that does not "
-                                  "return void");
-    }
-    /* "A return statement with any other operand shall be used only in a
-       function whose return type is not cv void" */
-    if (returns.is_void())
-        return context.ill_formed(at, "stmt.return",
-                                  "a return statement with an operand in a "
-                                  "function that returns void");
-    InitializationRules initialization(
-        context, {.kind = InitializedEntity::Kind::Return, .written = {}});
-    auto result = initialization.copy_initialize(returns, *value);
-    if (!result)
-        return result.failure();
-    if (context.binary_count() != binaries)
-        initialization.check_full_expression(*result);
-    return new (context) ReturnNode(at, *result);
+    auto returned = return_value(at, *value);
+    if (!returned)
+        return returned.failure();
+    if (context.binary_count() != binaries && !value->is_type_dependent())
+        InitializationRules(
+            context, {.kind = InitializedEntity::Kind::Return, .written = {}})
+            .check_full_expression(*returned->operand());
+    return returned;
 }
 
 } // namespace cplusplus::sema2

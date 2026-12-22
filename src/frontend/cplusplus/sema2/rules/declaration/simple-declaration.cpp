@@ -275,10 +275,11 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
             return function_declarator(made, parts, specifiers);
         }
     }
-    /* [dcl.spec.auto]/3: a function's placeholder return type,
-       deduced from its return statements, is not analysed yet */
-    if (specifiers.placeholder && !meaning->trailing_return &&
-        (meaning->function || type.as_function_type()))
+    if (specifiers.placeholder && meaning->function)
+        if (Checked checked = return_placeholder(specifiers, *meaning);
+            !checked)
+            return checked.failure();
+    if (specifiers.placeholder && !meaning->function && type.as_function_type())
         return context.not_yet(specifiers.placeholder, "dcl.spec.auto",
                                "a function's placeholder return type");
     if (meaning->function)
@@ -476,7 +477,7 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
             continue;
         /* [over.load]/2.1: "Function declarations that differ only in the
            return type ... cannot be overloaded" */
-        if (!(function->return_type() == returns))
+        if (!(function->declared_return_type() == returns))
             return context.ill_formed(id, "over.load",
                                       "functions that differ only in their "
                                       "return type cannot be overloaded");
@@ -512,7 +513,7 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
        declared: this declaration introduces its name */
     if (auto hidden =
             context.hidden_friend(context.scope(), name, parameters)) {
-        if (!(hidden->return_type() == returns))
+        if (!(hidden->declared_return_type() == returns))
             return context.ill_formed(id, "over.load",
                                       "functions that differ only in their "
                                       "return type cannot be overloaded");
@@ -1006,6 +1007,9 @@ DeclarationRules::initial_value(InitializationRules &initialization, Type type,
                                 Optional<Expression> analysed,
                                 SyntaxElement initializer)
 {
+    /* (as written, for the instantiation that deduces the type again) */
+    if (analysed && analysed->is_type_dependent())
+        return *analysed;
     if (analysed)
         return initialization.copy_initialize(type, *analysed);
     return initialization.initialize(type, initializer);

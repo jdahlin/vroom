@@ -223,6 +223,14 @@ class Type
         return stored_.form == TypeForm::Fundamental &&
                stored_.which == FundamentalType::None;
     }
+    /* dependent() */
+    bool is_undeduced() const;
+    /* [temp.dep.expr]/1: a variable's type deduced from a type-dependent
+       initializer: dependent() in the place of its placeholder */
+    bool contains_undeduced() const;
+    /* [dcl.spec.auto]/3: a type with a placeholder in it (auto, const
+       auto &, auto *): a function's until its return type is deduced */
+    bool contains_placeholder() const;
     /* [basic.fundamental]: the fundamental type `which` */
     static constexpr Type fundamental(FundamentalType which)
     {

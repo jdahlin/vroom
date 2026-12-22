@@ -29,7 +29,15 @@ class StatementRules
     Analysed<Statement> guarded(Location at, Statement body,
                                 SyntaxElement handler_seq);
 
+    /* [stmt.return]/2 of an analysed operand, which a placeholder return
+       type is deduced from (return-type-deduction.cpp) */
+    Analysed<Statement> return_value(Location at, Expression value);
+    /* [dcl.spec.auto]/3: a return statement without an operand, or the end
+       of a function that has none */
+    Checked deduce_void_return(Location at);
+
   private:
+    Checked deduce_return_type(Location at, Type type);
     /* [except.pre] (rules/exception/try-block.cpp) */
     Analysed<Statement> try_block(TryBlock written);
     Analysed<Statement> handler(syntax::Handler written, bool last);

@@ -12,6 +12,9 @@
 namespace cplusplus::sema2
 {
 
+/* [dcl.spec.auto]/11: `f`, named at `at`, has no undeduced return type */
+Checked return_type_known(Context &context, Location at, Function f);
+
 class OverloadResolution
 {
     friend struct ViableOrder;

@@ -303,6 +303,9 @@ class DeclarationRules
     Analysed<NewType> new_parenthesized_type(SyntaxElement type_id);
     /* [dcl.type.auto.deduct]/2.2: `declared`, of a placeholder, deduced
        from the new-initializer's one expression */
+    /* ... of a template's variable, in its instantiation */
+    Analysed<Type> deduced_again(Location at, Name name, Type undeduced,
+                                 Expression initial);
     Analysed<Type> new_deduced_type(SyntaxElement at, Type declared,
                                     Expression initial);
 
@@ -414,6 +417,12 @@ class DeclarationRules
         Type replacement, completed;
     };
     Analysed<Deduction> deduced_type(SyntaxElement id, Type declared,
+                                     Expression initial)
+    {
+        return deduced_type(context.location(id), context.name(id), declared,
+                            initial);
+    }
+    Analysed<Deduction> deduced_type(Location id, Name name, Type declared,
                                      Expression initial);
     /* [dcl.stc]: a redeclaration of a variable */
     Analysed<Variable> variable_redeclaration(SyntaxElement id,

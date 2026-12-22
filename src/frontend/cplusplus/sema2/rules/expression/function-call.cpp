@@ -12,6 +12,7 @@
 #include "../basic/argument-dependent-lookup.h"
 #include "../basic/name-lookup.h"
 #include "../class/access.h"
+#include "../class/member-lookup.h"
 #include "constant-expression.h"
 #include "../basic/qualified-lookup.h"
 #include "../declaration/declarations.h"
@@ -140,15 +141,15 @@ ExpressionRules::subscript_operation(PostfixOperation at,
 /* [temp.dep.expr]: the call of `callee` with `arguments`, one of them
    type-dependent, made at instantiation */
 Expression
-ExpressionRules::dependent_call(SyntaxElement at, Expression callee,
+ExpressionRules::dependent_call(Location at, Expression callee,
                                 const ScratchFrame<Expression> &arguments)
 {
     ScratchFrame<Expression> operands(context.scratch);
     operands.append(callee);
     for (Expression argument : arguments)
         operands.append(argument);
-    return made_dependent(context.location(at), DependentForm::Call, 0,
-                          operands.span(), none_value);
+    return made_dependent(at, DependentForm::Call, 0, operands.span(),
+                          none_value);
 }
 
 /* [temp.dep.type]/1, /7.1: the current instantiation is a dependent type
@@ -212,7 +213,8 @@ Analysed<Expression> ExpressionRules::template_id_call(
             *first, explicit_of(specified.given, specified.ends, 0));
         Expression unresolved = new (context) UnresolvedNameNode(
             id, name, scope, context.next_declaration(), unresolved_id);
-        return dependent_call(written.node, unresolved, arguments);
+        return dependent_call(context.location(written.node), unresolved,
+                              arguments);
     }
     return named_call(id, context.location(id), name, found, argument_dependent,
                       arguments, written_arguments, specified);
@@ -253,7 +255,8 @@ ExpressionRules::function_call(PostfixOperationCall written)
         auto target = member_expression(*member);
         if (!target)
             return target.failure();
-        return dependent_call(written.node, *target, arguments);
+        return dependent_call(context.location(written.node), *target,
+                              arguments);
     }
     if (member) {
         bool functions = true;
@@ -326,7 +329,8 @@ ExpressionRules::function_call(PostfixOperationCall written)
             Expression unresolved = new (context)
                 UnresolvedNameNode(name_written, name, context.scope(),
                                    context.next_declaration());
-            return dependent_call(written.node, unresolved, arguments);
+            return dependent_call(context.location(written.node), unresolved,
+                                  arguments);
         }
         /* [basic.lookup.argdep]/3: "The set of declarations found by the
            lookup of the name is the union of X and Y": Y alone when X is
@@ -424,7 +428,8 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 auto target = expression(name_written);
                 if (!target)
                     return target.failure();
-                return dependent_call(written.node, *target, arguments);
+                return dependent_call(context.location(written.node), *target,
+                                      arguments);
             }
         }
         if (region) {
@@ -623,6 +628,20 @@ Analysed<Expression> ExpressionRules::named_call(
     /* [expr.const]/13: "An expression or conversion is an immediate
        invocation if it is a potentially-evaluated explicit or implicit
        invocation of an immediate function" */
+    /* [dcl.spec.auto]/3: a static member function of the current
+       instantiation whose return type each specialization deduces */
+    if (best->return_type().contains_placeholder() && context.in_template()) {
+        auto of = best->member_of();
+        if (!of)
+            return context.not_yet(place, "dcl.spec.auto",
+                                   "a use of a template's function whose "
+                                   "return type is deduced");
+        Expression target = new (context)
+            DependentScopeNameNode(place, Type::of_class(*of), name);
+        return dependent_call(place, target, arguments);
+    }
+    if (Checked known = return_type_known(context, place, *best); !known)
+        return known.failure();
     ScratchFrame<Type> parameters(context.scratch);
     for (Parameter parameter : best->parameters())
         parameters.append(parameter.type);
@@ -689,6 +708,15 @@ Analysed<Expression> ExpressionRules::member_function_call(
             place, *best, *object.type().as_class());
         !checked)
         return checked.failure();
+    /* [dcl.spec.auto]/3: ... a non-static one's, called again on the
+       substituted object */
+    if (best->return_type().contains_placeholder() && context.in_template()) {
+        Expression target =
+            new (context) DependentMemberNode(place, object, name, false);
+        return dependent_call(place, target, arguments);
+    }
+    if (Checked known = return_type_known(context, place, *best); !known)
+        return known.failure();
     ScratchFrame<Type> parameters(context.scratch);
     for (Parameter parameter : best->parameters())
         parameters.append(parameter.type);
@@ -742,15 +770,33 @@ ExpressionRules::call_through(PostfixOperationCall call,
         auto target = expression(callee);
         if (!target)
             return target.failure();
-        return call_through(call, *target, arguments, written);
+        analysed = *target;
     }
-    Expression target = *analysed;
+    /* [temp.dep.expr]/1: of a type-dependent callee or argument, called at
+       instantiation */
+    bool dependent = analysed->is_type_dependent();
+    for (Expression argument : arguments)
+        dependent = dependent || argument.is_type_dependent();
+    if (dependent)
+        return dependent_call(context.location(call.node), *analysed,
+                              arguments);
+    return value_call(callee, context.location(callee), *analysed, arguments,
+                      written, context.location(call.parenthesis()),
+                      context.last_location(call.node));
+}
+
+/* ... `target` its value, of a call written or instantiated */
+Analysed<Expression>
+ExpressionRules::value_call(SyntaxElement callee, Location place,
+                            Expression target,
+                            const ScratchFrame<Expression> &arguments,
+                            const ScratchFrame<SyntaxElement> &written,
+                            Location parenthesis, Location closing)
+{
     Type type = target.type();
-    /* [over.call.object]: an object of class type is called by its
-       operator() or a surrogate call function */
-    if (type.as_class())
-        return context.not_yet(callee, "over.call.object",
-                               "a call of an object of class type");
+    if (auto c = type.as_class())
+        return object_call(callee, place, target, *c, arguments, written,
+                           closing);
     auto pointer = InitializationRules(context).pointer_value(target);
     if (!pointer)
         return pointer.failure();
@@ -760,7 +806,7 @@ ExpressionRules::call_through(PostfixOperationCall call,
         function = to->pointee().as_function_type();
     if (!function)
         return context.ill_formed(
-            call.parenthesis(), "expr.call",
+            parenthesis, "expr.call",
             "called object type '{}' is not a function or function pointer",
             type);
     /* [over.match.viable]/2 of its one function: "enough parameters to
@@ -768,21 +814,53 @@ ExpressionRules::call_through(PostfixOperationCall call,
     ScratchFrame<Type> parameters(context.scratch);
     for (Type parameter : function->parameter_types())
         parameters.append(parameter);
-    if (Checked counted = OverloadResolution::count_matches(
-            context, context.last_location(call.node), written,
-            parameters.size(), parameters.size(), function->is_variadic(),
-            none_value);
-        !counted)
-        return counted.failure();
+    bool counted_right =
+        arguments.size() == parameters.size() ||
+        (function->is_variadic() && arguments.size() > parameters.size());
+    if (!counted_right && written.empty() && !arguments.empty())
+        return context.ill_formed(closing, "over.match.viable",
+                                  "wrong number of arguments to function "
+                                  "call");
+    if (Checked counted = done; !counted_right) {
+        counted = OverloadResolution::count_matches(
+            context, closing, written, parameters.size(), parameters.size(),
+            function->is_variadic(), none_value);
+        if (!counted)
+            return counted.failure();
+    }
     /* (no overload resolution: each argument is classified as it is
        initialized) */
     ScratchFrame<ConversionSequence> unranked(context.scratch);
     ScratchFrame<Expression> converted(context.scratch);
-    auto passed = pass_arguments(callee, parameters, arguments, written,
+    auto passed = pass_arguments(callee, place, parameters, arguments, written,
                                  unranked, 0, &converted);
     if (!passed)
         return passed.failure();
-    return new (context) IndirectCall(callee, *pointer, converted);
+    return new (context) IndirectCall(place, *pointer, converted);
+}
+
+/* [over.call.object]/1: "the set of candidate functions includes at least
+   the function call operators of T.  The function call operators of T are
+   obtained by ordinary lookup of the name operator() in the context of
+   (E).operator()." */
+Analysed<Expression> ExpressionRules::object_call(
+    SyntaxElement callee, Location place, Expression object, Class of,
+    const ScratchFrame<Expression> &arguments,
+    const ScratchFrame<SyntaxElement> &written, Location closing)
+{
+    if (Checked complete = TemplateRules(context).complete(of); !complete)
+        return complete.failure();
+    Name name = Name::operator_of(PreprocessingOpOrPunc::LeftParenthesis);
+    auto looked_up = MemberLookupRules(context).lookup(of, name, place);
+    if (!looked_up)
+        return looked_up.failure();
+    /* /2: the surrogate call functions, of a conversion to pointer to
+       function (none analysed yet) */
+    if (looked_up->found.empty())
+        return context.not_yet(place, "over.call.object",
+                               "a call of an object without an operator()");
+    return member_function_call(callee, place, name, object, looked_up->found,
+                                arguments, written, closing, none_value);
 }
 
 /* [expr.call]/7: "When a function is called, each parameter ([dcl.fct])

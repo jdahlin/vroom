@@ -370,6 +370,11 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     StatementRules statements(context);
     auto body = statements.compound_statement(
         syntax::CompoundStatement(written.any_compound_statement()));
+    if (body && context.enclosing_return_type()->contains_placeholder())
+        if (Checked checked =
+                statements.deduce_void_return(context.location(written));
+            !checked)
+            return checked.failure();
     /* [except.pre]/4: the handlers of a function-try-block, in the scope of
        the parameters ([except.handle]/11) */
     if (SyntaxElement handlers = written.try_handlers(); handlers && body) {

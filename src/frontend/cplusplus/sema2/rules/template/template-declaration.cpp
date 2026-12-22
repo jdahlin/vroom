@@ -1250,7 +1250,7 @@ Equivalence DeclarationRules::equivalent_function_template(
         return Equivalence::Different;
     Function f = *pattern->as_function();
     return TemplateRules(context).equivalent(
-        FunctionSignature{.returns = f.return_type(),
+        FunctionSignature{.returns = f.declared_return_type(),
                           .parameters = f.parameters(),
                           .object = f.object_qualifiers(),
                           .constraints = earlier.constraints()},

@@ -7,6 +7,7 @@
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
+#include "../overload/overload-resolution.h"
 #include "../../model/namespace.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
@@ -325,6 +326,10 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                                "a name of anything but a variable or one "
                                "function");
     if (Checked checked = not_deleted(identifier, *function); !checked)
+        return checked.failure();
+    if (Checked checked =
+            return_type_known(context, context.location(identifier), *function);
+        !checked)
         return checked.failure();
     return new (context) FunctionName(identifier, *function);
 }

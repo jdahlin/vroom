@@ -58,11 +58,23 @@ StatementRules::selection_statement(SelectionStatement written)
     inner.case_here = false;
     context.constant_condition = false;
     Restore<Context::Nesting> nesting(context.nesting, inner);
+    /* [stmt.if]/2: which substatement is discarded, known before either is
+       analysed */
+    Optional<bool> chosen;
+    if (parts.qualifier && !condition->is_value_dependent()) {
+        auto held = constexpr_if_value(*condition);
+        if (!held)
+            return held.failure();
+        chosen = *held;
+    }
+    bool discarded = context.nesting.discarded;
+    context.nesting.discarded = discarded || (chosen && !*chosen);
     auto then = substatement(parts.then);
     if (!then)
         return then.failure();
     Optional<Statement> otherwise;
     if (parts.otherwise) {
+        context.nesting.discarded = discarded || (chosen && *chosen);
         auto analysed = substatement(parts.otherwise);
         if (!analysed)
             return analysed.failure();
@@ -73,14 +85,11 @@ StatementRules::selection_statement(SelectionStatement written)
         return new (context) IfNode(at, init, *condition, *then, otherwise);
     /* [stmt.if]/2: "the value of the converted condition is ... the other
        substatement ... is a discarded statement" */
-    if (condition->is_value_dependent())
+    if (!chosen)
         return new (context)
             IfNode(at, init, *condition, *then, otherwise, true);
-    auto held = constexpr_if_value(*condition);
-    if (!held)
-        return held.failure();
     Optional<Statement> taken = otherwise;
-    if (*held)
+    if (*chosen)
         taken = *then;
     return constexpr_if_taken(at, init, taken);
 }

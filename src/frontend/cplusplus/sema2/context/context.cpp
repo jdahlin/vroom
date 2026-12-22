@@ -184,6 +184,9 @@ void Context::enter_function(Type returns, ParameterList parameters,
                              ParameterList names)
 {
     return_type = returns;
+    placeholder_return = none_value;
+    if (returns.contains_placeholder())
+        placeholder_return = returns;
     current = Scope(storage, region(none_value, ScopeKind::FunctionParameters));
     /* [basic.scope.param]/1: each named parameter is a variable of the
        function parameter scope */
@@ -198,6 +201,23 @@ void Context::enter_function(Type returns, ParameterList parameters,
                               .internal = false,
                               .defined = true});
     }
+}
+
+bool Context::in_template() const
+{
+    if (instantiating)
+        return false;
+    bool within = false;
+    for (Optional<Scope> s = current; s; s = s->enclosing())
+        within = within || s->is_template_parameters();
+    return within;
+}
+
+void Context::return_type_deduced(Type deduced)
+{
+    return_type = deduced;
+    if (function_)
+        Function(*function_).deduce_return_type(*this, deduced);
 }
 
 DeclarationIndex Context::next_declaration() const
