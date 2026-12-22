@@ -653,14 +653,24 @@ inline SimpleTemplateId template_declarator_id(QualifiedId id)
     return {last};
 }
 
+/* [dcl.decl]/4: the noptr-declarator before a trailing-return-type */
+inline SyntaxElement
+declarator_before_trailing_return(TrailingReturnDeclarator d)
+{
+    return SyntaxElement(d)[0];
+}
+
 /* [dcl.meaning]/1: a declarator's declarator-id when it is a qualified-id
-   ({} for another declarator-id) */
-inline QualifiedId qualified_declarator_id(SyntaxElement d)
+   or a template-id ({} for another declarator-id) */
+inline SyntaxElement qualified_or_template_declarator_id(SyntaxElement d)
 {
     while (d && !d.is_token()) {
-        if (QualifiedId::accepts(d.kind()))
-            return {d};
-        if (SuffixedDeclarator::accepts(d.kind())) {
+        if (QualifiedId::accepts(d.kind()) ||
+            SimpleTemplateId::accepts(d.kind()))
+            return d;
+        if (TrailingReturnDeclarator::accepts(d.kind()))
+            d = declarator_before_trailing_return(TrailingReturnDeclarator(d));
+        else if (SuffixedDeclarator::accepts(d.kind())) {
             SuffixedDeclarator suffixed(d);
             SyntaxElement inner = parenthesized_declarator(suffixed);
             if (!inner)
@@ -673,6 +683,14 @@ inline QualifiedId qualified_declarator_id(SyntaxElement d)
         }
     }
     return {};
+}
+/* ... a qualified-id alone */
+inline QualifiedId qualified_declarator_id(SyntaxElement d)
+{
+    SyntaxElement id = qualified_or_template_declarator_id(d);
+    if (!id || !QualifiedId::accepts(id.kind()))
+        return {};
+    return {id};
 }
 
 /*
@@ -1069,6 +1087,12 @@ templated_member_declaration(TemplateDeclaration written)
             return {child};
     }
     return {};
+}
+
+/* [dcl.fct.spec]/1: explicit ( constant-expression ) */
+inline SyntaxElement explicit_condition(ExplicitSpecifier e)
+{
+    return e[2];
 }
 
 /* [ext:gnu_extension_keyword]: what follows __extension__ */
@@ -1497,13 +1521,6 @@ inline SyntaxElement class_key(ElaboratedClassSpecifier written)
 inline SyntaxElements member_specification_items(MemberSpecification written)
 {
     return written.elements();
-}
-
-/* [dcl.decl]/4: the noptr-declarator before a trailing-return-type */
-inline SyntaxElement
-declarator_before_trailing_return(TrailingReturnDeclarator d)
-{
-    return SyntaxElement(d)[0];
 }
 
 /*

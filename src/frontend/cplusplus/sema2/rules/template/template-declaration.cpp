@@ -202,7 +202,26 @@ DeclarationRules::member_function_template_declared(
     SyntaxElement gnu = syntax::gnu_declarator(declarator_written);
     declarator_written = syntax::declarator_of_gnu(declarator_written);
     Restore<DeclaratorOf> of(declarator_of, declarator_of_member(specifiers));
-    auto meaning = declarator(declarator_written, *return_type);
+    /* [dcl.meaning]/1: a friend member of a class or namespace */
+    Optional<Scope> region;
+    if (QualifiedId id = syntax::qualified_declarator_id(declarator_written);
+        id && specifiers.friend_) {
+        auto named = declarator_qualifier(id, true);
+        if (!named)
+            return none_value;
+        region = *named;
+    }
+    auto meaning = [&] {
+        Restore<bool> qualified(qualified_declarator,
+                                static_cast<bool>(region));
+        Optional<Context::FriendDeclarator> names;
+        if (region)
+            names = Context::FriendDeclarator{
+                .granting = *context.scope().enclosing(), .region = *region};
+        Restore<Optional<Context::FriendDeclarator>> friend_(
+            context.friend_declarator, names);
+        return declarator(declarator_written, *return_type);
+    }();
     if (!meaning || !return_placeholder(specifiers, *meaning))
         return none_value;
     meaning = entity_attributes(context, leading, specifiers.effects, gnu,
@@ -230,8 +249,8 @@ DeclarationRules::member_function_template_declared(
     if (specifiers.friend_ && !specifiers.typedef_ &&
         specifiers.storage.kind == StorageClass::None && meaning->function &&
         function_template_alone(*meaning, constraints))
-        return friend_function_template(*meaning, parameters, constraints,
-                                        specifiers, definition);
+        return friend_function_template(*meaning, region, parameters,
+                                        constraints, specifiers, definition);
     if (specifiers.typedef_ || specifiers.friend_ ||
         (specifiers.storage.kind != StorageClass::None && !static_) ||
         (specifiers.explicit_ && !constructor_declarator) ||
@@ -267,8 +286,7 @@ DeclarationRules::member_function_template_declared(
     if (constructor_declarator && !pattern.is_constructor())
         pattern.mark_constructor_template_of(
             context, *context.scope().enclosing()->owner()->as_class());
-    if (specifiers.explicit_)
-        pattern.mark_explicit(context);
+    declared_explicit(pattern, specifiers);
     return MemberFunctionBody{.function = pattern,
                               .parameters = meaning->parameters,
                               .body = syntax::FunctionBody()};

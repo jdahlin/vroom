@@ -115,6 +115,18 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             named = *specified;
             continue;
         }
+        if (specifier.is_node() &&
+            ExplicitSpecifier::accepts(specifier.kind())) {
+            if (!specifiers)
+                return context.ill_formed(specifier, "dcl.fct.spec",
+                                          "'explicit' can only appear on "
+                                          "non-static member functions");
+            if (Checked checked = explicit_specifier(
+                    ExplicitSpecifier(specifier), *specifiers);
+                !checked)
+                return checked.failure();
+            continue;
+        }
         if (specifier.is_node()) {
             auto specified = DeclSpecifier(specifier).visit(Overloaded{
                 [&](DeclSpecifier s) -> Analysed<Type> {
@@ -373,6 +385,7 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
        alone (the declarator says which it is) */
     if (!type && specifiers && !cv.const_ && !cv.volatile_ &&
         (specifiers->virtual_ || specifiers->explicit_ || specifiers->inline_ ||
+         specifiers->friend_ ||
          specifiers->constexpr_.kind != ConstexprKind::None)) {
         specifiers->typeless = true;
         return Type::fundamental(FundamentalType::Void);

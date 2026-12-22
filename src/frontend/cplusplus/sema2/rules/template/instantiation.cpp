@@ -152,6 +152,11 @@ Checked TemplateRules::instantiate_definition(Function used, Needed needed)
         if (!of.pattern())
             return done;
         Function pattern = *of.pattern()->as_function();
+        if (needed == Needed::Definition)
+            if (Checked allowed =
+                    AccessRules(context).check_specialization(used, pattern);
+                !allowed)
+                return allowed;
         Substitution substitution(context, pattern.where(), of.depth(),
                                   *specialization);
         /* [temp.mem]/1: of a class template specialization's member
@@ -962,6 +967,35 @@ TemplateRules::instantiate_class(Template of, Class pattern, Class made,
     return done;
 }
 
+Checked TemplateRules::instantiate_explicit(Substitution &substitution,
+                                            Function pattern, Function made)
+{
+    if (pattern.is_explicit())
+        made.mark_explicit(context);
+    auto condition = pattern.explicit_condition();
+    if (!condition)
+        return done;
+    uint32_t errors = context.errors();
+    auto value = substitution.expression(*condition);
+    if (!value)
+        return value.failure();
+    /* (a function it calls was ill-formed when instantiated: clang's note
+       where the constructor is used is not made yet) */
+    if (context.errors() != errors)
+        return context.not_yet(value->where(), "dcl.fct.spec",
+                               "an explicit-specifier ill-formed with the "
+                               "template's arguments");
+    auto known = ExpressionRules(context).exception_specification(
+        value->where(), *value, "explicit specifier argument");
+    if (!known)
+        return known.failure();
+    if (known->state == ExceptionState::Dependent)
+        made.explicit_if(context, *value);
+    else if (known->non_throwing)
+        made.mark_explicit(context);
+    return done;
+}
+
 Checked TemplateRules::instantiate_alignment(Substitution &substitution,
                                              Declaration pattern,
                                              Declaration made, Type type)
@@ -1106,8 +1140,10 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             declared.mark_static_member(context);
         if (pattern.is_constructor())
             declared.mark_constructor_template_of(context, made);
-        if (pattern.is_explicit())
-            declared.mark_explicit(context);
+        if (Checked explicit_ =
+                instantiate_explicit(substitution, pattern, declared);
+            !explicit_)
+            return explicit_.failure();
         declared.mark_inline(context);
         context.instantiated_from(declared, pattern);
         Template made_template =

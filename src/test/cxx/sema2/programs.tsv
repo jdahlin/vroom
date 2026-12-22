@@ -191,7 +191,7 @@ auto-member-beside-template	not-yet	dcl.spec.auto
 auto-nontype-template-parameter	not-yet	dcl.spec.auto
 auto-nttp-dependent-argument	not-yet	basic.link
 auto-nttp-qualified-dependent-argument	not-yet	dcl.spec.auto
-auto-reference-to-variable-length-array	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2336: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/auto-reference-to-variable-length-array.cpp; this is a bug in vcc, not in the program)
+auto-reference-to-variable-length-array	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2343: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/auto-reference-to-variable-length-array.cpp; this is a bug in vcc, not in the program)
 auto-return-operator-template	not-yet	namespace.unnamed
 auto-return-operator	not-yet	dcl.spec.auto
 auto-return-overloads	not-yet	dcl.spec.auto
@@ -378,7 +378,7 @@ class.base.init-dmi-value-initialized-noncopyable	not-yet	dcl.fct.def.delete
 class.base.init-parenthesized-braced-list	not-yet	dcl.init.aggr
 class.base.init-prvalue-call-tail-padding	not-yet	dcl.attr.nouniqueaddr
 class.base.init.aggregate-base	not-yet	dcl.init.aggr
-class.base.init.array-value	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2336: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/class.base.init.array-value.cpp; this is a bug in vcc, not in the program)
+class.base.init.array-value	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2343: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/class.base.init.array-value.cpp; this is a bug in vcc, not in the program)
 class.base.init.base-pack-expansion	not-yet	class.derived
 class.base.init.delegating-incomplete-member	not-yet	class.base.init
 class.base.init.delegating-trivial-copy	not-yet	class.base.init
@@ -561,7 +561,7 @@ const-type-functional-cast	not-yet	dcl.init
 constant-bit-cast-padding	compiles
 constant-data-addresses-and-union	not-yet	dcl.init.ref
 constant-data-nullptr-boolvector-empty	not-yet	dcl.attr.grammar
-constant-evaluation-appends-nodes	not-yet	dcl.fct.spec
+constant-evaluation-appends-nodes	not-yet	temp.dep.expr
 constant-float-control-pop	compiles
 constant-float-control-push-operands	compiles
 constant-goto-after-lambda	not-yet	except.pre
@@ -631,7 +631,7 @@ constexpr-implicit-members	not-yet	expr.static.cast
 constexpr-inherited-member-on-runtime-object	compiles
 constexpr-local-static-initializer	not-yet	dcl.init.aggr
 constexpr-long-double-wide-arith	not-yet	conv.double
-constexpr-long-double-wide-literal	not-yet	temp.names
+constexpr-long-double-wide-literal	not-yet	temp.expl.spec
 constexpr-long-double	not-yet	expr.arith.conv
 constexpr-member-address-compare-in-array	not-yet	dcl.init.aggr
 constexpr-member-pointer-base-of-global	compiles
@@ -684,7 +684,7 @@ constinit-thread-local	not-yet	basic.stc.thread
 constinit-void-pointer-member	not-yet	ext.clang
 constrained-auto	not-yet	dcl.spec.auto
 constrained-constructor-template-declared	not-yet	temp.names
-constrained-constructor-template	not-yet	temp.names
+constrained-constructor-template	not-yet	temp.expl.spec
 constrained-conversion-template-builtin-operator	not-yet	class.conv.fct
 constrained-default-constructor-subobject	not-yet	class.mfct
 constrained-default-over-noexcept-ctor	not-yet	class.mfct
@@ -722,7 +722,7 @@ conv-class-to-scalar	not-yet	over.match.list
 conv-pointer-from-class-with-conversion	not-yet	class.conv.fct
 conv.enum-to-pointer-trait	not-yet	expr.prim.fold
 conv.integral-unsigned-max-widened-compare	not-yet	dcl.init.aggr
-conv.mem-base-member-to-derived	not-yet	dcl.fct.spec
+conv.mem-base-member-to-derived	not-yet	dcl.init.aggr
 conv.ptr-no-conversion-in-substitution	not-yet	temp.names
 conv.ptr-nullptr-t-call-evaluated	not-yet	expr.prim.lambda
 conv.ptr-unrelated-pointee	compiles
@@ -766,8 +766,8 @@ ctad-injected-class-name-in-constructor	not-yet	expr.pre
 ctad-lambda-argument	not-yet	temp.deduct.guide
 ctor-beats-conversion-function	not-yet	dcl.fct.def.delete
 ctor-braced-array-member	not-yet	class.base.init
-ctor-template-conditional-explicit	not-yet	dcl.fct.spec
-ctor-template-explicit-condition	not-yet	dcl.fct.spec
+ctor-template-conditional-explicit	not-yet	temp.dep.expr
+ctor-template-explicit-condition	not-yet	dcl.init
 cv-qualified-alias-in-nested-name	compiles
 data-member-pointer-aggregate-constant	not-yet	dcl.init.aggr
 data	not-yet	dcl.init.aggr
@@ -816,6 +816,7 @@ dcl.fct.default-specialization-definition	not-yet	dcl.init
 dcl.fct.default-temporary-destructor-template	not-yet	expr.new
 dcl.fct.default.nested-name-member-shadow	compiles
 dcl.fct.default.qualified-member-shadow	compiles
+dcl.fct.spec-explicit-condition	not-yet	dcl.init
 dcl.fct.unnamed-template-id-pack	not-yet	temp.variadic
 dcl.init-aggregate-prvalue-elements	not-yet	dcl.decl
 dcl.init-atomic-class-member	not-yet	ext.clang
@@ -1058,7 +1059,7 @@ expl-spec-attributes	not-yet	dcl.init.list
 explicit-args-pack-expansion	not-yet	expr.unary
 explicit-arguments-cover-pack	not-yet	dcl.decl
 explicit-casts	not-yet	class.conv.fct
-explicit-condition-class-template-call	not-yet	dcl.fct.spec
+explicit-condition-class-template-call	not-yet	temp.names
 explicit-constructors	not-yet	dcl.init
 explicit-conversion-reference-copy	not-yet	class.conv.fct
 explicit-defaulted-copy-constructor	not-yet	expr.static.cast
@@ -1070,7 +1071,7 @@ explicit-instantiation-internal-linkage-structors	not-yet	namespace.unnamed
 explicit-instantiation-member-deferred	compiles
 explicit-instantiation-member-pack	not-yet	dcl.decl
 explicit-instantiation-member-trailing-pack	not-yet	dcl.decl
-explicit-instantiation-non-deduced-parameter	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2336: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/explicit-instantiation-non-deduced-parameter.cpp; this is a bug in vcc, not in the program)
+explicit-instantiation-non-deduced-parameter	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2343: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/explicit-instantiation-non-deduced-parameter.cpp; this is a bug in vcc, not in the program)
 explicit-instantiation-omits-noexcept	compiles
 explicit-instantiation-virtual	not-yet	class.mi
 explicit-list-init	not-yet	over.call.object
@@ -1278,29 +1279,29 @@ friend-block-using-swap	compiles
 friend-class-template-deferred	not-yet	dcl.type.elab
 friend-class-template-inline-namespace	not-yet	temp.friend
 friend-class-template	compiles
-friend-constexpr-specialization	not-yet	temp.names
+friend-constexpr-specialization	not-yet	temp.friend
 friend-default-argument-specialization	not-yet	dcl.type.elab
 friend-definition-local-type	not-yet	expr.static.cast
 friend-definitions	not-yet	over.match.oper
 friend-function-private-types	not-yet	over.ics.user
 friend-function-template-declared	compiles
 friend-function-template-defined	not-yet	over.match.oper
-friend-function-template-id	not-yet	temp.names
+friend-function-template-id	not-yet	temp.friend
 friend-function-template-injected-name	not-yet	temp.friend
 friend-function-template-redeclared	not-yet	temp.variadic
 friend-gnu-attributes	not-yet	ext:gnu_attributes
 friend-in-class-specialization	compiles
 friend-in-extern-c-class	compiles
-friend-member-function	not-yet	dcl.meaning
-friend-member-parameter-access	not-yet	dcl.meaning
+friend-member-function	compiles
+friend-member-parameter-access	compiles
 friend-member-template-of-specialization	not-yet	dcl.init.list
 friend-operator-declared	not-yet	dcl.fct.def.default
-friend-qualified-class-names	not-yet	dcl.meaning
+friend-qualified-class-names	compiles
 friend-qualified-definition	compiles
-friend-qualified-function	not-yet	dcl.meaning
+friend-qualified-function	compiles
 friend-qualified-operator-beside-template	not-yet	dcl.init.ref
 friend-qualified-operator	compiles
-friend-qualified-specialization	not-yet	dcl.meaning
+friend-qualified-specialization	not-yet	abi:calls
 friend-qualified-template	not-yet	dcl.type.elab
 friend-return-template-id	compiles
 friend-specialization-only-named	not-yet	dcl.type.elab
@@ -1377,7 +1378,7 @@ gnu-conditional-omitted	not-yet	expr.pre
 gnu-constructor-destructor	not-yet	abi:calls
 gnu-diagnose-if-typedef-aligned	not-yet	ext:gnu_attributes
 gnu-enable-if-preferred	not-yet	dcl.attr.grammar
-gnu-extension-keyword	not-yet	ext.gnu
+gnu-extension-keyword	not-yet	class.union.anon
 gnu-fallthrough	not-yet	abi:calls
 gnu-inline-attribute	compiles
 gnu-internal-linkage-empty-parentheses	not-yet	dcl.attr.grammar
@@ -1571,7 +1572,7 @@ mangle-decltype-template-parameter-member-call	not-yet	temp.inst
 mangle-decltype-unary-qualified-call	not-yet	over.call.object
 mangle-decltype-unnamed-namespace-variable	not-yet	namespace.unnamed
 mangle-dependent-alias-and-member-template-call	not-yet	temp.param
-mangle-dependent-argument-operators	not-yet	temp.names
+mangle-dependent-argument-operators	not-yet	temp.expl.spec
 mangle-dependent-array-bound	not-yet	abi:expressions
 mangle-dependent-braced-type	not-yet	dcl.init
 mangle-dependent-casts	not-yet	expr.type.conv
@@ -1594,10 +1595,10 @@ mangle-requires-arithmetic	compiles
 mangle-requires-call-of-class-static-member	not-yet	dcl.spec.auto
 mangle-requires-clause-member-access	not-yet	class.mfct
 mangle-requires-clause-partial-specialization	crash	vcc: internal error: ../../../src/include/frontend/cplusplus/optional.h:38: value() of an optional that is none (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/mangle-requires-clause-partial-specialization.cpp; this is a bug in vcc, not in the program)
-mangle-requires-clause-qualified	not-yet	temp.names
+mangle-requires-clause-qualified	not-yet	temp.expl.spec
 mangle-requires-clause-type-trait	compiles
 mangle-requires-decltype-of-calls-in-requirement	not-yet	temp.names
-mangle-requires-enclosing-parameters	not-yet	dcl.fct.spec
+mangle-requires-enclosing-parameters	not-yet	abi:mangle.template-arg
 mangle-requires-member-alias-of-class-template-parameter	not-yet	class.mfct
 mangle-requires-member-call	not-yet	dcl.decl
 mangle-requires-nested-template-member-value	not-yet	basic.lookup.qual
@@ -1665,7 +1666,7 @@ member-template-constrained-definition	not-yet	expr.const
 member-template-ctor-nested-eager	not-yet	temp.pre
 member-template-default-argument	compiles
 member-template-definition-other-spelling	not-yet	temp.pre
-member-template-definition-plain-class	not-yet	dcl.meaning
+member-template-definition-plain-class	not-yet	over.call.object
 member-template-id-expanded-pack	not-yet	dcl.decl
 member-template-inline-attributes	not-yet	lex.name
 member-template-of-alias	not-yet	temp.variadic
@@ -1721,7 +1722,7 @@ mutable-member-of-extended-temporary	not-yet	dcl.init.aggr
 mutable-members	not-yet	dcl.init.aggr
 namespace-declared-after-header-inline-function	not-yet	stmt.pre
 namespace-udecl-function-after-using	compiles
-namespace.memdef-friend-template-id	not-yet	temp.names
+namespace.memdef-friend-template-id	compiles
 namespace.qual-operator-function-call	not-yet	expr.prim.id.qual
 namespace.qual-using-directive-search	not-yet	namespace.udir
 namespace.udecl-again-and-hidden	not-yet	over.oper
@@ -1829,7 +1830,7 @@ old-alignas-layout	not-yet	class.derived
 old-anonymous-members	not-yet	class.union.anon
 old-arith-loops	compiles
 old-array-unknown-bound	not-yet	dcl.init.aggr
-old-arrow-convert	not-yet	dcl.fct.spec
+old-arrow-convert	not-yet	dcl.init
 old-assign-braced-list	not-yet	expr.pre
 old-auto-members	not-yet	dcl.spec.auto
 old-bases	not-yet	expr.static.cast
@@ -1950,7 +1951,7 @@ old-requires-invalid-deref	compiles
 old-requires-params	not-yet	temp.constr.decl
 old-reversed-equality	not-yet	over.match.oper
 old-reversed-packs	not-yet	expr.cond
-old-rewritten-ne	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2336: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/old-rewritten-ne.cpp; this is a bug in vcc, not in the program)
+old-rewritten-ne	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2343: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/old-rewritten-ne.cpp; this is a bug in vcc, not in the program)
 old-scalars	not-yet	dcl.init.aggr
 old-spaceship-pack-candidate	not-yet	expr.prim.fold
 old-spaceship	not-yet	dcl.init.list
@@ -2021,7 +2022,7 @@ over.best.ics.ambiguous-base-candidate	not-yet	basic.link
 over.built-class-several-scoped-enumerations	not-yet	class.conv.fct
 over.built-class-two-conversions-compared-with-pointer	not-yet	class.conv.fct
 over.built-explicit-conversion-template	not-yet	class.conv.fct
-over.built-nondependent-conversion-template	not-yet	temp.names
+over.built-nondependent-conversion-template	not-yet	temp.expl.spec
 over.built-pointer-conversions	not-yet	class.conv.fct
 over.built-scoped-enum-compound-assignment	compiles
 over.built-shift-pointer-conversion	not-yet	class.conv.fct
@@ -2138,7 +2139,7 @@ overloaded-template-pack-args	not-yet	temp.variadic
 overloaded-visitor	not-yet	class.derived
 overloading	not-yet	dcl.init.ref
 override-adds-noexcept	not-yet	abi:calls
-pack-before-parameters	not-yet	temp.names
+pack-before-parameters	not-yet	temp.expl.spec
 pack-element-mismatch-and-base	not-yet	temp.variadic
 pack-expansion-pattern-sfinae	not-yet	temp.variadic
 pack-in-function-parameter-type	not-yet	temp.variadic
@@ -2500,7 +2501,7 @@ static-raw-const-aggregate	not-yet	dcl.init.aggr
 static-raw-data	not-yet	dcl.init.aggr
 static-reference-temporaries	not-yet	dcl.init.ref
 static-reference-temporary	not-yet	basic.start.dynamic
-static-temporary-in-function-built-twice	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2336: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/static-temporary-in-function-built-twice.cpp; this is a bug in vcc, not in the program)
+static-temporary-in-function-built-twice	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2343: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/static-temporary-in-function-built-twice.cpp; this is a bug in vcc, not in the program)
 static-variable-template	not-yet	basic.link
 static_cast_prvalue_to_base_reference	not-yet	expr.static.cast
 std-inline-library-builtins	not-yet	expr.static.cast
@@ -2563,7 +2564,7 @@ temp-mem-class-nested-member-class	not-yet	temp.class
 temp-mem-concept-equivalent-head	not-yet	temp.pre
 temp-mem-constructor-declared	compiles
 temp-mem-constructor-defined-in-class	not-yet	class.base.init
-temp-mem-constructor-explicit-dependent	not-yet	dcl.fct.spec
+temp-mem-constructor-explicit-dependent	not-yet	dcl.init
 temp-mem-constructor-not-copy	compiles
 temp-mem-conversion-template-base	not-yet	class.conv.fct
 temp-mem-conversion-template-declared	not-yet	class.conv.fct
@@ -2574,7 +2575,7 @@ temp-mem-decltype-return-mangling	not-yet	temp.inst
 temp-mem-default-arguments	compiles
 temp-mem-default-template-argument	compiles
 temp-mem-explicit-arguments	not-yet	temp.names
-temp-mem-friend-of-member-template	not-yet	dcl.meaning
+temp-mem-friend-of-member-template	compiles
 temp-mem-generic-lambda	not-yet	expr.prim.lambda
 temp-mem-member-alias-template	not-yet	temp.names
 temp-mem-member-class-in-class	compiles
@@ -2699,7 +2700,7 @@ temp.deduct.conv-class-argument-from-nested-name	not-yet	class.conv.fct
 temp.deduct.conv-class-result-to-pointer	not-yet	class.conv.fct
 temp.deduct.decl-argument-kind-mismatch	not-yet	dcl.meaning
 temp.deduct.decl-default-deduced-from-return	not-yet	abi:calls
-temp.deduct.decl-explicit-specialization-sfinae	not-yet	temp.names
+temp.deduct.decl-explicit-specialization-sfinae	not-yet	temp.expl.spec
 temp.deduct.decl-overloaded-partial-explicit	not-yet	dcl.spec.auto
 temp.deduct.decl-overloaded-templates	not-yet	temp.names
 temp.deduct.expression-arguments	not-yet	dcl.decl
@@ -2738,7 +2739,7 @@ temp.expl.spec-member-function-before-generic-definition	compiles
 temp.expl.spec-member-of-member-class	not-yet	temp.dep.type
 temp.expl.spec-member-operator-template	not-yet	dcl.meaning
 temp.expl.spec-member-operator	not-yet	temp.dep.type
-temp.expl.spec-member-trailing-return	not-yet	dcl.meaning
+temp.expl.spec-member-trailing-return	not-yet	class.virtual
 temp.expl.spec-member-variable-partial	not-yet	dcl.decl
 temp.expl.spec-members-of-each-kind	not-yet	class.conv.fct
 temp.expl.spec-members-out-of-class	compiles
@@ -2759,18 +2760,19 @@ temp.explicit-extern-vtables	not-yet	class.mi
 temp.explicit-member-operator-template	not-yet	temp.over
 temp.explicit-member-template-before-definition	compiles
 temp.explicit-member-template	not-yet	dcl.type.elab
-temp.explicit-namespace-specialization	not-yet	temp.names
+temp.explicit-namespace-specialization	not-yet	temp.expl.spec
 temp.explicit-operator-member	not-yet	temp.names
 temp.explicit-qualified-definition	compiles
 temp.explicit.constructors-and-guards	not-yet	temp.variadic
 temp.explicit.extern-after-use	compiles
 temp.explicit.member-templates	not-yet	dcl.init.list
-temp.explicit.variable-template	not-yet	temp.names
+temp.explicit.variable-template	not-yet	temp.explicit
 temp.friend-constraint-class-scope	not-yet	temp.friend
 temp.friend-global-qualified-template	not-yet	temp.friend
 temp.friend-member-class-template-declared-in-enclosing-class	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/temp.friend-member-class-template-declared-in-enclosing-class.cpp:13:30: error: 'a' is a private member of 'Outer::Handle' [class.access]
+temp.friend-specialization-access	not-yet	expr.prim.id.qual
 temp.friend-then-defaults	not-yet	temp.dep.candidate
-temp.friend.namespace-qualified-template	not-yet	dcl.meaning
+temp.friend.namespace-qualified-template	compiles
 temp.func.order-auto-parameter	not-yet	dcl.spec.auto
 temp.func.order-default-arguments	not-yet	abi:calls
 temp.func.order-non-deduced-member	not-yet	expr.static.cast
@@ -2925,7 +2927,7 @@ thread-safety-attributes	compiles
 three-way	not-yet	over.match.oper
 thunk-class-result	not-yet	class.mem
 trailing-requires-clause	not-yet	dcl.spec.auto
-trailing-return-out-of-line-scope	not-yet	dcl.meaning
+trailing-return-out-of-line-scope	compiles
 trait-deferred-member-class	not-yet	temp.dep.constexpr
 trait-final-standard-layout	compiles
 trait-of-specialization-naming-its-class	not-yet	abi:calls
@@ -3039,7 +3041,7 @@ variable-template-packs	not-yet	expr.unary
 variable-template-partial	not-yet	temp.names
 variable-template-qualified-partial	not-yet	dcl.meaning
 variable-template-specialization-auto	not-yet	dcl.spec.auto
-variable-template-specializations	not-yet	temp.names
+variable-template-specializations	not-yet	temp.expl.spec
 variable-template-type-constraint-pack	not-yet	temp.param
 variable-template-type-constraint-requires	not-yet	temp.param
 variable-template-type-constraint	not-yet	temp.names

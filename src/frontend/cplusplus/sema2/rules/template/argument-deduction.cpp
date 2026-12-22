@@ -621,8 +621,9 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
         made.mark_static_member(context);
     if (pattern.is_constructor())
         made.mark_constructor_specialization(context);
-    if (pattern.is_explicit())
-        made.mark_explicit(context);
+    if (Checked explicit_ = instantiate_explicit(substitution, pattern, made);
+        !explicit_)
+        return explicit_.failure();
     published.add(of, kept, made);
     if (own)
         published.explicitly(made, Explicitly::Specialized);

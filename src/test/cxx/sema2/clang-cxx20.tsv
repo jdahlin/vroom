@@ -416,7 +416,7 @@ SemaCXX/explicit.cpp	not-yet	dcl.init
 SemaCXX/extended-usual-deallocation-functions.cpp	not-yet	over.oper
 SemaCXX/extra-semi.cpp	agree
 SemaCXX/fold_lambda_with_variadics.cpp	not-yet	expr.prim.lambda
-SemaCXX/friend-default-parameters.cpp	not-yet	dcl.meaning
+SemaCXX/friend-default-parameters.cpp	not-yet	temp.friend
 SemaCXX/gh113468.cpp	not-yet	expr.prim.paren
 SemaCXX/gh134265.cpp	not-yet	over.oper
 SemaCXX/gh135694.cpp	not-yet	expr.type.conv
@@ -945,7 +945,7 @@ src/test/cxx/sema/gram/temp.expl.spec.placeholder-declarator.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.qualified-declaration.cpp	not-yet	temp.expl.spec
 src/test/cxx/sema/gram/temp.expl.spec.qualified-variable-declaration.cpp	not-yet	temp.expl.spec
 src/test/cxx/sema/gram/temp.expl.spec.static-member-declaration.cpp	agree
-src/test/cxx/sema/gram/temp.expl.spec.variable-declaration.cpp	not-yet	temp.names
+src/test/cxx/sema/gram/temp.expl.spec.variable-declaration.cpp	not-yet	temp.expl.spec
 src/test/cxx/sema/gram/temp.explicit-coroutine-body.cpp	not-yet	stmt.return.coroutine
 src/test/cxx/sema/gram/temp.explicit.after-specialization.cpp	agree
 src/test/cxx/sema/gram/temp.explicit.member-body-error.cpp	agree
@@ -969,7 +969,7 @@ src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept-operator.cpp	not-yet	ex
 src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept.cpp	not-yet	expr.prim.lambda
 src/test/cxx/sema/gram/temp.res.argument-dependent-error.cpp	agree
 src/test/cxx/sema/gram/temp.res.non-dependent-error.cpp	agree
-src/test/cxx/sema/gram/temp.spec-explicit-access.cpp	not-yet	temp.names
+src/test/cxx/sema/gram/temp.spec-explicit-access.cpp	not-yet	temp.expl.spec
 src/test/cxx/sema/gram/temp.static.member-variable-template-outside.cpp	not-yet	dcl.pre
 src/test/cxx/sema/gram/temp.variadic-pack-not-last.cpp	not-yet	temp.variadic
 src/test/cxx/sema/gram/temp.variadic.empty-fold.ill-formed.cpp	not-yet	dcl.decl

@@ -593,6 +593,9 @@ void DeclarationRules::member_specification(
             }
             continue;
         }
+        /* [ext:gnu_extension_keyword]: it silences warnings of extensions */
+        while (GnuExtensionDeclaration::accepts(e.kind()))
+            e = syntax::extended(e);
         Optional<Declaration> before = context.scope().last();
         uint32_t refusals = context.refusals();
         MemberDeclaration(e).visit(Overloaded{
@@ -811,8 +814,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
             return;
         if (declared && flags.inline_)
             Function(*declared).mark_inline(context);
-        if (declared && flags.explicit_)
-            Function(*declared).mark_explicit(context);
+        if (declared)
+            declared_explicit(*declared, flags);
         return;
     }
     /* [class.static.data]/3: a static data member's declaration in its
@@ -1083,8 +1086,7 @@ void DeclarationRules::member_function_definition(
         return;
     }
     Function(*declared).mark_inline(context);
-    if (specifiers.explicit_)
-        Function(*declared).mark_explicit(context);
+    declared_explicit(*declared, specifiers);
     bodies->append({.function = *declared,
                     .parameters = meaning->parameters,
                     .body = written.function_body()});

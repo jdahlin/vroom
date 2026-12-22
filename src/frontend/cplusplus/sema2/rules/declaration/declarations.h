@@ -139,6 +139,10 @@ struct DeclSpecifiers {
     bool typeless = false;
     /* [dcl.fct.spec]/3: explicit, where it is written */
     SyntaxElement explicit_;
+    /* [dcl.fct.spec]/4: explicit ( constant-expression ): false, or
+       value-dependent */
+    bool explicit_false = false;
+    Optional<Expression> explicit_condition;
     /* [dcl.spec.auto]/1: where auto was written, when the
        declaration may have one (a simple-declaration's variables) */
     bool placeholder_allowed = false;
@@ -508,6 +512,9 @@ class DeclarationRules
     Analysed<Class> member_class_definition(syntax::ClassSpecifier written,
                                             ClassKey key,
                                             const AttributeEffects &effects);
+    [[nodiscard]] Checked explicit_specifier(ExplicitSpecifier written,
+                                             DeclSpecifiers &specifiers);
+    void declared_explicit(Function declared, const DeclSpecifiers &specifiers);
     [[nodiscard]] Checked class_attributes(syntax::ClassSpecifier written,
                                            AttributeEffects &effects);
     Analysed<Class> elaborated_class(syntax::ElaboratedClassSpecifier written,
@@ -647,6 +654,7 @@ class DeclarationRules
        it defines one */
     Optional<MemberFunctionBody>
     friend_function_template(const DeclaratorMeaning &meaning,
+                             Optional<Scope> region,
                              const ScratchFrame<TemplateParameter> &parameters,
                              const TemplateConstraints &constraints,
                              const DeclSpecifiers &specifiers, bool definition);
@@ -737,7 +745,17 @@ class DeclarationRules
     /* [dcl.meaning]/1, [namespace.memdef]/2: the scope of the namespace a
        qualified declarator-id's nested-name-specifier nominates, which
        the declaration is analysed in */
-    Analysed<Scope> declarator_qualifier(QualifiedId written);
+    /* [temp.expl.spec], [temp.explicit], [temp.friend]/1: a declarator-id
+       may be a template-id */
+    bool reads_template_id() const
+    {
+        return instantiating || context.friend_declarator;
+    }
+    Analysed<Scope> declarator_qualifier(QualifiedId written,
+                                         bool befriends = false);
+    Failed unmatched_friend(SyntaxElement id, Name name);
+    void friend_member(SyntaxElement written, SyntaxElement id, Type type,
+                       const DeclSpecifiers &flags);
     /* [dcl.meaning]/1: "When the declarator-id is qualified, the
        declaration shall refer to a previously declared member of the
        class or namespace to which the qualifier refers": clang's errors

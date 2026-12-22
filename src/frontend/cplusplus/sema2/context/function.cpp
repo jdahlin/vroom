@@ -54,6 +54,12 @@ void Function::mark_explicit(Context &context)
     record.explicit_ = true;
 }
 
+void Function::explicit_if(Context &context, Expression condition)
+{
+    auto &record = mutable_record(context);
+    record.explicit_condition = condition.index();
+}
+
 void Function::mark_noreturn(Context &context)
 {
     auto &record = mutable_record(context);

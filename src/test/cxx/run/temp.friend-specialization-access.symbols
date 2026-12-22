@@ -1,0 +1,16 @@
+_Z7open_asIiEiT_ weak comdat
+_ZN5Vault6openedE global
+_ZN5VaultC2Ev weak comdat
+_ZN5tools4peekERK5Vault global
+_ZN5tools5scaleIlEEiRK5VaultT_ weak comdat
+_ZN5toolsplERK5Vaulti global
+_ZN6Keeper4lookERK5Vault global
+_ZN6Keeper5countEv global
+_ZN6Keeper5timesIiEEiRK5VaultT_ weak comdat
+_ZN6Keeper5timesIlEEiRK5VaultT_ weak comdat
+_ZN6KeeperC1ERK5Vault global
+_ZN6KeeperC2ERK5Vault global
+_ZN6KeeperD1Ev global
+_ZN6KeeperD2Ev global
+_ZNK6Keeper4lookERK5Vault global
+main global

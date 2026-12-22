@@ -216,6 +216,10 @@ class TemplateRules
     bool enclose(Template of, Substitution &substitution);
 
     /* [dcl.align]: `made`, an entity of `type`, aligned as `pattern` */
+    /* [dcl.fct.spec]/4: `made` is explicit as `pattern` is with the
+       arguments */
+    Checked instantiate_explicit(Substitution &substitution, Function pattern,
+                                 Function made);
     Checked instantiate_alignment(Substitution &substitution,
                                   Declaration pattern, Declaration made,
                                   Type type);

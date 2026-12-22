@@ -330,6 +330,10 @@ class Function : public Declaration
     /* [dcl.fct.spec]/3 */
     void mark_explicit(Context &context);
     bool is_explicit() const;
+    /* [dcl.fct.spec]/4: the value-dependent condition it is explicit by,
+       its specializations' to be known */
+    void explicit_if(Context &context, Expression condition);
+    Optional<Expression> explicit_condition() const;
     /* [dcl.attr.noreturn]/1 */
     void mark_noreturn(Context &context);
     bool is_noreturn() const;

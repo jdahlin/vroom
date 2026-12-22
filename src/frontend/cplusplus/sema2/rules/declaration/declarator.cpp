@@ -40,12 +40,13 @@ namespace cplusplus::sema2
    the names after the declarator-id are looked up from the namespace, so
    the caller analyses the declaration in it.  (A member of a class, and
    one declared in an inline namespace of the one named, wait.) */
-Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
+Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
+                                                       bool befriends)
 {
     SyntaxElement identifier = written.identifier();
     /* [temp.expl.spec]/15: a specialization's template-id */
     if (SimpleTemplateId id = syntax::template_declarator_id(written);
-        id && instantiating)
+        id && (befriends || reads_template_id()))
         identifier = id.template_id().name();
     /* [class.dtor]/1: ~ class-name, the destructor's name */
     DestructorTypeId destructor = syntax::destructor_declarator_id(written);
@@ -88,6 +89,10 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
                                "a qualified declarator-id naming an "
                                "enumerator");
     Scope nominated = region->members();
+    /* [dcl.meaning]/1: a friend's may be a member of any class or
+       namespace */
+    if (befriends)
+        return nominated;
     if (here.kind() != ScopeKind::Namespace)
         return context.not_yet(written, "dcl.meaning",
                                "a qualified declarator-id outside namespace "
@@ -296,7 +301,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
             if (!qualified_declarator)
                 return context.not_yet(d, "dcl.meaning", "a qualified name");
             SyntaxElement id = d.identifier();
-            if (instantiating && !id)
+            if (reads_template_id() && !id)
                 id = syntax::template_declarator_id(d);
             return DeclaratorMeaning{.id = id,
                                      .type = specified,
@@ -317,6 +322,11 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                                    "a conversion function");
         },
         [&](SimpleTemplateId d) -> Analysed<DeclaratorMeaning> {
+            if (reads_template_id())
+                return DeclaratorMeaning{.id = d,
+                                         .type = specified,
+                                         .function = false,
+                                         .parameters = {}};
             return context.not_yet(d, "temp.names", "a template-id");
         },
         [&](OperatorTemplateId d) -> Analysed<DeclaratorMeaning> {
@@ -713,14 +723,14 @@ bool DeclarationRules::declares_function(SyntaxElement d1)
     if (qualified_declarator && !d1.is_token() &&
         QualifiedId::accepts(d1.kind())) {
         if (SimpleTemplateId id = syntax::template_declarator_id(d1);
-            id && instantiating)
+            id && reads_template_id())
             return true;
         if (QualifiedId(d1).identifier())
             d1 = QualifiedId(d1).identifier();
     }
     return d1.is_identifier() || syntax::destructor_declarator_id(d1) ||
            syntax::operator_declarator_id(d1) ||
-           (instantiating && !d1.is_token() &&
+           (reads_template_id() && !d1.is_token() &&
             d1.kind() == SyntaxKind::SimpleTemplateId);
 }
 
@@ -768,7 +778,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
     if (qualified_declarator && !d1.is_token() &&
         QualifiedId::accepts(d1.kind())) {
         id = QualifiedId(d1).identifier();
-        if (instantiating && !id)
+        if (reads_template_id() && !id)
             id = syntax::template_declarator_id(d1);
     }
     /* [class.dtor]/1: ~ class-name names a destructor */
@@ -781,7 +791,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
             return context.not_yet(op, "over.oper", "this operator function");
         id = op;
     }
-    bool template_id = instantiating && id && !id.is_token() &&
+    bool template_id = reads_template_id() && id && !id.is_token() &&
                        id.kind() == SyntaxKind::SimpleTemplateId;
     if (!id || (!id.is_identifier() && !syntax::destructor_declarator_id(id) &&
                 !syntax::operator_declarator_id(id) && !template_id)) {

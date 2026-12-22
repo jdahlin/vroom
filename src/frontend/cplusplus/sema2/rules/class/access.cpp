@@ -253,6 +253,39 @@ Checked AccessRules::accessible(Location at, Declaration member)
     return accessible(at, member, *owner);
 }
 
+/* [temp.friend]/1: `n` befriends a specialization of the function template
+   `f` is the pattern of */
+static bool specialization_befriended(const Context &context, Class n,
+                                      Function f)
+{
+    bool found = false;
+    for (Optional<FriendIndex> next = n.first_friend(); next;)
+        if (auto function = context.next_friend(next).as_function())
+            if (auto made = function->specialization())
+                if (auto pattern = made->of().pattern())
+                    found = found || *pattern == Declaration(f);
+    return found;
+}
+
+Checked AccessRules::check_specialization(Function made, Function pattern)
+{
+    Checked checked = done;
+    Site site{.scope = made.scope(), .function = made};
+    for (const Context::SpecializationAccess &kept :
+         context.specialization_access) {
+        const Context::DeferredAccess &use = kept.use;
+        if (kept.pattern != pattern.index() ||
+            named_accessible(site, use.member, use.naming, use.naming))
+            continue;
+        MemberAccess access = use.member.member_access();
+        checked = context.ill_formed(
+            use.at, "class.access", "'{}' is a {} member of '{}'",
+            use.member.name(), spelled(access), Declaration(use.naming));
+        declared_here(use.member, access);
+    }
+    return checked;
+}
+
 Checked AccessRules::accessible(Location at, Declaration member, Class naming)
 {
     MemberAccess declared = member.member_access();
@@ -269,6 +302,13 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
     if (context.defer_access) {
         context.deferred_access.append(
             {.at = at, .member = member, .naming = naming});
+        return done;
+    }
+    if (auto f = context.enclosing_function();
+        f && specialization_befriended(context, naming, *f)) {
+        context.specialization_access.append(
+            {.pattern = f->index(),
+             .use = {.at = at, .member = member, .naming = naming}});
         return done;
     }
     auto access = as_member_of(naming, owner, declared);

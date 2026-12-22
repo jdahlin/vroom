@@ -5,6 +5,7 @@
  */
 #include "../declaration/declarations.h"
 #include "../basic/name-lookup.h"
+#include "access.h"
 
 namespace cplusplus::sema2
 {
@@ -49,7 +50,11 @@ void DeclarationRules::friend_declaration(
                            storage_class_spelling(flags.storage.kind));
         return;
     }
-    if (flags.explicit_ || (flags.typeless && !flags.virtual_)) {
+    bool of_type = !flags.typeless;
+    for (SyntaxElement member : declarators)
+        of_type = of_type || syntax::qualified_or_template_declarator_id(
+                                 syntax::declarator_of_gnu(member));
+    if (flags.explicit_ || (!of_type && !flags.virtual_)) {
         context.not_yet(written, "class.friend",
                         "a friend declaration without a type-specifier");
         return;
@@ -70,6 +75,11 @@ void DeclarationRules::friend_declaration(
             context.not_yet(member, "class.friend",
                             "a friend declarator with an initializer, "
                             "virt-specifier or attribute");
+            continue;
+        }
+        if (SyntaxElement id = syntax::qualified_or_template_declarator_id(
+                syntax::declarator_of_gnu(member))) {
+            friend_member(member, id, type, flags);
             continue;
         }
         SyntaxElement gnu = syntax::gnu_declarator(member);
@@ -93,6 +103,135 @@ void DeclarationRules::friend_declaration(
             Function(*befriended)
                 .add_symbol_attributes(context, meaning->effects.symbol);
     }
+}
+
+/* [dcl.meaning]/1, in clang's words (`context.scope()`: the region named) */
+Failed DeclarationRules::unmatched_friend(SyntaxElement id, Name name)
+{
+    auto owner = context.scope().owner();
+    if (!owner)
+        return context.ill_formed(id, "dcl.meaning",
+                                  "friend declaration of '{}' does not match "
+                                  "any declaration in the global namespace",
+                                  name);
+    if (owner->as_class())
+        return context.ill_formed(id, "dcl.meaning",
+                                  "friend declaration of '{}' does not match "
+                                  "any declaration in '{}'",
+                                  name, *owner);
+    return context.ill_formed(id, "dcl.meaning",
+                              "friend declaration of '{}' does not match any "
+                              "declaration in namespace '{}'",
+                              name, *owner);
+}
+
+/* [class.friend]/5, [temp.friend]/1: a friend named by a qualified-id or a
+   template-id: the function of the class or namespace, or the specialization
+   of its function template, the declaration matches; [dcl.meaning]/1:
+   declared before */
+void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
+                                     Type type, const DeclSpecifiers &flags)
+{
+    Class befriending = *context.scope().owner()->as_class();
+    DeferredAccessCheck access(context);
+    Analysed<Scope> region = enclosing_namespace(context.scope());
+    bool of_region = QualifiedId::accepts(id.kind());
+    if (of_region)
+        region = declarator_qualifier(QualifiedId(id), true);
+    if (!region)
+        return;
+    if (auto owner = region->owner())
+        if (auto of = owner->as_class();
+            of && Type::of_class(*of).is_dependent()) {
+            context.not_yet(id, "temp.friend",
+                            "a friend member of a dependent class");
+            return;
+        }
+    Restore<bool> qualified(qualified_declarator, of_region);
+    Restore<bool> constructor(constructor_declarator, flags.typeless);
+    SyntaxElement gnu = syntax::gnu_declarator(written);
+    auto meaning = [&] {
+        /* (an unqualified one's names are those of the class) */
+        Context::FriendDeclarator names{.granting = context.scope(),
+                                        .region = context.scope()};
+        if (of_region)
+            names.region = *region;
+        Restore<Optional<Context::FriendDeclarator>> friend_(
+            context.friend_declarator, names);
+        return declarator(syntax::declarator_of_gnu(written), type);
+    }();
+    access.collected();
+    if (meaning)
+        meaning = entity_attributes(context, {}, flags.effects, gnu, *meaning,
+                                    AttributeSubject::Declared);
+    if (!meaning)
+        return;
+    if (!meaning->function) {
+        context.ill_formed(meaning->id, "class.friend",
+                           "friends can only be classes or functions");
+        return;
+    }
+    ParameterList parameters = context.parameter_list(meaning->parameters);
+    bool dependent = meaning->type.is_dependent();
+    for (Parameter p : parameters)
+        dependent = dependent || p.type.is_dependent();
+    if (dependent) {
+        context.drop_parameters(meaning->parameters);
+        context.not_yet(id, "temp.friend",
+                        "a friend of dependent type named by a qualified-id "
+                        "or a template-id");
+        return;
+    }
+    EnteredScope in(context, *region);
+    SyntaxElement name = meaning->id;
+    Optional<Function> chosen;
+    /* [temp.friend]/1: "if the name of the friend is a qualified-id and a
+       matching non-template function is found in the specified class or
+       namespace, the friend declaration refers to that function" */
+    if (meaning->id.is_token() ||
+        meaning->id.kind() != SyntaxKind::SimpleTemplateId) {
+        /* [class.friend]/7: a constructor or destructor, too */
+        if (constructor_declarator && !names_constructor(*meaning)) {
+            context.drop_parameters(meaning->parameters);
+            context.not_yet(id, "class.friend",
+                            "a friend declaration without a type-specifier");
+            return;
+        }
+        Analysed<LookupResult> found =
+            context.lookup_in(*region, declared_name(meaning->id));
+        if (found->empty() && !constructor_declarator)
+            found = NameLookup(context).in_scope(
+                *region, declared_name(meaning->id), context.location(id));
+        if (!found)
+            return;
+        for (Declaration d : *found)
+            if (auto f = d.as_function(); f && f->parameters() == parameters &&
+                                          f->return_type() == meaning->type)
+                chosen = f;
+    }
+    if (!chosen) {
+        auto named = named_specialization(*meaning, none_value, none_value);
+        if (!named) {
+            context.drop_parameters(meaning->parameters);
+            return;
+        }
+        if (named->matches == 1)
+            chosen = named->chosen;
+    }
+    context.drop_parameters(meaning->parameters);
+    if (!chosen) {
+        if (!name.is_token() && SimpleTemplateId::accepts(name.kind()))
+            name = SimpleTemplateId(name).template_id().name();
+        (void)unmatched_friend(id, declared_name(name));
+        return;
+    }
+    if (of_region)
+        context.access_from = *region;
+    context.access_as = *chosen;
+    context.befriend(befriending, *chosen);
+    if (flags.inline_)
+        Function(*chosen).mark_inline(context);
+    Function(*chosen).add_symbol_attributes(context, meaning->effects.symbol);
 }
 
 void DeclarationRules::friend_class_template(
@@ -130,7 +269,7 @@ void DeclarationRules::record_friend_template(
 }
 
 Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
-    const DeclaratorMeaning &meaning,
+    const DeclaratorMeaning &meaning, Optional<Scope> region,
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints, const DeclSpecifiers &specifiers,
     bool definition)
@@ -138,12 +277,51 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
     Class befriending = *context.scope().enclosing()->owner()->as_class();
     Scope target = enclosing_namespace(context.scope());
     Name name = declared_name(meaning.id);
-    /* [temp.friend]/1: of a member (`friend void A<T>::f();`), not
-       analysed yet */
-    if (QualifiedId::accepts(meaning.id.kind())) {
+    /* [temp.friend]/1: a function template of the class or namespace it
+       names (of a class template's member, `friend void A<T>::f();`, not
+       analysed yet) */
+    if (region) {
+        if (befriending.scope().is_template_parameters()) {
+            context.drop_parameters(meaning.parameters);
+            context.not_yet(meaning.id, "temp.friend",
+                            "a friend template naming a member in a class "
+                            "template");
+            return none_value;
+        }
+        if (definition && region->owner()) {
+            context.drop_parameters(meaning.parameters);
+            context.ill_formed(meaning.id, "class.friend",
+                               "friend function definition cannot be "
+                               "qualified with '{}::'",
+                               *region->owner());
+            return none_value;
+        }
+        auto found = NameLookup(context).in_scope(*region, name, meaning.id);
+        if (!found)
+            return none_value;
+        Optional<Template> matched;
+        for (Declaration d : *found) {
+            auto t = d.as_template();
+            if (!t || t->templated() != DeclarationKind::Function)
+                continue;
+            Equivalence same = equivalent_function_template(
+                *t, meaning, parameters, constraints);
+            if (same == Equivalence::Unknown) {
+                context.drop_parameters(meaning.parameters);
+                context.not_yet(meaning.id, "temp.over.link",
+                                "a friend template whose signature has this "
+                                "dependent expression");
+                return none_value;
+            }
+            if (same == Equivalence::Same)
+                matched = t;
+        }
         context.drop_parameters(meaning.parameters);
-        context.not_yet(meaning.id, "temp.friend",
-                        "a friend template naming a member");
+        EnteredScope in(context, *region);
+        if (matched)
+            context.befriend(befriending, *matched);
+        else
+            (void)unmatched_friend(meaning.id, name);
         return none_value;
     }
     /* [temp.friend]/9: one whose constraint depends on the enclosing

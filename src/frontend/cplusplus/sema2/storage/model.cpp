@@ -820,6 +820,13 @@ bool Function::is_nonnull() const
     return record().nonnull_;
 }
 
+Optional<Expression> Function::explicit_condition() const
+{
+    if (auto condition = record().explicit_condition)
+        return Expression(*home, *condition);
+    return none_value;
+}
+
 bool Function::is_explicit() const
 {
     return record().explicit_;

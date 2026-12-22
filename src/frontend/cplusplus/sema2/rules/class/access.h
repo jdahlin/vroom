@@ -63,6 +63,9 @@ class AccessRules
     /* the uses `DeferredAccessCheck` kept from `first` on, checked as the
        declared entity's */
     void check_deferred(uint32_t first);
+    /* `made`, being instantiated from `pattern`: the uses only some of the
+       template's specializations are allowed */
+    Checked check_specialization(Function made, Function pattern);
     /* [class.access]/4: "the access to a name is checked": the entry's
        introduction (a using-declaration has its own access,
        [namespace.udecl]/19) named at `at` from the scope of the use, in

@@ -82,7 +82,8 @@ class ExpressionRules
     /* [except.spec]/2: what a noexcept-specifier's constant-expression
        specifies */
     Analysed<ExceptionSpecification>
-    exception_specification(Location at, Expression argument);
+    exception_specification(Location at, Expression argument,
+                            const char *what = "noexcept specifier argument");
     /* the error of `needed`'s not known yet */
     Failed exception_unknown(Location at, Function needed);
     /* [expr.call]/1: a call of `target`, no function's name, at `place`

@@ -238,6 +238,13 @@ class Context : public Diagnostics
         Optional<Declaration> member_defined;
     };
     Nesting nesting;
+    /* [basic.lookup.unqual]/10: while a friend's qualified declarator is
+       read in the class granting friendship: the region it names, whose
+       names come first */
+    struct FriendDeclarator {
+        Scope granting, region;
+    };
+    Optional<FriendDeclarator> friend_declarator;
     /* [class.access]/6: the names a declaration uses before its
        declarator-id are used by the entity it declares, known after them:
        the uses not allowed to others, kept under `defer_access` and checked
@@ -248,6 +255,13 @@ class Context : public Diagnostics
         Class naming;
     };
     OwnedArray<DeferredAccess> deferred_access;
+    /* [temp.friend]/1: the uses in the pattern of a function template some
+       specialization of which is a friend: checked for each specialization */
+    struct SpecializationAccess {
+        DeclarationIndex pattern;
+        DeferredAccess use;
+    };
+    OwnedArray<SpecializationAccess> specialization_access;
     bool defer_access = false;
     /* ... that entity, a function (a class's friend perhaps), and the
        region of the class it is a member of */

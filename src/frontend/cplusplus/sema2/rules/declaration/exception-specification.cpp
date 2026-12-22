@@ -72,6 +72,40 @@ DeclarationRules::exception_specification(SyntaxElement argument)
         context.location(argument), *analysed);
 }
 
+/* [dcl.fct.spec]/4: "In an explicit-specifier, the constant-expression, if
+   supplied, shall be a contextually converted constant expression of type
+   bool ([expr.const]).  The explicit-specifier explicit without a
+   constant-expression is equivalent to the explicit-specifier
+   explicit(true).  If the constant expression evaluates to true, the
+   function is explicit.  Otherwise, the function is not explicit." */
+Checked DeclarationRules::explicit_specifier(ExplicitSpecifier written,
+                                             DeclSpecifiers &specifiers)
+{
+    specifiers.explicit_ = written;
+    SyntaxElement condition = syntax::explicit_condition(written);
+    auto analysed = ExpressionRules(context).expression(condition);
+    if (!analysed)
+        return analysed.failure();
+    auto known = ExpressionRules(context).exception_specification(
+        context.location(condition), *analysed, "explicit specifier argument");
+    if (!known)
+        return known.failure();
+    if (known->state == ExceptionState::Dependent)
+        specifiers.explicit_condition = *analysed;
+    else
+        specifiers.explicit_false = !known->non_throwing;
+    return done;
+}
+
+void DeclarationRules::declared_explicit(Function declared,
+                                         const DeclSpecifiers &specifiers)
+{
+    if (specifiers.explicit_condition)
+        declared.explicit_if(context, *specifiers.explicit_condition);
+    else if (specifiers.explicit_ && !specifiers.explicit_false)
+        declared.mark_explicit(context);
+}
+
 /* [class.mem]/6: each a recovery point, as the members' bodies */
 void DeclarationRules::deferred_exceptions(
     const OwnedArray<DeferredException> &deferred)
@@ -100,7 +134,8 @@ ExceptionState failed_exception(Failed failed)
    specification of the function type in which the noexcept-specifier
    appears." */
 Analysed<ExceptionSpecification>
-ExpressionRules::exception_specification(Location at, Expression argument)
+ExpressionRules::exception_specification(Location at, Expression argument,
+                                         const char *what)
 {
     if (argument.is_type_dependent() || argument.is_value_dependent())
         return ExceptionSpecification{.state = ExceptionState::Dependent,
@@ -123,8 +158,7 @@ ExpressionRules::exception_specification(Location at, Expression argument)
         return value.failure();
     if (!*value) {
         Failed failed = context.ill_formed(
-            at, "except.spec", "noexcept specifier argument is not a {}",
-            "constant expression");
+            at, "except.spec", "{} is not a constant expression", what);
         initialization.explain_not_constant(*prvalue, type);
         return failed;
     }
@@ -137,9 +171,9 @@ ExpressionRules::exception_specification(Location at, Expression argument)
         if (context.is_signed(type.representation()))
             shown = static_cast<int64_t>(v);
         return context.ill_formed(at, "except.spec",
-                                  "noexcept specifier argument evaluates to "
-                                  "{}, which cannot be narrowed to type '{}'",
-                                  shown,
+                                  "{} evaluates to {}, which cannot be "
+                                  "narrowed to type '{}'",
+                                  what, shown,
                                   Type::fundamental(FundamentalType::Bool));
     }
     return ExceptionSpecification{.state = ExceptionState::Known,
