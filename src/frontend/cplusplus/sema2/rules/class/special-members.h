@@ -85,6 +85,14 @@ class SpecialMemberRules
        constructor of `of` cannot default-initialize */
     Optional<UninitializedSubobject> uninitialized_subobject(
         Class of, CheckedSpan<const Declaration> initialized, bool implicit);
+    /* [dcl.fct.def.default]/3: "An explicitly-defaulted function that is not
+       defined as deleted may be declared constexpr or consteval only if it
+       is constexpr-compatible": those of `c`, just completed */
+    void constexpr_defaulted(Class c);
+    [[gnu::cold]] Failed not_constexpr(Location at, const char *what);
+    /* the default constructor of `c`, one a defaulted constructor calls,
+       is constexpr or is as the implicit one would be */
+    bool default_constructs_constant(Class c);
     /* clang's note on why the implicit default constructor of `c` is
        deleted */
     [[gnu::cold, gnu::noinline]] void

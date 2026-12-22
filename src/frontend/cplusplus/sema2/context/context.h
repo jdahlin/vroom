@@ -432,6 +432,9 @@ class Context : public Diagnostics
     void set_default_argument(Function function, uint32_t i,
                               Optional<Expression> value);
     void drop_parameters(FunctionParameters list);
+    /* [ext:clang_deleted_function_message]: ": message" of the deleted
+       function `f`, or nothing */
+    const char *deleted_text(Function f) const;
     /* [ext:gnu_attributes]: what is asked of the function's or variable's
        symbol (Declaration::add_symbol_attributes) */
     void set_symbol_attributes(Declaration entity,
@@ -603,6 +606,11 @@ class Context : public Diagnostics
        for them; a lookup of one finds its counterpart, the last made
        first.  A mark is where an instantiation's start, released when it
        ends (instantiations nest) */
+    /* [expr.sub]/1: `subscript`, just made, has an array operand */
+    void mark_array_element(Expression subscript)
+    {
+        storage.expressions[subscript.index()].array_element = true;
+    }
     /* [temp.inst]: a copy of `e` with `operands` in place of its own (in
        Expression::operands' order), of `type`, naming `declaration` when
        given; its kind, category and payload otherwise its own.  A
@@ -656,6 +664,33 @@ class Context : public Diagnostics
        namespace among those a symbol names, in the order they are asked
        for ($_0, $_1, ...) */
     uint32_t unit_number(Declaration unnamed) const;
+    /* [class.local], [dcl.enum]: a declaration of a class or enumeration of
+       a block */
+    struct BlockType {
+        DeclarationIndex type;
+        /* one of a class declared before, and one after its definition */
+        bool again = false;
+        bool redundant = false;
+    };
+    /* [abi:mangling-scope]: the number of `local`, a class or enumeration of
+       a block, among those of its name in its function; [impl.clang]: each
+       declaration has one, `struct A;` too, the entity its definition's;
+       `entities`: they are numbered, not their declarations */
+    uint32_t local_number(Declaration local, bool entities) const;
+    /* ... among those a symbol names, in the order they are asked for */
+    uint32_t local_unit_number(Declaration local) const;
+    /* ... `local` is declared again */
+    void declared_again(Class local)
+    {
+        local_types.append({.type = local.index(),
+                            .again = true,
+                            .redundant = local.is_defined()});
+    }
+    /* ... all of them, in order */
+    CheckedSpan<const BlockType> block_types() const
+    {
+        return {local_types.data(), local_types.size()};
+    }
     /* [class.pre]: a class declared, not yet defined, a member of the
        current scope, with its region */
     Class declare_class(Location at, Name name, ClassKey key);
@@ -1044,7 +1079,8 @@ class Context : public Diagnostics
        parameters' names those of `names` when given (a specialization's,
        named as its template's definition names them) */
     void enter_function(Type returns, ParameterList parameters,
-                        ParameterList names);
+                        ParameterList names,
+                        Optional<Function> function = none_value);
     /* [basic.scope.block]: a new block scope, entered */
     void enter_block();
     Storage storage;
@@ -1077,7 +1113,9 @@ class Context : public Diagnostics
     Optional<Namespace> implicit_std;
     Class declare_va_list_class(Location at, VaListForm form);
     /* (mutable: a cache of the order the lowering's symbols ask in) */
-    mutable OwnedArray<DeclarationIndex> unit_numbers;
+    mutable OwnedArray<DeclarationIndex> unit_numbers, local_unit_numbers;
+    /* [class.local], [dcl.enum]: the classes and enumerations of blocks */
+    OwnedArray<BlockType> local_types;
     uint32_t binaries = 0;
 
   public:
@@ -1169,7 +1207,7 @@ class FunctionScope
                 context.parameter_names.size()),
           entered(context)
     {
-        context.enter_function(return_type, parameters, written);
+        context.enter_function(return_type, parameters, written, function);
         context.function_ = function;
     }
     ~FunctionScope()

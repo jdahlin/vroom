@@ -16,6 +16,7 @@
 #include "abstract-classes.h"
 #include "access.h"
 #include "defaulted-comparison.h"
+#include "local-class.h"
 #include "../declaration/declarations.h"
 #include "../basic/allocation-functions.h"
 #include "../template/templates.h"
@@ -194,6 +195,22 @@ DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
     if (!declared)
         return context.ill_formed(
             id, "class.pre", "no class named '{}' is declared there", name);
+    /* [class.nest]/3: a namespace's only "in a namespace scope enclosing the
+       definition of class X"; [class.local]/3: a local class's "in the same
+       scope as the definition of class X" (clang's words) */
+    if (context.scope().is_block()) {
+        auto local = declared->local_type();
+        if (!local)
+            return context.ill_formed(id, "class.nest",
+                                      "definition or redeclaration of '{}' not "
+                                      "allowed inside a function",
+                                      name);
+        if (!(local->scope() == context.scope()))
+            return context.ill_formed(id, "class.local",
+                                      "nested local class '{}' must be defined "
+                                      "in the same block scope as '{}'",
+                                      name, local->name());
+    }
     if (declared->is_defined()) {
         Failed failed = context.ill_formed(id, "basic.def.odr",
                                            "redefinition of '{}'", name);
@@ -338,6 +355,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     }
     for (DeferredInitializer deferred : initializers)
         (void)default_member_initializer(defined, deferred);
+    SpecialMemberRules(context).constexpr_defaulted(defined);
     if (Checked compared = ComparisonRules(context, defined).define(defined);
         !compared)
         return compared.failure();
@@ -535,9 +553,6 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
                                               SyntaxElement id, ClassKey key,
                                               bool definition)
 {
-    /* [class.local] */
-    if (context.scope().is_block())
-        return context.not_yet(id, "class.local", "a local class");
     Name name = context.name(id);
     auto previous = context.scope().find(name);
     /* [basic.scope.hiding]/2: another name of the scope hides the class's,
@@ -588,6 +603,8 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
     if (definition && earlier->is_defined())
         return context.ill_formed(id, "basic.def.odr",
                                   "redefinition of a class");
+    if (context.scope().is_block())
+        context.declared_again(*earlier);
     return *earlier;
 }
 
@@ -841,6 +858,14 @@ void DeclarationRules::member_specification(
                 member_function_definition(d, bodies);
             },
             [&](syntax::TemplateDeclaration d) {
+                /* [temp.mem]/2: "A local class of non-closure type shall not
+                   have member templates." */
+                if (defined.local_type()) {
+                    context.ill_formed(d, "temp.mem",
+                                       "templates cannot be declared inside of "
+                                       "a local class");
+                    return;
+                }
                 if (auto body = member_template(d))
                     bodies->append(*body);
             },
@@ -1087,6 +1112,11 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     /* [class.static.data]/3: a static data member's declaration in its
        class is not a definition (unless inline or constexpr) */
     if (static_) {
+        Class in = *context.scope().owner()->as_class();
+        if (!LocalClassRules(context).static_data_member(
+                context.location(meaning->id), declared_name(meaning->id), in,
+                class_key_spelling(in.key())))
+            return;
         Restore<bool> in_class(static_member_declaration, true);
         auto variable =
             variable_definition(meaning->id, type, flags, parts.initializer);
@@ -1253,6 +1283,8 @@ Checked DeclarationRules::default_member_initializer(
         initialization.initialize(deferred.member.type(), deferred.initializer);
     if (!value)
         return value.failure();
+    if (of.local_type())
+        LocalClassRules(context).initializer(*value, deferred.member.type());
     context.default_member_initializer(deferred.member, *value);
     context.closures_written_in(closures, deferred.member, 0);
     return done;
@@ -1329,6 +1361,12 @@ void DeclarationRules::member_function_definition(
        body "in the (lexical) scope of the class in which it is defined"
        (analysed with the members') */
     if (specifiers.friend_) {
+        if (context.scope().owner()->local_type()) {
+            context.ill_formed(meaning->id, "class.friend",
+                               "cannot define friend function in a local class "
+                               "definition");
+            return;
+        }
         if (specifiers.storage.kind != StorageClass::None ||
             specifiers.virtual_) {
             context.not_yet(written, "class.friend",
@@ -1353,6 +1391,12 @@ void DeclarationRules::member_function_definition(
         if (!noreturn_declared(*meaning, written.attribute_specifier_seq(),
                                *befriended, true))
             return;
+        if (written.function_body().deleted()) {
+            (void)deleted_definition(written.function_body(), *befriended,
+                                     befriended->where() !=
+                                         context.location(meaning->id));
+            return;
+        }
         Function(*befriended).mark_inline(context);
         bodies->append({.function = *befriended,
                         .parameters = meaning->parameters,
@@ -1365,6 +1409,7 @@ void DeclarationRules::member_function_definition(
         return;
     VirtualSpecifiers virtuals{
         .virtual_ = specifiers.virtual_, .override_ = {}, .final_ = {}};
+    virtuals.deleted_body = written.function_body().deleted();
     virt_specifiers(syntax::function_virt_specifiers(written), virtuals);
     auto declared = member_function(
         *meaning, meaning->type, specifiers.constexpr_,

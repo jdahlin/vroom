@@ -1633,9 +1633,6 @@ Symbol Lowering::function_symbol(Function f)
     OwnedBuffer name;
     Mangler mangler(context, name.get());
     mangler.symbol(f);
-    if (mangler.names_local_entity())
-        refuse(f.where(), "class.local",
-               "a symbol that names a class of a block");
     /* [impl.clang]: always_inline too, its calls are of the definition here,
        whatever the other unit's: not inlined yet */
     if (inlined_alone(f) && f.body() && f.symbol_attributes().always_inline)

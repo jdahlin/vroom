@@ -14,8 +14,20 @@
 namespace cplusplus::sema2
 {
 
+/* one question of has_local_symbol: a class already met is not asked again
+   (nested template arguments name the same ones, each level twice): were it
+   local, the answer would be known */
+struct LocalNames {
+    OwnedArray<DeclarationIndex> classes;
+
+    bool entity(Declaration of);
+    bool local_type(Type type);
+    bool local_arguments(Optional<Specialization> specialization);
+    bool local_closure(Closure closure);
+};
+
 /* `type` names a class or enumeration of this translation unit alone */
-static bool local_type(Type type)
+bool LocalNames::local_type(Type type)
 {
     if (auto pointer = type.as_pointer())
         return local_type(pointer->pointee());
@@ -30,13 +42,13 @@ static bool local_type(Type type)
         return local_type(function->return_type());
     }
     if (auto class_ = type.as_class())
-        return has_local_symbol(*class_);
+        return entity(*class_);
     if (auto enumeration = type.as_enumeration())
-        return has_local_symbol(*enumeration);
+        return entity(*enumeration);
     return false;
 }
 
-static bool local_arguments(Optional<Specialization> specialization)
+bool LocalNames::local_arguments(Optional<Specialization> specialization)
 {
     if (!specialization)
         return false;
@@ -50,7 +62,7 @@ static bool local_arguments(Optional<Specialization> specialization)
 /* [abi:closure-types]: a closure type the units do not name alike, or of a
    function or variable of this unit alone (whose own type may be the closure
    type) */
-static bool local_closure(Closure closure)
+bool LocalNames::local_closure(Closure closure)
 {
     if (!Context::closure_numbered(closure))
         return true;
@@ -64,22 +76,38 @@ static bool local_closure(Closure closure)
         if (local_arguments(variable->specialization()))
             return true;
     auto owner = in.scope().owner();
-    return owner && owner->as_class() && has_local_symbol(*owner);
+    return owner && owner->as_class() && entity(*owner);
 }
 
-bool has_local_symbol(Declaration entity)
+/* [basic.def.odr]/12: `f` may be defined in several translation units: the
+   types of its body are one in the program */
+static bool defined_in_each_unit(Function f)
 {
-    if (auto class_ = entity.as_class(); class_ && class_->is_closure())
+    bool instantiated = f.explicitly() != Explicitly::Specialized &&
+                        (f.specialization() || f.instantiated_from());
+    return f.is_inline() || f.constexpr_kind() != ConstexprKind::None ||
+           instantiated;
+}
+
+bool LocalNames::entity(Declaration of)
+{
+    if (of.as_class()) {
+        for (DeclarationIndex met : classes)
+            if (met == of.index())
+                return false;
+        classes.append(of.index());
+    }
+    if (auto class_ = of.as_class(); class_ && class_->is_closure())
         return local_closure(*class_->closure());
     /* [dcl.link]/6: a name with C language linkage is the same entity
        whatever its namespace */
-    if (entity.has_internal_linkage())
+    if (of.has_internal_linkage())
         return true;
-    if (entity.has_c_language_linkage())
+    if (of.has_c_language_linkage())
         return false;
-    Scope in = entity.scope();
+    Scope in = of.scope();
     auto owner = in.owner();
-    if (auto class_ = entity.as_class()) {
+    if (auto class_ = of.as_class()) {
         /* [basic.link]/4.3, /8: an unnamed class of a namespace, with no
            typedef-name for linkage purposes, has no linkage */
         if (class_->name() == Name(0) && in.kind() == ScopeKind::Namespace)
@@ -87,23 +115,37 @@ bool has_local_symbol(Declaration entity)
         if (local_arguments(class_->specialization()))
             return true;
     }
-    if (entity.as_enumeration() && entity.name() == Name(0) &&
+    /* [basic.link]/8: a class or enumeration of a block has no linkage */
+    if ((of.as_class() || of.as_enumeration()) && in.is_block()) {
+        auto f = in.function();
+        return !f || !defined_in_each_unit(*f) || entity(*f);
+    }
+    if (of.as_enumeration() && of.name() == Name(0) &&
         in.kind() == ScopeKind::Namespace)
         return true;
-    if (auto function = entity.as_function()) {
+    if (auto function = of.as_function()) {
         if (local_arguments(function->specialization()))
             return true;
-        if (local_type(function->return_type()))
+        /* (a deduced one may be a class of the function itself: [impl.clang],
+           no part of what names it) */
+        if (!function->declared_return_type().has_placeholder() &&
+            local_type(function->return_type()))
             return true;
         for (Parameter parameter : function->parameters())
             if (local_type(parameter.type))
                 return true;
     }
-    if (auto variable = entity.as_variable();
+    if (auto variable = of.as_variable();
         variable && (local_arguments(variable->specialization()) ||
                      local_type(variable->type())))
         return true;
-    return owner && owner->as_class() && has_local_symbol(*owner);
+    return owner && owner->as_class() && entity(*owner);
+}
+
+bool has_local_symbol(Declaration entity)
+{
+    LocalNames names;
+    return names.entity(entity);
 }
 
 } // namespace cplusplus::sema2

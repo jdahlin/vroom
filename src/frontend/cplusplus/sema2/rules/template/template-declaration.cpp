@@ -20,6 +20,7 @@
 #include "../initialization/initialization.h"
 #include "../basic/name-lookup.h"
 #include "../class/access.h"
+#include "../class/defaulted-comparison.h"
 #include "templates.h"
 #include "../../context/encodable.h"
 #include "../../context/specializations.h"
@@ -172,6 +173,15 @@ Optional<MemberFunctionBody> DeclarationRules::member_function_template(
         syntax::function_declarator(d), parameters, all, true);
     if (!declared)
         return none_value;
+    if (d.function_body().defaulted()) {
+        (void)not_defaulted(d.function_body(), ComparisonRules::is_comparison(
+                                                   declared->function.name()));
+        return none_value;
+    }
+    if (d.function_body().deleted()) {
+        (void)deleted_definition(d.function_body(), declared->function, false);
+        return none_value;
+    }
     return MemberFunctionBody{.function = declared->function,
                               .parameters = declared->parameters,
                               .body = d.function_body()};
@@ -1337,6 +1347,15 @@ void DeclarationRules::function_template_definition(
     if (!noreturn_declared(*meaning, written.attribute_specifier_seq(), pattern,
                            first))
         return;
+    if (written.function_body().deleted()) {
+        (void)deleted_definition(written.function_body(), pattern, !first);
+        return;
+    }
+    if (written.function_body().defaulted()) {
+        (void)not_defaulted(written.function_body(),
+                            ComparisonRules::is_comparison(pattern.name()));
+        return;
+    }
     /* [temp.res]/8: the definition is analysed once, into the pattern's
        body of dependent nodes ([temp.dep]) that each specialization's
        definition is instantiated from ([temp.inst]) */

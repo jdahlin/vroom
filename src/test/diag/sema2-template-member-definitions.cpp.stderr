@@ -1,4 +1,4 @@
 sema2-template-member-definitions.cpp:9:30: error: out-of-line definition of 'f' does not match any declaration in 'B' [dcl.meaning]
 sema2-template-member-definitions.cpp:10:30: error: out-of-line definition of 'h' does not match any declaration in 'B' [dcl.meaning]
-sema2-template-member-definitions.cpp:12:30: error: redefinition of a function [basic.def.odr]
+sema2-template-member-definitions.cpp:12:30: error: redefinition of 'g' [basic.def.odr]
 sema2-template-member-definitions.cpp:14:16: error: cannot add a default template argument to the definition of a member of a class template [temp.param]

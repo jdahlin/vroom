@@ -23,6 +23,8 @@ class ComparisonRules
     /* [over.oper]/1, [class.compare.default]/1: ==, <=>, != or a
        relational operator's name */
     static bool is_comparison(Name name);
+    /* clang's select_defaulted_comparison_kind */
+    static const char *kind_of(Name name);
     /* /1: `function`, defaulted in the class `of` (a member or a friend of
        it), is what a defaulted comparison operator function shall be;
        inline when that is its `first` declaration
@@ -54,6 +56,9 @@ class ComparisonRules
                        Expression x, Expression y, Compared &so_far);
     Checked subobject(ScratchFrame<Statement> &statements, Expression x,
                       Expression y, Compared &so_far);
+    Statement unless_equal(Compared &so_far);
+    Analysed<Optional<Statement>> elements(Expression x, Expression y,
+                                           uint64_t bound, Compared &so_far);
     Analysed<Optional<Statement>> three_way_step(Expression x, Expression y,
                                                  Compared &so_far);
     Analysed<Optional<Expression>> synthesized(Expression x, Expression y,

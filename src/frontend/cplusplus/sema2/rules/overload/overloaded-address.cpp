@@ -44,8 +44,9 @@ void OverloadedAddress::explicit_arguments(Expression set,
 Analysed<Expression> OverloadedAddress::named(Expression set, Function f)
 {
     if (f.is_deleted()) {
-        Failed failed = context.ill_formed(set.where(), "dcl.fct.def.delete",
-                                           "attempt to use a deleted function");
+        Failed failed = context.ill_formed(
+            set.where(), "dcl.fct.def.delete",
+            "attempt to use a deleted function{}", context.deleted_text(f));
         context.note(f.where(), "'{}' has been explicitly marked deleted here",
                      Declaration(f));
         return failed;

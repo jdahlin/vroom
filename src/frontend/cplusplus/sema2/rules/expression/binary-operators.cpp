@@ -336,6 +336,8 @@ Analysed<Expression> ExpressionRules::pointer_operation(Location at,
     Type null = Type::fundamental(FundamentalType::StdNullptrT);
     if (equality && x == null && y == null)
         return new (context) BinaryExpression(at, op, left, right, boolean);
+    if (x == null && y == null)
+        return invalid_operands(at, left, right);
     if (is_null(left) && is_null(right))
         return context.not_yet(at, "expr.eq",
                                "a comparison of two null pointer constants");
@@ -419,6 +421,9 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
     if (!sum)
         return sum.failure();
     auto element = built_in_address_or_indirection(at, true, *sum);
+    if (element && element->kind() == ExpressionKind::Indirection &&
+        (left.type().as_array() || right.type().as_array()))
+        context.mark_array_element(*element);
     /* [expr.sub]/1: "in the case of an array operand, the result is an
        lvalue if that operand is an lvalue and an xvalue otherwise" */
     if (!element || element->kind() != ExpressionKind::Indirection ||

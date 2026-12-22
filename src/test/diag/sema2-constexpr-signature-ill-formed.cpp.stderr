@@ -1,0 +1,15 @@
+sema2-constexpr-signature-ill-formed.cpp:4:24: error: constexpr function's 2nd parameter type 'N' is not a literal type [dcl.constexpr]
+sema2-constexpr-signature-ill-formed.cpp:5:13: error: constexpr function's return type 'N' is not a literal type [dcl.constexpr]
+sema2-constexpr-signature-ill-formed.cpp:6:28: error: consteval function's 3rd parameter type 'N' is not a literal type [dcl.constexpr]
+sema2-constexpr-signature-ill-formed.cpp:8:25: error: constexpr constructor's 1st parameter type 'N' is not a literal type [dcl.constexpr]
+sema2-constexpr-signature-ill-formed.cpp:9:22: error: constexpr function's 1st parameter type 'N' is not a literal type [dcl.constexpr]
+sema2-constexpr-signature-ill-formed.cpp:17:14: error: constexpr function's 1st parameter type 'N' is not a literal type [dcl.constexpr]
+sema2-constexpr-signature-ill-formed.cpp:21:31: error: constexpr constructor never produces a constant expression [dcl.constexpr]
+sema2-constexpr-signature-ill-formed.cpp:21:41: note: non-constexpr constructor 'L' cannot be used in a constant expression
+sema2-constexpr-signature-ill-formed.cpp:20:29: note: declared here
+sema2-constexpr-signature-ill-formed.cpp:21:64: error: constexpr constructor never produces a constant expression [dcl.constexpr]
+sema2-constexpr-signature-ill-formed.cpp:21:81: note: non-constexpr constructor 'L' cannot be used in a constant expression
+sema2-constexpr-signature-ill-formed.cpp:20:29: note: declared here
+sema2-constexpr-signature-ill-formed.cpp:21:99: error: constexpr constructor never produces a constant expression [dcl.constexpr]
+sema2-constexpr-signature-ill-formed.cpp:21:110: note: non-constexpr constructor 'L' cannot be used in a constant expression
+sema2-constexpr-signature-ill-formed.cpp:20:29: note: declared here

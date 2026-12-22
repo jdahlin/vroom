@@ -61,7 +61,8 @@ static bool of_object_function(Type t)
    failure, reported, of what substituting it instantiated */
 Substituted<Type> Substitution::type(Type pattern)
 {
-    if (!pattern.is_dependent() && currents.empty() && bindings.empty())
+    if (!pattern.is_instantiation_dependent() && currents.empty() &&
+        bindings.empty())
         return made(pattern);
     if (pattern.form() == TypeForm::Fundamental)
         return made(pattern);
@@ -797,6 +798,15 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         if (auto bound = renamed(named))
             if (auto variable = bound->as_variable())
                 return new (context) VariableName(at, *variable);
+        /* (a default argument's of a local class, used after the body that
+           has the variable was made) */
+        if (named.scope().is_block() && named.scope().function() &&
+            named.is_pattern())
+            return context.not_yet(at, "temp.inst",
+                                   "a variable of a template's body named "
+                                   "outside it");
+        if (Checked found = member_specialization(named); !found)
+            return found.failure();
         if (currents.empty())
             return pattern;
         break;
@@ -1175,6 +1185,14 @@ Optional<Declaration> Substitution::instance_of(Declaration pattern) const
 
 Checked Substitution::member_specialization(Declaration named)
 {
+    /* [class.local]: a class of the body, or a member of one */
+    if (auto local = named.local_type(); local && local->as_class() &&
+                                         !instance_of(*local) &&
+                                         local->is_pattern())
+        if (auto made =
+                TemplateRules(context).local_class(*this, *local->as_class());
+            !made)
+            return made.failure();
     if (currents.empty())
         return done;
     if (instance_of(named))
@@ -1228,6 +1246,15 @@ Optional<Declaration> Substitution::declaration(Declaration from)
 {
     if (auto bound = renamed(from))
         return bound;
+    /* [temp.friend], [temp.inst]/3: a friend a definition in the class
+       template first declares: the one its specialization has */
+    if (from.as_function() && from.is_hidden())
+        for (Current current : currents)
+            for (Optional<FriendIndex> f = current.to.first_friend(); f;) {
+                Declaration made = context.next_friend(f);
+                if (made.instantiated_from() == Optional<Declaration>(from))
+                    return made;
+            }
     auto owner = from.scope().owner();
     if (!owner)
         return from;
@@ -2197,7 +2224,7 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                 !checked)
                 return checked.failure();
             context.initialize_variable(instance, *value);
-        } else if (variable.type().is_dependent()) {
+        } else if (variable.type().is_instantiation_dependent()) {
             /* [dcl.init]/7: default-initialized by its class's default
                constructor, chosen now */
             auto constructed = initialization.default_initialize(

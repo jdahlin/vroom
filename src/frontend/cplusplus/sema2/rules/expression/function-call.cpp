@@ -185,8 +185,8 @@ Expression ExpressionRules::dependent_qualified_call(
 
 /* [temp.dep.type]/1, /7.1: the current instantiation is a dependent type
    (an argument of it makes a call's name dependent, [temp.dep]/2: its
-   associated entities are the specialization's); the pattern class, by
-   its place in its template's parameters */
+   associated entities are the specialization's), and so is a class nested in
+   it or of a template's body (/9.2, /9.3) */
 static bool of_current_instantiation(Type type)
 {
     Type t = type;
@@ -195,7 +195,7 @@ static bool of_current_instantiation(Type type)
     if (auto pointer = t.as_pointer())
         t = pointer->pointee();
     auto c = t.as_class();
-    return c && Declaration(*c).scope().is_template_parameters();
+    return c && c->is_pattern();
 }
 
 /* [temp.arg.explicit]: a call of the function templates `found` by the
@@ -1164,12 +1164,13 @@ Analysed<Expression> ExpressionRules::default_argument_of(Function called,
 /* [dcl.fct.def.delete]/2: "A program that refers to a deleted function
    implicitly or explicitly, other than to declare it, is ill-formed" (a
    call's is overload resolution's) */
-Checked ExpressionRules::not_deleted(SyntaxElement at, Function function)
+Checked ExpressionRules::not_deleted(Location at, Function function)
 {
     if (!function.is_deleted())
         return done;
     Failed failed = context.ill_formed(at, "dcl.fct.def.delete",
-                                       "attempt to use a deleted function");
+                                       "attempt to use a deleted function{}",
+                                       context.deleted_text(function));
     context.note(function.where(),
                  "'{}' has been explicitly marked deleted here",
                  Declaration(function));

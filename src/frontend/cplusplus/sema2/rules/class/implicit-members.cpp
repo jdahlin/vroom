@@ -611,6 +611,60 @@ SpecialMemberRules::assigned_subobjects(CopyMember kind, Location at,
     return done;
 }
 
+bool SpecialMemberRules::default_constructs_constant(Class c)
+{
+    auto declared = selected_default_constructor(c);
+    if (declared && !declared->is_defaulted())
+        return declared->constexpr_kind() != ConstexprKind::None;
+    if (c.has_virtual_bases())
+        return false;
+    bool all = true;
+    for (BaseClass base : c.bases())
+        all = all && default_constructs_constant(base.base);
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member || member->has_variant_initializer())
+            continue;
+        if (auto inner = element_type(member->type()).as_class())
+            all = all && default_constructs_constant(*inner);
+    }
+    return all;
+}
+
+void SpecialMemberRules::constexpr_defaulted(Class c)
+{
+    if (c.is_pattern())
+        return;
+    for (Declaration d : c.members()) {
+        auto f = d.as_function();
+        if (!f || !f->is_defaulted() || f->instantiated_from() ||
+            f->constexpr_kind() == ConstexprKind::None)
+            continue;
+        const char *what = "default constructor";
+        bool constant = true;
+        if (auto kind = copy_member(*f, c)) {
+            what = spelled(*kind);
+            Function::Defaulted found =
+                defaulted_copy(c, *kind, source_qualifiers(*f));
+            constant =
+                found.constexpr_ || found.refused || found.defined_deleted;
+        } else if (f->is_constructor()) {
+            constant = uninitialized_subobject(c, {}, true).has_value() ||
+                       default_constructs_constant(c);
+        }
+        if (!constant)
+            (void)not_constexpr(f->where(), what);
+    }
+}
+
+Failed SpecialMemberRules::not_constexpr(Location at, const char *what)
+{
+    return context.ill_formed(at, "dcl.fct.def.default",
+                              "defaulted definition of {} cannot be marked "
+                              "constexpr before C++23",
+                              what);
+}
+
 bool SpecialMemberRules::is_copy_member(Function f)
 {
     auto of = f.object_class();
@@ -633,6 +687,8 @@ Checked SpecialMemberRules::define_after_declaration(Function f, Location at)
         deleted_copy_because(of, kind, from);
         return failed;
     }
+    if (f.constexpr_kind() != ConstexprKind::None && !found.constexpr_)
+        return not_constexpr(at, spelled(kind));
     return define_memberwise(f, kind);
 }
 

@@ -11,10 +11,11 @@ namespace cplusplus::sema2
 {
 
 /* [namespace.memdef]/3: "the innermost enclosing namespace" of the class
-   being defined */
-static Scope enclosing_namespace(Scope region)
+   being defined; [class.friend]/11: of a local class, "the innermost
+   enclosing non-class scope" */
+static Scope befriended_scope(Scope region)
 {
-    while (region.kind() != ScopeKind::Namespace)
+    while (region.kind() != ScopeKind::Namespace && !region.is_block())
         region = *region.enclosing();
     return region;
 }
@@ -140,7 +141,7 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
 {
     Class befriending = *context.scope().owner()->as_class();
     DeferredAccessCheck access(context);
-    Analysed<Scope> region = enclosing_namespace(context.scope());
+    Analysed<Scope> region = befriended_scope(context.scope());
     bool of_region = QualifiedId::accepts(id.kind());
     if (of_region)
         region = declarator_qualifier(QualifiedId(id), true);
@@ -278,7 +279,7 @@ void DeclarationRules::record_friend_template(
 {
     Class befriending = *context.scope().enclosing()->owner()->as_class();
     context.befriend(befriending, context.declare_hidden_template(
-                                      enclosing_namespace(context.scope()), at,
+                                      befriended_scope(context.scope()), at,
                                       name, templated, parameters));
 }
 
@@ -289,7 +290,7 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
     bool definition)
 {
     Class befriending = *context.scope().enclosing()->owner()->as_class();
-    Scope target = enclosing_namespace(context.scope());
+    Scope target = befriended_scope(context.scope());
     Name name = declared_name(meaning.id);
     /* [temp.friend]/1: a function template of the class or namespace it
        names (of a class template's member, `friend void A<T>::f();`, not
@@ -411,7 +412,7 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
                 operator_function(id, name, parameters, false, false);
             !checked)
             return checked.failure();
-    Scope target = enclosing_namespace(context.scope());
+    Scope target = befriended_scope(context.scope());
     Optional<Function> earlier;
     for (Declaration previous : context.lookup_in(target, name))
         if (auto function = previous.as_function();
@@ -442,6 +443,12 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
         context.befriend(befriending, *earlier);
         return *earlier;
     }
+    /* [class.friend]/11: of a local class, "if there is no prior
+       declaration, the program is ill-formed" */
+    if (target.is_block())
+        return context.ill_formed(id, "class.friend",
+                                  "cannot define friend function in a local "
+                                  "class definition");
     Function declared = context.declare_hidden_function(
         target, context.location(id), name, meaning.type, meaning.parameters,
         flags.constexpr_.kind);
@@ -483,7 +490,7 @@ DeclarationRules::friend_class(syntax::ElaboratedClassSpecifier written)
     /* [namespace.memdef]/3: "the lookup to determine whether the entity
        has been previously declared shall not consider any scopes outside
        the innermost enclosing namespace" */
-    Scope target = enclosing_namespace(context.scope());
+    Scope target = befriended_scope(context.scope());
     auto looked_up =
         NameLookup(context, LookupFor::Type)
             .unqualified_within(target, name, written.identifier());

@@ -175,6 +175,8 @@ struct VirtualSpecifiers {
     SyntaxElement virtual_, override_, final_;
     /* [class.mem]/1: pure-specifier */
     SyntaxElement pure;
+    /* [dcl.fct.def.delete]/1 */
+    bool deleted_body = false;
 };
 
 /* [class.mem]/6: a member function's body, analysed once its class is
@@ -273,6 +275,9 @@ class DeclarationRules
     /* [except.spec]/4: of the complete class `of`, whose members' exception
        specifications are known */
     static Checked exceptions_no_laxer(Context &context, Class of);
+    /* [dcl.constexpr]/3: of a function being defined */
+    static Checked literal_signature(Context &context, Function defined,
+                                     ParameterList parameters);
     /* [class.virtual]/17: once `of` is complete */
     static void overriders_deleted_alike(Context &context, Class of);
     /* [temp.inst]/3: a class template's member enumeration, instantiated */
@@ -379,6 +384,8 @@ class DeclarationRules
     Checked operator_function(SyntaxElement id, Name name,
                               ParameterList parameters, bool member,
                               bool static_);
+    /* ... /7: a parameter of class or enumeration type, or a reference */
+    static bool has_class_operand(ParameterList parameters);
     /* [dcl.fct.def.general] */
     /* `head`: the parameters of the template-head of a class template's
        member defined outside it ([temp.mem.func]/1), else none */
@@ -589,6 +596,10 @@ class DeclarationRules
     /* [dcl.typedef]/1, /2: `id` declared as a typedef-name of `type` */
     Checked declare_typedef_name(SyntaxElement id, Type type,
                                  uint32_t alignment = 0);
+    /* a message's string-literal, its text without its quotes appended to
+       `message`; false for one with a prefix or an escape */
+    static bool message_text(Context &context, SyntaxElement literal,
+                             common::Buffer *message);
     [[gnu::cold, gnu::noinline]] Failed
     static_assert_failed(StaticAssertDeclaration written, Expression condition);
     [[gnu::cold, gnu::noinline]] Failed incomplete_variable(SyntaxElement id,
@@ -699,6 +710,13 @@ class DeclarationRules
     /* [dcl.fct.def.default]/1: `function`, a member of `of`, defaulted in
        its class */
     Analysed<Function> defaulted_comparison(Function function);
+    /* [dcl.fct.def.default]/1: the error for what may not be defaulted */
+    [[gnu::cold, gnu::noinline]] Failed
+    not_defaulted(syntax::FunctionBody written, bool comparison = false);
+    /* ... `function`, explicitly defaulted, has a special member function's
+       type */
+    Checked special_member(syntax::FunctionBody written, Function function,
+                           Class of);
     Analysed<Function> defaulted_definition(syntax::FunctionBody written,
                                             Function function, Class of);
     /* [dcl.fct.def.general]/1: function-body */
@@ -888,7 +906,8 @@ class DeclarationRules
                              VirtualSpecifiers virtuals);
     /* ... of a function that overrides those of the bases of `of`: what
        it must be to override each */
-    static Checked overrides(Context &context, Function f, Class of);
+    static Checked overrides(Context &context, Function f, Class of,
+                             bool deleted);
     /* [class.mem]/1: a virt-specifier-seq's override and final */
     void virt_specifiers(SyntaxElement seq, VirtualSpecifiers &out);
     void member_declaration(syntax::MemberSimpleDeclaration written);

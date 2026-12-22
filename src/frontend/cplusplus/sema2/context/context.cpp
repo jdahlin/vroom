@@ -207,10 +207,12 @@ void Context::default_member_initializer(DataMember member,
 }
 
 void Context::enter_function(Type returns, ParameterList parameters,
-                             ParameterList names)
+                             ParameterList names, Optional<Function> function)
 {
     return_type = returns;
     current = Scope(storage, region(none_value, ScopeKind::FunctionParameters));
+    if (function)
+        storage.scopes[current.index()].function = function->index();
     /* [basic.scope.param]/1: each named parameter is a variable of the
        function parameter scope */
     auto named = names.begin();
@@ -726,6 +728,8 @@ Class Context::declare_hidden_class(Scope target, Location at, Name name,
         name, at,
         {.detail = DeclarationDetail::class_type(storage.classes.next())},
         target);
+    if (target.is_block())
+        local_types.append({.type = declared});
     /* (its region is enclosed by the namespace's) */
     Scope outer = current;
     current = target;
@@ -1170,6 +1174,8 @@ Class Context::declare_class(Location at, Name name, ClassKey key)
         {.detail = DeclarationDetail::class_type(storage.classes.next()),
          .defined = false,
          .internal = false});
+    if (current.is_block())
+        local_types.append({.type = declared});
     storage.classes.append({.members = region(declared, ScopeKind::Class),
                             .key = key,
                             .first_base = storage.bases.next(),
@@ -1186,6 +1192,8 @@ Enumeration Context::declare_enumeration(Location at, Name name, bool scoped,
         {.detail = DeclarationDetail::enumeration(storage.enumerations.next()),
          .defined = false,
          .internal = false});
+    if (current.is_block())
+        local_types.append({.type = declared});
     storage.enumerations.append(
         {.members = region(declared, ScopeKind::Enumeration),
          .first = none_value,
@@ -1302,6 +1310,43 @@ uint32_t Context::weakest_alignment(Type type, uint32_t natural) const
             natural = std::min(natural, weaker.alignment);
     }
     return natural;
+}
+
+uint32_t Context::local_unit_number(Declaration local) const
+{
+    uint32_t number = 0;
+    auto function = local.scope().function();
+    for (DeclarationIndex asked : local_unit_numbers) {
+        if (asked == local.index())
+            return number;
+        Declaration other(storage, asked);
+        if (other.name() == local.name() &&
+            other.scope().function() == function)
+            number++;
+    }
+    local_unit_numbers.append(local.index());
+    return number;
+}
+
+uint32_t Context::local_number(Declaration local, bool entities) const
+{
+    /* (an instantiation's as its template's) */
+    if (auto from = local.instantiated_from())
+        return local_number(*from, entities);
+    uint32_t number = 0;
+    uint32_t declared = 0;
+    auto function = local.scope().function();
+    for (BlockType at : local_types) {
+        if (entities && at.again)
+            continue;
+        Declaration other(storage, at.type);
+        if (at.type == local.index() && !at.redundant)
+            number = declared;
+        if (other.name() == local.name() &&
+            other.scope().function() == function)
+            declared++;
+    }
+    return number;
 }
 
 Declaration Context::declare_type_alias(Location at, Name name, Type type)

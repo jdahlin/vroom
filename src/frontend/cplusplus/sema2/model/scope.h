@@ -35,6 +35,7 @@ enum class ScopeEntry : uint8_t {
 };
 
 class Class;
+class Function;
 
 class Scope : public Handle<ScopeIndex>
 {
@@ -69,6 +70,9 @@ class Scope : public Handle<ScopeIndex>
     /* [basic.scope.block], [basic.scope.param]: a scope of a function's
        body, where a declaration declares a local entity ([basic.pre]/7) */
     bool is_block() const;
+    /* [class.local]/1: the function a scope of its body is in; none for a
+       region that is not in one, nor of a class or namespace */
+    Optional<Function> function() const;
     /* [basic.scope.pdecl]/7.2: the smallest namespace or block scope this
        is, or is in (a function parameter scope of a declarator is
        neither) */

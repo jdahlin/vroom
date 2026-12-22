@@ -444,6 +444,12 @@ inline SyntaxElement deleted_keyword(FunctionBody body)
 {
     return body[1];
 }
+/* [dcl.fct.def.default]/1: the `default` of a function-body
+   `= default ;` */
+inline SyntaxElement defaulted_keyword(FunctionBody body)
+{
+    return body[1];
+}
 /* [ext:clang_deleted_function_message] the string-literal of
    `= delete ( string-literal ) ;`, {} without one */
 inline SyntaxElement deleted_message(FunctionBody body)

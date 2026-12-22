@@ -632,6 +632,11 @@ bool Expression::is_value_dependent() const
     return dependent;
 }
 
+bool Expression::is_array_element() const
+{
+    return home->expressions[slot].array_element;
+}
+
 bool Expression::is_qualified_call() const
 {
     return home->expressions[slot].qualified_call;
@@ -1047,6 +1052,16 @@ bool Function::has_undeduced_return() const
     return !record().declared_return && return_type().has_placeholder();
 }
 
+/* `scope` is the function parameter scope of an instantiation's body (in
+   the template's scope) */
+static bool instantiated_body(Scope scope)
+{
+    if (scope.kind() != ScopeKind::FunctionParameters)
+        return false;
+    auto f = scope.function();
+    return f && (f->specialization() || f->instantiated_from());
+}
+
 bool Function::is_templated() const
 {
     if (specialization() || instantiated_from())
@@ -1054,6 +1069,8 @@ bool Function::is_templated() const
     for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
         if (s->kind() == ScopeKind::TemplateParameters)
             return true;
+        if (instantiated_body(*s))
+            return false;
         auto owner = s->owner();
         if (!owner)
             continue;
@@ -1448,6 +1465,16 @@ bool Function::is_defaulted() const
     return record().defaulted;
 }
 
+Optional<Name> Function::deleted_message() const
+{
+    return record().deleted_message;
+}
+
+bool Function::is_defaulted_later() const
+{
+    return record().defaulted_later;
+}
+
 Optional<const BuiltinDescriptor &> Function::builtin_descriptor() const
 {
     uint16_t row = record().builtin;
@@ -1702,9 +1729,12 @@ Scope Scope::namespace_or_block() const
 
 bool Scope::is_templated() const
 {
-    for (Optional<Scope> region = *this; region; region = region->enclosing())
+    for (Optional<Scope> region = *this; region; region = region->enclosing()) {
         if (region->is_template_parameters())
             return true;
+        if (instantiated_body(*region))
+            return false;
+    }
     return false;
 }
 
@@ -1712,6 +1742,19 @@ bool Scope::is_block() const
 {
     return kind() == ScopeKind::Block ||
            kind() == ScopeKind::FunctionParameters;
+}
+
+Optional<Function> Scope::function() const
+{
+    Optional<Scope> at = *this;
+    while (at && at->kind() == ScopeKind::Block)
+        at = at->enclosing();
+    if (!at || at->kind() != ScopeKind::FunctionParameters)
+        return none_value;
+    auto of = home->scopes[at->index()].function;
+    if (!of)
+        return none_value;
+    return Declaration(*home, *of).as_function();
 }
 
 ScopeKind Scope::kind() const
@@ -2254,6 +2297,20 @@ Optional<Declaration> Declaration::instantiated_from() const
     return Declaration(*home, *pattern);
 }
 
+Optional<Declaration> Declaration::local_type() const
+{
+    Declaration at = *this;
+    for (;;) {
+        Scope in = at.scope();
+        if (in.is_block())
+            return at;
+        auto owner = in.owner();
+        if (!owner || !owner->as_class())
+            return none_value;
+        at = *owner;
+    }
+}
+
 bool Declaration::is_pattern() const
 {
     /* (a template's closure type is never defined, an instance's is, in the
@@ -2263,6 +2320,8 @@ bool Declaration::is_pattern() const
     for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
         if (s->is_template_parameters())
             return true;
+        if (instantiated_body(*s))
+            return false;
         /* (the body of an instantiation is in the template's scope) */
         auto owner = s->owner();
         if (!owner)

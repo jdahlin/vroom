@@ -205,6 +205,9 @@ class Declaration : public Handle<DeclarationIndex>
        is known in an instantiation alone (not of the declarations an
        instantiated body makes) */
     bool is_pattern() const;
+    /* [class.local]/1: the class or enumeration of a block that it is, or
+       is a member of, directly or not */
+    Optional<Declaration> local_type() const;
     /* [basic.def]/2: one of its declarations is a definition */
     bool is_defined() const;
     /* [basic.link]/2.2: of a function or variable, "the entity it denotes

@@ -54,6 +54,11 @@ Checked LambdaRules::body(LambdaExpression written, LambdaBody &lambda,
     StatementRules statements(context);
     auto analysed = statements.compound_statement(written.compound_statement());
     if (lambda.constexpr_)
+        if (Checked literal = DeclarationRules::literal_signature(
+                context, *lambda.call, context.parameter_list(parameters));
+            !literal)
+            return literal.failure();
+    if (lambda.constexpr_)
         (void)DeclarationRules(context).constexpr_result(
             *lambda.call, static_cast<bool>(analysed));
     if (!analysed)

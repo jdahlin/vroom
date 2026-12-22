@@ -14,6 +14,8 @@
 #include "../basic/allocation-functions.h"
 #include "../class/defaulted-comparison.h"
 #include "../class/abstract-classes.h"
+#include "../class/local-class.h"
+#include "../expression/literal-type.h"
 #include "declarations.h"
 #include "../../context/specializations.h"
 #include "../../context/statement-nodes.h"
@@ -166,7 +168,13 @@ Analysed<Function> DeclarationRules::function_definition(
        definition of any ... function" */
     if (function->is_defined())
         return context.ill_formed(meaning->id, "basic.def.odr",
-                                  "redefinition of a function");
+                                  "redefinition of '{}'", function->name());
+    /* [basic.start.main]/3: "A program that defines main as deleted or that
+       declares main to be inline, static, or constexpr is ill-formed." */
+    if (written.function_body().deleted() && function->is_main())
+        return context.ill_formed(
+            syntax::deleted_keyword(written.function_body()),
+            "basic.start.main", "'main' is not allowed to be deleted");
     if (written.function_body().deleted())
         return deleted_definition(written.function_body(), *function,
                                   redeclared);
@@ -183,7 +191,7 @@ Analysed<Function> DeclarationRules::function_definition(
         ComparisonRules::is_comparison(function->name()))
         return defaulted_comparison(*function);
     if (written.function_body().defaulted() && redeclared &&
-        function->object_class() && !head)
+        function->object_class())
         return defaulted_after_declaration(written.function_body(), *function,
                                            meaning->parameters);
 
@@ -344,6 +352,52 @@ static Checked no_virtual_bases(Context &context, Function defined)
                               what);
 }
 
+/* [dcl.constexpr]/3.3, /3.4: "if the function is not a constructor, its
+   return type shall be a literal type", "each of its parameter types shall
+   be a literal type" (clang's words, for the definition) */
+Checked DeclarationRules::literal_signature(Context &context, Function defined,
+                                            ParameterList parameters)
+{
+    if (defined.constexpr_kind() == ConstexprKind::None ||
+        defined.scope().is_templated())
+        return done;
+    const char *specifier = "constexpr";
+    if (defined.constexpr_kind() == ConstexprKind::Consteval)
+        specifier = "consteval";
+    const char *what = "function";
+    if (defined.is_constructor())
+        what = "constructor";
+    Type returned = defined.return_type();
+    if (!defined.is_constructor() && !defined.name().is_destructor() &&
+        !defined.declared_return_type().has_placeholder() &&
+        !returned.is_dependent() && !is_literal(returned))
+        return context.ill_formed(defined.where(), "dcl.constexpr",
+                                  "{} {}'s return type '{}' is not a literal "
+                                  "type",
+                                  specifier, what, returned);
+    unsigned long long nth = 0;
+    for (Parameter parameter : parameters) {
+        nth++;
+        if (parameter.type.is_dependent() || is_literal(parameter.type))
+            continue;
+        const char *ordinal = "th";
+        if (nth % 100 / 10 != 1) {
+            if (nth % 10 == 1)
+                ordinal = "st";
+            else if (nth % 10 == 2)
+                ordinal = "nd";
+            else if (nth % 10 == 3)
+                ordinal = "rd";
+        }
+        return context.ill_formed(parameter.where, "dcl.constexpr",
+                                  "{} {}'s {}{} parameter type '{}' is not a "
+                                  "literal type",
+                                  specifier, what, nth, ordinal,
+                                  parameter.type);
+    }
+    return done;
+}
+
 /* [dcl.constexpr]/5: a constexpr destructor's class has subobjects of
    classes with constexpr destructors only (clang's words) */
 static Checked constexpr_subobjects(Context &context, Function destructor)
@@ -404,9 +458,19 @@ Analysed<Function>
 DeclarationRules::deleted_definition(syntax::FunctionBody written,
                                      Function function, bool redeclared)
 {
-    if (SyntaxElement message = syntax::deleted_message(written))
-        return context.not_yet(message, "ext:clang_deleted_function_message",
-                               "a deleted function's message");
+    std::array<char, 512> text{':', ' '};
+    common::Buffer read{};
+    buffer_fixed(&read, text.data() + 2, text.size() - 3);
+    Optional<Name> message;
+    if (SyntaxElement literal = syntax::deleted_message(written)) {
+        if (!message_text(context, literal, &read) || read.failed)
+            return context.not_yet(literal,
+                                   "ext:clang_deleted_function_message",
+                                   "a deleted function's message with a "
+                                   "prefix or an escape");
+        text[read.n + 2] = '\0';
+        message = context.name_of(text.data());
+    }
     if (redeclared) {
         Failed failed = context.ill_formed(
             syntax::deleted_keyword(written), "dcl.fct.def.delete",
@@ -414,7 +478,7 @@ DeclarationRules::deleted_definition(syntax::FunctionBody written,
         context.note(function.where(), "previous declaration is here");
         return failed;
     }
-    function.mark_deleted(context);
+    function.mark_deleted(context, message);
     return function;
 }
 
@@ -430,6 +494,89 @@ static Optional<ReferenceType> reference_to_class(Type type, Class of)
     if (!c || !(*c == of))
         return none_value;
     return reference;
+}
+
+/* (clang's words) */
+Failed DeclarationRules::not_defaulted(syntax::FunctionBody written,
+                                       bool comparison)
+{
+    if (comparison)
+        return context.ill_formed(syntax::defaulted_keyword(written),
+                                  "class.compare.default",
+                                  "comparison operator template cannot be "
+                                  "defaulted");
+    return context.ill_formed(syntax::defaulted_keyword(written),
+                              "dcl.fct.def.default",
+                              "only special member functions and comparison "
+                              "operators may be defaulted");
+}
+
+/* [dcl.fct.def.default]/1: `function`, explicitly defaulted, is a special
+   member function of `of`, without default arguments, and has the type of
+   the implicit one but for a const and an exception specification
+   (/2; its reference is const, volatile or neither) */
+Checked DeclarationRules::special_member(syntax::FunctionBody written,
+                                         Function function, Class of)
+{
+    ParameterList parameters = function.parameters();
+    Location at = function.where();
+    if (function.name().is_destructor())
+        return done;
+    bool assignment =
+        function.name() == Name::operator_of(PreprocessingOpOrPunc::Equal);
+    bool constructor = function.is_constructor();
+    if (!constructor && !assignment)
+        return not_defaulted(written);
+    uint32_t count = parameters.size();
+    Optional<ReferenceType> reference;
+    bool by_value = false;
+    if (count) {
+        Type first = (*parameters.begin()).type;
+        reference = reference_to_class(first, of);
+        auto c = first.as_class();
+        by_value = c && *c == of;
+    }
+    bool copy = reference && parameters.required() <= 1;
+    bool default_ = constructor && !copy && parameters.required() == 0;
+    if ((constructor && !copy && !default_) ||
+        (assignment && (count != 1 || !(reference || by_value))))
+        return not_defaulted(written);
+    const char *kind = "default constructor";
+    bool move = copy && !reference->is_lvalue();
+    if (constructor && copy)
+        kind = "copy constructor";
+    if (constructor && move)
+        kind = "move constructor";
+    if (assignment)
+        kind = "copy assignment operator";
+    if (assignment && move)
+        kind = "move assignment operator";
+    if (parameters.variadic())
+        return context.ill_formed(at, "dcl.fct.def.default",
+                                  "an explicitly-defaulted {} cannot be "
+                                  "variadic",
+                                  kind);
+    if (parameters.required() != count || (default_ && count))
+        return context.ill_formed(at, "dcl.fct.def.default",
+                                  "an explicitly-defaulted {} cannot have "
+                                  "default arguments",
+                                  kind);
+    if (!assignment)
+        return done;
+    /* [class.copy.assign]/1, /3: X& X::operator=(const X&), X& or X&& */
+    auto returned = reference_to_class(function.return_type(), of);
+    if (!returned || !returned->is_lvalue() ||
+        returned->referred().qualifiers().any())
+        return context.ill_formed(
+            at, "dcl.fct.def.default",
+            "explicitly-defaulted {} must return '{}'", kind,
+            context.reference_to(Type::of_class(of), true));
+    if (by_value)
+        return context.ill_formed(at, "dcl.fct.def.default",
+                                  "the parameter for an explicitly-defaulted "
+                                  "copy assignment operator must be an lvalue "
+                                  "reference type");
+    return done;
 }
 
 /* [dcl.fct.def.default]/1: "A function definition whose function-body is
@@ -450,23 +597,8 @@ DeclarationRules::defaulted_definition(syntax::FunctionBody written,
             return declared.failure();
         return function;
     }
-    ParameterList parameters = function.parameters();
-    bool one = parameters.size() == 1 && !parameters.variadic();
-    Optional<ReferenceType> parameter;
-    if (one)
-        parameter = reference_to_class((*parameters.begin()).type, of);
-    bool constructor =
-        function.is_constructor() &&
-        ((parameters.empty() && !parameters.variadic()) || parameter);
-    /* [class.copy.assign]/1, /3: X& X::operator=(const X&), X& or X&& */
-    auto returned = reference_to_class(function.return_type(), of);
-    bool assignment =
-        function.name() == Name::operator_of(PreprocessingOpOrPunc::Equal) &&
-        parameter && returned && returned->is_lvalue() &&
-        !returned->referred().qualifiers().any();
-    if (!constructor && !assignment && !function.name().is_destructor())
-        return context.not_yet(written, "dcl.fct.def.default",
-                               "a defaulted comparison function");
+    if (Checked checked = special_member(written, function, of); !checked)
+        return checked.failure();
     function.mark_defaulted_in(context, of);
     return function;
 }
@@ -497,8 +629,8 @@ Analysed<Function> DeclarationRules::defaulted_comparison(Function function)
             friend_ = true;
     if (!friend_ || !of->is_defined())
         return context.ill_formed(function.where(), "class.compare.default",
-                                  "a defaulted comparison operator is not a "
-                                  "friend of '{}'",
+                                  "{} is not a friend of '{}'",
+                                  ComparisonRules::kind_of(function.name()),
                                   *of);
     ComparisonRules comparison(context, *of);
     if (Checked declared = comparison.declared(function, *of, false); !declared)
@@ -522,12 +654,12 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
                                               FunctionParameters parameters)
 {
     Class of = *function.object_class();
-    if (of.is_pattern())
-        return context.not_yet(written, "dcl.fct.def.default",
-                               "a member of a class template defaulted after "
-                               "its first declaration");
+    if (Checked checked = special_member(written, function, of); !checked)
+        return checked.failure();
     SpecialMemberRules special(context);
-    if (special.is_copy_member(function)) {
+    /* (a template's: each instantiation's, where it is defined) */
+    bool pattern = of.members().is_templated();
+    if (special.is_copy_member(function) && !pattern) {
         if (Checked defined =
                 special.define_after_declaration(function, *definition_at);
             !defined)
@@ -535,17 +667,13 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
         return function;
     }
     bool destructor = function.name().is_destructor();
-    if (!destructor &&
-        !(function.is_constructor() && function.parameters().empty()))
-        return context.not_yet(written, "dcl.fct.def.default",
-                               "a defaulted comparison function");
-    if (destructor)
+    if (destructor && !pattern)
         if (Checked checked = subobject_destructors(of); !checked)
             return checked.failure();
     /* [class.dtor]/7, [dcl.fct.def.default]/5 */
-    if (destructor)
+    if (destructor && !pattern)
         AllocationRules(context).defaulted_destructor_deallocation(of);
-    if (destructor && of.lacks_deallocation()) {
+    if (destructor && !pattern && of.lacks_deallocation()) {
         Failed failed =
             context.ill_formed(*definition_at, "dcl.fct.def.default",
                                "defaulting this destructor would delete it "
@@ -553,20 +681,34 @@ DeclarationRules::defaulted_after_declaration(syntax::FunctionBody written,
         special.missing_deallocation(of);
         return failed;
     }
-    if (auto freed = of.deallocation(); destructor && freed && freed->function)
+    if (auto freed = of.deallocation();
+        destructor && !pattern && freed && freed->function)
         if (Checked defined = TemplateRules(context).define(*freed->function);
             !defined)
             return defined.failure();
+    /* /5: "if such a function is implicitly defined as deleted, the program
+       is ill-formed" (clang's words) */
+    if (!destructor && !pattern &&
+        special.uninitialized_subobject(of, {}, true)) {
+        Failed failed = context.ill_formed(
+            *definition_at, "dcl.fct.def.default",
+            "defaulting this default constructor would delete it after its "
+            "first declaration");
+        special.deleted_default_constructor_because(of);
+        return failed;
+    }
     FunctionScope scope(context, function.return_type(),
                         context.parameter_list(parameters), function);
     Scope parameter_scope = context.scope();
-    if (!destructor)
+    if (!destructor && !pattern)
         if (Checked initialized = ctor_initializer(function, {}); !initialized)
             return initialized.failure();
     ScratchFrame<Statement> none(context.scratch);
     function.define(context,
                     new (context) CompoundNode(context.location(written), none),
                     parameters, parameter_scope);
+    if (pattern && special.is_copy_member(function))
+        function.mark_defaulted_later(context);
     return function;
 }
 
@@ -608,6 +750,11 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
             return chosen.failure();
     if (defined)
         if (Checked checked = no_virtual_bases(context, *defined); !checked)
+            return checked.failure();
+    if (defined)
+        if (Checked checked = literal_signature(
+                context, *defined, context.parameter_list(parameters));
+            !checked)
             return checked.failure();
     if (defined) {
         SymbolAttributes by_pragma;
@@ -662,11 +809,12 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
         if (Checked checked = CoroutineRules::finish(context, f); !checked)
             return checked.failure();
         SpecialMemberRules(context).prepare_calls(f);
+        if (Checked checked = LocalClassRules(context).definition(f, *body);
+            !checked)
+            return checked.failure();
         f.define(context, *body, parameters, parameter_scope);
         if (returns && f.constexpr_kind() == ConstexprKind::Constexpr &&
-            (!f.object_class() || f.is_constructor()) && !f.specialization() &&
-            f.definition_parameters().begin() ==
-                f.definition_parameters().end())
+            (!f.object_class() || f.is_constructor()) && !f.specialization())
             if (Checked checked =
                     ConstantExpressionRules(context).definition(f, *body);
                 !checked)

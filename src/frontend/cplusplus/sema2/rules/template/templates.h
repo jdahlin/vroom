@@ -265,6 +265,10 @@ class TemplateRules
     /* ... the arguments `made`, a class template specialization or a
        member class of one, was instantiated with */
     bool enclose(Class made, Substitution &substitution);
+    bool enclose_local(Class made, Substitution &substitution);
+    /* [class.local]: the class of an instantiation's body made from
+       `pattern`, one of its template's */
+    Analysed<Class> local_class(Substitution &substitution, Class pattern);
 
     /* [dcl.fct.spec]/4: `made` is explicit as `pattern` is with the
        arguments */
@@ -300,6 +304,9 @@ class TemplateRules
     Checked instantiate_class(Substitution &substitution, Class pattern,
                               Class made);
     Checked defined_from(Substitution &substitution, Class pattern, Class made);
+    /* [temp.inst]: the definitions of the members of `made`, a local class
+       of the instantiation being made */
+    Checked define_local_members(Substitution &substitution, Class made);
     Checked instantiate_member(Substitution &substitution, Class made,
                                Declaration member);
     /* [class.mem]/10: the default member initializers of `members`, a class,

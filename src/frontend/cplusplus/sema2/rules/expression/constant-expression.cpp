@@ -340,6 +340,17 @@ void ConstantExpressionRules::note_not_constant(const EvaluationResult &result)
                           "allowed in a constant expression");
 }
 
+static bool names_automatic(Expression e)
+{
+    if (e.kind() == ExpressionKind::Name)
+        if (auto variable = e.named().as_variable())
+            return variable->storage_duration() == StorageDuration::Automatic;
+    bool named = false;
+    for (Expression operand : e.operands())
+        named = named || names_automatic(operand);
+    return named;
+}
+
 Checked ConstantExpressionRules::definition(Function f, Statement body)
 {
     /* (a template's: each specialization's own) */
@@ -348,6 +359,14 @@ Checked ConstantExpressionRules::definition(Function f, Statement body)
         return done;
     failed = none_value;
     EvaluationResult result = evaluator.definition(f, body);
+    /* (a parameter has no value here, and reading it ends the evaluation;
+       a call reached before that, of arguments that need none either, is of
+       every invocation ([impl.clang]: a constructor's whatever they are) */
+    if (f.definition_parameters().begin() != f.definition_parameters().end() &&
+        (result.violation != Violation::NonConstexprCall ||
+         (result.at->kind() != ExpressionKind::Construct &&
+          names_automatic(*result.at))))
+        return done;
     /* ([impl.clang]: a bit_cast of an uninitialized object counts, another
        read of one does not) */
     if (result.violation == Violation::Uninitialized &&

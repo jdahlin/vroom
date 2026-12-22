@@ -244,6 +244,8 @@ struct Storage {
         /* [over.match.oper]/2: a call written as an assignment operator,
            whose right operand is sequenced before the left ([expr.ass]/1) */
         bool right_first : 1 = false;
+        /* Indirection: [expr.sub]/1, a subscript with an array operand */
+        bool array_element : 1 = false;
         Location where;
         /* Literal: [lex.icon] an integer literal's value, in two halves
            (a uint64_t would make every record 8-aligned) */
@@ -636,6 +638,9 @@ struct Storage {
         Optional<DeclarationIndex> inline_namespaces;
         /* whether a jump may enter it */
         ScopeEntry entry{};
+        /* [basic.scope.param]/1: a function parameter scope of a function's
+           definition: the function */
+        Optional<DeclarationIndex> function;
     };
     /* [stmt.label]: a label of a function, or of a block that declares it
        with __label__ */
@@ -917,6 +922,8 @@ struct Storage {
         Run<ExpressionIndex> initializers;
         /* [dcl.fct.def.delete]/1: defined as deleted */
         bool deleted : 1 = false;
+        /* [ext:clang_deleted_function_message]: ": message" */
+        Optional<Name> deleted_message;
         /* [dcl.attr.noreturn]/1: its first declaration says noreturn */
         bool noreturn_ : 1 = false;
         bool nonnull_ : 1 = false;
@@ -925,6 +932,9 @@ struct Storage {
         /* [dcl.fct.def.default]/1: explicitly defaulted on its first
            declaration, so not user-provided (/5) */
         bool defaulted : 1 = false;
+        /* ... a copy or move member of a class template, after its first
+           declaration: each specialization's is defined memberwise */
+        bool defaulted_later : 1 = false;
         /* [special]/1: implicitly declared (and defaulted); what the
            defaulted copy or move member is, once its class's subobjects
            were looked at ([class.copy.ctor], [class.copy.assign]):

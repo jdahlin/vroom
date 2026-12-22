@@ -302,6 +302,10 @@ class Function : public Declaration
        declaration": a special member function defaulted there, defined
        as the implicit one would be */
     bool is_defaulted() const;
+    /* a class template's copy or move member defaulted after its first
+       declaration ([dcl.fct.def.default]/5) */
+    bool is_defaulted_later() const;
+    Optional<Name> deleted_message() const;
     /* [special]/1: implicitly declared, as defaulted */
     bool is_implicit() const;
     /* [class.inhctor.init]: the base class's constructor it is, inherited */
@@ -396,7 +400,9 @@ class Function : public Declaration
     void define(Context &context, Statement body, FunctionParameters parameters,
                 Scope parameter_scope);
     /* [dcl.fct.def.delete]/1: a deleted definition, one with no body */
-    void mark_deleted(Context &context);
+    /* `message`: [ext:clang_deleted_function_message] its text after ": " */
+    void mark_deleted(Context &context, Optional<Name> message = none_value);
+    void mark_defaulted_later(Context &context);
     /* [class.ctor]: a constructor of `of` */
     void mark_constructor_of(Context &context, Class of);
     /* [temp.mem]: the pattern of a constructor template of `of`, a

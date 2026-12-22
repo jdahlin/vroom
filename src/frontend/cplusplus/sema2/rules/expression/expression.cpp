@@ -11,6 +11,7 @@
 #include "../class/access.h"
 #include "lambda.h"
 #include "../overload/overload-resolution.h"
+#include "../class/local-class.h"
 #include "../../model/namespace.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
@@ -337,6 +338,10 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
         Class of = data_member->scope().owner()->as_class()->enclosing_named();
         if (auto holder = of.anonymous_object()) {
             Location at = context.location(identifier);
+            if (Checked checked =
+                    LocalClassRules(context).named(at, *holder->as_variable());
+                !checked)
+                return checked.failure();
             Expression variable =
                 new (context) VariableName(at, *holder->as_variable());
             return data_member_access(at, variable, *data_member, false);
@@ -369,6 +374,10 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                                       "default argument references parameter "
                                       "'{}'",
                                       variable->name());
+        if (Checked checked = LocalClassRules(context).named(
+                context.location(identifier), *variable);
+            !checked)
+            return checked.failure();
         if (Checked defined = TemplateRules(context).variable_named(*variable);
             !defined)
             return defined.failure();
@@ -401,7 +410,8 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
         return context.not_yet(identifier, "expr.prim.id.unqual",
                                "a name of a non-static member function "
                                "outside a call");
-    if (Checked checked = not_deleted(identifier, *function); !checked)
+    if (Checked checked = not_deleted(context.location(identifier), *function);
+        !checked)
         return checked.failure();
     /* [except.spec]/13.1: "in an expression, the function is the unique
        lookup result": its type has the exception specification */
