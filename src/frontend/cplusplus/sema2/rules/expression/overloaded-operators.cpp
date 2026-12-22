@@ -166,6 +166,9 @@ static bool assigns(PreprocessingOpOrPunc op)
    integral promotions; void when none takes it (a scoped enumeration) */
 static Type built_in_operand(Context &context, Expression operand)
 {
+    /* [conv.array]: an array operand is its first element's address */
+    if (auto array = operand.type().as_array())
+        return context.pointer_to(array->element());
     Type type = operand.type().unqualified();
     if (type.is_scoped_enumeration())
         return Type::fundamental(FundamentalType::Void);
@@ -186,8 +189,9 @@ ExpressionRules::built_in_operands(PreprocessingOpOrPunc op, Expression left,
 {
     Type nothing = Type::fundamental(FundamentalType::Void);
     std::array<Type, 2> types{nothing, nothing};
-    Type x = left.type().unqualified();
-    if (is_comparison(op) && right && x == right->type().unqualified())
+    Type x = context.unqualified(left.type());
+    if (is_comparison(op) && right && !x.as_array() &&
+        x == context.unqualified(right->type()))
         return {x, x};
     if (assigns(op) || op == PreprocessingOpOrPunc::PlusPlus ||
         op == PreprocessingOpOrPunc::MinusMinus ||

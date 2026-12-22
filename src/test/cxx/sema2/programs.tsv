@@ -2413,6 +2413,7 @@ sema2-empty-pack-substitution	compiles
 sema2-empty-subobject-data-size	compiles
 sema2-empty-subobjects	compiles
 sema2-enable-if	compiles
+sema2-enumeration-operator-arrays	compiles
 sema2-enumeration-ranking	compiles
 sema2-enumerations	compiles
 sema2-excluded-from-explicit-instantiation	compiles
