@@ -84,6 +84,41 @@ template <class T> class [[nodiscard]] Analysed
     Failure why = Failure::Diagnosed;
 };
 
+/* the failures of parts analysed independently of each other
+   (doc/PLAN-sema2-recovery.md, "Recovery boundaries"): a refusal before a
+   diagnosed error, which the suites leave a unit with a refusal unjudged by.
+   A rule goes on to the next part only when no Trap is open
+   ([temp.deduct]/7: substitution stops at the first failure) */
+class Failures
+{
+  public:
+    void add(Failed failed)
+    {
+        if (!any || failed.why == Failure::Unsupported)
+            why = failed.why;
+        any = true;
+    }
+    /* a part's result, failed or not */
+    template <class T> void add(const Analysed<T> &part)
+    {
+        if (!part)
+            add(part.failure());
+    }
+    explicit operator bool() const
+    {
+        return any;
+    }
+    Failed failed() const
+    {
+        VCHECK(any);
+        return {why};
+    }
+
+  private:
+    bool any = false;
+    Failure why = Failure::Diagnosed;
+};
+
 /* what a rule that only checks returns: done, or how it failed */
 struct Done {};
 inline constexpr Done done{};
