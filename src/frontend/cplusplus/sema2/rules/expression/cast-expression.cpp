@@ -251,14 +251,6 @@ ExpressionRules::named_cast(PostfixOperation at,
 }
 
 /* whether `here` is within a template-declaration ([temp.res]) */
-static bool in_template(Scope here)
-{
-    for (Optional<Scope> s = here; s; s = s->enclosing())
-        if (s->is_template_parameters())
-            return true;
-    return false;
-}
-
 /* [expr.type.conv]/2: "Otherwise, the expression is a prvalue of the
    specified type whose result object is direct-initialized ([dcl.init])
    with the initializer.": T{...}, list-initialization ([dcl.init.list]) */
@@ -271,37 +263,6 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
         return to.failure();
     if (to->is_void())
         return context.not_yet(at, "expr.type.conv", "void{}");
-    /* [temp.dep.expr]/3: T{...} of a dependent T, or of a type-dependent
-       element, made at instantiation */
-    {
-        ScratchFrame<SyntaxElement> items(context.scratch);
-        bool designated =
-            !syntax::braced_init_list_items(BracedInitList(list), &items);
-        bool nested = designated;
-        bool dependent = to->is_dependent();
-        ScratchFrame<Expression> values(context.scratch);
-        for (SyntaxElement item : items)
-            nested = nested ||
-                     (!item.is_token() && BracedInitList::accepts(item.kind()));
-        if (dependent && nested)
-            return context.not_yet(list, "dcl.init.list",
-                                   "a nested or designated initializer list "
-                                   "of a dependent type");
-        /* (of a list that depends on nothing the errors are
-           list_initialize's) */
-        if (dependent || (!nested && in_template(context.scope()))) {
-            Diagnostics::Trap trap(context);
-            Checked analysed = call_arguments(items, &values);
-            if (!analysed && !trap.sprung())
-                return analysed.failure();
-            for (Expression value : values)
-                dependent = dependent || value.is_type_dependent();
-            if (dependent)
-                return made_dependent(context.location(at),
-                                      DependentForm::Construct, 1,
-                                      values.span(), *to);
-        }
-    }
     if (Checked made =
             TemplateRules(context).complete(*to, context.location(at));
         !made)
@@ -313,10 +274,17 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
                      Declaration(*c));
         return failed;
     }
-    return InitializationRules(
-               context,
-               {.kind = InitializedEntity::Kind::Temporary, .written = at})
-        .list_initialize(*to, BracedInitList(list));
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Temporary, .written = at});
+    auto clauses = initialization.clause(list);
+    if (!clauses)
+        return clauses.failure();
+    uint32_t count = clauses->operand_count();
+    auto made = initialization.of_type(
+        initialization.list_initialize(*to, *clauses, false), *to);
+    if (made)
+        context.braced(*made, count);
+    return made;
 }
 
 /* [expr.type.conv]/2: "If the initializer is a parenthesized single
@@ -352,37 +320,35 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
             TemplateRules(context).complete(*to, context.location(at));
         !made)
         return made.failure();
-    if (auto c = to->as_class()) {
-        if (!to->is_complete()) {
-            Failed failed = context.ill_formed(
-                at, "expr.type.conv", "'{}' is an incomplete type", *to);
-            context.note(c->where(), "forward declaration of '{}'",
-                         Declaration(*c));
-            return failed;
-        }
-        ScratchFrame<Expression> values(context.scratch);
-        if (Checked analysed = call_arguments(arguments, &values); !analysed)
-            return analysed.failure();
-        return InitializationRules(
-                   context,
-                   {.kind = InitializedEntity::Kind::Temporary, .written = at})
-            .construct(at, *c, values);
+    if (auto c = to->as_class(); c && !to->is_complete()) {
+        Failed failed = context.ill_formed(at, "expr.type.conv",
+                                           "'{}' is an incomplete type", *to);
+        context.note(c->where(), "forward declaration of '{}'",
+                     Declaration(*c));
+        return failed;
     }
+    /* /2: "if the type is cv void and the initializer is () or {} (after
+       pack expansion, if any), the expression is a prvalue of the
+       specified type that performs no initialization" */
+    if (to->is_void() && arguments.empty())
+        return new (context) LiteralExpression(context.location(at), *to, 0,
+                                               LiteralCategory::Integer);
+    ScratchFrame<Expression> values(context.scratch);
+    if (Checked analysed = call_arguments(arguments, &values); !analysed)
+        return analysed.failure();
     /* /2: "Otherwise, the expression is a prvalue of the specified type
        whose result object is direct-initialized ([dcl.init]) with the
-       initializer": a scalar of more than one expression, in clang's
-       words */
-    if (arguments.size() > 1 && to->is_scalar())
-        return context.ill_formed(at, "dcl.init",
-                                  "excess elements in scalar initializer");
-    if (arguments.size() != 1)
-        return context.not_yet(at, "expr.type.conv",
-                               "a type conversion of other than one "
-                               "expression");
-    auto operand = expression(arguments[0]);
-    if (!operand)
-        return operand.failure();
-    return explicit_conversion(at, *to, *operand, WrittenCast::Functional);
+       initializer" */
+    if (to->as_class() || values.size() != 1 ||
+        values[0].kind() == ExpressionKind::BracedList) {
+        InitializationRules initialization(
+            context,
+            {.kind = InitializedEntity::Kind::Temporary, .written = at});
+        return initialization.of_type(
+            initialization.direct_initialize(*to, context.location(at), values),
+            *to);
+    }
+    return explicit_conversion(at, *to, values[0], WrittenCast::Functional);
 }
 
 } // namespace cplusplus::sema2

@@ -11,6 +11,7 @@
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 #include "../declaration/declarations.h"
+#include "../statement/statements.h"
 #include "../template/templates.h"
 #include "../../context/specializations.h"
 
@@ -37,8 +38,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
                     context.parenthesized(*analysed);
                 return analysed;
             }
-            return context.not_yet(e, "expr.prim.paren",
-                                   "a statement expression");
+            return StatementRules(context).statement_expression(e);
         },
         [&](QualifiedId e) -> Result { return qualified_id(e); },
         [&](DestructorTypeId e) -> Result {
@@ -126,7 +126,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
                                    "a compound literal");
         },
         [&](GnuLabelAddress e) -> Result {
-            return context.not_yet(e, "ext:gnu_label_address", "&&label");
+            return StatementRules(context).label_address(e);
         },
         [&](GnuOffsetofExpression e) -> Result { return offset_of(e); },
         [&](GnuVaArgExpression e) -> Result {
@@ -299,7 +299,7 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
             return checked.failure();
     auto variable = found.first()->as_variable();
     if (variable)
-        return new (context) VariableName(identifier, *variable);
+        return variable_name(identifier, *variable);
     /* [temp.param]/8: a non-type template parameter's name is a prvalue
        of its type (value-dependent, [temp.dep.constexpr]/2) */
     if (found.first()->as_template_parameter() ==
@@ -326,6 +326,10 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                                "function");
     if (Checked checked = not_deleted(identifier, *function); !checked)
         return checked.failure();
+    if (Checked deduced = DeclarationRules(context).return_deduced(
+            context.location(identifier), *function);
+        !deduced)
+        return deduced.failure();
     return new (context) FunctionName(identifier, *function);
 }
 
@@ -404,11 +408,6 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
 /* clang: "use of undeclared identifier 'x'" */
 Failed ExpressionRules::undeclared(SyntaxElement identifier, Name name)
 {
-    /* [basic.scope.param]/1: it may name an earlier parameter, whose
-       names this analysis does not declare before the body */
-    if (context.after_first_parameter)
-        return context.not_yet(identifier, "basic.scope.param",
-                               "a parameter's name before the body");
     return context.ill_formed(identifier, "basic.lookup.unqual",
                               "use of undeclared identifier '{}'", name);
 }
@@ -435,6 +434,20 @@ PreprocessingOpOrPunc ExpressionRules::unary_token(UnaryOperator op)
         return PreprocessingOpOrPunc::Tilde;
     }
     VBUG("a unary operator of no punctuator");
+}
+
+/* [temp.dep.expr]/3: a variable's name; of an array of unknown bound whose
+   initializer is dependent, its type is the instantiation's */
+Expression ExpressionRules::variable_name(SyntaxElement written,
+                                          Variable variable)
+{
+    Expression name = new (context) VariableName(written, variable);
+    auto array = variable.type().as_array();
+    auto initializer = variable.initializer();
+    if (!array || array->has_bound() || !initializer ||
+        initializer->kind() != ExpressionKind::Dependent)
+        return name;
+    return context.rebuilt(name, {}, context.dependent_type(), variable);
 }
 
 static PreprocessingOpOrPunc written_unary_token(SyntaxElement op)

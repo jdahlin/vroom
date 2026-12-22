@@ -53,6 +53,8 @@ static Equivalence equivalent_positions(const Context &context,
     if (context.equivalent_depths && a.depth == context.equivalent_depths->a &&
         b.depth == context.equivalent_depths->b)
         b.depth = a.depth;
+    if (context.equivalent_by_index && !a.pack && !b.pack)
+        b.depth = a.depth;
     return same_if(a == b);
 }
 
@@ -101,11 +103,16 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
     case ExpressionKind::Conditional:
     case ExpressionKind::IndirectCall:
     case ExpressionKind::This:
+    case ExpressionKind::BracedList:
         return both(types, equivalent_operands(context, a, b));
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
     case ExpressionKind::Member:
     case ExpressionKind::Construct:
+    case ExpressionKind::Aggregate:
+        if (a.kind() == ExpressionKind::Aggregate &&
+            a.written_clauses() != b.written_clauses())
+            return Equivalence::Different;
         return both(both(types, same_if(a.declaration() == b.declaration())),
                     equivalent_operands(context, a, b));
     case ExpressionKind::Noexcept:

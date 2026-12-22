@@ -51,6 +51,12 @@ bool find_subobject(const Context &context, Type root, uint32_t offset,
                     Type target, Optional<const uint16_t &> active,
                     FoundSubobject &found);
 
+/* [expr.const]/5.8: "a non-volatile object ... that is usable in constant
+   expressions" (/4: "a non-mutable subobject"): the subobject of type
+   `target` at `offset` of a `root` is, or has, a mutable one */
+bool reads_mutable(const Context &context, Type root, uint32_t offset,
+                   Type target);
+
 /* a place in an object that holds a value of its own */
 struct ValuePlace {
     enum class Kind : uint8_t {

@@ -13,7 +13,6 @@
 #include "../../context/evaluation/subobject.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/specializations.h"
-#include "../../storage/constant-address.h"
 #include "../expression/constant-expression.h"
 #include "../initialization/initialization.h"
 
@@ -222,6 +221,9 @@ Checked TemplateRules::designated(ConstantAddress address, Type type,
                                    "static variable of a function");
         break;
     }
+    case Base::Label:
+        return context.not_yet(at, "ext:gnu_labels_as_values",
+                               "a template argument that designates a label");
     case Base::Null:
     case Base::Function:
     case Base::VirtualTable:

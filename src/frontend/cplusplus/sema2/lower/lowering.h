@@ -12,6 +12,12 @@
 namespace cplusplus::sema2
 {
 
+/* the bytes of an object held in `s` */
+inline uint32_t scalar_bytes(codegen::gen::Scalar s)
+{
+    return codegen::gen::scalar_size(s);
+}
+
 /* [class.default.ctor]/3: an object of `type` is default-initialized by
    nothing: a scalar, or (an array of) a class whose default constructor
    is trivial */
@@ -40,16 +46,24 @@ class Lowering
     }
     /* every entity of the translation unit's namespaces, in declaration
        order */
-    void translation_unit();
+    void translation_unit(const char *main_path);
 
   private:
+    /* [ext:gnu_asm_statements] (inline-assembly.cpp) */
+    friend class AssemblyLowering;
     /* [abi:calls]: how an argument or a result of a type is passed: a
        scalar, or an object of class type as the target classifies it */
     struct Passed {
         bool aggregate = false;
         codegen::gen::Scalar scalar = codegen::gen::Scalar::I32;
         codegen::gen::Passing passing;
+        /* [abi:non-trivial-parameters]: the address of an object the caller
+           makes and destroys, a pointer to the signature */
+        bool by_address = false;
     };
+    void pass_argument(Expression argument, Type type, const Passed &p,
+                       OwnedArray<codegen::gen::Value> &arguments,
+                       codegen::gen::FunctionBuilder &b);
     bool passed_as(Type type, bool result, Passed &out) const;
     /* [abi:calls]: how a function is called, the same for its definition
        and each call of it: its result, the object pointer of a member
@@ -72,10 +86,50 @@ class Lowering
                    OwnedArray<codegen::gen::Field> &out) const;
     /* a frame object for an object of `type` (one with a layout) */
     codegen::gen::Value temporary(Type type, codegen::gen::FunctionBuilder &b);
-    /* [dcl.init]/17.6: the object of class type at `at` initialized by
-       `initializer`, a prvalue of its class */
+    /* [dcl.init] (initialization.cpp): the object of class or array type at
+       `at` initialized by `initializer`, a prvalue of the type;
+       `extended`: the temporaries bound to references in it live as long
+       as it does ([class.temporary]/6) */
     void initialize_object(Expression initializer, codegen::gen::Value at,
+                           bool extended, codegen::gen::FunctionBuilder &b);
+    /* ... an object of any type */
+    void initialize(Type type, Expression initializer, codegen::gen::Value at,
+                    bool extended, codegen::gen::FunctionBuilder &b);
+    void initialize_member(DataMember member, Expression initializer,
+                           codegen::gen::Value at, bool extended,
                            codegen::gen::FunctionBuilder &b);
+    void initialize_array(Expression aggregate, codegen::gen::Value at,
+                          bool extended, codegen::gen::FunctionBuilder &b);
+    void copy_array(Expression copy, codegen::gen::Value at,
+                    codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value materialize(Expression e, bool extended,
+                                    codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value extended_address(Expression e,
+                                         codegen::gen::FunctionBuilder &b);
+    void default_initialize(Type type, codegen::gen::Value at,
+                            codegen::gen::FunctionBuilder &b);
+    void destroy(Type type, codegen::gen::Value at,
+                 codegen::gen::FunctionBuilder &b);
+    /* [class.default.ctor]/3, [class.dtor]/8: an object of the type is
+       default-initialized or destroyed by nothing */
+    static bool trivially_destructible(Type type);
+    static bool is_zero_initializer(Expression e);
+    static codegen::gen::Value
+    element_address(codegen::gen::Value at, uint64_t offset,
+                    codegen::gen::FunctionBuilder &b);
+    struct ElementLoop {
+        codegen::gen::Place offset;
+        codegen::gen::Label test, end;
+        uint64_t size = 0;
+        bool reverse = false;
+        codegen::gen::Value element;
+    };
+    static ElementLoop begin_elements(codegen::gen::Value at, uint64_t first,
+                                      uint64_t count, uint64_t size,
+                                      bool reverse,
+                                      codegen::gen::FunctionBuilder &b);
+    static void end_elements(const ElementLoop &loop,
+                             codegen::gen::FunctionBuilder &b);
     void scope(Scope region, bool functions);
     void explicit_variables();
     void function(Function f, Optional<Symbol> as = none_value);
@@ -99,8 +153,8 @@ class Lowering
     void default_initialize(Class c, codegen::gen::Value at,
                             codegen::gen::FunctionBuilder &b);
     void local_variable(Variable v, codegen::gen::FunctionBuilder &b);
-    void local_array(Variable v, ArrayType array,
-                     codegen::gen::FunctionBuilder &b);
+    void variable_length_array(Variable v, ArrayType array,
+                               codegen::gen::FunctionBuilder &b);
     codegen::gen::Value local_slot(Variable v, codegen::gen::Scalar scalar,
                                    codegen::gen::FunctionBuilder &b);
     codegen::gen::Value address(Expression e, codegen::gen::FunctionBuilder &b);
@@ -109,12 +163,15 @@ class Lowering
     /* by a kept constant's number: the static objects of temporaries, and
        the read-only copies of the constants functions copy */
     OwnedArray<Optional<Symbol>> kept_objects, copied_objects;
-    /* the variable whose object is being made, which names the
+    /* the name of the variable being initialized, which names the
        temporaries it extends, and how many it has named */
-    Optional<Variable> naming;
+    Optional<const OwnedBuffer &> naming;
+    /* a vague object's temporaries are vague, too; others are the unit's */
+    ObjectLinkage naming_linkage = ObjectLinkage::Internal;
     uint32_t naming_count = 0;
-    bool static_object(Variable v, const OwnedBuffer &name,
-                       ObjectLinkage linkage);
+    enum class StaticInitialization : uint8_t { Refused, Constant, Dynamic };
+    StaticInitialization static_object(Variable v, const OwnedBuffer &name,
+                                       ObjectLinkage linkage);
     bool has_mutable_member(Type type) const;
     void contents(Symbol symbol, ConstantView kept, Location at);
     Optional<Symbol> designated_symbol(ConstantAddress address, Location at);
@@ -141,9 +198,23 @@ class Lowering
     codegen::gen::Value conditional(Expression e, bool glvalue,
                                     codegen::gen::FunctionBuilder &b);
     void discarded_conditional(Expression e, codegen::gen::FunctionBuilder &b);
-    /* (an operand evaluated on one path only: a temporary it makes would
-       be destroyed on every path) */
-    void evaluated_on_one_path(uint32_t mark, Location at);
+    /* the two paths of a conditional, for its operands in turn */
+    struct ConditionalPaths {
+        codegen::gen::Label if_true, if_false, first_end, joined;
+        uint32_t mark = 0, second_mark = 0;
+    };
+    void initialize_conditional(Expression e, codegen::gen::Value at,
+                                codegen::gen::FunctionBuilder &b);
+    ConditionalPaths begin_conditional(Expression e,
+                                       codegen::gen::FunctionBuilder &b);
+    Expression conditional_arm(Expression e, ConditionalPaths &paths,
+                               bool first, codegen::gen::FunctionBuilder &b);
+    void end_conditional_arm(const ConditionalPaths &paths, bool first,
+                             codegen::gen::FunctionBuilder &b);
+    bool flag_conditional_temporaries(uint32_t mark,
+                                      codegen::gen::FunctionBuilder &b);
+    void clear_conditional_flags(uint32_t mark, uint32_t end,
+                                 codegen::gen::FunctionBuilder &b);
     codegen::gen::Value assign(Expression e, codegen::gen::FunctionBuilder &b);
     /* [class.bit]: the value of `field`, whose unit is at `unit`, and its
        assignment */
@@ -173,8 +244,33 @@ class Lowering
     /* [temp.explicit]/2: an explicit instantiation definition's
        specialization, emitted */
     void explicit_instantiation(Function f);
+    static bool made_where_used(Function f);
     Optional<Symbol> variable_symbol(Variable v);
-    void static_local(Variable v);
+    /* static storage duration (static-storage.cpp) */
+    const OwnedBuffer &temporary_name();
+    codegen::gen::Value static_temporary(Expression materialized,
+                                         codegen::gen::FunctionBuilder &b);
+    ObjectLinkage object_linkage(Variable v) const;
+    void namespace_object(Variable v);
+    void static_local(Variable v, codegen::gen::FunctionBuilder &b);
+    void begin_generated();
+    bool end_generated(Symbol symbol, vir::Function &built, Location at,
+                       codegen::gen::FunctionBuilder &b);
+    Symbol generated_function(const char *prefix, uint32_t &made);
+    void register_destruction(Type type, Location where, codegen::gen::Value at,
+                              codegen::gen::FunctionBuilder &b);
+    enum class RuntimeFunction : uint8_t { AtExit, GuardAcquire, GuardRelease };
+    Symbol runtime_function(RuntimeFunction which);
+    struct ArrayDestroyer {
+        Symbol symbol;
+        Type type;
+        Location at;
+    };
+    void array_destroyer(const ArrayDestroyer &d);
+    void initialize_static(Variable v, Symbol object, bool initialize_it,
+                           codegen::gen::FunctionBuilder &b);
+    Symbol guard_variable(const OwnedBuffer &name, ObjectLinkage linkage);
+    void dynamic_initialization(const char *main_path);
     void refuse(Location at, const char *subclause, const char *what);
 
     Context &context;
@@ -195,11 +291,6 @@ class Lowering
     Optional<AssignmentState> assignment;
     /* the value the last compound assignment lowered read (E++'s) */
     Optional<codegen::gen::Value> last_old_left;
-    /* [ext:clang_vla] the stack as it was before the innermost block's
-       first variable length array, given back where the block ends */
-    Optional<codegen::gen::Value> block_stack;
-    /* ... an enclosing block's arrays are in scope */
-    bool enclosing_block_stack = false;
     /* the function being lowered may use popcnt */
     bool popcount_instruction = false;
     /* the function being lowered, and the names of its static locals so
@@ -222,19 +313,50 @@ class Lowering
     void implicit_member_body(const ImplicitMember &member);
     /* [stmt.jump]/2, [stmt.dcl]/2: the objects of automatic storage
        duration with a destructor to call, in the order made; a block
-       destroys back to its mark as it ends, a return all of them */
+       destroys back to its mark as it ends, a return all of them.
+       [ext:clang_vla]: a variable length array's is `at` the stack as it
+       was before it, `of` none */
     struct LiveObject {
-        Class of;
+        Optional<Type> of;
         codegen::gen::Value at;
+        /* [class.temporary]/6: lives with the reference bound to it */
+        bool extended = false;
+        /* made on one path only: whether it was */
+        Optional<codegen::gen::Value> flag;
+        /* the function's result object ([class.copy.elision]/1.1) */
+        bool is_result = false;
     };
     OwnedArray<LiveObject> live;
+    void destroy_object(const LiveObject &object,
+                        codegen::gen::FunctionBuilder &b);
+    /* [basic.start.dynamic]: the variables to initialize before main (or
+       only to register the destruction of) */
+    struct DynamicInitializer {
+        Variable of;
+        Symbol object;
+        bool initialize = false;
+        bool guarded = false;
+    };
+    OwnedArray<DynamicInitializer> dynamic_initializers;
+    struct StaticLocal {
+        Variable of;
+        Symbol guard;
+        bool initialize = false;
+    };
+    OwnedArray<StaticLocal> guarded_locals;
+    OwnedArray<ArrayDestroyer> array_destroyers;
+    uint32_t array_destructors = 0, variable_initializers = 0;
+    std::array<Optional<Symbol>, 3> runtime_functions;
+    Optional<Symbol> dso_handle;
+    OwnedBuffer static_temporary_name;
     /* [stmt.break], [stmt.cont]: the enclosing loops and switches, the
-       innermost last: where each jumps, and the live objects' mark it
-       destroys back to */
+       innermost last: where each jumps, and the live objects' marks a
+       break and a continue destroy back to (the condition's variable is
+       between them) */
     struct JumpTarget {
         codegen::gen::Label break_to, continue_to;
         bool continues = false;
-        uint32_t mark = 0;
+        uint32_t break_mark = 0, mark = 0;
     };
     OwnedArray<JumpTarget> jump_targets;
     /* [stmt.switch]: the case labels of the switches being lowered, the
@@ -247,19 +369,57 @@ class Lowering
     uint32_t case_base = 0;
     /* the next of them to be placed */
     uint32_t case_next = 0;
+    /* the live objects where the innermost switch jumps */
+    uint32_t switch_mark = 0;
+    /* [stmt.label]: the block of a label of the function being lowered,
+       the one of that serial number, and the live objects there */
+    struct LoweredLabel {
+        uint32_t function = 0;
+        uint32_t mark = 0;
+        bool placed = false;
+        codegen::gen::Label at;
+        /* the code generator's, of one whose address is taken or an asm
+           goto names */
+        Optional<uint32_t> number;
+    };
+    Table<LabelIndex, LoweredLabel> labels;
+    uint32_t function_serial = 0;
+    /* [stmt.goto]: the jumps to labels not placed yet, each at the block
+       `at` with the live objects up to `mark` still to destroy */
+    struct PendingGoto {
+        Label to;
+        codegen::gen::Label at;
+        uint32_t mark = 0;
+    };
+    OwnedArray<PendingGoto> pending_gotos;
+    LoweredLabel &lowered_label(Label label);
+    Symbol label_symbol(Label label, Location at);
+    uint32_t label_number(Label label);
+    codegen::gen::Value
+    statement_expression(Expression e, codegen::gen::FunctionBuilder &b,
+                         Optional<codegen::gen::Value> into = none_value);
+    void place_label(Label label, codegen::gen::FunctionBuilder &b);
+    void goto_label(Label label, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value condition_value(Expression condition,
+                                        codegen::gen::FunctionBuilder &b);
+    void unreached_variables(Statement s, codegen::gen::FunctionBuilder &b);
+    void case_label(Statement s, codegen::gen::FunctionBuilder &b);
     void loop(Statement s, codegen::gen::FunctionBuilder &b);
     void switch_statement(Statement s, codegen::gen::FunctionBuilder &b);
     void jump_out(bool is_break, codegen::gen::FunctionBuilder &b);
     void destroy(Class c, codegen::gen::Value at,
                  codegen::gen::FunctionBuilder &b);
-    void destroy_live(uint32_t mark, codegen::gen::FunctionBuilder &b);
+    void destroy_live(uint32_t first, uint32_t last,
+                      codegen::gen::FunctionBuilder &b,
+                      bool result_made = false);
+    void end_scope(uint32_t mark, codegen::gen::FunctionBuilder &b);
     void end_full_expression(uint32_t mark, codegen::gen::FunctionBuilder &b);
     void initialize_aggregate(Expression aggregate, codegen::gen::Value at,
-                              codegen::gen::FunctionBuilder &b);
+                              bool extended, codegen::gen::FunctionBuilder &b);
     void destroy_subobjects(Class c, codegen::gen::Value at,
                             codegen::gen::FunctionBuilder &b);
     /* before a return: the live objects, then a destructor's subobjects */
-    void leave(codegen::gen::FunctionBuilder &b);
+    void leave(codegen::gen::FunctionBuilder &b, bool result_made = false);
     void call_constructor(Symbol constructor, codegen::gen::Value at,
                           codegen::gen::FunctionBuilder &b);
     /* [class.virtual] (virtual-tables.cpp): a polymorphic class's virtual
@@ -301,6 +461,21 @@ class Lowering
        returned in memory the caller's object (SPEC-vir.md 9.2) */
     Passed returned;
     Optional<codegen::gen::Value> result_object;
+    /* [class.copy.elision]/1.1 (named-return.cpp): the local variables made
+       in the result object */
+    OwnedArray<Variable> elided;
+    /* (its returns are not seen by find_elided_variables) */
+    bool in_statement_expression = false;
+    bool is_library_identity(Function f) const;
+    struct Returns {
+        bool any = false;
+        /* the variable each names, if all name one */
+        Optional<Variable> variable;
+        void join(const Returns &other);
+    };
+    Returns find_elided_variables(Statement s);
+    Optional<Variable> returned_variable(Expression operand) const;
+    bool is_elided(Variable v) const;
     OwnedArray<Name> static_locals;
     /* a refusal in the function being lowered */
     bool failed = false;

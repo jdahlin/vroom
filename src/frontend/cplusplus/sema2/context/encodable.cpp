@@ -169,6 +169,25 @@ bool encodable(const Context &context, Expression e)
             all = all && encodable_requirement(context, requirement);
         return all;
     }
+    /* (a designated clause: not here yet) */
+    case ExpressionKind::BracedList:
+        return encodable_operands(context, e);
+    /* (T(...), an implicit one and a list whose clauses are not the
+       elements one for one: the model does not say how it is written) */
+    case ExpressionKind::Construct:
+        return e.written_clauses() && encodable(context, e.type()) &&
+               encodable_operands(context, e);
+    case ExpressionKind::Aggregate: {
+        auto clauses = e.written_clauses();
+        if (!clauses || *clauses > e.argument_count() ||
+            !encodable(context, e.type()))
+            return false;
+        bool all = true;
+        for (uint32_t i = 0; i < *clauses; i++)
+            all = all && e.argument(i).kind() != ExpressionKind::Aggregate &&
+                  encodable(context, e.argument(i));
+        return all;
+    }
     case ExpressionKind::Dependent:
         /* (Initialize is a statement's) */
         if (e.dependent_form() == DependentForm::Initialize)

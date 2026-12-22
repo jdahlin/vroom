@@ -112,6 +112,28 @@ bool TemplateRules::same(const TemplateArgument &a,
     return a == b || sema2::equivalent(context, a, b) == Equivalence::Same;
 }
 
+/* [temp.deduct.type]/10, of the parameters of a function declaration: P
+   "is adjusted if it is a forwarding reference ([temp.deduct.call]) and
+   Ai is an lvalue reference, in which case the type of Pi is changed to be
+   the template parameter type (i.e., T&& is changed to simply T)" */
+TemplateArgument TemplateRules::adjusted_parameter(TemplateArgument p,
+                                                   const TemplateArgument &a)
+{
+    if (p.kind != TemplateArgumentKind::Type ||
+        a.kind != TemplateArgumentKind::Type)
+        return p;
+    auto written = context.bound_type(p.type).as_reference();
+    auto given = context.bound_type(a.type).as_reference();
+    if (!written || !given || written->is_lvalue() || !given->is_lvalue())
+        return p;
+    Type referred = written->referred();
+    if (!referred.as_template_parameter() || referred.qualifiers().any())
+        return p;
+    TemplateArgument adjusted = TemplateArgument::of_type(referred);
+    adjusted.expansion = p.expansion;
+    return adjusted;
+}
+
 /* [temp.deduct.type]/9: "If P has a form that contains <T> or <i>, then
    each argument Pi of the respective template argument list of P is
    compared with the corresponding argument Ai of the corresponding template
@@ -126,7 +148,8 @@ bool TemplateRules::same(const TemplateArgument &a,
    function type's parameters) */
 bool TemplateRules::deduce_list(CheckedSpan<const TemplateArgument> pattern,
                                 CheckedSpan<const TemplateArgument> actual,
-                                ScratchFrame<Deduced> &deduced)
+                                ScratchFrame<Deduced> &deduced,
+                                bool declared_parameters)
 {
     for (uint32_t i = 0; i + 1 < pattern.size(); i++)
         if (pattern[i].expansion)
@@ -143,10 +166,13 @@ bool TemplateRules::deduce_list(CheckedSpan<const TemplateArgument> pattern,
     }
     if (given < fixed || (!expands && given != fixed))
         return false;
-    for (uint32_t i = 0; i < fixed; i++)
-        if (actual[i].expansion ||
-            !deduce_argument(pattern[i], actual[i], deduced))
+    for (uint32_t i = 0; i < fixed; i++) {
+        TemplateArgument p = pattern[i];
+        if (declared_parameters)
+            p = adjusted_parameter(p, actual[i]);
+        if (actual[i].expansion || !deduce_argument(p, actual[i], deduced))
             return false;
+    }
     if (!expands)
         return true;
     TemplateArgument repeated = pattern[fixed];
@@ -156,7 +182,10 @@ bool TemplateRules::deduce_list(CheckedSpan<const TemplateArgument> pattern,
         TemplateArgument element = actual[i];
         element.expansion = false;
         pack.begin_element();
-        if (!deduce_argument(repeated, element, deduced))
+        TemplateArgument p = repeated;
+        if (declared_parameters)
+            p = adjusted_parameter(p, element);
+        if (!deduce_argument(p, element, deduced))
             return false;
         pack.end_element(actual[i].expansion);
     }

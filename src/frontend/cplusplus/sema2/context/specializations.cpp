@@ -156,6 +156,9 @@ void Specializations::declare_explicitly(Declaration of, Explicitly &kind,
 void Specializations::explicitly(Class c, Explicitly declared)
 {
     Storage &storage = context.storage;
+    if (declared == Explicitly::Specialized &&
+        c.explicitly() != Explicitly::Specialized)
+        context.explicit_classes.append(c);
     storage.classes[storage.declarations[c.index()].detail.class_record()]
         .explicitly = declared;
 }

@@ -4,6 +4,7 @@
  * initializes, decided by the same rule per subobject.
  */
 #include "special-members.h"
+#include "../template/templates.h"
 #include "access.h"
 
 namespace cplusplus::sema2
@@ -69,6 +70,48 @@ bool SpecialMemberRules::default_constructible(Class c)
     if (!c.default_constructor_is_implicit())
         return c.default_constructor() || c.has_default_constructor_template();
     return !uninitialized_subobject(c, {}, true);
+}
+
+void SpecialMemberRules::use_default_constructor(Class c)
+{
+    if (context.unevaluated || c.has_trivial_default_constructor())
+        return;
+    DeclarationIndex index = Declaration(c).index();
+    context.default_constructed.resize_zeroed(context.next_declaration());
+    if (context.default_constructed[index])
+        return;
+    context.default_constructed[index] = 1;
+    if (c.default_constructor_is_implicit()) {
+        use_default_constructors(c, {});
+        return;
+    }
+    if (auto constructor = c.default_constructor())
+        (void)TemplateRules(context).use(*constructor);
+}
+
+void SpecialMemberRules::use_default_constructors(
+    Class of, CheckedSpan<const Declaration> initialized)
+{
+    for (BaseClass base : of.bases()) {
+        bool named = false;
+        for (Declaration d : initialized)
+            named = named || d == Declaration(base.base);
+        if (!named)
+            use_default_constructor(base.base);
+    }
+    if (of.key() == ClassKey::Union)
+        return;
+    for (Declaration d : of.members()) {
+        auto member = d.as_data_member();
+        if (!member || member->default_initializer())
+            continue;
+        bool named = false;
+        for (Declaration e : initialized)
+            named = named || e == d;
+        if (auto inner = element_type(member->type()).as_class();
+            inner && !named)
+            use_default_constructor(*inner);
+    }
 }
 
 /* [class.base.init]/9: "if the entity is an anonymous union or a variant

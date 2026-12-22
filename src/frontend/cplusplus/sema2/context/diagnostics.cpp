@@ -65,6 +65,11 @@ void Diagnostics::warning(Location at, const char *group, const char *message)
     if (trapping)
         return;
     SourcePosition p = position(at);
+    if (!*group) {
+        dprintf(errfd, "%s:%u:%u: warning: %s\n", p.file_name, p.line, p.column,
+                message);
+        return;
+    }
     dprintf(errfd, "%s:%u:%u: warning: %s [-W%s]\n", p.file_name, p.line,
             p.column, message, group);
 }
@@ -314,6 +319,10 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         out.append_integer(parameter->index, false);
     } else if (auto enumeration = type.as_enumeration()) {
         d.append_qualified_name(out, *enumeration);
+    } else if (type.is_placeholder()) {
+        out.append("auto");
+    } else if (type.is_decltype_auto()) {
+        out.append("decltype(auto)");
     } else if (type.fundamental_type() == FundamentalType::StdNullptrT) {
         out.append("std::nullptr_t");
     } else {

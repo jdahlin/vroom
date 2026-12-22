@@ -76,8 +76,26 @@ Checked DeclarationRules::variable_template(
     if (member)
         defines = constexpr_ || inline_;
     Type type = meaning.type;
+    /* [dcl.type.auto.deduct]/2.2: deduced here, or by each specialization
+       when the initializer is type-dependent */
+    Optional<Expression> deducing_from;
+    Optional<Type> deduced_later;
+    DeclaratorMeaning typed = meaning;
+    if (type.has_placeholder()) {
+        auto analysed = placeholder_initializer(
+            meaning.id, specifiers.placeholder, initializer);
+        if (!analysed)
+            return analysed.failure();
+        auto deduced = deduced_type(meaning.id, type, *analysed);
+        if (!deduced)
+            return deduced.failure();
+        deducing_from = *analysed;
+        if (deduced->completed.is_dependent())
+            deduced_later = type;
+        typed.type = deduced->completed;
+    }
     if (Checked checked = template_variable_type(
-            meaning, specifiers, static_cast<bool>(initializer), defines, type);
+            typed, specifiers, static_cast<bool>(initializer), defines, type);
         !checked)
         return checked;
     if (!inline_)
@@ -113,7 +131,8 @@ Checked DeclarationRules::variable_template(
         if (pattern->is_defined())
             return context.ill_formed(meaning.id, "basic.def.odr",
                                       "redefinition of '{}'", name);
-        context.define_variable(*pattern);
+        context.define_variable(*pattern, context.location(meaning.id),
+                                pattern->is_inline());
     } else {
         /* [basic.scope.pdecl]/1: its initializer may name it */
         pattern = context.declare_hidden_variable(
@@ -128,10 +147,19 @@ Checked DeclarationRules::variable_template(
     }
     if (!initializer)
         return done;
+    if (deduced_later) {
+        context.deduced_when_instantiated(*pattern, *deduced_later);
+        context.initialize_variable(*pattern, *deducing_from);
+        return done;
+    }
     InitializationRules initialization(
         context,
         {.kind = InitializedEntity::Kind::Variable, .written = meaning.id});
-    auto value = initialization.initialize(type, initializer);
+    Analysed<Expression> value = Failed{Failure::Diagnosed};
+    if (deducing_from)
+        value = initialization.copy_initialize(type, *deducing_from);
+    else
+        value = initialization.initialize(type, initializer);
     if (!value)
         return value.failure();
     context.initialize_variable(*pattern, *value);
@@ -242,7 +270,8 @@ Checked DeclarationRules::explicit_variable(
                                       Declaration(*made), type, made->type());
         if (!defines)
             return done;
-        context.define_variable(*made);
+        context.define_variable(*made, context.location(meaning.id),
+                                made->is_inline());
     } else {
         made = context.declare_hidden_variable(
             of.scope(), context.location(meaning.id), of.name(), type,
@@ -354,19 +383,30 @@ Analysed<Variable> TemplateRules::variable_specialization(
     Variable pattern = *declared->as_variable();
     Substitution substitution(context, pattern.where(), from.depth(), kept);
     (void)enclose(of, substitution);
-    auto type_substituted = substitution.type(pattern.type());
-    if (!type_substituted)
-        return type_substituted.failure();
-    if (!*type_substituted)
-        return context.ill_formed(at, "temp.inst",
-                                  "a variable template's type invalid with "
-                                  "its arguments");
+    Type type = pattern.type();
+    Optional<Expression> converted;
+    if (pattern.declared_type().has_placeholder()) {
+        auto found = substitution.deduced(pattern);
+        if (!found)
+            return found.failure();
+        type = found->type;
+        converted = found->initializer;
+    } else {
+        auto type_substituted = substitution.type(pattern.type());
+        if (!type_substituted)
+            return type_substituted.failure();
+        if (!*type_substituted)
+            return context.ill_formed(at, "temp.inst",
+                                      "a variable template's type invalid with "
+                                      "its arguments");
+        type = **type_substituted;
+    }
     /* (substituting may have used the same specialization) */
     CheckedSpan<const TemplateArgument> own(copied.data(), copied.size());
     if (auto made = published.find(of, own))
         return *made->declaration().as_variable();
     Variable made = context.declare_hidden_variable(
-        of.scope(), at, pattern.name(), **type_substituted,
+        of.scope(), at, pattern.name(), type,
         {.duration = StorageDuration::Static,
          .constexpr_ = pattern.is_constexpr(),
          .internal = pattern.has_internal_linkage(),
@@ -382,8 +422,12 @@ Analysed<Variable> TemplateRules::variable_specialization(
         if (!pattern.initializer())
             return made;
     }
-    if (Checked defined = initialize_instance(made, pattern, substitution, at);
-        !defined)
+    Checked defined = done;
+    if (converted)
+        defined = initialized(made, *converted, at);
+    else
+        defined = initialize_instance(made, pattern, substitution, at);
+    if (!defined)
         return defined.failure();
     return made;
 }
@@ -479,7 +523,7 @@ Checked TemplateRules::define_specialization(Variable used)
     }
     Substitution substitution(context, pattern.where(), own.depth(), arguments);
     (void)enclose(of, substitution);
-    context.define_variable(used);
+    context.define_variable(used, used.where(), used.is_inline());
     if (used.initializer())
         return done;
     return initialize_instance(used, pattern, substitution, used.where());

@@ -5,6 +5,7 @@
  */
 #include "overload-resolution.h"
 #include "best-choice.h"
+#include "../declaration/declarations.h"
 #include "../template/templates.h"
 #include <ranges>
 
@@ -42,6 +43,14 @@ Optional<Expression> OverloadResolution::object_of(Function f) const
 void OverloadResolution::consider(Function candidate)
 {
     candidates.append(candidate);
+}
+
+bool OverloadResolution::takes_the_arguments() const
+{
+    bool found = false;
+    for (Function f : candidates)
+        found = found || viable_by_count(f);
+    return found;
 }
 
 Checked
@@ -439,6 +448,52 @@ Analysed<OverloadResolution::Taken> OverloadResolution::operands_taken()
     return taken;
 }
 
+/* [over.match.viable]/3: "for F to be a viable function, there shall
+   exist for each argument an implicit conversion sequence
+   ([over.best.ics]) that converts that argument to the corresponding
+   parameter of F"; [over.ics.ellipsis]/1: an argument past the
+   parameters is matched by the ellipsis.  One row of sequences per
+   viable candidate */
+Checked OverloadResolution::rank(ScratchFrame<ConversionSequence> &sequences)
+{
+    for (Function f : candidates) {
+        if (!viable_by_count(f))
+            continue;
+        if (object)
+            sequences.append(ranking.implicit_object(*object, f));
+        uint32_t i = object_operand(f);
+        if (i)
+            sequences.append(ranking.implicit_object(arguments[0], f));
+        for (Parameter parameter : f.parameters()) {
+            /* (the rest are default arguments) */
+            if (i == arguments.size())
+                break;
+            auto sequence = ranking.implicit(arguments[i++], parameter.type);
+            if (!sequence)
+                return sequence.failure();
+            sequences.append(*sequence);
+        }
+        for (; i < arguments.size(); i++) {
+            ConversionSequence ellipsis;
+            ellipsis.form = ConversionSequence::Form::Ellipsis;
+            sequences.append(ellipsis);
+        }
+    }
+    return done;
+}
+
+Analysed<bool> OverloadResolution::any_viable()
+{
+    ScratchFrame<ConversionSequence> sequences(context.scratch);
+    if (Checked ranked = rank(sequences); !ranked)
+        return ranked.failure();
+    uint32_t row = 0;
+    for (Function f : candidates)
+        if (viable_by_count(f) && has_sequences(sequences, row++))
+            return true;
+    return false;
+}
+
 Analysed<Function> OverloadResolution::best_viable_function(
     ScratchFrame<ConversionSequence> &sequences)
 {
@@ -449,6 +504,9 @@ Analysed<Function> OverloadResolution::best_viable_function(
     if (Checked defined = TemplateRules(context).use(*chosen);
         !defined && defined.failure().why != Failure::Diagnosed)
         return defined.failure();
+    if (Checked deduced = DeclarationRules(context).return_deduced(at, *chosen);
+        !deduced)
+        return deduced.failure();
     return chosen;
 }
 
@@ -498,39 +556,33 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
         if (object && ranking.implicit_object(*object, only).form ==
                           ConversionSequence::Form::Bad)
             return object_not_bound(only);
+        /* [over.ics.list]/6: an array from a list needs a conversion of each
+           element, which initializing it (brace elision) would not ask for */
+        uint32_t position = 0;
+        for (Parameter declared_as : only.parameters()) {
+            Type declared = declared_as.type;
+            if (position == arguments.size())
+                break;
+            Expression argument = arguments[position++];
+            Type parameter = declared;
+            if (auto reference = declared.as_reference())
+                parameter = reference->referred();
+            if (argument.kind() != ExpressionKind::BracedList ||
+                !parameter.as_array())
+                continue;
+            auto sequence = ranking.implicit(argument, declared);
+            if (!sequence)
+                return sequence.failure();
+            if (sequence->form == ConversionSequence::Form::Bad)
+                return context.ill_formed(at, "over.match.viable", none_viable,
+                                          name);
+        }
         if (only.is_deleted())
             return deleted_chosen(only, sequences);
         return only;
     }
-    /* [over.match.viable]/3: "for F to be a viable function, there shall
-       exist for each argument an implicit conversion sequence
-       ([over.best.ics]) that converts that argument to the corresponding
-       parameter of F"; [over.ics.ellipsis]/1: an argument past the
-       parameters is matched by the ellipsis.  One row of sequences per
-       viable candidate */
-    for (Function f : candidates) {
-        if (!viable_by_count(f))
-            continue;
-        if (object)
-            sequences.append(ranking.implicit_object(*object, f));
-        uint32_t i = object_operand(f);
-        if (i)
-            sequences.append(ranking.implicit_object(arguments[0], f));
-        for (Parameter parameter : f.parameters()) {
-            /* (the rest are default arguments) */
-            if (i == arguments.size())
-                break;
-            auto sequence = ranking.implicit(arguments[i++], parameter.type);
-            if (!sequence)
-                return sequence.failure();
-            sequences.append(*sequence);
-        }
-        for (; i < arguments.size(); i++) {
-            ConversionSequence ellipsis;
-            ellipsis.form = ConversionSequence::Form::Ellipsis;
-            sequences.append(ellipsis);
-        }
-    }
+    if (Checked ranked = rank(sequences); !ranked)
+        return ranked.failure();
     /* [over.match.best]/3: "If there is exactly one viable function that
        is a better function than all other viable functions, then it is
        the one selected by overload resolution; otherwise the call is

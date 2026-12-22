@@ -148,7 +148,7 @@ void Mangler::value_argument(Type of, uint64_t value, bool exact)
         writer.write(itanium::Terminal::EEnd);
 }
 
-/* a value of scalar or reference type:
+/* a value of scalar or reference type ([abi:expressions]):
  *
  *     <expr-primary> ::= L <type> <value number> E
  *                    ::= L <type> <value float> E

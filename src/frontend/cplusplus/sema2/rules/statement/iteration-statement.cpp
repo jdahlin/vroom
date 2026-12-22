@@ -10,10 +10,14 @@
  *         for ( init-statement_opt for-range-declaration : for-range-initializer ) statement
  */
 #include "../../context/statement-nodes.h"
+#include "range-for.h"
 #include "statements.h"
 
 #include <algorithm>
+#include "../../context/expression-nodes.h"
 #include "../../context/restore.h"
+#include "../declaration/attributes.h"
+#include "../declaration/declarations.h"
 #include "../conversion/standard-conversions.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
@@ -24,13 +28,9 @@ namespace cplusplus::sema2
 /* [stmt.pre]/6: "The value of a condition that is an expression is the
    value of the expression, contextually converted to bool for statements
    other than switch; if that conversion is ill-formed, the program is
-   ill-formed."  (a condition that declares a variable is not analysed
-   yet) */
+   ill-formed." */
 Analysed<Expression> StatementRules::bool_condition(SyntaxElement written)
 {
-    if (written.is(SyntaxKind::Condition))
-        return context.not_yet(written, "stmt.pre",
-                               "a condition that declares a variable");
     ExpressionRules expressions(context);
     uint32_t binaries = context.binary_count();
     auto condition = expressions.expression(written);
@@ -40,10 +40,68 @@ Analysed<Expression> StatementRules::bool_condition(SyntaxElement written)
     if (!converted)
         return converted.failure();
     if (!*converted)
-        return expressions.not_contextually_bool(written, *condition);
+        return expressions.not_contextually_bool(condition->where(),
+                                                 *condition);
     if (context.binary_count() != binaries)
         InitializationRules(context).check_full_expression(**converted);
     return **converted;
+}
+
+/* [stmt.pre]/4: "A condition that is not an expression is a declaration":
+   the variable it declares and its declaration-statement */
+Analysed<StatementRules::ConditionVariable>
+StatementRules::condition_variable(SyntaxElement written)
+{
+    auto variable = DeclarationRules(context).condition_variable(
+        ConditionDeclaration(written));
+    if (!variable)
+        return variable.failure();
+    ScratchFrame<Variable> declared(context.scratch);
+    declared.append(*variable);
+    return ConditionVariable{
+        .declaration =
+            new (context) DeclarationNode(context.location(written), declared),
+        .named = new (context) VariableName((*variable).where(), *variable)};
+}
+
+/* /6: "The value of a condition that is an initialized declaration in a
+   statement other than a switch statement is the value of the declared
+   variable contextually converted to bool" */
+Analysed<StatementRules::Condition>
+StatementRules::condition(SyntaxElement written)
+{
+    if (!written.is(SyntaxKind::Condition)) {
+        auto value = bool_condition(written);
+        if (!value)
+            return value.failure();
+        return Condition{.declaration = none_value, .value = *value};
+    }
+    auto declared = condition_variable(written);
+    if (!declared)
+        return declared.failure();
+    ExpressionRules expressions(context);
+    auto converted = expressions.contextually_converted(
+        (*declared).named.where(), (*declared).named);
+    if (!converted)
+        return converted.failure();
+    if (!*converted)
+        return expressions.not_contextually_bool(context.location(written),
+                                                 (*declared).named);
+    return Condition{.declaration = (*declared).declaration,
+                     .value = **converted};
+}
+
+/* [stmt.if]/3, [stmt.switch]/7, [stmt.for]/1: "{ init-statement
+   statement }", of the declarative region the caller entered */
+Statement StatementRules::after(Location at, Optional<Statement> init,
+                                Statement statement)
+{
+    if (!init)
+        return statement;
+    ScratchFrame<Statement> both(context.scratch);
+    both.append(*init);
+    both.append(statement);
+    return new (context) CompoundNode(at, both);
 }
 
 /* [stmt.iter]/2: "The substatement in an iteration-statement implicitly
@@ -53,7 +111,6 @@ Analysed<Statement> StatementRules::loop_body(SyntaxElement written)
     Context::Nesting inner = context.nesting;
     inner.loops++;
     inner.breakable++;
-    inner.case_here = false;
     Restore<Context::Nesting> nesting(context.nesting, inner);
     auto body = substatement(written);
     if (!body)
@@ -77,8 +134,7 @@ StatementRules::iteration_statement(IterationStatement written)
     syntax::IterationParts parts = syntax::iteration_parts(written);
     Location at = context.location(written);
     if (parts.range)
-        return context.not_yet(written, "stmt.ranged",
-                               "a range-based for statement");
+        return range_for_statement(written, parts);
     if (parts.keyword == StandardKeyword::Do) {
         /* (its own scope, empty: the body's is not the enclosing
            block's outermost, [basic.scope.block]/3) */
@@ -94,14 +150,18 @@ StatementRules::iteration_statement(IterationStatement written)
     }
     if (parts.keyword == StandardKeyword::While) {
         BlockScope block(context);
-        auto condition = bool_condition(parts.condition);
-        if (!condition)
-            return condition.failure();
+        auto tested = condition(parts.condition);
+        if (!tested)
+            return tested.failure();
         auto body = loop_body(parts.body);
         if (!body)
             return body.failure();
+        if (auto declared = (*tested).declaration)
+            return new (context)
+                ConditionLoopNode(StatementKind::While, at, *declared,
+                                  (*tested).value, none_value, *body);
         return new (context) LoopNode(StatementKind::While, at, none_value,
-                                      *condition, none_value, *body);
+                                      (*tested).value, none_value, *body);
     }
     /* [stmt.for]/1: the init-statement's names are in scope to the end of
        the statement */
@@ -109,12 +169,14 @@ StatementRules::iteration_statement(IterationStatement written)
     auto init = statement(syntax::Statement(parts.init));
     if (!init)
         return init.failure();
-    Optional<Expression> condition;
+    Optional<Expression> tested;
+    Optional<Statement> declared;
     if (parts.condition) {
-        auto analysed = bool_condition(parts.condition);
+        auto analysed = condition(parts.condition);
         if (!analysed)
             return analysed.failure();
-        condition = *analysed;
+        tested = (*analysed).value;
+        declared = (*analysed).declaration;
     }
     Optional<Expression> increment;
     if (parts.increment) {
@@ -126,24 +188,24 @@ StatementRules::iteration_statement(IterationStatement written)
     auto body = loop_body(parts.body);
     if (!body)
         return body.failure();
+    /* (its variable made by each iteration, the init-statement's once) */
+    if (declared)
+        return after(at, *init,
+                     new (context)
+                         ConditionLoopNode(StatementKind::For, at, *declared,
+                                           *tested, increment, *body));
     return new (context)
-        LoopNode(StatementKind::For, at, *init, condition, increment, *body);
+        LoopNode(StatementKind::For, at, *init, tested, increment, *body);
 }
 
-/* [stmt.switch]/2: "The condition shall be of integral type, enumeration
-   type, or class type."  /5: "When the switch statement is executed, its
-   condition is evaluated.  If one of the case constants has the same
-   value as the condition, control is passed to the statement following
-   the matched case label.  If no case constant matches the condition,
-   and if there is a default label, control passes to the statement
-   labeled by the default label." */
+/* [stmt.ranged]: in its own scope the init-statement's names and the
+   variables range, begin and end; in the loop's body's the
+   for-range-declaration's */
 Analysed<Statement>
-StatementRules::switch_statement(SelectionStatement written,
-                                 syntax::SelectionParts parts)
+StatementRules::range_for_statement(IterationStatement written,
+                                    const syntax::IterationParts &parts)
 {
-    if (parts.condition.is(SyntaxKind::Condition))
-        return context.not_yet(parts.condition, "stmt.pre",
-                               "a condition that declares a variable");
+    Location at = context.location(written);
     BlockScope block(context);
     Optional<Statement> init;
     if (parts.init) {
@@ -152,47 +214,206 @@ StatementRules::switch_statement(SelectionStatement written,
             return analysed.failure();
         init = *analysed;
     }
-    ExpressionRules expressions(context);
-    auto condition = expressions.expression(parts.condition);
-    if (!condition)
-        return condition.failure();
-    if (condition->type().as_class())
-        return context.not_yet(parts.condition, "stmt.switch",
+    DeclarationRules declarations(context);
+    ForRangeDeclaration declaration(parts.range_declaration);
+    if (declaration.identifier_list())
+        return bound_range_for(at, init, declaration, parts);
+    auto declared = declarations.range_declaration(declaration);
+    if (!declared)
+        return declared.failure();
+    auto range = InitializationRules(context).clause(parts.range_initializer);
+    if (!range)
+        return range.failure();
+    const RangeDeclaration &d = *declared;
+    NamedDeclaration variable{.at = context.location(d.id),
+                              .id = d.id,
+                              .name = context.name(d.id),
+                              .type = d.type,
+                              .placeholder = d.placeholder,
+                              .constexpr_ = d.constexpr_};
+    /* [temp.res]/8: what it is equivalent to waits for the range's type */
+    if (range->is_type_dependent()) {
+        BlockScope iteration(context);
+        auto unknown = declarations.initialized_variable(
+            variable,
+            new (context) DeclaredValue(variable.at, context.dependent_type(),
+                                        ValueCategory::Lvalue));
+        if (!unknown)
+            return unknown.failure();
+        auto body = loop_body(parts.body);
+        if (!body)
+            return body.failure();
+        return after(at, init,
+                     new (context) RangeForNode(
+                         at, *range, *unknown,
+                         new (context) DeclaredValue(variable.at, d.type,
+                                                     ValueCategory::Lvalue),
+                         *body));
+    }
+    RangeForRules loop(context, range->where());
+    if (Checked begun = loop.begin(*range); !begun)
+        return begun.failure();
+    BlockScope iteration(context);
+    auto element = loop.element(variable);
+    if (!element)
+        return element.failure();
+    auto body = loop_body(parts.body);
+    if (!body)
+        return body.failure();
+    return loop.statement(at, init, *body);
+}
+
+/* ... whose for-range-declaration is a structured binding declaration
+   ([dcl.struct.bind]) */
+Analysed<Statement>
+StatementRules::bound_range_for(Location at, Optional<Statement> init,
+                                ForRangeDeclaration declaration,
+                                const syntax::IterationParts &parts)
+{
+    DeclarationRules declarations(context);
+    ScratchFrame<DeclarationRules::BoundName> names(context.scratch);
+    auto type = declarations.range_bindings(declaration, &names);
+    if (!type)
+        return type.failure();
+    auto range = InitializationRules(context).clause(parts.range_initializer);
+    if (!range)
+        return range.failure();
+    Location place =
+        context.location(syntax::structured_binding_bracket(declaration));
+    /* [temp.res]/8: what it is equivalent to waits for the range's type */
+    if (range->is_type_dependent()) {
+        BlockScope iteration(context);
+        if (Checked bound = declarations.bind(
+                place, *type,
+                new (context) DeclaredValue(place, context.dependent_type(),
+                                            ValueCategory::Lvalue),
+                {.duration = StorageDuration::Automatic,
+                 .constexpr_ = false,
+                 .internal = false,
+                 .defined = true},
+                names);
+            !bound)
+            return bound.failure();
+        Optional<Variable> held;
+        for (Declaration member : context.scope().members_after(none_value))
+            if (!held)
+                held = member.as_variable();
+        auto body = loop_body(parts.body);
+        if (!body)
+            return body.failure();
+        return after(at, init,
+                     new (context)
+                         RangeForNode(at, *range, *held,
+                                      new (context) DeclaredValue(
+                                          place, *type, ValueCategory::Lvalue),
+                                      *body));
+    }
+    RangeForRules loop(context, range->where());
+    if (Checked begun = loop.begin(*range); !begun)
+        return begun.failure();
+    BlockScope iteration(context);
+    if (Checked bound = loop.bindings(place, *type, names); !bound)
+        return bound.failure();
+    auto body = loop_body(parts.body);
+    if (!body)
+        return body.failure();
+    return loop.statement(at, init, *body);
+}
+
+/* [stmt.switch]/2: "The condition shall be of integral type, enumeration
+   type, or class type. ... If the (possibly converted) type is subject to
+   integral promotions ([conv.prom]), the condition is converted to the
+   promoted type."  `condition` as that, of the switch at `at` */
+Analysed<Expression> StatementRules::switch_condition(Location at,
+                                                      Expression condition)
+{
+    if (condition.is_type_dependent())
+        return condition;
+    if (condition.type().as_class())
+        return context.not_yet(condition.where(), "stmt.switch",
                                "a condition of class type");
-    auto value = InitializationRules(context).pointer_value(*condition);
+    auto value = InitializationRules(context).pointer_value(condition);
     if (!value)
         return value.failure();
     Type type = value->type().unqualified();
     if (!type.is_integral() && !type.is_enumeration())
-        return context.ill_formed(written, "stmt.switch",
+        return context.ill_formed(at, "stmt.switch",
                                   "statement requires expression of "
                                   "integer type ('{}' invalid)",
-                                  condition->type());
-    /* /5: "Integral promotions are performed." */
-    Expression promoted = *value;
-    if (!type.is_scoped_enumeration()) {
-        ConversionRules conversions(context);
-        promoted = conversions.promote_enumeration(promoted);
-        promoted =
-            conversions.integral(promoted, conversions.promoted(promoted));
-    }
+                                  condition.type());
+    if (type.is_scoped_enumeration())
+        return *value;
+    ConversionRules conversions(context);
+    Expression promoted = conversions.promote_enumeration(*value);
+    return conversions.integral(promoted, conversions.promoted(promoted));
+}
+
+/* the nesting of the body of a switch on `type`, entered from here */
+Context::Nesting StatementRules::switch_nesting(Type type)
+{
     Context::Nesting inner = context.nesting;
     inner.breakable++;
-    inner.case_here = true;
-    inner.switch_type = promoted.type().unqualified();
+    inner.switch_type = type;
     inner.switch_outer = context.scope();
-    Restore<Context::Nesting> nesting(context.nesting, inner);
+    return inner;
+}
+
+/* [stmt.switch]/5: "When the switch statement is executed, its condition is
+   evaluated.  If one of the case constants has the same value as the
+   condition, control is passed to the statement following the matched case
+   label.  If no case constant matches the condition, and if there is a
+   default label, control passes to the statement labeled by the default
+   label." */
+Analysed<Statement>
+StatementRules::switch_statement(SelectionStatement written,
+                                 syntax::SelectionParts parts)
+{
+    BlockScope block(context);
+    Location at = context.location(written);
+    Optional<Statement> init;
+    if (parts.init) {
+        auto analysed = statement(syntax::Statement(parts.init));
+        if (!analysed)
+            return analysed.failure();
+        init = *analysed;
+    }
+    Optional<Statement> declared;
+    Optional<Expression> given;
+    if (parts.condition.is(SyntaxKind::Condition)) {
+        auto variable = condition_variable(parts.condition);
+        if (!variable)
+            return variable.failure();
+        declared = (*variable).declaration;
+        given = (*variable).named;
+    } else {
+        auto analysed = ExpressionRules(context).expression(parts.condition);
+        if (!analysed)
+            return analysed.failure();
+        given = *analysed;
+    }
+    auto promoted = switch_condition(at, *given);
+    if (!promoted)
+        return promoted.failure();
+    Type type = promoted->type().unqualified();
+    Restore<Context::Nesting> nesting(context.nesting, switch_nesting(type));
     auto body = substatement(parts.then);
     if (!body)
         return body.failure();
-    if (Checked distinct = distinct_cases(*body, *inner.switch_type); !distinct)
+    if (Checked distinct = distinct_cases(*body, type); !distinct)
         return distinct.failure();
     if (body->kind() == StatementKind::Compound)
         if (Checked checked = fallthrough_precedes_label(*body, true); !checked)
             return checked.failure();
-    return new (context)
-        LoopNode(StatementKind::Switch, context.location(written), init,
-                 promoted, none_value, *body);
+    /* (the condition's variable as the init-statement's: made once) */
+    Optional<Statement> before = declared;
+    Optional<Statement> outer = init;
+    if (!declared) {
+        before = init;
+        outer = none_value;
+    }
+    return after(at, outer,
+                 new (context) LoopNode(StatementKind::Switch, at, before,
+                                        *promoted, none_value, *body));
 }
 
 /* [stmt.switch]/2: "No two of the case constants in the same switch shall
@@ -214,7 +435,7 @@ Checked StatementRules::distinct_cases(Statement body, Type type)
     /* clang's order: the default labels as they come, then the values */
     Optional<Statement> first_default;
     for (Statement label : labels) {
-        if (label.case_value())
+        if (!label.is_default())
             continue;
         if (!first_default) {
             first_default = label;
@@ -225,32 +446,48 @@ Checked StatementRules::distinct_cases(Statement body, Type type)
         context.note(first_default->where(), "previous case defined here");
     }
     /* (clang's order: the values sorted, in the switch type's order, a
-       duplicate's previous case the one before it among its equals) */
-    bool is_signed =
-        type.is_enumeration() || context.is_signed(type.representation());
+       duplicate's previous case the one before it among its equals; of
+       ranges, the one that reaches it) */
+    bool is_signed = true;
+    if (type.is_integral())
+        is_signed = context.is_signed(type.representation());
     struct Keyed {
         /* (a signed value with its sign bit flipped: sorted as unsigned) */
-        uint64_t key;
+        uint64_t key, last;
         uint32_t order;
     };
     uint64_t flip = 0;
     if (is_signed)
         flip = uint64_t{1} << 63;
     OwnedArray<Keyed> keyed;
-    for (uint32_t i = 0; i < labels.size(); i++)
-        if (auto value = labels[i].case_value())
-            keyed.append({.key = *value ^ flip, .order = i});
+    for (uint32_t i = 0; i < labels.size(); i++) {
+        /* (a dependent one is compared in each instantiation) */
+        auto value = labels[i].case_value();
+        if (!value)
+            continue;
+        uint64_t low = *value ^ flip;
+        uint64_t high = labels[i].case_last().value_or(*value) ^ flip;
+        if (low <= high)
+            keyed.append({.key = low, .last = high, .order = i});
+        else
+            context.warning(labels[i].where(), "",
+                            "empty case range specified");
+    }
     std::sort(keyed.begin(), keyed.end(), [](const Keyed &x, const Keyed &y) {
         return x.key < y.key || (x.key == y.key && x.order < y.order);
     });
-    for (uint32_t i = 1; i < keyed.size(); i++) {
-        if (keyed[i].key != keyed[i - 1].key)
+    for (uint32_t i = 1, reaching = 0; i < keyed.size(); i++) {
+        Keyed previous = keyed[reaching];
+        Keyed now = keyed[i];
+        if (now.last >= previous.last)
+            reaching = i;
+        if (now.key > previous.last)
             continue;
-        Statement label = labels[keyed[i].order];
+        Statement label = labels[now.order];
         failed = context.ill_formed(
             label.where(), "stmt.switch", "duplicate case value '{}'",
             ModelInteger{.value = *label.case_value(), .is_signed = is_signed});
-        context.note(labels[keyed[i - 1].order].where(),
+        context.note(labels[previous.order].where(),
                      "previous case defined here");
     }
     if (failed)
@@ -258,19 +495,69 @@ Checked StatementRules::distinct_cases(Statement body, Type type)
     return done;
 }
 
-/* [stmt.label]/2: "A case or default label shall occur only in a switch
-   statement."  [stmt.switch]/2: "Any statement within the switch
-   statement can be labeled with one or more case labels as follows:
-   case constant-expression : where the constant-expression shall be a
-   converted constant expression ([expr.const]) of the adjusted type of
-   the switch condition." */
+/* [stmt.switch]/2: `written`, a case's constant-expression, as "a converted
+   constant expression of the adjusted type of the switch condition",
+   `type`: a Literal of that type; a dependent one as it is, for the
+   instantiation */
+Analysed<Expression> StatementRules::case_constant(Expression written,
+                                                   Type type)
+{
+    if (type.is_dependent() || written.is_value_dependent())
+        return written;
+    Location at = written.where();
+    InitializationRules initialization(context);
+    auto prvalue = initialization.pointer_value(written);
+    if (!prvalue)
+        return prvalue.failure();
+    Type from = prvalue->type().unqualified();
+    if (from.as_class())
+        return context.not_yet(at, "class.conv.fct",
+                               "a case value of class type");
+    if (type.is_scoped_enumeration() || from.is_scoped_enumeration()) {
+        if (!(from == type))
+            return context.ill_formed(at, "expr.const",
+                                      "value of type '{}' is not implicitly "
+                                      "convertible to '{}'",
+                                      from, type);
+    } else if (!from.is_integral() && !from.is_enumeration()) {
+        return context.ill_formed(at, "expr.const",
+                                  "expression is not an integral "
+                                  "constant expression");
+    }
+    if (Checked checked = case_fits(at, *prvalue, type); !checked)
+        return checked.failure();
+    Expression converted = *prvalue;
+    if (!(from == type)) {
+        auto arithmetic = ConversionRules(context).arithmetic(*prvalue, type);
+        if (!arithmetic)
+            return arithmetic.failure();
+        if (*arithmetic)
+            converted = **arithmetic;
+    }
+    auto constant = initialization.constant_value(converted);
+    if (!constant)
+        return constant.failure();
+    if (!*constant)
+        return context.ill_formed(at, "expr.const",
+                                  "expression is not an integral "
+                                  "constant expression");
+    return new (context)
+        LiteralExpression(at, type, **constant, LiteralCategory::Integer);
+}
+
+/* [stmt.label]/2: "Case labels and default labels shall occur only in
+   switch statements."  [stmt.switch]/4: "a case or default label is
+   associated with the smallest switch enclosing it" */
 Analysed<Statement> StatementRules::labeled_statement(LabeledStatement written)
 {
     syntax::LabelKind label = syntax::label_kind(written);
     if (label.keyword == StandardKeyword::Goto)
-        return context.not_yet(written, "stmt.label", "a label");
-    if (label.range)
-        return context.not_yet(written, "stmt.switch", "a GNU case range");
+        return identifier_label(written, label);
+    if (label.attributes)
+        if (Checked checked = attributes(context, label.attributes,
+                                         AttributeSubject::Statement);
+            !checked)
+            return checked.failure();
     Optional<Type> switch_type = context.nesting.switch_type;
     if (!switch_type) {
         if (label.keyword == StandardKeyword::Case)
@@ -281,53 +568,28 @@ Analysed<Statement> StatementRules::labeled_statement(LabeledStatement written)
                                   "'default' statement not in switch "
                                   "statement");
     }
-    if (!context.nesting.case_here)
-        return context.not_yet(written, "stmt.switch",
-                               "a case label in a nested statement");
-    if (Checked checked = jump_into_scope(written); !checked)
+    if (Checked checked = jump_into_scope(context.location(written)); !checked)
         return checked.failure();
-    Optional<uint64_t> value;
+    Optional<Expression> value;
+    Optional<Expression> last;
     if (label.keyword == StandardKeyword::Case) {
-        SyntaxElement operand = label.value;
-        auto analysed = ExpressionRules(context).expression(operand);
+        auto analysed = ExpressionRules(context).expression(label.value);
         if (!analysed)
             return analysed.failure();
-        InitializationRules initialization(context);
-        auto prvalue = initialization.pointer_value(*analysed);
-        if (!prvalue)
-            return prvalue.failure();
-        Type from = prvalue->type().unqualified();
-        if (switch_type->is_scoped_enumeration() ||
-            from.is_scoped_enumeration()) {
-            if (!(from == *switch_type))
-                return context.not_yet(operand, "stmt.switch",
-                                       "a case value of another "
-                                       "enumeration");
-        } else if (!from.is_integral() && !from.is_enumeration()) {
-            return context.ill_formed(operand, "expr.const",
-                                      "expression is not an integral "
-                                      "constant expression");
-        }
-        if (Checked checked = case_fits(operand, *prvalue, *switch_type);
-            !checked)
-            return checked.failure();
-        Expression converted = *prvalue;
-        if (!(from == *switch_type)) {
-            auto arithmetic =
-                ConversionRules(context).arithmetic(*prvalue, *switch_type);
-            if (!arithmetic)
-                return arithmetic.failure();
-            if (*arithmetic)
-                converted = **arithmetic;
-        }
-        auto constant = initialization.constant_value(converted);
+        auto constant = case_constant(*analysed, *switch_type);
         if (!constant)
             return constant.failure();
-        if (!*constant)
-            return context.ill_formed(operand, "expr.const",
-                                      "expression is not an integral "
-                                      "constant expression");
-        value = **constant;
+        value = *constant;
+    }
+    /* [ext.gnu]: every value from the first to the last */
+    if (label.range) {
+        auto analysed = ExpressionRules(context).expression(label.last);
+        if (!analysed)
+            return analysed.failure();
+        auto constant = case_constant(*analysed, *switch_type);
+        if (!constant)
+            return constant.failure();
+        last = *constant;
     }
     auto labeled = statement(written.statement());
     if (!labeled)
@@ -336,56 +598,7 @@ Analysed<Statement> StatementRules::labeled_statement(LabeledStatement written)
     Location at = context.location(written);
     if (label.value)
         at = context.location(label.value);
-    return new (context) CaseNode(at, value, *labeled);
-}
-
-/* [stmt.dcl]/3: "A program that jumps from a point where a variable with
-   automatic storage duration is not in scope to a point where it is in
-   scope is ill-formed unless the variable has vacuous initialization":
-   the switch's jump to the label at `written`, past the variables declared
-   so far in the scopes the label is in, inside the switch's body (a block
-   that ended took its variables with it).  [basic.life]/1: "A variable is
-   said to have vacuous initialization if it is default-initialized and,
-   if it is of class type or a (possibly multi-dimensional) array thereof,
-   that class type has a trivial default constructor"; clang also refuses
-   to bypass a non-trivial destructor (the jump's note) */
-Checked StatementRules::jump_into_scope(LabeledStatement written)
-{
-    for (Optional<Scope> s = context.scope();
-         s && !(s == context.nesting.switch_outer); s = s->enclosing())
-        for (Declaration d : *s) {
-            auto v = d.as_variable();
-            if (!v || v->storage_duration() != StorageDuration::Automatic)
-                continue;
-            Type type = v->type();
-            while (auto array = type.as_array())
-                type = array->element();
-            auto class_ = type.as_class();
-            /* (default-initialized: no initializer, or a class's
-               constructor called with no arguments) */
-            Optional<Expression> initializer = v->initializer();
-            bool vacuous = !initializer;
-            if (initializer &&
-                initializer->kind() == ExpressionKind::Construct) {
-                auto arguments = initializer->arguments();
-                vacuous = !(arguments.begin() != arguments.end());
-            }
-            if (class_ && !class_->has_trivial_default_constructor())
-                vacuous = false;
-            const char *bypasses = "jump bypasses variable initialization";
-            if (vacuous) {
-                if (!class_ || !class_->has_nontrivial_destructor())
-                    continue;
-                bypasses =
-                    "jump bypasses variable with a non-trivial destructor";
-            }
-            Failed failed = context.ill_formed(
-                written, "stmt.dcl",
-                "cannot jump from switch statement to this case label");
-            context.note(v->where(), "{}", bypasses);
-            return failed;
-        }
-    return done;
+    return new (context) CaseNode(at, value, last, *labeled);
 }
 
 /* [stmt.switch]/2: the case's constant-expression "shall be a converted
@@ -393,13 +606,14 @@ Checked StatementRules::jump_into_scope(LabeledStatement written)
    condition"; [expr.const]/10 allows no narrowing conversion
    ([dcl.init.list]/7): of an integer, a value the switch's type cannot
    represent (clang's message) */
-Checked StatementRules::case_fits(SyntaxElement operand, Expression value,
+Checked StatementRules::case_fits(Location at, Expression value,
                                   Type switch_type)
 {
     FundamentalType from = value.type().unqualified().fundamental_type();
     FundamentalType to = switch_type.representation();
+    /* (a signed value fits every signed type as wide) */
     if (from == FundamentalType::None || to == FundamentalType::None ||
-        from == to || context.width(from) > 64 || context.width(to) > 64)
+        from == to || context.width(from) > 64)
         return done;
     auto constant = InitializationRules(context).constant_value(value);
     if (!constant)
@@ -408,15 +622,15 @@ Checked StatementRules::case_fits(SyntaxElement operand, Expression value,
         return done;
     uint64_t v = **constant;
     bool negative = context.is_signed(from) && static_cast<int64_t>(v) < 0;
-    unsigned width = context.width(to);
+    unsigned width = std::min(context.width(to), 65U);
     bool fits = true;
     if (negative) {
         fits = context.is_signed(to) &&
-               (width == 64 ||
+               (width >= 64 ||
                 static_cast<int64_t>(v) >= -(int64_t{1} << (width - 1)));
     } else {
         uint64_t max = ~uint64_t{0};
-        if (context.is_signed(to))
+        if (context.is_signed(to) && width <= 64)
             max = (uint64_t{1} << (width - 1)) - 1;
         else if (width < 64)
             max = (uint64_t{1} << width) - 1;
@@ -425,7 +639,7 @@ Checked StatementRules::case_fits(SyntaxElement operand, Expression value,
     if (fits)
         return done;
     return context.ill_formed(
-        operand, "stmt.switch",
+        at, "stmt.switch",
         "case value evaluates to {}, which cannot be narrowed to type '{}'",
         ModelInteger{.value = v, .is_signed = context.is_signed(from)},
         switch_type);

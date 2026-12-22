@@ -188,4 +188,81 @@ bool find_subobject(const Context &context, Type root, uint32_t offset,
     return SubobjectSearch(context, target, active, found).in(root, 0, offset);
 }
 
+/* an object of `type` has a value to read: no empty class or union, nor one
+   of only such members ([expr.const]/5.9: a copy of it reads nothing) */
+static bool holds_value(Type type)
+{
+    while (auto array = type.as_array())
+        type = array->element();
+    auto c = type.as_class();
+    if (!c || c->is_polymorphic())
+        return true;
+    for (BaseClass base : c->bases())
+        if (holds_value(Type::of_class(base.base)))
+            return true;
+    for (Declaration d : c->members())
+        if (auto member = d.as_data_member();
+            member && holds_value(member->type()))
+            return true;
+    return false;
+}
+
+static bool has_mutable(Type type)
+{
+    while (auto array = type.as_array())
+        type = array->element();
+    auto c = type.as_class();
+    if (!c)
+        return false;
+    for (BaseClass base : c->bases())
+        if (has_mutable(Type::of_class(base.base)))
+            return true;
+    for (Declaration d : c->members())
+        if (auto member = d.as_data_member();
+            member && ((member->is_mutable() && holds_value(member->type())) ||
+                       has_mutable(member->type())))
+            return true;
+    return false;
+}
+
+bool reads_mutable(const Context &context, Type root, uint32_t offset,
+                   Type target)
+{
+    if (!has_mutable(root))
+        return false;
+    if (offset == 0 && same_object_type(root, target))
+        return true;
+    if (auto array = root.as_array()) {
+        auto layout = context.layout(array->element());
+        return layout && layout->size &&
+               reads_mutable(context, array->element(),
+                             offset % static_cast<uint32_t>(layout->size),
+                             target);
+    }
+    Class c = *root.as_class();
+    for (BaseClass base : c.bases()) {
+        auto layout = context.layout(Type::of_class(base.base));
+        if (layout && offset >= base.offset &&
+            offset < base.offset + layout->size &&
+            reads_mutable(context, Type::of_class(base.base),
+                          offset - static_cast<uint32_t>(base.offset), target))
+            return true;
+    }
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member || member->type().as_reference())
+            continue;
+        auto layout = context.layout(member->type());
+        if (!layout || offset < member->offset() ||
+            offset >= member->offset() + layout->size)
+            continue;
+        if ((member->is_mutable() && holds_value(member->type())) ||
+            reads_mutable(context, member->type(),
+                          offset - static_cast<uint32_t>(member->offset()),
+                          target))
+            return true;
+    }
+    return false;
+}
+
 } // namespace cplusplus::sema2

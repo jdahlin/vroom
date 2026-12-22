@@ -62,6 +62,11 @@ Analysed<ClassLookup> MemberLookupRules::lookup_set(Class c, Name name,
         auto from = lookup_set(base.base, name, at);
         if (!from)
             return from.failure();
+        /* [class.pre]/2: "The class-name is also inserted into the scope
+           of the class itself; this is known as the injected-class-name." */
+        if (from->found.empty() && Declaration(base.base).name() == name)
+            from = ClassLookup{.found = context.lookup_of(base.base),
+                               .in = base.base};
         if (from->found.empty())
             continue;
         if (!merged.in) {

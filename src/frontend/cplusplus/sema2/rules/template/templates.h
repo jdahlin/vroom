@@ -310,7 +310,10 @@ class TemplateRules
     static TemplateArgument parameter_argument(Type parameter);
     bool deduce_list(CheckedSpan<const TemplateArgument> pattern,
                      CheckedSpan<const TemplateArgument> actual,
-                     ScratchFrame<Deduced> &deduced);
+                     ScratchFrame<Deduced> &deduced,
+                     bool declared_parameters = false);
+    TemplateArgument adjusted_parameter(TemplateArgument p,
+                                        const TemplateArgument &a);
     Analysed<bool>
     obligations_hold(Template of, const ScratchFrame<Deduced> &deduced,
                      CheckedSpan<const TemplateArgument> arguments);
@@ -365,6 +368,8 @@ class TemplateRules
                       CheckedSpan<const TemplateArgument> arguments,
                       Location at, OwnedArray<TemplateArgument> &deduced);
     /* [temp.deduct.call]/2-/4: P against A, of a call's argument */
+    bool deduce_from_list(Type parameter, Expression list,
+                          ScratchFrame<Deduced> &deduced);
     Optional<bool>
     agrees_with_specified(Expression p, TemplateArgument a,
                           const ScratchFrame<Deduced> &deduced) const;
@@ -598,6 +603,18 @@ class Substitution
     Substituted<Type> specialization_type(SpecializationIndex written);
     Substituted<Type> decltype_type(Expression operand, CvQualifiers cv);
     Substituted<Type> member_type(Type qualifier, Name name);
+    bool deduces_return() const;
+    bool is_bound(Statement pattern, Variable e) const;
+    Checked bind(Statement pattern, Variable e);
+
+  public:
+    struct Deduced {
+        Type type;
+        Expression initializer;
+    };
+    Analysed<Deduced> deduced(Variable pattern);
+
+  private:
     Analysed<Expression> scoped_call(Expression callee, Location at,
                                      const ScratchFrame<Expression> &operands);
     Analysed<Expression> scoped_name(Expression pattern);
@@ -608,6 +625,10 @@ class Substitution
     Analysed<Optional<Expression>> trapped(Expression pattern);
     Analysed<Statement> declaration_statement(Statement pattern);
     Analysed<Optional<Statement>> optional(Optional<Statement> pattern);
+    Analysed<Optional<Statement>> substatement(Optional<Statement> pattern,
+                                               ScopeEntry entry);
+    Analysed<Optional<Expression>> case_constant(Optional<Expression> pattern);
+    Analysed<Statement> range_for(Statement pattern);
     Analysed<Optional<Expression>> optional(Optional<Expression> pattern);
 };
 

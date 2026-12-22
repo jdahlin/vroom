@@ -37,7 +37,7 @@ static_assert(digits(~u128(0)) == 39);
 
 
 struct Halves {
-    unsigned long low, high;
+    unsigned long long low, high;
 };
 
 int main()

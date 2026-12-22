@@ -121,6 +121,57 @@ Symbol BackEnd::declared_function(const char *name, size_t length)
     return Symbol(s);
 }
 
+uint32_t BackEnd::label(const char *name, size_t length)
+{
+    return cc::ast_builder_label(&unit, name, length);
+}
+
+Symbol BackEnd::label_address(uint32_t label)
+{
+    return Symbol(cc::ast_builder_label_address_taken(&unit, label));
+}
+
+static cc::AstBuilderAsmText assembly_text(CheckedSpan<const char> text)
+{
+    cc::AstBuilderAsmText made;
+    made.text = text.data();
+    made.length = text.size();
+    return made;
+}
+
+static cc::AstQualifiedType object_type(cc::Context &unit,
+                                        codegen::gen::Scalar scalar);
+
+uint32_t BackEnd::assembly(const AssemblyText &text,
+                           const OwnedArray<AssemblyOperand> &operands,
+                           const OwnedArray<CheckedSpan<const char>> &clobbers,
+                           const OwnedArray<uint32_t> &labels)
+{
+    OwnedArray<cc::AstBuilderAsmOperand> operand_texts;
+    for (const AssemblyOperand &operand : operands) {
+        cc::AstBuilderAsmOperand made;
+        if (!operand.name.empty())
+            made.name = assembly_text(operand.name);
+        made.constraint = assembly_text(operand.constraint);
+        made.type = object_type(unit, operand.scalar);
+        operand_texts.append(made);
+    }
+    OwnedArray<cc::AstBuilderAsmText> clobber_texts;
+    for (CheckedSpan<const char> clobber : clobbers)
+        clobber_texts.append(assembly_text(clobber));
+    uint32_t node = cc::ast_builder_asm(
+        &unit, assembly_text(text.text), text.volatile_, text.inline_,
+        text.extended, operand_texts.data(), text.outputs, operand_texts.size(),
+        clobber_texts.data(), clobber_texts.size(), labels.data(),
+        labels.size());
+    return cc::ast_builder_ast(&unit)->nodes[node].a;
+}
+
+void BackEnd::file_assembly(CheckedSpan<const char> text)
+{
+    cc::ast_builder_file_asm(&unit, assembly_text(text));
+}
+
 void BackEnd::function_body(Symbol function, const vir::Function &body,
                             const codegen::gen::NamedBlocks &named)
 {
@@ -302,6 +353,13 @@ Symbol BackEnd::declared_bytes(const char *name, size_t length, uint64_t size,
     cc::ast_builder_symbol_align(&unit, s, alignment);
     cc::ast_builder_toplevel(&unit, s);
     return Symbol(s);
+}
+
+Symbol BackEnd::start_function(const char *name, size_t length)
+{
+    Symbol made = defined_function(name, length, true);
+    cc::ast_builder_symbol_constructor(&unit, made.reference());
+    return made;
 }
 
 } // namespace cplusplus::sema2

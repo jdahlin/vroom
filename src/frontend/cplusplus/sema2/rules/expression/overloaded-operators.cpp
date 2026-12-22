@@ -176,6 +176,14 @@ Analysed<Optional<Expression>> ExpressionRules::overloaded_operator(
             return Optional<Expression>();
         }
     }
+    /* /9: with no viable candidate, a unary & is the built-in one of any operand */
+    if (primary == PreprocessingOpOrPunc::Ampersand && !right) {
+        auto viable = resolution.any_viable();
+        if (!viable)
+            return viable.failure();
+        if (!*viable)
+            return Optional<Expression>();
+    }
     ScratchFrame<ConversionSequence> sequences(context.scratch);
     auto best = resolution.best_viable_function(sequences);
     if (!best)

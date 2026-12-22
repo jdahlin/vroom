@@ -26,10 +26,13 @@ namespace cplusplus::sema2
 struct OperandEffects {
     bool throwing = false;
     bool side_effects = false;
+    /* a function called, or a statement expression run */
+    bool calls = false;
     void add(OperandEffects inner)
     {
         throwing = throwing || inner.throwing;
         side_effects = side_effects || inner.side_effects;
+        calls = calls || inner.calls;
     }
 };
 static OperandEffects effects(Expression e);
@@ -37,6 +40,12 @@ static OperandEffects effects(Expression e);
 bool ExpressionRules::potentially_throwing(Expression e)
 {
     return effects(e).throwing;
+}
+
+bool ExpressionRules::may_have_side_effects(Expression e)
+{
+    OperandEffects found = effects(e);
+    return found.side_effects || found.calls;
 }
 
 /* [except.spec]/7: the implicit default constructor of `c` is
@@ -67,6 +76,55 @@ static bool default_construction_throws(Class c)
     }
     return throwing != 0;
 }
+
+/* of a statement expression's statements, those of its expressions (its
+   variables' destructors do not throw, [except.spec]/8, nor their implicit
+   constructors: a variable without an initializer) */
+struct StatementEffects {
+    OperandEffects found;
+    void add(Optional<Expression> e)
+    {
+        if (e)
+            found.add(effects(*e));
+    }
+    void operator()(Statement s)
+    {
+        switch (s.kind()) {
+        case StatementKind::Return:
+        case StatementKind::Expression:
+        case StatementKind::ComputedGoto:
+            add(s.operand());
+            break;
+        case StatementKind::Declaration:
+            for (Variable v : s.variables())
+                add(v.initializer());
+            break;
+        case StatementKind::If:
+            add(s.condition());
+            if (auto init = s.init_statement())
+                (*this)(*init);
+            break;
+        case StatementKind::While:
+        case StatementKind::Do:
+        case StatementKind::For:
+        case StatementKind::Switch:
+            add(s.loop_condition());
+            add(s.increment());
+            if (auto init = s.init_statement())
+                (*this)(*init);
+            if (auto declared = s.condition_declaration())
+                (*this)(*declared);
+            break;
+        case StatementKind::Assembly:
+            for (AssemblyPart part : s.assembly().parts())
+                add(part.operand);
+            break;
+        default:
+            break;
+        }
+        each_substatement(s, *this);
+    }
+};
 
 static OperandEffects effects(Expression e)
 {
@@ -102,17 +160,29 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::MemberCall:
     case ExpressionKind::Construct:
         found.throwing = !e.called().parameters().non_throwing();
+        found.calls = true;
         if (e.kind() == ExpressionKind::MemberCall)
             found.add(effects(e.object_pointer()));
         for (Expression argument : e.arguments())
             found.add(effects(argument));
         return found;
+    case ExpressionKind::LabelAddress:
+        return found;
+    case ExpressionKind::StatementExpression: {
+        StatementEffects statements;
+        statements(e.body());
+        statements.found.calls = true;
+        return statements.found;
+    }
     /* [dcl.init]/8.2: the implicit default constructor's */
     case ExpressionKind::ValueInitialize:
-        found.throwing = default_construction_throws(*e.type().as_class());
+        if (auto c = e.type().as_class())
+            found.throwing = default_construction_throws(*c);
+        found.calls = true;
         return found;
     /* [dcl.init.aggr]: its elements' */
     case ExpressionKind::Aggregate:
+    case ExpressionKind::BracedList:
         for (Expression element : e.arguments())
             found.add(effects(element));
         return found;
@@ -121,6 +191,7 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::IndirectCall:
         found = effects(e.callee());
         found.throwing = !e.callee_type().is_noexcept();
+        found.calls = true;
         for (Expression argument : e.arguments())
             found.add(effects(argument));
         return found;
@@ -130,6 +201,7 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::Indirection:
     case ExpressionKind::Unary:
     case ExpressionKind::Materialize:
+    case ExpressionKind::Designated:
     case ExpressionKind::BitCast:
         return effects(e.operand());
     case ExpressionKind::Member:
@@ -146,7 +218,9 @@ static OperandEffects effects(Expression e)
         found.add(effects(e.if_false()));
         return found;
     case ExpressionKind::PostIncrement:
-        return effects(e.operand());
+        found = effects(e.operand());
+        found.side_effects = true;
+        return found;
     case ExpressionKind::Assignment:
         found.side_effects = true;
         found.add(effects(e.assigned_object()));

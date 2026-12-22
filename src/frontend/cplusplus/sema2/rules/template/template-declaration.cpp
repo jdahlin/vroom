@@ -216,7 +216,9 @@ Optional<MemberFunctionBody> DeclarationRules::member_function_template(
     }
     /* [temp.constr.decl]/3: its trailing requires-clause too */
     TemplateConstraints all = constraints;
-    if (d.requires_clause() && !trailing_constraint(d.requires_clause(), all))
+    if (d.requires_clause() &&
+        !trailing_constraint(d.requires_clause(),
+                             syntax::function_declarator(d), all))
         return none_value;
     auto declared = member_function_template_declared(
         d.attribute_specifier_seq(), d.decl_specifier_seq(),
@@ -859,7 +861,7 @@ void DeclarationRules::templated_simple_declaration(
             syntax::simple_declaration_requires_clause(written);
     if (parts.requires_clause &&
         !trailing_constraint(RequiresClause(parts.requires_clause),
-                             constraints))
+                             parts.declarator, constraints))
         return;
     /* ([temp.class.spec]/1: a template-id as the declarator-id) */
     Restore<bool> template_ids(instantiating, true);
@@ -1041,7 +1043,8 @@ void DeclarationRules::templated_function_definition(
         return;
     }
     if (written.requires_clause() &&
-        !trailing_constraint(written.requires_clause(), constraints))
+        !trailing_constraint(written.requires_clause(),
+                             syntax::function_declarator(written), constraints))
         return;
     /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a
        function-definition appertains to the function": to each
@@ -1375,7 +1378,7 @@ Equivalence DeclarationRules::equivalent_function_template(
     return both(
         heads,
         TemplateRules(context).equivalent(
-            FunctionSignature{.returns = f.return_type(),
+            FunctionSignature{.returns = f.declared_return_type(),
                               .parameters = f.parameters(),
                               .object = f.object_qualifiers(),
                               .constraints = earlier.origin().constraints()},

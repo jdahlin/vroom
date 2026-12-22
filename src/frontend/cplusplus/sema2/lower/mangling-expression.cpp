@@ -89,7 +89,7 @@ void Mangler::operands(Expression e)
 }
 
 /*
- * [abi:mangling.literal]:
+ * [abi:expressions]:
  *
  *     <expr-primary> ::= L <type> <value number> E
  *                    ::= L <type> <value float> E
@@ -149,7 +149,9 @@ void Mangler::entity_reference(Declaration named)
  *     <function-param> ::= fp <top-level CV-qualifiers> _
  *                      ::= fp <top-level CV-qualifiers> <parameter-2 non-negative number> _
  *                      ::= fL <L-1 non-negative number> p <top-level CV-qualifiers> _
- *                      ::= fL <L-1 non-negative number> p <top-level CV-qualifiers> <parameter-2 non-negative number> _
+ *
+ * (after the last one's, <parameter-2 non-negative number> _ of a second or
+ * later parameter)
  *
  * [impl.clang]: L counts from the function's own prototype scope: a
  * requires-expression's in a template-head, before the function's type,
@@ -199,7 +201,7 @@ bool Mangler::requirement_parameter(Variable variable)
  *                       ::= sr <unresolved-type> <base-unresolved-name>
  *                       ::= srN <unresolved-type> <unresolved-qualifier-level>+ E <base-unresolved-name>
  *                       ::= [gs] sr <unresolved-qualifier-level>+ E <base-unresolved-name>
- *     <unresolved-type> ::= <template-param>
+ *     <unresolved-type> ::= <template-param> [ <template-args> ]
  *                       ::= <decltype>
  *                       ::= <substitution>
  *     <unresolved-qualifier-level> ::= <simple-id>
@@ -365,7 +367,10 @@ void Mangler::dependent(Expression e)
             type(e.type());
             writer.write(itanium::Terminal::Underscore);
         }
-        operands(e);
+        if (op != 0)
+            operands(e.operand(0));
+        else
+            operands(e);
         writer.write(itanium::Terminal::EEnd);
         return;
     /* "<expression> ::= sp <expression>  # expression...", a pack
@@ -430,13 +435,11 @@ void Mangler::written_cast(WrittenCast written, Type to)
 }
 
 /*
- * [abi:expressions]: requires-expressions:
- *
- *     <expression> ::= rq <requirement>+ E
- *                  ::= rQ <bare-function-type> _ <requirement>+ E
- *     <requirement> ::= X <expression> [N] [R <type-constraint>]
- *                   ::= T <type>
- *                   ::= Q <constraint-expression>
+ * [impl.clang]: a requires-expression, which the ABI's grammar does not
+ * have yet: rq, or rQ with its parameters' types and _, then each
+ * requirement and E.  A requirement is X, its expression, N of a noexcept
+ * one and R with its type-constraint; T with its type; or Q with its
+ * constraint-expression.
  */
 void Mangler::requires_expression(Expression e)
 {
@@ -647,6 +650,26 @@ void Mangler::expression(Expression e)
     case ExpressionKind::Requires:
         requires_expression(e);
         return;
+    /* "<expression> ::= il <braced-expression>* E" */
+    case ExpressionKind::BracedList:
+        writer.write(itanium::Terminal::IlBracedList);
+        operands(e);
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    /* "<expression> ::= tl <type> <braced-expression>* E" (a constructor's
+       default arguments too, [impl.clang]) */
+    case ExpressionKind::Construct:
+    case ExpressionKind::Aggregate: {
+        writer.write(itanium::Terminal::TlBracedCast);
+        type(e.type());
+        uint32_t count = e.argument_count();
+        if (e.kind() == ExpressionKind::Aggregate)
+            count = *e.written_clauses();
+        for (uint32_t i = 0; i < count; i++)
+            expression(e.argument(i));
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    }
     case ExpressionKind::Dependent:
         dependent(e);
         return;

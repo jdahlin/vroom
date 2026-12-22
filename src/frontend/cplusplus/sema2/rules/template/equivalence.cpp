@@ -75,11 +75,11 @@ Equivalence TemplateRules::equivalent(Template a, Template b)
     Function fb = *pb->as_function();
     return both(
         heads,
-        equivalent(FunctionSignature{.returns = fa.return_type(),
+        equivalent(FunctionSignature{.returns = fa.declared_return_type(),
                                      .parameters = fa.parameters(),
                                      .object = fa.object_qualifiers(),
                                      .constraints = origin(a).constraints()},
-                   FunctionSignature{.returns = fb.return_type(),
+                   FunctionSignature{.returns = fb.declared_return_type(),
                                      .parameters = fb.parameters(),
                                      .object = fb.object_qualifiers(),
                                      .constraints = origin(b).constraints()}));

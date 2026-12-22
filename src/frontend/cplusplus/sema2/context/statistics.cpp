@@ -107,6 +107,9 @@ void Context::print_statistics(int fd, const Measurement &analysis) const
         dprintf(fd, "sema2-statistics: table\tnames\t%u\t%u\t%zu\t%u\n",
                 storage.names.size(), room, size_t{12}, growths);
     }
+    table(fd, "labels", storage.labels);
+    table(fd, "assemblies", storage.assemblies);
+    table(fd, "assembly parts", storage.assembly_parts);
     table(fd, "namespaces", storage.namespaces);
     table(fd, "templates", storage.templates);
     table(fd, "classes", storage.classes);

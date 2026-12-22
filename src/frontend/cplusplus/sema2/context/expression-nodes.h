@@ -167,9 +167,9 @@ struct AddressOf : ExpressionNode {
 /* [expr.unary.op]/1: *operand, an lvalue of type `object` */
 struct Indirection : ExpressionNode {
     template <class At>
-    Indirection(At at, Expression operand, Type object)
-        : ExpressionNode(at, object, ValueCategory::Lvalue,
-                         ExpressionKind::Indirection,
+    Indirection(At at, Expression operand, Type object,
+                ValueCategory category = ValueCategory::Lvalue)
+        : ExpressionNode(at, object, category, ExpressionKind::Indirection,
                          {.unary = {.glvalue = operand.index()}})
     {
     }
@@ -461,7 +461,7 @@ struct IndirectCall : ExpressionNode {
     }
 };
 
-/* [dcl.init]/8.2: a value-initialized object of class type `type` */
+/* [dcl.init]/8: a value-initialized object of a class or array type */
 struct ValueInitialized : ExpressionNode {
     template <class At>
     ValueInitialized(At at, Type type)
@@ -563,6 +563,58 @@ struct AggregateInitialization : ExpressionNode {
     }
 };
 
+/* [dcl.init.aggr]: an array of type `array` initialized element by element
+   by `elements`, the last one every element from its place on */
+struct ArrayInitialization : ExpressionNode {
+    template <class At>
+    ArrayInitialization(At at, Type array,
+                        const ScratchFrame<Expression> &elements)
+        : ExpressionNode(at, array, ValueCategory::Prvalue,
+                         ExpressionKind::Aggregate, {.call = {}})
+    {
+        record.payload.call.arguments = made_in().listed(elements.span());
+    }
+};
+
+/* [dcl.init.string], [class.copy.ctor]/14.1: an array of type `array`
+   that is given the elements of the array `glvalue` designates (of a
+   string-literal shorter than it: then zeros) */
+struct ArrayCopy : ExpressionNode {
+    ArrayCopy(Expression glvalue, Type array)
+        : ExpressionNode(glvalue.where(), array, ValueCategory::Prvalue,
+                         ExpressionKind::LvalueToRvalue,
+                         {.lvalue_to_rvalue = {.glvalue = glvalue.index()}})
+    {
+    }
+};
+
+/* [dcl.init]/1: a braced-init-list of `clauses`, analysed and not yet
+   given to an object */
+struct BracedListNode : ExpressionNode {
+    template <class At>
+    BracedListNode(At at, const ScratchFrame<Expression> &clauses)
+        : ExpressionNode(at, Type::fundamental(FundamentalType::Void),
+                         ValueCategory::Prvalue, ExpressionKind::BracedList,
+                         {.call = {}})
+    {
+        for (Expression clause : clauses)
+            if (clause.is_type_dependent())
+                typed(made_in().dependent_type());
+        record.payload.call.arguments = made_in().listed(clauses.span());
+    }
+};
+
+/* [dcl.init.aggr]/3.1: `clause` for the element `element` designates */
+struct DesignatedNode : ExpressionNode {
+    template <class At>
+    DesignatedNode(At at, Expression clause, DesignatedElement element)
+        : ExpressionNode(
+              at, clause.type(), clause.category(), ExpressionKind::Designated,
+              {.designated = {.clause = clause.index(), .element = element}})
+    {
+    }
+};
+
 /* [class.derived]/2: the base class subobject of class `base` of the
    object the glvalue `derived` designates, of its category and cv */
 struct BaseSubobject : ExpressionNode {
@@ -578,13 +630,53 @@ struct BaseSubobject : ExpressionNode {
     }
 };
 
+/* [basic.lval]/1.3: an xvalue of the object the lvalue `glvalue`
+   designates */
+struct XvalueOf : ExpressionNode {
+    explicit XvalueOf(Expression glvalue)
+        : ExpressionNode(glvalue.where(), glvalue.type(), ValueCategory::Xvalue,
+                         ExpressionKind::Conversion,
+                         {.conversion = {.prvalue = glvalue.index(),
+                                         .conversion = ConversionKind::Identity,
+                                         .written = WrittenCast::Implicit}})
+    {
+    }
+};
+
 /* [conv.rval]: the temporary materialization conversion of a prvalue of
-   class type, an xvalue of its type */
+   type, an xvalue of its type (or of `type`, more cv-qualified:
+   [dcl.init.ref]/5.3) */
 struct Materialize : ExpressionNode {
     explicit Materialize(Expression prvalue)
-        : ExpressionNode(prvalue.where(), prvalue.type(), ValueCategory::Xvalue,
+        : Materialize(prvalue, prvalue.type())
+    {
+    }
+    Materialize(Expression prvalue, Type type)
+        : ExpressionNode(prvalue.where(), type, ValueCategory::Xvalue,
                          ExpressionKind::Materialize,
                          {.unary = {.glvalue = prvalue.index()}})
+    {
+    }
+};
+
+/* [ext:gnu_statement_expressions]: of `type`, void when the block's last
+   statement has no value */
+struct StatementExpressionNode : ExpressionNode {
+    template <class At>
+    StatementExpressionNode(At at, Statement body, Type type)
+        : ExpressionNode(at, type, ValueCategory::Prvalue,
+                         ExpressionKind::StatementExpression,
+                         {.block = {.body = body.index(), .templated = false}})
+    {
+        record.payload.block.templated = made_in().scope().is_templated();
+    }
+};
+
+/* [ext:gnu_labels_as_values]: of type `void_pointer` */
+struct LabelAddressNode : ExpressionNode {
+    LabelAddressNode(Location at, Label label, Type void_pointer)
+        : ExpressionNode(at, void_pointer, ValueCategory::Prvalue,
+                         ExpressionKind::LabelAddress, {.label = label.index()})
     {
     }
 };
