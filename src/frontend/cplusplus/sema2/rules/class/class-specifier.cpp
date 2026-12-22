@@ -955,6 +955,7 @@ void DeclarationRules::member_declaration(
         declarators.append(gnu);
     DeclSpecifiers flags{.attributes = written.attribute_specifier_seq(),
                          .placeholder_allowed = true,
+                         .thread_allowed = true,
                          .anonymous_allowed = true};
     auto type =
         decl_specifier_seq(written.decl_specifier_seq(), !declarators.empty(),
@@ -964,6 +965,11 @@ void DeclarationRules::member_declaration(
         context.lose_member(of);
         if (syntax::may_change_layout(written))
             context.member_refused(of);
+        return;
+    }
+    if (flags.thread_ && (declarators.empty() || flags.friend_)) {
+        context.not_yet(flags.thread_, "dcl.stc",
+                        "thread_local where no variable is declared");
         return;
     }
     if (flags.alias_alignment &&
@@ -1127,7 +1133,7 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     }
     /* [dcl.constinit]/1: nor a non-static data member */
     if (!static_ || meaning->function)
-        if (!not_constinit(flags))
+        if (!not_constinit(flags) || !not_thread_local(flags))
             return;
     if (meaning->function) {
         if (!placeholder_of_virtual(flags, *meaning))

@@ -146,10 +146,11 @@ struct DeclSpecifiers {
     /* [dcl.spec.auto]/1: where auto was written, when the
        declaration may have one (a simple-declaration's variables) */
     bool placeholder_allowed = false;
-    /* [basic.stc.thread]: thread_local, where it is written, in a
-       declaration that may have it (a simple-declaration) */
+    /* [basic.stc.thread]: thread_local, __thread or _Thread_local, where it
+       is written, in a declaration that may have it */
     bool thread_allowed = false;
     SyntaxElement thread_;
+    ThreadStorage thread_storage() const;
     SyntaxElement placeholder;
     /* [dcl.type.auto.deduct]/6: its type-constraint, if any */
     SyntaxElement type_constraint;
@@ -605,6 +606,12 @@ class DeclarationRules
     DeclaratorMeaning through_function_type(const DeclaratorMeaning &meaning);
     /* [dcl.constinit]/1: a function is not declared constinit */
     Checked not_constinit(const DeclSpecifiers &specifiers);
+    /* `specifier`, a thread_local, __thread or _Thread_local, as written */
+    const char *thread_word(SyntaxElement specifier) const;
+    Checked thread_specifier(SyntaxElement specifier,
+                             Optional<DeclSpecifiers &> specifiers);
+    /* [dcl.stc]/1: nor thread_local, nor a non-static data member */
+    Checked not_thread_local(const DeclSpecifiers &specifiers);
     Checked function_declarator(const DeclaratorMeaning &meaning,
                                 const syntax::InitDeclaratorParts &parts,
                                 const DeclSpecifiers &specifiers);

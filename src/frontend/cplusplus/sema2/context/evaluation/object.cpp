@@ -923,12 +923,21 @@ Evaluated Evaluator::constant_address(uint64_t bits, Expression at,
     case Base::Label:
         return value(a);
     case Base::Object: {
+        /* (each thread has its own: [expr.const]/11 "an object with static
+           storage duration", and so of what a thread_local variable
+           extends) */
+        Optional<Variable> own;
+        if (initializing)
+            own = context.declaration(initializing->variable).as_variable();
+        bool per_thread = own && own->is_thread_local();
+        if (per_thread && a.same_object(object))
+            return violated(Violation::PointerToVariable, at, *own);
         if (self && a.same_object(object))
             return value(a.in(ConstantAddress::of_variable(*self)));
         auto place = memory.find(a.number());
         if (!place)
             return violated(Violation::OutsideLifetime, at);
-        if (!memory[*place].extended)
+        if (!memory[*place].extended || per_thread)
             return stated(at, temporary);
         Type type = context.bound_type(memory[*place].block.type);
         /* [impl.clang] ([expr.const]/2 has no such rule before CWG2828): a

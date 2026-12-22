@@ -2142,7 +2142,9 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                 {.duration = variable.storage_duration(),
                  .constexpr_ = variable.is_constexpr(),
                  .internal = false,
-                 .defined = true});
+                 .defined = true,
+                 .constinit_ = variable.is_constinit(),
+                 .thread_ = variable.thread_storage()});
             rename(variable, instance);
             context.initialize_variable(instance, found->initializer);
             continue;
@@ -2170,7 +2172,7 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
              .internal = false,
              .defined = true,
              .constinit_ = variable.is_constinit(),
-             .thread_ = variable.is_thread_local()});
+             .thread_ = variable.thread_storage()});
         rename(variable, instance);
         if (Checked aligned = TemplateRules(context).instantiate_alignment(
                 *this, variable, instance, *declared);

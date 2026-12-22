@@ -1604,14 +1604,25 @@ Checked InitializationRules::check_constexpr(Location at, Variable variable,
 Checked InitializationRules::check_constinit(Location at, Variable variable,
                                              Expression initializer)
 {
-    if (!variable.is_constinit() || variable.type().is_dependent() ||
-        initializer.is_type_dependent() || initializer.is_value_dependent())
+    bool thread = variable.thread_storage() == ThreadStorage::Static;
+    if ((!variable.is_constinit() && !thread) ||
+        variable.type().is_dependent() || initializer.is_type_dependent() ||
+        initializer.is_value_dependent())
         return done;
     auto constant = constants.variable(variable, initializer);
     if (!constant)
         return constant.failure();
     if (*constant)
         return done;
+    /* [ext:gnu_thread_local] (clang's words) */
+    if (!variable.is_constinit()) {
+        Failed failed = context.ill_formed(
+            initializer.where(), "ext:gnu_thread_local",
+            "initializer for thread-local variable must be a constant "
+            "expression");
+        explain_not_constant(initializer, variable.type());
+        return failed;
+    }
     Failed failed =
         context.ill_formed(initializer.where(), "dcl.constinit",
                            "variable does not have a constant initializer");

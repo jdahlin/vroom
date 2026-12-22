@@ -804,7 +804,8 @@ Analysed<Variable> TemplateRules::variable_specialization(
                                          .internal = false,
                                          .defined = true,
                                          .inline_ = pattern.is_inline(),
-                                         .constinit_ = pattern.is_constinit()});
+                                         .constinit_ = pattern.is_constinit(),
+                                         .thread_ = pattern.thread_storage()});
     published.add(of, kept, made);
     context.instantiated_from(made, pattern);
     Optional<Expression> initializer = pattern.initializer();
@@ -1483,7 +1484,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
              .defined = !later && variable->is_defined() &&
                         !variable->is_defined_outside(),
              .inline_ = variable->is_inline() || variable->is_constexpr(),
-             .constinit_ = variable->is_constinit()});
+             .constinit_ = variable->is_constinit(),
+             .thread_ = variable->thread_storage()});
         context.member_accessed(declared, member.member_access(),
                                 member.access_written());
         context.instantiated_from(declared, member);

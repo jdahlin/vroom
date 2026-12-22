@@ -397,13 +397,38 @@ class Lowering
                                          codegen::gen::FunctionBuilder &b);
     static ObjectLinkage object_linkage(Variable v);
     void namespace_object(Variable v);
+    /* [basic.stc.thread]: a thread_local variable of namespace scope or
+       class, which code may initialize or destroy: reached through its
+       wrapper function (thread-storage.cpp) */
+    struct ThreadVariable {
+        Variable of;
+        Symbol object, wrapper;
+        /* what initializes it: none where nothing does */
+        Optional<Symbol> initializer;
+        bool defined = false;
+    };
+    Optional<ThreadVariable> thread_variable(Variable v) const;
+    bool declare_thread_variable(Variable v, ObjectLinkage linkage,
+                                 bool initialized);
+    Optional<codegen::gen::Value>
+    thread_object(Variable v, codegen::gen::FunctionBuilder &b);
+    void thread_wrapper(ThreadVariable variable);
+    void thread_initialization();
+    codegen::gen::Value static_address(Symbol object, ObjectLinkage linkage,
+                                       codegen::gen::FunctionBuilder &b) const;
+    void thread_static_local(Variable v, Symbol guard, bool initialize_it,
+                             const OwnedBuffer &name, ObjectLinkage linkage,
+                             codegen::gen::FunctionBuilder &b);
+    void call_each(const OwnedArray<Symbol> &functions,
+                   codegen::gen::FunctionBuilder &b);
+    OwnedArray<ThreadVariable> thread_variables;
     void static_local(Variable v, codegen::gen::FunctionBuilder &b);
     void begin_generated();
     bool end_generated(Symbol symbol, vir::Function &built, Location at,
                        codegen::gen::FunctionBuilder &b);
     Symbol generated_function(const char *prefix, uint32_t &made);
     void register_destruction(Type type, Location where, codegen::gen::Value at,
-                              codegen::gen::FunctionBuilder &b);
+                              bool thread, codegen::gen::FunctionBuilder &b);
     struct ArrayDestroyer {
         Symbol symbol;
         Type type;
@@ -523,6 +548,8 @@ class Lowering
         Symbol object;
         bool initialize = false;
         bool guarded = false;
+        /* one for each thread, by its wrapper instead */
+        bool thread = false;
         bool lowered = false;
         /* its __cxx_global_var_init, once lowered */
         Optional<Symbol> function;

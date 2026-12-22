@@ -1309,6 +1309,11 @@ bool Variable::is_constexpr() const
 
 bool Variable::is_thread_local() const
 {
+    return record().thread_ != ThreadStorage::None;
+}
+
+ThreadStorage Variable::thread_storage() const
+{
     return record().thread_;
 }
 

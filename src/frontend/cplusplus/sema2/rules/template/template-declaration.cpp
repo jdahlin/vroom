@@ -837,7 +837,8 @@ void DeclarationRules::templated_simple_declaration(
         }
     }
     DeferredAccessCheck access(context);
-    DeclSpecifiers specifiers{.placeholder_allowed = true};
+    DeclSpecifiers specifiers{.placeholder_allowed = true,
+                              .thread_allowed = true};
     auto type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!type)
@@ -884,7 +885,8 @@ void DeclarationRules::templated_simple_declaration(
                             "an initializer of a function declarator");
             return;
         }
-        if (!function_template_alone(*meaning, constraints))
+        if (!not_thread_local(specifiers) ||
+            !function_template_alone(*meaning, constraints))
             return;
         /* (the templated declarations are recovery points, as
            declaration()'s: a failure is reported, the next one analysed) */
@@ -971,7 +973,8 @@ void DeclarationRules::templated_simple_declaration(
          .defined = defines,
          .inline_ = specifiers.inline_ ||
                     specifiers.constexpr_.kind != ConstexprKind::None,
-         .constinit_ = static_cast<bool>(specifiers.constinit_)});
+         .constinit_ = static_cast<bool>(specifiers.constinit_),
+         .thread_ = specifiers.thread_storage()});
     if (deduced_later)
         context.deduced_when_instantiated(pattern, *deduced_later);
     if (initial)
@@ -1019,7 +1022,8 @@ Checked DeclarationRules::static_member_definition(
     if (auto of = named->dependent->dependent_specialization())
         context.nesting.member_defined = of->of().pattern();
     DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
-                              .placeholder_allowed = true};
+                              .placeholder_allowed = true,
+                              .thread_allowed = true};
     auto type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!type)

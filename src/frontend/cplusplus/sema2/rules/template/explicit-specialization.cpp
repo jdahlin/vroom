@@ -443,6 +443,10 @@ DeclarationRules::specialized_static_member(const DeclaratorMeaning &meaning,
     Optional<Variable> member;
     if (auto found = context.scope().find(name))
         member = found->as_variable();
+    if (member && member->is_thread_local())
+        return context.not_yet(meaning.id, "temp.expl.spec",
+                               "an explicit specialization of a "
+                               "thread_local member");
     if (!member || !member->instantiated_from())
         return context.not_yet(meaning.id, "temp.expl.spec",
                                "this explicit-specialization");

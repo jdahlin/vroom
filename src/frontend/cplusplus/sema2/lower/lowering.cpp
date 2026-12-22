@@ -166,7 +166,8 @@ void Lowering::translation_unit(const char *main_path)
     uint32_t next_constructor = 0;
     uint32_t next_thunk = 0;
     uint32_t next_destroyer = 0;
-    bool initialized = false;
+    uint32_t next_initializer = 0;
+    uint32_t next_thread = 0;
     /* (each a copy: a body may append to its list) */
     for (;;) {
         if (next < inline_used.size()) {
@@ -188,18 +189,23 @@ void Lowering::translation_unit(const char *main_path)
             array_destroyer(destroyer);
         } else if (noop && !noop_defined) {
             noop_coroutine_body();
-        } else if (next_implicit == implicit_members.size()) {
-            if (initialized)
-                break;
-            /* (once every function is lowered: one may be the first use of
-               a variable initialized dynamically) */
-            dynamic_initialization(main_path);
-            initialized = true;
-        } else {
+        } else if (next_implicit < implicit_members.size()) {
             ImplicitMember member = implicit_members[next_implicit++];
             implicit_member_body(member);
+        } else if (next_thread < thread_variables.size()) {
+            thread_wrapper(thread_variables[next_thread++]);
+        } else if (next_initializer < dynamic_initializers.size()) {
+            /* (an initializer may be the first use of a function, and that
+               of another variable initialized dynamically) */
+            if (!dynamic_initializers[next_initializer].lowered)
+                dynamic_initializer(next_initializer);
+            next_initializer++;
+        } else {
+            break;
         }
     }
+    dynamic_initialization(main_path);
+    thread_initialization();
 }
 
 /* the members of the explicitly specialized classes, which are in no
@@ -2511,6 +2517,9 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
         if (variable->type().as_reference() && lasting &&
             variable->constant_state() == ConstantState::Constant)
             return address_value(variable->constant_value(), e.where(), b);
+        if (variable->is_thread_local())
+            if (auto own = thread_object(*variable, b))
+                return *own;
         Value at = variable_address(*variable, e.where(), b);
         /* [dcl.ref]: a reference's object holds the address of the one it
            refers to */
@@ -2877,14 +2886,9 @@ Value Lowering::variable_address(Variable v, Location at, FunctionBuilder &b)
 {
     if (auto slot = locals[v.index()])
         return *slot;
-    if (v.is_thread_local() && !v.is_defined()) {
-        refuse(at, "basic.stc.thread",
-               "a thread_local variable defined elsewhere");
-        return b.integer(vir::Type::Ptr, 0);
-    }
     auto symbol = variable_symbol(v);
     if (symbol && v.is_thread_local())
-        return back_end.thread_address(*symbol, b);
+        return back_end.thread_address(*symbol, v.is_defined(), b);
     if (symbol)
         return b.symbol_address(symbol->reference());
     /* (why it has none was reported with its definition) */

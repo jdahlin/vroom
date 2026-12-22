@@ -243,8 +243,8 @@ basic.start.static-union-value	compiles
 basic.start.static-vptr	compiles
 basic.stc.dynamic-user-allocation-function	compiles
 basic.stc.thread-constant-initialization	compiles
-basic.stc.thread-wrapper-exports	not-yet	basic.stc.thread
-basic.stc.thread.destructor	not-yet	basic.stc.thread
+basic.stc.thread-wrapper-exports	compiles
+basic.stc.thread.destructor	compiles
 basic.types-literal-class-deep-bases	compiles
 bfloat16-constants	not-yet	expr.const
 bfloat16-vector-constant	not-yet	ext:gnu_vector_size
@@ -308,7 +308,7 @@ by-address	compiles
 c-style-cast-to-virtual-base	compiles
 c11-atomic-pointer	not-yet	dcl.ptr
 c11-keywords	compiles
-c11-thread-local	not-yet	dcl.type.simple
+c11-thread-local	compiles
 call-address-of-overload-set	not-yet	over.over
 call-argument-conversions	compiles
 call-no-surrogate	not-yet	temp.inst
@@ -1221,7 +1221,7 @@ expr.type.conv.parenthesized-aggregate	compiles
 expr.typeid-static-type-and-constant-address	not-yet	expr.const
 expr.unary.noexcept-temporary-destructor	compiles
 expr.unary.noexcept.member-pointer	compiles
-ext-clang-builtin-thread-pointer	not-yet	dcl.type.simple
+ext-clang-builtin-thread-pointer	not-yet	lex.name
 ext-clang-type-pack-element-cv	not-yet	lex.name
 ext-vector-bool-reduce	compiles
 ext-vector-bool	compiles
@@ -1277,7 +1277,7 @@ ext.gnu.packed-members-and-pragma-pack	compiles
 ext.gnu.ptr-cv-attribute	compiles
 ext.gnu.scoped-attributes	not-yet	ext:gnu_attributes
 ext.gnu.static-member-visibility	not-yet	dcl.attr.grammar
-ext.gnu.tls-model-assume-aligned	not-yet	dcl.type.simple
+ext.gnu.tls-model-assume-aligned	compiles
 ext.gnu.typedef-lower-alignment	not-yet	ext:gnu_attributes
 ext.type-transformations-dependent	compiles
 ext.zero-size-class	not-yet	ext:gnu_zero_length_array
@@ -1577,7 +1577,7 @@ local-class-members	not-yet	class.local
 local-class-virtual	not-yet	class.local
 local-classes	not-yet	class.local
 local-declaration-base-member-type	compiles
-local-static-thread-local	not-yet	dcl.type.simple
+local-static-thread-local	compiles
 local-statics	compiles
 lock-free-builtins	not-yet	expr.const
 logical-condition-temporaries	compiles
@@ -1739,7 +1739,7 @@ move-constructors	compiles
 move-only-union-storage	compiles
 ms-alignas-member-layout	compiles
 ms-calling-convention-abstract-declarator	not-yet	dcl.type.simple
-ms-direct-thread-local	not-yet	basic.stc.thread
+ms-direct-thread-local	compiles
 ms-direct-windows-abi	not-yet	ext:gnu_complex
 ms-enumerator-through-object-bound	compiles
 ms-extra-qualification	not-yet	dcl.meaning
@@ -2463,6 +2463,8 @@ sema2-template-argument-conversion	compiles
 sema2-template-argument-growth	compiles
 sema2-template-member-definitions	compiles
 sema2-temporaries	compiles
+sema2-thread-local-dynamic	compiles
+sema2-thread-local-units	compiles
 sema2-trailing-return	compiles
 sema2-traits	compiles
 sema2-type-traits	compiles
@@ -3250,8 +3252,8 @@ vir-direct-structor-variants	compiles
 vir-direct-switch-table	compiles
 vir-direct-switch	compiles
 vir-direct-sync-bitwise	compiles
-vir-direct-thread-local-init	not-yet	basic.stc.thread
-vir-direct-thread-local	not-yet	dcl.type.simple
+vir-direct-thread-local-init	compiles
+vir-direct-thread-local	compiles
 vir-direct-three-way	not-yet	expr.arith.conv
 vir-direct-throwing-subobject-destructor	compiles
 vir-direct-throwing-virtual-base-destructor	compiles
@@ -3304,7 +3306,7 @@ vla-parameter	not-yet	ext:clang_vla
 vla-type-ids	not-yet	ext:clang_vla
 void-t-detection	compiles
 volatile-vector-local	not-yet	class.local
-wide-thread-local	not-yet	basic.stc.thread
+wide-thread-local	compiles
 x86-builtin-constexpr-immediate	not-yet	class.local
 x86-builtin-pause-rdtsc	compiles
 x86-const-array-written-at-startup	compiles
