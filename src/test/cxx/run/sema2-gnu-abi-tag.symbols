@@ -1,0 +1,15 @@
+_Z4makeB1tv global
+_Z4readPiPPS_ global
+_Z4take1SB1t global
+_Z5arrayB1t global
+_Z6globalB1t global
+_Z9templatedIiE1SB1tT_ weak comdat
+_Z9versionedB2v2v global
+_ZN5Outer6memberB1tEv weak comdat
+_ZN5Outer6sharedB1tE global
+_ZN5named6insideB1tE global
+_ZN6Holder8declaredIiEEiT_ weak comdat
+_ZN6source3oneEv global
+_ZNK1SB1t3getEv weak comdat
+_ZNK6Holder6taggedB1mIiEEiRT_ weak comdat
+main global

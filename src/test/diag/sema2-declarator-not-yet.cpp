@@ -5,4 +5,4 @@ int x;
 struct S {
 };
 int S::*member_pointer;        /* [dcl.mptr] */
-int *_Nonnull nonnull;         /* [ext:clang_nullability] */
+extern char big[5000000000];  /* [dcl.array] */

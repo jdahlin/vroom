@@ -3,9 +3,9 @@ abbreviated-function-template-pack	compiles
 abbreviated-function-template	compiles
 abi-mangle-compound-req-qualified	compiles
 abi-mangle-requires-inline-ns	compiles
-abi-tag-class-template	not-yet	abi:mangle.abi-tag
-abi-tag-main	not-yet	abi:mangle.abi-tag
-abi-tag-spelling-and-siblings	not-yet	abi:mangle.abi-tag
+abi-tag-class-template	compiles
+abi-tag-main	compiles
+abi-tag-spelling-and-siblings	compiles
 abi.array-cookies-reserved-placement	compiles
 abi.class-types-primary-virtual-base-destructors	compiles
 abi.class-types-primary-virtual-base-member	compiles
@@ -341,19 +341,19 @@ class-final	compiles
 class-friend-unnamed-namespace	compiles
 class-from-conversion-function	compiles
 class-head-attributes	compiles
-class-head-gnu-attributes	not-yet	abi:mangle.abi-tag
+class-head-gnu-attributes	compiles
 class-hidden-by-enumerator	compiles
 class-matching-recursion	compiles
 class-member-default-before-parameter	compiles
 class-pointer-cycle-layout	compiles
 class-template-alignas-declaration	compiles
 class-template-argument	compiles
-class-template-declaration-hide-from-abi	not-yet	abi:mangle.abi-tag
+class-template-declaration-hide-from-abi	not-yet	ext:gnu_attributes
 class-template-forward-forms	compiles
 class-template-head-attribute	compiles
 class-template-hidden-declaration	compiles
 class-template-member-default-argument	compiles
-class-template-redeclared-dependent-parameter	not-yet	abi:mangle.abi-tag
+class-template-redeclared-dependent-parameter	compiles
 class-templates	compiles
 class-trivial-member-init	compiles
 class-type-visibility-default	compiles
@@ -888,7 +888,7 @@ dcl.link-braces-no-scope-struct	compiles
 dcl.link-unnamed-namespace	compiles
 dcl.meaning-qualified-beside-template	compiles
 dcl.meaning-qualified-template-definitions	compiles
-dcl.mptr-template-id-qualifier	not-yet	dcl.ptr
+dcl.mptr-template-id-qualifier	compiles
 dcl.spec.auto-lambda-decltype-auto	compiles
 dcl.spec.auto-later-member	compiles
 dcl.spec.auto-member-declared-then-defined	compiles
@@ -1039,8 +1039,8 @@ empty-subobjects	compiles
 empty-value-init-overlap	compiles
 enable-if-conditions	compiles
 enable-if-constructor	compiles
-enable-if-preferred	not-yet	abi:mangle.abi-tag
-enable-if-templates	not-yet	abi:mangle.abi-tag
+enable-if-preferred	compiles
+enable-if-templates	compiles
 enable-if-value	compiles
 enable_if_default_and_overload_arguments	compiles
 enum-bool-initializers	compiles
@@ -1092,7 +1092,7 @@ explicit-conversion-reference-copy	compiles
 explicit-defaulted-copy-constructor	compiles
 explicit-deleted-constructor	compiles
 explicit-destructor-calls	compiles
-explicit-inline-constructor	not-yet	abi:mangle.abi-tag
+explicit-inline-constructor	compiles
 explicit-instantiation-enclosing-namespace	compiles
 explicit-instantiation-internal-linkage-structors	compiles
 explicit-instantiation-member-deferred	compiles
@@ -1418,7 +1418,7 @@ gnu-fallthrough	compiles
 gnu-inline-attribute	compiles
 gnu-internal-linkage-empty-parentheses	not-yet	dcl.attr.grammar
 gnu-labels-always-inline	compiles
-gnu-libcxx-attributes	not-yet	abi:mangle.abi-tag
+gnu-libcxx-attributes	compiles
 gnu-library-builtin-noexcept	compiles
 gnu-local-labels	compiles
 gnu-null	not-yet	expr.prim
@@ -1558,7 +1558,7 @@ lex.ext-floating-literal-long-double	not-yet	over.literal
 lex.ext-literal-operators-of-several-namespaces	not-yet	over.literal
 lex.ext-raw-literal-operator	not-yet	over.literal
 lex.name-builtin-in-reopened-namespace	compiles
-libcxx-namespace-attributes	not-yet	dcl.attr.grammar
+libcxx-namespace-attributes	compiles
 libcxx-standard-attributes	compiles
 libcxx-trait-attributes	compiles
 libcxx-unqualified-names	compiles
@@ -1670,7 +1670,7 @@ member-class-template-specializations	compiles
 member-class-template	compiles
 member-constexpr-on-demand	compiles
 member-default-arguments	compiles
-member-definition-attributes	not-yet	abi:mangle.abi-tag
+member-definition-attributes	compiles
 member-definition-exclude-attribute	compiles
 member-definition-renamed-parameters	compiles
 member-function-auto-return	compiles
@@ -1715,7 +1715,7 @@ member-template-outside	compiles
 member-template-overloads-function	compiles
 member-template-pack-named-only	compiles
 member-template-pack	compiles
-member-template-reinitializes	not-yet	temp.mem
+member-template-reinitializes	compiles
 member-template-renamed-outer-parameters	compiles
 member-template-specializations-in-class	compiles
 member-template-trailing-decltype	compiles
@@ -1854,7 +1854,7 @@ noreturn-member-definition	compiles
 noreturn-unreachable-code	compiles
 nothrow-postponed-implicit-ctor	compiles
 nothrow-trait-default-member-initializer	compiles
-nullability-parenthesized-less	not-yet	dcl.ptr
+nullability-parenthesized-less	compiles
 nullptr-parameter-name	compiles
 nullptr-template-argument	compiles
 object-size-bounds	compiles
@@ -2435,6 +2435,7 @@ sema2-friends	compiles
 sema2-function-template-overloads	compiles
 sema2-function-templates	compiles
 sema2-function-type-specialization	compiles
+sema2-gnu-abi-tag	compiles
 sema2-half-atomics	compiles
 sema2-half-builtins	compiles
 sema2-half-excess	compiles
@@ -3181,7 +3182,7 @@ using-template-overload	compiles
 using-templates-inline-namespace	compiles
 using-then-c-linkage-overload	compiles
 using-typename-dependent-base	compiles
-using-typename-namespace	not-yet	dcl.attr.grammar
+using-typename-namespace	compiles
 using-wider-access	compiles
 using	compiles
 va-arg-promotable-types	compiles
