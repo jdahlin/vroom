@@ -534,6 +534,10 @@ def sema2_families(rows, taken):
                 not re.match('__(builtin|atomic|sync|c11_atomic)_', name)):
             continue
         library = ''
+        # (two of clang's records are not named after the generic one's)
+        record = {'SynLockValCompareAndSwapN': 'SyncValCompareAndSwapN',
+                  'SynLockLockTestAndSetN': 'SyncLockTestAndSetN'}.get(record,
+                                                                       record)
         if record.startswith('Sync') and record[:-1] in SEMA2_SIZED:
             record = record[:-1]
         if record in SEMA2_OPERATIONS:
