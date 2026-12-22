@@ -167,6 +167,7 @@ atomic-constraint-evaluated	compiles
 atomic-double	compiles
 atomic-flag	compiles
 atomic-generic-scoped-enum	compiles
+atomic-mangling	compiles
 atomic-min-max	compiles
 atomic-minmax-narrow	compiles
 atomic-objects	compiles
