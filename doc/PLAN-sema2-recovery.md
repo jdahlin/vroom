@@ -97,9 +97,27 @@ increments the error and refusal counts.
 There is currently no general identity connecting an original failure
 to the semantic results that depend on it.
 
+Two properties of the counters matter to this plan.
+
+The refusal count has a second use. `DeclarationRules::declaration` and
+`StatementRules::declaration_statement` compare it before and after a
+construct to learn whether anything inside was refused, and
+`Diagnostics::refused_quietly` increments it for that reason without
+reporting anything.
+
+A refusal ignores `Diagnostics::Trap`. An ill-formed program under a
+trap is counted and not reported; a refusal is reported and counted as
+an error even there. A refusal in a discarded overload candidate or a
+failed substitution is therefore a primary failure today, and fails
+the translation unit.
+
 ### Test infrastructure
 
-`vtest sema2` already collects multiple refusals from a test.
+`vtest sema2` already collects multiple refusals from a test, but only
+those in the test's own file, not in the headers it includes.
+
+Both suites find refusals by reading the diagnostic text
+("-fsema2 does not analyse ... yet [subclause]").
 
 `vtest sema2-programs` records the first refused subclause for a program.
 
@@ -361,6 +379,20 @@ Preserve correctness of:
 Post-processing that requires a complete statement list must be skipped
 or adapted to incomplete analysis.
 
+Today's failed path still runs `check_jumps(false)` and
+`fallthrough_not_last` for their errors. That is right after a
+diagnosed statement and wrong after a refused one: a label inside a
+statement that was refused is missing from the list, and a jump to it
+would be reported as a jump to an undeclared label. Once any statement
+of the block was refused, these checks are skipped.
+
+A block may now hold failures of both kinds, and callers branch on the
+kind (`declaration_statement` does). The block returns
+`Failure::Unsupported` when any of its statements was refused, and
+`Failure::Diagnosed` only when all of its failures were diagnosed: the
+suites leave a translation unit with a refusal unjudged, so a refusal
+must never be hidden behind a diagnosed error.
+
 ### Nested statements
 
 Recovery should work recursively.
@@ -599,6 +631,13 @@ diagnostic should still be available.
 The unavailable semantics of `x` should suppress only checks that
 actually depend on them.
 
+This holds only from SR4 on. Before poisoned declarations exist, a
+diagnosed error that follows a refusal may be a consequence of the
+information the refusal lost, and nothing tells the two apart. Until
+SR4 a diagnosed error after the first refusal of a translation unit is
+not trusted: the suites already let any refusal decide the outcome,
+and the inventory lists refusals only.
+
 ### Diagnostic transactions
 
 Prepare for diagnostic collection that can be committed or discarded
@@ -615,6 +654,11 @@ This is relevant to:
 
 Preserve the existing semantics of diagnostic trapping while introducing
 failure identities.
+
+A refusal is reported under a trap today (see "Current state"). Keep
+that until SR7, and record in the failure whether a trap was open when
+it was reported, so that the inventory can tell a refusal on a
+speculative path from one on the committed path.
 
 A discarded diagnostic must not leave a dangling poison reference in
 committed semantic state.
@@ -700,6 +744,16 @@ Extend `vtest sema2-programs` to retain all refusals.
 Reuse or share the refusal collection logic already present in
 `vtest sema2` where practical.
 
+The inventory is asked for with a `vtest` option (`Options` in
+`src/bin/vtest/suite.h`), not an environment variable. It is a report
+of a run, never a list of accepted failures that a test is judged
+against.
+
+Decide in SR3 whether the suites go on reading the diagnostic text or
+sema2 writes the records itself (a `-fcxx-dump` output). Reading the
+text is enough for file, line, column, subclause and description; the
+failure kind, the identity and the trap mark of SR2 need the records.
+
 Initially keep the expanded inventory separate from existing regression
 expectations.
 
@@ -755,11 +809,17 @@ recovery improves or an earlier blocker is implemented.
 Avoid using the total refusal count alone as a monotonic progress
 metric.
 
+Until SR2 and SR4 the inventory is an upper bound on the independent
+gaps. Only a missing name is refused quietly today; other consequences
+of a refusal, such as a class left without a layout by
+`Context::member_refused`, may report a refusal of their own. SR0
+measures how large this is.
+
 The long-term objective is successful analysis and conformance.
 
 ## Implementation stages
 
-### R0. Baseline and recovery tests
+### SR0. Baseline and recovery tests
 
 Establish the current behaviour before changing recovery.
 
@@ -769,6 +829,12 @@ Establish the current behaviour before changing recovery.
 - Add focused tests for independent and consequential failures.
 - Establish successful-analysis performance and memory baselines.
 - Identify current early exits and recovery boundaries.
+- Measure `sizeof(Analysed<T>)` for the handle types rules return, and
+  what a 32-bit identity in `Failed` would make it. `Failed` is one
+  byte today; about 1,770 `.failure()` sites pass it on and need no
+  change if the identity is inside it.
+- Measure the consequential refusals: implement or stub one frequent
+  gap and count the other refusal sites that disappear with it.
 
 Acceptance:
 
@@ -776,7 +842,7 @@ Acceptance:
 - Tests demonstrate the missing recovery behaviour.
 - Changes in reachable refusals can be measured.
 
-### R1. Continue after unsupported statements
+### SR1. Continue after unsupported statements
 
 Extend compound statement recovery.
 
@@ -786,6 +852,9 @@ Extend compound statement recovery.
 - Reuse existing refused-name handling.
 - Audit statement-specific restrictions.
 - Preserve scope, nesting and jump state.
+- Skip the jump and fallthrough checks of a block with a refused
+  statement.
+- Return `Failure::Unsupported` from a block with any refused statement.
 - Prevent incomplete bodies from being treated as valid.
 
 Keep the implementation small. This stage should not require a general
@@ -795,12 +864,13 @@ Acceptance:
 
 - Multiple independent unsupported statements in one function are
   reported.
+- A jump to a label inside a refused statement reports nothing.
 - Recovery works across nested blocks.
 - Following declarations remain analysable.
 - No invalid function body reaches lowering.
 - Existing successful analysis is unchanged.
 
-### R2. Failure identity and propagation
+### SR2. Failure identity and propagation
 
 Introduce translation-unit-local failure records.
 
@@ -809,7 +879,11 @@ Introduce translation-unit-local failure records.
 - Distinguish creating a failure from propagating one.
 - Preserve the original failure kind.
 - Associate consequential refusals with their origin where available.
-- Separate primary failure counts from propagation counts.
+- Separate primary failure counts from propagation counts, and keep
+  the test "was anything refused inside this construct" that
+  `declaration` and `declaration_statement` make with the refusal
+  count today (a count of both, or a mark of its own).
+- Record whether a trap was open when the failure was reported.
 - Preserve existing diagnostic output.
 
 Audit the storage cost and representation of successful analysis
@@ -823,7 +897,7 @@ Acceptance:
 - Both unsupported and diagnosed failures use the same infrastructure.
 - Successful analysis incurs no unnecessary allocations.
 
-### R3. Complete refusal inventory
+### SR3. Complete refusal inventory
 
 Expose the results of recovery through the test infrastructure.
 
@@ -832,9 +906,13 @@ Expose the results of recovery through the test infrastructure.
 - Produce per-file and aggregate reports.
 - Distinguish repeated header occurrences from distinct source sites.
 - Provide machine-readable output.
+- List refusals only; diagnosed errors after a refusal stay out until
+  SR4.
+- Include refusals in headers, which `vtest sema2` leaves out today.
+- Mark refusals reported under a trap, once SR2 records it.
 - Preserve existing regression classifications and expectations.
 
-This stage can begin alongside R1 and does not require full poison
+This stage can begin alongside SR1 and does not require full poison
 support.
 
 Acceptance:
@@ -844,7 +922,7 @@ Acceptance:
 - Repeated header failures are distinguishable from independent sites.
 - Existing regression checks remain meaningful.
 
-### R4. Poisoned declarations and types
+### SR4. Poisoned declarations and types
 
 Introduce precise persistent recovery information for failed
 declarations.
@@ -868,7 +946,7 @@ Acceptance:
 - Unavailable types cannot participate in ordinary semantic decisions.
 - Independent declarations continue to be analysed.
 
-### R5. Expression and initialization recovery
+### SR5. Expression and initialization recovery
 
 Extend recovery within individual statements.
 
@@ -890,7 +968,7 @@ Acceptance:
 - Discarded and unevaluated contexts preserve their language semantics.
 - No substitute semantic values are introduced.
 
-### R6. Class and deferred analysis recovery
+### SR6. Class and deferred analysis recovery
 
 Extend partial semantic information through classes and deferred work.
 
@@ -908,10 +986,13 @@ Acceptance:
 - Deferred analysis preserves failure identities.
 - Class recovery does not introduce incorrect lookup results.
 
-### R7. Template and instantiation recovery
+### SR7. Template and instantiation recovery
 
 Extend recovery through template analysis.
 
+- Decide what a refusal under a trap is: today it is reported and
+  fails the translation unit even when the candidate or substitution
+  it came from is discarded.
 - Preserve substitution and constraint semantics.
 - Cache failed instantiation results.
 - Propagate existing failure identities.
@@ -928,7 +1009,7 @@ Acceptance:
 - Unsupported semantics are not mistaken for substitution failure.
 - Speculative failures do not leak into committed semantic state.
 
-### R8. Diagnostic improvements
+### SR8. Diagnostic improvements
 
 Future work, after specification coverage is substantially complete.
 
@@ -941,7 +1022,7 @@ Future work, after specification coverage is substantially complete.
 - Improved overload and template diagnostics.
 - Presentation and prioritization policies.
 
-R1 through R7 should make this possible without replacing the semantic
+SR1 through SR7 should make this possible without replacing the semantic
 recovery model.
 
 ## Testing
@@ -1042,13 +1123,13 @@ overhead introduced by the recovery infrastructure itself.
 
 ## Priorities
 
-The initial milestone is R0 through R3.
+The initial milestone is SR0 through SR3.
 
 This should provide an immediately useful inventory of remaining
 implementation gaps with relatively limited changes to semantic
 analysis.
 
-Proceed with R4 through R7 according to the implementation gaps that
+Proceed with SR4 through SR7 according to the implementation gaps that
 remain hidden in real programs and conformance tests.
 
 Continue implementing the specification alongside recovery work.
