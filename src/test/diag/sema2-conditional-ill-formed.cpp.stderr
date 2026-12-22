@@ -20,4 +20,3 @@ sema2-conditional-ill-formed.cpp:39:18: error: comparison of distinct pointer ty
 sema2-conditional-ill-formed.cpp:44:19: error: address of bit-field requested [class.bit]
 sema2-conditional-ill-formed.cpp:45:19: error: non-const reference cannot bind to bit-field [class.bit]
 sema2-conditional-ill-formed.cpp:46:19: error: invalid application of 'sizeof' to bit-field [expr.sizeof]
-sema2-conditional-ill-formed.cpp:47:21: error: -fsema2 does not analyse an assignment to a conditional of bit-fields yet [expr.cond]

@@ -44,6 +44,4 @@ void bit_fields(bool q)
     unsigned *p = &(q ? s.a : s.b);
     unsigned &r = q ? s.a : s.b;
     int n = sizeof(q ? s.a : s.b);
-    (q ? s.a : s.b) = 1;
-    (q ? s.a : s.b)++;
 }

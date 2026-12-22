@@ -2342,6 +2342,7 @@ sema2-completion-on-demand	compiles
 sema2-concepts	compiles
 sema2-conditional-forms	compiles
 sema2-conditional-mangling	compiles
+sema2-conditional-omitted-forms	compiles
 sema2-conditional-omitted	compiles
 sema2-const-constants	compiles
 sema2-const-scalar-read-only	compiles
@@ -2415,6 +2416,7 @@ sema2-extern-template	compiles
 sema2-float128	compiles
 sema2-floating	compiles
 sema2-folded-conditions	compiles
+sema2-folded-statics	compiles
 sema2-forwarded-value	compiles
 sema2-friend-dependent	compiles
 sema2-friend-instance	compiles
