@@ -224,6 +224,7 @@ char *judge_file(void *, const Instance &instance)
 {
     SourceFile &s = claims.files.v[instance.index];
     std::array<std::array<Array<Claim>, part_count>, 2> rows;
+    char *why = nullptr;
     for (size_t side = 0; side < 2; side++) {
         Array<char *> args;
         for (char *a : s.file->args)
@@ -238,11 +239,13 @@ char *judge_file(void *, const Instance &instance)
         char *diagnostics = nullptr, *out = nullptr;
         compile_capture(s.file->directory, args.v, args.n, &diagnostics, &out);
         claims_read(out, rows[side]);
+        /* (its claims are lost, which is no agreement) */
+        if (side && strstr(diagnostics, "internal error"))
+            why = text_dup("internal error with -fsema2: no claims compared\n");
         free(diagnostics);
         free(out);
         free(args.v);
     }
-    char *why = nullptr;
     for (int part = 1; part < static_cast<int>(Part::Places); part++)
         compare(rows[0][static_cast<size_t>(part)],
                 rows[1][static_cast<size_t>(part)],

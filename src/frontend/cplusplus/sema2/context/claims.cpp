@@ -137,9 +137,12 @@ bool is_instantiated(Declaration d)
     return false;
 }
 
-/* [dcl.struct.bind]: a variable the implementation declares ("[]") */
+/* a variable the implementation declares: [dcl.struct.bind]/1's ("[]") or one
+   without a name at all */
 bool is_unnamed_variable(const SourceReader &source, Variable v)
 {
+    if (v.name() == Name(0))
+        return true;
     size_t length = 0;
     const char *text = source.spelling(v.name(), &length);
     return length && text[0] == '[';
