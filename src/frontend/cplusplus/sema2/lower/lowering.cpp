@@ -1440,6 +1440,27 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
 
 /* [expr.call]: a call of a function, named or through a pointer, whose
    parameters and result are scalars: the result's value, if it has one */
+/* [ext:gnu_library_builtins] memcpy of a small constant size is the copy:
+   no call, so no address of a local leaves the function */
+Optional<Value> Lowering::library_copy(Expression e, FunctionBuilder &b)
+{
+    Function f = e.called();
+    const auto &names = context.library_names();
+    bool plain = f.name() == names.memcpy_ && f.has_c_language_linkage() &&
+                 !f.body() && back_end.builtin_memcpy();
+    if (!plain && !(f.name() == names.builtin_memcpy))
+        return none_value;
+    if (e.argument_count() != 3)
+        return none_value;
+    Optional<int64_t> size = constant(e.argument(2));
+    if (!size || *size < 0 || *size > 64)
+        return none_value;
+    Value to = expression(e.argument(0), b);
+    Value from = expression(e.argument(1), b);
+    b.copy(to, 1, from, 1, static_cast<uint64_t>(*size));
+    return to;
+}
+
 Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
                      Optional<BaseSubobject> base)
 
@@ -1452,9 +1473,13 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         e.called().builtin() != BuiltinId::None &&
         !*e.called().builtin_descriptor()->library)
         return builtin_call(e, b, into);
-    if (e.kind() == ExpressionKind::Call)
+    if (e.kind() == ExpressionKind::Call) {
         if (auto made = header_instruction(e, b))
             return *made;
+        if (!into)
+            if (auto made = library_copy(e, b))
+                return *made;
+    }
     if (e.kind() != ExpressionKind::IndirectCall) {
         Function f = e.called();
         /* [expr.const]/13: an immediate invocation is a constant, not a

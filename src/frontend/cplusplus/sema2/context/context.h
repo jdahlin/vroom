@@ -1174,6 +1174,8 @@ class Context : public Diagnostics
         Name addressof_{0};
         Name addressof2{0};
         Name fundamental_type_info{0};
+        Name memcpy_{0};
+        Name builtin_memcpy{0};
     };
     const LibraryNames &library_names()
     {
@@ -1189,6 +1191,8 @@ class Context : public Diagnostics
                 .addressof_ = name_of("addressof"),
                 .addressof2 = name_of("__addressof"),
                 .fundamental_type_info = name_of("__fundamental_type_info"),
+                .memcpy_ = name_of("memcpy"),
+                .builtin_memcpy = name_of("__builtin_memcpy"),
             };
         }
         return library_names_made;
