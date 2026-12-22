@@ -126,14 +126,9 @@ ExpressionRules::subscript_operation(PostfixOperation at,
         return context.not_yet(written.bracket(), "expr.sub",
                                "a subscript of other than one expression");
     auto array = expression(written.operand());
-    if (!array && context.is_trapping())
-        return array.failure();
     auto subscript = expression(index);
-    Failures failures;
-    failures.add(array);
-    failures.add(subscript);
-    if (failures)
-        return failures.failed();
+    if (auto poison = poisoned(array, subscript))
+        return *poison;
     if (auto dependent = dependent_operation(at, DependentForm::Subscript, 0,
                                              *array, *subscript))
         return *dependent;
@@ -819,8 +814,7 @@ Failed ExpressionRules::also(Failed failed, SyntaxElement clause)
 {
     Failures failures;
     failures.add(failed);
-    if (!context.is_trapping())
-        failures.add(InitializationRules(context).clause(clause));
+    failures.add(InitializationRules(context).clause(clause));
     return failures.failed();
 }
 
@@ -829,10 +823,8 @@ Failed ExpressionRules::also_each(Failed failed,
 {
     Failures failures;
     failures.add(failed);
-    if (!context.is_trapping()) {
-        ScratchFrame<Expression> arguments(context.scratch);
-        failures.add(call_arguments(items, &arguments));
-    }
+    ScratchFrame<Expression> arguments(context.scratch);
+    failures.add(call_arguments(items, &arguments));
     return failures.failed();
 }
 

@@ -21,6 +21,8 @@ namespace cplusplus::sema2
    braced-init-list */
 Analysed<Expression> InitializationRules::clause(SyntaxElement written)
 {
+    if (context.doomed())
+        return context.doomed_failure();
     if (!written.is_token() && BracedInitList::accepts(written.kind()))
         return braced_list(BracedInitList(written));
     return ExpressionRules(context).operand_of_target(written);

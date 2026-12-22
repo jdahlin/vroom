@@ -330,10 +330,13 @@ Tried on the binary, logical and comma operators (2026-12-22):
   that asks.  An operation that takes `Analysed` operands itself would
   remove the third; that is a change to each operation's signature.
 
-Next: the other rules with `is_trapping()` before a second operand
-(assignment, pointer-to-member, conditional, `va_arg`, vector conversions,
-calls, lambda captures, type traits), after a check that each operand is
-analysed through `operand_of_target`.
+Done the same way (2026-12-22): assignment, pointer-to-member, subscript,
+`va_arg`, vector conversion, and the trap tests of the conditional operator,
+type traits, fold operands and a failed call's remaining clauses.
+`InitializationRules::clause` and `DeclarationRules::type_id`, the other two
+ways into syntax, ask `doomed()` as `operand_of_target` does.  Rules that
+still ask `is_trapping()` decide something other than whether to traverse
+(initialization of analysed operands, requirements, lambda captures).
 
 ## Recovery boundaries
 

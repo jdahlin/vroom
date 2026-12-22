@@ -80,8 +80,6 @@ Analysed<Expression> ExpressionRules::fold_expression(FoldExpression written)
         failures.add(value);
         if (value)
             values.append(*value);
-        else if (context.is_trapping())
-            break;
     }
     if (failures)
         return failures.failed();

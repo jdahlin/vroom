@@ -26,14 +26,10 @@ ExpressionRules::conditional_operation(ConditionalOperation written)
     Failures failures;
     auto condition = expression(parts.condition());
     failures.add(condition);
-    if (failures && context.is_trapping())
-        return failures.failed();
     Optional<Expression> if_true;
     if (parts.then()) {
         auto analysed = expression(parts.then());
         failures.add(analysed);
-        if (failures && context.is_trapping())
-            return failures.failed();
         if (analysed)
             if_true = *analysed;
     }

@@ -75,14 +75,9 @@ Analysed<Expression>
 ExpressionRules::convert_vector(ClangConvertvectorExpression written)
 {
     auto operand = expression(syntax::converted_vector(written));
-    if (!operand && context.is_trapping())
-        return operand.failure();
     auto to = DeclarationRules(context).type_id(written.type_id());
-    Failures failures;
-    failures.add(operand);
-    failures.add(to);
-    if (failures)
-        return failures.failed();
+    if (auto poison = poisoned(operand, to))
+        return *poison;
     Location at = context.location(written);
     std::array operands = {*operand};
     if (to->is_dependent() || operand->is_type_dependent())

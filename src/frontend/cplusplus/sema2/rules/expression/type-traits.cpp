@@ -510,8 +510,6 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
     /* each type is analysed whatever another's was */
     Failures failures;
     for (uint32_t i = 0; i < arguments; i++) {
-        if (failures && context.is_trapping())
-            break;
         SyntaxElement id = syntax::trait_argument_type_id(argument[i]);
         if (!id) {
             failures.add(context.not_yet(argument[i], "ext:clang_type_traits",
