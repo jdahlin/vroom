@@ -141,6 +141,11 @@ Analysed<Expression> InitializationRules::aggregate_element(Type type,
     if (elided && designated)
         return context.not_yet(clause.where(), "dcl.init.aggr",
                                "brace elision after a designator");
+    /* [ext:gnu_vector_size]: a vector is initialized like an aggregate of
+       its lanes */
+    if (type.as_vector() && !clause.type().as_vector() &&
+        !clause.type().as_class())
+        return vector_lanes(type, cursor, true);
     if (elided && c)
         return aggregate_class(*c, cursor, true);
     if (elided)
@@ -434,6 +439,44 @@ InitializationRules::aggregate_union(Class c, ListCursor &cursor, bool elided)
                                   "excess elements in union initializer");
     listed.append(*value);
     return new (context) AggregateInitialization(at, c, *member, listed);
+}
+
+/* [ext:gnu_vector_size]: a vector initialized by a list of its lanes'
+   values, the lanes after them 0; [impl.clang]: a first clause that is a
+   vector initializes all of it */
+Analysed<Expression>
+InitializationRules::vector_lanes(Type type, ListCursor &cursor, bool elided)
+{
+    VectorType vector = *type.as_vector();
+    Location at = cursor.list.where();
+    ScratchFrame<Expression> lanes(context.scratch);
+    while (!cursor.done() && lanes.size() < vector.lanes()) {
+        Expression clause = cursor.clause();
+        if (clause.kind() == ExpressionKind::BracedList ||
+            clause.kind() == ExpressionKind::Designated)
+            return context.not_yet(clause.where(), "ext:gnu_vector_size",
+                                   "this clause of a vector's initializer");
+        cursor.next++;
+        if (lanes.empty() &&
+            (clause.type().as_vector() || clause.type().as_class())) {
+            if (!elided && !cursor.done())
+                return excess_lanes(cursor.clause().where());
+            return copy_initialize(type.unqualified(), clause);
+        }
+        auto lane = list_element(vector.element(), clause);
+        if (!lane)
+            return lane.failure();
+        lanes.append(*lane);
+    }
+    if (!elided && !cursor.done())
+        return excess_lanes(cursor.clause().where());
+    return new (context) VectorInitialization(at, type.unqualified(), lanes);
+}
+
+Failed InitializationRules::excess_lanes(Location at)
+{
+    return context.ill_formed(at, "ext:gnu_vector_size",
+                              "excess elements in vector initializer");
 }
 
 /* /3, /6: "An array of unknown bound initialized with a brace-enclosed

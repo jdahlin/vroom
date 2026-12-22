@@ -62,6 +62,8 @@ enum class AttributeMeaning : uint8_t {
     Overloadable,
     AlwaysInline,
     Mode,
+    /* GNU's vector_size and clang's ext_vector_type, of a type */
+    Vector,
     /* GNU's aligned, of a class, variable or data member */
     Aligned,
     /* what it changes sema2 does not do yet */
@@ -76,6 +78,12 @@ struct AttributeEffects {
     SymbolAttributes symbol;
     /* mode(NAME)'s NAME */
     SyntaxElement mode;
+    /* vector_size or ext_vector_type: its argument */
+    struct VectorSize {
+        SyntaxElement at, size;
+        bool extended = false;
+    };
+    VectorSize vector;
     /* the last attribute written that has an effect, for refusing it on an
        entity that takes none */
     SyntaxElement at;
@@ -85,8 +93,19 @@ struct AttributeEffects {
         symbol.merge(other.symbol);
         if (other.mode)
             mode = other.mode;
+        if (other.vector.at)
+            vector = other.vector;
         if (other.at)
             at = other.at;
+    }
+    /* the vector attribute, honoured: no longer an effect to refuse */
+    VectorSize take_vector()
+    {
+        VectorSize taken = vector;
+        vector = {};
+        if (taken.at && symbol == SymbolAttributes() && !mode)
+            at = {};
+        return taken;
     }
 };
 
@@ -144,6 +163,19 @@ Analysed<uint32_t> alignment_value(Context &context, Location at,
 
 /* [ext:gnu_attributes]: `type` with the machine mode `mode` names */
 Analysed<Type> type_of_mode(Context &context, SyntaxElement mode, Type type);
+
+/* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: a vector of `type`
+   (vector-type.cpp); `type` itself without such an attribute */
+Analysed<Type> vector_type(Context &context, AttributeEffects::VectorSize asked,
+                           Type type);
+/* [impl.clang]: an integer or floating-point type; of vector_size not
+   bool, of ext_vector_type an unscoped enumeration too */
+bool is_lane_type(Type type, bool extended);
+/* ... how many lanes `size` asks for: bytes, or lanes of an extended one */
+Analysed<uint32_t> vector_lanes(Context &context, Location at, Type element,
+                                uint64_t size, bool extended);
+/* `seq` has a vector_size or an ext_vector_type */
+bool has_vector_size(Context &context, SyntaxElement seq);
 
 /* [dcl.attr.noreturn]: `seq` has the standard noreturn attribute */
 bool has_noreturn(Context &context, SyntaxElement seq);

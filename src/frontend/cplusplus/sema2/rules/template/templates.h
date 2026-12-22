@@ -550,6 +550,8 @@ class Substitution
        ([dcl.fct]/5); invalid when it is void */
     Substituted<Type> parameter_type(Type pattern);
     Substituted<Type> function_type(FunctionType pattern);
+    /* [ext:gnu_vector_size], [ext:clang_ext_vector_type] */
+    Substituted<Type> vector_type(VectorType pattern, CvQualifiers cv);
     Analysed<Expression> expression(Expression pattern);
     Analysed<Statement> statement(Statement pattern);
     /* [temp.constr.constr]: whether `constraint` is satisfied by these

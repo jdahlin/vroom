@@ -131,6 +131,10 @@ struct SymbolAttributes {
     /* #pragma pack(N) where a class is defined: the most a member is
        aligned to in bytes (0: no limit) */
     uint8_t alignment_limit = 0;
+    /* [ext:gnu_attributes] aligned of a typedef-name whose type has another
+       alignment: the typedef-name's; of a data member, that of the
+       typedef-name its type was written as */
+    uint32_t alias_alignment = 0;
 
     /* the attributes of another declaration of the entity added */
     void merge(const SymbolAttributes &other)
@@ -160,6 +164,8 @@ struct SymbolAttributes {
         packed = packed || other.packed;
         if (other.alignment_limit)
             alignment_limit = other.alignment_limit;
+        if (other.alias_alignment)
+            alias_alignment = other.alias_alignment;
     }
     /* what it asks besides an alignment */
     SymbolAttributes without_alignment() const
@@ -170,11 +176,13 @@ struct SymbolAttributes {
         rest.dependent_alignment = none_value;
         rest.packed = false;
         rest.alignment_limit = 0;
+        rest.alias_alignment = 0;
         return rest;
     }
     bool asks_alignment() const
     {
-        return alignment || dependent_alignment || packed || alignment_limit;
+        return alignment || dependent_alignment || packed || alignment_limit ||
+               alias_alignment;
     }
     friend bool operator==(const SymbolAttributes &,
                            const SymbolAttributes &) = default;

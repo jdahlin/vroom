@@ -34,7 +34,14 @@ Optional<bool> qualification_convertible(Type from, Type to);
 
 /* [over.ics.scs]/3: "Each conversion in Table 17 also has an associated
    rank (Exact Match, Promotion, or Conversion)" */
-enum class ConversionRank : uint8_t { ExactMatch, Promotion, Conversion };
+enum class ConversionRank : uint8_t {
+    ExactMatch,
+    Promotion,
+    Conversion,
+    /* [impl.clang]: a scalar to an extended vector, worse than any
+       conversion to a scalar */
+    VectorSplat,
+};
 
 /* [over.ics.scs] Table 17: a conversion's rank, the one table overload
    resolution reads */
@@ -67,7 +74,10 @@ constexpr ConversionRank conversion_rank(ConversionKind kind)
     case ConversionKind::PointerToIntegral:
     case ConversionKind::MemberOfBase:
     case ConversionKind::MemberOfDerived:
+    case ConversionKind::VectorBits:
         return ConversionRank::Conversion;
+    case ConversionKind::VectorSplat:
+        return ConversionRank::VectorSplat;
     }
     return ConversionRank::Conversion;
 }
@@ -87,6 +97,9 @@ struct StandardConversion {
     /* [conv.bool] of a pointer or a pointer to member
        ([over.ics.rank]/4.1) */
     bool pointer_to_bool = false;
+    /* [impl.clang] a vector_size vector and an ext_vector_type of the same
+       lanes, better than another conversion of vectors */
+    bool compatible_vectors = false;
 };
 
 class ConversionRules
@@ -135,8 +148,11 @@ class ConversionRules
                                                     Type destination);
     /* the conversion `classified` applied to `prvalue` (the value after
        the lvalue transformations), to the cv-unqualified `destination` */
-    Expression apply(Expression prvalue, Type destination,
-                     StandardConversion classified);
+    Analysed<Expression> apply(Expression prvalue, Type destination,
+                               StandardConversion classified);
+    /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: the conversion
+       between two different types, one a vector */
+    Optional<StandardConversion> vector_sequence(Type from, Type destination);
     /* [expr.call]/12: an argument passed through an ellipsis after the
        lvalue-to-rvalue, array-to-pointer and function-to-pointer
        conversions: "If the argument has integral or enumeration type that

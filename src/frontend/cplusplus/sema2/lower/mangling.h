@@ -214,6 +214,9 @@ class Mangler
     /* [abi:mangling-compression]: a type written before, as its
        <substitution>; false when it is not a candidate yet */
     bool substitution(Type written);
+    /* whether two types of dependent expressions are one, written apart */
+    bool same_encoding(Type a, Type b);
+    void write_in_full(Type written, common::Buffer *to);
     /* [abi:mangling-compression]: an entity written before, as its
        <substitution>; false when it is not a candidate yet */
     bool substitution(Declaration entity);
@@ -242,6 +245,8 @@ class Mangler
         Optional<TemplateParameterPosition> parameter;
     };
     OwnedArray<Candidate> candidates;
+    /* same_encoding's: no <substitution> is written */
+    bool in_full = false;
 };
 
 } // namespace cplusplus::sema2

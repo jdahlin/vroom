@@ -11,8 +11,11 @@
 #include "../storage/expression-shape.h"
 #include "statement-nodes.h"
 #include "../syntax/syntax.h"
+#include "frontend/sema2-x86-builtins.h"
+#include "frontend/vector-layout.h"
 
 #include <algorithm>
+#include <bit>
 #include <ranges>
 
 namespace cplusplus::sema2
@@ -640,7 +643,11 @@ Function Context::builtin_function(const BuiltinDescriptor &builtin,
                 static_cast<uint32_t>(parameter.type != parameters[i++]);
         return different == 0;
     };
+    /* (x86-64's rows follow the others') */
     auto row = static_cast<uint32_t>(&builtin - builtin_table.data());
+    if (*builtin.signature)
+        row = static_cast<uint32_t>(&builtin - x86_builtin_table.data()) +
+              static_cast<uint32_t>(builtin_table.size());
     Optional<Function> &first = builtin_functions[row];
     if (first && declared_as(*first))
         return *first;
@@ -1373,6 +1380,20 @@ uint32_t Context::unit_number(Declaration unnamed) const
     return number;
 }
 
+uint32_t Context::weakest_alignment(Type type, uint32_t natural) const
+{
+    while (auto array = type.as_array())
+        type = array->element();
+    for (const auto &weaker : realigned) {
+        Type other = Type::bound(storage, weaker.type);
+        while (auto array = other.as_array())
+            other = array->element();
+        if (other.unqualified() == type.unqualified())
+            natural = std::min(natural, weaker.alignment);
+    }
+    return natural;
+}
+
 Declaration Context::declare_type_alias(Location at, Name name, Type type)
 {
     VariableRecordIndex record = storage.variables.append(
@@ -1770,12 +1791,50 @@ void Context::set_symbol_attributes(Declaration entity,
         storage.functions[detail.function_record()].symbol =
             storage.symbol_attributes.append(asked);
     else if (entity.kind() == DeclarationKind::Variable ||
-             entity.kind() == DeclarationKind::DataMember)
+             entity.kind() == DeclarationKind::DataMember ||
+             entity.kind() == DeclarationKind::TypeAlias)
         storage.variables[detail.variable_record()].symbol =
             storage.symbol_attributes.append(asked);
     else if (entity.kind() == DeclarationKind::Class)
         storage.classes[detail.class_record()].attributes =
             storage.symbol_attributes.append(asked);
+    if (entity.kind() == DeclarationKind::TypeAlias && asked.alias_alignment)
+        realigned.append({.type = entity.as_type_alias()->stored(),
+                          .alignment = asked.alias_alignment});
+}
+
+/* [ext:gnu_vector_size] the elements' bytes, rounded up to a power of two
+   ([impl.clang]: vector_size(3) is 4 bytes); [ext:clang_ext_vector_type]
+   likewise, of bool a bit per element; aligned to the size, which AArch64
+   caps at 16 (vector-layout.h) */
+Optional<ObjectLayout> Context::vector_layout(VectorType vector) const
+{
+    if (vector.has_dependent_size() || vector.element().is_dependent())
+        return none_value;
+    auto element = layout(vector.element());
+    if (!element)
+        return none_value;
+    uint64_t bytes = element->size * vector.lanes();
+    if (is_bool_vector(vector))
+        bytes = (uint64_t{vector.lanes()} + 7) / 8;
+    if (bytes > (uint64_t{1} << 28))
+        return none_value;
+    auto size = static_cast<uint32_t>(std::bit_ceil(bytes));
+    return ObjectLayout{
+        .size = size,
+        .alignment = vector_alignment(size, vector_alignment_uncapped())};
+}
+
+bool Context::vector_bits_convert(Type from, Type to) const
+{
+    auto x = from.as_vector();
+    auto y = to.as_vector();
+    if (!x || !y || (x->is_extended() && y->is_extended()) ||
+        is_bool_vector(*x) || is_bool_vector(*y))
+        return false;
+    auto a = layout(x->element());
+    auto b = layout(y->element());
+    return a && b && a->size * x->lanes() == b->size * y->lanes();
 }
 
 Optional<ObjectLayout> Context::layout(Type type) const
@@ -1798,6 +1857,8 @@ Optional<ObjectLayout> Context::layout(Type type) const
         return ObjectLayout{.size = 2 * part->size,
                             .alignment = part->alignment};
     }
+    if (auto vector = type.as_vector())
+        return vector_layout(*vector);
     if (auto array = type.as_array()) {
         if (!array->has_bound() || array->is_variable())
             return none_value;

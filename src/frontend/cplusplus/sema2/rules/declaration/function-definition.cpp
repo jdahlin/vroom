@@ -582,6 +582,12 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     if (defined)
         if (Checked checked = no_virtual_bases(context, *defined); !checked)
             return checked.failure();
+    if (defined) {
+        SymbolAttributes by_pragma;
+        by_pragma.target = context.target_features(
+            written, defined->symbol_attributes().target);
+        defined->add_symbol_attributes(context, by_pragma);
+    }
     bool constructor = defined && defined->is_constructor();
     /* [class.base.init]/1: "In the definition of a constructor for a
        class, initializers for direct and virtual base class subobjects and
@@ -631,7 +637,7 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
         SpecialMemberRules(context).prepare_calls(f);
         f.define(context, *body, parameters, parameter_scope);
         if (returns && f.constexpr_kind() == ConstexprKind::Constexpr &&
-            !f.object_class() && !f.specialization() &&
+            (!f.object_class() || f.is_constructor()) && !f.specialization() &&
             f.definition_parameters().begin() ==
                 f.definition_parameters().end())
             if (Checked checked =

@@ -65,7 +65,7 @@ access-overload-set	compiles
 address-argument-deferred-member	compiles
 address-of-set-partial-ordering	compiles
 address-pack-and-template-bases	not-yet	dcl.spec.auto
-address_of_temporary	rejects	/source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/address_of_temporary.cpp:13:19: error: the address of an rvalue [expr.unary.op]
+address_of_temporary	rejects	test/cxx/run/address_of_temporary.cpp:13:19: error: the address of an rvalue [expr.unary.op]
 adl-call-statement-undeclared	compiles
 adl-class-template-name	compiles
 adl-enum-class-hidden-friend	compiles
@@ -88,11 +88,11 @@ aggregate-prvalue-member-access	compiles
 aggregate-prvalue-member-more	compiles
 aggregate-reference-members	compiles
 aggregate-value-init-default-init	compiles
-aggregate-vector-member	not-yet	dcl.attr.grammar
+aggregate-vector-member	compiles
 aggregate-with-movable-member	compiles
 alias-attributes	compiles
 alias-concept-argument-member-definition	not-yet	temp.names
-alias-declaration-vector-size	not-yet	dcl.attr.grammar
+alias-declaration-vector-size	compiles
 alias-declared-after-template-in-inner-namespace	compiles
 alias-defines-class	compiles
 alias-defines-enumeration	compiles
@@ -247,7 +247,7 @@ basic.stc.thread-wrapper-exports	not-yet	basic.stc.thread
 basic.stc.thread.destructor	not-yet	basic.stc.thread
 basic.types-literal-class-deep-bases	compiles
 bfloat16-constants	not-yet	expr.const
-bfloat16-vector-constant	not-yet	dcl.attr.grammar
+bfloat16-vector-constant	not-yet	ext:gnu_vector_size
 bit-cast-class	not-yet	basic.stc.auto
 bit-field-narrowing	compiles
 bit-fields-enum-union	compiles
@@ -285,7 +285,7 @@ builtin-c23-va-start-result-address	not-yet	lex.name
 builtin-char-memchr-result	compiles
 builtin-common-type	not-yet	lex.name
 builtin-constant-p-enumeration	compiles
-builtin-elementwise-abs	not-yet	dcl.attr.grammar
+builtin-elementwise-abs	compiles
 builtin-expression-in-parentheses	compiles
 builtin-flt-rounds	not-yet	lex.name
 builtin-get-vtable-pointer	compiles
@@ -580,7 +580,7 @@ const-member-move-deleted	compiles
 const-type-functional-cast	compiles
 constant-bit-cast-padding	compiles
 constant-data-addresses-and-union	compiles
-constant-data-nullptr-boolvector-empty	not-yet	dcl.attr.grammar
+constant-data-nullptr-boolvector-empty	not-yet	dcl.init.aggr
 constant-evaluation-appends-nodes	not-yet	temp.dep.expr
 constant-float-control-pop	compiles
 constant-float-control-push-operands	compiles
@@ -610,7 +610,7 @@ constexpr-array-from-string-literal	compiles
 constexpr-array-references	compiles
 constexpr-array-self-reference	compiles
 constexpr-bases	compiles
-constexpr-bit-cast-vector	not-yet	dcl.attr.grammar
+constexpr-bit-cast-vector	compiles
 constexpr-builtin-constant-p-speculative	not-yet	expr.cond
 constexpr-call-in-namespace-while-class-defined	compiles
 constexpr-call-on-runtime-empty-object	compiles
@@ -687,8 +687,8 @@ constexpr-switch-arrays	compiles
 constexpr-temporary-member-call	compiles
 constexpr-under-contraction-pragma	compiles
 constexpr-unions-bitfields	compiles
-constexpr-vector-splat-call	not-yet	dcl.attr.grammar
-constexpr-vector	not-yet	dcl.attr.grammar
+constexpr-vector-splat-call	compiles
+constexpr-vector	compiles
 constexpr-virtual-member-pointer-null-compare	compiles
 constexpr-virtual	compiles
 constexpr-void-cast-class-prvalue	compiles
@@ -764,7 +764,7 @@ conversion-template-no-surrogate-call	not-yet	class.conv.fct
 conversion-template-pointer-qualification	compiles
 conversion_template_namespace_scope	compiles
 converted-reference-temporary	compiles
-convertible-reference-to-vector	not-yet	dcl.attr.grammar
+convertible-reference-to-vector	compiles
 converting-constructor-partial-order	compiles
 converting-constructor-template-tie	compiles
 copy-constructor-nested-list	compiles
@@ -802,7 +802,7 @@ dcl.attr-clang-reinitializes	compiles
 dcl.attr.fallthrough-static-assert	compiles
 dcl.attr.fallthrough.end-of-block	compiles
 dcl.attr.grammar-constructor-inline	compiles
-dcl.attr.grammar-gnu-function-hints	not-yet	dcl.attr.grammar
+dcl.attr.grammar-gnu-function-hints	compiles
 dcl.attr.grammar-positions	compiles
 dcl.attr.noreturn-qualified-namespace-definition	compiles
 dcl.consteval-constructor	compiles
@@ -945,7 +945,7 @@ deduce_pack_again	compiles
 deduce_second_pack	compiles
 deduced-return-overload	compiles
 deduction-class-template-parameter-from-array	compiles
-deduction-from-vector-argument	not-yet	dcl.attr.grammar
+deduction-from-vector-argument	compiles
 deduction-guide-attributes	not-yet	temp.deduct.guide
 deduction-guide-non-template	not-yet	temp.deduct.guide
 deduction-guide-pack-before-own-pack	not-yet	temp.deduct.guide
@@ -1024,9 +1024,9 @@ elaborated-qualified-enum	compiles
 elaborated-specifier-in-member-declaration	compiles
 elaborated-type-in-specialization-arg	compiles
 elaborated-type-visibility	compiles
-elementwise-fma-vector	not-yet	dcl.attr.grammar
-elementwise-scalar-saturation	not-yet	lex.name
-elementwise-sqrt-vector	not-yet	dcl.attr.grammar
+elementwise-fma-vector	compiles
+elementwise-scalar-saturation	compiles
+elementwise-sqrt-vector	compiles
 empty-base-copy-mem-initializer	compiles
 empty-base-of-xvalue	compiles
 empty-member-value-init	not-yet	dcl.attr.nouniqueaddr
@@ -1224,14 +1224,14 @@ expr.unary.noexcept-temporary-destructor	compiles
 expr.unary.noexcept.member-pointer	compiles
 ext-clang-builtin-thread-pointer	not-yet	dcl.type.simple
 ext-clang-type-pack-element-cv	not-yet	lex.name
-ext-vector-bool-reduce	not-yet	dcl.attr.grammar
-ext-vector-bool	not-yet	dcl.attr.grammar
-ext-vector-component	not-yet	dcl.attr.grammar
-ext-vector-integer-scalar	not-yet	dcl.attr.grammar
-ext-vector-overload	not-yet	dcl.attr.grammar
-ext-vector-type-standard-attribute	not-yet	dcl.attr.grammar
-ext-vector-type	not-yet	dcl.attr.grammar
-ext-vector-zero-convert	not-yet	dcl.attr.grammar
+ext-vector-bool-reduce	compiles
+ext-vector-bool	compiles
+ext-vector-component	compiles
+ext-vector-integer-scalar	compiles
+ext-vector-overload	compiles
+ext-vector-type-standard-attribute	compiles
+ext-vector-type	compiles
+ext-vector-zero-convert	compiles
 ext.clang-atomic-class-unevaluated	not-yet	ext.clang
 ext.clang-atomic-class	not-yet	ext.clang
 ext.clang-builtin-invoke-reference-wrapper	not-yet	lex.name
@@ -1240,17 +1240,17 @@ ext.clang-class-nullable	compiles
 ext.clang-cpp-relocatable-defaulted	not-yet	ext:clang_type_traits
 ext.clang-enable-if-parameters	not-yet	dcl.attr.grammar
 ext.clang-enable-if-template-parameter	not-yet	dcl.attr.grammar
-ext.clang-ext-vector-swizzle-several-elements	not-yet	dcl.attr.grammar
+ext.clang-ext-vector-swizzle-several-elements	compiles
 ext.clang-internal-linkage	not-yet	dcl.attr.grammar
 ext.clang-pack-dynamic-class	not-yet	cpp.pragma
 ext.clang-pack-indexing	not-yet	ext.clang
-ext.clang-pragma-attribute-target	not-yet	dcl.attr.grammar
+ext.clang-pragma-attribute-target	compiles
 ext.clang-trivially-equality-comparable-captureless-lambda-member	not-yet	dcl.attr.nouniqueaddr
 ext.clang-trivially-equality-comparable-class	not-yet	ext:clang_type_traits
 ext.clang-using-declarator-attributes	compiles
 ext.clang.coroutine-handle-builtins	compiles
 ext.clang.half-types	not-yet	conv.double
-ext.clang.intrinsic-headers	not-yet	lex.name
+ext.clang.intrinsic-headers	not-yet	class.local
 ext.clang.relocatable-constructor-template	not-yet	ext:clang_type_traits
 ext.clang.source-location-object	not-yet	ext:clang_source_location
 ext.flexible-array-of-class	not-yet	ext:gnu_zero_length_array
@@ -1265,7 +1265,7 @@ ext.gnu-float128-type-traits	compiles
 ext.gnu-inline-overloadable-address	not-yet	dcl.attr.grammar
 ext.gnu-offsetof-base	compiles
 ext.gnu-used-member-function	compiles
-ext.gnu-vector-lax-integer-conversion-overload	not-yet	dcl.attr.grammar
+ext.gnu-vector-lax-integer-conversion-overload	not-yet	ext:gnu_attributes
 ext.gnu.builtin-va-list-signature	not-yet	lex.name
 ext.gnu.builtin-vprintf-chk	not-yet	lex.name
 ext.gnu.cleanup-order	not-yet	dcl.attr.grammar
@@ -1301,7 +1301,7 @@ folded-array-bound	compiles
 for-range-attribute	compiles
 forced-include-names	compiles
 forward-template-hides-used-class	not-yet	temp.friend
-fp-pragma-list-initialization	not-yet	dcl.attr.grammar
+fp-pragma-list-initialization	compiles
 friend-aggregate-private-constructor	compiles
 friend-base-injected-class-name	compiles
 friend-beside-using-templates	compiles
@@ -1396,9 +1396,9 @@ gnu-builtin-launder	compiles
 gnu-builtin-library-functions	compiles
 gnu-builtin-object-size	compiles
 gnu-builtin-prefetch-alloca	compiles
-gnu-builtin-shufflevector	not-yet	dcl.attr.grammar
+gnu-builtin-shufflevector	compiles
 gnu-builtin-trivially-constructible	compiles
-gnu-builtin-vector	not-yet	dcl.attr.grammar
+gnu-builtin-vector	compiles
 gnu-builtin-virtual-base	not-yet	ext:clang_type_traits
 gnu-cleanup	not-yet	dcl.attr.grammar
 gnu-code-align	compiles
@@ -1406,7 +1406,7 @@ gnu-complex-arithmetic	not-yet	expr.unary
 gnu-complex-types	not-yet	ext:gnu_complex
 gnu-conditional-omitted	not-yet	expr.pre
 gnu-constructor-destructor	compiles
-gnu-diagnose-if-typedef-aligned	not-yet	ext:gnu_attributes
+gnu-diagnose-if-typedef-aligned	not-yet	dcl.attr.grammar
 gnu-enable-if-preferred	not-yet	dcl.attr.grammar
 gnu-extension-keyword	compiles
 gnu-fallthrough	compiles
@@ -1425,17 +1425,17 @@ gnu-symbol-attributes	compiles
 gnu-typeof	compiles
 gnu-va-arg-class	compiles
 gnu-va-arg	not-yet	ext:gnu_va_arg
-gnu-vector-casts	not-yet	dcl.attr.grammar
-gnu-vector-conditional	not-yet	dcl.attr.grammar
-gnu-vector-init	not-yet	dcl.attr.grammar
-gnu-vector-operators	not-yet	dcl.attr.grammar
-gnu-vector-rvalue-subscript	not-yet	dcl.attr.grammar
-gnu-vector-scalar-splat	not-yet	dcl.attr.grammar
-gnu-vector-shuffle	not-yet	dcl.attr.grammar
-gnu-vector-size-rounds-up	not-yet	dcl.attr.grammar
-gnu-vector-size	not-yet	dcl.attr.grammar
-gnu-vector-subscript	not-yet	dcl.attr.grammar
-gnu-vector-values	not-yet	dcl.attr.grammar
+gnu-vector-casts	not-yet	basic.stc.auto
+gnu-vector-conditional	compiles
+gnu-vector-init	compiles
+gnu-vector-operators	compiles
+gnu-vector-rvalue-subscript	compiles
+gnu-vector-scalar-splat	compiles
+gnu-vector-shuffle	compiles
+gnu-vector-size-rounds-up	compiles
+gnu-vector-size	compiles
+gnu-vector-subscript	compiles
+gnu-vector-values	compiles
 goto-destroys	compiles
 guide-noexcept-and-lambda-requires	not-yet	over.match.class.deduct
 harfbuzz-operators	compiles
@@ -1801,7 +1801,7 @@ nested-class-member-template	compiles
 nested-class-members-before-declaration	compiles
 nested-class-members	compiles
 nested-class-of-own-type	compiles
-nested-default-member-initializer-later-member	rejects	/source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/nested-default-member-initializer-later-member.cpp:7:23: error: use of undeclared identifier 'invalid' [basic.lookup.unqual]
+nested-default-member-initializer-later-member	rejects	test/cxx/run/nested-default-member-initializer-later-member.cpp:7:23: error: use of undeclared identifier 'invalid' [basic.lookup.unqual]
 nested-name-lookup-ignores-variables	compiles
 nested-name-of-waiting-specialization	compiles
 new-aggregate-parenthesized-list	compiles
@@ -2036,7 +2036,7 @@ operator-function-id-call-with-template	compiles
 operator-function-id-member-template-call	compiles
 operator-member-promotion-beats-builtin	compiles
 operator-new-call-beside-template	compiles
-operator-on-class-converting-to-vector	not-yet	dcl.attr.grammar
+operator-on-class-converting-to-vector	compiles
 operator-templates	compiles
 operators-member	compiles
 operators-out-of-class	compiles
@@ -2164,7 +2164,7 @@ overload-address	compiles
 overload-braced-class-parameter	compiles
 overload-braced	compiles
 overload-ref-class-conversion	compiles
-overload-scalar-to-vector	not-yet	dcl.attr.grammar
+overload-scalar-to-vector	compiles
 overload-set-argument-deduction	compiles
 overload-set-argument-enum-parameter	compiles
 overload-set-argument-manipulator	compiles
@@ -2299,7 +2299,7 @@ scalar-reference-from-class-with-conversion	compiles
 scoped-enum-alias	compiles
 scoped-enum-argument-integral-parameter	compiles
 secondary-vtables	compiles
-sema-handle-regressions	not-yet	dcl.attr.grammar
+sema-handle-regressions	not-yet	class.local
 sema2-access-paths	compiles
 sema2-adl-enumerations	compiles
 sema2-anonymous-initializers	compiles
@@ -2462,6 +2462,7 @@ sema2-storage	compiles
 sema2-string-literals	compiles
 sema2-structured-bindings	compiles
 sema2-switch	compiles
+sema2-target-templates	compiles
 sema2-temp.constr-trailing-requires-member	compiles
 sema2-template-argument-conversion	compiles
 sema2-template-argument-growth	compiles
@@ -2478,12 +2479,16 @@ sema2-value-initialization	compiles
 sema2-variable-template-object	compiles
 sema2-variadic-class	compiles
 sema2-variadic-partial	compiles
+sema2-vector-builtins	compiles
+sema2-vector-memory	compiles
+sema2-vector-operators	compiles
 sema2-virtual-assignment	compiles
 sema2-virtual-functions	compiles
 sema2-vla	compiles
 sema2-void-function	compiles
 sema2-void-t-function	compiles
 sema2-void-t	compiles
+sema2-x86-vector-builtins	compiles
 setjmp-in-try	compiles
 setjmp-invoke-dtor	compiles
 setjmp-longjmp-direct	compiles
@@ -2492,9 +2497,9 @@ sfinae-incomplete-member	compiles
 sfinae-increment-and-call	compiles
 sfinae-unrelated-class-pointer	compiles
 shared-integer-builtins	compiles
-shufflevector-pack	not-yet	dcl.attr.grammar
-sibling-calls-references	not-yet	dcl.attr.grammar
-sibling-calls	not-yet	dcl.attr.grammar
+shufflevector-pack	compiles
+sibling-calls-references	not-yet	expr.cond
+sibling-calls	compiles
 sizeof-contexts	not-yet	expr.prim.id.qual
 sizeof-default-argument	compiles
 sizeof-expressions	not-yet	expr.prim.id.qual
@@ -3133,18 +3138,18 @@ variadic-sizeof-pack-in-declarator	compiles
 variadic-templates	compiles
 variant-conversion-function-narrowing	compiles
 variant-narrowing-sfinae	compiles
-vector-argument-beside-pointer	not-yet	dcl.attr.grammar
-vector-comparison-char-lanes	not-yet	dcl.attr.grammar
-vector-conditional-different-types	not-yet	dcl.attr.grammar
-vector-deduction	not-yet	dcl.attr.grammar
-vector-from-conversion-function	not-yet	dcl.attr.grammar
-vector-initialization	not-yet	dcl.attr.grammar
-vector-list-pack-expansion	not-yet	dcl.attr.grammar
-vector-logical-operators	not-yet	dcl.attr.grammar
-vector-logical-scalar-operand	not-yet	dcl.attr.grammar
-vector-mixed-kinds	not-yet	dcl.attr.grammar
-vector-size-specifier	not-yet	dcl.attr.grammar
-vector-type-overload	not-yet	dcl.attr.grammar
+vector-argument-beside-pointer	compiles
+vector-comparison-char-lanes	compiles
+vector-conditional-different-types	compiles
+vector-deduction	compiles
+vector-from-conversion-function	compiles
+vector-initialization	compiles
+vector-list-pack-expansion	compiles
+vector-logical-operators	compiles
+vector-logical-scalar-operand	compiles
+vector-mixed-kinds	compiles
+vector-size-specifier	compiles
+vector-type-overload	compiles
 vir-direct-aggregate-calls	not-yet	class.bit
 vir-direct-always-inline-asm	compiles
 vir-direct-always-inline-recursive	compiles
@@ -3155,7 +3160,7 @@ vir-direct-array-temporary	compiles
 vir-direct-asm-reference-operand	compiles
 vir-direct-asm-temporary-operand	compiles
 vir-direct-asm	compiles
-vir-direct-assigned-value	not-yet	dcl.attr.grammar
+vir-direct-assigned-value	not-yet	expr.ass
 vir-direct-assignment-order	compiles
 vir-direct-atomic-bits	compiles
 vir-direct-atomic-bool	not-yet	ext.clang
@@ -3163,13 +3168,13 @@ vir-direct-atomic-complex	not-yet	dcl.type.simple
 vir-direct-attributed-calls	not-yet	dcl.attr.grammar
 vir-direct-auto-var-init	not-yet	fsema2 does not analyse -ftrivial-auto-var-init yet
 
-vir-direct-avx-class	not-yet	dcl.attr.grammar
-vir-direct-avx-values	not-yet	dcl.attr.grammar
+vir-direct-avx-class	compiles
+vir-direct-avx-values	compiles
 vir-direct-bit-counts	compiles
 vir-direct-bit-field-lists	not-yet	class.bit
 vir-direct-bit-field-odd-bytes	not-yet	ext:gnu_attributes
 vir-direct-bit-fields	compiles
-vir-direct-blendvb	not-yet	dcl.attr.grammar
+vir-direct-blendvb	not-yet	class.local
 vir-direct-builtin-conversions	compiles
 vir-direct-builtin-leftovers	not-yet	expr.unary.op
 vir-direct-builtin-values	not-yet	ext.clang
@@ -3183,19 +3188,19 @@ vir-direct-constant-references	compiles
 vir-direct-constexpr-members	compiles
 vir-direct-coro-noop	compiles
 vir-direct-cpu-builtins	not-yet	lex.name
-vir-direct-crc32	not-yet	lex.name
+vir-direct-crc32	compiles
 vir-direct-default-argument-reference	not-yet	ext:clang_source_location
 vir-direct-default-arguments	compiles
 vir-direct-deleting-destructor	compiles
 vir-direct-destructor-try	compiles
 vir-direct-dtor-member-array-once	compiles
 vir-direct-dynamic-cast	compiles
-vir-direct-elementwise-popcount	not-yet	dcl.attr.grammar
-vir-direct-elementwise-sqrt	not-yet	lex.name
+vir-direct-elementwise-popcount	compiles
+vir-direct-elementwise-sqrt	compiles
 vir-direct-empty-classes	compiles
 vir-direct-extended-subobjects	compiles
 vir-direct-fallbacks-assign	compiles
-vir-direct-fallbacks-types	not-yet	dcl.attr.grammar
+vir-direct-fallbacks-types	not-yet	dcl.type.simple
 vir-direct-fallbacks	not-yet	dcl.attr.grammar
 vir-direct-ffs-expect-probability	compiles
 vir-direct-ffs-zero	compiles
@@ -3270,10 +3275,10 @@ vir-direct-unsigned-to-float	compiles
 vir-direct-varargs	not-yet	conv.double
 vir-direct-variadic-definition	compiles
 vir-direct-variadic-strings	not-yet	expr.prim
-vir-direct-vector-minmax	not-yet	dcl.attr.grammar
-vir-direct-vector-operators	not-yet	dcl.attr.grammar
-vir-direct-vector-shuffle	not-yet	dcl.attr.grammar
-vir-direct-vectors	not-yet	dcl.attr.grammar
+vir-direct-vector-minmax	not-yet	lex.name
+vir-direct-vector-operators	compiles
+vir-direct-vector-shuffle	compiles
+vir-direct-vectors	compiles
 vir-direct-virtual-base-pointer	compiles
 vir-direct-virtual-calls	compiles
 vir-direct-vla	not-yet	ext:gnu_attributes
@@ -3283,9 +3288,9 @@ vir-direct-wide-arithmetic	not-yet	expr.arith.conv
 vir-direct-wide	not-yet	conv.double
 vir-direct-worklist-deep-chain	compiles
 vir-direct-wrapv	compiles
-vir-direct-x86-builtins	not-yet	dcl.attr.grammar
+vir-direct-x86-builtins	not-yet	class.local
 vir-direct-x86-header-calls	compiles
-vir-direct-x86-operators	not-yet	lex.name
+vir-direct-x86-operators	not-yet	class.local
 vir-direct-x87-class-argument	not-yet	expr.unary.op
 virtual-base-address-of-variable	compiles
 virtual-base-conversions	compiles
@@ -3309,17 +3314,17 @@ visibility-explicit-instantiation	not-yet	temp.explicit
 vla-parameter	not-yet	ext:clang_vla
 vla-type-ids	not-yet	ext:clang_vla
 void-t-detection	compiles
-volatile-vector-local	not-yet	dcl.attr.grammar
+volatile-vector-local	not-yet	class.local
 wide-thread-local	not-yet	basic.stc.thread
-x86-builtin-constexpr-immediate	not-yet	dcl.attr.grammar
-x86-builtin-pause-rdtsc	not-yet	lex.name
+x86-builtin-constexpr-immediate	not-yet	class.local
+x86-builtin-pause-rdtsc	compiles
 x86-const-array-written-at-startup	compiles
-x86-fences	not-yet	lex.name
-x86-header-calls	not-yet	lex.name
+x86-fences	compiles
+x86-header-calls	not-yet	class.local
 x86-invoke-clobbers-memory	compiles
-x86-sse2-intrinsics	not-yet	dcl.attr.grammar
-x86-sse2-ops	not-yet	dcl.attr.grammar
-x86-string-compare	not-yet	dcl.attr.grammar
+x86-sse2-intrinsics	not-yet	class.local
+x86-sse2-ops	not-yet	class.local
+x86-string-compare	compiles
 zero-length-array-member	not-yet	ext:gnu_zero_length_array
 zero-length-array-of-destructible-class	not-yet	ext:gnu_zero_length_array
 generated-macro-parameters	compiles

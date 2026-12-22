@@ -36,7 +36,8 @@ namespace cplusplus
 
 /* the integer vector of a comparison: elements of the element's size, as
    many ([impl.clang]: plain char for 1 byte, unsigned where the target's
-   char is; long for 8 bytes where long is 64 bits) */
+   char is; for 8 bytes long long, but long where long is 64 bits for an
+   ext_vector_type) */
 TypeIndex Types::vector_mask_of(const struct Type &vector, uint64_t element,
                                 bool long_is_64)
 {
@@ -50,7 +51,7 @@ TypeIndex Types::vector_mask_of(const struct Type &vector, uint64_t element,
         break;
     case 8:
         t = FundamentalType::LongLongInt;
-        if (long_is_64)
+        if (long_is_64 && vector.kind == Type::Kind::ExtVector)
             t = FundamentalType::LongInt;
         break;
     case 16:

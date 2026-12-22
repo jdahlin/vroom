@@ -535,6 +535,13 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
     if (a.conversion.pointer_to_bool != b.conversion.pointer_to_bool)
         return prefer(!a.conversion.pointer_to_bool,
                       !b.conversion.pointer_to_bool);
+    /* [impl.clang]: of two conversions of vectors, one between vectors of
+       the same lanes is better */
+    if (a.conversion.operation == ConversionKind::VectorBits &&
+        b.conversion.operation == ConversionKind::VectorBits &&
+        a.conversion.compatible_vectors != b.conversion.compatible_vectors)
+        return prefer(a.conversion.compatible_vectors,
+                      b.conversion.compatible_vectors);
     /* /4.2: "A conversion that promotes an enumeration whose underlying
        type is fixed to its underlying type is better than one that
        promotes to the promoted underlying type, if the two are

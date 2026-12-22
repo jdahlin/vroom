@@ -1231,7 +1231,8 @@ void DeclarationRules::class_template(
             if (!attributes(context, specifier, AttributeSubject::Declared,
                             effects))
                 return;
-            if (!(effects.symbol.without_alignment() == SymbolAttributes())) {
+            if (!(effects.symbol.without_alignment() == SymbolAttributes()) ||
+                effects.vector.at) {
                 (void)no_effects(context, effects);
                 return;
             }

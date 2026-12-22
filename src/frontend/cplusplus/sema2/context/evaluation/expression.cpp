@@ -25,6 +25,9 @@ Evaluated Evaluator::read(Expression glvalue)
     /* [dcl.struct.bind]: the lvalue a structured binding refers to */
     if (auto bound = structured_binding(glvalue))
         return read(*bound);
+    if (glvalue.kind() == ExpressionKind::VectorElement &&
+        is_bool_vector(*glvalue.left().type().as_vector()))
+        return packed_lane(glvalue);
     if (glvalue.kind() == ExpressionKind::Name)
         if (Evaluated local = local_value(glvalue))
             return local;
@@ -194,6 +197,11 @@ Evaluated Evaluator::conversion(Expression e)
                                e.operand().type().as_pointer()->pointee(),
                                e.type().as_pointer()->pointee());
     }
+    /* [ext:gnu_vector_size]: a vector's bytes as an integer ([impl.clang]:
+       no constant expression; a splat is a vector) */
+    case ConversionKind::VectorBits:
+    case ConversionKind::VectorSplat:
+        return violated(Violation::None, e);
     case ConversionKind::PointerToVoid:
     case ConversionKind::Qualification:
     case ConversionKind::Identity:
@@ -359,6 +367,8 @@ Evaluated Evaluator::node(Expression e)
         high_half = assigning->right_high;
         return value(assigning->right);
     }
+    if (e.type().as_vector())
+        return vector_value(e);
     switch (e.kind()) {
     case ExpressionKind::LvalueToRvalue: {
         Type type = e.type();
@@ -551,7 +561,10 @@ Evaluated Evaluator::node(Expression e)
     case ExpressionKind::Assignment:
     case ExpressionKind::Indirection:
     case ExpressionKind::Member:
+    case ExpressionKind::VectorElement:
         break;
+    case ExpressionKind::VectorOperation:
+        return vector_scalar(e);
     }
     return violated(Violation::None, e);
 }

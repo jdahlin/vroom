@@ -203,6 +203,16 @@ entity_attributes(Context &context, SyntaxElement leading,
     if (meaning.function && effects.symbol.asks_alignment())
         return context.not_yet(effects.at, "ext:gnu_attributes",
                                "an aligned function");
+    if (AttributeEffects::VectorSize vector = meaning.effects.take_vector();
+        vector.at) {
+        if (meaning.function)
+            return context.not_yet(vector.at, "ext:gnu_vector_size",
+                                   "a vector attribute of a function");
+        auto type = vector_type(context, vector, meaning.type);
+        if (!type)
+            return type.failure();
+        meaning.type = *type;
+    }
     if (!effects.mode)
         return meaning;
     if (meaning.function)
@@ -1248,6 +1258,7 @@ Analysed<bool> DeclarationRules::parameter_declaration(
                                   "C++2b");
     /* (no typedef, constexpr or consteval: [dcl.typedef]/1,
        [dcl.constexpr]/1) */
+    uint32_t alias_alignment = 0;
     /* [dcl.spec.auto]/2: "The auto type-specifier ... of a
        parameter-declaration ... designates a placeholder type" for an
        invented template parameter */
@@ -1257,10 +1268,11 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> type = Type::placeholder();
     if (generic)
-        type =
-            decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+        type = decl_specifier_seq(written.decl_specifier_seq(), true,
+                                  specifiers, alias_alignment);
     else
-        type = decl_specifier_seq(written.decl_specifier_seq());
+        type = decl_specifier_seq(written.decl_specifier_seq(), true,
+                                  none_value, alias_alignment);
     if (!type)
         return type.failure();
     /* (an unnamed parameter is where its omitted declarator would be) */
@@ -1320,8 +1332,16 @@ Analysed<bool> DeclarationRules::parameter_declaration(
                                  "non-member function of type");
         !checked)
         return checked.failure();
-    Type declared = parameter.type;
+    Type before_adjustment = parameter.type;
     parameter.type = context.adjusted_parameter(parameter.type);
+    /* (a pointer to it, whose accesses the lowering makes with that
+       alignment: Lowering::alignment_of) */
+    if (alias_alignment) {
+        auto pointer = parameter.type.as_pointer();
+        if (!pointer || !(pointer->pointee() == *type))
+            return context.not_yet(written, "ext:gnu_attributes",
+                                   "this use of a type of another alignment");
+    }
     /* [dcl.fct]/21: "A declarator-id or abstract-declarator containing an
        ellipsis shall only be used in a parameter-declaration.  When it is
        part of a parameter-declaration-clause, the parameter-declaration
@@ -1331,9 +1351,9 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     bool names_pack = has_unexpanded_pack(context, parameter.type);
     /* (the pack is in the array bound the adjustment drops: each element
        is adjusted) */
-    if (!names_pack && has_unexpanded_pack(context, declared)) {
+    if (!names_pack && has_unexpanded_pack(context, before_adjustment)) {
         names_pack = true;
-        parameter.type = declared;
+        parameter.type = before_adjustment;
     }
     if (!pack && adjoining && names_pack && !id)
         pack = true;
@@ -1362,12 +1382,16 @@ Analysed<bool> DeclarationRules::parameter_declaration(
         parameter.name = name;
         /* [basic.scope.param]/1, [basic.scope.pdecl]/1: in scope after its
            declarator, before its default argument */
-        (void)context.declare_variable(parameter.where, name, parameter.type,
-                                       {.duration = StorageDuration::Automatic,
-                                        .constexpr_ = false,
-                                        .internal = false,
-                                        .defined = true,
-                                        .inline_ = false});
+        Variable declared =
+            context.declare_variable(parameter.where, name, parameter.type,
+                                     {.duration = StorageDuration::Automatic,
+                                      .constexpr_ = false,
+                                      .internal = false,
+                                      .defined = true,
+                                      .inline_ = false});
+        SymbolAttributes of_pointee;
+        of_pointee.alias_alignment = alias_alignment;
+        declared.add_symbol_attributes(context, of_pointee);
     }
     if (parts.equal) {
         parameter.has_default = true;

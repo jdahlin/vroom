@@ -126,9 +126,21 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
     if (!meaning)
         return meaning.failure();
     /* (a mode is in the type; nothing is asked of a typedef-name's symbol) */
-    if (!(meaning->effects.symbol == SymbolAttributes()))
-        return no_effects(context, meaning->effects);
     type = meaning->type;
+    uint32_t alignment = meaning->effects.symbol.alignment;
+    SymbolAttributes aligned;
+    aligned.alignment = alignment;
+    if (!(meaning->effects.symbol == aligned) ||
+        (alignment && (meaning->function || type.is_dependent())))
+        return no_effects(context, meaning->effects);
+    if (alignment) {
+        auto natural = context.layout(type);
+        if (!natural)
+            return no_effects(context, meaning->effects);
+        /* (nothing asked) */
+        if (natural->alignment == alignment)
+            alignment = 0;
+    }
     if (Checked checked = parameter_not_redeclared(meaning->id); !checked)
         return checked.failure();
     /* [dcl.fct]/12: "A typedef of function type may be used to declare a
@@ -147,7 +159,7 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
     if (specified.as_complex() && !type.as_complex())
         return context.not_yet(written, "ext:gnu_complex",
                                "a type made of a complex type");
-    return declare_typedef_name(meaning->id, type);
+    return declare_typedef_name(meaning->id, type, alignment);
 }
 
 /* [dcl.typedef]/2: "A typedef-name can also be introduced by an
@@ -166,10 +178,18 @@ Checked DeclarationRules::alias_declaration(syntax::AliasDeclaration written)
    names */
 Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written)
 {
-    /* [dcl.typedef]/2: the attributes appertain to the typedef-name */
+    /* [dcl.typedef]/2: the attributes appertain to the typedef-name; a
+       vector one makes its type */
+    AttributeEffects effects;
+    Optional<AttributeEffects &> taken;
+    if (has_vector_size(context, written.attribute_specifier_seq()))
+        taken = effects;
     if (Checked checked = attributes(context, written.attribute_specifier_seq(),
-                                     AttributeSubject::Declared);
+                                     AttributeSubject::Declared, taken);
         !checked)
+        return checked.failure();
+    AttributeEffects::VectorSize vector = effects.take_vector();
+    if (Checked checked = no_effects(context, effects); !checked)
         return checked.failure();
     syntax::DefiningTypeId type_id = written.defining_type_id();
     auto type = decl_specifier_seq(type_id.defining_type_specifier_seq());
@@ -186,7 +206,7 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written)
             return made.failure();
         aliased = *made;
     }
-    return aliased;
+    return vector_type(context, vector, aliased);
 }
 
 /* [basic.def]/5, in clang's words: an array of unknown bound, or the
@@ -209,7 +229,8 @@ Failed DeclarationRules::incomplete_variable(SyntaxElement id, Type type)
                               "variable has incomplete type '{}'", incomplete);
 }
 
-Checked DeclarationRules::declare_typedef_name(SyntaxElement id, Type type)
+Checked DeclarationRules::declare_typedef_name(SyntaxElement id, Type type,
+                                               uint32_t alignment)
 {
     Name name = context.name(id);
     auto previous = context.scope().find(name);
@@ -226,10 +247,17 @@ Checked DeclarationRules::declare_typedef_name(SyntaxElement id, Type type)
                                            class_->name() == Name(0) &&
                                            class_->scope() == context.scope())
             context.name_for_linkage(*class_, name);
-        context.declare_type_alias(context.location(id), name, type);
+        SymbolAttributes asked;
+        asked.alias_alignment = alignment;
+        context.declare_type_alias(context.location(id), name, type)
+            .add_symbol_attributes(context, asked);
         return done;
     }
     Optional<Type> earlier = previous->as_type_alias();
+    if (alignment || previous->symbol_attributes().alias_alignment)
+        return context.not_yet(id, "ext:gnu_attributes",
+                               "a second declaration of an aligned "
+                               "typedef-name");
     if (previous->as_class())
         earlier = Type::of_class(*previous);
     /* [basic.scope.declarative]/4: a variable, function, namespace or
@@ -787,6 +815,13 @@ Checked DeclarationRules::same_exception_specification(SyntaxElement id,
     bool known = first.exception_state() == ExceptionState::Known;
     bool later_known = later.exception_state() == ExceptionState::Known;
     if (known && later_known) {
+        /* [impl.clang]: <mm_malloc.h> declares glibc's posix_memalign again
+           without its noexcept: a function of C a system header declared
+           keeps its specification */
+        if (first.non_throwing() && !later.non_throwing() &&
+            Declaration(earlier).has_c_language_linkage() &&
+            context.in_system_header(earlier.where()))
+            return done;
         if (first.non_throwing() != later.non_throwing())
             return exception_specification_mismatch(id, earlier);
         return done;

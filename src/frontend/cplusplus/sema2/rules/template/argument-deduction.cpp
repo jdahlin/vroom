@@ -1014,6 +1014,23 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         return deduce_value(context.expression(array->dependent_bound()), found,
                             true, deduced);
     }
+    /* [ext:clang_ext_vector_type]: T and N; [ext:gnu_vector_size]: T, whose
+       vector's bytes substitution checks */
+    if (auto vector = bare_parameter.as_vector()) {
+        auto a = bare_argument.as_vector();
+        if (!a || a->is_extended() != vector->is_extended() ||
+            a->has_dependent_size() ||
+            !deduce_type(vector->element(), a->element(), deduced))
+            return false;
+        if (!vector->has_dependent_size())
+            return vector->lanes() == a->lanes();
+        if (!vector->is_extended())
+            return true;
+        TemplateArgument found = TemplateArgument::of_value(
+            Type::fundamental(context.size_type()), a->lanes());
+        return deduce_value(context.expression(vector->dependent_size()), found,
+                            true, deduced);
+    }
     /* /8: T(P1, ..., Pn) */
     if (auto function = bare_parameter.as_function_type()) {
         auto a = bare_argument.as_function_type();

@@ -320,6 +320,10 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "ext:gnu_attributes", true),
     rule("mode", AttributeMeaning::Mode, vendor, anything, "",
          "ext:gnu_attributes", true),
+    rule("vector_size", AttributeMeaning::Vector, vendor, anything, "",
+         "ext:gnu_vector_size", true),
+    rule("ext_vector_type", AttributeMeaning::Vector, vendor, anything, "",
+         "ext:clang_ext_vector_type", true),
     rule("type_visibility", AttributeMeaning::Visibility, vendor, anything, "",
          "ext:gnu_attributes", true),
 });
@@ -538,6 +542,18 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
         effects.mode = mode;
         return done;
     }
+    case AttributeMeaning::Vector: {
+        SyntaxElement size = syntax::attribute_only_argument(a.arguments);
+        if (!size || effects.vector.at)
+            return context.not_yet(a.name, "ext:gnu_vector_size",
+                                   "a vector attribute without one argument, "
+                                   "or a second one");
+        effects.vector = {
+            .at = a.name,
+            .size = size,
+            .extended = context.attribute_token(a).names("ext_vector_type")};
+        return done;
+    }
     default:
         break;
     }
@@ -675,6 +691,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Aligned:
     case AttributeMeaning::Packed:
     case AttributeMeaning::Mode:
+    case AttributeMeaning::Vector:
         if (effects)
             return effect(context, a, r.meaning, *effects);
         /* (it changes nothing where a function is not declared) */
@@ -727,6 +744,17 @@ struct FindNoreturn {
     }
 };
 
+struct FindVectorSize {
+    Context &context;
+    bool found = false;
+
+    void operator()(const syntax::SyntaxAttribute &a)
+    {
+        auto rule = attribute_rule(context, a);
+        found = found || (rule && rule->meaning == AttributeMeaning::Vector);
+    }
+};
+
 struct FindNonnull {
     Context &context;
     bool found = false;
@@ -744,6 +772,13 @@ struct FindNonnull {
 bool has_nonnull(Context &context, SyntaxElement seq)
 {
     FindNonnull find{.context = context};
+    syntax::each_attribute(seq, find);
+    return find.found;
+}
+
+bool has_vector_size(Context &context, SyntaxElement seq)
+{
+    FindVectorSize find{.context = context};
     syntax::each_attribute(seq, find);
     return find.found;
 }

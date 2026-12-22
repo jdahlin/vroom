@@ -388,6 +388,7 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         case WrittenCast::Notation:
         case WrittenCast::Dynamic:
         case WrittenCast::Implicit:
+        case WrittenCast::ConvertVector:
             out.append("(");
             context.append_type(out, e.type());
             out.append(")");
@@ -402,6 +403,16 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         print(e.left(), 3);
         out.append(".*");
         print(e.right(), 3);
+        return;
+    case ExpressionKind::VectorElement:
+        print(e.left(), 2);
+        out.append("[");
+        print(e.right());
+        out.append("]");
+        return;
+    /* (no message of clang's shows one) */
+    case ExpressionKind::VectorOperation:
+        out.append("(vector)");
         return;
     case ExpressionKind::AddressOf:
         out.append("&");

@@ -52,6 +52,14 @@ bool encodable(const Context &context, Type type)
             return false;
         return encodable(context, array->element());
     }
+    if (auto vector = type.as_vector()) {
+        /* ([impl.clang] mangles no vector_size of a dependent type) */
+        if (vector->has_dependent_size() &&
+            (!vector->is_extended() ||
+             !encodable(context, context.expression(vector->dependent_size()))))
+            return false;
+        return encodable(context, vector->element());
+    }
     if (auto function = type.as_function_type()) {
         bool all = encodable(context, function->return_type());
         for (Type parameter : function->parameter_types())

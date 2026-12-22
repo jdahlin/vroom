@@ -129,10 +129,7 @@ Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
         [&](GnuExtensionExpression e) -> Result {
             return operand_of_target(syntax::extended(e));
         },
-        [&](GnuCompoundLiteral e) -> Result {
-            return context.not_yet(e, "ext:gnu_compound_literal",
-                                   "a compound literal");
-        },
+        [&](GnuCompoundLiteral e) -> Result { return compound_literal(e); },
         [&](GnuLabelAddress e) -> Result {
             return StatementRules(context).label_address(e);
         },
@@ -141,8 +138,7 @@ Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
         [&](ClangTypeTraitExpression e) -> Result { return type_trait(e); },
         [&](ClangBitCastExpression e) -> Result { return bit_cast(e); },
         [&](ClangConvertvectorExpression e) -> Result {
-            return context.not_yet(e, "ext:clang_convertvector",
-                                   "__builtin_convertvector");
+            return convert_vector(e);
         },
         [&](ClangSourceLocationExpression e) -> Result {
             return context.not_yet(e, "ext:clang_source_location",
@@ -775,11 +771,18 @@ ExpressionRules::built_in_address_or_indirection(Location at, bool star,
         if (operand.category() != ValueCategory::Lvalue)
             return context.ill_formed(operand.where(), "expr.unary.op",
                                       "the address of an rvalue");
+        if (designates_realigned(operand))
+            return context.not_yet(at, "ext:gnu_attributes",
+                                   "the address of a data member whose type "
+                                   "has another alignment");
         /* [class.bit]/3: "The address-of operator & shall not be applied
            to a bit-field" */
         if (auto field = designated_bit_field(operand))
             return context.ill_formed(at, "class.bit",
                                       "address of bit-field requested");
+        if (designates_lane(operand))
+            return context.ill_formed(at, "ext:gnu_vector_size",
+                                      "address of vector element requested");
         if (Checked checked = ConstantExpressionRules(context).addressed(
                 operand.where(), operand);
             !checked)
@@ -864,6 +867,8 @@ ExpressionRules::unary_values(Location at, UnaryOperator op, Expression operand)
     if (!value)
         return value.failure();
     Type type = value->type().unqualified();
+    if (type.as_vector())
+        return vector_unary(at, op, *value);
     ConversionRules conversions(context);
     /* /9: "The operand of the logical negation operator ! is contextually
        converted to bool ([conv]); its value is true if the converted

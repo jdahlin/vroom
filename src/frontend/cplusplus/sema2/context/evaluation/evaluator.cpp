@@ -3,6 +3,7 @@
  * failures (evaluator.h).
  */
 #include "evaluator.h"
+#include "../expression-nodes.h"
 
 namespace cplusplus::sema2
 {
@@ -185,6 +186,19 @@ EvaluationResult Evaluator::definition(Function f, Statement body)
             static_cast<bool>(f.return_type().as_reference());
         frame.function = f;
         Restore<uint32_t> deeper(depth, depth + 1);
+        /* (a constructor's object is one of its own) */
+        if (f.is_constructor()) {
+            Type type = Type::of_class(*f.object_class());
+            Evaluated object = make(body.where(), type);
+            if (!object)
+                return object;
+            frame.object = object.address();
+            Expression at = new (context) LiteralExpression(
+                body.where(), Type::fundamental(FundamentalType::Int), 0,
+                LiteralCategory::Integer);
+            if (!default_members(frame.object, *f.object_class(), f, at))
+                return Evaluated{};
+        }
         Flow flow = execute(body);
         if (flow.jump == Jump::Failed)
             return Evaluated{};
@@ -200,7 +214,8 @@ EvaluationResult Evaluator::evaluate_read(Expression name)
 
 EvaluationResult Evaluator::evaluate_result(Expression call)
 {
-    if (!call.is_prvalue() || !call.type().as_class())
+    if (!call.is_prvalue() ||
+        (!call.type().as_class() && !call.type().as_vector()))
         return evaluate(call);
     return outermost([&] {
         Type type = call.type();

@@ -420,7 +420,7 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
        data members" and "no virtual, private, or protected direct base
        classes" (and no virtual function: not in the model) */
     case TypeTraitKind::IsAggregate:
-        if (u.as_array())
+        if (u.as_array() || u.as_vector())
             return true;
         if (auto k = u.as_class())
             return k->is_aggregate();

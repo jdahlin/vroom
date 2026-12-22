@@ -122,6 +122,9 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
             record.type.form == TypeForm::Class)
             shape.declaration = p.call.function;
         break;
+    case ExpressionKind::VectorOperation:
+        shape.list = p.vector.operands;
+        break;
     case ExpressionKind::BracedList:
     case ExpressionKind::Await:
         shape.list = p.call.arguments;
@@ -136,6 +139,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::Logical:
     case ExpressionKind::Comma:
     case ExpressionKind::MemberPointerAccess:
+    case ExpressionKind::VectorElement:
         shape.field(p.sequenced.left);
         shape.field(p.sequenced.right);
         break;

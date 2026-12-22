@@ -297,10 +297,22 @@ Equivalence equivalent(const Context &context, Type a, Type b)
             return Equivalence::Different;
         return result;
     }
+    if (auto va = a.as_vector()) {
+        auto vb = b.as_vector();
+        if (!vb || va->is_extended() != vb->is_extended() ||
+            va->has_dependent_size() != vb->has_dependent_size())
+            return Equivalence::Different;
+        Equivalence sizes = same_if(va->lanes() == vb->lanes());
+        if (va->has_dependent_size())
+            sizes =
+                equivalent(context, context.expression(va->dependent_size()),
+                           context.expression(vb->dependent_size()));
+        return both(sizes, equivalent(context, va->element(), vb->element()));
+    }
     /* (b of a form a is not) */
-    if (b.as_pointer() || b.as_member_pointer() || b.as_reference() ||
-        b.as_array() || b.as_function_type() || a.as_template_parameter() ||
-        b.as_template_parameter())
+    if (b.as_vector() || b.as_pointer() || b.as_member_pointer() ||
+        b.as_reference() || b.as_array() || b.as_function_type() ||
+        a.as_template_parameter() || b.as_template_parameter())
         return Equivalence::Different;
     /* [temp.dep.type]: typename Q::name, Q and the name */
     auto na = a.as_dependent_name();

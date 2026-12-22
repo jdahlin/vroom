@@ -63,6 +63,19 @@ static void deducible(const Context &context, Type type, uint16_t depth,
             deducible(bound.template_parameter(), depth, used);
         return;
     }
+    /* [ext:clang_ext_vector_type]: T and N of an extended vector's; of
+       vector_size T alone ([impl.clang]) */
+    if (auto vector = type.as_vector()) {
+        deducible(context, vector->element(), depth, used);
+        if (!vector->has_dependent_size() || !vector->is_extended())
+            return;
+        Expression lanes = context.expression(vector->dependent_size());
+        if (lanes.kind() == ExpressionKind::TemplateParameterValue &&
+            lanes.template_parameter().depth == depth &&
+            lanes.template_parameter().index < used.size())
+            used[lanes.template_parameter().index] = true;
+        return;
+    }
     if (auto position = type.as_template_parameter()) {
         deducible(*position, depth, used);
         return;

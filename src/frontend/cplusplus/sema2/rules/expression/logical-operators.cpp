@@ -38,9 +38,13 @@ ExpressionRules::contextually_converted(Location at, Expression e)
        direct-initialization, the source type is std::nullptr_t, and the
        destination type is bool, the initial value of the object being
        initialized is false" */
-    if (value->type().fundamental_type() == FundamentalType::StdNullptrT)
-        return Optional<Expression>(ConversionRules(context).apply(
-            *value, boolean, {.operation = ConversionKind::Boolean}));
+    if (value->type().fundamental_type() == FundamentalType::StdNullptrT) {
+        auto converted = ConversionRules(context).apply(
+            *value, boolean, {.operation = ConversionKind::Boolean});
+        if (!converted)
+            return converted.failure();
+        return Optional<Expression>(*converted);
+    }
     return ConversionRules(context).arithmetic(*value, boolean);
 }
 
@@ -91,6 +95,16 @@ Analysed<Expression> ExpressionRules::logical_values(Location at, bool and_,
             return called.failure();
         if (*called)
             return **called;
+    }
+    if (left.type().as_vector() || right.type().as_vector()) {
+        InitializationRules initialization(context);
+        auto a = initialization.pointer_value(left);
+        if (!a)
+            return a.failure();
+        auto b = initialization.pointer_value(right);
+        if (!b)
+            return b.failure();
+        return vector_logical(at, and_, *a, *b);
     }
     auto l = contextually_converted(at, left);
     if (!l)
@@ -205,6 +219,10 @@ Analysed<Expression> ExpressionRules::conditional_values(Location at,
                                                          Expression if_true,
                                                          Expression if_false)
 {
+    /* (a vector of integers chooses lane by lane) */
+    if (auto vector = condition.type().as_vector();
+        vector && vector->element().is_integral())
+        return vector_conditional(at, condition, if_true, if_false);
     auto converted = contextually_converted(condition.where(), condition);
     if (!converted)
         return converted.failure();
@@ -273,6 +291,19 @@ Analysed<Expression> ExpressionRules::conditional_values(Location at,
        selected operand" */
     if (x == y && !x.as_pointer())
         return new (context) ConditionalChoice(at, **converted, *a, *b);
+    /* [impl.clang]: vectors as a binary operator's operands, two extended
+       ones of one size too */
+    if (x.as_vector() || y.as_vector()) {
+        Expression l = *a;
+        Expression r = *b;
+        auto common = vector_operands(at, l, r);
+        if (!common)
+            return common.failure();
+        if (!*common)
+            return context.not_yet(at, "ext:gnu_vector_size",
+                                   "a conditional of vectors of these types");
+        return new (context) ConditionalChoice(at, **converted, l, r);
+    }
     /* /7.4: "One or both of the second and third operands have
        pointer-to-member type; pointer to member conversions ([conv.mem]),
        function pointer conversions ([conv.fctptr]), and qualification

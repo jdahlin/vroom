@@ -9,25 +9,25 @@
 #include "expressions.h"
 #include "builtin-signatures.h"
 #include "constant-expression.h"
+#include "../initialization/initialization.h"
+#include "../conversion/standard-conversions.h"
 #include "../../context/expression-nodes.h"
 #include "../overload/overload-resolution.h"
+#include "frontend/sema2-x86-builtins.h"
 
 namespace cplusplus::sema2
 {
 
 /* (the table is in order of the spellings) */
 static Optional<const BuiltinDescriptor &>
-spelled_builtin(const Context &context, Name name)
+spelled_builtin(CheckedSpan<const BuiltinDescriptor> table, const char *spelled,
+                size_t length)
 {
-    size_t length = 0;
-    const char *spelled = context.spelling(name, &length);
-    if (length < 3 || spelled[0] != '_' || spelled[1] != '_')
-        return none_value;
-    uint32_t low = 0;
-    uint32_t high = builtin_table.size();
+    size_t low = 0;
+    size_t high = table.size();
     while (low < high) {
-        uint32_t middle = (low + high) / 2;
-        const BuiltinDescriptor &entry = builtin_table[middle];
+        size_t middle = (low + high) / 2;
+        const BuiltinDescriptor &entry = table[middle];
         int order = strncmp(entry.spelling, spelled, length);
         /* (one that the name begins is after it) */
         if (order == 0 && entry.spelling[length])
@@ -40,6 +40,34 @@ spelled_builtin(const Context &context, Name name)
             high = middle;
     }
     return none_value;
+}
+
+static Optional<const BuiltinDescriptor &>
+spelled_builtin(const Context &context, Name name)
+{
+    size_t length = 0;
+    const char *spelled = context.spelling(name, &length);
+    if (length < 3 || spelled[0] != '_' || spelled[1] != '_')
+        return none_value;
+    std::string_view whole(spelled, length);
+    if (whole.starts_with("__builtin_ia32_") && context.is_x86_64())
+        return spelled_builtin(
+            {x86_builtin_table.data(), x86_builtin_table.size()}, spelled,
+            length);
+    return spelled_builtin({builtin_table.data(), builtin_table.size()},
+                           spelled, length);
+}
+
+bool ExpressionRules::builtin_waits(Name name,
+                                    const ScratchFrame<Expression> &arguments)
+{
+    bool waits = false;
+    for (Expression argument : arguments)
+        waits = waits || argument.is_value_dependent();
+    if (!waits)
+        return false;
+    auto builtin = spelled_builtin(context, name);
+    return builtin && builtin->id == BuiltinId::ShuffleVector;
 }
 
 static FundamentalType builtin_base(const Context &context, BuiltinBase base)
@@ -256,7 +284,34 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                                   static_cast<uint32_t>(builtin->most));
     ScratchFrame<Type> types(context.scratch);
     Type returns = Type::fundamental(FundamentalType::Void);
+    if (auto op = builtin_vector_operator(builtin->id)) {
+        auto made = lane_builtin(*builtin, place, *op, arguments);
+        if (!made)
+            return made.failure();
+        return Optional<Expression>(*made);
+    }
     switch (builtin->id) {
+    case BuiltinId::ShuffleVector: {
+        auto made = shuffle_builtin(place, arguments);
+        if (!made)
+            return made.failure();
+        return Optional<Expression>(*made);
+    }
+    case BuiltinId::NontemporalLoad:
+    case BuiltinId::NontemporalStore: {
+        auto made = nontemporal_builtin(
+            place, builtin->id == BuiltinId::NontemporalStore, arguments);
+        if (!made)
+            return made.failure();
+        return Optional<Expression>(*made);
+    }
+    /* ("a valid but unspecified value" of the operand's type: its own) */
+    case BuiltinId::NondeterministicValue: {
+        auto made = InitializationRules(context).pointer_value(arguments[0]);
+        if (!made)
+            return made.failure();
+        return Optional<Expression>(*made);
+    }
     case BuiltinId::AddressOf: {
         /* (the built-in &, whatever the operand's class overloads) */
         auto address =
@@ -315,6 +370,8 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         if (!result)
             return result.failure();
         returns = *result;
+    } else if (*builtin->signature) {
+        returns = x86_builtin_signature(*builtin, types);
     } else {
         for (uint32_t i = 0; i < builtin->least; i++)
             types.append(builtin_type(context, builtin->parameters[i]));

@@ -75,6 +75,7 @@ class SourceReader
     /* clang's extension `id` is an error at `at`: no -W option, pragma or
        system header makes it less */
     bool is_error(DiagnosticId id, Location at) const;
+    bool in_system_header(Location at) const;
     void severities_from(DiagnosticConsumer &consumer)
     {
         severities = consumer;
@@ -85,6 +86,12 @@ class SourceReader
        (0: none; other_layout_pragma: another layout pragma) */
     static constexpr uint8_t other_layout_pragma = 255;
     uint8_t alignment_limit(SyntaxRef written) const;
+    /* a literal at `at` with a base prefix: 0xff, 0377 or 0b1 */
+    bool writes_bits(Location at) const;
+    /* [ext:clang_pragma_attribute]: the target("...") features of the
+       #pragma clang attribute regions `written` begins in, then `own`, the
+       function's own attribute's */
+    Optional<Name> target_features(SyntaxRef written, Optional<Name> own);
     /* (a place already found: an instantiation's, from its pattern) */
     static Location location(Location at)
     {
@@ -195,8 +202,12 @@ class SourceReader
     Optional<ObjectLayout> fundamental_layout(FundamentalType type) const;
     /* [impl.clang]: what the target's __builtin_va_list is */
     VaListForm va_list_form() const;
+    bool is_x86_64() const;
     /* [ext:gnu_float128]: the target's __float128 (x86-64's) */
     bool has_float128() const;
+    /* [ext:gnu_vector_size]: a vector larger than 16 bytes is aligned to
+       its size (not on AArch64) */
+    bool vector_alignment_uncapped() const;
     /* -fexceptions: a handler runs */
     bool exceptions() const;
     /* [basic.compound]: a pointer's */

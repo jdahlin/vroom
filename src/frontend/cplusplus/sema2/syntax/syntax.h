@@ -1606,6 +1606,22 @@ inline SyntaxElement bit_cast_operand(ClangBitCastExpression written)
     return written[4];
 }
 
+/* [ext:gnu_compound_literals]: ( type-id ) braced-init-list */
+struct CompoundLiteralParts {
+    SyntaxElement type, list;
+};
+inline CompoundLiteralParts compound_literal(GnuCompoundLiteral written)
+{
+    return {.type = written[1], .list = written[3]};
+}
+
+/* [ext:clang_convertvector]: the assignment-expression, a token alone
+   too */
+inline SyntaxElement converted_vector(ClangConvertvectorExpression written)
+{
+    return written[2];
+}
+
 /* [ext:gnu_offsetof] one step of a member-designator: a member's name, or
    the expression between brackets */
 struct OffsetofStep {

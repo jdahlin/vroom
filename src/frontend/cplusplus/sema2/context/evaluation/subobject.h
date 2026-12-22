@@ -155,6 +155,20 @@ bool each_value(const Context &context, Type type, uint32_t offset,
                 return false;
         return true;
     }
+    /* (a boolean vector's bytes) */
+    if (auto vector = type.as_vector()) {
+        Type element = vector->element();
+        uint32_t count = vector->lanes();
+        if (is_bool_vector(*vector)) {
+            element = Type::fundamental(FundamentalType::UnsignedChar);
+            count = static_cast<uint32_t>(context.layout(type)->size);
+        }
+        return visit(ValuePlace{.kind = ValuePlace::Kind::Elements,
+                                .offset = offset,
+                                .type = element,
+                                .count = count,
+                                .is_mutable = is_mutable});
+    }
     ValuePlace::Kind kind = ValuePlace::Kind::Scalar;
     if (type.as_reference())
         kind = ValuePlace::Kind::Reference;

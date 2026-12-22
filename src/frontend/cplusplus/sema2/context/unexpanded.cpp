@@ -206,6 +206,13 @@ void unexpanded_packs(const Context &context, Type pattern,
                 context, context.expression(array->dependent_bound()), packs);
         return;
     }
+    if (auto vector = pattern.as_vector()) {
+        unexpanded_packs(context, vector->element(), packs);
+        if (vector->has_dependent_size())
+            unexpanded_packs(
+                context, context.expression(vector->dependent_size()), packs);
+        return;
+    }
     if (auto pointer = pattern.as_pointer()) {
         unexpanded_packs(context, pointer->pointee(), packs);
         return;
