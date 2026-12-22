@@ -11,7 +11,10 @@ namespace cplusplus::sema2
 {
 
 /* (after an ill-formed statement of these the ones after it are analysed
-   for their errors: a name a declaration did not declare is refused) */
+   for their errors: a name a declaration did not declare is refused.  Once
+   a statement is refused, every kind is: the block fails whatever follows,
+   and the diagnosed errors after a refusal are not trusted
+   (doc/PLAN-sema2-recovery.md, SR1)) */
 static bool keeps_going(syntax::Statement s)
 {
     return ExpressionStatement::accepts(s.kind()) ||
@@ -21,6 +24,18 @@ static bool keeps_going(syntax::Statement s)
            SelectionStatement::accepts(s.kind()) ||
            syntax::CompoundStatement::accepts(s.kind()) ||
            TryBlock::accepts(s.kind());
+}
+
+/* the block-declarations that declare names, which a failed one did not
+   (static_assert and using-directive declare none; the enumerators a
+   using-enum-declaration brings in are not recorded) */
+static bool declares_names(syntax::Statement s)
+{
+    return SimpleDeclaration::accepts(s.kind()) ||
+           AliasDeclaration::accepts(s.kind()) ||
+           OpaqueEnumDeclaration::accepts(s.kind()) ||
+           UsingDeclaration::accepts(s.kind()) ||
+           NamespaceAliasDefinition::accepts(s.kind());
 }
 
 /* [stmt.block]/1: "A compound statement (also known as a block) groups a
@@ -46,23 +61,30 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
         if (last && s == *last)
             break;
         auto analysed = statement(s);
-        if (!analysed && analysed.failure().why == Failure::Diagnosed) {
-            failed = analysed.failure();
+        if (!analysed) {
+            /* (a refusal is never hidden behind a diagnosed error) */
+            if (!failed || analysed.unsupported())
+                failed = analysed.failure();
             previous = none_value;
-            if (!keeps_going(s))
+            if (failed->why == Failure::Diagnosed && !keeps_going(s))
                 break;
-            if (SimpleDeclaration::accepts(s.kind()))
+            if (declares_names(s))
                 context.names_refused(s);
             continue;
         }
-        if (!analysed)
-            return analysed.failure();
         statements.append(*analysed);
         previous = *analysed;
     }
     bool of_function =
         context.scope().enclosing()->kind() == ScopeKind::FunctionParameters;
     if (failed) {
+        /* (a statement expression's value, for its own refusals) */
+        if (last && failed->why == Failure::Unsupported)
+            (void)value_statement(*last);
+        /* (a refused statement's labels and fallthroughs are not all
+           known: these checks would report what is not wrong) */
+        if (failed->why == Failure::Unsupported)
+            return *failed;
         /* (for the errors of the jumps to the labels it has) */
         if (of_function)
             (void)check_jumps(false);

@@ -1,0 +1,104 @@
+/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* sema2 recovery (doc/PLAN-sema2-recovery.md, SR1): a block goes on after
+   a refused statement, and reports every refusal */
+
+/* several statements of one function, and the uses of what they would
+   have declared report nothing */
+void several()
+{
+    typedef float A __attribute__((matrix_type(2, 2)));
+    int kept = 1;
+    typedef float B __attribute__((matrix_type(2, 2)));
+    A a;
+    B b;
+    kept++;
+    typedef float C __attribute__((matrix_type(2, 2)));
+}
+
+/* nested blocks, and the statement after them */
+void nested(bool c)
+{
+    if (c) {
+        typedef float A __attribute__((matrix_type(2, 2)));
+        typedef float B __attribute__((matrix_type(2, 2)));
+    } else {
+        typedef float C __attribute__((matrix_type(2, 2)));
+    }
+    while (c) {
+        typedef float D __attribute__((matrix_type(2, 2)));
+    }
+    typedef float E __attribute__((matrix_type(2, 2)));
+}
+
+/* a label inside a refused statement: the jumps to it report nothing */
+void label(bool c)
+{
+    if (c)
+        goto inside;
+    typedef float A __attribute__((matrix_type(2, 2)));
+    {
+        typedef float B __attribute__((matrix_type(2, 2)));
+    inside:;
+    }
+}
+
+/* the next declaration is analysed */
+void following()
+{
+    typedef float A __attribute__((matrix_type(2, 2)));
+}
+int wrong = nothing;
+
+#define REFUSED ({ typedef float M __attribute__((matrix_type(2, 2))); true; })
+
+/* a refused condition: the substatements all the same, and a refused first
+   substatement: the second all the same */
+void controls(bool c)
+{
+    if (REFUSED) {
+        typedef float A __attribute__((matrix_type(2, 2)));
+    } else {
+        typedef float B __attribute__((matrix_type(2, 2)));
+    }
+    while (REFUSED) {
+        typedef float D __attribute__((matrix_type(2, 2)));
+    }
+    for (; REFUSED;) {
+        typedef float E __attribute__((matrix_type(2, 2)));
+    }
+    for (; c; (void)REFUSED) {
+        typedef float K __attribute__((matrix_type(2, 2)));
+    }
+    if (c) {
+        typedef float F __attribute__((matrix_type(2, 2)));
+    } else {
+        typedef float G __attribute__((matrix_type(2, 2)));
+    }
+}
+
+/* a statement expression's value after a refused statement */
+int value()
+{
+    return ({
+        typedef float A __attribute__((matrix_type(2, 2)));
+        (__extension__({ typedef float B __attribute__((matrix_type(2, 2))); 1; }));
+    });
+}
+
+/* the handlers of a refused try block */
+void handlers()
+{
+    try {
+        typedef float A __attribute__((matrix_type(2, 2)));
+    } catch (...) {
+        typedef float B __attribute__((matrix_type(2, 2)));
+    }
+}
+
+/* a diagnosed statement of any kind after a refused one, and more after */
+void mixed()
+{
+    typedef float A __attribute__((matrix_type(2, 2)));
+    break;
+    typedef float B __attribute__((matrix_type(2, 2)));
+}
