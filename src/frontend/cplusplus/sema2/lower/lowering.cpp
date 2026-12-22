@@ -186,6 +186,8 @@ void Lowering::translation_unit(const char *main_path)
         } else if (next_destroyer < array_destroyers.size()) {
             ArrayDestroyer destroyer = array_destroyers[next_destroyer++];
             array_destroyer(destroyer);
+        } else if (terminating && !terminating_defined) {
+            terminating_body();
         } else if (noop && !noop_defined) {
             noop_coroutine_body();
         } else if (next_implicit == implicit_members.size()) {
@@ -215,11 +217,23 @@ void Lowering::explicit_specializations()
             else if (c->is_dynamic())
                 define_tables(*c);
         }
-        auto v = context.explicit_instantiation(i).as_variable();
-        if (v && !symbols[v->index()]) {
-            variable(*v);
-            initialize_dynamically(*v);
-        }
+    }
+    explicit_variables(none_value);
+}
+
+/* the explicitly instantiated variables of the definitions before `at`,
+   which are initialized before the variable there */
+void Lowering::explicit_variables(Optional<Location> at)
+{
+    for (; next_explicit < context.explicit_instantiation_count();
+         next_explicit++) {
+        auto v = context.explicit_instantiation(next_explicit).as_variable();
+        if (!v || symbols[v->index()])
+            continue;
+        if (at && !context.precedes(v->definition_where(), *at))
+            return;
+        variable(*v);
+        initialize_dynamically(*v);
     }
 }
 
@@ -255,6 +269,7 @@ Symbol Lowering::implicit_member(Class c, bool destructor, bool complete)
     mangler.implicit_member_symbol(c, variant);
     Symbol made = back_end.inline_function(name.data(), name.size(),
                                            unit_local(c, mangler));
+    variant_visibility(made, none_value, c);
     implicit_members.append({.of = c,
                              .destructor = destructor,
                              .complete = complete,
@@ -314,7 +329,7 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
 void Lowering::finish_body(Location at, Symbol symbol, vir::Function &built,
                            FunctionBuilder &b)
 {
-    finish_unwinding(b);
+    finish_unwinding(at, b);
     if (failed)
         return;
     if (!b.finish()) {
@@ -342,11 +357,13 @@ void Lowering::scope(Scope region)
                 continue;
             SymbolAttributes asked = f->symbol_attributes();
             bool kept = asked.used || asked.before_main || asked.after_main;
-            if (!defined_where_used(*f))
+            if (!defined_where_used(*f)) {
+                number_closures(*f);
                 function(*f);
-            else if (f->body() && kept)
+            } else if (f->body() && kept)
                 function_symbol(*f);
         } else if (auto v = d.as_variable()) {
+            explicit_variables(v->definition_where());
             variable(*v);
             initialize_dynamically(*v);
         } else if (auto n = d.as_namespace()) {
@@ -354,6 +371,32 @@ void Lowering::scope(Scope region)
         } else if (auto c = d.as_class()) {
             scope(c->members());
         }
+    }
+}
+
+/* the closures named early in `f` or before it (Context::named_early) */
+void Lowering::number_closures(Function f)
+{
+    auto count = static_cast<uint32_t>(context.named_early.end() -
+                                       context.named_early.begin());
+    for (; next_early < count; next_early++) {
+        Context::NamedEarly early = context.named_early.begin()[next_early];
+        Closure closure =
+            *context.declaration(early.closure).as_class()->closure();
+        Optional<Function> within;
+        for (Optional<Closure> c = closure; c;) {
+            within = none_value;
+            if (auto in = c->context())
+                within = in->as_function();
+            c = none_value;
+            if (within)
+                if (auto of = within->object_class())
+                    c = of->closure();
+        }
+        if (within != f && !SourceReader::precedes(early.at, f.where()))
+            return;
+        if (!Context::closure_numbered(closure))
+            (void)context.unit_closure_number(closure);
     }
 }
 
@@ -501,7 +544,9 @@ void Lowering::function(Function f, Optional<Symbol> as)
         Mangler mangler(context, name.get());
         mangler.complete_constructor_symbol(f);
         bool emitted = false;
-        function(f, variant_symbol(f, unit_local(f, mangler), name, emitted));
+        Symbol made = variant_symbol(f, unit_local(f, mangler), name, emitted);
+        variant_visibility(made, f, *of);
+        function(f, made);
     } else if (f.is_constructor()) {
         (void)constructor_symbol(f, true);
     } else if (structor) {
@@ -653,7 +698,21 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         uint32_t mark = live.size();
         if (auto init = s.init_statement())
             statement(*init, b);
-        Value condition = condition_value(s.condition(), b);
+        /* [impl.clang]: of a constant one the substatement chosen alone,
+           unless a jump leads into the other */
+        if (auto known = decided(s.condition())) {
+            Optional<Statement> taken = s.then_statement();
+            Optional<Statement> skipped = s.else_statement();
+            if (!*known)
+                std::swap(taken, skipped);
+            if (!skipped || !holds_label(*skipped)) {
+                if (taken)
+                    substatement(*taken, b);
+                end_scope(mark, b);
+                return;
+            }
+        }
+        Value condition = condition_value(s.condition(), true, b);
         if (failed)
             return;
         Label then = b.label();
@@ -1506,6 +1565,11 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     Value value = b.call(callee, signature, arguments.data(), arguments.size(),
                          result_scalar, has_result);
     b.unwind_to({});
+    /* [dcl.attr.noreturn]/2: what follows is not reached, and not made */
+    if (named && named->is_noreturn()) {
+        b.trap();
+        return no_value(e.type(), b);
+    }
     if (!has_result)
         return b.integer(vir::Type::I32, 0);
     return b.from_piece(value, result_scalar);
@@ -1555,9 +1619,50 @@ SymbolAttributes Lowering::asked_of(Declaration entity) const
     return asked;
 }
 
+void Lowering::give_visibility(Symbol made, SymbolVisibility v)
+{
+    if (v == SymbolVisibility::Hidden)
+        back_end.visibility(made, "hidden");
+    if (v == SymbolVisibility::Protected)
+        back_end.visibility(made, "protected");
+    if (v == SymbolVisibility::Default)
+        back_end.visibility(made, "default");
+}
+
+/* a type's type_info, a class's virtual tables */
+void Lowering::type_symbol_visibility(Symbol made, Type type)
+{
+    if (!visibilities.all_default())
+        give_visibility(made, visibilities.of_type(type));
+}
+
+/* ... another unit's: -fvisibility= says nothing of it */
+void Lowering::declared_type_visibility(Symbol declared, Type type)
+{
+    if (visibilities.all_default())
+        return;
+    SymbolVisibilities elsewhere(context, SymbolVisibility::Default, false);
+    give_visibility(declared, elsewhere.of_type(type));
+}
+
+/* another symbol of the function (none: a member of `c` that no
+   declaration makes): a complete constructor, a destructor's variant or a
+   thunk */
+void Lowering::variant_visibility(Symbol made, Optional<Function> f, Class c)
+{
+    if (visibilities.all_default() || has_local_symbol(c))
+        return;
+    if (f)
+        give_visibility(made, visibilities.of_entity(*f, asked_of(*f)));
+    else
+        give_visibility(made, visibilities.of_implicit_member(c));
+}
+
 void Lowering::symbol_attributes(Declaration entity, Symbol made)
 {
     SymbolAttributes asked = asked_of(entity);
+    if (!visibilities.all_default() && !has_local_symbol(entity))
+        give_visibility(made, visibilities.of_entity(entity, asked));
     if (asked == SymbolAttributes())
         return;
     size_t length = 0;
@@ -1570,10 +1675,6 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
             back_end.align(made, asked.alignment);
     if (asked.used && entity.is_defined())
         back_end.keep(made);
-    if (asked.visibility == SymbolVisibility::Hidden)
-        back_end.visibility(made, "hidden");
-    if (asked.visibility == SymbolVisibility::Protected)
-        back_end.visibility(made, "protected");
     if (asked.section) {
         const char *name = context.spelling(*asked.section, &length);
         back_end.section(made, name, length);
@@ -1582,6 +1683,10 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
         const char *features = context.spelling(*asked.target, &length);
         back_end.target_features(made, features, length);
     }
+    if (asked.always_inline)
+        back_end.always_inline(made);
+    if (asked.noinline)
+        back_end.noinline(made);
     if (entity.is_defined() && (asked.before_main || asked.after_main))
         back_end.run_at(made, asked.before_main, asked.after_main,
                         asked.priority);
@@ -1599,7 +1704,8 @@ void Lowering::explicit_instantiation(Function f)
        definition is weak; [temp.expl.spec]: an explicit specialization's
        is this unit's alone, unless declared inline */
     Symbol made;
-    if (f.explicitly() == Explicitly::Specialized && f.is_inline())
+    if (f.explicitly() == Explicitly::Specialized &&
+        (f.is_inline() || f.constexpr_kind() != ConstexprKind::None))
         made = back_end.inline_function(name.data(), name.size(), local);
     else if (f.explicitly() == Explicitly::Specialized || local)
         made = back_end.defined_function(name.data(), name.size(), local);
@@ -1633,14 +1739,12 @@ Symbol Lowering::function_symbol(Function f)
     OwnedBuffer name;
     Mangler mangler(context, name.get());
     mangler.symbol(f);
-    /* [impl.clang]: always_inline too, its calls are of the definition here,
-       whatever the other unit's: not inlined yet */
-    if (inlined_alone(f) && f.body() && f.symbol_attributes().always_inline)
-        context.not_yet(f.where(), "ext:gnu_attributes",
-                        "a call of a gnu_inline and always_inline function");
     bool emitted = false;
     Symbol made = variant_symbol(f, unit_local(f, mangler), name, emitted);
-    if (emitted && made_where_used(f))
+    /* ([impl.clang]: one gnu_inline and always_inline has a body for the
+       calls here, its symbol another unit's) */
+    bool copied = inlined_alone(f) && f.body() && asked_of(f).always_inline;
+    if (copied || (emitted && made_where_used(f)))
         inline_used.append(f);
     symbols[f.index()] = made;
     symbol_attributes(f, made);
@@ -1680,6 +1784,7 @@ Symbol Lowering::constructor_symbol(Function f, bool complete)
     mangler.complete_constructor_symbol(f);
     bool emitted = false;
     Symbol symbol = variant_symbol(f, unit_local(f, mangler), name, emitted);
+    variant_visibility(symbol, f, *f.object_class());
     complete_constructors.append(
         {.function = f, .symbol = symbol, .emitted = emitted});
     return symbol;
@@ -1706,6 +1811,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         return object;
     }
     if (auto known = constant(e)) {
+        objects_named(e);
         if (auto scalar = scalar_of(e.type()))
             return constant_value(*scalar, *known, b);
         refuse(e.where(), "basic.fundamental", "a value of this type");
@@ -1891,31 +1997,55 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         break;
     }
     refuse(e.where(), "expr", "lowering this prvalue");
-    /* (of the type its use asks for) */
-    if (auto scalar = scalar_of(e.type()))
+    return no_value(e.type(), b);
+}
+
+/* in place of a value nothing makes: of the register type its use asks for */
+Value Lowering::no_value(Type type, FunctionBuilder &b)
+{
+    if (auto scalar = scalar_of(type))
         return constant_value(*scalar, 0, b);
+    if (type.is_void())
+        return b.integer(vir::Type::I32, 0);
     return b.integer(vir::Type::Ptr, 0);
 }
 
-Value Lowering::logical(Expression e, FunctionBuilder &b)
+/* [impl.clang]: an operand of constant value decides without code, the left
+   one of any, the right one of what is only tested */
+Value Lowering::logical(Expression e, FunctionBuilder &b, bool only_tested)
 {
     using codegen::gen::Label;
+    if (auto known = decided(e.left())) {
+        if ((*known != 0) != e.is_logical_and())
+            return b.integer(vir::Type::I32, static_cast<int64_t>(*known != 0));
+        if (only_tested)
+            return tested(e.right(), b);
+        return expression(e.right(), b);
+    }
+    /* (a condition with a temporary is a full-expression with cleanups,
+       which clang does not take apart) */
+    uint32_t temporaries = conditions.materialized();
+    if (only_tested)
+        if (auto known = decided(e.right());
+            known && (*known != 0) == e.is_logical_and() &&
+            conditions.materialized() == temporaries)
+            return tested(e.left(), b);
     codegen::gen::Place result{
         .address = b.slot(1, 1), .scalar = Scalar::Bool, .align = 1};
-    Value left = expression(e.left(), b);
+    Value left = tested(e.left(), b);
     Label right = b.label();
-    Label decided = b.label();
+    Label otherwise = b.label();
     Label joined = b.label();
     if (e.is_logical_and())
-        b.branch_if(left, right, decided);
+        b.branch_if(left, right, otherwise);
     else
-        b.branch_if(left, decided, right);
+        b.branch_if(left, otherwise, right);
     b.place(right);
     uint32_t mark = live.size();
     b.store(result, expression(e.right(), b));
     (void)flag_conditional_temporaries(mark, b);
     b.branch(joined);
-    b.place(decided);
+    b.place(otherwise);
     b.store(result, b.integer(vir::Type::I32,
                               static_cast<int64_t>(!e.is_logical_and())));
     clear_conditional_flags(mark, live.size(), b);
@@ -1938,6 +2068,10 @@ Value Lowering::read(Expression glvalue, Scalar scalar, FunctionBuilder &b)
         return conditional(glvalue, Chosen::Read, b);
     /* [intro.execution]/7: a volatile object's read is a side effect, kept
        as written */
+    if (glvalue.kind() == ExpressionKind::Name)
+        for (const LateConstant &late : late_constants)
+            if (glvalue.named() == Declaration(late.of))
+                return constant_value(scalar, late.value, b);
     Value at = address(glvalue, b);
     return b.load({.address = at,
                    .scalar = scalar,
@@ -1993,7 +2127,7 @@ Value Lowering::conditional(Expression e, Chosen what, FunctionBuilder &b)
    evaluated, at -O0 too: the other may name what nothing defines */
 Optional<Expression> Lowering::chosen_operand(Expression e)
 {
-    auto condition = constant(e.condition());
+    auto condition = decided(e.condition());
     if (!condition)
         return none_value;
     if (*condition)
@@ -2035,7 +2169,7 @@ void Lowering::initialize_conditional(Expression e, Value at,
 Lowering::ConditionalPaths Lowering::begin_conditional(Expression e,
                                                        FunctionBuilder &b)
 {
-    Value condition = expression(e.condition(), b);
+    Value condition = tested(e.condition(), b);
     ConditionalPaths paths{.if_true = b.label(),
                            .if_false = b.label(),
                            .first_end = b.label(),
@@ -2438,6 +2572,9 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
             variable->is_constexpr() ||
             (!variable->is_thread_local() &&
              variable->storage_duration() == StorageDuration::Static);
+        if (variable->type().as_reference() && lasting &&
+            variable->constant_state() == ConstantState::Unknown)
+            (void)constant_object(*variable);
         if (variable->type().as_reference() && lasting &&
             variable->constant_state() == ConstantState::Constant)
             return address_value(variable->constant_value(), e.where(), b);

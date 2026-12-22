@@ -692,6 +692,16 @@ class PrebuiltFunctions
     uint32_t label_count(uint32_t s) const;
     uint32_t label_reference(uint32_t s, uint32_t k) const;
     bool dispatches(uint32_t s) const;
+    /* a function here is always_inline (AstSymbolFlagAlwaysInline): its
+       calls are inlined at -O0 too */
+    void always_inline_note()
+    {
+        always_inline = true;
+    }
+    bool has_always_inline() const
+    {
+        return always_inline;
+    }
     /* s's debug events (NamedBlocks); null: none, count set */
     const uint32_t *debug_events(uint32_t s, uint32_t &count) const;
     vir::Target target() const
@@ -713,6 +723,7 @@ class PrebuiltFunctions
 
   private:
     vir::Unit unit{};
+    bool always_inline;           /* always_inline_note */
     Array<uint8_t> stack_objects; /* by symbol: 1 an object, 2
                                      no_stack_protector */
     Array<uint32_t> by_symbol;    /* symbol -> function + 1 */

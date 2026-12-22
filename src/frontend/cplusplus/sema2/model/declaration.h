@@ -109,11 +109,15 @@ struct SymbolAttributes {
     bool gnu_inline = false;
     /* its calls are inlined whatever the optimization */
     bool always_inline = false;
+    /* its calls are never inlined */
+    bool noinline = false;
     /* overloadable: its name is mangled though its linkage is C's */
     bool overloadable = false;
     /* a call of it throws nothing (its type does not say so) */
     bool nothrow = false;
     SymbolVisibility visibility = SymbolVisibility::Unsaid;
+    /* type_visibility: of a class's virtual tables and type_info alone */
+    SymbolVisibility type_visibility = SymbolVisibility::Unsaid;
     /* [dcl.align], aligned(N): the strictest alignment asked for in bytes
        (0: none; also a class's or data member's), and whether alignas
        asked */
@@ -150,10 +154,13 @@ struct SymbolAttributes {
         used = used || other.used;
         gnu_inline = gnu_inline || other.gnu_inline;
         always_inline = always_inline || other.always_inline;
+        noinline = noinline || other.noinline;
         overloadable = overloadable || other.overloadable;
         nothrow = nothrow || other.nothrow;
         if (other.visibility != SymbolVisibility::Unsaid)
             visibility = other.visibility;
+        if (other.type_visibility != SymbolVisibility::Unsaid)
+            type_visibility = other.type_visibility;
         alignas_ = alignas_ || other.alignas_;
         alignment = std::max(alignment, other.alignment);
         if (other.dependent_alignment)
@@ -163,6 +170,14 @@ struct SymbolAttributes {
             alignment_limit = other.alignment_limit;
         if (other.alias_alignment)
             alias_alignment = other.alias_alignment;
+    }
+    /* what it asks besides a visibility */
+    SymbolAttributes without_visibility() const
+    {
+        SymbolAttributes rest = *this;
+        rest.visibility = SymbolVisibility::Unsaid;
+        rest.type_visibility = SymbolVisibility::Unsaid;
+        return rest;
     }
     /* what it asks besides an alignment */
     SymbolAttributes without_alignment() const

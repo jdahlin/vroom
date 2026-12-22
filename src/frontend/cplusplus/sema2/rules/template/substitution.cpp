@@ -2147,6 +2147,23 @@ Checked Substitution::bind(Statement pattern, Variable e)
     return done;
 }
 
+/* [dcl.constexpr]/10, [dcl.constinit]/2: a local variable's initializer,
+   checked once the arguments are known */
+Checked Substitution::initialized(Variable instance, Expression value)
+{
+    Location at = instance.where();
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable, .place = at});
+    if (Checked checked = initialization.check_constexpr(at, instance, value);
+        !checked)
+        return checked;
+    if (Checked checked = initialization.check_constinit(at, instance, value);
+        !checked)
+        return checked;
+    context.initialize_variable(instance, value);
+    return done;
+}
+
 Analysed<Statement> Substitution::declaration_statement(Statement pattern)
 {
     Scope block = context.scope();
@@ -2169,9 +2186,16 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                 {.duration = variable.storage_duration(),
                  .constexpr_ = variable.is_constexpr(),
                  .internal = false,
-                 .defined = true});
+                 .defined = true,
+                 .constinit_ = variable.is_constinit(),
+                 .thread_ = variable.is_thread_local()});
             rename(variable, instance);
-            context.initialize_variable(instance, found->initializer);
+            if (Checked aligned = TemplateRules(context).instantiate_alignment(
+                    *this, variable, instance, found->type);
+                !aligned)
+                return aligned.failure();
+            if (Checked made = initialized(instance, found->initializer); !made)
+                return made.failure();
             continue;
         }
         auto declared_substituted = type(variable.type());
@@ -2215,15 +2239,8 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
             if (auto array = declared->as_array();
                 array && !array->has_bound() && value->type().as_array())
                 context.complete_variable_type(instance, value->type());
-            if (Checked checked = initialization.check_constexpr(
-                    variable.where(), instance, *value);
-                !checked)
-                return checked.failure();
-            if (Checked checked = initialization.check_constinit(
-                    variable.where(), instance, *value);
-                !checked)
-                return checked.failure();
-            context.initialize_variable(instance, *value);
+            if (Checked made = initialized(instance, *value); !made)
+                return made.failure();
         } else if (variable.type().is_instantiation_dependent()) {
             /* [dcl.init]/7: default-initialized by its class's default
                constructor, chosen now */

@@ -312,6 +312,9 @@ Evaluated Evaluator::probe(Expression e)
         known = probed.value == 0 ||
                 (probed.address().base() == Base::StringLiteral &&
                  probed.address().offset() == 0);
+    /* [impl.clang]: a condition's: the code asks again */
+    if (!known && dynamic_initializer)
+        return violated(Violation::None, e);
     return value(static_cast<uint64_t>(known));
 }
 

@@ -322,6 +322,8 @@ void Lowering::initialize_object(Expression initializer, Value at,
             b.copy(at, layout.alignment, from,
                    alignment_of(initializer.operand(), layout.alignment),
                    layout.size);
+        else if (back_end.is_unoptimized())
+            object_named(initializer.operand());
         /* [class.copy.ctor]/14: the subobjects are copied; the virtual
            table pointer is the new object's class's */
         if (c && !base && c->is_polymorphic())

@@ -138,7 +138,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
        nonnull, returns_nonnull, alloc_size, alloc_align, malloc, pure,
        const, warn_unused_result, format, sentinel, access, nonstring,
        error and warning (a call's diagnostic); inlining and placement
-       hints: noinline, cold, hot, leaf, artificial,
+       hints: cold, hot, leaf, artificial,
        externally_visible, nodebug, noipa, noclone, no_instrument_function
        and the sanitizers' */
     hint("unused"),
@@ -157,7 +157,6 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("nonstring"),
     hint("error"),
     hint("warning"),
-    hint("noinline"),
     hint("cold"),
     hint("hot"),
     hint("leaf"),
@@ -314,6 +313,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "functions", "ext:gnu_attributes", true),
     rule("always_inline", AttributeMeaning::AlwaysInline, vendor, function,
          "functions", "ext:gnu_attributes", true),
+    rule("noinline", AttributeMeaning::Noinline, vendor, function,
+         "functions and statements", "ext:gnu_attributes", true),
     rule("aligned", AttributeMeaning::Aligned, vendor, anything, "",
          "ext:gnu_attributes", true),
     rule("packed", AttributeMeaning::Packed, vendor, anything, "",
@@ -367,7 +368,9 @@ Analysed<Name> string_argument(Context &context,
 }
 
 /* [ext:gnu_attributes] visibility("default"), "hidden", "internal" (hidden
-   too, [impl.clang]) or "protected" of a function's or variable's symbol */
+   too, [impl.clang]) or "protected" of a function's or variable's symbol, or
+   of the symbols of a class's or namespace's members; type_visibility of a
+   type's own (where nothing is declared, only the default) */
 Checked visibility(Context &context, const syntax::SyntaxAttribute &a,
                    AttributeSubject subject,
                    Optional<AttributeEffects &> effects)
@@ -382,17 +385,20 @@ Checked visibility(Context &context, const syntax::SyntaxAttribute &a,
         value = SymbolVisibility::Hidden;
     else if (token && context.spells(only, "\"protected\""))
         value = SymbolVisibility::Protected;
-    /* (every symbol's without -fvisibility, which sema2 has none of) */
-    if (value == SymbolVisibility::Default &&
-        (!effects || subject == AttributeSubject::Class))
+    bool known = subject == AttributeSubject::Declared ||
+                 subject == AttributeSubject::Function ||
+                 subject == AttributeSubject::Variable ||
+                 subject == AttributeSubject::Class ||
+                 subject == AttributeSubject::Namespace;
+    if (value == SymbolVisibility::Default && (!effects || !known))
         return done;
-    bool of_symbol = subject == AttributeSubject::Declared ||
-                     subject == AttributeSubject::Function ||
-                     subject == AttributeSubject::Variable;
-    if (value == SymbolVisibility::Unsaid || !effects || !of_symbol)
+    if (value == SymbolVisibility::Unsaid || !effects || !known)
         return context.not_yet(a.name, "ext:gnu_attributes",
                                "a visibility other than default");
-    effects->symbol.visibility = value;
+    if (context.attribute_token(a).names("type_visibility"))
+        effects->symbol.type_visibility = value;
+    else
+        effects->symbol.visibility = value;
     return done;
 }
 
@@ -491,6 +497,9 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
         return done;
     case AttributeMeaning::AlwaysInline:
         effects.symbol.always_inline = true;
+        return done;
+    case AttributeMeaning::Noinline:
+        effects.symbol.noinline = true;
         return done;
     case AttributeMeaning::Overloadable:
         effects.symbol.overloadable = true;
@@ -688,6 +697,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Nothrow:
     case AttributeMeaning::Overloadable:
     case AttributeMeaning::AlwaysInline:
+    case AttributeMeaning::Noinline:
     case AttributeMeaning::Aligned:
     case AttributeMeaning::Packed:
     case AttributeMeaning::Mode:
@@ -695,7 +705,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         if (effects)
             return effect(context, a, r.meaning, *effects);
         /* (it changes nothing where a function is not declared) */
-        if (r.meaning == AttributeMeaning::AlwaysInline)
+        if (r.meaning == AttributeMeaning::AlwaysInline ||
+            r.meaning == AttributeMeaning::Noinline)
             return done;
         break;
     /* [abi:mangle.abi-tag]: a namespace's tags are not in its members'
@@ -732,15 +743,19 @@ struct EachAttribute {
 
 struct FindNoreturn {
     Context &context;
-    bool found = false;
+    NoreturnAttribute found{};
 
     void operator()(const syntax::SyntaxAttribute &a)
     {
         if (a.other)
             return;
         SourceReader::AttributeToken token = context.attribute_token(a);
-        found = found ||
-                (token.scope == Namespace::None && token.names("noreturn"));
+        if (!token.names("noreturn"))
+            return;
+        if (token.scope == Namespace::None)
+            found.standard = true;
+        else
+            found.vendor = true;
     }
 };
 
@@ -783,7 +798,7 @@ bool has_vector_size(Context &context, SyntaxElement seq)
     return find.found;
 }
 
-bool has_noreturn(Context &context, SyntaxElement seq)
+NoreturnAttribute noreturn_attribute(Context &context, SyntaxElement seq)
 {
     FindNoreturn find{.context = context};
     syntax::each_attribute(seq, find);

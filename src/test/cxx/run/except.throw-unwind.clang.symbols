@@ -1,0 +1,9 @@
+_ZL6middlei local
+_ZL7throweri local
+_ZN5NoisyD2Ev weak comdat
+_ZTI4Base weak comdat
+_ZTI7Derived weak comdat
+_ZTS4Base weak comdat
+_ZTS7Derived weak comdat
+__clang_call_terminate weak comdat hidden
+main global

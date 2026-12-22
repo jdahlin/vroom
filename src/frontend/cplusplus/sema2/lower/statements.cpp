@@ -181,6 +181,9 @@ void Lowering::goto_label(Label label, FunctionBuilder &b)
 void Lowering::unreached_variables(Statement s, FunctionBuilder &b)
 {
     for (Variable v : s.variables()) {
+        if (v.storage_duration() == StorageDuration::Static && !v.binding() &&
+            back_end.is_unoptimized())
+            static_local(v, b);
         if (v.storage_duration() == StorageDuration::Static ||
             v.initializer() || v.type().as_reference())
             continue;
@@ -190,10 +193,15 @@ void Lowering::unreached_variables(Statement s, FunctionBuilder &b)
 }
 
 /* the value of a condition, a full-expression ([intro.execution]/5) */
-Value Lowering::condition_value(Expression condition, FunctionBuilder &b)
+Value Lowering::condition_value(Expression condition, bool only_tested,
+                                FunctionBuilder &b)
 {
     uint32_t mark = live.size();
-    Value value = expression(condition, b);
+    Value value;
+    if (only_tested)
+        value = tested(condition, b);
+    else
+        value = expression(condition, b);
     end_full_expression(mark, b);
     /* (one that does not return, and what follows is reached by a label) */
     if (b.is_terminated())
@@ -223,8 +231,12 @@ void Lowering::loop(Statement s, FunctionBuilder &b)
     b.place(test);
     if (auto declared = s.condition_declaration())
         statement(*declared, b);
-    if (auto condition = s.loop_condition()) {
-        Value value = condition_value(*condition, b);
+    /* (a loop only a break ends: what follows it is reached by one alone) */
+    bool ends = false;
+    if (auto condition = s.loop_condition();
+        condition && !constant(*condition).value_or(0)) {
+        ends = true;
+        Value value = condition_value(*condition, false, b);
         if (failed)
             return;
         Label ended = exit;
@@ -244,6 +256,7 @@ void Lowering::loop(Statement s, FunctionBuilder &b)
                          .break_mark = iteration,
                          .mark = live.size()});
     substatement(s.body(), b);
+    ends = ends || jump_targets[jump_targets.size() - 1].left;
     jump_targets.resize(jump_targets.size() - 1);
     b.place(advance);
     if (auto increment = s.increment()) {
@@ -254,7 +267,64 @@ void Lowering::loop(Statement s, FunctionBuilder &b)
     end_scope(iteration, b);
     if (!b.is_terminated())
         b.branch(test);
-    b.place(exit);
+    if (ends)
+        b.place(exit);
+    end_scope(mark, b);
+}
+
+/* [stmt.switch]/5 of the value `known`: the body from the label it matches
+   on; the other labels lead nowhere */
+void Lowering::decided_switch(Statement s, uint64_t known, uint32_t mark,
+                              FunctionBuilder &b)
+{
+    using codegen::gen::Label;
+    struct Match {
+        uint64_t known;
+        bool is_signed;
+        Optional<Statement> matched, fallback;
+        bool within(uint64_t first, uint64_t last) const
+        {
+            if (!is_signed)
+                return first <= known && known <= last;
+            auto value = static_cast<int64_t>(known);
+            return static_cast<int64_t>(first) <= value &&
+                   value <= static_cast<int64_t>(last);
+        }
+        void operator()(Statement label)
+        {
+            if (label.is_default())
+                fallback = label;
+            auto first = label.case_value();
+            if (first && within(*first, label.case_last().value_or(*first)))
+                matched = label;
+        }
+    };
+    Type type = s.loop_condition()->type();
+    Match match{.known = known,
+                .is_signed = context.is_signed(type.representation())};
+    each_case(s.body(), match);
+    case_taken = match.matched;
+    if (!case_taken)
+        case_taken = match.fallback;
+    Restore<uint32_t> outer_mark(switch_mark, live.size());
+    Label body = b.label();
+    Label exit = b.label();
+    if (case_taken)
+        b.branch(body);
+    else
+        b.branch(exit);
+    case_entry = body;
+    jump_targets.append({.break_to = exit,
+                         .continue_to = exit,
+                         .continues = false,
+                         .break_mark = live.size(),
+                         .mark = live.size()});
+    substatement(s.body(), b);
+    bool ends = !case_taken || !b.is_terminated() ||
+                jump_targets[jump_targets.size() - 1].left;
+    jump_targets.resize(jump_targets.size() - 1);
+    if (ends)
+        b.place(exit);
     end_scope(mark, b);
 }
 
@@ -272,7 +342,16 @@ void Lowering::switch_statement(Statement s, FunctionBuilder &b)
         refuse(condition.where(), "stmt.switch", "a condition of this type");
         return;
     }
-    Value value = condition_value(condition, b);
+    /* [impl.clang]: a constant condition is not evaluated, nor are the
+       statements only another label leads to made */
+    Restore<bool> outer_decided(case_decided, false);
+    Restore<Optional<Statement>> outer_taken(case_taken, none_value);
+    if (auto known = decided(condition)) {
+        case_decided = true;
+        decided_switch(s, static_cast<uint64_t>(*known), mark, b);
+        return;
+    }
+    Value value = condition_value(condition, false, b);
     if (failed)
         return;
     uint32_t bytes = codegen::gen::scalar_size(*scalar);
@@ -348,6 +427,17 @@ void Lowering::switch_statement(Statement s, FunctionBuilder &b)
    matched case label" */
 void Lowering::case_label(Statement s, FunctionBuilder &b)
 {
+    /* (a decided switch's: control comes here from the statement before,
+       and to the label taken from the switch) */
+    if (case_decided) {
+        if (case_taken == s && live.size() != switch_mark)
+            refuse(s.where(), "stmt.dcl",
+                   "a case label past an object with a destructor");
+        if (case_taken == s)
+            b.place(case_entry);
+        statement(s.labeled(), b);
+        return;
+    }
     /* (a jump past the declaration of an object with a destructor would
        destroy one never made: [stmt.dcl]/3 allows it of none) */
     if (live.size() != switch_mark)
@@ -365,10 +455,11 @@ void Lowering::case_label(Statement s, FunctionBuilder &b)
    objects are destroyed; then the jump */
 void Lowering::jump_out(bool is_break, FunctionBuilder &b)
 {
-    for (const JumpTarget &target : std::views::reverse(jump_targets)) {
+    for (JumpTarget &target : std::views::reverse(jump_targets)) {
         if (!is_break && !target.continues)
             continue;
         if (is_break) {
+            target.left = true;
             destroy_live(target.break_mark, live.size(), b);
             b.branch(target.break_to);
         } else {

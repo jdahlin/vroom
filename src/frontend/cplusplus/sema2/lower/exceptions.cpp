@@ -230,7 +230,7 @@ void Lowering::unwind_block(uint32_t node, FunctionBuilder &b)
     go_on_unwinding(outer, b);
 }
 
-void Lowering::finish_unwinding(FunctionBuilder &b)
+void Lowering::finish_unwinding(Location at, FunctionBuilder &b)
 {
     b.unwind_to({});
     cleaning_up = true;
@@ -256,20 +256,45 @@ void Lowering::finish_unwinding(FunctionBuilder &b)
     }
     if (terminate_block) {
         b.place(*terminate_block);
-        codegen::gen::Signature begin;
-        begin.result(Scalar::Ptr);
-        begin.parameter(Scalar::Ptr);
+        codegen::gen::Signature signature;
+        signature.parameter(Scalar::Ptr);
         Value exception =
             b.to_piece(b.load(pointer_at(*exception_slot)), Scalar::Ptr);
-        (void)b.call(
-            b.symbol_address(exception_symbols->begin_catch.reference()), begin,
-            &exception, 1, Scalar::Ptr, true);
-        codegen::gen::Signature terminate;
-        (void)b.call(b.symbol_address(exception_symbols->terminate.reference()),
-                     terminate, Scalar::I32, false);
+        if (!terminating) {
+            static constexpr const char *name = "__clang_call_terminate";
+            terminating = back_end.inline_function(name, strlen(name));
+            terminating_at = at;
+            back_end.visibility(*terminating, "hidden");
+        }
+        (void)b.call(b.symbol_address(terminating->reference()), signature,
+                     &exception, 1, Scalar::I32, false);
         b.trap();
     }
     cleaning_up = false;
+}
+
+/* [impl.clang]: __clang_call_terminate(exception), one in the program:
+   the exception is handled ([abi:eh-2.5.3]), and std::terminate called */
+void Lowering::terminating_body()
+{
+    terminating_defined = true;
+    codegen::gen::Signature signature;
+    signature.parameter(Scalar::Ptr);
+    vir::Function built{};
+    FunctionBuilder b(&built, back_end.target(), terminating->reference(),
+                      signature, back_end.windows());
+    begin_generated();
+    codegen::gen::Signature begin;
+    begin.result(Scalar::Ptr);
+    begin.parameter(Scalar::Ptr);
+    Value exception = b.parameter(0, Scalar::Ptr);
+    (void)b.call(b.symbol_address(exception_symbols->begin_catch.reference()),
+                 begin, &exception, 1, Scalar::Ptr, true);
+    codegen::gen::Signature terminate;
+    (void)b.call(b.symbol_address(exception_symbols->terminate.reference()),
+                 terminate, Scalar::I32, false);
+    b.trap();
+    (void)end_generated(*terminating, built, *terminating_at, b);
 }
 
 void Lowering::clean_up(const LiveObject &entry, FunctionBuilder &b)

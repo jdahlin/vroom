@@ -179,6 +179,12 @@ EvaluationResult Evaluator::probe_operand(Expression prvalue)
     return evaluate(prvalue);
 }
 
+EvaluationResult Evaluator::evaluate_condition(Expression prvalue)
+{
+    Restore<bool> dynamic(dynamic_initializer, true);
+    return probe_operand(prvalue);
+}
+
 EvaluationResult Evaluator::definition(Function f, Statement body)
 {
     return outermost([&] {

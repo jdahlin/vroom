@@ -27,12 +27,21 @@ void SpecialMemberRules::inherit_constructors(Class c)
             usings.append(d);
     if (usings.empty())
         return;
-    context.inherits_constructors(c);
-    EnteredScope members(context, c.members());
     /* [class.default.ctor]/1: with no user-declared constructor the class
-       has its own default constructor, which hides the base's */
+       has its own default constructor, which hides the base's;
+       [impl.clang]: with some, too, when it would inherit one */
     bool own_default =
         c.default_constructor_is_implicit() || c.default_constructor();
+    bool inherits_default = false;
+    for (Declaration d : usings) {
+        Class base = *d.as_base_using()->qualifier.as_class();
+        inherits_default = inherits_default ||
+                           base.default_constructor_is_implicit() ||
+                           base.default_constructor();
+    }
+    context.inherits_constructors(c, !own_default && inherits_default);
+    own_default = own_default || inherits_default;
+    EnteredScope members(context, c.members());
     for (Declaration d : usings) {
         Class base = *d.as_base_using()->qualifier.as_class();
         ScratchFrame<Function> inherited(context.scratch);
@@ -45,11 +54,6 @@ void SpecialMemberRules::inherit_constructors(Class c)
                 if (!is_copy_member(*f) &&
                     (!own_default || !f->parameters().empty()))
                     inherited.append(*f);
-        if (!own_default && base.default_constructor_is_implicit() &&
-            !base.default_constructor())
-            (void)context.not_yet(d.where(), "class.inhctor.init",
-                                  "an implicit default constructor "
-                                  "inherited");
         for (Function f : inherited)
             (void)inherited_constructor(c, f, d.where());
     }

@@ -437,6 +437,11 @@ class Context : public Diagnostics
     const char *deleted_text(Function f) const;
     /* [ext:gnu_attributes]: what is asked of the function's or variable's
        symbol (Declaration::add_symbol_attributes) */
+    /* some declaration asks for a visibility other than default */
+    bool asks_visibility() const
+    {
+        return visibility_asked;
+    }
     void set_symbol_attributes(Declaration entity,
                                const SymbolAttributes &asked);
     /* the current scope is in the class-specifier or a member's declarator
@@ -743,10 +748,12 @@ class Context : public Diagnostics
     void keep_static_assert(Location at, MemberAssertion assertion);
     /* [namespace.udecl]: a class template's using-declarator */
     Declaration declare_base_using(Location at, Name name, BaseUsing using_);
-    /* [dcl.init.aggr]/1.1: `c` has a using-declarator of constructors */
-    void inherits_constructors(Class c)
+    /* [dcl.init.aggr]/1.1: `c` has a using-declarator of constructors;
+       `with_default`: a default constructor and none of its own */
+    void inherits_constructors(Class c, bool with_default)
     {
         get_record(c).inherits_constructors = true;
+        get_record(c).inherits_default_constructor = with_default;
     }
     /* [namespace.udecl]/14: `introduction`, a using-declaration's in this
        class, is hidden by a member of the class */
@@ -935,6 +942,14 @@ class Context : public Diagnostics
     /* (by closure; the back end's, asked of a finished analysis) */
     mutable Table<ClosureIndex, UnitNumbers> closure_numbers;
     mutable uint32_t namespace_closures = 0;
+    /* [impl.clang]: the generic lambda's call operator that a call at `at`
+       instantiates at once is named there, before the function the call is
+       in */
+    struct NamedEarly {
+        DeclarationIndex closure;
+        Location at;
+    };
+    Table<Index<struct NamedEarlyTag>, NamedEarly> named_early;
     /* [expr.prim.id.unqual]/2: `e`, a name, is the expression `as` */
     void name_captured(Expression e, Expression as);
     /* [expr.context]/1: how many unevaluated operands enclose what is being
@@ -1085,6 +1100,7 @@ class Context : public Diagnostics
     void enter_block();
     Storage storage;
     Table<Index<struct ExplicitTag>, DeclarationIndex> explicit_instantiations;
+    bool visibility_asked = false;
     OwnedArray<ConstructedClass> constructed_classes;
     Scope current;
     /* [basic.scope.namespace]/4: the first region made */

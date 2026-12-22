@@ -1057,7 +1057,9 @@ void Mangler::unqualified_name(Declaration entity)
                     itanium::Terminal::CI1CompleteInheritingConstructor);
             else
                 writer.write(itanium::Terminal::CI2BaseInheritingConstructor);
-            type(Type::of_class(*inherited.object_class()));
+            /* ([impl.clang]: its name, never a <substitution>, nor one
+               later) */
+            name(*inherited.object_class());
             return;
         }
         if (complete_constructor)

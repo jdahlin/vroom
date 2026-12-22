@@ -1,0 +1,12 @@
+_Z12into_skippedi global
+_Z4madeILi105EEiv weak comdat
+_Z4madeILi106EEiv weak comdat
+_Z4madeILi107EEiv weak comdat
+_Z6chosenb global
+_Z6largerRKii weak comdat
+_Z9unreachedv global
+_ZL9leave_gnui local
+_ZN7Counted5leaveEv weak comdat
+_ZN7Counted5valueEv weak comdat
+_ZN7CountedD2Ev weak comdat
+main global

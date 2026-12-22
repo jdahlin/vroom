@@ -61,6 +61,7 @@ enum class AttributeMeaning : uint8_t {
     Nothrow,
     Overloadable,
     AlwaysInline,
+    Noinline,
     Mode,
     /* GNU's vector_size and clang's ext_vector_type, of a type */
     Vector,
@@ -177,8 +178,12 @@ Analysed<uint32_t> vector_lanes(Context &context, Location at, Type element,
 /* `seq` has a vector_size or an ext_vector_type */
 bool has_vector_size(Context &context, SyntaxElement seq);
 
-/* [dcl.attr.noreturn]: `seq` has the standard noreturn attribute */
-bool has_noreturn(Context &context, SyntaxElement seq);
+/* [dcl.attr.noreturn]: whether the standard noreturn attribute is in `seq`,
+   and GNU's, which any declaration may have ([ext:gnu_attributes]) */
+struct NoreturnAttribute {
+    bool standard = false, vendor = false;
+};
+NoreturnAttribute noreturn_attribute(Context &context, SyntaxElement seq);
 /* [ext:gnu_attributes]: `seq` has __attribute__((nonnull)) */
 bool has_nonnull(Context &context, SyntaxElement seq);
 

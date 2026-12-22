@@ -744,9 +744,8 @@ ComparisonRules::three_way_step(Expression x, Expression y, Compared &so_far)
 }
 
 /* static_cast<R>(`value`), R the class `returns`; none when it is not
-   valid.  Of two standard categories: the conversion functions
-   ([cmp.strongord], [cmp.weakord]) keep less, greater and equivalent, whose
-   representations are the same */
+   valid: of two standard categories, to a stronger one ([cmp.strongord],
+   [cmp.weakord]: conversion functions to the weaker) */
 Analysed<Optional<Expression>> ComparisonRules::converted(Expression value,
                                                           Class returns)
 {
@@ -756,28 +755,13 @@ Analysed<Optional<Expression>> ComparisonRules::converted(Expression value,
         return Optional<Expression>(value);
     auto from = categories.of(value.type());
     auto to = categories.of(type);
-    if (!from || !to) {
-        auto cast = ExpressionRules(context).explicit_conversion(
-            at, type, value, WrittenCast::Static);
-        if (!cast)
-            return cast.failure();
-        return Optional<Expression>(*cast);
-    }
-    if (*to > *from)
+    if (from && to && *to > *from)
         return Optional<Expression>();
-    for (const char *name : {"less", "equivalent", "greater"}) {
-        auto given = categories.represented(at, *value.type().as_class(), name);
-        if (!given)
-            return given.failure();
-        auto wanted = categories.represented(at, returns, name);
-        if (!wanted)
-            return wanted.failure();
-        if (*given != *wanted)
-            return context.not_yet(at, "class.spaceship",
-                                   "comparison categories of different "
-                                   "representations");
-    }
-    return Optional<Expression>(new (context) BitCastNode(at, type, value));
+    auto cast = ExpressionRules(context).explicit_conversion(
+        at, type, value, WrittenCast::Static);
+    if (!cast)
+        return cast.failure();
+    return Optional<Expression>(*cast);
 }
 
 /* [class.spaceship]/1: the synthesized three-way comparison by == and <,
@@ -842,17 +826,10 @@ Checked ComparisonRules::finish_three_way(ScratchFrame<Statement> &statements,
 {
     ComparisonCategoryRules categories(context);
     Type type = Type::of_class(returns);
-    Class from = returns;
-    if (!categories.of(type)) {
-        auto strong = categories.needed(at, ComparisonCategory::Strong);
-        if (!strong)
-            return strong.failure();
-        from = *strong;
-    }
-    const char *equal_name = "equivalent";
-    if (categories.of(Type::of_class(from)) == ComparisonCategory::Strong)
-        equal_name = "equal";
-    auto equal = categories.value(at, from, equal_name);
+    auto strong = categories.needed(at, ComparisonCategory::Strong);
+    if (!strong)
+        return strong.failure();
+    auto equal = categories.value(at, *strong, "equal");
     if (!equal)
         return equal.failure();
     auto value = converted(*equal, returns);

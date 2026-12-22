@@ -14,3 +14,10 @@ constexpr int main()          /* [basic.start.main]/3 */
 {
     return 0;
 }
+/* /10: a deduced type's too, once the arguments are known */
+template <class T> int doubled(T t)
+{
+    constexpr auto twice = t + t;
+    return twice;
+}
+int six = doubled(3);

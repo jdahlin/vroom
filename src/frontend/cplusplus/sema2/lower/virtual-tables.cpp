@@ -164,16 +164,22 @@ Symbol Lowering::vtable_data(const VtableRequest &asked,
         }
         offset += 8;
     }
+    if (back_end.is_unoptimized() && !asked.construction())
+        for (const VtableComponent &entry : layout.beside)
+            back_end.named(thunk_symbol(entry));
     /* [temp.explicit]/11: an explicit instantiation definition's, used here
        or not */
     Explicitly how = Explicitly::No;
     bool kept = !asked.construction() && instantiated(asked.of, how) &&
                 how == Explicitly::Instantiated;
-    return back_end.defined_data(name.data(), name.size(), bytes.data(), size,
-                                 8,
-                                 CheckedSpan<const cc::RawRelocation>(
-                                     relocations.data(), relocations.size()),
-                                 table_linkage(home), kept);
+    Symbol made =
+        back_end.defined_data(name.data(), name.size(), bytes.data(), size, 8,
+                              CheckedSpan<const cc::RawRelocation>(
+                                  relocations.data(), relocations.size()),
+                              table_linkage(home), kept);
+    if (home != TableHome::Unit)
+        type_symbol_visibility(made, Type::of_class(asked.within));
+    return made;
 }
 
 /* [abi:vague-vtable]: in the unit of the key function's definition, else
@@ -191,6 +197,7 @@ Symbol Lowering::vtable_symbol(Class c)
         uint32_t size = 8 * VtableLayout(asked).components.size();
         Symbol declared =
             back_end.declared_bytes(name.data(), name.size(), size, 8);
+        declared_type_visibility(declared, Type::of_class(c));
         symbols_of(c).vtable = declared;
         return declared;
     }
@@ -217,6 +224,7 @@ Symbol Lowering::vtt_symbol(Class c)
     if (home == TableHome::Elsewhere) {
         Symbol declared =
             back_end.declared_bytes(name.data(), name.size(), size, 8);
+        declared_type_visibility(declared, Type::of_class(c));
         symbols_of(c).vtt = declared;
         return declared;
     }
@@ -247,6 +255,8 @@ Symbol Lowering::vtt_symbol(Class c)
                               CheckedSpan<const cc::RawRelocation>(
                                   relocations.data(), relocations.size()),
                               table_linkage(home), true);
+    if (home != TableHome::Unit)
+        type_symbol_visibility(made, Type::of_class(c));
     symbols_of(c).vtt = made;
     return made;
 }
@@ -340,6 +350,7 @@ Symbol Lowering::typeinfo_symbol(Class c)
     if (home == TableHome::Elsewhere) {
         Symbol declared =
             back_end.declared_bytes(name.data(), name.size(), size, 8);
+        declared_type_visibility(declared, Type::of_class(c));
         symbols_of(c).typeinfo = declared;
         return declared;
     }
@@ -356,6 +367,8 @@ Symbol Lowering::typeinfo_symbol(Class c)
     Symbol name_made = back_end.defined_data(
         name_symbol.data(), name_symbol.size(), text.data(), text.size(), 1, {},
         table_linkage(home));
+    if (home != TableHome::Unit)
+        type_symbol_visibility(name_made, Type::of_class(c));
     /* the type_info class's virtual table, defined by the C++ library */
     static constexpr std::array<const char *, 3> library_names = {
         "_ZTVN10__cxxabiv117__class_type_infoE",
@@ -406,6 +419,8 @@ Symbol Lowering::typeinfo_symbol(Class c)
                               CheckedSpan<const cc::RawRelocation>(
                                   relocations.data(), relocations.size()),
                               table_linkage(home));
+    if (home != TableHome::Unit)
+        type_symbol_visibility(made, Type::of_class(c));
     symbols_of(c).typeinfo = made;
     return made;
 }
@@ -554,6 +569,7 @@ Symbol Lowering::destructor_symbol(Class c, bool complete)
     bool emitted = false;
     Symbol made =
         variant_symbol(declared, unit_local(c, mangler), name, emitted);
+    variant_visibility(made, declared, c);
     symbols_of(c).complete = made;
     if (emitted)
         destructor_bodies.append({.of = c, .deleting = false, .symbol = made});
@@ -582,6 +598,7 @@ Symbol Lowering::deleting_destructor(Class c)
     bool emitted = false;
     Symbol made =
         variant_symbol(declared, unit_local(c, mangler), name, emitted);
+    variant_visibility(made, declared, c);
     symbols_of(c).deleting = made;
     if (emitted)
         destructor_bodies.append({.of = c, .deleting = true, .symbol = made});
@@ -614,6 +631,7 @@ Symbol Lowering::thunk_symbol(const VtableComponent &entry)
         of = *target;
     Symbol symbol =
         variant_symbol(target, unit_local(of, mangler), name, emitted);
+    variant_visibility(symbol, target, *entry.of);
     thunks.append({.entry = entry, .symbol = symbol, .emitted = emitted});
     return symbol;
 }

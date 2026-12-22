@@ -367,9 +367,9 @@ emit/constant-data.cpp:ConstantData::reference_type	5	lowering	unclassified
 emit/constant-data.cpp:ConstantData::remembered	7	lowering	unclassified
 emit/constant-data.cpp:ConstantData::temporary_of_member	16	lowering	unclassified
 emit/constant-data.cpp:ConstantData::verdict	8	lowering	unclassified
-emit/definition-policy.cpp:definition_policy	35	lowering	unclassified
-emit/definition-policy.cpp:definition_waits_for_use	28	lowering	unclassified
-emit/definition-policy.cpp:implicit_trivial_default_constructor	8	lowering	unclassified
+emit/definition-policy.cpp:definition_policy	35	lowering	ported	lower/lowering.cpp:made_where_used	test: sema2-folded-conditions, vir-direct-always-inline (symbols)
+emit/definition-policy.cpp:definition_waits_for_use	28	lowering	ported	lower/lowering.cpp:made_where_used	test: sema2-folded-conditions, vir-direct-always-inline (symbols)
+emit/definition-policy.cpp:implicit_trivial_default_constructor	8	lowering	ported	lower/lowering.cpp:made_where_used	test: sema2-folded-conditions, vir-direct-always-inline (symbols)
 emit/definitions.cpp:analysis_complete	38	lowering	unclassified
 emit/definitions.cpp:emission::CEmitter::address_point	16	lowering	unclassified
 emit/definitions.cpp:emission::CEmitter::asm_statement	13	lowering	unclassified
@@ -488,47 +488,47 @@ emit/raw-object.cpp:is_character_type	15	lowering	unclassified
 emit/statements.cpp:emission::CEmitter::asm_statement	92	lowering	unclassified
 emit/statements.cpp:emission::CEmitter::label	13	lowering	unclassified
 emit/statements.cpp:emission::CEmitter::unreached_static	16	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::declare_atexit	33	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::dynamic_initialization	79	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::exports_thread_wrapper	4	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::generated_function	13	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::global_initializer	65	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::guard_symbol	59	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::guarded_static_symbols	28	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::local_function	13	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::mark_used	5	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::needs_thread_wrapper	9	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::null_object_data	9	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::runtime_symbol	17	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::static_destruction	30	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::static_zero_initialization	11	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::thread_entry	41	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::thread_initialization	13	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::thread_initializer	67	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::thread_result	7	lowering	unclassified
-emit/static-storage.cpp:emission::CEmitter::thread_symbol	47	lowering	unclassified
+emit/static-storage.cpp:emission::CEmitter::declare_atexit	33	lowering	replaced	lower/back-end.cpp lower/lowering.cpp:runtime_call	symbols are made by the calls that use them; test: static-destruction
+emit/static-storage.cpp:emission::CEmitter::dynamic_initialization	79	lowering	partial	lower/static-storage.cpp:dynamic_initialization	missing: init_priority; test: class.static.data.inline
+emit/static-storage.cpp:emission::CEmitter::exports_thread_wrapper	4	lowering	missing		thread_local objects initialized or destroyed by code are refused
+emit/static-storage.cpp:emission::CEmitter::generated_function	13	lowering	ported	lower/static-storage.cpp	test: static-destruction (__cxx_global_array_dtor numbering)
+emit/static-storage.cpp:emission::CEmitter::global_initializer	65	lowering	partial	lower/static-storage.cpp	missing: init_priority; test: class.static.data.inline, basic.start.static-constexpr-before-dynamic
+emit/static-storage.cpp:emission::CEmitter::guard_symbol	59	lowering	ported	lower/static-storage.cpp:guard_variable	test: class.static.data.inline, implicit-move-converting (symbols)
+emit/static-storage.cpp:emission::CEmitter::guarded_static_symbols	28	lowering	replaced	lower/back-end.cpp lower/lowering.cpp:runtime_call	symbols are made by the calls that use them; test: static-destruction
+emit/static-storage.cpp:emission::CEmitter::local_function	13	lowering	replaced	lower/back-end.cpp lower/lowering.cpp:runtime_call	symbols are made by the calls that use them; test: static-destruction
+emit/static-storage.cpp:emission::CEmitter::mark_used	5	lowering	replaced	lower/back-end.cpp lower/lowering.cpp:runtime_call	symbols are made by the calls that use them; test: static-destruction
+emit/static-storage.cpp:emission::CEmitter::needs_thread_wrapper	9	lowering	missing		thread_local objects initialized or destroyed by code are refused
+emit/static-storage.cpp:emission::CEmitter::null_object_data	9	lowering	ported	lower/static-storage.cpp:zero_contents	test: sema2-run (null data member pointers in static objects)
+emit/static-storage.cpp:emission::CEmitter::runtime_symbol	17	lowering	replaced	lower/back-end.cpp lower/lowering.cpp:runtime_call	symbols are made by the calls that use them; test: static-destruction
+emit/static-storage.cpp:emission::CEmitter::static_destruction	30	lowering	partial	lower/static-storage.cpp:initialize_static	missing: no_destroy, thread_local; test: static-destruction
+emit/static-storage.cpp:emission::CEmitter::static_zero_initialization	11	lowering	ported	lower/static-storage.cpp:zero_contents	test: sema2-run (null data member pointers in static objects)
+emit/static-storage.cpp:emission::CEmitter::thread_entry	41	lowering	missing		thread_local objects initialized or destroyed by code are refused
+emit/static-storage.cpp:emission::CEmitter::thread_initialization	13	lowering	missing		thread_local objects initialized or destroyed by code are refused
+emit/static-storage.cpp:emission::CEmitter::thread_initializer	67	lowering	missing		thread_local objects initialized or destroyed by code are refused
+emit/static-storage.cpp:emission::CEmitter::thread_result	7	lowering	missing		thread_local objects initialized or destroyed by code are refused
+emit/static-storage.cpp:emission::CEmitter::thread_symbol	47	lowering	missing		thread_local objects initialized or destroyed by code are refused
 emit/string-literal-data.cpp:predefined_name_data	15	lowering	unclassified
 emit/string-literal-data.cpp:string_literal_data	41	lowering	unclassified
-emit/symbol-attributes.cpp:symbol_attributes_of	58	lowering	unclassified
-emit/symbol-linkage.cpp:symbol_linkage_of	86	lowering	unclassified
-emit/symbol-linkage.cpp:type_without_linkage	34	lowering	unclassified
-emit/symbol-rules.cpp:has_mutable_subobject	17	lowering	unclassified
-emit/symbol-rules.cpp:structor_variant_used	10	lowering	unclassified
-emit/symbol-rules.cpp:structor_with_virtual_bases	7	lowering	unclassified
-emit/symbol-rules.cpp:symbol_object_const	11	lowering	unclassified
-emit/symbol-rules.cpp:symbol_object_written	9	lowering	unclassified
-emit/symbol-rules.cpp:symbol_refusal_early	14	lowering	unclassified
-emit/symbol-rules.cpp:symbol_refusal_entity	12	lowering	unclassified
-emit/symbol-visibility.cpp:VisibilityRules::arguments_visibility	17	lowering	unclassified
-emit/symbol-visibility.cpp:VisibilityRules::attributed_visibility	12	lowering	unclassified
-emit/symbol-visibility.cpp:VisibilityRules::named	8	lowering	unclassified
-emit/symbol-visibility.cpp:VisibilityRules::of_class	12	lowering	unclassified
-emit/symbol-visibility.cpp:VisibilityRules::of_entity	62	lowering	unclassified
-emit/symbol-visibility.cpp:VisibilityRules::type_visibility	47	lowering	unclassified
-emit/symbol-visibility.cpp:flag_visibility	8	lowering	unclassified
-emit/symbol-visibility.cpp:instantiation_visibility_decides	13	lowering	unclassified
-emit/symbol-visibility.cpp:more_restrictive	6	lowering	unclassified
-emit/symbol-visibility.cpp:visibility_rank	8	lowering	unclassified
+emit/symbol-attributes.cpp:symbol_attributes_of	58	lowering	partial	lower/lowering.cpp:symbol_attributes	missing: weak_import, selectany, preserve_most/all, cleanup of a function, nodebug has no effect; test: member-function-section
+emit/symbol-linkage.cpp:symbol_linkage_of	86	lowering	ported	lower/linkage.cpp lower/static-storage.cpp:object_linkage	test: symbols of cxx/run (sema2-run -O0)
+emit/symbol-linkage.cpp:type_without_linkage	34	lowering	ported	lower/linkage.cpp lower/static-storage.cpp:object_linkage	test: symbols of cxx/run (sema2-run -O0)
+emit/symbol-rules.cpp:has_mutable_subobject	17	lowering	ported	lower/constants.cpp:static_object	test: sema2-const-scalar-read-only
+emit/symbol-rules.cpp:structor_variant_used	10	lowering	ported	lower/lowering.cpp:function_symbol	test: structor-internal-linkage-no-alias, class.mi-virtual-bases-rtti-and-exceptions
+emit/symbol-rules.cpp:structor_with_virtual_bases	7	lowering	ported	lower/lowering.cpp:function_symbol	test: structor-internal-linkage-no-alias, class.mi-virtual-bases-rtti-and-exceptions
+emit/symbol-rules.cpp:symbol_object_const	11	lowering	ported	lower/constants.cpp:static_object	test: sema2-const-scalar-read-only
+emit/symbol-rules.cpp:symbol_object_written	9	lowering	ported	lower/constants.cpp:static_object	test: sema2-const-scalar-read-only
+emit/symbol-rules.cpp:symbol_refusal_early	14	lowering	replaced	lower/lowering.cpp:refuse	a refusal is a not_yet at the construct
+emit/symbol-rules.cpp:symbol_refusal_entity	12	lowering	replaced	lower/lowering.cpp:refuse	a refusal is a not_yet at the construct
+emit/symbol-visibility.cpp:VisibilityRules::arguments_visibility	17	lowering	ported	lower/visibility.cpp	test: class-type-visibility-default, class-visibility-default, visibility-explicit-instantiation (cxx/run symbols)
+emit/symbol-visibility.cpp:VisibilityRules::attributed_visibility	12	lowering	ported	lower/visibility.cpp	test: class-type-visibility-default, class-visibility-default, visibility-explicit-instantiation (cxx/run symbols)
+emit/symbol-visibility.cpp:VisibilityRules::named	8	lowering	ported	lower/visibility.cpp	test: class-type-visibility-default, class-visibility-default, visibility-explicit-instantiation (cxx/run symbols)
+emit/symbol-visibility.cpp:VisibilityRules::of_class	12	lowering	ported	lower/visibility.cpp	test: class-type-visibility-default, class-visibility-default, visibility-explicit-instantiation (cxx/run symbols)
+emit/symbol-visibility.cpp:VisibilityRules::of_entity	62	lowering	ported	lower/visibility.cpp	test: class-type-visibility-default, class-visibility-default, visibility-explicit-instantiation (cxx/run symbols)
+emit/symbol-visibility.cpp:VisibilityRules::type_visibility	47	lowering	ported	lower/visibility.cpp	test: class-type-visibility-default, class-visibility-default, visibility-explicit-instantiation (cxx/run symbols)
+emit/symbol-visibility.cpp:flag_visibility	8	lowering	ported	lower/visibility.cpp	test: class-type-visibility-default, class-visibility-default, visibility-explicit-instantiation (cxx/run symbols)
+emit/symbol-visibility.cpp:instantiation_visibility_decides	13	lowering	ported	lower/visibility.cpp	test: class-type-visibility-default, class-visibility-default, visibility-explicit-instantiation (cxx/run symbols)
+emit/symbol-visibility.cpp:more_restrictive	6	lowering	ported	lower/visibility.cpp	test: class-type-visibility-default, class-visibility-default, visibility-explicit-instantiation (cxx/run symbols)
+emit/symbol-visibility.cpp:visibility_rank	8	lowering	ported	lower/visibility.cpp	test: class-type-visibility-default, class-visibility-default, visibility-explicit-instantiation (cxx/run symbols)
 emit/symbols.cpp:emission::CEmitter::parameter_object_data	5	lowering	unclassified
 emit/symbols.cpp:emission::CEmitter::special_callee	16	lowering	unclassified
 emit/symbols.cpp:emission::CEmitter::variable_bound	5	lowering	unclassified

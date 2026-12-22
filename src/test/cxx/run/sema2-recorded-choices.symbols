@@ -63,6 +63,7 @@ _ZTV6Larger weak comdat
 _ZTV6Pooled global
 _ZTV8Implicit weak comdat
 _ZTV9Defaulted weak comdat
+__clang_call_terminate weak comdat hidden
 freed global
 main global
 next global

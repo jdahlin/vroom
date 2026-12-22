@@ -154,6 +154,8 @@ Symbol Lowering::type_info_object(Type type, const char *kind, uint32_t flags,
     Symbol spelled =
         back_end.defined_data(name.data(), name.size(), characters.data(),
                               characters.size(), 1, {}, linkage);
+    if (linkage != ObjectLinkage::Internal)
+        type_symbol_visibility(spelled, type);
     Optional<Symbol> table;
     for (const RuntimeSymbol &made : runtime_symbols)
         if (!strcmp(made.name, kind))
@@ -182,9 +184,12 @@ Symbol Lowering::type_info_object(Type type, const char *kind, uint32_t flags,
     OwnedBuffer symbol;
     Mangler(context, symbol.get())
         .special_symbol(itanium::Terminal::TITypeinfo, type);
-    return back_end.defined_data(
+    Symbol made = back_end.defined_data(
         symbol.data(), symbol.size(), bytes.data(), size, 8,
         {relocations.data(), relocations.size()}, linkage);
+    if (linkage != ObjectLinkage::Internal)
+        type_symbol_visibility(made, type);
+    return made;
 }
 
 /* [expr.typeid]/2: the type_info object the virtual table of the object

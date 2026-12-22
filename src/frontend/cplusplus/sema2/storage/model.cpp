@@ -1220,6 +1220,8 @@ SymbolAttributes Declaration::symbol_attributes() const
         asked = home->variables[detail.variable_record()].symbol;
     else if (kind() == DeclarationKind::Class)
         asked = home->classes[detail.class_record()].attributes;
+    else if (kind() == DeclarationKind::Namespace)
+        asked = home->namespaces[detail.namespace_record()].attributes;
     if (!asked)
         return {};
     return home->symbol_attributes[*asked];
@@ -2613,7 +2615,7 @@ Optional<Expression> Class::default_construction() const
 
 bool Class::default_constructor_is_implicit() const
 {
-    if (record().constructors == 0)
+    if (record().constructors == 0 || record().inherits_default_constructor)
         return true;
     if (record().several_default_constructors)
         return false;

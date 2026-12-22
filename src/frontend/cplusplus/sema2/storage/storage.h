@@ -672,6 +672,8 @@ struct Storage {
         /* [namespace.std]: it is ::std */
         bool std_ = false;
         Optional<DeclarationIndex> next_inline;
+        /* [ext:gnu_attributes]: the visibility of its members' symbols */
+        Optional<SymbolAttributesIndex> attributes;
     };
     struct ClassRecord {
         ScopeIndex members;
@@ -704,6 +706,9 @@ struct Storage {
         /* [dcl.init.aggr]/1.1: it inherits constructors (no user-declared
            ones, [class.default.ctor]/1) */
         bool inherits_constructors : 1 = false;
+        /* ... one of them a default constructor, and its own constructors
+           none: [impl.clang]: an implicit one is declared all the same */
+        bool inherits_default_constructor : 1 = false;
         /* [class.mem]/10: a member has a default member initializer */
         bool member_initialized : 1 = false;
         /* [class.copy.ctor]/1: it declares a copy or move constructor;

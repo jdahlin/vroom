@@ -21,13 +21,26 @@ void DeclarationRules::named_namespace_definition(
     syntax::NamedNamespaceDefinition written)
 {
     /* [namespace.def]/6: the attributes appertain to the namespace */
+    AttributeEffects effects;
     if (!attributes(context, written.attribute_specifier_seq(),
-                    AttributeSubject::Namespace))
+                    AttributeSubject::Namespace, effects))
+        return;
+    /* [ext:gnu_attributes]: GNU's follow the name */
+    ScratchFrame<SyntaxElement> specifiers(context.scratch);
+    syntax::gnu_attribute_specifiers(written, &specifiers);
+    for (SyntaxElement e : specifiers)
+        if (!attributes(context, e, AttributeSubject::Namespace, effects))
+            return;
+    if (!(effects.symbol.without_visibility() == SymbolAttributes()) &&
+        !no_effects(context, effects))
         return;
     auto defined = namespace_named(written.identifier(),
                                    syntax::namespace_is_inline(written));
     if (!defined)
         return;
+    /* ([impl.clang]: of the namespace, whichever definition says it) */
+    if (!(effects.symbol == SymbolAttributes()))
+        defined->add_symbol_attributes(context, effects.symbol);
     namespace_body(*defined, syntax::namespace_declarations(written));
 }
 
