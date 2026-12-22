@@ -353,7 +353,7 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
             element.is_scalar();
         auto value = aggregate_element(element, cursor);
         if (!value) {
-            if (context.is_trapping() || !one_clause ||
+            if (!goes_on(value.failure()) || !one_clause ||
                 cursor.next != before + 1)
                 return value.failure();
             failures.add(value);
@@ -373,9 +373,9 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
             continue;
         auto value = omitted_element(elements[i], at);
         if (!value) {
-            if (context.is_trapping())
-                return value.failure();
             failures.add(value);
+            if (!goes_on(value.failure()))
+                return failures.failed();
             continue;
         }
         given.set(i, Optional<Expression>(*value));
@@ -560,7 +560,7 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
             element.is_scalar();
         auto value = aggregate_element(element, cursor);
         if (!value) {
-            if (context.is_trapping() || !one_clause ||
+            if (!goes_on(value.failure()) || !one_clause ||
                 cursor.next != before + 1)
                 return value.failure();
             failures.add(value);

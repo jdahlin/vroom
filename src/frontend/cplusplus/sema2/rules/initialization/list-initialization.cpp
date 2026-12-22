@@ -382,6 +382,7 @@ InitializationRules::initializer_list_object(Class c, Type element,
                                "a pointer and a length");
     uint32_t count = list.argument_count();
     ScratchFrame<Expression> elements(context.scratch);
+    Failures failures;
     for (uint32_t i = 0; i < count; i++) {
         Expression clause = list.argument(i);
         Analysed<Expression> value(clause);
@@ -389,10 +390,16 @@ InitializationRules::initializer_list_object(Class c, Type element,
             value = list_initialize(element, clause, true);
         else
             value = list_element(element, clause);
-        if (!value)
-            return value.failure();
+        if (!value) {
+            failures.add(value);
+            if (!goes_on(value.failure()))
+                return failures.failed();
+            continue;
+        }
         elements.append(*value);
     }
+    if (failures)
+        return failures.failed();
     Type pointer = begin->type().unqualified();
     Type length = members[1].as_data_member()->type().unqualified();
     ScratchFrame<Expression> listed(context.scratch);

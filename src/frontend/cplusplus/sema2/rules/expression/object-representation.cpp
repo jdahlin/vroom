@@ -19,7 +19,7 @@ Analysed<Expression> ExpressionRules::bit_cast(ClangBitCastExpression written)
 {
     auto to = DeclarationRules(context).type_id(written.type_id());
     if (!to)
-        return to.failure();
+        return also(to.failure(), syntax::bit_cast_operand(written));
     auto operand = expression(syntax::bit_cast_operand(written));
     if (!operand)
         return operand.failure();

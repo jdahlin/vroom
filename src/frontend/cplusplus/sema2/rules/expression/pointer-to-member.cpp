@@ -199,11 +199,14 @@ ExpressionRules::pointer_to_member_operation(PointerToMemberOperation written)
     auto parts = written.binary();
     bool arrow = parts.op().is(PreprocessingOpOrPunc::ArrowStar);
     auto left = expression(parts.left());
-    if (!left)
+    if (!left && context.is_trapping())
         return left.failure();
     auto right = expression(parts.right());
-    if (!right)
-        return right.failure();
+    Failures failures;
+    failures.add(left);
+    failures.add(right);
+    if (failures)
+        return failures.failed();
     if (auto dependent =
             dependent_operation(parts.op(), DependentForm::MemberPointer,
                                 static_cast<uint8_t>(arrow), *left, *right))
