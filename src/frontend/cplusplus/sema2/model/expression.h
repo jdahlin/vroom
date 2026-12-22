@@ -678,8 +678,12 @@ class Expression : public Handle<ExpressionIndex>
        operands */
     DependentForm dependent_form() const;
     uint8_t dependent_operator() const;
-    /* an UnresolvedName's or DependentMember's name, an UnresolvedName's
-       scope it was written in, a DependentMember's object and -> */
+    /* a DependentMember's or DependentScopeName's name as written, a
+       DependentName type */
+    Type dependent_named() const;
+    /* an UnresolvedName's, DependentMember's or DependentScopeName's name,
+       an UnresolvedName's scope it was written in, a DependentMember's
+       object and -> */
     Name unresolved_name() const;
     Scope unresolved_scope() const;
     /* [temp.dep.candidate]: the first declaration made after its

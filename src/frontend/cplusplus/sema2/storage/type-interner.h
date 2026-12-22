@@ -134,6 +134,8 @@ class TypeInterner
             record.kind == CompoundKind::Dependent ||
             record.kind == CompoundKind::DependentSpecialization ||
             record.kind == CompoundKind::DependentName ||
+            record.kind == CompoundKind::DependentTemplateId ||
+            record.kind == CompoundKind::DependentElaborated ||
             record.kind == CompoundKind::DependentDecltype ||
             record.kind == CompoundKind::PackExpansion ||
             record.kind == CompoundKind::Transformation ||

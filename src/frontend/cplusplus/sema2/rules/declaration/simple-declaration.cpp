@@ -194,6 +194,7 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written)
     if (Checked checked = no_effects(context, effects); !checked)
         return checked.failure();
     syntax::DefiningTypeId type_id = written.defining_type_id();
+    Restore<bool> implied(context.typename_implied, true);
     auto type = decl_specifier_seq(type_id.defining_type_specifier_seq());
     if (!type)
         return type.failure();

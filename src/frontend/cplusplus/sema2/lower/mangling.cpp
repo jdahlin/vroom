@@ -625,6 +625,10 @@ void Mangler::template_arg(TemplateArgument argument, bool exact)
     case TemplateArgumentKind::Template:
         template_name(context.named_template(argument));
         return;
+    /* (its <nested-name>) */
+    case TemplateArgumentKind::DependentTemplate:
+        type(context.bound_type(argument.type));
+        return;
     /* [abi:mangle.template-arg]: "<template-arg> ::= J <template-arg>*
        E", an argument pack */
     case TemplateArgumentKind::Pack:
@@ -822,6 +826,13 @@ void Mangler::non_type_parameter_type(const TemplateParameter &parameter)
     if (parameter.type_constraint)
         placeholder_constraint = context.expression(*parameter.type_constraint);
     type(context.bound_type(parameter.type));
+}
+
+void Mangler::dependent_unqualified(const Type::DependentNameParts &parts)
+{
+    source_name(parts.name);
+    if (parts.arguments)
+        written_args(context.specialization(*parts.arguments), 0, UINT32_MAX);
 }
 
 void Mangler::written_args(Specialization written, uint32_t from,
@@ -1572,7 +1583,7 @@ void Mangler::nested_prefix(Type qualifier)
         if (substitution(qualifier))
             return;
         nested_prefix(inner->qualifier);
-        source_name(inner->name);
+        dependent_unqualified(*inner);
         candidates.append({.is_type = true,
                            .type = qualifier.stored(),
                            .leveled = in_constraint});
@@ -1878,9 +1889,22 @@ void Mangler::compound_type(Type written)
        dependent template-id's class, its <template-prefix> and
        <template-args>): typename T::type is NT_4typeE */
     if (auto dependent = written.as_dependent_name()) {
+        switch (dependent->keyword) {
+        case ElaboratedKeyword::None:
+            break;
+        case ElaboratedKeyword::Class:
+            writer.write(itanium::Terminal::TsElaboratedClass);
+            break;
+        case ElaboratedKeyword::Union:
+            writer.write(itanium::Terminal::TuElaboratedUnion);
+            break;
+        case ElaboratedKeyword::Enum:
+            writer.write(itanium::Terminal::TeElaboratedEnum);
+            break;
+        }
         writer.write(itanium::Terminal::NNestedName);
         nested_prefix(dependent->qualifier);
-        source_name(dependent->name);
+        dependent_unqualified(*dependent);
         writer.write(itanium::Terminal::EEnd);
         return;
     }

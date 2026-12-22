@@ -172,9 +172,13 @@ class Context : public Diagnostics
         return Type::deduced_class(storage, of.index());
     }
     /* [temp.res]/5: the member `name` of the dependent type `qualifier` */
-    Type dependent_name_type(Type qualifier, Name name)
+    Type
+    dependent_name_type(Type qualifier, Name name,
+                        Optional<SpecializationIndex> arguments = {},
+                        ElaboratedKeyword keyword = ElaboratedKeyword::None)
     {
-        return Type::dependent_name(storage, qualifier, name);
+        return Type::dependent_name(storage, qualifier, name, arguments,
+                                    keyword);
     }
     /* [temp.type]/4: decltype(`operand`), of a dependent operand */
     Type dependent_decltype(Expression operand)
@@ -714,6 +718,9 @@ class Context : public Diagnostics
         const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.dep.temp]: an argument of a dependent type, or value-dependent */
     bool is_dependent(const TemplateArgument &argument) const;
+    /* ... of an argument whose parameter is not known yet, kept as its
+       expression: whether the expression itself depends */
+    bool awaits_instantiation(const TemplateArgument &argument) const;
     /* [temp.variadic]/3: a Pack argument's elements */
     Specialization elements(const TemplateArgument &pack) const
     {
@@ -1110,6 +1117,9 @@ class Context : public Diagnostics
     /* [expr.context]/1: how many unevaluated operands enclose what is being
        analysed, held by a Restore */
     uint32_t unevaluated = 0;
+    /* [temp.res]/5: in an implicit typename context (a named cast's or
+       new's type-id, an alias's, a trailing return type) */
+    bool typename_implied = false;
     /* [dcl.fct.default]: a default argument is being analysed */
     bool in_default_argument = false;
     /* [class.mem]/10, [expr.prim.this]/2: the class whose default member

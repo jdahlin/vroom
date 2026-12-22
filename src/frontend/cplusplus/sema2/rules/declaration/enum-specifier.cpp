@@ -792,6 +792,17 @@ Checked DeclarationRules::opaque_enum_declaration(OpaqueEnumDeclaration written)
 Analysed<Type>
 DeclarationRules::elaborated_enumeration(ElaboratedEnumSpecifier written)
 {
+    /* [temp.res]/5: enum T::E, the enumeration the instantiation finds */
+    syntax::ElaboratedEnumParts parts = syntax::elaborated_enum_parts(written);
+    if (parts.nested && parts.identifier) {
+        auto qualified = qualifier(context, parts.nested);
+        if (!qualified)
+            return qualified.failure();
+        if (qualified->dependent)
+            return context.dependent_name_type(*qualified->dependent,
+                                               context.name(parts.identifier),
+                                               {}, ElaboratedKeyword::Enum);
+    }
     auto named = enumeration_named(written, false);
     if (!named)
         return named.failure();

@@ -63,6 +63,7 @@ Optional<uint32_t> ConstraintOrder::map(Expression e, uint16_t depth,
                                         Optional<uint32_t> mapping)
 {
     ScratchFrame<TemplateArgument> made(context.scratch);
+    bool invalid = false;
     if (mapping) {
         Diagnostics::Trap trap(context);
         const Mapping &outer = mappings[*mapping];
@@ -72,12 +73,17 @@ Optional<uint32_t> ConstraintOrder::map(Expression e, uint16_t depth,
                                                 outer.count));
         auto valid =
             substitution.substituted_arguments(e.written_variable(), made);
-        if (!valid || !*valid)
-            return none_value;
+        invalid = !valid || !*valid;
     } else {
         for (TemplateArgument argument :
              context.specialization(e.written_variable()).arguments())
             made.append(argument);
+    }
+    if (invalid) {
+        context.not_yet(e.where(), "temp.constr.normal",
+                        "a concept-id whose arguments are invalid in the "
+                        "constraint's normal form");
+        return none_value;
     }
     mappings.append({.first = arguments.size(), .count = made.size()});
     for (TemplateArgument argument : made)

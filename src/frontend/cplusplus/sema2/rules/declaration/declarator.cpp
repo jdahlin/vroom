@@ -71,7 +71,9 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
         !identifier && id) {
         ScratchFrame<SyntaxElement> names(context.scratch);
         syntax::nested_name_components(written.nested_name_specifier(), &names);
-        if (!names.empty()) {
+        if (!names.empty() &&
+            (names.back().is_token() ||
+             SimpleTemplateId::accepts(names.back().kind()))) {
             SyntaxElement last = names[names.size() - 1];
             if (!last.is_token())
                 last = SimpleTemplateId(last).template_id().name();
@@ -1002,6 +1004,7 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
             context, *context.parameter_list(*parameters).declarator_scope(),
             declarator_object(*parameters));
         Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
+        Restore<bool> implied(context.typename_implied, true);
         return type_id(written.trailing_return_type().type_id(), true);
     }();
     if (!returns) {

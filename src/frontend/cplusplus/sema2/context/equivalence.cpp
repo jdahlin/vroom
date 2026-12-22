@@ -318,9 +318,16 @@ Equivalence equivalent(const Context &context, Type a, Type b)
     auto na = a.as_dependent_name();
     auto nb = b.as_dependent_name();
     if (na && nb) {
-        if (!(na->name == nb->name))
+        if (!(na->name == nb->name) || na->keyword != nb->keyword ||
+            na->arguments.has_value() != nb->arguments.has_value())
             return Equivalence::Different;
-        return equivalent(context, na->qualifier, nb->qualifier);
+        Equivalence result = equivalent(context, na->qualifier, nb->qualifier);
+        if (na->arguments)
+            result = both(result,
+                          equivalent_arguments(
+                              context, context.specialization(*na->arguments),
+                              context.specialization(*nb->arguments)));
+        return result;
     }
     /* [ext:clang_type_traits]: the same transformation of one type */
     auto ta = a.as_transformation();
@@ -361,7 +368,8 @@ Equivalence equivalent(const Context &context, TemplateArgument a,
 {
     if (a.kind != b.kind || a.expansion != b.expansion)
         return Equivalence::Different;
-    if (a.kind == TemplateArgumentKind::Type)
+    if (a.kind == TemplateArgumentKind::Type ||
+        a.kind == TemplateArgumentKind::DependentTemplate)
         return equivalent(context, context.bound_type(a.type),
                           context.bound_type(b.type));
     if (a.kind == TemplateArgumentKind::Value)

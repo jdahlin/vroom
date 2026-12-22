@@ -333,7 +333,9 @@ class TemplateRules
     Equivalence equivalent(Type a, Type b);
     Equivalence equivalent(Expression a, Expression b);
     /* [temp.over.link]/7: two function templates */
-    Equivalence equivalent(Template a, Template b);
+    /* (`returns` false: as a member a using-declaration's hides,
+       [namespace.udecl]/14, whatever it returns) */
+    Equivalence equivalent(Template a, Template b, bool returns = true);
     /* [temp.over.link]/6-/7, of a function template's signature, a
        declaration's or one being declared */
     Equivalence equivalent(const FunctionSignature &a,
@@ -398,6 +400,13 @@ class TemplateRules
     Substituted<TemplateArgument>
     matched_argument(Template of, uint32_t i, TemplateArgument argument,
                      CheckedSpan<const TemplateArgument> earlier, Location at);
+    /* [temp.arg.explicit]/3: a template-id's arguments `made`, read before
+       their template was known, converted to `of`'s first parameters
+       (false: they are none of its) */
+    Analysed<bool> matched_leading(Template of,
+                                   CheckedSpan<const TemplateArgument> given,
+                                   OwnedArray<TemplateArgument> &made,
+                                   Location at);
     Analysed<bool> arranged(Template of, ScratchFrame<TemplateArgument> &made,
                             Location at);
     Analysed<bool> defaulted(Template of, ScratchFrame<TemplateArgument> &made);
@@ -810,6 +819,7 @@ class Substitution
     still_dependent(Expression pattern,
                     const ScratchFrame<Expression> &operands);
     Analysed<Expression> callee(Expression pattern);
+    bool waits(Type named) const;
     Failed invalid_arguments(Location at);
     Analysed<Expression> condition(Expression pattern);
     /* (apart from expression(), whose frame each nested instantiation has on
@@ -823,7 +833,40 @@ class Substitution
     [[gnu::noinline]] Analysed<Expression> type_identity(Expression pattern);
     Substituted<Type> specialization_type(SpecializationIndex written);
     Substituted<Type> decltype_type(Expression operand, CvQualifiers cv);
-    Substituted<Type> member_type(Type qualifier, Name name);
+    /* [temp.res]/5: the type a DependentName names with these arguments */
+    Substituted<Type> member_type(Type written);
+    /* [temp.alias]/2, [temp.spec]/4: the type of a class or alias
+       template's specialization for `given`, arranged among its
+       parameters */
+    Substituted<Type> template_type(Template of,
+                                    ScratchFrame<TemplateArgument> &given);
+    /* [temp.arg.template]/1: what a substituted dependent template
+       template-argument names */
+    /* (set while a DependentName's arguments are substituted) */
+    bool unmatched_arguments = false;
+    Substituted<TemplateArgument> dependent_template(Type named,
+                                                     bool expansion);
+    /* a DependentName's qualifier and arguments substituted (none:
+       invalid) */
+    Substituted<Type> written_name(Type written);
+    /* [temp.dep.expr]/3: what a DependentScopeName's name names in the
+       substituted qualifier: nothing looked up while it is dependent
+       still (`named`) */
+    struct ScopedMember {
+        Type named;
+        Optional<Class> of;
+        LookupResult found;
+        bool waits = false;
+    };
+    Analysed<ScopedMember> scoped_member(Expression pattern, Location at);
+    Analysed<ScopedMember> looked_up_member(ScopedMember member, Location at);
+    /* ... its value */
+    Analysed<Expression> scoped_value(const ScopedMember &member, Location at);
+    /* [temp.arg.explicit]: the functions and templates named, with the
+       explicit arguments `arguments`, a list of no template */
+    Analysed<Expression> explicit_overload_set(const LookupResult &found,
+                                               SpecializationIndex written,
+                                               Location at, bool address);
     bool deduces_return() const;
     bool is_bound(Statement pattern, Variable e) const;
     Checked bind(Statement pattern, Variable e);

@@ -152,7 +152,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
         shape.list = p.dependent.operands;
         break;
     case ExpressionKind::DependentMember:
-        shape.field(p.unresolved.in.object);
+        shape.field(p.member_name.object);
         break;
     case ExpressionKind::DependentScopeName:
     case ExpressionKind::VariableTemplateId:

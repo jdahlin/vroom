@@ -122,6 +122,7 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
         syntax::new_expression_parts(written);
     DeclarationRules declarations(context);
     Analysed<DeclarationRules::NewType> named = Failed{Failure::Diagnosed};
+    Restore<bool> implied(context.typename_implied, true);
     if (syntax_parts.new_type_id)
         named = declarations.new_type_id(syntax_parts.new_type_id);
     else

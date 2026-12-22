@@ -90,6 +90,17 @@ static bool encodable_operands(const Context &context, Expression e)
     return all;
 }
 
+/* a DependentName's <base-unresolved-name>: an identifier, an operator's
+   or a conversion function's name, its template arguments */
+static bool encodable_dependent_name(const Context &context, Type named)
+{
+    auto parts = named.as_dependent_name();
+    if (!parts->qualifier.is_placeholder() &&
+        !encodable(context, parts->qualifier))
+        return false;
+    return !parts->arguments || encodable_arguments(context, *parts->arguments);
+}
+
 static bool encodable_requirement(const Context &context, Expression e)
 {
     switch (e.requirement_kind()) {
@@ -168,12 +179,12 @@ bool encodable(const Context &context, Expression e)
         return !specified || encodable_arguments(context, *specified);
     }
     case ExpressionKind::DependentScopeName:
-        return e.unresolved_name().is_identifier() &&
-               e.written_qualifier().levels != WrittenQualifier::Unnamed &&
-               encodable(context, e.scoped_qualifier());
+        return e.written_qualifier().levels != WrittenQualifier::Unnamed &&
+               encodable(context, e.scoped_qualifier()) &&
+               encodable_dependent_name(context, e.dependent_named());
     case ExpressionKind::DependentMember:
-        return e.unresolved_name().is_identifier() &&
-               encodable(context, e.dependent_object());
+        return encodable(context, e.dependent_object()) &&
+               encodable_dependent_name(context, e.dependent_named());
     case ExpressionKind::Requires: {
         bool all = true;
         for (Parameter parameter :

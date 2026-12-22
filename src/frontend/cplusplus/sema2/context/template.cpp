@@ -108,6 +108,7 @@ bool Context::is_dependent(const TemplateArgument &argument) const
     case TemplateArgumentKind::Value:
         return false;
     case TemplateArgumentKind::Expression:
+    case TemplateArgumentKind::DependentTemplate:
         return true;
     case TemplateArgumentKind::Template:
         return named_template(argument).parameter_position().has_value();
@@ -118,6 +119,15 @@ bool Context::is_dependent(const TemplateArgument &argument) const
     for (TemplateArgument element : elements(argument).arguments())
         dependent = dependent || is_dependent(element);
     return dependent;
+}
+
+bool Context::awaits_instantiation(const TemplateArgument &argument) const
+{
+    if (argument.kind != TemplateArgumentKind::Expression)
+        return is_dependent(argument);
+    Expression e = expression(*argument.dependent);
+    return argument.expansion || e.is_type_dependent() ||
+           e.is_value_dependent();
 }
 
 } // namespace cplusplus::sema2

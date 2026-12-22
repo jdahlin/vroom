@@ -141,12 +141,10 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
 {
     /* [temp.dep.expr]/3: a cast to a dependent type, or of a
        type-dependent operand, is made at instantiation */
-    /* ([temp.dep]/3: a dependent base may have the conversion function) */
-    auto from_class = operand.type().as_class();
-    bool unknown_bases = from_class && from_class->is_pattern() &&
-                         from_class->dependent_base_count() != 0 &&
-                         !to.is_void() && !to.as_reference();
-    if (to.is_dependent() || operand.is_type_dependent() || unknown_bases) {
+    /* ([temp.dep]/3: a dependent base or a conversion function of the
+       current instantiation may convert it) */
+    if (to.is_dependent() || operand.is_type_dependent() ||
+        (converts_at_instantiation(operand.type(), to) && !to.is_void())) {
         return made_dependent(at, DependentForm::Cast,
                               static_cast<uint8_t>(kinds),
                               CheckedSpan<const Expression>(&operand, 1), to);
@@ -376,6 +374,7 @@ ExpressionRules::named_cast(PostfixOperation at,
         kinds = WrittenCast::Const;
     else if (keyword.is(StandardKeyword::DynamicCast))
         kinds = WrittenCast::Dynamic;
+    Restore<bool> implied(context.typename_implied, true);
     auto to = DeclarationRules(context).type_id(written.type_id());
     if (!to)
         return to.failure();

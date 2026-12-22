@@ -530,6 +530,8 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
         return typeof_specifier(written);
     if (written.is_node() && SimpleTemplateId::accepts(written.kind()))
         return template_id_type(SimpleTemplateId(written));
+    if (written.is_node() && TypenameSpecifier::accepts(written.kind()))
+        return typename_specifier(TypenameSpecifier(written));
     if (written.is_node() && ClangTypeTransformation::accepts(written.kind()))
         return TypeTransformationRules(context).written(
             ClangTypeTransformation(written));
@@ -739,9 +741,8 @@ Analysed<Type> DeclarationRules::type_requirement(TypeRequirement written)
 
 /* [dcl.type.simple], [temp.res]/5: the type `identifier` names in what
    `qualifier` nominates; of a dependent qualifier, its member's type,
-   known at instantiation (without typename: [temp.res]/6's implicit
-   typename contexts are not told apart yet, so not in a function body,
-   where clang asks for typename) */
+   known at instantiation (without typename, in a function body only in
+   [temp.res]/5's implicit typename contexts) */
 Analysed<Type>
 DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
                                 SyntaxElement identifier,
@@ -751,16 +752,23 @@ DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
     if (!named)
         return named.failure();
     if (named->dependent) {
-        if (template_id)
-            return context.not_yet(identifier, "temp.names",
-                                   "a template-id of a dependent "
-                                   "nested-name-specifier");
-        if (!typename_ && context.enclosing_return_type())
-            return context.not_yet(identifier, "temp.res",
-                                   "a dependent name without typename in "
-                                   "a function body");
+        /* [temp.res]/5, /6: elsewhere in a function body it names no
+           type (clang's words) */
+        if (!typename_ && !context.typename_implied &&
+            context.enclosing_return_type())
+            return context.ill_formed(identifier, "temp.res",
+                                      "missing 'typename' prior to dependent "
+                                      "type name");
+        Optional<SpecializationIndex> arguments;
+        if (template_id) {
+            auto given =
+                dependent_arguments(template_id.template_id().arguments());
+            if (!given)
+                return given.failure();
+            arguments = *given;
+        }
         return context.dependent_name_type(*named->dependent,
-                                           context.name(identifier));
+                                           context.name(identifier), arguments);
     }
     Optional<QualifiedRegion> region = named->region;
     Name name = context.name(identifier);

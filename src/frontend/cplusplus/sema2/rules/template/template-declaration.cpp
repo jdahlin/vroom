@@ -947,16 +947,35 @@ DeclarationRules::template_head(syntax::TemplateHead written,
          written.template_parameter_list().template_parameters())
         if (Checked checked = template_parameter(p, parameters); !checked)
             return checked.failure();
-    /* [temp.local]/6: "The name of a template-parameter shall not be
-       redeclared within its scope" */
-    for (uint32_t i = 0; i < parameters->size(); i++) {
-        TemplateParameter parameter = (*parameters)[i];
-        for (TemplateParameter earlier : std::views::take(*parameters, i))
+    return parameters_distinct(*parameters);
+}
+
+/* [temp.local]/6: "The name of a template-parameter shall not be
+   redeclared within its scope (including nested scopes)" */
+Checked DeclarationRules::parameters_distinct(
+    const ScratchFrame<TemplateParameter> &parameters)
+{
+    for (uint32_t i = 0; i < parameters.size(); i++) {
+        TemplateParameter parameter = parameters[i];
+        for (TemplateParameter earlier : std::views::take(parameters, i))
             if (parameter.name && earlier.name &&
                 *parameter.name == *earlier.name)
                 return context.ill_formed(
                     parameter.where, "temp.local",
                     "redeclaration of a template parameter");
+        if (!parameter.name)
+            continue;
+        for (Optional<Scope> around = context.scope().enclosing(); around;
+             around = around->enclosing()) {
+            if (!around->is_template_parameters())
+                continue;
+            auto outer = around->find(*parameter.name);
+            if (outer && outer->as_template_parameter())
+                return context.ill_formed(
+                    parameter.where, "temp.local",
+                    "declaration of '{}' shadows template parameter",
+                    *parameter.name);
+        }
     }
     return done;
 }
@@ -984,9 +1003,16 @@ DeclarationRules::default_arguments(TemplateParameterList written,
                     auto named = template_template_argument(given);
                     if (!named)
                         return named.failure();
+                    /* (a dependent one is checked when it is used) */
+                    if (named->kind ==
+                        TemplateArgumentKind::DependentTemplate) {
+                        parameter.default_type = named->type;
+                        return done;
+                    }
                     Template own = context.parameter_template(parameter);
                     auto matches = TemplateRules(context).template_matches(
-                        own, *named, context.location(given));
+                        own, context.named_template(*named),
+                        context.location(given));
                     if (!matches)
                         return matches.failure();
                     if (!*matches)
@@ -995,7 +1021,7 @@ DeclarationRules::default_arguments(TemplateParameterList written,
                             "template template argument has different "
                             "template parameters than its corresponding "
                             "template template parameter");
-                    parameter.default_template = named->index();
+                    parameter.default_template = named->template_index();
                     return done;
                 }
                 Analysed<Type> type = Failed{Failure::Diagnosed};
@@ -2015,13 +2041,28 @@ Analysed<Template> DeclarationRules::function_template_named(
            never one ([temp.over.link]/1) */
         if (!t)
             continue;
-        Equivalence equivalence =
-            equivalent_function_template(*t, meaning, parameters, constraints);
+        Equivalence equivalence = equivalent_function_template(
+            *t, meaning, parameters, constraints,
+            !it.entry().is_using() || around.kind() != ScopeKind::Class);
         if (equivalence == Equivalence::Unknown)
             return context.not_yet(id, "temp.over.link",
                                    "a function template whose signature has "
                                    "this dependent expression, redeclared or "
                                    "overloaded");
+        /* ([impl.clang]: clang hides it too when the heads differ in
+           length alone, against [namespace.udecl]/14: GH58571) */
+        if (equivalence == Equivalence::Different && it.entry().is_using() &&
+            around.kind() == ScopeKind::Class &&
+            t->parameter_count() != parameters.size()) {
+            auto pattern = t->pattern();
+            if (pattern && pattern->as_function() &&
+                pattern->as_function()->parameters() ==
+                    context.parameter_list(meaning.parameters))
+                return context.not_yet(
+                    id, "namespace.udecl",
+                    "a member template beside a using-declaration's of the "
+                    "same parameters and another template-head length");
+        }
         if (equivalence == Equivalence::Different) {
             if (Checked checked =
                     template_overloads_by_object(id, *t, meaning, parameters);
@@ -2187,7 +2228,7 @@ DeclarationRules::template_default_arguments(const DeclaratorMeaning &meaning,
 Equivalence DeclarationRules::equivalent_function_template(
     Template earlier, const DeclaratorMeaning &meaning,
     const ScratchFrame<TemplateParameter> &parameters,
-    const TemplateConstraints &constraints)
+    const TemplateConstraints &constraints, bool returns)
 {
     Equivalence same = same_template_head(earlier, parameters);
     if (same == Equivalence::Different)
@@ -2202,10 +2243,15 @@ Equivalence DeclarationRules::equivalent_function_template(
     if (!parameters.empty() && parameters[0].position.depth != earlier.depth())
         context.equivalent_depths = Context::Depths{
             .a = earlier.depth(), .b = parameters[0].position.depth};
+    /* ([namespace.udecl]/14: a member hides a using-declaration's whatever
+       it returns) */
+    Type earlier_returns = f.declared_return_type();
+    if (!returns && !Declaration(earlier).name().is_conversion())
+        earlier_returns = meaning.type;
     return both(
         same,
         TemplateRules(context).equivalent(
-            FunctionSignature{.returns = f.declared_return_type(),
+            FunctionSignature{.returns = earlier_returns,
                               .parameters = f.parameters(),
                               .constraints = earlier.origin().constraints()},
             FunctionSignature{.returns = meaning.type,

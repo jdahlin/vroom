@@ -262,6 +262,14 @@ enum class CompoundKind : uint8_t {
        nested-name-specifier's type `element` dependent, `bound` the
        name (Name::packed()): typename T::type, A<T>::value's class */
     DependentName,
+    /* ... with a template argument list: `element` the DependentName,
+       `bound` the specialization record of the list (a list of no
+       template, Specializations::pack): T::template X<U> */
+    DependentTemplateId,
+    /* [dcl.type.elab]: one of those written with a class-key or enum
+       (`element`), `bound` the ElaboratedKeyword, which the
+       instantiation checks and [abi:mangle.class-enum-type] keeps */
+    DependentElaborated,
     /* [temp.type]/4: "If an expression e is type-dependent, decltype(e)
        denotes a unique dependent type." (one of a signature whose
        operand depends on a parameter at all too, [temp.deduct]/8):
@@ -292,6 +300,10 @@ class VectorType;
 
 /* a fundamental type, a class type ([basic.compound]/1.4) or a compound
    type of its storage */
+/* the class-key or enum keyword of an elaborated-type-specifier (class and
+   struct name the same classes, [dcl.type.elab]/3) */
+enum class ElaboratedKeyword : uint8_t { None, Class, Union, Enum };
+
 class Type
 {
   public:
@@ -378,9 +390,15 @@ class Type
     Optional<SpecializationIndex> as_dependent_specialization() const;
     /* the same, as the specialization (its template and arguments) */
     Optional<Specialization> dependent_specialization() const;
-    /* [temp.res]/5: the member `name` of the dependent type `qualifier`,
-       a type once the qualifier is known (typename-specifier) */
-    static Type dependent_name(Storage &storage, Type qualifier, Name name);
+    /* [temp.res]/5: a name whose meaning waits for the instantiation, of
+       the dependent type `qualifier` (the placeholder: of a dependent
+       object, none written), with the template argument list `arguments`
+       (none: no `<...>`; of a conversion-function-id, the type converted
+       to) */
+    static Type
+    dependent_name(Storage &storage, Type qualifier, Name name,
+                   Optional<SpecializationIndex> arguments = {},
+                   ElaboratedKeyword keyword = ElaboratedKeyword::None);
     /* [temp.type]/4: decltype(`operand`), of a dependent operand */
     static Type dependent_decltype(Storage &storage, ExpressionIndex operand);
     Optional<ExpressionIndex> as_dependent_decltype() const;
@@ -394,6 +412,8 @@ class Type
     Optional<TransformationParts> as_transformation() const;
     struct DependentNameParts;
     Optional<DependentNameParts> as_dependent_name() const;
+    /* a DependentName's template argument list */
+    Optional<Specialization> dependent_name_arguments() const;
     /* [dcl.type.class.deduct]/1: the placeholder that the name of the class
        template `of` is, and the template one names */
     static Type deduced_class(Storage &storage, DeclarationIndex of);
@@ -969,6 +989,8 @@ struct Type::TransformationParts {
 struct Type::DependentNameParts {
     Type qualifier;
     Name name;
+    Optional<SpecializationIndex> arguments;
+    ElaboratedKeyword keyword = ElaboratedKeyword::None;
 };
 
 } // namespace cplusplus::sema2

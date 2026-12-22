@@ -32,10 +32,11 @@ static bool refused_member(const Context &context, Class c, Name name)
     return refused;
 }
 
-/* [basic.lookup.classref]/4: the class E1.B::x names by B, a name looked
-   up in the class of E1 first, then where the expression is */
-Analysed<Class> ExpressionRules::object_qualifier(NestedNameSpecifier written,
-                                                  Expression object)
+/* [basic.lookup.classref]/4: what E1.B::x names by B, a name looked up in
+   the class of E1 first, then where the expression is */
+Analysed<Qualifier>
+ExpressionRules::object_qualifier(NestedNameSpecifier written,
+                                  Expression object)
 {
     ScratchFrame<SyntaxElement> names(context.scratch);
     syntax::NestedNameParts parts =
@@ -51,23 +52,25 @@ Analysed<Class> ExpressionRules::object_qualifier(NestedNameSpecifier written,
         if (!member)
             return member.failure();
         if (auto first = member->found.first()) {
-            if (auto named = first->as_class())
-                return *named;
+            Optional<Class> named = first->as_class();
             if (auto aliased = first->as_type_alias())
-                if (auto named = aliased->as_class())
-                    return *named;
-            return context.not_yet(written, "class.qual",
-                                   "a member of this qualifier");
+                named = aliased->as_class();
+            if (!named)
+                return context.not_yet(written, "class.qual",
+                                       "a member of this qualifier");
+            return Qualifier{.region = QualifiedRegion::of_class(*named),
+                             .dependent = {},
+                             .written = {.levels = 1}};
         }
     }
     auto named = qualifier(context, written);
     if (!named)
         return named.failure();
-    if (named->dependent ||
+    if (!named->dependent &&
         named->region->kind() != QualifiedRegion::Kind::Class)
         return context.not_yet(written, "class.qual",
                                "a member of this qualifier");
-    return *named->region->owner()->as_class();
+    return *named;
 }
 
 /* [expr.ref]/2: "For the first option (dot) the first expression shall be
@@ -78,28 +81,26 @@ Analysed<MemberLookup>
 ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
 {
     bool arrow = written.op().is(PreprocessingOpOrPunc::Arrow);
-    if (written.template_keyword())
-        return context.not_yet(written.template_keyword(), "temp.names",
-                               "template before a member name");
     SyntaxElement member = written.member();
     QualifiedId qualified;
     if (!member.is_token() && QualifiedId::accepts(member.kind())) {
         qualified = QualifiedId(member);
-        member = qualified.identifier();
+        member = qualified.unqualified_id();
+        if (!member)
+            member = qualified.identifier();
         if (!member)
             member = syntax::template_of_qualified_id(qualified);
         if (!member)
             return context.not_yet(qualified, "class.qual",
                                    "a member named by this qualified-id");
     }
-    /* [temp.names]/3: a member named by a simple-template-id, its
-       template's explicit arguments read at the call */
+    /* [temp.names]/3: a member named by a template-id, its template's
+       explicit arguments read at the call */
+    syntax::UnqualifiedName parts = syntax::unqualified_name(member);
+    SyntaxElement id = parts.name;
     Optional<SyntaxElement> specified;
-    SyntaxElement id = member;
-    if (!member.is_token() && member.kind() == SyntaxKind::SimpleTemplateId) {
+    if (parts.template_id)
         specified = member;
-        id = SimpleTemplateId(member).template_id().name();
-    }
     ConversionFunctionId conversion = syntax::conversion_declarator_id(id);
     if (!names_function(id) && !conversion)
         return context.not_yet(member, "expr.ref",
@@ -109,38 +110,75 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
         return object.failure();
     /* [class.qual]: E1.B::x: looked up in B */
     Optional<Class> naming;
+    Optional<Type> dependent_qualifier;
+    WrittenQualifier levels;
     if (qualified) {
         auto named =
             object_qualifier(qualified.nested_name_specifier(), *object);
         if (!named)
             return named.failure();
-        naming = *named;
+        levels = named->written;
+        if (named->dependent)
+            dependent_qualifier = *named->dependent;
+        else
+            naming = *named->region->owner()->as_class();
     }
     Optional<Type> converts_to;
     if (conversion) {
         auto type = DeclarationRules(context).conversion_type(conversion);
         if (!type)
             return type.failure();
-        /* (looked up once both are known, by its type) */
-        if (object->is_type_dependent() || type->is_dependent())
-            return context.not_yet(member, "class.conv.fct",
-                                   "a dependent conversion-function-id");
         converts_to = *type;
     }
-    auto found =
-        member_lookup(context.location(written.op()), id, context.location(id),
-                      *object, context.name(id), arrow, naming, converts_to);
-    if (!found)
-        return found.failure();
-    if (naming && found->dependent)
-        return context.not_yet(member, "class.qual",
-                               "a dependent member named by a qualified-id");
-    if (specified && found->dependent)
-        return context.not_yet(member, "temp.names",
-                               "a dependent member template-id");
+    /* [temp.dep.expr]/5: what a dependent object, qualifier or
+       conversion-function-id names waits */
+    bool waits = object->is_type_dependent() ||
+                 dependent_qualifier.has_value() ||
+                 (converts_to && converts_to->is_dependent());
+    Optional<MemberLookup> found;
+    if (!waits) {
+        auto looked_up = member_lookup(
+            context.location(written.op()), id, context.location(id), *object,
+            context.name(id), arrow, naming, converts_to);
+        if (!looked_up)
+            return looked_up.failure();
+        found = *looked_up;
+        waits = found->dependent;
+    }
+    if (waits) {
+        Type qualifier = Type::placeholder();
+        if (naming)
+            qualifier = Type::of_class(*naming);
+        if (dependent_qualifier)
+            qualifier = *dependent_qualifier;
+        auto named =
+            DeclarationRules(context).written_member_name(qualifier, parts);
+        if (!named)
+            return named.failure();
+        return MemberLookup{.object = *object,
+                            .member = id,
+                            .place = context.location(id),
+                            .name = named->as_dependent_name()->name,
+                            .found = {},
+                            .arrow = arrow,
+                            .dependent = true,
+                            .written = *named,
+                            .written_qualifier = levels};
+    }
     MemberLookup looked_up = *found;
     looked_up.specified = specified;
     looked_up.qualified = naming.has_value();
+    looked_up.written_qualifier = levels;
+    /* [temp.names]/5: "A name prefixed by the keyword template shall be a
+       template-id or the name shall refer to a class template or an alias
+       template" (clang, of a function without <: "'x' following the
+       'template' keyword does not refer to a template") */
+    if (written.template_keyword() && !parts.template_id &&
+        !found->found.empty() && !found->found.first()->as_template())
+        return context.ill_formed(member, "temp.names",
+                                  "'{}' following the 'template' keyword does "
+                                  "not refer to a template",
+                                  context.name(id));
     return looked_up;
 }
 
@@ -285,16 +323,34 @@ Analysed<LookupResult> ExpressionRules::conversion_lookup(Location at, Class c,
     if (Checked known = UserConversionRules(context, true).visible(c, found);
         !known)
         return known.failure();
-    bool templates = false;
-    for (Declaration d : found) {
-        templates = templates || d.as_template();
+    for (Declaration d : found)
         if (auto f = d.as_function(); f && f->declared_return_type() == type)
             return LookupResult::conversion_function(d);
+    /* [temp.deduct.conv]: a conversion function template, deduced for the
+       type named */
+    Optional<Function> deduced;
+    TemplateRules templates(context);
+    for (Declaration d : found) {
+        auto of = d.as_template();
+        if (!of)
+            continue;
+        templates.called_at = at;
+        auto made = templates.conversion_candidate(*of, type);
+        if (!made)
+            return made.failure();
+        if (!*made || (*made)->declared_return_type() != type)
+            continue;
+        if (deduced)
+            return context.not_yet(at, "temp.deduct.conv",
+                                   "a conversion-function-id that several "
+                                   "templates match");
+        deduced = **made;
     }
-    if (templates || c.dependent_base_count() || c.has_lost_members())
-        return context.not_yet(at, "class.conv.fct",
-                               "a conversion function template named by a "
-                               "conversion-function-id");
+    if (deduced)
+        return LookupResult::conversion_function(Declaration(*deduced));
+    /* (a dependent base may have it: nothing found here) */
+    if (c.dependent_base_count() || c.has_lost_members())
+        return LookupResult();
     return context.ill_formed(at, "expr.ref",
                               "no member named 'operator {}' in '{}'", type,
                               Declaration(c));
@@ -312,12 +368,27 @@ ExpressionRules::member_access(PostfixOperationMemberAccess written)
 Analysed<Expression>
 ExpressionRules::member_expression(const MemberLookup &member)
 {
-    if (member.specified)
-        return context.not_yet(*member.specified, "temp.arg.explicit",
-                               "a member template-id other than called");
-    if (member.dependent)
-        return new (context) DependentMemberNode(member.place, member.object,
-                                                 member.name, member.arrow);
+    if (member.dependent) {
+        Type named = member.written.value_or(
+            context.dependent_name_type(Type::placeholder(), member.name));
+        return new (context)
+            DependentMemberNode(member.place, member.object, named,
+                                member.arrow, member.written_qualifier);
+    }
+    Optional<Template> variable_template;
+    if (member.specified || member.substituted) {
+        auto t = member.found.first()->as_template();
+        if (!t && !member.found.first()->as_function())
+            return context.ill_formed(member.place, "temp.names",
+                                      "'{}' following the 'template' keyword "
+                                      "does not refer to a template",
+                                      member.name);
+        if (!t || t->templated() != DeclarationKind::Variable)
+            return context.not_yet(member.place, "temp.arg.explicit",
+                                   "a member function template-id other than "
+                                   "called");
+        variable_template = *t;
+    }
     if (member.object.type().as_vector())
         return vector_component(member.place, member.object, member.name);
     auto data_member = member.found.first()->as_data_member();
@@ -332,7 +403,33 @@ ExpressionRules::member_expression(const MemberLookup &member)
        type of E2 is T, the expression E1.E2 is a prvalue" (E1 evaluated
        all the same, /1) */
     Optional<Expression> named;
-    if (auto variable = member.found.first()->as_variable()) {
+    /* a static data member template's specialization */
+    if (member.specified) {
+        auto specialization = variable_template_id(
+            SimpleTemplateId(*member.specified), member.found, {});
+        if (!specialization)
+            return specialization.failure();
+        named = *specialization;
+    } else if (variable_template) {
+        ScratchFrame<TemplateArgument> given(context.scratch);
+        for (TemplateArgument argument :
+             context.specialization(*member.substituted).arguments())
+            given.append(argument);
+        auto valid = TemplateRules(context).arranged(*variable_template, given,
+                                                     member.place);
+        if (!valid)
+            return valid.failure();
+        if (!*valid)
+            return context.ill_formed(member.place, "temp.names",
+                                      "template arguments invalid for "
+                                      "template '{}'",
+                                      variable_template->name());
+        auto variable = TemplateRules(context).variable_specialization(
+            *variable_template, given.span(), member.place);
+        if (!variable)
+            return variable.failure();
+        named = Expression(new (context) VariableName(member.place, *variable));
+    } else if (auto variable = member.found.first()->as_variable()) {
         if (Checked defined = TemplateRules(context).variable_named(*variable);
             !defined)
             return defined.failure();

@@ -324,6 +324,8 @@ void DeclarationRules::member_body(const MemberFunctionBody &deferred,
        region */
     if (deferred.function.scope().is_template_parameters())
         around = deferred.function.scope();
+    if (deferred.lexical)
+        around = *deferred.lexical;
     EnteredScope in(context, around);
     (void)function_body(deferred.body, deferred.function.return_type(),
                         deferred.parameters, deferred.function);
@@ -603,10 +605,20 @@ Analysed<Optional<Type>> DeclarationRules::elaborated_class_found(
         Name name = context.name(id);
         Analysed<LookupResult> looked_up{LookupResult()};
         if (written.nested_name_specifier()) {
-            auto region =
-                nested_name_specifier(context, written.nested_name_specifier());
-            if (!region)
-                return region.failure();
+            auto qualified =
+                qualifier(context, written.nested_name_specifier());
+            if (!qualified)
+                return qualified.failure();
+            /* [temp.res]/5: of a dependent qualifier, the class the
+               instantiation finds */
+            if (qualified->dependent) {
+                ElaboratedKeyword keyword = ElaboratedKeyword::Class;
+                if (key == ClassKey::Union)
+                    keyword = ElaboratedKeyword::Union;
+                return Optional<Type>(context.dependent_name_type(
+                    *qualified->dependent, name, {}, keyword));
+            }
+            Optional<QualifiedRegion> region = *qualified->region;
             looked_up = QualifiedNameRules(context).lookup(*region, name, id,
                                                            LookupFor::Type);
             if (looked_up && looked_up->empty())
@@ -1649,7 +1661,8 @@ void DeclarationRules::member_function_definition(
         Function(*befriended).mark_inline(context);
         bodies->append({.function = *befriended,
                         .parameters = meaning->parameters,
-                        .body = written.function_body()});
+                        .body = written.function_body(),
+                        .lexical = context.scope()});
         return;
     }
     if (!member_storage(specifiers.storage, true) ||

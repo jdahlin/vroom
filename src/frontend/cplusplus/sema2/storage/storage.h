@@ -382,15 +382,10 @@ struct Storage {
             DependentForm form;
             uint8_t op;
         };
-        /* UnresolvedName: the name and the scope it was written in;
-           DependentMember: the name and the object (`arrow`: ->) */
+        /* UnresolvedName: the name and the scope it was written in */
         struct Unresolved {
             Name name;
-            union {
-                ScopeIndex scope;
-                ExpressionIndex object;
-            } in;
-            bool arrow;
+            ScopeIndex scope;
             /* UnresolvedName: its nested-name-specifier as written */
             WrittenQualifier written = {};
             /* [temp.dep.candidate]: of a dependent call's name, the
@@ -406,10 +401,18 @@ struct Storage {
             bool has_arguments;
             bool address;
         };
-        /* DependentScopeName: the name and its qualifier's type */
+        /* DependentMember: the name (a DependentName type) and the object
+           (`arrow`: ->) */
+        struct MemberName {
+            StoredType named;
+            ExpressionIndex object;
+            WrittenQualifier written;
+            bool arrow;
+        };
+        /* DependentScopeName: the name, a DependentName type;
+           VariableTemplateId: the template-id written */
         struct ScopedName {
-            Name name;
-            StoredType qualifier;
+            StoredType named;
             /* its nested-name-specifier as written (a DependentScopeName's:
                what comes before the dependent type) */
             WrittenQualifier written;
@@ -488,6 +491,7 @@ struct Storage {
             StringUnits string;
             DependentOperation dependent;
             Unresolved unresolved;
+            MemberName member_name;
             DesignatedClause designated;
             ScopedName scoped;
             Overloads overloads;

@@ -27,6 +27,16 @@ ITANIUM_TERMINAL(Underscore, "_")
  *     <unqualified-name> ::= DC <source-name>+ E
  */
 ITANIUM_TERMINAL(NNestedName, "N")
+/*
+ * [abi:mangle.class-enum-type]:
+ *
+ *     <class-enum-type> ::= <name> | Ts <name> | Tu <name> | Te <name>
+ *
+ * a dependent elaborated-type-specifier's class-key or enum
+ */
+ITANIUM_TERMINAL(TsElaboratedClass, "Ts")
+ITANIUM_TERMINAL(TuElaboratedUnion, "Tu")
+ITANIUM_TERMINAL(TeElaboratedEnum, "Te")
 /* an explicit object member function (C++23): N H <prefix> <unqualified-name> E */
 ITANIUM_TERMINAL(HExplicitObject, "H")
 ITANIUM_TERMINAL(DCStructuredBinding, "DC")

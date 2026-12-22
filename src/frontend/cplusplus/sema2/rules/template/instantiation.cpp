@@ -1040,10 +1040,15 @@ TemplateRules::default_argument(Template of, uint32_t i,
                                       "with the template's arguments");
         return Optional<TemplateArgument>(TemplateArgument::of_type(*type));
     }
-    if (parameter.kind == TemplateParameterKind::Template &&
-        parameter.default_template) {
-        auto named = substitution.substituted_argument(
-            TemplateArgument::of_template(*parameter.default_template));
+    if (parameter.kind == TemplateParameterKind::Template) {
+        TemplateArgument written;
+        if (parameter.default_template)
+            written =
+                TemplateArgument::of_template(*parameter.default_template);
+        else
+            written = TemplateArgument::of_dependent_template(
+                context.bound_type(parameter.default_type));
+        auto named = substitution.substituted_argument(written);
         if (!named)
             return named.failure();
         if (!*named)
@@ -2071,7 +2076,30 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
     }
     if (auto using_ = member.as_base_using()) {
         OwnedArray<Type> qualifiers;
-        auto valid = expanded(substitution, using_->qualifier, qualifiers);
+        /* (a conversion function's: DeclarationRules::converting_qualifier)
+         */
+        Type written = using_->qualifier;
+        Type pattern = written;
+        if (auto pack = written.as_pack_expansion())
+            pattern = *pack;
+        Optional<Type> converts_to;
+        if (auto to = pattern.dependent_name_arguments()) {
+            auto converted = substitution.type(to->argument_type(0));
+            if (!converted)
+                return converted.failure();
+            if (!*converted)
+                return context.ill_formed(at, "namespace.udecl",
+                                          "a using-declaration's type "
+                                          "invalid with the template's "
+                                          "arguments");
+            converts_to = **converted;
+            Type of = pattern.as_dependent_name()->qualifier;
+            if (written.as_pack_expansion())
+                written = context.pack_expansion(of);
+            else
+                written = of;
+        }
+        auto valid = expanded(substitution, written, qualifiers);
         if (!valid)
             return valid.failure();
         if (!*valid)
@@ -2080,7 +2108,7 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                                       "with the template's arguments");
         for (Type qualifier : qualifiers)
             if (Checked declared = DeclarationRules(context).instantiated_using(
-                    made, member, qualifier);
+                    made, member, qualifier, converts_to);
                 !declared)
                 return declared;
         return done;

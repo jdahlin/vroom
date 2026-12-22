@@ -890,8 +890,7 @@ struct UnresolvedNameNode : ExpressionNode {
         : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
                          ExpressionKind::UnresolvedName,
                          {.unresolved = {.name = name,
-                                         .in = {.scope = scope.index()},
-                                         .arrow = false,
+                                         .scope = scope.index(),
                                          .written = written,
                                          .before = before}})
     {
@@ -934,32 +933,33 @@ struct OverloadSetNode : ExpressionNode {
     }
 };
 
-/* [temp.dep.expr]/5: `object`.name or `object`->name, `object`
-   type-dependent */
+/* [temp.dep.expr]/5: `object`.name or `object`->name, the name a
+   DependentName type, its qualifier written one (`object` type-dependent,
+   or the qualifier dependent) */
 struct DependentMemberNode : ExpressionNode {
     template <class At>
-    DependentMemberNode(At at, Expression object, Name name, bool arrow)
+    DependentMemberNode(At at, Expression object, Type named, bool arrow,
+                        WrittenQualifier written = {})
         : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
                          ExpressionKind::DependentMember,
-                         {.unresolved = {.name = name,
-                                         .in = {.object = object.index()},
-                                         .arrow = arrow}})
+                         {.member_name = {.named = named.stored(),
+                                          .object = object.index(),
+                                          .written = written,
+                                          .arrow = arrow}})
     {
         typed(made_in().dependent_type());
     }
 };
 
 /* [temp.dep.expr]/3: Q::name, Q a dependent type: what it names is known
-   at instantiation */
+   at instantiation (`named` a DependentName type) */
 struct DependentScopeNameNode : ExpressionNode {
     template <class At>
-    DependentScopeNameNode(At at, Type qualifier, Name name,
-                           WrittenQualifier written)
-        : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
-                         ExpressionKind::DependentScopeName,
-                         {.scoped = {.name = name,
-                                     .qualifier = qualifier.stored(),
-                                     .written = written}})
+    DependentScopeNameNode(At at, Type named, WrittenQualifier written)
+        : ExpressionNode(
+              at, Type::placeholder(), ValueCategory::Lvalue,
+              ExpressionKind::DependentScopeName,
+              {.scoped = {.named = named.stored(), .written = written}})
     {
         typed(made_in().dependent_type());
     }
@@ -973,10 +973,9 @@ struct VariableTemplateIdNode : ExpressionNode {
     template <class At>
     VariableTemplateIdNode(At at, Type type, Type written,
                            ValueCategory category, WrittenQualifier qualifier)
-        : ExpressionNode(at, type, category, ExpressionKind::VariableTemplateId,
-                         {.scoped = {.name = Name(0),
-                                     .qualifier = written.stored(),
-                                     .written = qualifier}})
+        : ExpressionNode(
+              at, type, category, ExpressionKind::VariableTemplateId,
+              {.scoped = {.named = written.stored(), .written = qualifier}})
     {
     }
 };

@@ -213,6 +213,9 @@ static void spell_argument(const Diagnostics &d, DiagnosticText &out,
     case TemplateArgumentKind::Expression:
         out.append("<expr>");
         break;
+    case TemplateArgumentKind::DependentTemplate:
+        spell(d, out, s.argument_type(i), DiagnosticText());
+        break;
     case TemplateArgumentKind::Template:
         d.append_qualified_name(out, s.argument_template(i));
         break;
@@ -367,13 +370,28 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
             out.append(")))");
         }
     } else if (auto dependent = type.as_dependent_name()) {
-        /* clang: "typename T::type" */
-        out.append("typename ");
+        /* clang: "typename T::type", "enum T::E" */
+        switch (dependent->keyword) {
+        case ElaboratedKeyword::None:
+            out.append("typename ");
+            break;
+        case ElaboratedKeyword::Class:
+            out.append("class ");
+            break;
+        case ElaboratedKeyword::Union:
+            out.append("union ");
+            break;
+        case ElaboratedKeyword::Enum:
+            out.append("enum ");
+            break;
+        }
         spell(d, out, dependent->qualifier, DiagnosticText());
         out.append("::");
         size_t length = 0;
         const char *name = d.spelling(dependent->name, &length);
         out.append(name, length);
+        if (auto arguments = type.dependent_name_arguments())
+            spell_arguments(d, out, *arguments);
     } else if (auto pattern = type.as_pack_expansion()) {
         spell(d, out, *pattern, DiagnosticText());
         out.append("...");

@@ -40,6 +40,13 @@ struct MemberLookup {
     /* [class.virtual]/15: named by a qualified-id, whose virtual function
        is called directly */
     bool qualified = false;
+    /* a dependent one's name as written, a DependentName type, and the
+       names of its nested-name-specifier */
+    Optional<Type> written;
+    WrittenQualifier written_qualifier;
+    /* [temp.arg.explicit]: an instantiation's explicit arguments, a list
+       of no template */
+    Optional<SpecializationIndex> substituted;
 };
 
 /* [expr.new]: a new-expression's analysed parts, as written or as an
@@ -163,6 +170,14 @@ class ExpressionRules
     /* [temp.dep.type]/1: the class of the current instantiation, which is
        dependent, by its place in its template's parameters */
     static bool of_current_instantiation(Type type);
+    Analysed<Expression> implicit_conversion_call(
+        PostfixOperationCall written, ConversionFunctionId conversion,
+        const ScratchFrame<Expression> &arguments,
+        const ScratchFrame<SyntaxElement> &written_arguments);
+    /* [temp.dep.expr]/2, /3: whether converting a value of the current
+       instantiation to another class or type waits: `*this` is
+       type-dependent */
+    bool converts_at_instantiation(Type source, Type destination);
     /* [temp.dep.expr]: the operation `form` (`op`) of `operands`, kept
        for instantiation when one of them is type-dependent; none when
        none is, for the rule to decide now */
@@ -233,6 +248,7 @@ class ExpressionRules
                  Optional<SimpleTemplateId> written,
                  Optional<Location> address_of_member = {});
     Failed non_static_named(SyntaxElement at);
+    Analysed<Expression> function_value(Location at, Function function);
     Checked not_being_deduced(SyntaxElement identifier, Name name,
                               Optional<Declaration> found);
     Analysed<Expression> unary_operation(UnaryOperation written);
@@ -510,6 +526,9 @@ class ExpressionRules
     /* [expr.throw]; ... of the analysed operand */
     Analysed<Expression> throw_expression(ThrowExpression written);
     Analysed<Expression> throw_value(Location at, Expression operand);
+    /* [basic.lookup.qual]/6: the class of a qualified destructor's name */
+    Analysed<Type> destroyed_qualified(const Qualifier &qualifier,
+                                       SyntaxElement name);
     /* [expr.prim.id.dtor] (destructor-call.cpp): none when `access` names
        no destructor */
     Analysed<Optional<Expression>>
@@ -520,6 +539,7 @@ class ExpressionRules
     /* [expr.prim.req] (requires-expression.cpp) */
     Analysed<Expression> requires_expression(RequiresExpression written);
     Analysed<Expression> requirement(cplusplus::Requirement written);
+    Analysed<Expression> required_expression(SyntaxElement written);
     Analysed<Expression> variable_template_id(SimpleTemplateId written,
                                               LookupResult found,
                                               WrittenQualifier qualifier);
@@ -618,8 +638,8 @@ class ExpressionRules
         return dependent_call(context.location(at), callee, arguments);
     }
     Analysed<MemberLookup> member_lookup(PostfixOperationMemberAccess written);
-    Analysed<Class> object_qualifier(NestedNameSpecifier written,
-                                     Expression object);
+    Analysed<Qualifier> object_qualifier(NestedNameSpecifier written,
+                                         Expression object);
     Analysed<Expression> member_access(PostfixOperationMemberAccess written);
     Expression variable_name(Expression name, Variable variable);
     Expression data_member_access(Location at, Expression object,

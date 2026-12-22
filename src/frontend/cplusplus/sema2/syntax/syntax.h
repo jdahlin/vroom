@@ -1635,6 +1635,40 @@ inline SimpleTemplateId qualified_template_id(SimpleTypeName written)
     return {};
 }
 
+/* [expr.prim.id]: an unqualified-id's parts: what names it (an identifier,
+   operator-function-id or conversion-function-id) and, of a template-id,
+   its template-argument-list */
+struct UnqualifiedName {
+    SyntaxElement name, arguments;
+    bool template_id = false;
+};
+inline UnqualifiedName unqualified_name(SyntaxElement written)
+{
+    if (!written || written.is_token())
+        return {.name = written};
+    if (SimpleTemplateId::accepts(written.kind())) {
+        SimpleTemplateId id(written);
+        return {.name = id.template_id().name(),
+                .arguments = id.template_id().arguments(),
+                .template_id = true};
+    }
+    if (written.kind() != SyntaxKind::TemplateId)
+        return {.name = written};
+    UnqualifiedName parts{.template_id = true};
+    bool opened = false;
+    for (SyntaxElement e : written.elements()) {
+        if (e.is(PreprocessingOpOrPunc::Less))
+            opened = true;
+        else if (e.is(PreprocessingOpOrPunc::Greater))
+            break;
+        else if (opened)
+            parts.arguments = e;
+        else if (!e.is(StandardKeyword::Template))
+            parts.name = e;
+    }
+    return parts;
+}
+
 /* [temp.mem]/1: a member template's member-declaration (none: its
    declaration is another kind, TemplateDeclaration::declaration's) */
 inline MemberSimpleDeclaration
@@ -2842,9 +2876,9 @@ template <typename Out> void enumerator_definitions(SyntaxRef written, Out *out)
  *         nested-name-specifier identifier ::
  *         ...
  *
- * its identifiers and simple-template-ids in order; whether it begins with
- * the global ::, and whether it is made of them alone (no other template-id
- * or decltype-specifier)
+ * its identifiers, simple-template-ids and decltype-specifier in order (the
+ * `template` of a `template` X<T>:: is not one); whether it begins with the
+ * global ::, and whether it is made of them alone
  */
 struct NestedNameParts {
     bool global = false;
@@ -2866,10 +2900,13 @@ void nested_name_component(SyntaxElement e, NestedNameParts *parts, bool *first,
         return;
     }
     *first = false;
+    if (e.is(StandardKeyword::Template))
+        return;
     /* (a simple-template-id is a component of its own: its template-name
        and arguments) */
     if (e.is_identifier() ||
-        (!e.is_token() && e.kind() == SyntaxKind::SimpleTemplateId)) {
+        (!e.is_token() && (e.kind() == SyntaxKind::SimpleTemplateId ||
+                           DecltypeSpecifier::accepts(e.kind())))) {
         out->append(e);
         return;
     }
@@ -2883,6 +2920,30 @@ NestedNameParts nested_name_components(SyntaxRef written, Out *out)
     for (SyntaxElement e : written.elements())
         nested_name_component(e, &parts, &first, out);
     return parts;
+}
+
+/* [temp.names]/5: whether the keyword `template` is written before the
+   part `name` of a qualified-id or nested-name-specifier (`previous`: what
+   the walk saw last) */
+inline bool template_keyword_before(SyntaxElement written, SyntaxElement name,
+                                    bool *previous)
+{
+    for (SyntaxElement e : written.elements()) {
+        if (!e.is_token() && e.kind() == SyntaxKind::NestedNameSpecifier) {
+            if (template_keyword_before(e, name, previous))
+                return true;
+            continue;
+        }
+        if (SyntaxChild(e).bits == SyntaxChild(name).bits)
+            return *previous;
+        *previous = e.is(StandardKeyword::Template);
+    }
+    return false;
+}
+inline bool template_keyword_before(SyntaxElement written, SyntaxElement name)
+{
+    bool previous = false;
+    return template_keyword_before(written, name, &previous);
 }
 
 } // namespace cplusplus::sema2::syntax

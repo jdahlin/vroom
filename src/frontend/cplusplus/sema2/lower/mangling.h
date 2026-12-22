@@ -116,6 +116,8 @@ class Mangler
     /* (`count`: those written, the rest default arguments) */
     void written_args(Specialization written, uint32_t from = 0,
                       uint32_t count = UINT32_MAX);
+    /* a DependentName's <unqualified-name> and its <template-args> */
+    void dependent_unqualified(const Type::DependentNameParts &parts);
     void template_arg(TemplateArgument argument, bool exact = false);
     /* (mangling-value.cpp) */
     void value_argument(Type of, uint64_t value, bool exact);
@@ -165,6 +167,11 @@ class Mangler
     void written_scope(Scope region, WrittenQualifier written);
     void qualifier_levels(Scope region, uint8_t levels);
     void member_access(Expression object, Name name, bool arrow);
+    void member_object(Expression object, bool arrow);
+    /* a DependentMember: [sr <qualifier> E] <base-unresolved-name> */
+    void dependent_member_access(Expression member);
+    /* a DependentName's <base-unresolved-name> [<template-args>] */
+    void dependent_base_name(Type named);
     void dependent(Expression e);
     void fold(Expression e);
     void written_cast(WrittenCast written, Type to);

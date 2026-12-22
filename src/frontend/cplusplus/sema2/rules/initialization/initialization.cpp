@@ -603,7 +603,9 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
 
     /* [temp.dep.expr]: the destination or the source decided at
        instantiation */
-    if (destination.is_dependent() || initializer.is_type_dependent()) {
+    if (destination.is_dependent() || initializer.is_type_dependent() ||
+        ExpressionRules(context).converts_at_instantiation(initializer.type(),
+                                                           destination)) {
         /* (the entity's kind kept: a return's diagnostics differ) */
         return ExpressionRules(context).made_dependent(
             initializer.where(), DependentForm::Initialize,

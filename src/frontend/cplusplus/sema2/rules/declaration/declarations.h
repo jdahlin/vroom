@@ -205,6 +205,9 @@ struct MemberFunctionBody {
     Function function;
     FunctionParameters parameters;
     syntax::FunctionBody body;
+    /* [class.friend]/7: a friend defined in a class is in its lexical
+       scope, which its function's scope (the namespace) is not */
+    Optional<Scope> lexical;
 };
 
 /* [class.mem]/10: a default member initializer, analysed once its class
@@ -412,7 +415,9 @@ class DeclarationRules
                                      MemberAccessGiven access);
     /* [temp.inst]/3: `member`, a using-declarator of the pattern, of the
        base class `base` of `made`, whose scope is current */
-    Checked instantiated_using(Class made, Declaration member, Type qualifier);
+    Checked instantiated_using(Class made, Declaration member, Type qualifier,
+                               Optional<Type> converts_to);
+    Type converting_qualifier(Type qualifier, Name name, Type to);
     /* [namespace.udecl]/14: a base's function template that `t`, just
        declared in this class, is equivalent to is hidden */
     Checked hide_equivalent_templates(Location at, Template t);
@@ -481,6 +486,18 @@ class DeclarationRules
                                   SyntaxElement at,
                                   ScratchFrame<TemplateArgument> *out,
                                   bool leading = false);
+    /* [temp.dep]: the name `written` as a member of the dependent type
+       `qualifier` (the placeholder: of a dependent object), a
+       DependentName type */
+    Analysed<Type> written_member_name(Type qualifier,
+                                       syntax::UnqualifiedName written);
+    /* [temp.arg]/1: the arguments `list` of a template-id whose template
+       is not known yet (a name of a dependent type or object), each read
+       by its written form, kept as one list
+       (Specializations::pack) */
+    Analysed<SpecializationIndex> dependent_arguments(SyntaxElement list);
+    /* [dcl.type.decltype]/1 */
+    Analysed<Type> decltype_specifier(DecltypeSpecifier written);
     /* [temp.names]/1: the class a class template's template-id names */
     Analysed<Type> template_id_type(SimpleTemplateId written);
     Analysed<Type> template_id_type(SimpleTemplateId written, Template of);
@@ -788,8 +805,6 @@ class DeclarationRules
     Analysed<Expression> initial_value(InitializationRules &initialization,
                                        Type type, Optional<Expression> analysed,
                                        SyntaxElement initializer);
-    /* [dcl.type.decltype]/1 */
-    Analysed<Type> decltype_specifier(DecltypeSpecifier written);
     /* [ext:gnu_typeof] */
     Analysed<Type> typeof_specifier(SyntaxElement written);
     /* [dcl.type.auto.deduct]/2.2: E, a deduced variable's initializer */
@@ -1205,12 +1220,13 @@ class DeclarationRules
                                      bool mutable_);
     /* [temp.param] */
     /* [temp.arg]: one template-argument, for `of`'s parameter `i` */
-    Checked template_argument(Template of, uint32_t i, SyntaxElement argument,
-                              bool unknown,
+    Checked template_argument(Optional<Template> of, uint32_t i,
+                              SyntaxElement argument, bool unknown,
                               ScratchFrame<TemplateArgument> &out);
     Analysed<TemplateParameterKind> written_form(SyntaxElement argument);
     /* [temp.arg.template]/1: the template a template-argument names */
-    Analysed<Template> template_template_argument(SyntaxElement written);
+    Analysed<TemplateArgument>
+    template_template_argument(SyntaxElement written);
     Checked
     template_template_parameter(syntax::TypeParameter written,
                                 TemplateParameter parameter,
@@ -1281,7 +1297,9 @@ class DeclarationRules
     Equivalence equivalent_function_template(
         Template earlier, const DeclaratorMeaning &meaning,
         const ScratchFrame<TemplateParameter> &parameters,
-        const TemplateConstraints &constraints);
+        const TemplateConstraints &constraints, bool returns = true);
+    Checked
+    parameters_distinct(const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.param]/14 */
     Checked defaults_in_order(const ScratchFrame<TemplateParameter> &parameters,
                               Optional<Template> earlier = none_value);

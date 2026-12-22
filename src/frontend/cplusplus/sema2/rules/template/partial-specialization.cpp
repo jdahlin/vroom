@@ -120,6 +120,9 @@ static void deducible(const Context &context, const TemplateArgument &argument,
         deducible(context, e.type(), depth, used);
         return;
     }
+    /* [temp.deduct.type]/5: non-deduced */
+    case TemplateArgumentKind::DependentTemplate:
+        return;
     case TemplateArgumentKind::Template:
         if (auto position =
                 context.named_template(argument).parameter_position())

@@ -126,6 +126,21 @@ Checked LambdaRules::captures_not_shadowed(
     return done;
 }
 
+/* `e` uses a local variable of class type (which a default template
+   argument's copy would have to capture) */
+static bool uses_local_object(Expression e)
+{
+    if (e.kind() == ExpressionKind::Name) {
+        auto variable = e.named().as_variable();
+        return variable && variable->type().as_class() &&
+               variable->scope().kind() == ScopeKind::Block;
+    }
+    for (uint32_t i = 0; i < e.operand_count(); i++)
+        if (uses_local_object(e.operand(i)))
+            return true;
+    return false;
+}
+
 /* [expr.prim.lambda]/2, [temp.constr.decl]/3: the default arguments and
    the constraints of a generic lambda's operator(), analysed in its
    parameters' scope */
@@ -141,6 +156,12 @@ Checked LambdaRules::operator_constraints(
         if (Checked checked = declarations.default_arguments(list, &parameters);
             !checked)
             return checked.failure();
+    for (TemplateParameter parameter : parameters)
+        if (parameter.default_value &&
+            uses_local_object(context.expression(*parameter.default_value)))
+            return context.not_yet(written, "expr.prim.lambda.capture",
+                                   "a lambda's default template argument "
+                                   "naming a local object");
     if (list)
         if (Checked checked = declarations.head_constraints(
                 list, written.requires_clause(), parameters, constraints);
@@ -373,6 +394,8 @@ Checked DeclarationRules::lambda_template_parameters(
             if (Checked checked = template_parameter(p, parameters); !checked)
                 return checked.failure();
         }
+    if (Checked distinct = parameters_distinct(*parameters); !distinct)
+        return distinct.failure();
     return invented_parameters(auto_, parameters);
 }
 

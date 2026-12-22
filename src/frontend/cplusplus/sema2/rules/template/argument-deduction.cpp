@@ -33,6 +33,7 @@ static bool of_kind(const TemplateArgument &argument,
     case TemplateArgumentKind::Expression:
         return kind == TemplateParameterKind::NonType;
     case TemplateArgumentKind::Template:
+    case TemplateArgumentKind::DependentTemplate:
         return kind == TemplateParameterKind::Template;
     case TemplateArgumentKind::Pack:
         break;
@@ -896,6 +897,9 @@ bool TemplateRules::deduce_argument(TemplateArgument p, TemplateArgument a,
             return *same_value;
         return deduce_value(context.expression(*p.dependent), a, false,
                             deduced);
+    /* [temp.deduct.type]/5: a nested-name-specifier's is not deduced */
+    case TemplateArgumentKind::DependentTemplate:
+        return true;
     case TemplateArgumentKind::Template: {
         if (a.kind != TemplateArgumentKind::Template)
             return false;

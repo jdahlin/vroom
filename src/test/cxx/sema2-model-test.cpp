@@ -586,7 +586,7 @@ struct Operands {
         assignment = storage.expressions.append(record);
         record = zeroed<Storage::ExpressionRecord>();
         record.kind = ExpressionKind::DependentMember;
-        record.payload.unresolved.in.object = leaves[3];
+        record.payload.member_name.object = leaves[3];
         member = storage.expressions.append(record);
     }
     /* `e`'s operands are `expected`, in order */

@@ -290,18 +290,25 @@ bool Expression::names_reference_parameter() const
         .parameter.reference;
 }
 
+Type Expression::dependent_named() const
+{
+    const auto &record = home->expressions[slot];
+    if (record.kind == ExpressionKind::DependentMember)
+        return Type::bound(*home, record.payload.member_name.named);
+    return Type::bound(
+        *home, record.of(ExpressionKind::DependentScopeName).scoped.named);
+}
+
 Type Expression::scoped_qualifier() const
 {
-    return Type::bound(*home, home->expressions[slot]
-                                  .of(ExpressionKind::DependentScopeName)
-                                  .scoped.qualifier);
+    return dependent_named().as_dependent_name()->qualifier;
 }
 
 Type Expression::written_variable_type() const
 {
     return Type::bound(*home, home->expressions[slot]
                                   .of(ExpressionKind::VariableTemplateId)
-                                  .scoped.qualifier);
+                                  .scoped.named);
 }
 
 WrittenQualifier Expression::written_qualifier() const
@@ -309,6 +316,8 @@ WrittenQualifier Expression::written_qualifier() const
     const auto &record = home->expressions[slot];
     if (kind() == ExpressionKind::UnresolvedName)
         return record.of(ExpressionKind::UnresolvedName).unresolved.written;
+    if (record.kind == ExpressionKind::DependentMember)
+        return record.payload.member_name.written;
     return record.of(kind()).scoped.written;
 }
 
@@ -370,10 +379,9 @@ SpecializationIndex Expression::written_variable() const
 Name Expression::unresolved_name() const
 {
     const Storage::ExpressionRecord &record = home->expressions[slot];
-    if (record.kind == ExpressionKind::DependentMember)
-        return record.payload.unresolved.name;
-    if (record.kind == ExpressionKind::DependentScopeName)
-        return record.payload.scoped.name;
+    if (record.kind == ExpressionKind::DependentMember ||
+        record.kind == ExpressionKind::DependentScopeName)
+        return dependent_named().as_dependent_name()->name;
     if (record.kind == ExpressionKind::OverloadSet)
         return overload(0).name();
     return record.of(ExpressionKind::UnresolvedName).unresolved.name;
@@ -419,7 +427,7 @@ Scope Expression::unresolved_scope() const
 {
     return {*home, home->expressions[slot]
                        .of(ExpressionKind::UnresolvedName)
-                       .unresolved.in.scope};
+                       .unresolved.scope};
 }
 
 DeclarationIndex Expression::unresolved_before() const
@@ -539,14 +547,14 @@ Expression Expression::dependent_object() const
 {
     return {*home, home->expressions[slot]
                        .of(ExpressionKind::DependentMember)
-                       .unresolved.in.object};
+                       .member_name.object};
 }
 
 bool Expression::is_dependent_arrow() const
 {
     return home->expressions[slot]
         .of(ExpressionKind::DependentMember)
-        .unresolved.arrow;
+        .member_name.arrow;
 }
 
 bool Expression::is_value_dependent() const
@@ -3351,12 +3359,24 @@ Optional<SpecializationIndex> Type::as_dependent_specialization() const
     return TypeInterner::specialization_of_bound(r.bound);
 }
 
-Type Type::dependent_name(Storage &storage, Type qualifier, Name name)
+Type Type::dependent_name(Storage &storage, Type qualifier, Name name,
+                          Optional<SpecializationIndex> arguments,
+                          ElaboratedKeyword keyword)
 {
     CompoundTypeIndex made = storage.compound_types.intern(
         CompoundTypeRecord{.kind = CompoundKind::DependentName,
                            .element = qualifier.stored(),
                            .bound = name.packed()});
+    if (arguments)
+        made = storage.compound_types.intern(CompoundTypeRecord{
+            .kind = CompoundKind::DependentTemplateId,
+            .element = StoredType::compound(made),
+            .bound = TypeInterner::bound_specialization(*arguments)});
+    if (keyword != ElaboratedKeyword::None)
+        made = storage.compound_types.intern(
+            CompoundTypeRecord{.kind = CompoundKind::DependentElaborated,
+                               .element = StoredType::compound(made),
+                               .bound = static_cast<uint32_t>(keyword)});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -3407,11 +3427,31 @@ Optional<Type::DependentNameParts> Type::as_dependent_name() const
     auto record = stored_.compound_record();
     if (!record)
         return none_value;
-    const CompoundTypeRecord &r = home->compound_types[*record];
-    if (r.kind != CompoundKind::DependentName)
+    const CompoundTypeRecord *r = &home->compound_types[*record];
+    Optional<SpecializationIndex> arguments;
+    ElaboratedKeyword keyword = ElaboratedKeyword::None;
+    if (r->kind == CompoundKind::DependentElaborated) {
+        keyword = static_cast<ElaboratedKeyword>(r->bound);
+        r = &home->compound_types[*r->element.compound_record()];
+    }
+    if (r->kind == CompoundKind::DependentTemplateId) {
+        arguments = TypeInterner::specialization_of_bound(r->bound);
+        r = &home->compound_types[*r->element.compound_record()];
+    }
+    if (r->kind != CompoundKind::DependentName)
         return none_value;
-    return DependentNameParts{.qualifier = bound(*home, r.element),
-                              .name = Name(r.bound)};
+    return DependentNameParts{.qualifier = bound(*home, r->element),
+                              .name = Name(r->bound),
+                              .arguments = arguments,
+                              .keyword = keyword};
+}
+
+Optional<Specialization> Type::dependent_name_arguments() const
+{
+    auto parts = as_dependent_name();
+    if (!parts || !parts->arguments)
+        return none_value;
+    return Specialization(*home, *parts->arguments);
 }
 
 Type Type::dependent_decltype(Storage &storage, ExpressionIndex operand)

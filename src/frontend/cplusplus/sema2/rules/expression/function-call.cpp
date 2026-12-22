@@ -27,6 +27,20 @@
 namespace cplusplus::sema2
 {
 
+/* [temp.dep.expr]/3: whether a template-id's arguments, a DependentName's,
+   wait for the instantiation */
+static bool has_dependent_arguments(const Context &context, Type named)
+{
+    auto arguments = named.as_dependent_name()->arguments;
+    if (!arguments)
+        return false;
+    bool waits = false;
+    for (TemplateArgument argument :
+         context.specialization(*arguments).arguments())
+        waits = waits || context.awaits_instantiation(argument);
+    return waits;
+}
+
 /* [expr.post]: the postfix-expressions analysed so far */
 Analysed<Expression>
 ExpressionRules::postfix_operation(PostfixOperation written)
@@ -183,6 +197,54 @@ bool ExpressionRules::of_current_instantiation(Type type)
     return c && c->is_pattern();
 }
 
+bool ExpressionRules::converts_at_instantiation(Type source, Type destination)
+{
+    auto c = source.as_class();
+    if (!c || !c->is_pattern())
+        return false;
+    Type to = destination;
+    if (auto reference = to.as_reference())
+        to = reference->referred();
+    auto target = to.as_class();
+    return !target || (!(*target == *c) && !c->derives_from(*target));
+}
+
+Analysed<Expression> ExpressionRules::implicit_conversion_call(
+    PostfixOperationCall written, ConversionFunctionId conversion,
+    const ScratchFrame<Expression> &arguments,
+    const ScratchFrame<SyntaxElement> &written_arguments)
+{
+    Location at = context.location(conversion);
+    auto to = DeclarationRules(context).conversion_type(conversion);
+    if (!to)
+        return to.failure();
+    auto pointer = this_expression(at);
+    if (!pointer)
+        return pointer.failure();
+    Expression object = new (context)
+        Indirection(at, *pointer, pointer->type().as_pointer()->pointee());
+    Name name = context.name(conversion);
+    Type named = DeclarationRules(context).converting_qualifier(
+        Type::placeholder(), name, *to);
+    /* [temp.dep.expr]/3: of a dependent type, chosen at instantiation */
+    Optional<MemberLookup> member;
+    if (!to->is_dependent()) {
+        auto found = member_lookup(at, conversion, at, object, name, false,
+                                   none_value, *to);
+        if (!found)
+            return found.failure();
+        member = *found;
+    }
+    if (!member || member->dependent)
+        return dependent_call(written.node,
+                              new (context)
+                                  DependentMemberNode(at, object, named, false),
+                              arguments);
+    return member_function_call(conversion, at, name, member->object,
+                                member->found, arguments, written_arguments,
+                                context.last_location(written.node));
+}
+
 /* [temp.dep.type]/1, /7.1, /9.2, /9.3: an argument of the current instantiation, or a
    pointer to it, makes a call's name dependent, [temp.dep]/2: its
    associated entities are the specialization's */
@@ -258,16 +320,28 @@ Analysed<Expression> ExpressionRules::template_id_call(
         return checked.failure();
     for (TemplateArgument argument : given)
         dependent = dependent || context.is_dependent(argument);
-    if (dependent && !first)
-        return context.not_yet(id, "temp.dep.candidate",
-                               "a dependent call of a template-id only "
-                               "argument-dependent lookup finds");
-    if (!first &&
+    /* /2.3: of no template found, the arguments are kept as they are
+       written, for the ones argument-dependent lookup finds */
+    Optional<Type> unfound;
+    if (!first) {
+        auto written_name = DeclarationRules(context).written_member_name(
+            Type::placeholder(), syntax::unqualified_name(template_id));
+        if (!written_name)
+            return written_name.failure();
+        dependent =
+            dependent || has_dependent_arguments(context, *written_name);
+        unfound = *written_name;
+    }
+    if (!first && !dependent &&
         !ArgumentDependentLookup(context, name, found, arguments).next())
         return undeclared(id, name);
     if (dependent) {
-        Type unresolved_id = Specializations(context).written(
-            *first, explicit_of(given.span(), ends, 0));
+        Type unresolved_id = Type::placeholder();
+        if (first)
+            unresolved_id = Specializations(context).written(
+                *first, explicit_of(given.span(), ends, 0));
+        else
+            unresolved_id = *unfound;
         Expression unresolved = new (context)
             UnresolvedNameNode(id, name, scope, context.next_declaration(),
                                unresolved_id, qualifier);
@@ -334,13 +408,28 @@ ExpressionRules::function_call(PostfixOperationCall written)
             functions = functions && (d.as_function() || d.as_template());
         /* [temp.dep]/1: a type-dependent argument: overload resolution is
            the instantiation's (its object analysed already, `->` gone) */
-        if (functions && instantiation_decides(member->found, arguments)) {
-            if (member->specified)
+        bool waits = instantiation_decides(member->found, arguments);
+        /* [temp.dep.expr]/3: ... as are a template-id's dependent
+           arguments */
+        Optional<Type> named;
+        if (member->specified && context.scope().is_templated()) {
+            auto written_name = DeclarationRules(context).written_member_name(
+                Type::placeholder(),
+                syntax::unqualified_name(*member->specified));
+            if (!written_name)
+                return written_name.failure();
+            named = *written_name;
+            waits = waits || has_dependent_arguments(context, *written_name);
+        }
+        if (functions && waits) {
+            if (member->specified && member->qualified)
                 return context.not_yet(*member->specified, "temp.names",
-                                       "a member template-id called with "
-                                       "type-dependent arguments");
+                                       "a qualified member template-id called "
+                                       "with type-dependent arguments");
+            Type written_as = named.value_or(
+                context.dependent_name_type(Type::placeholder(), member->name));
             Expression target = new (context) DependentMemberNode(
-                member->place, member->object, member->name, false);
+                member->place, member->object, written_as, false);
             return dependent_call(context.location(written.node), target,
                                   arguments);
         }
@@ -383,6 +472,13 @@ ExpressionRules::function_call(PostfixOperationCall written)
                                 !parenthesized, context.scope(), arguments,
                                 written_arguments);
     }
+    /* [class.conv.fct]: operator T() in a member function, of (*this) */
+    if (ConversionFunctionId conversion =
+            syntax::conversion_declarator_id(name_written);
+        conversion && !name_written.is_token() &&
+        ConversionFunctionId::accepts(name_written.kind()))
+        return implicit_conversion_call(written, conversion, arguments,
+                                        written_arguments);
     if (names_function(name_written)) {
         /* [over.call.func]/3: "the name is looked up in the context of the
            function call following the normal rules for name lookup": the
@@ -431,7 +527,10 @@ ExpressionRules::function_call(PostfixOperationCall written)
                     return object.failure();
                 return dependent_call(
                     written.node,
-                    new (context) DependentMemberNode(at, *object, name, false),
+                    new (context) DependentMemberNode(
+                        at, *object,
+                        context.dependent_name_type(Type::placeholder(), name),
+                        false),
                     arguments);
             }
             Expression unresolved = new (context)
@@ -503,13 +602,27 @@ ExpressionRules::function_call(PostfixOperationCall written)
             identifier = unqualified;
         Optional<QualifiedRegion> region;
         WrittenQualifier written_before;
-        /* a qualified template-id of a namespace's function templates */
-        if (SyntaxElement template_id =
-                syntax::template_of_qualified_id(qualified_id)) {
-            auto named =
+        SyntaxElement template_id =
+            syntax::template_of_qualified_id(qualified_id);
+        Optional<Qualifier> named;
+        if (template_id || identifier) {
+            auto specifier =
                 qualifier(context, qualified_id.nested_name_specifier());
-            if (!named)
-                return named.failure();
+            if (!specifier)
+                return specifier.failure();
+            named = *specifier;
+            /* [temp.dep.expr]/3: a dependent qualifier's member is called
+               as the instantiation finds it */
+            if (named->dependent) {
+                auto target = expression(name_written);
+                if (!target)
+                    return target.failure();
+                return dependent_call(context.location(written.node), *target,
+                                      arguments);
+            }
+        }
+        /* a qualified template-id of a namespace's function templates */
+        if (template_id) {
             Optional<QualifiedRegion> in = named->region;
             bool of_namespace =
                 in && (in->kind() == QualifiedRegion::Kind::Namespace ||
@@ -517,8 +630,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
             /* ([class.static]/1: a class's static member function
                templates, too, called without an object; the others through
                (*this)) */
-            bool of_class = in && !named->dependent &&
-                            in->kind() == QualifiedRegion::Kind::Class;
+            bool of_class = in && in->kind() == QualifiedRegion::Kind::Class;
             if (of_class) {
                 SyntaxElement id =
                     SimpleTemplateId(template_id).template_id().name();
@@ -550,21 +662,8 @@ ExpressionRules::function_call(PostfixOperationCall written)
             }
         }
         if (identifier) {
-            auto named =
-                qualifier(context, qualified_id.nested_name_specifier());
-            if (!named)
-                return named.failure();
-            /* [temp.dep.expr]/3: a dependent qualifier's member is called
-               as the instantiation finds it */
             region = named->region;
             written_before = named->written;
-            if (named->dependent) {
-                auto target = expression(name_written);
-                if (!target)
-                    return target.failure();
-                return dependent_call(context.location(written.node), *target,
-                                      arguments);
-            }
         }
         if (region) {
             Name name = context.name(identifier);
@@ -609,7 +708,9 @@ ExpressionRules::function_call(PostfixOperationCall written)
                         written.node,
                         new (context) DependentScopeNameNode(
                             identifier,
-                            Type::of_class(*region->owner()->as_class()), name,
+                            context.dependent_name_type(
+                                Type::of_class(*region->owner()->as_class()),
+                                name),
                             written_before),
                         arguments);
                 Expression unresolved = new (context) UnresolvedNameNode(
@@ -748,7 +849,7 @@ Analysed<Optional<Function>> ExpressionRules::argument_dependent_template(
     if (template_id) {
         ScratchFrame<SyntaxElement> items(context.scratch);
         if (SyntaxElement list =
-                SimpleTemplateId(*template_id).template_id().arguments())
+                syntax::unqualified_name(*template_id).arguments)
             template_argument_items(list, &items);
         /* [temp.deduct]/2: arguments the template cannot take: it is no
            candidate */
@@ -793,6 +894,7 @@ Checked ExpressionRules::consider_found(
     if (substituted)
         for (TemplateArgument argument : *substituted)
             written.append(argument);
+    OwnedArray<TemplateArgument> its;
     for (Declaration d : found) {
         if (auto t = d.as_template()) {
             CheckedSpan<const TemplateArgument> mine;
@@ -801,8 +903,16 @@ Checked ExpressionRules::consider_found(
                 next_given++;
                 continue;
             }
-            if (substituted)
-                mine = {written.data(), written.size()};
+            if (substituted) {
+                auto matched = templates.matched_leading(
+                    *t, {written.data(), written.size()}, its,
+                    resolution.where());
+                if (!matched)
+                    return matched.failure();
+                if (!*matched)
+                    continue;
+                mine = {its.data(), its.size()};
+            }
             if (specified)
                 mine = explicit_of({written.data(), written.size()},
                                    specified->ends, next_given++);
@@ -990,8 +1100,7 @@ Analysed<Expression> ExpressionRules::member_function_call(
 {
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (specified)
-        if (SyntaxElement list =
-                SimpleTemplateId(*specified).template_id().arguments())
+        if (SyntaxElement list = syntax::unqualified_name(*specified).arguments)
             template_argument_items(list, &items);
     ScratchFrame<TemplateArgument> given(context.scratch);
     ExplicitEnds ends{};

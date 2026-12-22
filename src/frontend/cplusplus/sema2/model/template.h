@@ -70,6 +70,9 @@ enum class TemplateArgumentKind : uint8_t {
     Expression,
     /* [temp.arg.template]: a class or alias template */
     Template,
+    /* [temp.dep]: T::template X of a dependent T, a DependentName type in
+       `type` */
+    DependentTemplate,
     /* [temp.variadic]/3: a template parameter pack's elements, a list of
        their own: a specialization's arguments are one for each of its
        template's parameters */
@@ -115,6 +118,11 @@ struct TemplateArgument {
     constexpr uint64_t value() const
     {
         return uint64_t{high} << 32 | low;
+    }
+    static TemplateArgument of_dependent_template(Type named)
+    {
+        return {.kind = TemplateArgumentKind::DependentTemplate,
+                .type = named.stored()};
     }
     static TemplateArgument of_template(DeclarationIndex named)
     {

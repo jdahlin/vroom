@@ -328,6 +328,40 @@ void Mangler::qualifier_levels(Scope region, uint8_t levels)
    pt, expr->name; [impl.clang]: of an implicit (*this), dtdefpT */
 void Mangler::member_access(Expression object, Name name, bool arrow)
 {
+    member_object(object, arrow);
+    base_unresolved_name(name);
+}
+
+void Mangler::dependent_member_access(Expression member)
+{
+    Type named = member.dependent_named();
+    member_object(member.dependent_object(), member.is_dependent_arrow());
+    Type qualifier = named.as_dependent_name()->qualifier;
+    if (!qualifier.is_placeholder())
+        unresolved_scope(qualifier, member.written_qualifier());
+    dependent_base_name(named);
+}
+
+void Mangler::dependent_base_name(Type named)
+{
+    auto parts = named.as_dependent_name();
+    auto arguments = named.dependent_name_arguments();
+    if (parts->name.is_conversion()) {
+        /* "on <operator-name>", "<operator-name> ::= cv <type>" */
+        writer.write(itanium::Terminal::OnOperatorFunctionId);
+        writer.write(itanium::Terminal::CvCast);
+        type(arguments->argument_type(0));
+        return;
+    }
+    base_unresolved_name(parts->name);
+    if (arguments)
+        written_args(*arguments);
+}
+
+/* [abi:expressions]: "dt <expression> <unresolved-name>", pt of an arrow,
+   the name apart */
+void Mangler::member_object(Expression object, bool arrow)
+{
     Expression base = object;
     if (arrow && base.kind() == ExpressionKind::Indirection)
         base = base.operand();
@@ -339,7 +373,6 @@ void Mangler::member_access(Expression object, Name name, bool arrow)
     callee_arguments = 0;
     expression(base);
     callee_arguments = arguments;
-    base_unresolved_name(name);
 }
 
 /* [abi:expressions]: "<base-unresolved-name> ::= <simple-id>",
@@ -683,8 +716,7 @@ void Mangler::expression(Expression e)
                       e.through_arrow());
         return;
     case ExpressionKind::DependentMember:
-        member_access(e.dependent_object(), e.unresolved_name(),
-                      e.is_dependent_arrow());
+        dependent_member_access(e);
         return;
     case ExpressionKind::Call:
         writer.write(itanium::OperatorName::ClCall);
@@ -719,11 +751,13 @@ void Mangler::expression(Expression e)
         base_unresolved_name(e.unresolved_name());
         if (auto specified = e.type().as_dependent_specialization())
             written_args(context.specialization(*specified));
+        else if (auto arguments = e.type().dependent_name_arguments())
+            written_args(*arguments);
         return;
     }
     case ExpressionKind::DependentScopeName:
         unresolved_scope(e.scoped_qualifier(), e.written_qualifier());
-        base_unresolved_name(e.unresolved_name());
+        dependent_base_name(e.dependent_named());
         return;
     case ExpressionKind::VariableTemplateId: {
         Specialization written = context.specialization(e.written_variable());

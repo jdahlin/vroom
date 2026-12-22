@@ -57,7 +57,7 @@ Equivalence TemplateRules::equivalent_parameters(Template a, Template b)
    declared in the same scope, have the same name, have equivalent
    template-heads, and have return types, parameter lists, and trailing
    requires-clauses (if any) that are equivalent" */
-Equivalence TemplateRules::equivalent(Template a, Template b)
+Equivalence TemplateRules::equivalent(Template a, Template b, bool returns)
 {
     Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
                                                 context.equivalent_depths);
@@ -73,12 +73,15 @@ Equivalence TemplateRules::equivalent(Template a, Template b)
         return Equivalence::Different;
     Function fa = *pa->as_function();
     Function fb = *pb->as_function();
+    Type second = fb.declared_return_type();
+    if (!returns && !Declaration(a).name().is_conversion())
+        second = fa.declared_return_type();
     return both(
         heads,
         equivalent(FunctionSignature{.returns = fa.declared_return_type(),
                                      .parameters = fa.parameters(),
                                      .constraints = origin(a).constraints()},
-                   FunctionSignature{.returns = fb.declared_return_type(),
+                   FunctionSignature{.returns = second,
                                      .parameters = fb.parameters(),
                                      .constraints = origin(b).constraints()}));
 }

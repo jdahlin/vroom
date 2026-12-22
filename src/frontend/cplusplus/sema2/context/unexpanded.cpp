@@ -168,6 +168,7 @@ void unexpanded_packs(const Context &context, const TemplateArgument &pattern,
         return;
     switch (pattern.kind) {
     case TemplateArgumentKind::Type:
+    case TemplateArgumentKind::DependentTemplate:
         unexpanded_packs(context, context.bound_type(pattern.type), packs);
         return;
     case TemplateArgumentKind::Value:

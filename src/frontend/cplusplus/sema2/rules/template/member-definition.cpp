@@ -5,6 +5,7 @@
  * class-head-name's nested-name-specifier names, and which template-heads
  * are the enclosing templates' and which the member's own.
  */
+#include <algorithm>
 #include "../basic/qualified-lookup.h"
 #include "../declaration/declarations.h"
 #include "../../context/specializations.h"
@@ -216,6 +217,11 @@ Scope DeclarationRules::head_scope(Scope target)
         }
         own = false;
     }
+    /* (a specialization's member template is as deep as the template's,
+       its own head alone written after the `template<>`s) */
+    for (TemplateParameter parameter : visible)
+        levels = std::max(levels,
+                          static_cast<uint16_t>(parameter.position.depth + 1));
     EnteredScope in_class(context, target);
     return context.template_parameter_scope(visible, levels);
 }
