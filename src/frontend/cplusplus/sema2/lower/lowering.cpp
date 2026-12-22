@@ -8,6 +8,7 @@
 #include <array>
 #include <bit>
 #include <ranges>
+#include <algorithm>
 #include <string.h>
 
 namespace cplusplus::sema2
@@ -28,6 +29,13 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
     if (type.as_pointer() || type.as_reference() ||
         type.fundamental_type() == FundamentalType::StdNullptrT)
         return Scalar::Ptr;
+    /* [abi:member-pointers]: a pointer to data member is a ptrdiff_t (one
+       to a member function is no scalar: held_in_memory()) */
+    if (auto pointer = type.as_member_pointer()) {
+        if (pointer->to_function() || back_end.windows())
+            return none_value;
+        return Scalar::I64;
+    }
     /* [basic.fundamental]/12: float and double are IEEE-754's binary32 and
        binary64 on the targets (long double is not lowered yet) */
     if (type.is_floating_point()) {
@@ -109,6 +117,14 @@ static bool calls_virtual_functions(Class of, Statement body)
     return runs;
 }
 
+/* [ext:gnu_attributes] gnu_inline ([impl.clang], of C++): the definition is
+   for inlining alone, the function another unit's (one of internal linkage is
+   this unit's all the same) */
+static bool inlined_alone(Function f)
+{
+    return f.symbol_attributes().gnu_inline && !f.has_internal_linkage();
+}
+
 /* ... and an implicit instantiation likewise ([abi:vague]) */
 bool Lowering::made_where_used(Function f)
 
@@ -128,7 +144,9 @@ void Lowering::translation_unit(const char *main_path)
     /* [temp.explicit]/2: an explicit instantiation definition's
        specializations, used or not (first: a use finds the symbol) */
     for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++)
-        explicit_instantiation(context.explicit_instantiation(i));
+        if (auto f = context.explicit_instantiation(i).as_function();
+            f && f->constexpr_kind() != ConstexprKind::Consteval)
+            explicit_instantiation(*f);
     /* [dcl.asm] */
     for (StringUnits text : context.file_assemblies) {
         OwnedBuffer characters;
@@ -136,11 +154,9 @@ void Lowering::translation_unit(const char *main_path)
         back_end.file_assembly({characters.data(), characters.size()});
     }
     scope(context.global_scope(), false);
-    for (Class c : context.explicit_classes)
-        scope(c.members(), false);
+    explicit_specializations(false);
     scope(context.global_scope(), true);
-    for (Class c : context.explicit_classes)
-        scope(c.members(), true);
+    explicit_specializations(true);
     /* (a function lowered may use another inline one: the list grows as
        it is walked) */
     uint32_t next = 0;
@@ -180,6 +196,19 @@ void Lowering::translation_unit(const char *main_path)
             ImplicitMember member = implicit_members[next_implicit++];
             implicit_member_body(member);
         }
+    }
+}
+
+/* the members of the explicitly specialized classes, which are in no
+   scope */
+void Lowering::explicit_specializations(bool functions)
+{
+    for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++) {
+        if (auto c = context.explicit_instantiation(i).as_class())
+            scope(c->members(), functions);
+        auto v = context.explicit_instantiation(i).as_variable();
+        if (v && !functions && !symbols[v->index()])
+            variable(*v);
     }
 }
 
@@ -287,8 +316,14 @@ void Lowering::scope(Scope region, bool functions)
                member: emitted where used, or as its explicit declaration
                says) */
             bool instantiated = f->specialization() || f->instantiated_from();
-            if (functions && !defined_where_used(*f) && !instantiated)
+            if (!functions || instantiated || inlined_alone(*f))
+                continue;
+            SymbolAttributes asked = f->symbol_attributes();
+            bool kept = asked.used || asked.before_main || asked.after_main;
+            if (!defined_where_used(*f))
                 function(*f);
+            else if (f->body() && kept)
+                function_symbol(*f);
         } else if (auto v = d.as_variable()) {
             if (!functions)
                 variable(*v);
@@ -413,16 +448,17 @@ void Lowering::function(Function f, Optional<Symbol> as)
     if (as || defined_where_used(f) || !of)
         return;
     /* a function of external linkage: the variants another unit may call
-       are defined with it.  [abi:mangling-special-ctor-dtor]: of a class
-       without virtual bases the complete object constructor (C1) is the
-       base object constructor's (C2) body ([impl.clang]: an alias of it;
-       another copy here, the back end making no alias); an inline one's C1
-       is made where it is used, which calls only C2 */
+       are defined with it (an implicit instantiation's: where they are
+       used).  [abi:mangling-special-ctor-dtor]: of a class without virtual
+       bases the complete object constructor (C1) is the base object
+       constructor's (C2) body ([impl.clang]: an alias of it; another copy
+       here, the back end making no alias); an inline one's C1 is made where
+       it is used, which calls only C2 */
     if (structor && !of->has_virtual_bases()) {
         OwnedBuffer name;
         Mangler(context, name.get()).complete_constructor_symbol(f);
-        function(f, back_end.defined_function(name.data(), name.size(),
-                                              f.has_internal_linkage()));
+        bool emitted = false;
+        function(f, variant_symbol(f, name, emitted));
     } else if (f.is_constructor()) {
         (void)constructor_symbol(f, true);
     } else if (structor) {
@@ -508,19 +544,36 @@ void Lowering::parameter_slots(Function f, const OwnedArray<Passed> &passed,
 /* a slot of the frame for a local variable held in `scalar` */
 Value Lowering::local_slot(Variable v, Scalar scalar, FunctionBuilder &b)
 {
-    Value slot = b.slot(scalar_bytes(scalar), scalar_bytes(scalar));
+    uint32_t alignment =
+        std::max(scalar_bytes(scalar), v.symbol_attributes().alignment);
+    Value slot = b.slot(scalar_bytes(scalar), alignment);
     locals[v.index()] = slot;
     return slot;
 }
 
 /* the fold of `e`, the value its code would compute (no diagnostics; a
    node with none is not walked again) */
+/* the value the evaluation of `e` made, as it is held at run time */
+Optional<int64_t> Lowering::modelled_value(Expression e,
+                                           const EvaluationResult &result)
+{
+    if (result.status != EvaluationStatus::Value ||
+        points_to_member_function(e.type()))
+        return none_value;
+    return held_value(e.type(), result.value);
+}
+
+/* the constant `value` of scalar type `type` as it is held at run time */
+int64_t Lowering::held_value(Type type, uint64_t value)
+{
+    if (type.as_member_pointer())
+        return data_member_offset(type, value);
+    return static_cast<int64_t>(value);
+}
+
 Optional<int64_t> Lowering::constant(Expression e)
 {
-    EvaluationResult result = folding.evaluate(e);
-    if (result.status != EvaluationStatus::Value)
-        return none_value;
-    return static_cast<int64_t>(result.value);
+    return modelled_value(e, folding.evaluate(e));
 }
 
 void Lowering::statement(Statement s, FunctionBuilder &b)
@@ -717,7 +770,7 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
         return;
     }
     uint32_t mark = live.size();
-    if (v.type().as_class() || v.type().as_array()) {
+    if (held_in_memory(v.type()) || v.type().as_array()) {
         if (!context.layout(v.type())) {
             refuse(v.where(), "basic.stc.auto",
                    "lowering a local of this type");
@@ -728,7 +781,7 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
         if (in_result)
             object = *result_object;
         else
-            object = temporary(v.type(), b);
+            object = object_slot(v, b);
         locals[v.index()] = object;
         /* [dcl.init]/7: default-initialized by the default constructor, or
            of an indeterminate value (/12) */
@@ -758,8 +811,13 @@ void Lowering::constant_local(Variable v, FunctionBuilder &b)
     Type type = v.type();
     auto scalar = scalar_of(type);
     if (!scalar) {
-        Value object = temporary(type, b);
+        Value object = object_slot(v, b);
         locals[v.index()] = object;
+        if (points_to_member_function(type)) {
+            store_member_function(
+                member_function_words(type, v.constant_value()), object, b);
+            return;
+        }
         copy_constant(static_cast<uint32_t>(v.constant_value()), object,
                       v.where(), b);
         if (!trivially_destructible(type))
@@ -771,8 +829,8 @@ void Lowering::constant_local(Variable v, FunctionBuilder &b)
     if (*scalar == Scalar::Ptr)
         stored = address_value(v.constant_value(), v.where(), b);
     else
-        stored = constant_value(*scalar,
-                                static_cast<int64_t>(v.constant_value()), b);
+        stored =
+            constant_value(*scalar, held_value(type, v.constant_value()), b);
     b.store({.address = slot,
              .scalar = *scalar,
              .align = scalar_bytes(*scalar),
@@ -1137,6 +1195,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     /* (and [expr.comma]/1: the left operand, then the right) */
     case ExpressionKind::Binary:
     case ExpressionKind::Comma:
+    case ExpressionKind::MemberPointerAccess:
         discarded(e.left(), b);
         discarded(e.right(), b);
         return;
@@ -1169,6 +1228,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Literal:
     case ExpressionKind::StringLiteral:
     case ExpressionKind::Name:
+    case ExpressionKind::MemberAddress:
     case ExpressionKind::This:
     case ExpressionKind::Assigned:
     case ExpressionKind::TypeTrait:
@@ -1329,8 +1389,17 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     /* [abi:calls]: scalars, and objects of class type as the target
        classifies them, as the definition is */
     AbiSignature abi;
+    bool through_member =
+        e.kind() == ExpressionKind::IndirectCall &&
+        e.callee().kind() == ExpressionKind::MemberPointerAccess;
+    if (through_member && back_end.windows()) {
+        refuse(e.where(), "expr.mptr.oper",
+               "a call through a pointer to member function of the "
+               "Microsoft ABI");
+        return b.integer(vir::Type::I32, 0);
+    }
     bool member = e.kind() == ExpressionKind::MemberCall ||
-                  e.kind() == ExpressionKind::Construct;
+                  e.kind() == ExpressionKind::Construct || through_member;
     abi_signature(returns, parameter_types, variadic, member, abi);
     if (!abi.result_passed || !abi.parameters_passed) {
         refuse(e.where(), "abi:calls", "lowering a call of this signature");
@@ -1349,7 +1418,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     /* [over.match.oper]/2: an assignment written as an operator evaluates
        its right operand, the last argument, first ([expr.ass]/1) */
     OwnedArray<Value> right;
-    if (e.is_operator_assignment())
+    if (e.right_first() && !parameter_types.empty())
         pass_argument(e.argument(e.arguments().size() - 1),
                       parameter_types[parameter_types.size() - 1],
                       passed[passed.size() - 1], right, b);
@@ -1367,7 +1436,11 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
             destructor_symbol(*named->object_class(), true).reference());
     else if (named)
         callee = b.symbol_address(function_symbol(*named).reference());
-    else
+    else if (through_member) {
+        Value object{};
+        callee = member_function_callee(e.callee(), object, b);
+        object_pointer = object;
+    } else
         callee = expression(e.callee(), b);
     /* [class.ctor]/2: a constructor's object is the one the prvalue
        initializes */
@@ -1471,6 +1544,51 @@ void Lowering::pass_argument(Expression argument, Type type, const Passed &p,
 
 /* [basic.link]: a function's symbol, made at its first use: defined in
    this translation unit, or another's */
+SymbolAttributes Lowering::asked_of(Declaration entity) const
+{
+    SymbolAttributes asked;
+    if (auto pattern = entity.instantiated_from())
+        asked = pattern->symbol_attributes();
+    if (auto f = entity.as_function())
+        if (auto made = f->specialization())
+            if (auto pattern = made->of().pattern())
+                asked.merge(pattern->symbol_attributes());
+    asked.merge(entity.symbol_attributes());
+    return asked;
+}
+
+void Lowering::symbol_attributes(Declaration entity, Symbol made)
+{
+    SymbolAttributes asked = asked_of(entity);
+    if (asked == SymbolAttributes())
+        return;
+    size_t length = 0;
+    if (asked.weak)
+        back_end.weak(made);
+    /* [dcl.align]/5: (less than its type's changes nothing) */
+    if (auto v = entity.as_variable(); v && asked.alignment)
+        if (auto natural = context.layout(v->type());
+            natural && asked.alignment > natural->alignment)
+            back_end.align(made, asked.alignment);
+    if (asked.used && entity.is_defined())
+        back_end.keep(made);
+    if (asked.visibility == SymbolVisibility::Hidden)
+        back_end.visibility(made, "hidden");
+    if (asked.visibility == SymbolVisibility::Protected)
+        back_end.visibility(made, "protected");
+    if (asked.section) {
+        const char *name = context.spelling(*asked.section, &length);
+        back_end.section(made, name, length);
+    }
+    if (asked.target) {
+        const char *features = context.spelling(*asked.target, &length);
+        back_end.target_features(made, features, length);
+    }
+    if (entity.is_defined() && (asked.before_main || asked.after_main))
+        back_end.run_at(made, asked.before_main, asked.after_main,
+                        asked.priority);
+}
+
 void Lowering::explicit_instantiation(Function f)
 {
     if (symbols[f.index()] || !f.body())
@@ -1489,6 +1607,7 @@ void Lowering::explicit_instantiation(Function f)
         made =
             back_end.explicitly_instantiated_function(name.data(), name.size());
     symbols[f.index()] = made;
+    symbol_attributes(f, made);
     inline_used.append(f);
 }
 
@@ -1497,7 +1616,7 @@ Symbol Lowering::function_symbol(Function f)
     if (auto made = symbols[f.index()])
         return *made;
     /* a builtin of the C library's is a call of its function */
-    if (f.builtin() != BuiltinId::None) {
+    if (f.builtin() != BuiltinId::None && !f.symbol_attributes().asm_label) {
         const char *library =
             builtin_table[static_cast<uint32_t>(f.builtin()) - 1].library;
         Symbol made = back_end.declared_function(library, strlen(library));
@@ -1506,11 +1625,17 @@ Symbol Lowering::function_symbol(Function f)
     }
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(f);
+    /* [impl.clang]: always_inline too, its calls are of the definition here,
+       whatever the other unit's: not inlined yet */
+    if (inlined_alone(f) && f.body() && f.symbol_attributes().always_inline)
+        context.not_yet(f.where(), "ext:gnu_attributes",
+                        "a call of a gnu_inline and always_inline function");
     bool emitted = false;
     Symbol made = variant_symbol(f, name, emitted);
     if (emitted && made_where_used(f))
         inline_used.append(f);
     symbols[f.index()] = made;
+    symbol_attributes(f, made);
     return made;
 }
 
@@ -1522,7 +1647,7 @@ Symbol Lowering::function_symbol(Function f)
 Symbol Lowering::variant_symbol(Optional<Function> f, const OwnedBuffer &name,
                                 bool &emitted)
 {
-    emitted = !f || (f->body() &&
+    emitted = !f || (f->body() && !inlined_alone(*f) &&
                      f->explicitly() != Explicitly::InstantiatedElsewhere);
     if (!emitted)
         return back_end.declared_function(name.data(), name.size());
@@ -1557,6 +1682,12 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     /* (an assignment's right operand, emitted before its object) */
     if (assignment && assignment->operand == e)
         return assignment->right;
+    /* (a pointer to member function's value is its object's address) */
+    if (points_to_member_function(e.type()) && held_in_memory(e.type())) {
+        Value object = temporary(e.type(), b);
+        member_function_pointer(e, object, b);
+        return object;
+    }
     if (auto known = constant(e)) {
         if (auto scalar = scalar_of(e.type()))
             return constant_value(*scalar, *known, b);
@@ -1585,7 +1716,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
                     return address_value(variable->constant_value(), e.where(),
                                          b);
                 return constant_value(
-                    *scalar, static_cast<int64_t>(variable->constant_value()),
+                    *scalar, held_value(e.type(), variable->constant_value()),
                     b);
             }
         }
@@ -1595,10 +1726,11 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         /* [intro.execution]/7: a volatile object's read is a side
            effect, kept as written */
         Value at = address(e.operand(), b);
-        return b.load({.address = at,
-                       .scalar = *scalar,
-                       .align = scalar_bytes(*scalar),
-                       .is_volatile = e.operand().type().is_volatile()});
+        return b.load(
+            {.address = at,
+             .scalar = *scalar,
+             .align = alignment_of(e.operand(), scalar_bytes(*scalar)),
+             .is_volatile = e.operand().type().is_volatile()});
     }
     case ExpressionKind::Conversion:
         switch (e.conversion()) {
@@ -1607,6 +1739,8 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
             /* (the operand's effects: a call returning std::nullptr_t) */
             if (e.operand().kind() != ExpressionKind::Literal)
                 discarded(e.operand(), b);
+            if (e.type().as_member_pointer())
+                return b.integer(vir::Type::I64, zero_value(e.type()));
             return b.integer(vir::Type::Ptr, 0);
         /* [conv.qual], [conv.ptr]/2: the same address */
         case ConversionKind::Qualification:
@@ -1632,6 +1766,9 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
             break;
         case ConversionKind::DerivedToBase:
             return derived_to_base_pointer(e, b);
+        case ConversionKind::MemberOfBase:
+        case ConversionKind::MemberOfDerived:
+            return converted_data_member(e, b);
         }
         break;
     /* [expr.unary.op]/3: the operand's address */
@@ -1688,6 +1825,9 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::Literal:
     case ExpressionKind::StringLiteral:
     case ExpressionKind::Name:
+    /* (a constant: above) */
+    case ExpressionKind::MemberAddress:
+    case ExpressionKind::MemberPointerAccess:
     case ExpressionKind::Materialize:
     case ExpressionKind::Construct:
     case ExpressionKind::ValueInitialize:
@@ -1945,6 +2085,8 @@ Value Lowering::binary(Expression e, FunctionBuilder &b)
     using codegen::gen::Compare;
     if (e.left().type().as_pointer() || e.right().type().as_pointer())
         return pointer_binary(e, b);
+    if (e.left().type().as_member_pointer() && !back_end.windows())
+        return member_pointers_compared(e, b);
     Type operands = e.left().type().unqualified();
     if (!scalar_of(operands) || !scalar_of(e.right().type()) ||
         !scalar_of(e.type())) {
@@ -2030,6 +2172,8 @@ Value Lowering::binary(Expression e, FunctionBuilder &b)
    false; any other value is converted to true" */
 Value Lowering::arithmetic_conversion(Expression e, FunctionBuilder &b)
 {
+    if (e.operand().type().as_member_pointer() && !back_end.windows())
+        return member_pointer_test(e.operand(), b);
     Optional<Scalar> from = scalar_of(e.operand().type());
     Optional<Scalar> to = scalar_of(e.type());
     /* a constant of a type with no scalar (__int128) converted to one
@@ -2072,6 +2216,63 @@ Symbol Lowering::string_symbol(Expression literal)
     return back_end.string_literal(bytes.data(), units.count + 1, size);
 }
 
+/* [ext:gnu_attributes], [cpp.pragma]: what a packed class's member is
+   known to be aligned to, at most the `wanted` its type asks for */
+uint32_t Lowering::alignment_in(DataMember member, uint32_t wanted)
+{
+    uint64_t offset = member.offset();
+    if (offset)
+        wanted = static_cast<uint32_t>(
+            std::min<uint64_t>(wanted, offset & (~offset + 1)));
+    if (auto owner = member.scope().owner())
+        if (auto of = owner->as_class())
+            wanted = std::min(wanted, of->alignment());
+    return wanted;
+}
+
+/* a member object initialized as its type is laid out: with moves of
+   vector registers that trap on an address less than 16 aligned */
+void Lowering::aligned_object(DataMember member)
+{
+    auto layout = context.layout(member.type());
+    if (layout && layout->alignment >= 16 &&
+        alignment_in(member, layout->alignment) < 16)
+        refuse(member.where(), "ext:gnu_attributes",
+               "lowering the initialization of a packed member of this type");
+}
+
+/* the alignment of the object a glvalue designates, `wanted` unless it is
+   a subobject of a packed class's object */
+uint32_t Lowering::alignment_of(Expression e, uint32_t wanted)
+{
+    switch (e.kind()) {
+    case ExpressionKind::Member:
+        return std::min(alignment_in(e.accessed_member(), wanted),
+                        alignment_of(e.object(), wanted));
+    case ExpressionKind::Assignment:
+        return alignment_of(e.assigned_object(), wanted);
+    case ExpressionKind::Comma:
+        return alignment_of(e.right(), wanted);
+    case ExpressionKind::Conversion:
+        if (e.conversion() == ConversionKind::DerivedToBase ||
+            e.conversion() == ConversionKind::ArrayToPointer)
+            return alignment_of(e.operand(), wanted);
+        return wanted;
+    /* [expr.sub]/1: an element of an array member; *&member */
+    case ExpressionKind::Indirection:
+    case ExpressionKind::AddressOf:
+        return alignment_of(e.operand(), wanted);
+    case ExpressionKind::Binary:
+        if (e.left().type().as_pointer())
+            return alignment_of(e.left(), wanted);
+        if (e.right().type().as_pointer())
+            return alignment_of(e.right(), wanted);
+        return wanted;
+    default:
+        return wanted;
+    }
+}
+
 /* [basic.lval]/1.1: a glvalue's object or function, as its address */
 Value Lowering::address(Expression e, FunctionBuilder &b)
 {
@@ -2085,7 +2286,13 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
         /* [dcl.struct.bind]: the lvalue a structured binding refers to */
         if (auto bound = variable->binding())
             return address(*bound, b);
-        if (variable->type().as_reference() && variable->is_constexpr() &&
+        /* [expr.const]/4: a reference with constant initialization names
+           what it refers to, its own object unread */
+        bool lasting =
+            variable->is_constexpr() ||
+            (!variable->is_thread_local() &&
+             variable->storage_duration() == StorageDuration::Static);
+        if (variable->type().as_reference() && lasting &&
             variable->constant_state() == ConstantState::Constant)
             return address_value(variable->constant_value(), e.where(), b);
         Value at = variable_address(*variable, e.where(), b);
@@ -2114,9 +2321,10 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
         /* [dcl.ref]: a reference member holds the address of the object
            it refers to */
         if (e.accessed_member().type().as_reference())
-            return b.load({.address = at,
-                           .scalar = Scalar::Ptr,
-                           .align = scalar_bytes(Scalar::Ptr)});
+            return b.load(
+                {.address = at,
+                 .scalar = Scalar::Ptr,
+                 .align = alignment_of(e, scalar_bytes(Scalar::Ptr))});
         return at;
     }
     /* [expr.call]/14: a call of a function returning a reference is an
@@ -2144,6 +2352,10 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     /* [conv.rval]: a temporary the prvalue initializes */
     case ExpressionKind::Materialize:
         return materialize(e, false, b);
+    /* [expr.mptr.oper]/2 (of a member function, only called: call()) */
+    case ExpressionKind::MemberPointerAccess:
+        return member_through_pointer(e, b);
+    case ExpressionKind::MemberAddress:
     case ExpressionKind::Constant:
         return address_value(e.constant(), e.where(), b);
     case ExpressionKind::BracedList:
@@ -2213,7 +2425,8 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
            what comes after it, [abi:class-types]) */
         layout.size = object.type().as_class()->nonvirtual_size();
         if (!object.type().as_class()->is_empty())
-            b.copy(left, layout.alignment, right, layout.alignment,
+            b.copy(left, alignment_of(object, layout.alignment), right,
+                   alignment_of(e.assigned_value(), layout.alignment),
                    layout.size);
         return left;
     }
@@ -2223,7 +2436,20 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
         ObjectLayout layout = *context.layout(object.type());
         Value right = address(e.assigned_value(), b);
         Value left = address(object, b);
-        b.copy(left, layout.alignment, right, layout.alignment, layout.size);
+        b.copy(left, alignment_of(object, layout.alignment), right,
+               alignment_of(e.assigned_value(), layout.alignment), layout.size);
+        return left;
+    }
+    /* (two words: the right operand's kept apart until the object is
+       known, as a scalar's value is) */
+    if (points_to_member_function(object.type()) &&
+        held_in_memory(object.type())) {
+        Value right = expression(e.assigned_operand(), b);
+        Value left = address(object, b);
+        Restore<Optional<AssignmentState>> active(
+            assignment,
+            AssignmentState{.operand = e.assigned_operand(), .right = right});
+        member_function_pointer(e.assigned_value(), left, b);
         return left;
     }
     Optional<Scalar> scalar = scalar_of(object.type());
@@ -2254,11 +2480,11 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
        of the right and left operands": the right operand's value, then
        the object, then of E1 op= E2 E1's value and the operation */
     Value right = expression(e.assigned_operand(), b);
-    const codegen::gen::Place access = {.address = address(object, b),
-                                        .scalar = *scalar,
-                                        .align = scalar_bytes(*scalar),
-                                        .is_volatile =
-                                            object.type().is_volatile()};
+    const codegen::gen::Place access = {
+        .address = address(object, b),
+        .scalar = *scalar,
+        .align = alignment_of(object, scalar_bytes(*scalar)),
+        .is_volatile = object.type().is_volatile()};
     Optional<Value> old_left;
     if (e.compound_operator())
         old_left = b.load(access);
@@ -2369,7 +2595,15 @@ Value Lowering::variable_address(Variable v, Location at, FunctionBuilder &b)
 {
     if (auto slot = locals[v.index()])
         return *slot;
-    if (auto symbol = variable_symbol(v))
+    if (v.is_thread_local() && !v.is_defined()) {
+        refuse(at, "basic.stc.thread",
+               "a thread_local variable defined elsewhere");
+        return b.integer(vir::Type::Ptr, 0);
+    }
+    auto symbol = variable_symbol(v);
+    if (symbol && v.is_thread_local())
+        return back_end.thread_address(*symbol, b);
+    if (symbol)
         return b.symbol_address(symbol->reference());
     /* (why it has none was reported with its definition) */
     if (v.specialization()) {

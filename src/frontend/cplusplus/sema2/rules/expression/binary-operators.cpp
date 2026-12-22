@@ -107,30 +107,11 @@ Analysed<Expression> ExpressionRules::binary_operation(SyntaxElement written,
     auto right = expression(parts.right);
     if (!right)
         return right.failure();
-    return binary_values(parts.op, *op, *left, *right);
-}
-
-Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
-                                                    BinaryOperator op,
-                                                    Expression left,
-                                                    Expression right)
-{
-    if (auto dependent = dependent_operation(
-            at, DependentForm::Binary, static_cast<uint8_t>(op), left, right))
+    if (auto dependent =
+            dependent_operation(parts.op, DependentForm::Binary,
+                                static_cast<uint8_t>(*op), *left, *right))
         return *dependent;
-    /* [over.match.oper]/2 (below) */
-    bool of_class = left.type().as_class() || right.type().as_class();
-    if (of_class || left.type().is_enumeration() ||
-        right.type().is_enumeration()) {
-        auto called = overloaded_operator(at, binary_token(op), left, right);
-        if (!called)
-            return called.failure();
-        if (*called)
-            return **called;
-        if (of_class)
-            return invalid_operands(at, left, right);
-    }
-    return binary_values(context.location(at), op, left, right);
+    return binary_values(context.location(parts.op), *op, *left, *right);
 }
 
 Analysed<Expression> ExpressionRules::binary_values(Location at,
@@ -140,12 +121,24 @@ Analysed<Expression> ExpressionRules::binary_values(Location at,
 {
     /* [over.match.oper]/2: "If either operand has a type that is a class
        or an enumeration, a user-defined operator function might be
-       declared that implements this operator" (of an enumeration, not
-       yet); an instantiation's has no syntax to name it by yet */
-    if (left.type().as_class() || right.type().as_class())
-        return context.not_yet(at, "temp.inst",
-                               "an operator of a class operand in an "
-                               "instantiation");
+       declared that implements this operator" */
+    if (overloadable(left) || overloadable(right)) {
+        auto called = overloaded_operator(at, binary_token(op), left, right);
+        if (!called)
+            return called.failure();
+        if (*called)
+            return **called;
+        if (left.type().as_class() || right.type().as_class())
+            return invalid_operands(at, left, right);
+    }
+    return built_in_binary(at, op, left, right);
+}
+
+Analysed<Expression> ExpressionRules::built_in_binary(Location at,
+                                                      BinaryOperator op,
+                                                      Expression left,
+                                                      Expression right)
+{
     InitializationRules initialization(context);
     auto a = initialization.pointer_value(left);
     if (!a)
@@ -156,6 +149,8 @@ Analysed<Expression> ExpressionRules::binary_values(Location at,
     Type x = a->type().unqualified();
     Type y = b->type().unqualified();
     Type null = Type::fundamental(FundamentalType::StdNullptrT);
+    if (x.as_member_pointer() || y.as_member_pointer())
+        return member_pointer_comparison(at, op, *a, *b);
     bool pointers = x.as_pointer() || y.as_pointer() || x == null || y == null;
     if (pointers && (compares(op) || op == BinaryOperator::Add ||
                      op == BinaryOperator::Subtract))
@@ -373,7 +368,7 @@ Analysed<Expression> ExpressionRules::subscript_values(Location at,
     auto sum = pointer_operation(at, BinaryOperator::Add, *a, *b);
     if (!sum)
         return sum.failure();
-    auto element = address_or_indirection(at, true, *sum);
+    auto element = built_in_address_or_indirection(at, true, *sum);
     /* [expr.sub]/1: "in the case of an array operand, the result is an
        lvalue if that operand is an lvalue and an xvalue otherwise" */
     if (!element || element->kind() != ExpressionKind::Indirection ||

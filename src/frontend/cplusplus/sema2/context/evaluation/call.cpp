@@ -51,12 +51,79 @@ Optional<Function> Evaluator::dynamic_overrider(Expression call, Function f,
     return found;
 }
 
+/* [expr.mptr.oper]/6: the member function (object.*pointer)() calls, and
+   the object it is called for */
+Optional<Function> Evaluator::member_pointer_callee(Expression call,
+                                                    ConstantAddress &object)
+{
+    Expression access = call.callee();
+    Evaluated designated = locate(access.left());
+    if (!designated)
+        return none_value;
+    Evaluated pointer = prvalue(access.right());
+    if (!pointer)
+        return none_value;
+    if (!pointer.value) {
+        (void)stated(call, "'nullptr' evaluates to a null member pointer");
+        return none_value;
+    }
+    Function f = *context.member_of_value(pointer.value).as_function();
+    designated = member_object(access, designated.address(),
+                               *f.scope().owner()->as_class());
+    if (!designated)
+        return none_value;
+    object = designated.address();
+    return f;
+}
+
+/* (the call's order is left to right here) */
+static bool order_free(Expression e)
+{
+    Expression left = e;
+    if (e.kind() == ExpressionKind::MemberCall)
+        left = e.object_pointer();
+    else if (e.kind() == ExpressionKind::Call && !e.arguments().empty())
+        left = *e.arguments().begin();
+    else
+        return false;
+    for (;;) {
+        switch (left.kind()) {
+        case ExpressionKind::Name:
+        case ExpressionKind::This:
+            return true;
+        case ExpressionKind::Member:
+            left = left.object();
+            break;
+        case ExpressionKind::AddressOf:
+        case ExpressionKind::Indirection:
+        case ExpressionKind::LvalueToRvalue:
+            left = left.operand();
+            break;
+        default:
+            return false;
+        }
+    }
+}
+
 Evaluated Evaluator::call(Expression e, ConstantAddress into)
 {
     Optional<Function> f;
-    if (e.kind() == ExpressionKind::IndirectCall) {
-        if (folding())
-            return violated(Violation::None, e);
+    ConstantAddress object;
+    if (e.kind() == ExpressionKind::IndirectCall && folding())
+        return violated(Violation::None, e);
+    if (e.kind() == ExpressionKind::IndirectCall &&
+        e.callee().kind() == ExpressionKind::MemberPointerAccess) {
+        f = member_pointer_callee(e, object);
+        if (!f)
+            return {};
+        if (f->is_virtual())
+            f = dynamic_overrider(e, *f, object);
+        if (!f)
+            return {};
+    } else if (e.right_first() && !order_free(e)) {
+        return unsupported(e, "an assignment operator's operands with side "
+                              "effects");
+    } else if (e.kind() == ExpressionKind::IndirectCall) {
         Evaluated callee = prvalue(e.callee());
         if (!callee)
             return callee;
@@ -74,7 +141,6 @@ Evaluated Evaluator::call(Expression e, ConstantAddress into)
        initialization asks a call's value) */
     if (folding())
         return violated(Violation::None, e);
-    ConstantAddress object;
     if (e.kind() == ExpressionKind::MemberCall) {
         Evaluated pointer = prvalue(e.object_pointer());
         if (!pointer)

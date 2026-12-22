@@ -147,6 +147,9 @@ SpecialMemberRules::selected(Class of, Class inner, CopyMember kind,
         category = ValueCategory::Xvalue;
     Expression argument = new (context)
         DeclaredValue(at, Type::of_class(inner).qualified(from), category);
+    Optional<Class> base_of;
+    if (base)
+        base_of = of;
     auto made = well_formed(context, [&]() -> Analysed<Expression> {
         if (!is_constructor(kind))
             return ExpressionRules(context).class_assignment(
@@ -154,7 +157,7 @@ SpecialMemberRules::selected(Class of, Class inner, CopyMember kind,
                 new (context)
                     DeclaredValue(at, Type::of_class(inner).qualified(cv),
                                   ValueCategory::Lvalue),
-                argument);
+                argument, false, base_of);
         InitializedEntity entity{.kind = InitializedEntity::Kind::Return,
                                  .written = {},
                                  .place = at};
@@ -172,9 +175,12 @@ SpecialMemberRules::selected(Class of, Class inner, CopyMember kind,
     Expression call = **made;
     bool trivial = call.kind() != ExpressionKind::Construct &&
                    call.kind() != ExpressionKind::MemberCall;
+    auto throwing = ExpressionRules(context).potentially_throwing(call);
+    if (!throwing)
+        return {.refused = true};
     return {.usable = true,
             .trivial = trivial,
-            .throwing = ExpressionRules::potentially_throwing(call),
+            .throwing = *throwing,
             .constexpr_ = trivial || call.called().constexpr_kind() !=
                                          ConstexprKind::None};
 }
@@ -552,7 +558,7 @@ SpecialMemberRules::assigned_subobjects(CopyMember kind, Location at,
     for (BaseClass base : c.bases()) {
         auto assigned = expressions.class_assignment(
             at, new (context) BaseSubobject(object, base.base),
-            new (context) BaseSubobject(from, base.base), true);
+            new (context) BaseSubobject(from, base.base), true, c);
         if (!assigned)
             return assigned.failure();
         statements.append(new (context) ExpressionStatementNode(at, *assigned));

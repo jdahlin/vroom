@@ -55,6 +55,8 @@ class ClassLayout
     void gather_shared(Class v, uint64_t at);
     bool is_placed(Class v) const;
     bool place_members();
+    uint32_t limited(uint32_t wanted) const;
+    ObjectLayout member_layout(DataMember member, ObjectLayout natural) const;
     bool place_member(DataMember member);
     void place_bit_field(DataMember member, ObjectLayout layout);
     void finalize();

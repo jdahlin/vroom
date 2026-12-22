@@ -2419,12 +2419,12 @@ sema/expression/new-expression.cpp:SemanticAnalysis::new_type_id	71	new-delete	u
 sema/expression/new-expression.cpp:SemanticAnalysis::parenthesized_array_type_id	36	new-delete	unclassified
 sema/expression/new-expression.cpp:SemanticAnalysis::placement_argument_saved	10	new-delete	unclassified
 sema/expression/new-expression.cpp:SemanticAnalysis::placement_deallocation	119	new-delete	unclassified
-sema/expression/pointer-to-member-conversions.cpp:SemanticAnalysis::is_member_function_pointer	6	expressions	unclassified
-sema/expression/pointer-to-member-conversions.cpp:SemanticAnalysis::is_member_pointer	4	expressions	unclassified
-sema/expression/pointer-to-member-conversions.cpp:SemanticAnalysis::member_pointer_along_path	22	expressions	unclassified
-sema/expression/pointer-to-member-conversions.cpp:SemanticAnalysis::member_pointer_conversion	110	expressions	unclassified
-sema/expression/pointer-to-member-conversions.cpp:SemanticAnalysis::member_pointer_qualification	9	expressions	unclassified
-sema/expression/pointer-to-member-operator.cpp:SemanticAnalysis::member_pointer_operator	146	expressions	unclassified
+sema/expression/pointer-to-member-conversions.cpp:SemanticAnalysis::is_member_function_pointer	6	expressions	ported	rules/conversion/standard-conversions.cpp
+sema/expression/pointer-to-member-conversions.cpp:SemanticAnalysis::is_member_pointer	4	expressions	ported	rules/conversion/standard-conversions.cpp
+sema/expression/pointer-to-member-conversions.cpp:SemanticAnalysis::member_pointer_along_path	22	expressions	ported	rules/conversion/standard-conversions.cpp
+sema/expression/pointer-to-member-conversions.cpp:SemanticAnalysis::member_pointer_conversion	110	expressions	ported	rules/conversion/standard-conversions.cpp
+sema/expression/pointer-to-member-conversions.cpp:SemanticAnalysis::member_pointer_qualification	9	expressions	ported	rules/conversion/standard-conversions.cpp
+sema/expression/pointer-to-member-operator.cpp:SemanticAnalysis::member_pointer_operator	146	expressions	partial	rules/expression/pointer-to-member.cpp	virtual bases are not modelled
 sema/expression/postfix-expression.cpp:SemanticAnalysis::address_of_overload_set	60	expressions	unclassified
 sema/expression/postfix-expression.cpp:SemanticAnalysis::aggregate_candidate	178	expressions	unclassified
 sema/expression/postfix-expression.cpp:SemanticAnalysis::aggregate_deduction	101	expressions	unclassified

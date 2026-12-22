@@ -539,9 +539,9 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         /* /2: "if a template parameter is used only in non-deduced
            contexts ..."; [temp.deduct.call]/1: each deduction of one
            parameter must give the same argument */
-        /* (partial ordering's are dependent: each T[N] written is a type of
-           its own, [temp.over.link]/5) */
-        if (earlier.found && ordering &&
+        /* (in partial ordering two dependent types that are one type,
+           each written on its own: U[M] and U[M]) */
+        if (earlier.found && ordering && t.is_dependent() &&
             earlier.argument.kind == TemplateArgumentKind::Type)
             return equivalent(earlier.argument, found) == Equivalence::Same;
         if (earlier.found)
@@ -593,6 +593,14 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
             return false;
         return deduce_type(pointer->pointee(), a->pointee(), deduced);
     }
+    /* /8: T T::*, T(T::*)(), T (type::*)(T) and the others */
+    if (auto member = parameter.as_member_pointer()) {
+        auto a = argument.as_member_pointer();
+        if (!a)
+            return false;
+        return deduce_type(member->class_type(), a->class_type(), deduced) &&
+               deduce_type(member->member_type(), a->member_type(), deduced);
+    }
     if (auto reference = parameter.as_reference()) {
         auto a = argument.as_reference();
         if (!a || a->is_lvalue() != reference->is_lvalue())
@@ -612,10 +620,13 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         auto a = bare_argument.as_function_type();
         /* ([temp.deduct.call]/4.2: a call's argument may be noexcept
            where P is not, converted by [conv.fctptr]) */
-        if (!a || function->is_variadic() != a->is_variadic() ||
-            parameter.qualifiers() != argument.qualifiers() ||
-            (function->is_noexcept() != a->is_noexcept() &&
-             (ordering || function->is_noexcept())))
+        if (!a)
+            return false;
+        FunctionQualifiers expected = function->qualifiers();
+        FunctionQualifiers actual = a->qualifiers();
+        if (!ordering && !expected.non_throwing)
+            actual.non_throwing = false;
+        if (!(expected == actual))
             return false;
         if (!deduce_type(function->return_type(), a->return_type(), deduced))
             return false;
@@ -768,8 +779,9 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
         made.mark_static_member(context);
     if (pattern.is_constructor())
         made.mark_constructor_specialization(context);
-    if (pattern.is_explicit())
-        made.mark_explicit(context);
+    if (Checked explicit_ = instantiate_explicit(substitution, pattern, made);
+        !explicit_)
+        return explicit_.failure();
     published.add(of, kept, made);
     if (own)
         published.explicitly(made, Explicitly::Specialized);

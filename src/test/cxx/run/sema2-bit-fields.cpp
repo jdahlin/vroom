@@ -67,6 +67,6 @@ int check()
     /* [conv.prom]/5: an unsigned bit-field narrower than int is an int */
     int negative = f.a - 2;
     r = r + (negative + 1) * 8192;
-    return r;
+    return r != 0; /* (an exit status keeps eight bits) */
 }
 int main() { return check(); }

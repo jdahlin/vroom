@@ -83,14 +83,14 @@ Location SourceReader::location(SyntaxElement written) const
     return Location(written.first_token());
 }
 
+uint8_t SourceReader::alignment_limit(SyntaxRef written) const
+{
+    return tokens.layout_pragma_at(written.first_token());
+}
+
 Location SourceReader::location(SyntaxRef written) const
 {
     return Location(written.first_token());
-}
-
-bool SourceReader::layout_pragma_at(SyntaxRef written) const
-{
-    return tokens.layout_pragma_at(written.first_token()) != 0;
 }
 
 Location SourceReader::location_after(SyntaxRef written) const
@@ -213,6 +213,27 @@ void SourceReader::characters(StringUnits units, common::Buffer *out) const
 uint32_t SourceReader::code_unit(StringUnits units, uint32_t i) const
 {
     return tokens.files.phase7().string_code_units()[units.first + i];
+}
+
+Optional<Name> SourceReader::string_name(SyntaxElement literal)
+{
+    if (!literal || !literal.is_token() ||
+        literal_kind(literal) != LiteralKind::StringLiteral ||
+        string_literal_type(literal) != FundamentalType::Char)
+        return none_value;
+    StringUnits units = string_literal_units(literal);
+    std::array<char, 1024> text{};
+    size_t length = 0;
+    for (uint32_t i = 0; i < units.count; i++) {
+        uint32_t unit = code_unit(units, i);
+        /* (the terminating null character, if the units have it) */
+        if (unit == 0 && i + 1 == units.count)
+            break;
+        if (unit == 0 || length + 32 > text.size())
+            return none_value;
+        text[length++] = static_cast<char>(unit);
+    }
+    return Name(tokens.files.identifiers.intern(text.data(), length) + 1);
 }
 
 Optional<uint64_t> SourceReader::floating_literal_value(SyntaxElement literal)

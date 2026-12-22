@@ -59,41 +59,44 @@ bool OverloadResolution::takes_the_arguments() const
     return found;
 }
 
-Checked
-OverloadResolution::count_matches(Context &context, Location closing,
-                                  const ScratchFrame<SyntaxElement> &written,
-                                  uint32_t required, uint32_t parameters,
-                                  bool variadic, Optional<Function> declared)
+Checked OverloadResolution::count_matches(
+    Context &context, Location closing, uint32_t given,
+    const ScratchFrame<SyntaxElement> &written, uint32_t required,
+    uint32_t parameters, bool variadic, Optional<Function> declared)
 {
     ModelInteger expected{.value = parameters, .is_signed = false};
-    ModelInteger have{.value = written.size(), .is_signed = false};
+    ModelInteger have{.value = given, .is_signed = false};
     Optional<Failed> failed;
+    /* (an instantiation's call has no written arguments) */
+    Location extra = closing;
+    if (written.size() > parameters)
+        extra = context.location(written[parameters]);
     ModelInteger least{.value = required, .is_signed = false};
     Optional<Name> single;
-    if (declared && required == 1 && written.empty())
+    if (declared && required == 1 && !given)
         single = (*declared->parameters().begin()).name;
     if (single && !variadic && required < parameters)
         failed = context.ill_formed(closing, "over.match.viable",
                                     "too few arguments to function call, at "
                                     "least argument '{}' must be specified",
                                     *single);
-    else if (written.size() < required && (variadic || required < parameters))
+    else if (given < required && (variadic || required < parameters))
         failed = context.ill_formed(closing, "over.match.viable",
                                     "too few arguments to function call, "
                                     "expected at least {}, have {}",
                                     least, have);
-    else if (written.size() < required)
+    else if (given < required)
         failed = context.ill_formed(closing, "over.match.viable",
                                     "too few arguments to function call, "
                                     "expected {}, have {}",
                                     expected, have);
-    else if (written.size() > parameters && !variadic && required < parameters)
-        failed = context.ill_formed(written[parameters], "over.match.viable",
+    else if (given > parameters && !variadic && required < parameters)
+        failed = context.ill_formed(extra, "over.match.viable",
                                     "too many arguments to function call, "
                                     "expected at most {}, have {}",
                                     expected, have);
-    else if (written.size() > parameters && !variadic)
-        failed = context.ill_formed(written[parameters], "over.match.viable",
+    else if (given > parameters && !variadic)
+        failed = context.ill_formed(extra, "over.match.viable",
                                     "too many arguments to function call, "
                                     "expected {}, have {}",
                                     expected, have);
@@ -173,6 +176,16 @@ void OverloadResolution::conversion_note(
         CvQualifiers declared = f.object_qualifiers();
         missing.const_ = missing.const_ && !declared.const_;
         missing.volatile_ = missing.volatile_ && !declared.volatile_;
+        if (!missing.any()) {
+            const char *expected = "lvalue";
+            if (f.ref_qualifier() == RefQualifier::Rvalue)
+                expected = "rvalue";
+            context.note(f.where(),
+                         "candidate function not viable: expects an {} for "
+                         "object argument",
+                         expected);
+            return;
+        }
         context.note(f.where(),
                      "candidate function not viable: 'this' argument has "
                      "type '{}', but method is not marked {}",
@@ -362,6 +375,21 @@ Failed OverloadResolution::object_not_bound(Function f)
     CvQualifiers declared = f.object_qualifiers();
     missing.const_ = missing.const_ && !declared.const_;
     missing.volatile_ = missing.volatile_ && !declared.volatile_;
+    if (!missing.any()) {
+        const char *category = "an rvalue";
+        const char *takes = "non-const lvalue";
+        if (f.ref_qualifier() == RefQualifier::Rvalue) {
+            category = "an lvalue";
+            takes = "rvalue";
+        }
+        Failed wrong = context.ill_formed(
+            object->where(), "over.match.funcs",
+            "'this' argument to member function '{}' is {}, but function has "
+            "{} ref-qualifier",
+            f.name(), category, takes);
+        context.note(f.where(), "'{}' declared here", f.name());
+        return wrong;
+    }
     Failed failed = context.ill_formed(
         object->where(), "over.match.funcs",
         "'this' argument to member function '{}' has type '{}', but "
@@ -473,48 +501,46 @@ Checked OverloadResolution::rank(ScratchFrame<ConversionSequence> &sequences)
     return done;
 }
 
-Analysed<bool> OverloadResolution::any_viable()
-{
-    ScratchFrame<ConversionSequence> sequences(context.scratch);
-    if (Checked ranked = rank(sequences); !ranked)
-        return ranked.failure();
-    uint32_t row = 0;
-    for (Function f : candidates)
-        if (viable_by_count(f) && has_sequences(sequences, row++))
-            return true;
-    return false;
-}
-
 Analysed<Function> OverloadResolution::best_viable_function(
     ScratchFrame<ConversionSequence> &sequences)
 {
-    auto chosen = choose(sequences);
+    auto chosen = best_operator(sequences);
     if (!chosen)
-        return chosen;
+        return chosen.failure();
+    return **chosen;
+}
+
+Analysed<Optional<Function>>
+OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
+{
+    auto found = choose(sequences);
+    if (!found || !*found)
+        return found;
+    Function chosen = **found;
     /* [impl.sema2]: what a defaulted member is was refused */
-    if (chosen->is_refused())
+    if (chosen.is_refused())
         return context.refused_quietly();
-    if (chosen->is_defaulted())
+    if (chosen.is_defaulted())
         if (Checked defined =
-                SpecialMemberRules(context).define_defaulted(*chosen);
+                SpecialMemberRules(context).define_defaulted(chosen);
             !defined)
             return defined.failure();
-    if (chosen->inherited_from())
+    if (chosen.inherited_from())
         if (Checked defined =
-                SpecialMemberRules(context).define_inherited(*chosen);
+                SpecialMemberRules(context).define_inherited(chosen);
             !defined)
             return defined.failure();
-    SpecialMemberRules(context).prepare_calls(*chosen);
+    SpecialMemberRules(context).prepare_calls(chosen);
     /* [class.dtor]/15: the result object, a temporary, and the parameters
        are destroyed */
     if (!context.unevaluated) {
         AccessRules access(context);
-        if (auto c = chosen->return_type().as_class())
+        if (auto c = chosen.return_type().as_class())
             if (Checked checked = access.destructor_accessible(
                     at, *c, AccessRules::Destroyed::Temporary);
                 !checked)
                 return checked.failure();
-        for (Parameter parameter : chosen->parameters())
+        for (Parameter parameter : chosen.parameters())
             if (auto c = parameter.type.as_class())
                 if (Checked checked = access.destructor_accessible(
                         at, *c, AccessRules::Destroyed::Variable);
@@ -524,25 +550,53 @@ Analysed<Function> OverloadResolution::best_viable_function(
     /* [basic.def.odr]/2: an unevaluated operand uses no definition (but
        the one constant evaluation runs) */
     /* ([dcl.spec.auto]/12: a deduced return type needs it all the same) */
-    if (context.unevaluated &&
-        chosen->constexpr_kind() == ConstexprKind::None &&
-        !chosen->has_undeduced_return())
-        return chosen;
+    if (context.unevaluated && chosen.constexpr_kind() == ConstexprKind::None &&
+        !chosen.has_undeduced_return())
+        return found;
     /* [basic.def.odr]/7: a pure virtual function is not odr-used by a
        virtual call (one of a qualified-id defines it itself) */
-    if (chosen->is_pure())
-        return chosen;
+    if (chosen.is_pure())
+        return found;
     /* (an ill-formed definition is reported; the call is not, [impl.clang]) */
-    if (Checked defined = TemplateRules(context).define(*chosen);
+    if (Checked defined = TemplateRules(context).function_named(chosen);
         !defined && defined.failure().why != Failure::Diagnosed)
         return defined.failure();
-    if (Checked deduced = DeclarationRules(context).return_deduced(at, *chosen);
+    if (Checked deduced = DeclarationRules(context).return_deduced(at, chosen);
         !deduced)
         return deduced.failure();
-    return chosen;
+    return found;
 }
 
-Analysed<Function>
+Analysed<bool> OverloadResolution::built_in_is_better(
+    Function best, const ScratchFrame<ConversionSequence> &sequences)
+{
+    if ((*built_in_types)[0].is_void())
+        return false;
+    bool best_better = false;
+    bool other_better = false;
+    for (uint32_t i = 0; i < arguments.size(); i++) {
+        auto converted = ranking.implicit(arguments[i], (*built_in_types)[i]);
+        if (!converted)
+            return converted.failure();
+        if (converted->form == ConversionSequence::Form::Bad)
+            return false;
+        int c = ranking.compare(sequences[i], *converted);
+        best_better = best_better || c < 0;
+        other_better = other_better || c > 0;
+    }
+    if (best_better && other_better)
+        return context.not_yet(at, "over.match.oper",
+                               "an operator ambiguous with a built-in one");
+    if (best_better || other_better)
+        return other_better;
+    /* [over.match.oper]/3.3.4: a built-in candidate is not one that "has the
+       same parameter-type-list as any non-member candidate that is not a
+       function template specialization"; [over.match.best]/2.4: of
+       another, the function that is no specialization is better */
+    return static_cast<bool>(template_of(best));
+}
+
+Analysed<Optional<Function>>
 OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
 {
     /* [over.match]/3: with no viable function the call is ill-formed
@@ -566,11 +620,14 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
         closing && written_arguments) {
         ParameterList parameters = candidates[0].parameters();
         if (Checked counted = count_matches(
-                context, *closing, *written_arguments, parameters.required(),
-                parameters.size(), parameters.variadic(), candidates[0]);
+                context, *closing, written_arguments->size(),
+                *written_arguments, parameters.required(), parameters.size(),
+                parameters.variadic(), candidates[0]);
             !counted)
             return counted.failure();
     }
+    if (!viable_count && built_in_types)
+        return Optional<Function>();
     if (!viable_count)
         return this->none_viable(none_viable, sequences);
     /* [over.match.best]/3: one viable function alone has no rival, by
@@ -611,7 +668,7 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
         }
         if (only.is_deleted())
             return deleted_chosen(only, sequences);
-        return only;
+        return Optional<Function>(only);
     }
     if (Checked ranked = rank(sequences); !ranked)
         return ranked.failure();
@@ -624,9 +681,23 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
     if (!choice)
         return choice.failure();
     Optional<uint32_t> best = choice->best;
+    if (!best && built_in_types)
+        return Optional<Function>();
     if (!best)
         return this->none_viable(none_viable, sequences);
     bool unique = choice->unique;
+    /* (chosen only when it is better than the built-in one) */
+    if (unique && built_in_types) {
+        uint32_t width = this->width();
+        ScratchFrame<ConversionSequence> row(context.scratch);
+        for (uint32_t i = 0; i < width; i++)
+            row.append(sequences[*best * width + i]);
+        auto other = built_in_is_better(viable(*best), row);
+        if (!other)
+            return other.failure();
+        if (*other)
+            return Optional<Function>();
+    }
     if (unique && viable(*best).is_deleted())
         return deleted_chosen(viable(*best), sequences);
     if (unique) {
@@ -635,7 +706,7 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
         for (uint32_t i = 0; i < width; i++)
             sequences.set(i, sequences[*best * width + i]);
         sequences.truncate(width);
-        return viable(*best);
+        return Optional<Function>(viable(*best));
     }
     /* (clang notes the candidates the best is not better than, itself
        among them) */

@@ -84,16 +84,16 @@ bool SpecialMemberRules::is_destructible(Class of, Class inner, bool base)
     if (!inner.has_restricted_destructor())
         return true;
     auto declared = inner.destructor();
-    return !destruction(inner).subobject_deleted &&
+    return !destruction(context, inner).subobject_deleted &&
            (!declared ||
             AccessRules(context).subobject_member_usable(of, *declared, base));
 }
 
 /* clang's word for the destructor, or its absence, that deletes the one of
    the class a subobject is in */
-static const char *destructor_fault(Class inner)
+static const char *destructor_fault(Context &context, Class inner)
 {
-    if (destruction(inner).subobject_deleted)
+    if (destruction(context, inner).subobject_deleted)
         return "a deleted";
     return "an inaccessible";
 }
@@ -117,7 +117,7 @@ void SpecialMemberRules::deleted_destructor_because(Class c)
                          "destructor of '{}' is implicitly deleted because "
                          "base class '{}' has {} destructor",
                          Declaration(c), Declaration(base.base),
-                         destructor_fault(base.base));
+                         destructor_fault(context, base.base));
             deleted_subobject_destructor(base.base);
             return;
         }
@@ -140,7 +140,8 @@ void SpecialMemberRules::deleted_destructor_because(Class c)
         context.note(member->where(),
                      "destructor of '{}' is implicitly deleted because field "
                      "'{}' has {} destructor",
-                     Declaration(c), member->name(), destructor_fault(*inner));
+                     Declaration(c), member->name(),
+                     destructor_fault(context, *inner));
         deleted_subobject_destructor(*inner);
         return;
     }
@@ -148,7 +149,7 @@ void SpecialMemberRules::deleted_destructor_because(Class c)
 
 void SpecialMemberRules::deleted_subobject_destructor(Class inner)
 {
-    if (destruction(inner).subobject_deleted)
+    if (destruction(context, inner).subobject_deleted)
         deleted_destructor_because(inner);
 }
 
@@ -283,7 +284,7 @@ void SpecialMemberRules::deleted_default_constructor_because(Class c)
     else if (why->reason == Reason::Deleted)
         has = "a deleted default constructor";
     else if (why->reason == Reason::Destructor &&
-             destruction(*why->class_).subobject_deleted)
+             destruction(context, *why->class_).subobject_deleted)
         has = "a deleted destructor";
     else if (why->reason == Reason::Destructor)
         has = "an inaccessible destructor";

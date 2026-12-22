@@ -13,6 +13,16 @@
 namespace cplusplus::sema2
 {
 
+/* a pointer to member function's type: an object of two words */
+bool points_to_member_function(Type type);
+/* [dcl.init]/6.1: a scalar's zero-initialized value (a pointer to data
+   member's is -1, [abi:member-pointers]) */
+inline int64_t zero_value(Type type)
+{
+    if (type.as_member_pointer())
+        return -1;
+    return 0;
+}
 /* the bytes of an object held in `s` */
 inline uint32_t scalar_bytes(codegen::gen::Scalar s)
 {
@@ -49,7 +59,47 @@ class Lowering
        order */
     void translation_unit(const char *main_path);
 
+    /* an object of `type` is handled by its address: of class type, or a
+       pointer to member function (two words) */
+    bool held_in_memory(Type type) const;
+
   private:
+    /* [abi:member-pointers] (member-pointers.cpp) */
+    struct MemberFunctionWords {
+        /* ptr: a function's address, or this value */
+        Optional<Symbol> function;
+        int64_t pointer = 0;
+        int64_t adjustment = 0;
+    };
+    bool marks_adjustment() const;
+    int64_t member_adjustment(Type pointer, Class owner);
+    int64_t data_member_offset(Type pointer, uint64_t value);
+    MemberFunctionWords member_function_words(Type pointer, uint64_t value);
+    Optional<uint64_t> member_value(Expression e);
+    void member_function_pointer(Expression e, codegen::gen::Value at,
+                                 codegen::gen::FunctionBuilder &b);
+    void store_member_function(const MemberFunctionWords &words,
+                               codegen::gen::Value at,
+                               codegen::gen::FunctionBuilder &b);
+    int64_t conversion_adjustment(Expression e);
+    codegen::gen::Value converted_data_member(Expression e,
+                                              codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value member_pointer_test(Expression pointer,
+                                            codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value
+    member_pointers_compared(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value
+    member_through_pointer(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value
+    member_function_callee(Expression access, codegen::gen::Value &object,
+                           codegen::gen::FunctionBuilder &b);
+    void null_data_members(Type type, uint64_t base,
+                           OwnedArray<uint64_t> &out) const;
+    void zero_initialize(Type type, codegen::gen::Value at,
+                         codegen::gen::FunctionBuilder &b);
+    void zero_contents(Symbol symbol, Type type);
+    void member_pointer_bytes(Type type, uint8_t *bytes, uint32_t offset,
+                              OwnedArray<cc::RawRelocation> &relocations);
     /* [ext:gnu_asm_statements] (inline-assembly.cpp) */
     friend class AssemblyLowering;
     /* [abi:calls]: how an argument or a result of a type is passed: a
@@ -85,6 +135,9 @@ class Lowering
     bool fields_of(Type type, uint64_t base,
                    OwnedArray<codegen::gen::Field> &out) const;
     /* a frame object for an object of `type` (one with a layout) */
+    /* the object of the local variable `v`, of the alignment it asks */
+    codegen::gen::Value object_slot(Variable v,
+                                    codegen::gen::FunctionBuilder &b);
     codegen::gen::Value temporary(Type type, codegen::gen::FunctionBuilder &b);
     /* a base class subobject under construction or destruction
        ([abi:mangling-special-ctor-dtor]: the base object variants): the
@@ -103,7 +156,8 @@ class Lowering
                            Optional<BaseSubobject> base = none_value);
     /* ... an object of any type */
     void initialize(Type type, Expression initializer, codegen::gen::Value at,
-                    bool extended, codegen::gen::FunctionBuilder &b);
+                    bool extended, codegen::gen::FunctionBuilder &b,
+                    uint32_t alignment = 16);
     void initialize_member(DataMember member, Expression initializer,
                            codegen::gen::Value at, bool extended,
                            codegen::gen::FunctionBuilder &b);
@@ -122,7 +176,7 @@ class Lowering
     /* [class.default.ctor]/3, [class.dtor]/8: an object of the type is
        default-initialized or destroyed by nothing */
     static bool trivially_destructible(Type type);
-    static bool is_zero_initializer(Expression e);
+    bool is_zero_initializer(Expression e) const;
     static codegen::gen::Value
     element_address(codegen::gen::Value at, uint64_t offset,
                     codegen::gen::FunctionBuilder &b);
@@ -175,6 +229,9 @@ class Lowering
                                codegen::gen::FunctionBuilder &b);
     codegen::gen::Value local_slot(Variable v, codegen::gen::Scalar scalar,
                                    codegen::gen::FunctionBuilder &b);
+    static uint32_t alignment_in(DataMember member, uint32_t wanted);
+    static uint32_t alignment_of(Expression e, uint32_t wanted);
+    void aligned_object(DataMember member);
     codegen::gen::Value address(Expression e, codegen::gen::FunctionBuilder &b);
     Symbol string_symbol(Expression literal);
     /* constant initialization (constants.cpp) */
@@ -204,6 +261,9 @@ class Lowering
     codegen::gen::Value initial_value(Type type, Expression initializer,
                                       codegen::gen::FunctionBuilder &b);
     Optional<int64_t> constant(Expression e);
+    Optional<int64_t> modelled_value(Expression e,
+                                     const EvaluationResult &result);
+    int64_t held_value(Type type, uint64_t value);
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value pointer_binary(Expression e,
                                        codegen::gen::FunctionBuilder &b);
@@ -270,9 +330,14 @@ class Lowering
        complete object, or for a base class subobject: one function when
        its class has no virtual bases */
     Symbol constructor_symbol(Function f, bool complete);
+    /* [ext:gnu_attributes]: what is asked of a function's or variable's
+       symbol, by its template too; done to the symbol made for it */
+    SymbolAttributes asked_of(Declaration entity) const;
+    void symbol_attributes(Declaration entity, Symbol made);
     /* [temp.explicit]/2: an explicit instantiation definition's
        specialization, emitted */
     void explicit_instantiation(Function f);
+    void explicit_specializations(bool functions);
     static bool made_where_used(Function f);
     Optional<Symbol> variable_symbol(Variable v);
     /* static storage duration (static-storage.cpp) */

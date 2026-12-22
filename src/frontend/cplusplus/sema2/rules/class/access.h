@@ -14,12 +14,58 @@
 namespace cplusplus::sema2
 {
 
+/* [class.access]/6: "All access controls ... affect the ability to access
+   a class member name from the declaration of a particular entity, including
+   parts of the declaration preceding the name of the entity being
+   declared": while a declaration's decl-specifiers and declarator are read, up to `collected`, the uses of inaccessible names are kept, and
+   checked at its end as the entity's `Context::access_as` and `access_from`
+   say it declares */
+class DeferredAccessCheck
+{
+  public:
+    explicit DeferredAccessCheck(Context &context);
+    DeferredAccessCheck(const DeferredAccessCheck &) = delete;
+    DeferredAccessCheck &operator=(const DeferredAccessCheck &) = delete;
+    ~DeferredAccessCheck();
+    void collected();
+    /* ... not checked at all ([temp.spec]/6) */
+    void waived();
+
+  private:
+    Context &context;
+    bool deferring;
+    uint32_t first;
+    Optional<Declaration> as;
+    Optional<Scope> from;
+};
+
+/* a class's members and an instantiation made while a declaration's names
+   are deferred have their own context: their names are checked where they
+   are */
+class ImmediateAccess
+{
+  public:
+    explicit ImmediateAccess(Context &context)
+        : deferring(context.defer_access, false)
+    {
+    }
+
+  private:
+    Restore<bool> deferring;
+};
+
 class AccessRules
 {
   public:
     explicit AccessRules(Context &context) : context(context)
     {
     }
+    /* the uses `DeferredAccessCheck` kept from `first` on, checked as the
+       declared entity's */
+    void check_deferred(uint32_t first);
+    /* `made`, being instantiated from `pattern`: the uses only some of the
+       template's specializations are allowed */
+    Checked check_specialization(Function made, Function pattern);
     /* [class.access]/4: "the access to a name is checked": the entry's
        introduction (a using-declaration has its own access,
        [namespace.udecl]/19) named at `at` from the scope of the use, in
@@ -69,6 +115,7 @@ class AccessRules
     bool subobject_member_usable(Class of, Declaration member, bool base);
 
   private:
+    bool of_declared = false;
     /* [namespace.udecl]/19: `member`, found by its name in `naming`, or the
        using-declaration of a class on the way that introduced it, whose
        access counts */

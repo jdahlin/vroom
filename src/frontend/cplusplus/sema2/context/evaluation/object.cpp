@@ -346,8 +346,12 @@ bool Evaluator::store(Expression at, ConstantAddress to, Type type,
         stored = std::bit_cast<uint32_t>(
             static_cast<float>(std::bit_cast<double>(stored)));
     memcpy(bytes, &stored, std::min(size, 8U));
+    /* (a pointer to member function's second word holds nothing here) */
+    uint64_t high = high_half;
+    if (type.as_member_pointer())
+        high = 0;
     if (size > 8)
-        memcpy(bytes + 8, &high_half, 8);
+        memcpy(bytes + 8, &high, 8);
     memset(mask, 0xff, size);
     return true;
 }
@@ -528,6 +532,8 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
         whole.unions = 0;
         return load_bytes(glvalue, whole, at, held, none_value);
     }
+    case ExpressionKind::MemberPointerAccess:
+        return locate_through_pointer(glvalue);
     case ExpressionKind::Indirection: {
         Evaluated pointer = prvalue(glvalue.operand());
         if (pointer && !pointer.value)
@@ -575,6 +581,46 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
         break;
     }
     return unsupported(glvalue, "an object of this kind");
+}
+
+/* [expr.mptr.oper]/2: the member the pointer designates, of the object */
+Evaluated Evaluator::locate_through_pointer(Expression access)
+{
+    Evaluated object = locate(access.left());
+    if (!object)
+        return object;
+    Evaluated pointer = prvalue(access.right());
+    if (!pointer)
+        return pointer;
+    /* /6: "If the second operand is the null member pointer value, the
+       behavior is undefined." */
+    if (!pointer.value)
+        return stated(access, "a null member pointer is applied to an object");
+    DataMember member =
+        *context.member_of_value(pointer.value).as_data_member();
+    object = member_object(access, object.address(),
+                           *member.scope().owner()->as_class());
+    if (!object)
+        return object;
+    return value(member_place(object.address(), member));
+}
+
+/* the subobject of `object`, the left operand of `access`, whose class
+   `owner` declares the member designated */
+Evaluated Evaluator::member_object(Expression access, ConstantAddress object,
+                                   Class owner)
+{
+    if (object.is_null() || object.is_past_end())
+        return stated(access, "cannot access field of null pointer or of one "
+                              "past the end of an object");
+    auto c = access.left().type().as_class();
+    if (c && Declaration(*c) == Declaration(owner))
+        return value(object);
+    /* (a member of a class derived from the object's type) */
+    if (!c || !c->derives_from(owner))
+        return unsupported(access, "a member of this class");
+    return derived_to_base(access, object, Type::of_class(*c),
+                           Type::of_class(owner));
 }
 
 ConstantAddress Evaluator::member_place(ConstantAddress object,
@@ -806,7 +852,10 @@ Evaluated Evaluator::constant_address(uint64_t bits, Expression at,
     }
     case Base::Variable: {
         Variable variable = *context.declaration(a.declaration()).as_variable();
+        /* [expr.const]/11: "the address of an object with static storage
+           duration" */
         if (variable.storage_duration() != StorageDuration::Static ||
+            variable.is_thread_local() ||
             variable.scope().kind() == ScopeKind::FunctionParameters)
             return violated(Violation::PointerToVariable, at, variable);
         return value(a);

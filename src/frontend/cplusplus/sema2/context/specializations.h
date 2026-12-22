@@ -36,13 +36,21 @@ class Specializations
        one) or of the class specialization `c` moved to `state` */
     void instantiation(Function f, Instantiation state);
     void instantiation(Class c, Instantiation state);
+    void instantiation(Variable v, Instantiation state);
     /* [temp.expl.spec], [temp.explicit]: `f` declared so; an explicit
        instantiation definition or explicit specialization also joins the
        functions defined in the order declared, once */
     void explicitly(Function f, Explicitly declared);
     void explicitly(Class c, Explicitly declared);
+    /* [temp.explicit]/11: a member of a class template specialization an
+       explicit instantiation declaration names, defined in the template and
+       not explicitly instantiated here before */
+    void instantiated_elsewhere(Declaration member);
+    void explicitly(Variable v, Explicitly declared);
 
   private:
+    void declare_explicitly(Declaration of, Explicitly &kind,
+                            Explicitly declared);
     Context &context;
 };
 

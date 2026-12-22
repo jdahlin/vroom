@@ -334,10 +334,20 @@ Sequence ConversionSequenceRules::implicit_object(Expression object,
     CvQualifiers cv2 = object.type().qualifiers();
     if (!within(cv2, cv1))
         return {};
+    /* [dcl.init.ref]/5: an lvalue reference binds an rvalue only when it
+       is to const and not volatile, an rvalue reference no lvalue */
+    RefQualifier ref = function.ref_qualifier();
+    bool rvalue = !object.is_lvalue();
+    if (ref == RefQualifier::Rvalue && !rvalue)
+        return {};
+    if (ref == RefQualifier::Lvalue && rvalue && (!cv1.const_ || cv1.volatile_))
+        return {};
     Sequence s;
     s.form = Sequence::Form::Standard;
     s.reference = true;
-    s.binds_rvalue = object.category() == ValueCategory::Prvalue;
+    s.binds_rvalue = rvalue;
+    s.rvalue_reference = ref == RefQualifier::Rvalue;
+    s.plain_object = ref == RefQualifier::None;
     s.target = object.type().unqualified().qualified(cv1);
     return s;
 }
@@ -409,7 +419,8 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
     Type kept = tb;
     if (a.identity())
         kept = ta;
-    if (a.identity() != b.identity() && (ta == tb || !kept.as_pointer()))
+    if (a.identity() != b.identity() &&
+        (ta == tb || (!kept.as_pointer() && !kept.as_member_pointer())))
         return prefer(a.identity(), b.identity());
     /* (two pointer conversions to the same cv void*, one with a
        qualification adjustment after it and one without) */
@@ -435,9 +446,11 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
            non-static member function declared without a ref-qualifier, and
            S1 binds an rvalue reference to an rvalue and S2 binds an lvalue
            reference" */
-        int c =
-            prefer(a.rvalue_reference && a.binds_rvalue && !b.rvalue_reference,
-                   b.rvalue_reference && b.binds_rvalue && !a.rvalue_reference);
+        bool plain = a.plain_object || b.plain_object;
+        int c = prefer(!plain && a.rvalue_reference && a.binds_rvalue &&
+                           !b.rvalue_reference,
+                       !plain && b.rvalue_reference && b.binds_rvalue &&
+                           !a.rvalue_reference);
         if (c)
             return c;
         /* /3.2.4: "S1 and S2 include reference bindings and S1 binds an
@@ -454,7 +467,8 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
        ([conv.qual]) and yield similar types T1 and T2, respectively, where
        T1 can be converted to T2 by a qualification conversion" (types
        that are not similar convert neither way) */
-    if (!(ta == tb) && ta.as_pointer() && differ_in_qualification(a, b)) {
+    if (!(ta == tb) && (ta.as_pointer() || ta.as_member_pointer()) &&
+        differ_in_qualification(a, b)) {
         int c = prefer(qualification_converts(ta, tb),
                        qualification_converts(tb, ta));
         if (c)
@@ -512,6 +526,14 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
         Type pb = tb.as_pointer()->pointee().unqualified();
         return prefer(derived_to_base(pa, pb), derived_to_base(pb, pa));
     }
+    /* /4.4.3: "conversion of A::* to B::* is better than conversion of
+       A::* to C::*" (C derived from B) */
+    auto ma = ta.as_member_pointer();
+    auto mb = tb.as_member_pointer();
+    if (ka == ConversionKind::MemberOfBase &&
+        kb == ConversionKind::MemberOfBase && ma && mb)
+        return prefer(derived_to_base(mb->class_type(), ma->class_type()),
+                      derived_to_base(ma->class_type(), mb->class_type()));
     /* /4.5: likewise the binding of a reference to B or A to an
        expression of type C, and the conversion of C to B or A */
     if (ka == ConversionKind::DerivedToBase &&

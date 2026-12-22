@@ -61,6 +61,10 @@ class Scope : public Handle<ScopeIndex>
     /* [basic.scope.block], [basic.scope.param]: a scope of a function's
        body, where a declaration declares a local entity ([basic.pre]/7) */
     bool is_block() const;
+    /* [basic.scope.pdecl]/7.2: the smallest namespace or block scope this
+       is, or is in (a function parameter scope of a declarator is
+       neither) */
+    Scope namespace_or_block() const;
     /* whether a jump may enter it */
     ScopeEntry entry() const;
     /* the scope it is in; none for the global namespace */
