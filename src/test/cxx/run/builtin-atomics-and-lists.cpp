@@ -1,6 +1,8 @@
 /* [impl.clang] GNU's atomic builtins of integers, pointers, enumerations
    and trivially copyable classes, and the va_list ones */
 extern "C" int printf(const char *, ...);
+/* (unsigned long has 32 bits on Windows) */
+using Word = __UINTPTR_TYPE__;
 
 enum Order { Relaxed, Strong = 5 };
 
@@ -132,7 +134,7 @@ int main()
     integer<signed char>(100, 7);
     integer<unsigned short>(65000, 700);
     integer<int>(-9, 3);
-    integer<unsigned long>(1ul << 40, 12345);
+    integer<Word>(Word(1) << 40, 12345);
     others();
     printf("%d\n", listed(4, 1, 2, 3, 4));
     Large large = {1, 2, 3};

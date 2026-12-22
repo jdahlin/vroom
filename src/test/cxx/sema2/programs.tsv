@@ -509,6 +509,7 @@ class.mfct-class-template-in-enclosing-namespace	compiles
 class.mfct-using-base-specialization	compiles
 class.mi-prvalue-to-virtual-base	compiles
 class.mi-stream-diamond	compiles
+class.mi-virtual-base-sizes	compiles
 class.mi-vtables-thunks-variants	compiles
 class.mi-xvalue-to-virtual-base	compiles
 class.pre-injected-class-name-of-bases	compiles
