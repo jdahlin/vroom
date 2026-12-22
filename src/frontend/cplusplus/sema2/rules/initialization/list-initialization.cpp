@@ -6,6 +6,7 @@
 #include "initialization.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
+#include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
 #include "../overload/implicit-conversion-sequence.h"
 
@@ -248,8 +249,13 @@ Analysed<Expression> InitializationRules::aggregate_member(
 {
     if (i < items.size())
         return aggregate_element(member, items[i], analysed);
-    if (auto initializer = member.default_initializer())
+    if (auto initializer = member.default_initializer()) {
+        if (Checked used = ConstantExpressionRules(context).default_initialized(
+                member, context.enclosing_function());
+            !used)
+            return used.failure();
         return *initializer;
+    }
     Type type = member.type();
     if (type.as_array())
         return context.not_yet(at, "dcl.init.aggr",

@@ -49,6 +49,9 @@ class Mangler
     /* [abi:mangling-special-vtables]: _Z TV <type>, _Z TI <type>, _Z TS
        <type> of class `c` (`which` TV, TI or TS) */
     void special_symbol(itanium::Terminal which, Class c);
+    /* [abi:mangling-special-temporaries]: the temporary number `earlier` whose lifetime
+       the variable `extending` extends: _ZGR <object name> [<seq-id>] _ */
+    void reference_temporary_symbol(Variable extending, uint32_t earlier);
     /* the <type> of class `c` alone: a type_info's name ([abi:rtti-layout]) */
     void type_name(Class c);
 

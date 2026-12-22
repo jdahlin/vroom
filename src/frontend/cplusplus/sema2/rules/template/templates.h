@@ -206,6 +206,11 @@ class TemplateRules
        where a call uses it */
     Analysed<Expression> function_default_argument(Function used,
                                                    Expression pattern);
+    /* [temp.dep.type]/9: whether `of` with `arguments` is a dependent type:
+       one of them is, or it is "a nested class or enumeration that is a
+       dependent member of the current instantiation" */
+    bool is_dependent(Template of,
+                      const ScratchFrame<TemplateArgument> &arguments) const;
     /* [temp.alias]/2: the type the alias template `of`'s template-id
        with `arguments` is (none: invalid with them) */
     Substituted<Type>

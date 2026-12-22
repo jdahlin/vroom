@@ -11,7 +11,6 @@ sema2-constant-calls.cpp:14:12: note: constexpr evaluation exceeded maximum dept
 sema2-constant-calls.cpp:29:15: error: constexpr variable 'd' must be initialized by a constant expression [dcl.constexpr]
 sema2-constant-calls.cpp:18:14: note: division by zero
 sema2-constant-calls.cpp:30:15: error: constexpr variable 's' must be initialized by a constant expression [dcl.constexpr]
-sema2-constant-calls.cpp:22:13: note: read of object outside its lifetime is not allowed in a constant expression
-sema2-constant-calls.cpp:22:9: note: declared here
+sema2-constant-calls.cpp:22:13: note: read of uninitialized object is not allowed in a constant expression
 sema2-constant-calls.cpp:32:15: error: static assertion failed due to requirement 'divides(1) == 2' [dcl.pre]
 sema2-constant-calls.cpp:32:26: note: expression evaluates to '1 == 2'

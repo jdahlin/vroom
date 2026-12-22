@@ -20,6 +20,7 @@
 #include "../class/access.h"
 #include "../declaration/declarations.h"
 #include "../expression/decltype-type.h"
+#include "../expression/constant-expression.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../statement/statements.h"
@@ -341,16 +342,14 @@ Substitution::substituted_argument(TemplateArgument written)
         (*substituted)->is_dependent())
         return Result(
             TemplateArgument::of_expression(**substituted, value->index()));
-    auto constant = InitializationRules(context).converted_constant(
-        **substituted, *value, "non-type template argument");
+    auto constant = TemplateRules(context).non_type_argument(
+        **substituted, *value, value->where());
     if (!constant && constant.failure().why == Failure::Diagnosed &&
         trap.sprung())
         return Result();
     if (!constant)
         return constant.failure();
-    if (!*constant)
-        return Result();
-    return Result(TemplateArgument::of_value(**substituted, **constant));
+    return Result(*constant);
 }
 
 /* [temp.dep.type]/9.6: a dependent simple-template-id's arguments,
@@ -416,10 +415,8 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
         return TemplateRules(context).aliased_type(of, given.span(), point);
     /* (an argument of a parameter this substitution leaves: still
        dependent, [temp.dep.type]/9.6) */
-    for (TemplateArgument argument : given)
-        if (context.is_dependent(argument))
-            return made(
-                TemplateRules(context).dependent_class(of, given.span()));
+    if (TemplateRules(context).is_dependent(of, given))
+        return made(TemplateRules(context).dependent_class(of, given.span()));
     auto instance = TemplateRules(context).class_specialization(
         of, given.span(), of.where());
     if (!instance)
@@ -623,6 +620,42 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         return ExpressionRules(context).measure(
             at, at, pattern.measures_alignment(), *operand, measured);
     }
+    /* [ext:clang_bit_cast], [ext:gnu_offsetof]: made again */
+    case ExpressionKind::BitCast: {
+        auto made = expression(pattern.operand());
+        if (!made)
+            return made.failure();
+        auto to = type(pattern.type());
+        if (!to)
+            return to.failure();
+        if (!*to)
+            return context.ill_formed(at, "temp.inst",
+                                      "a type invalid with the template's "
+                                      "arguments");
+        if (*made == pattern.operand() && **to == pattern.type())
+            return pattern;
+        return ExpressionRules(context).bit_cast(at, **to, *made);
+    }
+    case ExpressionKind::OffsetOf: {
+        if (!pattern.is_value_dependent())
+            return pattern;
+        auto made = expression(pattern.operand());
+        if (!made)
+            return made.failure();
+        return ExpressionRules(context).offset_of(at, *made);
+    }
+    case ExpressionKind::Assigned: {
+        if (!pattern.type().is_dependent())
+            return pattern;
+        auto declared = type(pattern.type());
+        if (!declared)
+            return declared.failure();
+        if (!*declared)
+            return context.ill_formed(at, "temp.inst",
+                                      "a type invalid with the template's "
+                                      "arguments");
+        return new (context) DeclaredValue(at, **declared, pattern.category());
+    }
     /* [impl.clang]: probed again of the substituted operand */
     case ExpressionKind::ConstantProbe: {
         auto made = expression(pattern.operand());
@@ -707,7 +740,16 @@ Analysed<Expression> Substitution::expression(Expression pattern)
                 return defined.failure();
     if (!changed && same_declaration && *made_type == pattern.type())
         return pattern;
-    return context.rebuilt(pattern, substituted.span(), *made_type, renamed);
+    Expression made =
+        context.rebuilt(pattern, substituted.span(), *made_type, renamed);
+    /* [expr.const]/13: an immediate invocation no longer value-dependent */
+    if (made.kind() == ExpressionKind::Call ||
+        made.kind() == ExpressionKind::MemberCall ||
+        made.kind() == ExpressionKind::Construct)
+        if (Function called = made.called();
+            called.constexpr_kind() == ConstexprKind::Consteval)
+            return ConstantExpressionRules(context).immediate(at, made, called);
+    return made;
 }
 
 /* [temp.dep.expr]/3: Q::name with Q substituted: the static data member
@@ -1403,25 +1445,43 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
             {.duration = variable.storage_duration(),
              .constexpr_ = variable.is_constexpr(),
              .internal = false,
-             .defined = true});
+             .defined = true,
+             .constinit_ = variable.is_constinit()});
         rename(variable, instance);
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Variable,
+                      .place = variable.where()});
         if (auto initializer = variable.initializer()) {
             auto value = expression(*initializer);
             if (!value)
                 return value.failure();
+            if (Checked checked = initialization.check_constexpr(
+                    variable.where(), instance, *value);
+                !checked)
+                return checked.failure();
+            if (Checked checked = initialization.check_constinit(
+                    variable.where(), instance, *value);
+                !checked)
+                return checked.failure();
             context.initialize_variable(instance, *value);
         } else if (declared->as_class() && variable.type().is_dependent()) {
             /* [dcl.init]/7: default-initialized by its class's default
                constructor, chosen now */
-            InitializationRules initialization(
-                context, {.kind = InitializedEntity::Kind::Variable,
-                          .place = variable.where()});
             auto constructed = initialization.default_initialize(
                 SyntaxElement(), variable.where(), *declared->as_class());
             if (!constructed)
                 return constructed.failure();
-            if (*constructed)
-                context.initialize_variable(instance, **constructed);
+            Optional<Expression> value = *constructed;
+            if (!value && instance.is_constexpr())
+                value = Expression(new (context) ValueInitialized(
+                    variable.where(), *declared));
+            if (value) {
+                if (Checked checked = initialization.check_constexpr(
+                        variable.where(), instance, *value);
+                    !checked)
+                    return checked.failure();
+                context.initialize_variable(instance, *value);
+            }
         }
         made.append(instance);
     }

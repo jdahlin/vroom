@@ -521,6 +521,15 @@ Substituted<Type> TemplateRules::aliased_type(
     return substitution.type(*pattern->as_type_alias());
 }
 
+bool TemplateRules::is_dependent(
+    Template of, const ScratchFrame<TemplateArgument> &arguments) const
+{
+    bool dependent = of.scope().is_templated();
+    for (TemplateArgument argument : arguments)
+        dependent = dependent || context.is_dependent(argument);
+    return dependent;
+}
+
 Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
                                                   Template of)
 {
@@ -592,10 +601,7 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
     /* [temp.arg.template]: a template template-parameter's, dependent */
     if (of.parameter_position())
         return Specializations(context).written(of, analysed.span());
-    bool dependent = false;
-    for (TemplateArgument argument : analysed)
-        dependent = dependent || context.is_dependent(argument);
-    if (dependent)
+    if (TemplateRules(context).is_dependent(of, analysed))
         return TemplateRules(context).dependent_class(of, analysed.span());
     auto made = TemplateRules(context).class_specialization(
         of, analysed.span(), context.location(written));

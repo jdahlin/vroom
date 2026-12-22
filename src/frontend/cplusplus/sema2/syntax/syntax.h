@@ -1010,6 +1010,37 @@ inline SyntaxElement extended(SyntaxElement written)
     return written[1];
 }
 
+/* [ext:clang_bit_cast]: the assignment-expression, a token alone too */
+inline SyntaxElement bit_cast_operand(ClangBitCastExpression written)
+{
+    return written[4];
+}
+
+/* [ext:gnu_offsetof] one step of a member-designator: a member's name, or
+   the expression between brackets */
+struct OffsetofStep {
+    SyntaxElement part;
+    bool subscript = false;
+};
+
+template <class List>
+void offsetof_steps(GnuOffsetofExpression written, List &steps)
+{
+    /* __builtin_offsetof ( type-id , the designator ) */
+    bool in_designator = false;
+    bool subscript = false;
+    for (SyntaxElement part : SyntaxRef(written).elements()) {
+        if (!in_designator)
+            in_designator = part.is(PreprocessingOpOrPunc::Comma);
+        else if (part.is(PreprocessingOpOrPunc::LeftBracket))
+            subscript = true;
+        else if (subscript || part.is_identifier()) {
+            steps.append({.part = part, .subscript = subscript});
+            subscript = false;
+        }
+    }
+}
+
 /* [temp.explicit]/2: "An explicit instantiation declaration begins with
    the extern keyword" */
 inline bool explicit_instantiation_declaration(ExplicitInstantiation written)

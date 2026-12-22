@@ -20,7 +20,7 @@ sema2-assignment.cpp:43:23: warning: implicit conversion from 'double' to 'char'
 sema2-assignment.cpp:46:11: warning: division by zero is undefined [-Wdivision-by-zero]
 sema2-assignment.cpp:47:12: warning: shift count >= width of type [-Wshift-count-overflow]
 sema2-assignment.cpp:49:15: error: constexpr variable 'k' must be initialized by a constant expression [dcl.constexpr]
-sema2-assignment.cpp:49:23: note: a constant expression cannot modify an object that is visible outside that expression
+sema2-assignment.cpp:49:20: note: a constant expression cannot modify an object that is visible outside that expression
 sema2-assignment.cpp:50:15: error: static assertion expression is not an integral constant expression [dcl.pre]
-sema2-assignment.cpp:50:19: note: a constant expression cannot modify an object that is visible outside that expression
+sema2-assignment.cpp:50:16: note: a constant expression cannot modify an object that is visible outside that expression
 sema2-assignment.cpp:58:9: warning: use of result of assignment to object of volatile-qualified type 'volatile int' is deprecated [-Wdeprecated-volatile]

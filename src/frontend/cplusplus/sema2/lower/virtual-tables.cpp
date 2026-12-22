@@ -46,25 +46,6 @@ Optional<Function> Lowering::key_function(Class c)
     return {};
 }
 
-/* [class.virtual]/2: the final overrider of the function in `slot` of
-   class `c`'s virtual table: declared in `c`, or in its primary base */
-static Optional<Function> overrider(Class c, uint32_t slot)
-{
-    for (Declaration d : c.members()) {
-        auto f = d.as_function();
-        if (!f || !f->is_virtual())
-            continue;
-        uint32_t width = 1;
-        if (f->name().is_destructor())
-            width = 2;
-        if (slot >= f->vtable_slot() && slot < f->vtable_slot() + width)
-            return f;
-    }
-    if (auto base = c.primary_base())
-        return overrider(*base, slot);
-    return {};
-}
-
 static void put_address(OwnedArray<cc::RawRelocation> &relocations,
                         uint32_t offset, Symbol symbol, int64_t addend)
 {
@@ -114,7 +95,7 @@ Symbol Lowering::vtable_symbol(Class c)
         put_address(relocations, 8, typeinfo_symbol(c), 0);
     for (uint32_t slot = 0; slot < slots; slot++) {
         uint32_t offset = static_cast<uint32_t>(address_point) + 8 * slot;
-        auto f = overrider(c, slot);
+        auto f = c.overrider(slot);
         if (!f) {
             refuse(c.where(), "class.virtual",
                    "lowering a virtual table without a final overrider");

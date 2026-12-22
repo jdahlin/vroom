@@ -236,6 +236,11 @@ class ExpressionRules
     Analysed<Expression> assignment(Assignment written);
     /* [ext:clang_type_traits] */
     Analysed<Expression> type_trait(ClangTypeTraitExpression written);
+    /* [ext:clang_bit_cast], [ext:gnu_offsetof] (object-representation.cpp) */
+    Analysed<Expression> bit_cast(ClangBitCastExpression written);
+    Analysed<Expression> bit_cast(Location at, Type to, Expression operand);
+    Analysed<Expression> offset_of(GnuOffsetofExpression written);
+    Analysed<Expression> offset_of(Location at, Expression designated);
     /* [temp.names]/1 */
     Analysed<Expression> template_id(SimpleTemplateId written);
     /* [except.spec]/6 */
@@ -356,7 +361,8 @@ class ExpressionRules
     /* [temp.arg.explicit]/3: a template-id's explicit arguments, analysed
        once for each template of its lookup (explicit_arguments) */
     struct ExplicitArguments {
-        CheckedSpan<const TemplateArgument> given;
+        /* (the frame, not its span: the scratch may move) */
+        Optional<const ScratchFrame<TemplateArgument> &> given;
         ExplicitEnds ends;
     };
     Checked

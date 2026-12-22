@@ -471,7 +471,10 @@ bool TemplateRules::deduce_value(Expression parameter, TemplateArgument found,
     if (parameter.kind() != ExpressionKind::TemplateParameterValue ||
         parameter.template_parameter().depth != depth)
         return true;
-    Type own = parameter.type().unqualified();
+    Type own = parameter.type();
+    if (parameter.names_reference_parameter())
+        own = context.reference_to(own, true);
+    own = own.unqualified();
     Type given = context.bound_type(found.type).unqualified();
     TemplateArgument value = found;
     if (own.is_dependent()) {

@@ -237,6 +237,44 @@ struct ConstantProbeNode : ExpressionNode {
     }
 };
 
+/* [ext:clang_bit_cast]: __builtin_bit_cast(to, operand) */
+struct BitCastNode : ExpressionNode {
+    template <class At>
+    BitCastNode(At at, Type to, Expression operand)
+        : ExpressionNode(at, to, ValueCategory::Prvalue,
+                         ExpressionKind::BitCast,
+                         {.unary = {.glvalue = operand.index()}})
+    {
+    }
+};
+
+/* [ext:gnu_offsetof]: `offset`, of `result`, the place in bytes of the
+   subobject `designated` in its DeclaredValue */
+struct OffsetOfNode : ExpressionNode {
+    template <class At>
+    OffsetOfNode(At at, Type result, Expression designated, uint64_t offset)
+        : ExpressionNode(
+              at, result, ValueCategory::Prvalue, ExpressionKind::OffsetOf,
+              {.evaluated = {.invocation = designated.index(),
+                             .low = static_cast<uint32_t>(offset),
+                             .high = static_cast<uint32_t>(offset >> 32)}})
+    {
+    }
+};
+
+/* [expr.const]/13: the value the immediate invocation `call` came to */
+struct ConstantResult : ExpressionNode {
+    ConstantResult(Expression call, uint64_t value)
+        : ExpressionNode(
+              call.where(), call.type(), call.category(),
+              ExpressionKind::Constant,
+              {.evaluated = {.invocation = call.index(),
+                             .low = static_cast<uint32_t>(value),
+                             .high = static_cast<uint32_t>(value >> 32)}})
+    {
+    }
+};
+
 /* [expr.prim.id.unqual]/2: an enumerator's name, a prvalue of its type */
 struct EnumeratorName : ExpressionNode {
     template <class At>
@@ -543,15 +581,21 @@ struct Materialize : ExpressionNode {
 };
 
 /* [temp.param]/8: the value of the non-type template parameter
-   `parameter`, a prvalue of its type, known at instantiation */
+   `parameter`, a prvalue of its type (an lvalue of the type a reference
+   refers to, [expr.type]/1), known at instantiation */
 struct TemplateParameterValueNode : ExpressionNode {
     template <class At>
     TemplateParameterValueNode(At at, TemplateParameter parameter, Type type)
-        : ExpressionNode(
-              at, type, ValueCategory::Prvalue,
-              ExpressionKind::TemplateParameterValue,
-              {.parameter = {.position = parameter.position.packed()}})
+        : ExpressionNode(at, type, ValueCategory::Prvalue,
+                         ExpressionKind::TemplateParameterValue,
+                         {.parameter = {.position = parameter.position.packed(),
+                                        .reference = static_cast<bool>(
+                                            type.as_reference())}})
     {
+        if (auto reference = type.as_reference()) {
+            typed(reference->referred());
+            record.category = ValueCategory::Lvalue;
+        }
     }
 };
 
