@@ -392,7 +392,8 @@ void Context::publish(DeclarationIndex made)
     Storage::DeclarationRecord &record = storage.declarations[made];
     /* (a using-declarator of a known base introduced what it names, one of
        constructors no name) */
-    bool named = record.detail.kind() != DeclarationKind::StaticAssert;
+    bool named = record.detail.kind() != DeclarationKind::StaticAssert &&
+                 record.detail.kind() != DeclarationKind::Friend;
     if (auto using_ = Declaration(storage, made).as_base_using())
         named = !using_->resolved && !using_->constructors;
     if (named)
@@ -793,10 +794,12 @@ Context::next_hidden_friend(Name name, Optional<FriendIndex> &cursor) const
         cursor = f.next;
         const Storage::DeclarationRecord &d = storage.declarations[f.friend_];
         Declaration friend_(storage, f.friend_);
-        /* (a template with no pattern only records a friendship) */
+        /* (a template with no pattern only records a friendship, and a
+           friend specialization is its template's to find) */
         auto t = friend_.as_template();
+        auto function = friend_.as_function();
         if (d.hidden && d.name == name &&
-            (friend_.as_function() || (t && t->pattern())))
+            ((function && !function->specialization()) || (t && t->pattern())))
             return friend_;
     }
     return none_value;
@@ -1471,6 +1474,45 @@ void Context::keep_static_assert(Location at, MemberAssertion assertion)
             {.detail = DeclarationDetail::static_assertion(record),
              .defined = true,
              .internal = false});
+}
+
+void Context::keep_friend(Location at, DependentFriend friend_,
+                          CheckedSpan<const TemplateArgument> arguments)
+{
+    friend_.arguments = arguments.size();
+    Run<TemplateArgument> run{.first = storage.template_arguments.next(),
+                              .count = friend_.arguments};
+    for (const TemplateArgument &argument : arguments)
+        storage.template_arguments.append(argument);
+    DependentFriendRecord record{.written = friend_.written,
+                                 .arguments = run,
+                                 .written_token = friend_.written_token,
+                                 .qualified = friend_.qualified,
+                                 .inline_ = friend_.inline_};
+    if (friend_.type)
+        record.type = friend_.type->stored();
+    if (friend_.qualifier)
+        record.qualifier = friend_.qualifier->stored();
+    if (friend_.pattern)
+        record.pattern = friend_.pattern->index();
+    if (friend_.region)
+        record.region = friend_.region->index();
+    declare(Name(0), at,
+            {.detail = DeclarationDetail::friend_declaration(
+                 storage.dependent_friends.append(record)),
+             .defined = true,
+             .internal = false});
+}
+
+Function Context::friend_pattern(Scope target, Location at, Name name,
+                                 Type returns, FunctionParameters parameters,
+                                 ConstexprKind constexpr_kind)
+{
+    FunctionRecordIndex record =
+        function_record(returns, parameters, false, constexpr_kind);
+    return {storage,
+            create(name, at, {.detail = DeclarationDetail::function(record)},
+                   target)};
 }
 
 Declaration Context::declare_base_using(Location at, Name name,

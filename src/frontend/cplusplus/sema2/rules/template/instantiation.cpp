@@ -1300,7 +1300,7 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             continue;
         }
         auto function = friend_.as_function();
-        if (!function || !friend_.is_hidden()) {
+        if (!function || !friend_.is_hidden() || function->specialization()) {
             /* (a member of a class around it: the specialization's) */
             context.befriend(
                 made, substitution.declaration(friend_).value_or(friend_));
@@ -2067,6 +2067,9 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                 return declared;
         return done;
     }
+    if (member.as_dependent_friend())
+        return DeclarationRules(context).instantiated_friend(substitution, made,
+                                                             member);
     /* [temp.res]/8: a static_assert, evaluated with these arguments (kept
        again when they are an enclosing template's parameters) */
     if (auto assertion = member.as_static_assert()) {

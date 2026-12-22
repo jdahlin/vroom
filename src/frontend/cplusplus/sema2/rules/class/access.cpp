@@ -64,6 +64,11 @@ DeferredAccessCheck::~DeferredAccessCheck()
     context.access_from = from;
 }
 
+bool DeferredAccessCheck::empty() const
+{
+    return context.deferred_access.size() == first;
+}
+
 void AccessRules::check_deferred(uint32_t first)
 {
     OwnedArray<Context::DeferredAccess> kept;

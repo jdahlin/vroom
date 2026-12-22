@@ -73,6 +73,10 @@ class DeclarationDetail
     {
         return {DeclarationKind::BaseUsing, i.position()};
     }
+    static DeclarationDetail friend_declaration(DependentFriendIndex i)
+    {
+        return {DeclarationKind::Friend, i.position()};
+    }
     // NOLINTNEXTLINE(readability-identifier-naming): `template` is a keyword
     static DeclarationDetail template_(TemplateRecordIndex i)
     {
@@ -103,6 +107,11 @@ class DeclarationDetail
                kind_ == DeclarationKind::BaseUsing ||
                kind_ == DeclarationKind::TypeAlias);
         return VariableRecordIndex::at(position);
+    }
+    DependentFriendIndex dependent_friend_record() const
+    {
+        expect(kind_ == DeclarationKind::Friend);
+        return DependentFriendIndex::at(position);
     }
     NamespaceRecordIndex namespace_record() const
     {
@@ -192,6 +201,18 @@ struct FriendRecord {
     DeclarationIndex of;
     DeclarationIndex friend_;
     Optional<FriendIndex> next;
+};
+
+/* model/class.h's DependentFriend */
+struct DependentFriendRecord {
+    Optional<StoredType> type, qualifier;
+    Optional<DeclarationIndex> pattern;
+    Optional<ScopeIndex> region;
+    uint32_t written = 0;
+    Run<TemplateArgument> arguments;
+    bool written_token = false;
+    bool qualified = false;
+    bool inline_ = false;
 };
 
 /* [expr.prim.lambda]: a closure type and one of its captures
@@ -1099,6 +1120,7 @@ struct Storage {
     Table<BaseIndex, BaseRecord> bases;
     Table<DependentBaseIndex, DependentBaseRecord> dependent_bases;
     Table<FriendIndex, FriendRecord> friends;
+    Table<DependentFriendIndex, DependentFriendRecord> dependent_friends;
     Table<ClosureIndex, ClosureRecord> closures;
     Table<CaptureIndex, CaptureRecord> captures;
     Table<UsingDirectiveIndex, UsingDirectiveRecord> using_directives;

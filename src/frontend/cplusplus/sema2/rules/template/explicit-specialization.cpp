@@ -788,9 +788,10 @@ Checked DeclarationRules::specialized_arguments(
 }
 
 Analysed<DeclarationRules::NamedSpecialization>
-DeclarationRules::named_specialization(const DeclaratorMeaning &meaning,
-                                       Optional<SpecializationDeclared> own,
-                                       Optional<Scope> here)
+DeclarationRules::named_specialization(
+    const DeclaratorMeaning &meaning, Optional<SpecializationDeclared> own,
+    Optional<Scope> here,
+    Optional<CheckedSpan<const TemplateArgument>> made_arguments)
 {
     Optional<SyntaxElement> specified;
     SyntaxElement id = meaning.id;
@@ -860,7 +861,11 @@ DeclarationRules::named_specialization(const DeclaratorMeaning &meaning,
         /* [temp.deduct]/2: a template the explicit arguments do not fit is
            not the one */
         ScratchFrame<TemplateArgument> given(context.scratch);
-        if (specified) {
+        /* (a friend's, its arguments made for a specialization already) */
+        if (made_arguments) {
+            for (const TemplateArgument &argument : *made_arguments)
+                given.append(argument);
+        } else if (specified) {
             Diagnostics::Trap trap(context);
             Checked checked = done;
             if (instantiating)

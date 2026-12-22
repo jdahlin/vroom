@@ -398,6 +398,26 @@ struct BaseUsing {
     bool resolved = false;
 };
 
+/* [temp.friend], [temp.inst]/3: a class template's friend declaration that
+   names what its arguments decide, made again in each specialization */
+struct DependentFriend {
+    /* `friend T;`: the class it designates, if a class, is a friend */
+    Optional<Type> type;
+    /* else a function: a declaration of no scope with the friend's name,
+       type and parameters as written */
+    Optional<Function> pattern;
+    /* named by a qualified-id: the dependent class, or else `region` */
+    Optional<Type> qualifier;
+    Optional<Scope> region;
+    bool qualified = false;
+    /* the declarator-id's name: its token or node */
+    uint32_t written = 0;
+    bool written_token = false;
+    /* a template-id's explicit arguments, read by friend_argument */
+    uint32_t arguments = 0;
+    bool inline_ = false;
+};
+
 class DataMember : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(DataMember)

@@ -233,7 +233,7 @@ Analysed<Type> DeclarationRules::specified_type(
                         auto befriended = friend_class(s);
                         if (!befriended)
                             return befriended.failure();
-                        return Type::of_class(*befriended);
+                        return *befriended;
                     }
                     return elaborated_class(s, !declarators && specifiers);
                 },

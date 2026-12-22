@@ -882,6 +882,14 @@ class Context : public Diagnostics
     Declaration declare_type_alias(Location at, Name name, Type type);
     /* [temp.res]/8: a class template's value-dependent static_assert */
     void keep_static_assert(Location at, MemberAssertion assertion);
+    /* [temp.friend]: a class template's friend declaration its arguments
+       decide, with the explicit arguments of its template-id */
+    void keep_friend(Location at, DependentFriend friend_,
+                     CheckedSpan<const TemplateArgument> arguments);
+    /* ... the function such a declaration says, a member of no scope */
+    Function friend_pattern(Scope target, Location at, Name name, Type returns,
+                            FunctionParameters parameters,
+                            ConstexprKind constexpr_kind);
     /* [namespace.udecl]: a class template's using-declarator */
     Declaration declare_base_using(Location at, Name name, BaseUsing using_);
     /* [dcl.init.aggr]/1.1: `c` has a using-declarator of constructors;

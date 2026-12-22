@@ -1,0 +1,7 @@
+sema2-friend-dependent.cpp:16:47: error: 'key' is a private member of 'Room' [class.access]
+sema2-friend-dependent.cpp:10:9: note: implicitly declared private here
+sema2-friend-dependent.cpp:27:36: error: 'key' is a private member of 'Safe' [class.access]
+sema2-friend-dependent.cpp:23:9: note: implicitly declared private here
+sema2-friend-dependent.cpp:39:71: error: 'key' is a private member of 'Locked' [class.access]
+sema2-friend-dependent.cpp:35:9: note: implicitly declared private here
+sema2-friend-dependent.cpp:45:34: error: use of undeclared identifier 'greet' [basic.lookup.unqual]

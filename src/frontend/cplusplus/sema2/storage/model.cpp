@@ -3505,6 +3505,39 @@ Optional<MemberAssertion> Declaration::as_static_assert() const
                            .written = static_cast<uint32_t>(record.value)};
 }
 
+Optional<DependentFriend> Declaration::as_dependent_friend() const
+{
+    if (kind() != DeclarationKind::Friend)
+        return none_value;
+    const auto &record =
+        home->dependent_friends[home->declarations[slot]
+                                    .detail.dependent_friend_record()];
+    DependentFriend friend_{.qualified = record.qualified,
+                            .written = record.written,
+                            .written_token = record.written_token,
+                            .arguments = record.arguments.count,
+                            .inline_ = record.inline_};
+    if (record.type)
+        friend_.type = Type::bound(*home, *record.type);
+    if (record.qualifier)
+        friend_.qualifier = Type::bound(*home, *record.qualifier);
+    if (record.pattern)
+        friend_.pattern = Declaration(*home, *record.pattern).as_function();
+    if (record.region)
+        friend_.region = Scope(*home, *record.region);
+    return friend_;
+}
+
+TemplateArgument Declaration::friend_argument(uint32_t i) const
+{
+    Run<TemplateArgument> run =
+        home->dependent_friends[home->declarations[slot]
+                                    .detail.dependent_friend_record()]
+            .arguments;
+    check_element(i < run.count);
+    return home->template_arguments[run.first.after(i)];
+}
+
 /* (its flags, the bits of its record's value: typename_, constructor,
    resolved) */
 Optional<BaseUsing> Declaration::as_base_using() const

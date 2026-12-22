@@ -350,7 +350,7 @@ class-template-forward-forms	compiles
 class-template-head-attribute	compiles
 class-template-hidden-declaration	compiles
 class-template-member-default-argument	compiles
-class-template-redeclared-dependent-parameter	not-yet	temp.friend
+class-template-redeclared-dependent-parameter	not-yet	abi:mangle.abi-tag
 class-templates	compiles
 class-trivial-member-init	compiles
 class-type-visibility-default	compiles
@@ -491,7 +491,7 @@ class.friend-template-friend-defined-per-signature	compiles
 class.friend.elaborated-return	compiles
 class.friend.hidden-friend-enclosing-access	not-yet	temp.names
 class.friend.internal-parameter-type	compiles
-class.friend.later-class-from-base	not-yet	temp.friend
+class.friend.later-class-from-base	compiles
 class.inhctor.default-args	compiles
 class.inhctor.init-deleted-unused	compiles
 class.inhctor.init-template-constructor	compiles
@@ -1302,23 +1302,23 @@ fold-many-temporaries	not-yet	lex.name
 folded-array-bound	compiles
 for-range-attribute	compiles
 forced-include-names	compiles
-forward-template-hides-used-class	not-yet	temp.friend
+forward-template-hides-used-class	compiles
 fp-pragma-list-initialization	compiles
 friend-aggregate-private-constructor	compiles
 friend-base-injected-class-name	compiles
 friend-beside-using-templates	compiles
 friend-block-using-swap	compiles
-friend-class-template-deferred	not-yet	temp.friend
+friend-class-template-deferred	compiles
 friend-class-template-inline-namespace	not-yet	temp.friend
 friend-class-template	compiles
-friend-constexpr-specialization	not-yet	temp.friend
-friend-default-argument-specialization	not-yet	temp.friend
+friend-constexpr-specialization	compiles
+friend-default-argument-specialization	not-yet	temp.over.link
 friend-definition-local-type	compiles
 friend-definitions	compiles
 friend-function-private-types	compiles
 friend-function-template-declared	compiles
 friend-function-template-defined	compiles
-friend-function-template-id	not-yet	temp.friend
+friend-function-template-id	compiles
 friend-function-template-injected-name	compiles
 friend-function-template-redeclared	compiles
 friend-gnu-attributes	not-yet	ext:gnu_attributes
@@ -1336,7 +1336,7 @@ friend-qualified-operator	compiles
 friend-qualified-specialization	compiles
 friend-qualified-template	compiles
 friend-return-template-id	compiles
-friend-specialization-only-named	not-yet	temp.friend
+friend-specialization-only-named	compiles
 friend-specialization	not-yet	temp.friend
 friend-template-body-access	compiles
 friend-template-default-argument	compiles
@@ -2245,7 +2245,7 @@ primary-virtual-base-with-virtual-bases	compiles
 private-base-using-member	compiles
 private-trivial-default-constructor	compiles
 protected-base-destructor	compiles
-protected-base-overload-pending-iterator	not-yet	temp.friend
+protected-base-overload-pending-iterator	compiles
 qualified-call-default-argument-call	not-yet	temp.names
 qualified-call-several-namespaces	compiles
 qualified-global-builtin	not-yet	conv.double
@@ -2408,6 +2408,7 @@ sema2-float128	compiles
 sema2-floating	compiles
 sema2-folded-conditions	compiles
 sema2-forwarded-value	compiles
+sema2-friend-dependent	compiles
 sema2-friend-instance	compiles
 sema2-friend-template	compiles
 sema2-friends	compiles
@@ -2977,7 +2978,7 @@ temp.res-forward-member-class	compiles
 temp.res-no-implicit-typename-in-member-body	compiles
 temp.res-typedef-typename-members	compiles
 temp.res.undeclared-call-statement	compiles
-temp.spec.partial-in-enclosing-namespace	not-yet	temp.friend
+temp.spec.partial-in-enclosing-namespace	compiles
 temp.spec.partial-member-variable-defined-outside	not-yet	dcl.meaning
 temp.static-array-member-definition	compiles
 temp.static-member-class-variable	compiles

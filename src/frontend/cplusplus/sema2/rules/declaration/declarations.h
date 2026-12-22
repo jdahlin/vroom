@@ -1064,10 +1064,10 @@ class DeclarationRules
         Optional<Function> chosen;
         uint32_t matches = 0;
     };
-    Analysed<NamedSpecialization>
-    named_specialization(const DeclaratorMeaning &meaning,
-                         Optional<SpecializationDeclared> own,
-                         Optional<Scope> here);
+    Analysed<NamedSpecialization> named_specialization(
+        const DeclaratorMeaning &meaning, Optional<SpecializationDeclared> own,
+        Optional<Scope> here,
+        Optional<CheckedSpan<const TemplateArgument>> made = {});
     static bool in_namespace_of(Scope here, Declaration d);
     bool specializes_member_template() const;
     bool respecializes(Template earlier) const;
@@ -1119,7 +1119,7 @@ class DeclarationRules
     Analysed<Function> friend_function(const DeclaratorMeaning &meaning,
                                        Class befriending,
                                        const DeclSpecifiers &flags);
-    Analysed<Class> friend_class(syntax::ElaboratedClassSpecifier written);
+    Analysed<Type> friend_class(syntax::ElaboratedClassSpecifier written);
     Checked
     friend_template_defaults(const ScratchFrame<TemplateParameter> &parameters,
                              bool definition);
@@ -1143,6 +1143,9 @@ class DeclarationRules
 
   public:
     Checked direct_base(Class derived, Class base, Location at);
+    /* [temp.inst]/3 (friends.cpp) */
+    Checked instantiated_friend(Substitution &substitution, Class made,
+                                Declaration member);
 
   private:
     /* [class.dtor]/15: the destructors a destructor of `c` invokes are
@@ -1278,6 +1281,15 @@ class DeclarationRules
     bool defines_no_default(const DeclaratorMeaning &meaning);
     void friend_member(SyntaxElement written, SyntaxElement id, Type type,
                        const DeclSpecifiers &flags);
+    Checked friend_arguments(const DeclaratorMeaning &meaning, Scope region,
+                             bool dependent_class,
+                             OwnedArray<TemplateArgument> &given);
+    Failed unmatched(SyntaxElement id, const DeclaratorMeaning &meaning,
+                     Scope region);
+    Analysed<Optional<Function>>
+    befriend_named(Class befriending, Scope region, bool of_region,
+                   const DeclaratorMeaning &meaning, SyntaxElement id,
+                   Optional<CheckedSpan<const TemplateArgument>> given);
     /* [dcl.meaning]/1: "When the declarator-id is qualified, the
        declaration shall refer to a previously declared member of the
        class or namespace to which the qualifier refers": clang's errors

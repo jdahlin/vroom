@@ -187,6 +187,7 @@ const char *lookup_kind(DeclarationKind kind)
     case DeclarationKind::Using:
     case DeclarationKind::StaticAssert:
     case DeclarationKind::BaseUsing:
+    case DeclarationKind::Friend:
         break;
     }
     return "other";
