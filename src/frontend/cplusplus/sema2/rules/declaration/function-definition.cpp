@@ -256,6 +256,58 @@ static Optional<Class> destroyed_class(Type type)
     return type.as_class();
 }
 
+/* [dcl.constexpr]/5: the class has a constexpr destructor: declared so, or
+   an implicit one of a class whose subobjects' are */
+static bool constexpr_destructor(Class c)
+{
+    if (!c.has_nontrivial_destructor())
+        return true;
+    if (auto declared = c.destructor())
+        return declared->constexpr_kind() != ConstexprKind::None;
+    bool all = true;
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto inner = destroyed_class(member->type()))
+                all = all && constexpr_destructor(*inner);
+    for (BaseClass base : c.bases())
+        all = all && constexpr_destructor(base.base);
+    return all;
+}
+
+/* [dcl.constexpr]/5: a constexpr destructor's class has subobjects of
+   classes with constexpr destructors only (clang's words) */
+static Checked constexpr_subobjects(Context &context, Function destructor)
+{
+    Class c = *destructor.object_class();
+    if (destructor.constexpr_kind() == ConstexprKind::None)
+        return done;
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto inner = destroyed_class(member->type());
+                inner && !constexpr_destructor(*inner)) {
+                Failed failed = context.ill_formed(
+                    destructor.where(), "dcl.constexpr",
+                    "destructor cannot be declared constexpr because data "
+                    "member '{}' does not have a constexpr destructor",
+                    member->name());
+                context.note(member->where(), "data member '{}' declared here",
+                             member->name());
+                return failed;
+            }
+    for (BaseClass base : c.bases())
+        if (!constexpr_destructor(base.base)) {
+            Failed failed = context.ill_formed(
+                destructor.where(), "dcl.constexpr",
+                "destructor cannot be declared constexpr because base class "
+                "'{}' does not have a constexpr destructor",
+                base.base);
+            context.note(base.where, "base class '{}' declared here",
+                         base.base);
+            return failed;
+        }
+    return done;
+}
+
 Checked DeclarationRules::subobject_destructors(Class c)
 {
     AccessRules access(context);
@@ -370,6 +422,9 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     if (defined && defined->name().is_destructor())
         if (Checked checked = subobject_destructors(*defined->object_class());
             !checked)
+            return checked.failure();
+    if (defined && defined->name().is_destructor())
+        if (Checked checked = constexpr_subobjects(context, *defined); !checked)
             return checked.failure();
     if (written.try_handlers())
         return context.not_yet(written, "except.pre", "a function-try-block");

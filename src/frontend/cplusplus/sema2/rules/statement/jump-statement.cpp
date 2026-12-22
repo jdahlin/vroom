@@ -80,6 +80,15 @@ Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
         return context.ill_formed(at, "stmt.return",
                                   "a return statement with an operand in a "
                                   "function that returns void");
+    /* [class.copy.elision]/3: "In the following copy-initialization
+       contexts, a move operation might be used instead of a copy
+       operation": a local or parameter named by the operand, which no
+       copy constructor would take */
+    if (auto c = value->type().as_class();
+        c && value->kind() == ExpressionKind::Name &&
+        c->deleting_move_constructor())
+        return context.not_yet(operand, "class.copy.elision",
+                               "a returned variable that might be moved");
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Return, .written = {}});
     auto result = initialization.copy_initialize(returns, *value);

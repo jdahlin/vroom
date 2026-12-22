@@ -22,19 +22,32 @@ StatementRules::compound_statement(syntax::CompoundStatement written)
        the statements after it may name, they are analysed too, for their
        errors: the block is ill-formed) */
     Optional<Failed> failed;
+    Optional<sema2::Statement> last;
     for (syntax::Statement s : written.statement_seq().statements()) {
         auto analysed = statement(s);
         if (!analysed && analysed.failure().why == Failure::Diagnosed &&
-            ExpressionStatement::accepts(s.kind())) {
+            (ExpressionStatement::accepts(s.kind()) ||
+             LabeledStatement::accepts(s.kind()) ||
+             IterationStatement::accepts(s.kind()) ||
+             SelectionStatement::accepts(s.kind()) ||
+             CompoundStatement::accepts(s.kind()))) {
             failed = analysed.failure();
+            last = none_value;
             continue;
         }
         if (!analysed)
             return analysed.failure();
         statements.append(*analysed);
+        last = *analysed;
     }
-    if (failed)
+    if (failed) {
+        /* (a switch's body, whose end the switch does not check now) */
+        Optional<Scope> outer = context.scope().enclosing();
+        if (context.nesting.switch_outer && outer &&
+            *outer == *context.nesting.switch_outer && last)
+            (void)fallthrough_not_last(*last);
         return *failed;
+    }
     if (context.binary_count() != operators)
         unused_values(statements);
     Statement compound =

@@ -84,6 +84,13 @@ DeclarationRules::block_function(const DeclaratorMeaning &meaning, Type returns,
         earlier = context.declare_hidden_function(
             target, context.location(id), name, returns, meaning.parameters,
             specifiers.constexpr_.kind);
+    /* [dcl.constexpr]/1: "If any declaration of a function or function
+       template has a constexpr or consteval specifier, then all its
+       declarations shall contain the same specifier." */
+    if (earlier->constexpr_kind() != specifiers.constexpr_.kind)
+        return context.ill_formed(id, "dcl.constexpr",
+                                  "a redeclaration that differs in "
+                                  "constexpr or consteval");
     /* [over.load]/2.1: "Function declarations that differ only in the
        return type ... cannot be overloaded" */
     if (!(earlier->return_type() == returns)) {

@@ -1084,6 +1084,19 @@ inline SyntaxElement namespace_alias(NamespaceAliasDefinition definition)
             first = e;
     return first;
 }
+/* ... and the namespace-name it is a synonym for: a
+   qualified-namespace-specifier without a nested-name-specifier is its
+   identifier alone */
+inline SyntaxElement aliased_namespace(NamespaceAliasDefinition definition)
+{
+    if (auto qualified = definition.qualified_namespace_specifier())
+        return qualified.identifier();
+    SyntaxElement last;
+    for (SyntaxElement e : definition.elements())
+        if (e.is_identifier())
+            last = e;
+    return last;
+}
 /* (a namespace-body is a declaration-seq: one of its kinds) */
 template <class Definition>
 inline Optional<DeclarationSeq> namespace_declarations(Definition definition)

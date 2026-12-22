@@ -72,9 +72,10 @@ Checked
 DeclarationRules::namespace_alias_definition(NamespaceAliasDefinition written)
 {
     SyntaxElement identifier = syntax::namespace_alias(written);
-    QualifiedNamespaceSpecifier named = written.qualified_namespace_specifier();
-    auto target =
-        namespace_name(named.nested_name_specifier(), named.identifier());
+    NestedNameSpecifier qualifier;
+    if (auto named = written.qualified_namespace_specifier())
+        qualifier = named.nested_name_specifier();
+    auto target = namespace_name(qualifier, syntax::aliased_namespace(written));
     if (!target)
         return target.failure();
     Name name = context.name(identifier);
