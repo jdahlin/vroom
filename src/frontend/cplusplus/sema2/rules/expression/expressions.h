@@ -38,13 +38,13 @@ struct MemberLookup {
    context that is no friend of the trait's asker */
 struct Destruction {
     /* defined as deleted by a subobject's, whatever its own access */
-    bool deleted = false;
+    bool subobject_deleted = false;
     /* declared, or implicitly, public */
     bool public_ = true;
     bool nothrow = true;
     bool accessible() const
     {
-        return !deleted && public_;
+        return !subobject_deleted && public_;
     }
 };
 Destruction destruction(Class c);

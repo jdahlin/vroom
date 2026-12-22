@@ -101,7 +101,8 @@ Destruction destruction(Class c)
         bool usable = of.public_ || inner.is_friend(c) ||
                       (base && declared &&
                        declared->member_access() == MemberAccess::Protected);
-        found.deleted = found.deleted || of.deleted || !usable;
+        found.subobject_deleted =
+            found.subobject_deleted || of.subobject_deleted || !usable;
         found.nothrow = found.nothrow && of.nothrow;
     };
     for (BaseClass base : c.bases())
