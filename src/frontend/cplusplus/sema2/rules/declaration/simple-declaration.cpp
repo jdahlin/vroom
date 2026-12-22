@@ -1416,7 +1416,11 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         return destroyed(id, *defined);
     }
     InitializationRules initialization(
-        context, {.kind = InitializedEntity::Kind::Variable, .written = id});
+        context,
+        {.kind = InitializedEntity::Kind::Variable,
+         .written = id,
+         .constant_context = constexpr_.kind == ConstexprKind::Constexpr &&
+                             !block && !class_member});
     uint32_t binaries = context.binary_count();
     /* (a deduced variable's initializer is analysed already: the forms
        deduction takes, = E and (E), copy-initialize it here) */

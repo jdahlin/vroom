@@ -66,10 +66,10 @@ class Diagnostics : public SourceReader
         : SourceReader(tokens), errfd(errfd)
     {
     }
-    /* a constant of the arithmetic type `type`, spelled as a message shows
-       it */
     /* the integer of `type` as a message's argument */
     WideInteger shown_integer(ConstantValue value, FundamentalType type) const;
+    /* a constant of the arithmetic type `type`, spelled as a message shows
+       it */
     void append_value(DiagnosticText &out, ConstantValue value,
                       FundamentalType type) const;
     /* sema2 has no rule yet for `what`, of [subclause] */

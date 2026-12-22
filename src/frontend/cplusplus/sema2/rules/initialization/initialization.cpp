@@ -972,7 +972,8 @@ void InitializationRules::warn_changed_value(Type destination,
                         context.shown_integer(after.value, wide));
         return;
     }
-    if (converted.conversion() != ConversionKind::Integral)
+    if (converted.conversion() != ConversionKind::Integral ||
+        entity.constant_context)
         return;
     auto known = constants.evaluate(converted.operand(),
                                     ConstantExpressionRules::Report::Nothing);

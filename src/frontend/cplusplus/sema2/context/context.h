@@ -329,6 +329,9 @@ class Context : public Diagnostics
         Optional<const TemplateHeads &> member_heads;
     };
     Nesting nesting;
+    /* the case labels whose constant-expression was ill-formed, so far: a
+       switch with one checks its other labels all the same, then fails */
+    uint32_t ill_formed_cases = 0;
     /* [dcl.fct.def.coroutine]: of the function whose body is analysed */
     struct Coroutine {
         /* its promise type and h's std::coroutine_handle<P>, once a

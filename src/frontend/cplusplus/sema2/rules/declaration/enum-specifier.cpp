@@ -445,18 +445,17 @@ EnumerationDefinition::increment(Location id, EnumeratorValue before) const
             .value = context.converted_value(next.value, widest, type).value,
             .type = type};
     };
+    /* (one past the widest type: no value of the model holds it) */
+    const char *past = "340282366920938463463374607431768211456";
+    if (is_signed)
+        past = "170141183460469231731687303715884105728";
     if (fixed) {
-        /* (one past the widest type: no value of the model holds it) */
-        if (beyond) {
-            const char *past = "340282366920938463463374607431768211456";
-            if (is_signed)
-                past = "170141183460469231731687303715884105728";
+        if (beyond)
             return context.ill_formed(id, "dcl.enum",
                                       "enumerator value {} is not "
                                       "representable in the underlying type "
                                       "'{}'",
                                       past, Type::fundamental(*fixed));
-        }
         if (!representable(context, next, *fixed))
             return context.ill_formed(id, "dcl.enum",
                                       "enumerator value {} is not "
@@ -471,10 +470,13 @@ EnumerationDefinition::increment(Location id, EnumeratorValue before) const
     if (auto wider = wider_type(context, before.type))
         return in(*wider);
     /* [impl.clang] -Wenum-too-large: in the previous type, wrapped */
-    context.warning(id, "enum-too-large",
-                    "incremented enumerator value {} is not representable in "
-                    "the largest integer type",
-                    context.shown_integer(next.value, widest));
+    const char *message = "incremented enumerator value {} is not "
+                          "representable in the largest integer type";
+    if (beyond)
+        context.warning(id, "enum-too-large", message, past);
+    else
+        context.warning(id, "enum-too-large", message,
+                        context.shown_integer(next.value, widest));
     return in(before.type);
 }
 

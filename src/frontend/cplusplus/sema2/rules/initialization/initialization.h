@@ -45,6 +45,9 @@ struct InitializedEntity {
     /* [dcl.init.list]/3.7: a constructor's argument from a list's
        element, whose narrowing is the list's error */
     bool from_list = false;
+    /* [impl.clang]: a constexpr variable of namespace scope, whose
+       initializer's changed value clang does not warn of */
+    bool constant_context = false;
 };
 
 /* [dcl.init.aggr]: the clauses of a BracedList given to an aggregate's
