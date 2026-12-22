@@ -522,6 +522,9 @@ class Context : public Diagnostics
     /* [expr.const]: a condition that is manifestly constant-evaluated is
        being analysed */
     bool constant_condition = false;
+    /* the translation unit has syntax errors: what did not parse is left
+       out (declaration.cpp) */
+    bool after_syntax_errors = false;
     /* [temp.alias]/3: while a partial specialization's template-id or a
        function template's signature is analysed, the dependent arguments
        of its alias templates: `default_of` the parameter whose default

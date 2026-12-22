@@ -26,6 +26,18 @@ namespace cplusplus::sema2
 
 void DeclarationRules::declaration(syntax::Declaration written)
 {
+    /* after syntax errors, a declaration the parser did not finish is
+       reported already; a use of what it declares is no second error.  (A
+       namespace's and a linkage-specification's are each looked at.) */
+    if (context.after_syntax_errors &&
+        written.kind() != SyntaxKind::NamedNamespaceDefinition &&
+        written.kind() != SyntaxKind::NestedNamespaceDefinition &&
+        written.kind() != SyntaxKind::UnnamedNamespaceDefinition &&
+        written.kind() != SyntaxKind::LinkageSpecification &&
+        !syntax::parsed_completely(context.scratch, written)) {
+        context.names_refused(written);
+        return;
+    }
     uint32_t refusals = context.refusals();
     analyse_declaration(written);
     /* (a namespace's and a linkage-specification's declarations are

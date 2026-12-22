@@ -54,6 +54,7 @@ Analysis::Analysis(const SyntaxTree &tree, TokenStream &tokens,
     (*state).context.define_function = define_function;
     (*state).context.define_initializer = define_initializer;
     (*state).context.severities_from(diagnostics);
+    (*state).context.after_syntax_errors = diagnostics.error_count != 0;
 }
 
 Analysis::~Analysis() = default;

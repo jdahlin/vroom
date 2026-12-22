@@ -1,4 +1,4 @@
-vcc: note: -fsema2: not analysed after syntax errors
+vcc: note: -fsema2: analysed what parsed, after syntax errors
 sema2-fundamental-combination.cpp:4:15: error: at most one defining-type-specifier, except the combinations [dcl.type]/2 lists ([dcl.type])
     4 | int long long long a;
       |               ^

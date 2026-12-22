@@ -9,7 +9,8 @@
  *
  *   agree      no refusal, and the error lines are clang's
  *   not-yet    sema2 refused something (has no rule yet): the first refused subclause is recorded
- *   not-parsed the parser reported errors, so sema2 did not run (the parser's to fix, not sema2's)
+ *   not-parsed the parser reported errors (the parser's to fix, not sema2's): sema2 checked what
+ *              parsed, and its lines are not yet clang's
  *   wrong      no refusal, and the error lines differ from clang's: always a failure
  *   crash      v++ ended by a signal: always a failure
  *
@@ -221,6 +222,8 @@ void run_one(Run &r)
        instantiation of ... requested here" is an error line too: the
        oracle's err= lists an instantiation's point with its error (inst=) */
     Array<int> lines;
+    /* (asked before the lines are cut apart below) */
+    bool in_error = strstr(diagnostics, "-fsema2: analysed what parsed");
     /* (the record has the errors of the main file alone: one in a copy the
        file includes of itself, which has its name, is left out by the
        include stack printed before it) */
@@ -277,6 +280,11 @@ void run_one(Run &r)
         same = contains(lines, r.errors.v[i]);
     if (same) {
         r.outcome = Outcome::Agree;
+        return;
+    }
+    /* after syntax errors the lines are the parser's to fix first */
+    if (in_error) {
+        r.outcome = Outcome::NotParsed;
         return;
     }
     r.outcome = Outcome::Wrong;

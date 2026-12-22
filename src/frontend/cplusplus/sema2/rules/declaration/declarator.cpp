@@ -155,6 +155,13 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
     for (Optional<Scope> s = nominated; s; s = s->enclosing())
         if (*s == here)
             return nominated;
+    /* [dcl.meaning]/1: ::f in a namespace names the global scope, which
+       no namespace encloses (clang's words) */
+    if (!nominated.enclosing())
+        return context.ill_formed(identifier, "namespace.memdef",
+                                  "definition or redeclaration of '{}' cannot "
+                                  "name the global scope",
+                                  name);
     /* clang: "cannot define or redeclare 'v' here because namespace 'M'
        does not enclose namespace 'N'" (the global namespace encloses
        every one) */
