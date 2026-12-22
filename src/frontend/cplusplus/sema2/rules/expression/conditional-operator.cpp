@@ -371,10 +371,15 @@ Analysed<Expression> ExpressionRules::conditional_values(
     /* (a vector of integers chooses lane by lane) */
     if (auto vector = condition.type().as_vector();
         vector && vector->element().is_integral()) {
-        if (common)
-            return context.not_yet(at, "ext:gnu_conditional_omitted",
-                                   "a vector condition without a second "
-                                   "operand");
+        /* (a ?: b: the condition and the second operand are one node,
+           which is evaluated once) */
+        if (common) {
+            auto value = InitializationRules(context).pointer_value(condition);
+            if (!value)
+                return value.failure();
+            condition = *value;
+            if_true = *value;
+        }
         return vector_conditional(at, condition, if_true, if_false);
     }
     auto converted = contextually_converted(condition.where(), condition);

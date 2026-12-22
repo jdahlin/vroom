@@ -2213,10 +2213,12 @@ void Lowering::share_common(Expression conditional, FunctionBuilder &b)
     Value value;
     if (!operand->is_prvalue())
         value = address(*operand, b);
-    else if (points_to_member_function(operand->type()))
-        refuse(operand->where(), "ext:gnu_conditional_omitted",
-               "lowering a ?: of a pointer to member function");
-    else
+    else if (points_to_member_function(operand->type()) &&
+             held_in_memory(operand->type())) {
+        /* (two words, kept in a slot for both uses) */
+        value = b.slot(16, 8);
+        member_function_pointer(*operand, value, b);
+    } else
         value = expression(*operand, b);
     common = CommonState{.operand = *operand, .value = value};
 }

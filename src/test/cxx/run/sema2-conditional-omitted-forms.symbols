@@ -1,0 +1,17 @@
+_Z4pickIDv4_iET_S1_S1_ weak comdat
+_Z4pickIM1SFivEET_S3_S3_ weak comdat
+_Z5lanesv global
+_Z5valuev global
+_Z8functionM1SFivE global
+_ZL6called local
+_ZL7membersv local
+_ZL7vectorsv local
+_ZN1DC2Ev weak comdat
+_ZN1S1mEv weak comdat
+_ZN1S1nEv weak comdat
+_ZN1SC2Ev weak comdat
+_ZTV1D weak comdat
+_ZTV1S weak comdat
+calls global
+held global
+main global

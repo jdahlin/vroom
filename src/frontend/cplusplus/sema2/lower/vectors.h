@@ -73,9 +73,9 @@ class VectorLowering
     bool convert(const Vector &out, const Vector &from, Expression e);
     bool unary(Expression e, const Vector &out);
     bool binary(Expression e, const Vector &out);
-    bool one_instruction(BinaryOperator op, const Vector &out, const Vector &x,
-                         const Vector &y);
-    bool registers(BinaryOperator op, const Vector &out, const Vector &x,
+    bool one_instruction(BinaryOperator which, const Vector &out,
+                         const Vector &x, const Vector &y);
+    bool registers(BinaryOperator which, const Vector &out, const Vector &x,
                    const Vector &y);
     void instruction(const Vector &out, vir::Type type, uint32_t code,
                      const Vector &x, const Vector &y);
@@ -86,7 +86,7 @@ class VectorLowering
                  const OwnedArray<int64_t> &lanes);
     bool shuffle_instruction(const Vector &out, const Operands &from,
                              const OwnedArray<int64_t> &lanes);
-    bool elementwise_instruction(VectorOperator op, const Vector &out,
+    bool elementwise_instruction(VectorOperator which, const Vector &out,
                                  const Operands &from);
     /* one lane of an elementwise builtin; none, refused, of one there is no
        code for */

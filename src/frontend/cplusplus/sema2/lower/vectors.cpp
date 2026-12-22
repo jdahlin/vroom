@@ -693,6 +693,14 @@ bool VectorLowering::operation(Expression e, const Vector &out)
             lanes.append(static_cast<int64_t>(given.value()));
             continue;
         }
+        /* [ext:gnu_conditional_omitted]: v ?: w has v twice, evaluated
+           once */
+        if (which == VectorOperator::Select && count == 1 &&
+            given == *e.arguments().begin()) {
+            from[count] = from[0];
+            count++;
+            continue;
+        }
         auto held = operand(given);
         if (!held || lowering.failed)
             return true;

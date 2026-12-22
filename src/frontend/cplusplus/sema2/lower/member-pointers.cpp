@@ -121,6 +121,11 @@ void Lowering::member_function_pointer(Expression e, Value at,
         b.copy(at, 8, assignment->right, 8, 16);
         return;
     }
+    /* [ext:gnu_conditional_omitted]: the common operand, lowered */
+    if (common && common->operand == e) {
+        b.copy(at, 8, common->value, 8, 16);
+        return;
+    }
     if (auto known = member_value(e)) {
         store_member_function(member_function_words(e.type(), *known), at, b);
         return;
@@ -172,11 +177,8 @@ void Lowering::member_function_pointer(Expression e, Value at,
         member_function_pointer(e.right(), at, b);
         return;
     case ExpressionKind::Conditional: {
-        if (e.common_operand()) {
-            refuse(e.where(), "ext:gnu_conditional_omitted",
-                   "lowering a ?: of a pointer to member function");
-            return;
-        }
+        Restore<Optional<CommonState>> restore(common, common);
+        share_common(e, b);
         ConditionalPaths paths = begin_conditional(e, b);
         for (bool first : {true, false}) {
             member_function_pointer(conditional_arm(e, paths, first, b), at, b);
