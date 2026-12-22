@@ -1,0 +1,1 @@
+sema2-member-default-argument-outside.cpp:7:37: error: a default argument added outside the class template [dcl.fct.default]
