@@ -21,7 +21,7 @@ Checked
 DeclarationRules::explicit_specialization(ExplicitSpecialization written)
 {
     Checked result = done;
-    Restore<uint32_t> heads(specialization_heads, specialization_heads + 1);
+    Restore<uint32_t> one_more(specialization_heads, specialization_heads + 1);
     written.declaration().visit(Overloaded{
         /* [temp.expl.spec]/17: a "template <>" for each enclosing class
            template, and one for a member template */

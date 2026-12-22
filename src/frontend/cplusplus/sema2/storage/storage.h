@@ -527,6 +527,8 @@ struct Storage {
         Optional<DeclarationIndex> owner;
         Optional<ScopeIndex> enclosing;
         ScopeKind kind{};
+        /* [temp.mem]: the template-heads around what it declares */
+        uint16_t template_levels = 0;
         /* its members, a list through DeclarationRecord::next */
         Optional<DeclarationIndex> first, last;
         /* its hidden members ([namespace.memdef]/3), a list through

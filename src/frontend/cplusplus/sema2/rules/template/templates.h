@@ -249,6 +249,10 @@ class TemplateRules
                          CheckedSpan<const TemplateArgument> arguments);
     /* [temp.dep.type]/1, [temp.class.spec]/8.3: `arguments` are the
        `count` parameters of `depth` themselves, in order */
+    /* [temp.mem.func]/1 (member-definition.cpp) */
+    Optional<Class> defined_class(Type named);
+    bool constrained_as_written(Template of);
+    bool defined_within(Declaration pattern);
     bool own_arguments(uint16_t of_depth, uint32_t count,
                        CheckedSpan<const TemplateArgument> arguments) const;
     /* [temp.func.order]: `a` at least as specialized as `b`, for a call

@@ -964,15 +964,20 @@ bool TemplateRules::more_specialized(Template a, Template b, uint32_t count)
         return b_ignored;
     if (equivalent_parameters(a, b) != Equivalence::Same)
         return false;
+    /* (of the parameters the call's arguments are for: [temp.func.order]/5;
+       [dcl.fct]/5: without their top-level cv-qualifiers) */
     ParameterList pa = a.pattern()->as_function()->parameters();
     ParameterList pb = b.pattern()->as_function()->parameters();
-    if (pa.size() != pb.size() || pa.variadic() != pb.variadic())
+    if (count == whole_type &&
+        (pa.size() != pb.size() || pa.variadic() != pb.variadic()))
         return false;
-    auto other = pb.begin();
-    for (Parameter parameter : pa) {
-        if (equivalent(parameter.type, (*other).type) != Equivalence::Same)
+    uint32_t compared = 0;
+    for (auto [parameter, other] : std::views::zip(pa, pb)) {
+        if (compared++ == count)
+            break;
+        if (equivalent(parameter.type.unqualified(),
+                       other.type.unqualified()) != Equivalence::Same)
             return false;
-        ++other;
     }
     return ConstraintOrder(context).more_constrained(origin(a), origin(b));
 }
@@ -1037,6 +1042,8 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
         declared.constexpr_kind);
     if (declared.inline_)
         made.mark_inline(context);
+    if (pattern.has_internal_linkage())
+        made.mark_internal(context);
     /* [class.static.mfct]: a static member function template's
        specializations are static members */
     if (pattern.is_static_member())

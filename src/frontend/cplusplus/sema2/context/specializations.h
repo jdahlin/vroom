@@ -32,6 +32,9 @@ class Specializations
        `arguments`, one of them dependent (a written template-id: never a
        specialization made) */
     Type written(Template of, CheckedSpan<const TemplateArgument> arguments);
+    /* [temp.class], [temp.class.spec]: the class template or partial
+       specialization whose definition is the class `pattern` */
+    Optional<Template> template_of(Class pattern);
     /* [temp.local]/1: the simple-template-id the class `pattern` a class
        template or partial specialization defines is within itself (none:
        `pattern` is another class, or a parameter is a non-type pack) */

@@ -171,7 +171,10 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
     if (Checked made = complete(destination); !made)
         return made.failure();
     /* [temp.dep.expr]: made at instantiation */
-    if (destination.is_dependent() || list.is_type_dependent()) {
+    auto later = destination.as_class();
+    if (destination.is_dependent() || list.is_type_dependent() ||
+        (later && !destination.is_complete() &&
+         Declaration(*later).is_pattern())) {
         DependentForm form = DependentForm::Construct;
         uint8_t op = 1;
         if (copy) {

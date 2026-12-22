@@ -229,6 +229,13 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written)
             /* [temp.dep.type]/9.6: a template-id with a dependent
                argument names a dependent type */
             if (named->is_dependent()) {
+                if (context.nesting.member_heads)
+                    if (auto c = TemplateRules(context).defined_class(*named)) {
+                        region = QualifiedRegion::of_class(*c);
+                        context.nesting.member_defined = *c;
+                        before.levels++;
+                        continue;
+                    }
                 dependent = *named;
                 before.arguments = written_arguments(context, *of, component);
                 continue;

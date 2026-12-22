@@ -11,6 +11,8 @@
 namespace cplusplus::sema2
 {
 
+class QualifiedRegion;
+
 class Substitution;
 struct Qualifier;
 
@@ -343,11 +345,10 @@ class DeclarationRules
                               ParameterList parameters, bool member,
                               bool static_);
     /* [dcl.fct.def.general] */
-    /* `head`: the parameters of the template-head of a class template's
-       member defined outside it ([temp.mem.func]/1), else none */
-    Analysed<Function> function_definition(
-        syntax::FunctionDefinition written,
-        Optional<const ScratchFrame<TemplateParameter> &> head = none_value);
+    /* `head`: of a class template's member outside it, the template-heads
+       (`heads`) all its class's ([temp.mem.func]/1) */
+    Analysed<Function> function_definition(syntax::FunctionDefinition written,
+                                           bool head = false);
     /* [namespace.def] */
     void named_namespace_definition(syntax::NamedNamespaceDefinition written);
     void nested_namespace_definition(syntax::NestedNamespaceDefinition written);
@@ -896,15 +897,23 @@ class DeclarationRules
         TemplateConstraints constraints);
     /* [temp.static]/1: of a class template's static data member (the
        member function it may name instead is defined, never redeclared) */
-    Checked
-    static_member_definition(syntax::SimpleDeclaration written, QualifiedId id,
-                             syntax::InitDeclaratorParts parts,
-                             const ScratchFrame<TemplateParameter> &parameters);
-    /* the region of a template-head's names in a member's definition
-       outside its class template, whose members are `target` */
-    Analysed<Qualifier> declarator_region(QualifiedId id);
+    Checked static_member_definition(syntax::SimpleDeclaration written,
+                                     QualifiedId id,
+                                     syntax::InitDeclaratorParts parts);
+    /* (member-definition.cpp) */
+    Analysed<QualifiedRegion>
+    member_region(syntax::NestedNameSpecifier written);
+    Analysed<bool> own_head(QualifiedRegion region, SyntaxElement at);
     Checked static_outside_class(const DeclSpecifiers &specifiers);
-    Scope head_scope(Scope target, CheckedSpan<const TemplateParameter> head);
+    Checked function_template_storage(const DeclSpecifiers &specifiers);
+    Checked template_linkage(Template declared, Function pattern, bool static_,
+                             bool first);
+    Scope head_scope(Scope target);
+    void
+    qualified_class_template(syntax::ClassSpecifier written, ClassHeadName name,
+                             syntax::DeclSpecifierSeq specifiers,
+                             const ScratchFrame<TemplateParameter> &parameters,
+                             const TemplateConstraints &constraints);
     void templated_function_definition(
         syntax::FunctionDefinition written,
         const ScratchFrame<TemplateParameter> &parameters,
@@ -970,6 +979,9 @@ class DeclarationRules
     no_previous_declaration(SyntaxElement id, bool function, bool definition);
 
     Context &context;
+    /* [temp.mem]/1: the template-heads around the declaration being
+       analysed */
+    Optional<const TemplateHeads &> heads;
     /* the declaration being analysed has a qualified declarator-id, whose
        namespace analysis is in ([dcl.meaning]/1) */
     bool qualified_declarator = false;

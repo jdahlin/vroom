@@ -272,6 +272,10 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
     operands.append(left);
     if (right)
         operands.append(*right);
+    /* (a member's arguments: the operands after the object) */
+    ScratchFrame<Expression> rest(context.scratch);
+    if (right)
+        rest.append(*right);
     LookupResult members;
     if (auto c = left.type().as_class()) {
         auto found = MemberLookupRules(context).lookup(*c, name, at);
@@ -287,10 +291,16 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
     OverloadResolution resolution(context, at, name, operands);
     resolution.operands();
     for (Declaration d : members) {
-        if (!d.as_function())
-            return context.not_yet(at, "temp.over",
-                                   "an operator function template");
-        resolution.consider(*d.as_function());
+        Optional<Function> member = d.as_function();
+        /* [temp.over]/1: deduced from the operands after the object */
+        if (auto t = d.as_template()) {
+            auto candidate = TemplateRules(context).call_candidate(*t, rest);
+            if (!candidate)
+                return candidate.failure();
+            member = *candidate;
+        }
+        if (member)
+            resolution.consider(*member);
     }
     if (Checked considered =
             consider_operators(resolution, *unqualified, dependent, operands);
@@ -323,10 +333,6 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
     /* (an operator function has no ellipsis, [over.oper]/8: nothing is
        reported at an argument as written) */
     ScratchFrame<SyntaxElement> written(context.scratch);
-    /* (a member's arguments: the operands after the object) */
-    ScratchFrame<Expression> rest(context.scratch);
-    if (right)
-        rest.append(*right);
     ScratchFrame<Expression> converted(context.scratch);
     /* [over.binary]/1: "If a member function is selected, the expression
        is interpreted as x . operator @ ( y )": the first operand is the

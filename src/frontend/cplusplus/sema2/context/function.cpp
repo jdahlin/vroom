@@ -30,6 +30,11 @@ void Declaration::add_symbol_attributes(Context &context,
     context.set_symbol_attributes(*this, merged);
 }
 
+void Declaration::mark_internal(Context &context) const
+{
+    context.storage.declarations[slot].internal = true;
+}
+
 void Function::mark_inline(Context &context)
 {
     auto &record = mutable_record(context);

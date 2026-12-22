@@ -69,6 +69,13 @@ struct ConstructedClass {
     Location at;
 };
 
+/* [temp.mem]/1: the template-heads around a declaration, innermost first */
+struct TemplateHeads {
+    Optional<const TemplateHeads &> outer;
+    const ScratchFrame<TemplateParameter> &parameters;
+    const TemplateConstraints &constraints;
+};
+
 class Context : public Diagnostics
 {
   public:
@@ -268,6 +275,9 @@ class Context : public Diagnostics
         /* [temp.dep.type]/1: the class template whose member is being
            defined outside it */
         Optional<Declaration> member_defined;
+        /* ... whose nested-name-specifier is read, after these
+           template-heads */
+        Optional<const TemplateHeads &> member_heads;
     };
     Nesting nesting;
     /* [basic.lookup.unqual]/10: while a friend's qualified declarator is
@@ -406,6 +416,8 @@ class Context : public Diagnostics
     void set_default_argument(Function function, uint32_t i,
                               Optional<Expression> value);
     void drop_parameters(FunctionParameters list);
+    /* (of an ill-formed one, reported) */
+    void set_parameter_type(FunctionParameters list, uint32_t i, Type type);
     /* [ext:gnu_attributes]: what is asked of the function's or variable's
        symbol (Declaration::add_symbol_attributes) */
     void set_symbol_attributes(Declaration entity,
@@ -530,7 +542,11 @@ class Context : public Diagnostics
     /* [temp.local]/6: the region of a template-declaration's parameters,
        in the current scope, its named parameters declared in it */
     Scope
-    template_parameter_scope(const ScratchFrame<TemplateParameter> &parameters);
+    template_parameter_scope(const ScratchFrame<TemplateParameter> &parameters,
+                             Optional<uint16_t> levels = none_value);
+    /* [temp.mem.class]/1: the names in the members of `c`, defined outside
+       its class, are looked up in `around` after it */
+    void enclose_members(Class c, Scope around);
     /* [temp.pre]: a new template of the templated kind, with these
        parameters: analysis is in its parameters' region, the template a
        member of the scope enclosing that */
@@ -832,6 +848,7 @@ class Context : public Diagnostics
     friend class OutsideFunction;
     friend class Specializations;
     friend class Function;
+    friend class Declaration;
     friend class Class;
     friend class DataMember;
     friend struct BaseClass;

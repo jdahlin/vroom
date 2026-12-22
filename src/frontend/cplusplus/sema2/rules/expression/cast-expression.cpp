@@ -273,7 +273,10 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
             TemplateRules(context).complete(*to, context.location(at));
         !made)
         return made.failure();
-    if (auto c = to->as_class(); c && !to->is_complete()) {
+    /* (a member class of a class template may be defined after it,
+       [temp.mem.class]/1: each specialization's is asked) */
+    if (auto c = to->as_class();
+        c && !to->is_complete() && !Declaration(*c).is_pattern()) {
         Failed failed = context.ill_formed(at, "expr.type.conv",
                                            "'{}' is an incomplete type", *to);
         context.note(c->where(), "forward declaration of '{}'",
@@ -326,7 +329,10 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
             TemplateRules(context).complete(*to, context.location(at));
         !made)
         return made.failure();
-    if (auto c = to->as_class(); c && !to->is_complete()) {
+    /* (a member class of a class template may be defined after it,
+       [temp.mem.class]/1: each specialization's is asked) */
+    if (auto c = to->as_class();
+        c && !to->is_complete() && !Declaration(*c).is_pattern()) {
         Failed failed = context.ill_formed(at, "expr.type.conv",
                                            "'{}' is an incomplete type", *to);
         context.note(c->where(), "forward declaration of '{}'",

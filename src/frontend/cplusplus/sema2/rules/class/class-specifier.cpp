@@ -121,19 +121,25 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written,
     if (!key) {
         return context.not_yet(head, "class.pre", "this class-head");
     }
-    if (head.class_head_name())
+    if (head.class_head_name() && !pattern_of)
         return member_class_definition(written, *key, effects);
     /* [class.pre]/1: "A class-specifier whose class-head omits the
        class-head-name defines an unnamed class"; a typedef may name it for
        linkage ([dcl.typedef]/9) */
-    if (!head.identifier()) {
+    if (!head.identifier() && !head.class_head_name()) {
         Class unnamed =
             context.declare_class(context.location(head), Name(0), *key);
         unnamed.add_symbol_attributes(context, effects.symbol);
         return class_body(written, unnamed);
     }
-    auto defined =
-        class_named(syntax::class_key(head), head.identifier(), *key, true);
+    SyntaxElement id = head.identifier();
+    /* ([temp.mem]: a member class template's definition outside its class,
+       in its parameters' region) */
+    if (!id)
+        id = syntax::qualified_class_head_name(
+                 ClassHeadName(head.class_head_name()))
+                 .class_name;
+    auto defined = class_named(syntax::class_key(head), id, *key, true);
     if (!defined)
         return defined.failure();
     /* [temp.dep.type]/1: its members name the current instantiation */
@@ -188,7 +194,14 @@ DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
                                   "class's declaration");
     /* [basic.scope.class]/1: its definition is in the region that declares
        it */
-    EnteredScope in(context, declared->scope());
+    Scope around = declared->scope();
+    /* [temp.mem.class]/1: the names of its template-heads are its class
+       template's parameters' */
+    if (heads) {
+        around = head_scope(around);
+        context.enclose_members(*declared, around);
+    }
+    EnteredScope in(context, around);
     declared->add_symbol_attributes(context, effects.symbol);
     return class_body(written, *declared);
 }
@@ -214,6 +227,7 @@ void DeclarationRules::member_body(const MemberFunctionBody &deferred,
 Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
                                              Class defined)
 {
+    Restore<Optional<const TemplateHeads &>> outside(heads, none_value);
     if (auto key = class_key(syntax::class_key(written.class_head())))
         context.defined_with_key(defined, *key);
     ImmediateAccess immediate(context);

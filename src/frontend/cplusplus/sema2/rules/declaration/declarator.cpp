@@ -1082,7 +1082,9 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
        parameter list.  Except for this special case, a parameter shall
        not have type cv void." */
     bool void_alone = false;
+    uint32_t next = 0;
     for (Parameter parameter : context.parameter_list(list)) {
+        uint32_t at = next++;
         if (!parameter.type.is_void())
             continue;
         /* (cv void is not that type) */
@@ -1091,9 +1093,16 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
             void_alone = true;
             continue;
         }
-        context.drop_parameters(list);
-        return context.ill_formed(parameter.where, "dcl.fct",
-                                  "a parameter of type void");
+        Failed failed = context.ill_formed(parameter.where, "dcl.fct",
+                                           "a parameter of type void");
+        if (context.errors_trapped()) {
+            context.drop_parameters(list);
+            return failed;
+        }
+        /* (the declaration, and a definition's body, is analysed all the
+           same) */
+        context.set_parameter_type(list, at,
+                                   Type::fundamental(FundamentalType::Int));
     }
     if (void_alone) {
         context.drop_parameters(list);

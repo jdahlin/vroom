@@ -103,8 +103,9 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         (arguments[0].is_prvalue() ||
          (special.is_plain(c) && !arguments[0].type().is_volatile())))
         return copy_initialize(type, arguments[0]);
-    if (arguments.size() == 1 && arguments[0].type().as_class() &&
-        c.is_pattern()) {
+    if (c.is_pattern() &&
+        (!Type::of_class(c).is_complete() ||
+         (arguments.size() == 1 && arguments[0].type().as_class()))) {
         auto form = DependentConstruct::Parenthesized;
         if (entity.kind == InitializedEntity::Kind::Base)
             form = DependentConstruct::Subobject;

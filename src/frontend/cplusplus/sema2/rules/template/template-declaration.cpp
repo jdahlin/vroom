@@ -91,11 +91,16 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
         concept_definition(concept_, parameters, constraints);
         return;
     }
+    TemplateHeads own{
+        .outer = heads, .parameters = parameters, .constraints = constraints};
+    Restore<Optional<const TemplateHeads &>> written_heads(heads, own);
     written.declaration().visit(Overloaded{
         [&](syntax::Declaration d) {
             context.not_yet(d, syntax_kind_subclause(d.kind()),
                             syntax_kind_name(d.kind()));
         },
+        /* [temp.mem]/1: the class template's, then the member's */
+        [&](syntax::TemplateDeclaration d) { template_declaration(d); },
         [&](SimpleDeclaration d) {
             templated_simple_declaration(d, parameters, constraints);
         },
@@ -175,15 +180,17 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
     /* [temp.mem]/1: a member class template */
     if (MemberSimpleDeclaration d =
             syntax::templated_member_declaration(written)) {
-        if (d.attribute_specifier_seq() ||
-            (!d.decl_specifier_seq() && !d.member_declarator_list())) {
+        SyntaxElement one = d.member_declarator_list();
+        if (!one)
+            one = d.identifier();
+        if (d.attribute_specifier_seq() || (!d.decl_specifier_seq() && !one)) {
             context.not_yet(d, "temp.mem",
                             "a member template other than a member function "
                             "template's definition or a member class "
                             "template");
             return none_value;
         }
-        if (SyntaxElement one = d.member_declarator_list()) {
+        if (one) {
             member_template_declaration(d, one, parameters, constraints);
             return none_value;
         }
@@ -637,11 +644,8 @@ Checked DeclarationRules::explicitly_instantiated_function(
 static TemplateParameterPosition
 next_position(Scope current, const ScratchFrame<TemplateParameter> &parameters)
 {
-    uint16_t depth = 0;
-    for (Optional<Scope> s = current; s; s = s->enclosing())
-        if (s->is_template_parameters())
-            depth++;
-    return {.depth = depth, .index = static_cast<uint16_t>(parameters.size())};
+    return {.depth = current.template_levels(),
+            .index = static_cast<uint16_t>(parameters.size())};
 }
 
 /*
@@ -913,19 +917,18 @@ void DeclarationRules::templated_simple_declaration(
     syntax::init_declarators(list, &declarators);
     syntax::InitDeclaratorParts parts =
         syntax::init_declarator_parts(declarators[0]);
-    if (QualifiedId id = syntax::qualified_declarator_id(parts.declarator)) {
-        auto named = declarator_region(id);
-        if (!named)
+    Restore<Optional<Declaration>> member(context.nesting.member_defined,
+                                          context.nesting.member_defined);
+    QualifiedId id = syntax::qualified_declarator_id(parts.declarator);
+    if (id) {
+        auto region = member_region(id.nested_name_specifier());
+        if (!region)
             return;
-        if (named->dependent) {
-            if (constraints.requires_clause || constraints.joined ||
-                parts.requires_clause) {
-                context.not_yet(written, "temp.static",
-                                "a constrained member defined outside its "
-                                "class template");
-                return;
-            }
-            (void)static_member_definition(written, id, parts, parameters);
+        auto own = own_head(*region, id);
+        if (!own)
+            return;
+        if (!*own) {
+            (void)static_member_definition(written, id, parts);
             return;
         }
     }
@@ -946,14 +949,21 @@ void DeclarationRules::templated_simple_declaration(
                            "a typedef in a template-declaration");
         return;
     }
-    if (specifiers.storage.kind != StorageClass::None) {
-        context.not_yet(specifiers.storage.at, "basic.link",
-                        "a template with a storage-class-specifier");
-        return;
-    }
     if (!parts.requires_clause)
         parts.requires_clause =
             syntax::simple_declaration_requires_clause(written);
+    /* [temp.static]/1, [temp.mem]/1: outside its class or namespace, in
+       its region */
+    Scope around = context.scope();
+    if (id) {
+        auto nominated = declarator_qualifier(id);
+        if (!nominated)
+            return;
+        context.access_from = *nominated;
+        around = head_scope(*nominated);
+    }
+    EnteredScope in_head(context, around);
+    Restore<bool> qualified(qualified_declarator, static_cast<bool>(id));
     /* ([temp.class.spec]/1: a template-id as the declarator-id) */
     Restore<bool> template_ids(instantiating, true);
     auto meaning = declarator(parts.declarator, *type);
@@ -985,7 +995,8 @@ void DeclarationRules::templated_simple_declaration(
                             "an initializer of a function declarator");
             return;
         }
-        if (!function_template_alone(*meaning, constraints))
+        if (!function_template_storage(specifiers) ||
+            !function_template_alone(*meaning, constraints))
             return;
         /* (the templated declarations are recovery points, as
            declaration()'s: a failure is reported, the next one analysed) */
@@ -996,6 +1007,10 @@ void DeclarationRules::templated_simple_declaration(
         bool first = !declared->pattern();
         Function pattern = function_pattern(*declared, *meaning,
                                             specifiers.constexpr_.kind, false);
+        if (!template_linkage(*declared, pattern,
+                              specifiers.storage.kind == StorageClass::Static,
+                              first))
+            return;
         (void)noreturn_declared(*meaning, leading.attributes, pattern, first);
         return;
     }
@@ -1003,45 +1018,16 @@ void DeclarationRules::templated_simple_declaration(
                             constraints);
 }
 
-Scope DeclarationRules::head_scope(Scope target,
-                                   CheckedSpan<const TemplateParameter> head)
-{
-    /* (their names may differ from the class's; [temp.local]/7: a member of
-       the class hides one) */
-    ScratchFrame<TemplateParameter> visible(context.scratch);
-    for (TemplateParameter parameter : head) {
-        if (parameter.name && target.find(*parameter.name))
-            parameter.name = none_value;
-        visible.append(parameter);
-    }
-    EnteredScope in_class(context, target);
-    return context.template_parameter_scope(visible);
-}
-
 /* [temp.static]/1: "A definition for a static data member or static data
    member template may be provided in a namespace scope enclosing the
    definition of the static member's class template": the pattern of each
    specialization's member's ([temp.inst]/3) */
-Checked DeclarationRules::static_member_definition(
-    syntax::SimpleDeclaration written, QualifiedId id,
-    syntax::InitDeclaratorParts parts,
-    const ScratchFrame<TemplateParameter> &parameters)
+Checked
+DeclarationRules::static_member_definition(syntax::SimpleDeclaration written,
+                                           QualifiedId id,
+                                           syntax::InitDeclaratorParts parts)
 {
-    for (TemplateParameter parameter : parameters)
-        if (parameter.default_argument)
-            return context.ill_formed(parameter.where, "temp.param",
-                                      "cannot add a default template argument "
-                                      "to the definition of a member of a "
-                                      "class template");
     DeferredAccessCheck access(context);
-    /* [temp.dep.type]/1: the current instantiation in the type too */
-    auto named = qualifier(context, id.nested_name_specifier());
-    if (!named)
-        return named.failure();
-    Restore<Optional<Declaration>> member(context.nesting.member_defined,
-                                          context.nesting.member_defined);
-    if (auto of = named->dependent->dependent_specialization())
-        context.nesting.member_defined = of->of().pattern();
     DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
                               .placeholder_allowed = true};
     auto type =
@@ -1064,7 +1050,7 @@ Checked DeclarationRules::static_member_definition(
     context.access_from = *nominated;
     EnteredScope entered(context, *nominated);
     Restore<bool> qualified(qualified_declarator, true);
-    Scope head = head_scope(*nominated, parameters.span());
+    Scope head = head_scope(*nominated);
     Analysed<DeclaratorMeaning> meaning = [&] {
         EnteredScope in_head(context, head);
         return declarator(parts.declarator, *type);
@@ -1108,6 +1094,42 @@ Checked DeclarationRules::static_outside_class(const DeclSpecifiers &specifiers)
     return context.ill_formed(specifiers.storage.at, "dcl.stc",
                               "'static' can only be specified inside the "
                               "class definition");
+}
+
+/* [dcl.stc]/8, /1: a function template's storage-class-specifiers are a
+   function's; /5: "static" on a member is for its declaration in the class
+   ([impl.clang]'s messages) */
+Checked
+DeclarationRules::function_template_storage(const DeclSpecifiers &specifiers)
+{
+    if (specifiers.thread_)
+        return context.ill_formed(specifiers.thread_, "dcl.stc",
+                                  "'thread_local' is only allowed on "
+                                  "variable declarations");
+    if (specifiers.storage.kind == StorageClass::Mutable)
+        return context.ill_formed(specifiers.storage.at, "dcl.stc",
+                                  "a mutable function");
+    if (qualified_declarator && context.scope().enclosing()->owner() &&
+        context.scope().enclosing()->owner()->as_class())
+        return static_outside_class(specifiers);
+    return done;
+}
+
+/* [basic.link]/3.1: a function template "explicitly declared static" has
+   internal linkage, as its specializations; [dcl.stc]/6: each declaration
+   of it implies the same (one without static keeps the first's) */
+Checked DeclarationRules::template_linkage(Template declared, Function pattern,
+                                           bool static_, bool first)
+{
+    if (!static_ || pattern.has_internal_linkage())
+        return done;
+    if (!first)
+        return context.ill_formed(pattern.where(), "dcl.stc",
+                                  "a static declaration after a non-static "
+                                  "one");
+    declared.mark_internal(context);
+    pattern.mark_internal(context);
+    return done;
 }
 
 /* [temp.param]/14: "If a template-parameter of a class template, variable
@@ -1186,18 +1208,16 @@ void DeclarationRules::class_template(
         [&](ClassSpecifier s) {
             if (!s.class_head().identifier()) {
                 /* [temp.class.spec]/1: a simple-template-id there */
-                Optional<SimpleTemplateId> id;
                 s.class_head().class_head_name().visit(Overloaded{
-                    [&](ClassHeadName) {},
-                    [&](SimpleTemplateId t) { id = t; },
+                    [&](ClassHeadName name) {
+                        qualified_class_template(s, name, specifiers,
+                                                 parameters, constraints);
+                    },
+                    [&](SimpleTemplateId id) {
+                        (void)partial_class_specialization(s, id, parameters,
+                                                           constraints);
+                    },
                 });
-                if (!id) {
-                    context.not_yet(s, "temp.class",
-                                    "this class template's head");
-                    return;
-                }
-                (void)partial_class_specialization(s, *id, parameters,
-                                                   constraints);
                 return;
             }
             auto declared = template_named(s.class_head().identifier(),
@@ -1210,6 +1230,16 @@ void DeclarationRules::class_template(
             (void)class_specifier(s, *declared);
         },
         [&](ElaboratedClassSpecifier s) {
+            /* [temp.class.spec]/1: a partial specialization declared alone */
+            if (SimpleTemplateId id = s.simple_template_id();
+                id && !s.nested_name_specifier() &&
+                !s.attribute_specifier_seq()) {
+                auto of = specialized_template(id, DeclarationKind::Class);
+                if (of)
+                    (void)partial_specialization(*of, id, parameters,
+                                                 constraints);
+                return;
+            }
             if (!s.identifier()) {
                 context.not_yet(s, "dcl.type.elab",
                                 "this elaborated-type-specifier");
@@ -1219,6 +1249,59 @@ void DeclarationRules::class_template(
                                  parameters, constraints, false);
         },
     });
+}
+
+/* [temp.mem.class]/1: "A member class of a class template may be defined
+   outside the class template definition in which it is declared"; [temp.mem]:
+   a member class template, or a partial specialization of a template of a
+   class or namespace, declared outside it */
+void DeclarationRules::qualified_class_template(
+    ClassSpecifier written, ClassHeadName name,
+    syntax::DeclSpecifierSeq specifiers,
+    const ScratchFrame<TemplateParameter> &parameters,
+    const TemplateConstraints &constraints)
+{
+    syntax::QualifiedClassHeadName qualified =
+        syntax::qualified_class_head_name(name);
+    SyntaxElement id = qualified.class_name;
+    if (!id || !qualified.nested_name_specifier) {
+        context.not_yet(written, "temp.class", "this class template's head");
+        return;
+    }
+    DeferredAccessCheck access(context);
+    Restore<Optional<Declaration>> member(context.nesting.member_defined,
+                                          context.nesting.member_defined);
+    auto region = member_region(qualified.nested_name_specifier);
+    if (!region)
+        return;
+    if (region->kind() == QualifiedRegion::Kind::Enumeration) {
+        context.not_yet(written, "temp.class", "this class template's head");
+        return;
+    }
+    auto own = own_head(*region, name);
+    if (!own)
+        return;
+    context.access_from = region->members();
+    access.collected();
+    Restore<SyntaxElement> among(class_among, specifiers);
+    if (!*own) {
+        (void)class_specifier(written);
+        return;
+    }
+    EnteredScope in_head(context, head_scope(region->members()));
+    if (!id.is_token()) {
+        (void)partial_class_specialization(written, SimpleTemplateId(id),
+                                           parameters, constraints);
+        return;
+    }
+    if (!region->members().find(context.name(id))) {
+        (void)not_found_in(context, id, *region, "class template");
+        return;
+    }
+    auto declared = template_named(id, DeclarationKind::Class, parameters,
+                                   constraints, true);
+    if (declared)
+        (void)class_specifier(written, *declared);
 }
 
 /* [temp.pre]/2: a function template's definition */
@@ -1232,58 +1315,34 @@ void DeclarationRules::templated_function_definition(
     QualifiedId qualified_id =
         syntax::qualified_declarator_id(syntax::function_declarator(written));
     if (qualified_id) {
-        auto named = declarator_region(qualified_id);
-        if (!named)
+        Restore<Optional<Declaration>> member(context.nesting.member_defined,
+                                              context.nesting.member_defined);
+        auto region = member_region(qualified_id.nested_name_specifier());
+        if (!region)
+            return;
+        auto own = own_head(*region, qualified_id);
+        if (!own)
             return;
         /* [temp.mem]/1, [temp.pre]/2: a template of a namespace or of a
-           class that is no template's, the head its own */
-        if (!named->dependent) {
+           class, the innermost head its own */
+        if (*own) {
             DeferredAccessCheck access(context);
             auto nominated = declarator_qualifier(qualified_id);
             if (!nominated)
                 return;
             context.access_from = *nominated;
             access.collected();
-            EnteredScope entered(context, *nominated);
             Restore<bool> qualified(qualified_declarator, true);
-            EnteredScope in_head(context,
-                                 context.template_parameter_scope(parameters));
+            EnteredScope in_head(context, head_scope(*nominated));
             function_template_definition(written, parameters, constraints);
             return;
         }
-        if (constraints.requires_clause || constraints.joined ||
-            written.requires_clause()) {
-            context.not_yet(written, "temp.mem.func",
-                            "a constrained member defined outside its class "
-                            "template");
-            return;
-        }
-        /* [temp.param]/12: no default template-argument here */
-        for (TemplateParameter parameter : parameters)
-            if (parameter.default_argument) {
-                context.ill_formed(parameter.where, "temp.param",
-                                   "cannot add a default template argument "
-                                   "to the definition of a member of a class "
-                                   "template");
-                return;
-            }
-        (void)function_definition(written, parameters);
+        (void)function_definition(written, true);
         return;
     }
     DeferredAccessCheck access(context);
     access.collected();
     function_template_definition(written, parameters, constraints);
-}
-
-/* the class or namespace a declarator-id's nested-name-specifier names (its
-   names' access is checked where the member is declared) */
-Analysed<Qualifier> DeclarationRules::declarator_region(QualifiedId id)
-{
-    uint32_t kept = context.deferred_access.size();
-    Restore<bool> deferring(context.defer_access, true);
-    auto named = qualifier(context, id.nested_name_specifier());
-    context.deferred_access.resize(kept);
-    return named;
 }
 
 void DeclarationRules::function_template_definition(
@@ -1338,11 +1397,8 @@ void DeclarationRules::function_template_definition(
                            "typedef in a function definition");
         return;
     }
-    if (specifiers.storage.kind != StorageClass::None) {
-        context.not_yet(specifiers.storage.at, "basic.link",
-                        "a template with a storage-class-specifier");
+    if (!function_template_storage(specifiers))
         return;
-    }
     if (!meaning->function) {
         context.not_yet(written.declarator(), "dcl.fct.def.general",
                         "a function definition whose declarator declares "
@@ -1353,11 +1409,25 @@ void DeclarationRules::function_template_definition(
         return;
     auto declared =
         function_template_named(*meaning, parameters, constraints, true);
+    if (!declared && qualified_declarator &&
+        declared.failure().why == Failure::Diagnosed) {
+        /* (its body analysed all the same) */
+        Function alone = context.declare_hidden_function(
+            context.scope(), context.location(meaning->id),
+            declared_name(meaning->id), meaning->type, meaning->parameters,
+            specifiers.constexpr_.kind);
+        (void)function_body(written.function_body(), meaning->type,
+                            meaning->parameters, alone);
+    }
     if (!declared)
         return;
     bool first = !declared->pattern();
     Function pattern =
         function_pattern(*declared, *meaning, specifiers.constexpr_.kind, true);
+    if (!template_linkage(*declared, pattern,
+                          specifiers.storage.kind == StorageClass::Static,
+                          first))
+        return;
     if (!noreturn_declared(*meaning, written.attribute_specifier_seq(), pattern,
                            first))
         return;
@@ -1498,10 +1568,14 @@ Analysed<Template> DeclarationRules::template_named(
         return context.not_yet(id, "temp.over.link",
                                "a redeclaration whose requires-clause has "
                                "this dependent expression");
-    if (same == Equivalence::Different)
-        return context.ill_formed(id, "temp.over.link",
+    if (same == Equivalence::Different) {
+        Location clause = context.location(id);
+        if (constraints.requires_clause)
+            clause = constraints.requires_clause->where();
+        return context.ill_formed(clause, "temp.over.link",
                                   "requires clause differs in template "
                                   "redeclaration");
+    }
     /* [basic.def.odr]/1 */
     if (definition && earlier->is_defined())
         return context.ill_formed(id, "basic.def.odr",
@@ -1660,9 +1734,9 @@ Equivalence DeclarationRules::equivalent_function_template(
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
 {
-    Equivalence heads = same_template_head(earlier, parameters);
-    if (heads == Equivalence::Different)
-        return heads;
+    Equivalence same = same_template_head(earlier, parameters);
+    if (same == Equivalence::Different)
+        return same;
     Optional<Declaration> pattern = earlier.pattern();
     if (!pattern || !pattern->as_function())
         return Equivalence::Different;
@@ -1674,7 +1748,7 @@ Equivalence DeclarationRules::equivalent_function_template(
         context.equivalent_depths = Context::Depths{
             .a = earlier.depth(), .b = parameters[0].position.depth};
     return both(
-        heads,
+        same,
         TemplateRules(context).equivalent(
             FunctionSignature{.returns = f.declared_return_type(),
                               .parameters = f.parameters(),

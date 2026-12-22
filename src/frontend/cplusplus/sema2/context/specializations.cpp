@@ -51,24 +51,31 @@ Type Specializations::written(Template of,
     return Type::dependent_specialization(storage, *s);
 }
 
-Optional<Type> Specializations::within_itself(Class pattern)
+Optional<Template> Specializations::template_of(Class pattern)
 {
     Scope region = Declaration(pattern).scope();
     if (!region.is_template_parameters())
         return none_value;
-    Optional<Template> of;
     for (Declaration found :
          context.lookup_in(*region.enclosing(), Declaration(pattern).name())) {
         auto t = found.as_template();
         if (!t)
             continue;
         if (t->pattern() == Declaration(pattern))
-            of = *t;
+            return *t;
         for (auto partial = t->first_partial(); partial;
              partial = partial->next_partial())
             if (partial->pattern() == Declaration(pattern))
-                return partial->partial_of();
+                return *partial;
     }
+    return none_value;
+}
+
+Optional<Type> Specializations::within_itself(Class pattern)
+{
+    Optional<Template> of = template_of(pattern);
+    if (of && of->partial_of())
+        return of->partial_of();
     if (!of)
         return none_value;
     ScratchFrame<TemplateArgument> own(context.scratch);

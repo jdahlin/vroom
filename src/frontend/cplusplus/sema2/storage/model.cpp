@@ -1418,6 +1418,11 @@ bool Scope::has_inline_namespaces() const
     return home->scopes[slot].inline_namespaces;
 }
 
+uint16_t Scope::template_levels() const
+{
+    return home->scopes[slot].template_levels;
+}
+
 bool Scope::is_template_parameters() const
 {
     return kind() == ScopeKind::TemplateParameters;

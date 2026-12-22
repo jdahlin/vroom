@@ -701,20 +701,40 @@ Type TemplateRules::dependent_class(
     /* (the parameters by position: the name is used within the
        template's definition, the region of its class) */
     Optional<Declaration> pattern = of.pattern();
-    bool inside = false;
-    /* [temp.mem.func]/1: and in a member's definition outside it, its
-       return type before the declarator-id too */
-    if (own && pattern && context.nesting.member_defined == pattern)
-        inside = true;
-    if (own && pattern && pattern->as_class())
-        for (Optional<Scope> region = context.scope(); region && !inside;
-             region = region->enclosing()) {
-            Optional<Declaration> owner = region->owner();
-            inside = owner && *owner == *pattern;
-        }
-    if (inside)
+    if (own && pattern && pattern->as_class() && defined_within(*pattern))
         return Type::of_class(*pattern->as_class());
-    return Specializations(context).written(of, arguments);
+    Type written = Specializations(context).written(of, arguments);
+    /* ... "in the definition of a partial specialization ..., the name of
+       the class template followed by the template argument list of the
+       partial specialization enclosed in <>" */
+    for (Optional<Template> partial = origin(of).first_partial(); partial;
+         partial = partial->next_partial()) {
+        pattern = partial->pattern();
+        if (pattern && pattern->as_class() && defined_within(*pattern) &&
+            equivalent(*partial->partial_of(), written) == Equivalence::Same)
+            return Type::of_class(*pattern->as_class());
+    }
+    return written;
+}
+
+/* whether analysis is within the class `pattern`'s definition, or
+   ([temp.mem.func]/1) that of a member of it outside it, the type before
+   the declarator-id too */
+bool TemplateRules::defined_within(Declaration pattern)
+{
+    for (Optional<Declaration> c = context.nesting.member_defined; c;) {
+        if (*c == pattern)
+            return true;
+        Scope around = c->scope();
+        if (around.is_template_parameters())
+            around = *around.enclosing();
+        c = around.owner();
+    }
+    for (Optional<Scope> region = context.scope(); region;
+         region = region->enclosing())
+        if (region->owner() == pattern)
+            return true;
+    return false;
 }
 
 Analysed<Class> TemplateRules::class_specialization(
@@ -1059,8 +1079,11 @@ Checked TemplateRules::instantiate_class(Class pattern, Class made)
         EnteredScope body(context, made.members());
         for (Declaration member : pattern.members()) {
             /* (an inherited constructor: made from the specialization's own
-               using-declaration, below) */
-            if (auto f = member.as_function(); f && f->inherited_from())
+               using-declaration, below; an implicit member, declared where
+               the pattern's own members needed it: the specialization has
+               its own) */
+            if (auto f = member.as_function();
+                f && (f->inherited_from() || f->is_implicit()))
                 continue;
             if (Checked checked =
                     instantiate_member(substitution, made, member);

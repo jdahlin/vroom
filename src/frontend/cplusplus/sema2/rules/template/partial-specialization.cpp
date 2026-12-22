@@ -342,7 +342,8 @@ Analysed<Template> DeclarationRules::partial_specialization(
        (its template-id the same: its parameters are named by position) */
     for (Optional<Template> earlier = of.first_partial(); earlier;
          earlier = earlier->next_partial())
-        if (*earlier->partial_of() == specialized) {
+        if (TemplateRules(context).equivalent(
+                *earlier->partial_of(), specialized) == Equivalence::Same) {
             /* ([temp.over.link]/6: other constraints, another template) */
             Equivalence same = TemplateRules(context).equivalent(
                 earlier->constraints(), constraints);

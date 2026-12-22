@@ -222,6 +222,16 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
         /* /5.3: "an invocation of an undefined constexpr function" */
         if (!body)
             return violated(Violation::UndefinedFunction, call, f);
+        /* [temp.point]/1, /7: a specialization a non-template function
+           names before the template's definition ([impl.clang]: clang 23
+           instantiates it at the end of the translation unit alone, and
+           has the call undefined here; later versions do not) */
+        if (frame.function && !frame.function->specialization() &&
+            !frame.function->instantiated_from() &&
+            SourceReader::precedes(call.where(), body->where()))
+            return unsupported(call.where(), "temp.point",
+                               "a specialization used before its template's "
+                               "definition");
     }
     if (depth == depth_limit)
         return violated(Violation::DepthExceeded, call);

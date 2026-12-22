@@ -316,11 +316,15 @@ ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
 {
     /* (the first region is the global namespace's, in none) */
     Optional<ScopeIndex> enclosing;
-    if (storage.scopes.size())
+    uint16_t levels = 0;
+    if (storage.scopes.size()) {
         enclosing = current.index();
+        levels = current.template_levels();
+    }
     return storage.scopes.append({.owner = owner,
                                   .enclosing = enclosing,
                                   .kind = kind,
+                                  .template_levels = levels,
                                   .first = none_value,
                                   .last = none_value});
 }
@@ -448,6 +452,12 @@ void Context::set_default_argument(Function function, uint32_t i,
     record.has_default = true;
     if (value)
         record.default_argument = value->index();
+}
+
+void Context::set_parameter_type(FunctionParameters list, uint32_t i, Type type)
+{
+    check_element(i < list.count);
+    storage.parameters[list.first.after(i)].type = type.stored();
 }
 
 void Context::drop_parameters(FunctionParameters list)
@@ -855,11 +865,19 @@ Template Context::declare_hidden_template(
     return {storage, declared};
 }
 
+void Context::enclose_members(Class c, Scope around)
+{
+    storage.scopes[c.members().index()].enclosing = around.index();
+}
+
 Scope Context::template_parameter_scope(
-    const ScratchFrame<TemplateParameter> &parameters)
+    const ScratchFrame<TemplateParameter> &parameters,
+    Optional<uint16_t> levels)
 {
     Scope region(storage,
                  this->region(none_value, ScopeKind::TemplateParameters));
+    storage.scopes[region.index()].template_levels =
+        levels.value_or(current.template_levels() + 1);
     Restore<Scope> entered(current, region);
     for (TemplateParameter parameter : parameters) {
         if (!parameter.name)

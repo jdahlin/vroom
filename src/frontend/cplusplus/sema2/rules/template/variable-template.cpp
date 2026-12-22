@@ -144,6 +144,8 @@ Checked DeclarationRules::variable_template(
              .inline_ = inline_ || constexpr_,
              .constinit_ = static_cast<bool>(specifiers.constinit_)});
         declared->set_pattern(context, *pattern);
+        if (pattern->has_internal_linkage())
+            declared->mark_internal(context);
     }
     if (!initializer)
         return done;
