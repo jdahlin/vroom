@@ -101,10 +101,8 @@ class Context : public Diagnostics
     Statement append(const Storage::StatementRecord &record);
     Run<StatementIndex> listed(CheckedSpan<const Statement> statements);
     Run<DeclarationIndex> listed(CheckedSpan<const Variable> variables);
-    TypeTraitIndex asked(const Storage::TypeTraitRecord &trait)
-    {
-        return storage.type_traits.append(trait);
-    }
+    TypeTraitIndex asked(TypeTraitKind trait,
+                         CheckedSpan<const Type> arguments);
     /* [dcl.ptr]/1: "pointer to" `pointee`, interned once in the
        translation unit */
     /* the type a record holds, of this translation unit */

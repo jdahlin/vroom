@@ -121,6 +121,16 @@ static_assert(__is_layout_compatible(const int[2],int[2]));
 static_assert(!__is_layout_compatible(int[2],int[3]));
 static_assert(!__is_layout_compatible(int*[2],const int*[2]));
 static_assert(__is_layout_compatible(const int[2][3],volatile int[2][3]));
+/* (more than four types, direct and dependent) */
+struct Four {
+    Four(int, int, int, int);
+};
+static_assert(__is_constructible(Four, int, int, int, int));
+static_assert(!__is_constructible(Four, int, int, int, int *));
+template <class T> constexpr bool four =
+    __is_constructible(Four, T, T, T, T);
+static_assert(four<int>);
+static_assert(!four<int *>);
 template <class T, class U> int assignable()
 {
     return __is_assignable(T, U);

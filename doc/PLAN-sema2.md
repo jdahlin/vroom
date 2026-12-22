@@ -1125,8 +1125,8 @@ The first three initialize or assign stand-in operands (declval) with the
 ordinary rules, errors trapped.  A refusal stays one.  Not yet: what
 those rules refuse (conversions to and from class types by constructors
 or conversion functions, a reference bound to a temporary, parenthesized
-aggregate initialization, declared assignment operators), the layout
-compatibility of unions or classes with bases, and more than four types.
+aggregate initialization, declared assignment operators), and the layout
+compatibility of unions or classes with bases.
 `__make_integer_seq` and `__type_pack_element` wait for variadic
 templates.
 
@@ -1148,6 +1148,14 @@ scalar one, whose guards stay until then:
   Test: all 17 rows survive generation, in any table order.
 - `BuiltinId` (uint8_t) becomes an operation id apart from a wider
   generated spelling index, with a generated lookup.
+- The generator decodes types and flags from the selected record instead
+  of repeating them in `SEMA2_BUILTINS`, which keeps the selection, the
+  operation and the overrides; drift is caught by a checked-in snapshot or
+  family invariants.  Test: `Fabs`'s spellings from one record.
+- A generated checking kind (ordinary signature, address-of, constant
+  probe, ...) and evaluation disposition (supported, unavailable, pending)
+  beside the operation id, so that a rule is dispatched once for all the
+  widths of a family.
 
 ### One authority per semantic question (reviews of #1501, 2026-12-20/21)
 

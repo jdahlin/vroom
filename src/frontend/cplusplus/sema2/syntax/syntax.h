@@ -1210,14 +1210,13 @@ inline AssignmentParts assignment_parts(Assignment a)
 }
 
 /* [ext:clang_type_traits]: keyword ( type-id , type-id ... ): the keyword,
- * and up to `out`'s size of the arguments between the parentheses; the
- * count of all of them */
+ * the arguments between the parentheses appended to `out`; their count */
 inline SyntaxElement type_trait_keyword(ClangTypeTraitExpression e)
 {
     return e[0];
 }
 inline uint32_t type_trait_arguments(ClangTypeTraitExpression e,
-                                     std::array<SyntaxElement, 4> &out)
+                                     ScratchFrame<SyntaxElement> &out)
 {
     uint32_t count = 0;
     bool inside = false;
@@ -1229,8 +1228,7 @@ inline uint32_t type_trait_arguments(ClangTypeTraitExpression e,
         if (element.is(PreprocessingOpOrPunc::Comma) ||
             element.is(PreprocessingOpOrPunc::RightParenthesis))
             continue;
-        if (count < out.size())
-            out[count] = element;
+        out.append(element);
         count++;
     }
     return count;

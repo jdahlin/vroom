@@ -399,8 +399,7 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     case ExpressionKind::TypeTrait: {
         if (!pattern.is_value_dependent())
             return pattern;
-        Type none = Type::fundamental(FundamentalType::Void);
-        std::array<Type, 4> types = {none, none, none, none};
+        ScratchFrame<Type> types(context.scratch);
         for (uint32_t i = 0; i < pattern.trait_arity(); i++) {
             auto made = type(pattern.trait_argument(i));
             if (!made)
@@ -409,10 +408,10 @@ Analysed<Expression> Substitution::expression(Expression pattern)
                 return context.not_yet(at, "temp.inst",
                                        "a type trait of a type invalid with "
                                        "the template's arguments");
-            types[i] = **made;
+            types.append(**made);
         }
-        return ExpressionRules(context).trait_value(
-            at, pattern.trait(), {types.data(), pattern.trait_arity()});
+        return ExpressionRules(context).trait_value(at, pattern.trait(),
+                                                    types.span());
     }
     case ExpressionKind::SizeOf: {
         /* [temp.dep.constexpr]/3: measured again, of the substituted type

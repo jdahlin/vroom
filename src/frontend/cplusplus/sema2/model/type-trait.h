@@ -75,6 +75,36 @@ enum class TypeTraitKind : uint8_t {
     IsConstantEvaluated,
 };
 
+/* [impl.clang] how many types a trait takes (at least `arity`, more when
+   `variadic`), and whether it relates them (type-relations.cpp) */
+struct TraitShape {
+    uint8_t arity = 1;
+    bool variadic = false;
+    bool related = false;
+};
+constexpr TraitShape trait_shape(TypeTraitKind trait)
+{
+    switch (trait) {
+    case TypeTraitKind::IsConstructible:
+    case TypeTraitKind::IsTriviallyConstructible:
+    case TypeTraitKind::IsNothrowConstructible:
+        return {.arity = 1, .variadic = true, .related = true};
+    case TypeTraitKind::IsAssignable:
+    case TypeTraitKind::IsTriviallyAssignable:
+    case TypeTraitKind::IsNothrowAssignable:
+    case TypeTraitKind::IsBaseOf:
+    case TypeTraitKind::IsConvertible:
+    case TypeTraitKind::IsNothrowConvertible:
+    case TypeTraitKind::IsLayoutCompatible:
+    case TypeTraitKind::IsPointerInterconvertibleBaseOf:
+        return {.arity = 2, .related = true};
+    case TypeTraitKind::IsSame:
+        return {.arity = 2};
+    default:
+        return {};
+    }
+}
+
 /* the keywords: clang's spellings of each trait (the first, the one its
    printer gives) */
 struct TraitSpelling {

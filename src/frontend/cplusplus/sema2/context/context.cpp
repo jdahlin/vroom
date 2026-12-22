@@ -64,6 +64,16 @@ Run<ExpressionIndex> Context::listed(CheckedSpan<const Expression> expressions)
     return run;
 }
 
+TypeTraitIndex Context::asked(TypeTraitKind trait,
+                              CheckedSpan<const Type> arguments)
+{
+    Run<StoredType> run{.first = storage.trait_arguments.next(),
+                        .count = arguments.size()};
+    for (Type argument : arguments)
+        storage.trait_arguments.append(argument.stored());
+    return storage.type_traits.append({.arguments = run, .trait = trait});
+}
+
 void *StagedNode::operator new(size_t size, Context &context)
 {
     /* (the largest node: a slot holds it) */

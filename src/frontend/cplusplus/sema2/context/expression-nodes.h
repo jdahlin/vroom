@@ -209,12 +209,7 @@ struct TypeTraitExpression : ExpressionNode {
                          ExpressionKind::TypeTrait,
                          {.type_trait = {.value = value}})
     {
-        Storage::TypeTraitRecord asked{
-            .trait = trait, .arity = static_cast<uint8_t>(arguments.size())};
-        for (auto [slot, argument] :
-             std::views::zip(asked.arguments, arguments))
-            slot = argument.stored();
-        record.payload.type_trait.record = made_in().asked(asked);
+        record.payload.type_trait.record = made_in().asked(trait, arguments);
     }
 };
 

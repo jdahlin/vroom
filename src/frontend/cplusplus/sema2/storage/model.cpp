@@ -939,14 +939,14 @@ TypeTraitKind Expression::trait() const
 uint32_t Expression::trait_arity() const
 {
     const auto &v = home->expressions[slot].of(ExpressionKind::TypeTrait);
-    return home->type_traits[v.type_trait.record].arity;
+    return home->type_traits[v.type_trait.record].arguments.count;
 }
 
 Type Expression::trait_argument(uint32_t i) const
 {
     const auto &v = home->expressions[slot].of(ExpressionKind::TypeTrait);
-    return Type::bound(*home,
-                       home->type_traits[v.type_trait.record].arguments[i]);
+    Run<StoredType> run = home->type_traits[v.type_trait.record].arguments;
+    return Type::bound(*home, home->trait_arguments[run.first.after(i)]);
 }
 
 bool Scope::is_global() const
