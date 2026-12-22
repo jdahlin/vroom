@@ -1697,6 +1697,24 @@ inline SyntaxElements decl_specifiers(SyntaxRef seq)
 {
     return seq.elements();
 }
+/* [class.pre]/1: class-head-name: nested-name-specifier class-name (an
+   identifier, or a template-id) */
+struct QualifiedClassHeadName {
+    NestedNameSpecifier nested_name_specifier;
+    SyntaxElement class_name;
+};
+inline QualifiedClassHeadName qualified_class_head_name(ClassHeadName written)
+{
+    QualifiedClassHeadName parts;
+    for (SyntaxElement element : SyntaxRef(written).elements()) {
+        if (!element.is_token() && NestedNameSpecifier::accepts(element.kind()))
+            parts.nested_name_specifier = NestedNameSpecifier(element);
+        else
+            parts.class_name = element;
+    }
+    return parts;
+}
+
 /* [dcl.spec]: `friend` among them */
 inline bool has_friend_specifier(DeclSpecifierSeq seq)
 {

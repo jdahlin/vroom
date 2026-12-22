@@ -54,9 +54,7 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
         return context.not_yet(head, "class.pre", "this class-head");
     }
     if (head.class_head_name())
-        return context.not_yet(head, "class.pre",
-                               "a class-head-name with a "
-                               "nested-name-specifier");
+        return member_class_definition(written, *key);
     /* [class.pre]/1: "A class-specifier whose class-head omits the
        class-head-name defines an unnamed class"; a typedef may name it for
        linkage ([dcl.typedef]/9) */
@@ -70,6 +68,54 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
     if (!defined)
         return defined.failure();
     return class_body(written, *defined);
+}
+
+/* [class.nest]/3: "If class X is defined in a namespace scope, a nested
+   class Y may be declared in class X and later defined in the definition of
+   class X or be later defined in a namespace scope enclosing the definition
+   of class X" (and [class.local]/[dcl.meaning] so of a namespace's) */
+Analysed<Class>
+DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
+                                          ClassKey key)
+{
+    syntax::QualifiedClassHeadName qualified =
+        syntax::qualified_class_head_name(
+            ClassHeadName(written.class_head().class_head_name()));
+    SyntaxElement id = qualified.class_name;
+    if (!id || !id.is_identifier())
+        return context.not_yet(written.class_head(), "class.pre",
+                               "this class-head-name");
+    auto region =
+        nested_name_specifier(context, qualified.nested_name_specifier);
+    if (!region)
+        return region.failure();
+    if (region->kind() == QualifiedRegion::Kind::Enumeration)
+        return context.not_yet(written.class_head(), "class.pre",
+                               "this class-head-name");
+    Name name = context.name(id);
+    auto found = QualifiedNameRules(context).lookup(*region, name, id);
+    if (!found)
+        return found.failure();
+    Optional<Class> declared;
+    if (auto first = found->first())
+        declared = first->as_class();
+    if (!declared)
+        return context.ill_formed(
+            id, "class.pre", "no class named '{}' is declared there", name);
+    if (declared->is_defined()) {
+        Failed failed = context.ill_formed(id, "basic.def.odr",
+                                           "redefinition of '{}'", name);
+        context.note(declared->where(), "previous definition is here");
+        return failed;
+    }
+    if ((key == ClassKey::Union) != (declared->key() == ClassKey::Union))
+        return context.ill_formed(id, "dcl.type.elab",
+                                  "a class-key that does not agree with the "
+                                  "class's declaration");
+    /* [basic.scope.class]/1: its definition is in the region that declares
+       it */
+    EnteredScope in(context, declared->scope());
+    return class_body(written, *declared);
 }
 
 /* [class.mem]: the class-specifier's base-clause and members, of the class

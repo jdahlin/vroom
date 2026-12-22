@@ -435,6 +435,9 @@ class DeclarationRules
                               const DeclaratorMeaning &meaning,
                               ConstexprKind constexpr_kind, bool definition);
     Analysed<Class> class_specifier(syntax::ClassSpecifier written);
+    /* [class.nest]/3: `class X::Y { ... }` */
+    Analysed<Class> member_class_definition(syntax::ClassSpecifier written,
+                                            ClassKey key);
     Analysed<Class> elaborated_class(syntax::ElaboratedClassSpecifier written,
                                      bool declaration_alone);
     /* [dcl.enum]: the enumeration an enum-specifier defines, an
