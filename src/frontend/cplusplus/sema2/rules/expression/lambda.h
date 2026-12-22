@@ -38,14 +38,15 @@ class LambdaRules
        captures' members have */
     Expression made(Location at, Closure closure,
                     const ScratchFrame<Expression> &values);
-    /* [expr.prim.lambda.closure]/7: the closure object `e` converted by its
-       conversion function to pointer to function, `target` that type (of
-       a generic lambda, whose operator's arguments are deduced from it;
-       none: `e` has no such conversion) */
-    Analysed<Optional<Expression>> function_pointer(Expression e,
-                                                    Optional<Type> target);
-    /* ... of an operand of a built-in operator; another `e` itself */
-    Analysed<Expression> operand(Expression e);
+    /* [expr.prim.lambda.closure]/7: the conversion function to pointer to
+       function of the closure type `of`, of a non-generic lambda without a
+       lambda-capture, declared where conversion functions are looked for */
+    void declare_conversion(Class of);
+    /* ... of a generic lambda, the specialization that converts to `to` */
+    Analysed<Optional<Function>> conversion_candidate(Location at, Class of,
+                                                      Type to);
+    /* ... its definition, once a conversion chooses it */
+    Checked define_conversion(Function made);
     /* a capture's member's type and its initial value */
     struct Captured {
         Type type;
@@ -70,7 +71,7 @@ class LambdaRules
 
   private:
     Analysed<Function> invoker(Closure closure, Function call);
-    Function conversion(Closure closure, Function call, Function invoker);
+    Function conversion(Class of, Function call);
     Checked captures(LambdaIntroducer written, LambdaBody &lambda);
     Checked explicit_capture(const syntax::CaptureParts &parts,
                              LambdaBody &lambda);

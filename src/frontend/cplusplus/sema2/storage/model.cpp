@@ -1806,6 +1806,14 @@ LookupResult LookupResult::injected_class_name(Class c)
     return itself;
 }
 
+LookupResult LookupResult::conversion_function(Declaration f)
+{
+    LookupResult itself{Optional<Declaration>(f)};
+    /* (the others of the shared name are of other types) */
+    itself.bound = f.index();
+    return itself;
+}
+
 Optional<Class> LookupResult::naming() const
 {
     if (!naming_)
@@ -2159,6 +2167,20 @@ FunctionParameters Function::declared_parameters() const
         .parameters;
 }
 
+bool Function::initializes_member_of(Class c) const
+{
+    bool found = false;
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        found = found || member_initializer(d);
+        if (auto inner = member->anonymous_class())
+            found = found || initializes_member_of(*inner);
+    }
+    return found;
+}
+
 uint32_t Function::initializer_count() const
 {
     return home->functions[home->declarations[slot].detail.function_record()]
@@ -2429,6 +2451,35 @@ uint64_t Class::data_size() const
     return record().data_size;
 }
 
+Optional<Declaration> Class::anonymous_object() const
+{
+    auto object = record().anonymous_object;
+    if (!object)
+        return none_value;
+    return Declaration(*home, *object);
+}
+
+Class Class::enclosing_named() const
+{
+    Class c = *this;
+    for (auto object = c.anonymous_object(); object && object->as_data_member();
+         object = c.anonymous_object())
+        c = *object->scope().owner()->as_class();
+    return c;
+}
+
+uint64_t Class::offset_in_named() const
+{
+    uint64_t offset = 0;
+    Class c = *this;
+    for (auto object = c.anonymous_object(); object && object->as_data_member();
+         object = c.anonymous_object()) {
+        offset += object->as_data_member()->offset();
+        c = *object->scope().owner()->as_class();
+    }
+    return offset;
+}
+
 uint32_t Class::union_objects() const
 {
     return record().union_objects;
@@ -2695,6 +2746,37 @@ uint8_t DataMember::bit_width() const
 uint8_t DataMember::bit_shift() const
 {
     return record().bit_shift;
+}
+
+Optional<Class> DataMember::anonymous_class() const
+{
+    auto c = type().as_class();
+    if (!c || !(name() == Name(0)))
+        return none_value;
+    auto object = c->anonymous_object();
+    if (!object || !(*object == Declaration(*this)))
+        return none_value;
+    return c;
+}
+
+bool DataMember::is_anonymous_union() const
+{
+    auto c = anonymous_class();
+    return c && c->key() == ClassKey::Union;
+}
+
+bool DataMember::has_variant_initializer() const
+{
+    if (default_initializer())
+        return true;
+    auto c = anonymous_class();
+    if (!c)
+        return false;
+    bool found = false;
+    for (Declaration d : c->members())
+        if (auto member = d.as_data_member())
+            found = found || member->has_variant_initializer();
+    return found;
 }
 
 Type DataMember::element_type() const
@@ -3093,6 +3175,9 @@ Type Type::qualified_in(Storage &storage, Type type, CvQualifiers added)
     if (array->is_variable())
         return array_of_variable_bound(storage, element,
                                        array->variable_bound());
+    if (array->has_dependent_bound())
+        return array_of_dependent_bound(storage, element,
+                                        array->dependent_bound());
     return array_of_unknown_bound(storage, element);
 }
 

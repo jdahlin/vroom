@@ -15,21 +15,22 @@ namespace cplusplus::sema2
    converted to a Boolean value.  An expression E appearing in such a
    context is said to be contextually converted to bool and is well-formed
    if and only if the declaration bool t(E); is well-formed"; none when
-   no standard conversion converts it (of a class, its conversion
-   function is not chosen yet) */
+   nothing converts it */
 Analysed<Optional<Expression>>
 ExpressionRules::contextually_converted(Location at, Expression e)
 {
     /* [temp.dep.expr]: converted at instantiation */
     if (e.is_type_dependent())
         return Optional<Expression>(e);
-    auto plain = LambdaRules(context).operand(e);
-    if (!plain)
-        return plain.failure();
-    e = *plain;
-    if (e.type().as_class())
-        return context.not_yet(at, "conv",
-                               "a class contextually converted to bool");
+    Type boolean = Type::fundamental(FundamentalType::Bool);
+    if (e.type().as_class()) {
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Variable,
+                      .written = {},
+                      .place = at});
+        initialization.direct = true;
+        return initialization.converted_if_viable(boolean, e);
+    }
     auto value = InitializationRules(context).pointer_value(e);
     if (!value)
         return value.failure();
@@ -39,10 +40,8 @@ ExpressionRules::contextually_converted(Location at, Expression e)
        initialized is false" */
     if (value->type().fundamental_type() == FundamentalType::StdNullptrT)
         return Optional<Expression>(ConversionRules(context).apply(
-            *value, Type::fundamental(FundamentalType::Bool),
-            {.operation = ConversionKind::Boolean}));
-    return ConversionRules(context).arithmetic(
-        *value, Type::fundamental(FundamentalType::Bool));
+            *value, boolean, {.operation = ConversionKind::Boolean}));
+    return ConversionRules(context).arithmetic(*value, boolean);
 }
 
 /* clang's message of an operand that is not contextually converted */
@@ -92,9 +91,6 @@ Analysed<Expression> ExpressionRules::logical_values(Location at, bool and_,
             return called.failure();
         if (*called)
             return **called;
-        if (left.type().as_class() || right.type().as_class())
-            return context.not_yet(at, "expr.log.and",
-                                   "&& or || of a class operand");
     }
     auto l = contextually_converted(at, left);
     if (!l)

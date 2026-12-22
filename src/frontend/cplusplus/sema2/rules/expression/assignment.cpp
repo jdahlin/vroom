@@ -178,16 +178,12 @@ ExpressionRules::assignment_values(Location at,
             return called.failure();
         if (*called)
             return **called;
-        /* (a closure type's conversion to pointer to function) */
-        if (!compound && left.type().as_pointer()) {
-            auto plain = LambdaRules(context).function_pointer(
-                right, left.type().unqualified());
-            if (!plain)
-                return plain.failure();
-            if (*plain)
-                return assignment_values(at, compound, left, **plain);
-        }
-        if (left.type().as_class() || right.type().as_class())
+        if (compound)
+            if (Checked converted = built_in_converted(
+                    at, assignment_token(compound), left, right);
+                !converted)
+                return converted.failure();
+        if (left.type().as_class() || (compound && right.type().as_class()))
             return context.not_yet(at, "over.match.oper",
                                    "an assignment of an operand of class "
                                    "type");
@@ -214,6 +210,16 @@ ExpressionRules::assignment_values(Location at,
     }
     /* [expr.ass]/1: "The right operand is sequenced before the left
        operand": its value apart, computed first */
+    if (!compound && right.type().as_class()) {
+        /* (by its conversion function, a part of the right operand) */
+        InitializationRules conversion(
+            context,
+            {.kind = InitializedEntity::Kind::Assignment, .place = at});
+        auto converted = conversion.copy_initialize(target, right);
+        if (!converted)
+            return converted.failure();
+        right = *converted;
+    }
     auto operand = InitializationRules(context).pointer_value(right);
     if (!operand)
         return operand.failure();
@@ -397,6 +403,13 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
             return called.failure();
         if (*called)
             return **called;
+        if (type.as_class()) {
+            if (Checked converted =
+                    built_in_converted(at, token, operand, zero);
+                !converted)
+                return converted.failure();
+            type = operand.type();
+        }
         /* [expr.pre.incr]/1: no enumeration is incremented by the built-in
            operator (clang's words) */
         const char *what = "decrement";
@@ -406,8 +419,10 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
             return context.ill_formed(at, "expr.pre.incr",
                                       "cannot {} expression of enum type '{}'",
                                       what, type);
-        return context.ill_formed(at, "expr.pre.incr",
-                                  "cannot {} value of type '{}'", what, type);
+        if (type.as_class())
+            return context.ill_formed(at, "expr.pre.incr",
+                                      "cannot {} value of type '{}'", what,
+                                      type);
     }
     if (type.unqualified() == Type::fundamental(FundamentalType::Bool))
         return context.not_yet(at, "expr.pre.incr", "++ or -- of a bool");

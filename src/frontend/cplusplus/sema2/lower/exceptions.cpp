@@ -349,7 +349,8 @@ uint32_t Lowering::guarded_subobjects(Class c)
         count += static_cast<uint32_t>(!base.virtual_ &&
                                        base.base.has_nontrivial_destructor());
     for (Declaration d : c.members())
-        if (auto member = d.as_data_member())
+        if (auto member = d.as_data_member();
+            member && !member->is_anonymous_union())
             count +=
                 static_cast<uint32_t>(!trivially_destructible(member->type()));
     return count;
@@ -371,7 +372,8 @@ void Lowering::guard_subobjects(Class c, Value at, FunctionBuilder &b)
     }
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
-        if (!member || trivially_destructible(member->type()))
+        if (!member || member->is_anonymous_union() ||
+            trivially_destructible(member->type()))
             continue;
         Value place = at;
         if (member->offset())

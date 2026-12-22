@@ -98,6 +98,78 @@ TemplateRules::call_candidate(Template of,
     return deduced_specialization(of, deduced);
 }
 
+/* [temp.deduct.conv]/1: "Template argument deduction is done by comparing the
+   return type of the conversion function template (call it P) with the type
+   that is required as the result of the conversion (call it A ...)" */
+Analysed<Optional<Function>> TemplateRules::conversion_candidate(Template of,
+                                                                 Type to)
+{
+    Optional<Declaration> pattern = of.pattern();
+    if (!pattern || !pattern->as_function())
+        return Optional<Function>();
+    for (TemplateParameter parameter : of.parameters())
+        if (parameter.pack)
+            return context.not_yet(of.where(), "temp.variadic",
+                                   "a variadic conversion function template");
+    /* /2: "If P is a reference type, the type referred to by P is used in
+       place of P" */
+    Type p = pattern->as_function()->return_type();
+    bool of_reference = false;
+    if (auto reference = p.as_reference()) {
+        p = reference->referred();
+        of_reference = true;
+    }
+    /* /3: "If A is not a reference type: If P is an array type, the pointer
+       type produced by the array-to-pointer standard conversion ... is used
+       in place of P"; a function type likewise; "If P is a cv-qualified
+       type, the top-level cv-qualifiers of P's type are ignored"; /4: "If A
+       is a reference type, the type referred to by A is used" ([impl.clang]
+       without its cv-qualifiers, but where P was a reference type) */
+    Type a = to;
+    auto referred = to.as_reference();
+    if (referred)
+        a = referred->referred();
+    else if (auto array = p.as_array())
+        p = context.pointer_to(array->element());
+    else if (p.as_function_type())
+        p = context.pointer_to(p);
+    if (!referred || !of_reference) {
+        p = context.unqualified(p);
+        a = context.unqualified(a);
+    }
+    ScratchFrame<Deduced> deduced(context.scratch);
+    for (uint32_t i = 0; i < of.parameter_count(); i++)
+        deduced.append({});
+    Restore<uint16_t> of_template(depth, of.depth());
+    if (!deduce_type(p, a, deduced))
+        return Optional<Function>();
+    return deduced_specialization(of, deduced);
+}
+
+bool TemplateRules::conversion_as_specialized(Template a, Template b)
+{
+    ScratchFrame<Deduced> deduced(context.scratch);
+    for (uint32_t i = 0; i < b.parameter_count(); i++)
+        deduced.append({});
+    Restore<uint16_t> of_b(depth, b.depth());
+    Restore<bool> partial(ordering, true);
+    return type_as_specialized(a.pattern()->as_function()->return_type(),
+                               b.pattern()->as_function()->return_type(),
+                               deduced);
+}
+
+/* [temp.func.order]/2, [temp.deduct.partial]/3.2: "In the context of a call
+   to a conversion function, the return types of the conversion function
+   templates are used." */
+bool TemplateRules::more_specialized_conversion(Template a, Template b)
+{
+    bool as_a = conversion_as_specialized(a, b);
+    bool as_b = conversion_as_specialized(b, a);
+    if (as_a != as_b)
+        return as_a;
+    return as_a && ConstraintOrder(context).more_constrained(a, b);
+}
+
 Analysed<Optional<Function>>
 TemplateRules::deduced_specialization(Template of,
                                       const ScratchFrame<Deduced> &deduced,
@@ -230,7 +302,13 @@ Analysed<Optional<Function>> TemplateRules::declared_specialization(
             return Optional<Function>();
         ++a;
     }
-    if (returns && !deduce_type(function.return_type(), *returns, deduced))
+    /* (with every argument known the types are compared below: T&& of an
+       lvalue reference T matches it) */
+    bool known = true;
+    for (Deduced each : deduced)
+        known = known && each.found;
+    if (returns && !known &&
+        !deduce_type(function.return_type(), *returns, deduced))
         return Optional<Function>();
     auto made = deduced_specialization(of, deduced, own);
     if (!made || !*made)
@@ -674,6 +752,9 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         if (!argument.as_array() && !argument.as_reference()) {
             CvQualifiers p = parameter.qualifiers();
             CvQualifiers a = argument.qualifiers();
+            /* ([temp.deduct.partial]: no conversion there) */
+            if (ordering && !((a | p) == a))
+                return false;
             t = bare_argument.qualified(
                 {.const_ = a.const_ && !p.const_,
                  .volatile_ = a.volatile_ && !p.volatile_,
@@ -800,6 +881,37 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
     return !ordering;
 }
 
+/* /5, /7, /9 of one pair of types, `b`'s P deduced from `a`'s `argument` */
+bool TemplateRules::type_as_specialized(Type argument, Type p,
+                                        ScratchFrame<Deduced> &deduced)
+{
+    auto p_reference = p.as_reference();
+    auto a_reference = argument.as_reference();
+    if (p_reference)
+        p = p_reference->referred();
+    if (a_reference)
+        argument = a_reference->referred();
+    CvQualifiers p_cv = p.qualifiers();
+    CvQualifiers a_cv = argument.qualifiers();
+    if (!p.as_array())
+        p = p.unqualified();
+    if (!argument.as_array())
+        argument = argument.unqualified();
+    if (!deduce_type(p, argument, deduced))
+        return false;
+    /* /9: "If, for a given type, the types are identical after the
+       transformations above and both P and A were reference types";
+       seen from `b` as the argument template, `a`'s type is not at
+       least as specialized when `b`'s was an lvalue reference and
+       `a`'s was not, or `b`'s is more cv-qualified */
+    if (!p_reference || !a_reference || !(p == argument))
+        return true;
+    if (p_reference->is_lvalue() && !a_reference->is_lvalue())
+        return false;
+    bool more_cv = (p_cv | a_cv) == p_cv && !(p_cv == a_cv);
+    return !more_cv;
+}
+
 /*
  * [temp.func.order]/3-/4, [temp.deduct.partial]: whether `a` is at least
  * as specialized as `b` for a call of `count` arguments: `b`'s parameters
@@ -835,33 +947,7 @@ bool TemplateRules::at_least_as_specialized(Template a, Template b,
     Restore<uint16_t> of_b(depth, b.depth());
     Restore<bool> partial(ordering, true);
     for (uint32_t i = 0; i < count && i < as.size() && i < bs.size(); i++) {
-        Type p = bs[i];
-        Type argument = as[i];
-        auto p_reference = p.as_reference();
-        auto a_reference = argument.as_reference();
-        if (p_reference)
-            p = p_reference->referred();
-        if (a_reference)
-            argument = a_reference->referred();
-        CvQualifiers p_cv = p.qualifiers();
-        CvQualifiers a_cv = argument.qualifiers();
-        if (!p.as_array())
-            p = p.unqualified();
-        if (!argument.as_array())
-            argument = argument.unqualified();
-        if (!deduce_type(p, argument, deduced))
-            return false;
-        /* /9: "If, for a given type, the types are identical after the
-           transformations above and both P and A were reference types";
-           seen from `b` as the argument template, `a`'s type is not at
-           least as specialized when `b`'s was an lvalue reference and
-           `a`'s was not, or `b`'s is more cv-qualified */
-        if (!p_reference || !a_reference || !(p == argument))
-            continue;
-        if (p_reference->is_lvalue() && !a_reference->is_lvalue())
-            return false;
-        bool more_cv = (p_cv | a_cv) == p_cv && !(p_cv == a_cv);
-        if (more_cv)
+        if (!type_as_specialized(as[i], bs[i], deduced))
             return false;
     }
     return true;

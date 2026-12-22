@@ -117,7 +117,7 @@ Analysed<Function> DeclarationRules::function_definition(
                                 AttributeSubject::Function);
     if (!meaning)
         return meaning.failure();
-    if (constructor_declarator && !names_constructor(*meaning))
+    if (!names_typeless(*meaning))
         return context.not_yet(written, "class.ctor",
                                "a function definition without "
                                "decl-specifiers that declares no "
@@ -219,6 +219,25 @@ Checked DeclarationRules::parameters_complete(Function function)
                                   "a parameter of an incomplete type");
     }
     return done;
+}
+
+/* [dcl.fct.def.general]/2: "The type of a parameter or the return type for a
+   function definition shall not be a (possibly cv-qualified) class type that
+   is incomplete ..."; clang's words */
+Checked DeclarationRules::return_type_complete(Context &context,
+                                               Function function)
+{
+    Type type = function.return_type();
+    if (!type.as_class() || type.is_dependent())
+        return done;
+    if (Checked made = TemplateRules(context).complete(type); !made)
+        return made;
+    if (type.is_complete())
+        return done;
+    return context.ill_formed(function.where(), "dcl.fct.def.general",
+                              "incomplete result type '{}' in function "
+                              "definition",
+                              type);
 }
 
 /* ... or abstract (a declaration that is no definition may name one) */
@@ -362,7 +381,8 @@ Checked DeclarationRules::subobject_destructors(Class c)
 {
     AccessRules access(context);
     for (Declaration d : c.members())
-        if (auto member = d.as_data_member())
+        if (auto member = d.as_data_member();
+            member && !member->is_anonymous_union())
             if (auto inner = destroyed_class(member->type()))
                 if (Checked checked = access.destructor_accessible(
                         member->where(), *inner, AccessRules::Destroyed::Field);
@@ -548,6 +568,9 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     if (written.unparsed())
         return context.not_yet(written, "class.mem",
                                "a member function's body");
+    /* (the body is analysed all the same, for its own errors) */
+    if (defined)
+        (void)return_type_complete(context, *defined);
     if (defined)
         if (Checked checked = signature_not_abstract(context, *defined);
             !checked)

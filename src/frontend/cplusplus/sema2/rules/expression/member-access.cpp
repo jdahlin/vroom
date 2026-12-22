@@ -10,6 +10,8 @@
  */
 #include "expressions.h"
 #include "lambda.h"
+#include "../declaration/declarations.h"
+#include "../overload/user-conversion.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/qualified-lookup.h"
@@ -98,7 +100,8 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
         specified = member;
         id = SimpleTemplateId(member).template_id().name();
     }
-    if (!names_function(id))
+    ConversionFunctionId conversion = syntax::conversion_declarator_id(id);
+    if (!names_function(id) && !conversion)
         return context.not_yet(member, "expr.ref",
                                "a member named by other than an identifier");
     auto object = expression(written.object());
@@ -113,9 +116,20 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
             return named.failure();
         naming = *named;
     }
+    Optional<Type> converts_to;
+    if (conversion) {
+        auto type = DeclarationRules(context).conversion_type(conversion);
+        if (!type)
+            return type.failure();
+        /* (looked up once both are known, by its type) */
+        if (object->is_type_dependent() || type->is_dependent())
+            return context.not_yet(member, "class.conv.fct",
+                                   "a dependent conversion-function-id");
+        converts_to = *type;
+    }
     auto found =
         member_lookup(context.location(written.op()), id, context.location(id),
-                      *object, context.name(id), arrow, naming);
+                      *object, context.name(id), arrow, naming, converts_to);
     if (!found)
         return found.failure();
     if (naming && found->dependent)
@@ -130,10 +144,9 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
     return looked_up;
 }
 
-Analysed<MemberLookup>
-ExpressionRules::member_lookup(Location op, SyntaxElement written,
-                               Location member, Expression object, Name name,
-                               bool arrow, Optional<Class> naming)
+Analysed<MemberLookup> ExpressionRules::member_lookup(
+    Location op, SyntaxElement written, Location member, Expression object,
+    Name name, bool arrow, Optional<Class> naming, Optional<Type> conversion)
 {
     Type type = object.type();
     MemberLookup dependent{.object = object,
@@ -218,10 +231,19 @@ ExpressionRules::member_lookup(Location op, SyntaxElement written,
     /* [class.member.lookup]/3: "The lookup set for f in C, called S(f,C),
        consists of two component sets: the declaration set, a set of
        members named f; and the subobject set" */
-    auto looked_up = MemberLookupRules(context).lookup(*class_, name, member);
-    if (!looked_up)
-        return looked_up.failure();
-    LookupResult found = looked_up->found;
+    LookupResult found;
+    if (conversion) {
+        auto named = conversion_lookup(member, *class_, *conversion);
+        if (!named)
+            return named.failure();
+        found = *named;
+    } else {
+        auto looked_up =
+            MemberLookupRules(context).lookup(*class_, name, member);
+        if (!looked_up)
+            return looked_up.failure();
+        found = looked_up->found;
+    }
     /* [impl.sema2]: a member whose declaration was refused */
     if (found.empty() && refused_member(context, *class_, name))
         return context.refused_quietly();
@@ -245,6 +267,28 @@ ExpressionRules::member_lookup(Location op, SyntaxElement written,
                         .name = name,
                         .found = found,
                         .arrow = arrow};
+}
+
+Analysed<LookupResult> ExpressionRules::conversion_lookup(Location at, Class c,
+                                                          Type type)
+{
+    OwnedArray<Declaration> found;
+    if (Checked known = UserConversionRules(context, true).visible(c, found);
+        !known)
+        return known.failure();
+    bool templates = false;
+    for (Declaration d : found) {
+        templates = templates || d.as_template();
+        if (auto f = d.as_function(); f && f->declared_return_type() == type)
+            return LookupResult::conversion_function(d);
+    }
+    if (templates || c.dependent_base_count() || c.has_lost_members())
+        return context.not_yet(at, "class.conv.fct",
+                               "a conversion function template named by a "
+                               "conversion-function-id");
+    return context.ill_formed(at, "expr.ref",
+                              "no member named 'operator {}' in '{}'", type,
+                              Declaration(c));
 }
 
 Analysed<Expression>
@@ -350,6 +394,11 @@ Expression ExpressionRules::to_member_class(Expression object,
     Class of = *object.type().as_class();
     if (Declaration(of) == Declaration(owner))
         return object;
+    /* [class.union.anon]/1: a member of an anonymous union is one of its
+       object */
+    if (auto holder = owner.anonymous_object())
+        if (auto union_ = holder->as_data_member())
+            return data_member_access(object.where(), object, *union_, false);
     return new (context) BaseSubobject(object, owner);
 }
 
@@ -400,10 +449,16 @@ bool ExpressionRules::implies_object(Declaration member)
     if (auto object = this_object())
         class_ = object->as_class();
     /* (a member function template's, the class its scope is in) */
-    Scope of = member.scope();
-    if (of.is_template_parameters())
-        of = *of.enclosing();
-    Declaration owner = *of.owner();
+    Scope in = member.scope();
+    if (in.is_template_parameters())
+        in = *in.enclosing();
+    Class of = *in.owner()->as_class();
+    /* ([class.union.anon]/1: of the anonymous union, or a class it is in) */
+    for (auto holder = of.anonymous_object();
+         holder && holder->as_data_member() && !(class_ && *class_ == of);
+         holder = of.anonymous_object())
+        of = *holder->scope().owner()->as_class();
+    Declaration owner = of;
     /* "if either ... C is X or a base class of X" */
     return class_ && (Declaration(*class_) == owner ||
                       class_->derives_from(*owner.as_class()));

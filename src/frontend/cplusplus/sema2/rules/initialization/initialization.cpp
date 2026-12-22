@@ -10,6 +10,8 @@
 #include "../class/access.h"
 #include "../conversion/standard-conversions.h"
 #include "../expression/expressions.h"
+#include "../../context/restore.h"
+#include "../overload/user-conversion.h"
 #include "../overload/implicit-conversion-sequence.h"
 #include "../overload/overloaded-address.h"
 
@@ -96,8 +98,7 @@ InitializationRules::direct_initialize(Type destination, Location at,
     auto form = DependentConstruct::Parenthesized;
     if (entity.kind == InitializedEntity::Kind::Base)
         form = DependentConstruct::Subobject;
-    /* ... and the constructor of another class arguments of a dependent type
-       choose */
+    /* (so the constructor of a class for a type-dependent argument) */
     bool dependent = destination.is_dependent();
     if (destination.as_class())
         for (Expression value : values)
@@ -127,6 +128,7 @@ InitializationRules::direct_initialize(Type destination, Location at,
         return context.not_yet(at, "dcl.init",
                                "a parenthesized braced-init-list for a "
                                "scalar");
+    Restore<bool> directly(direct, true);
     return copy_initialize(destination, values[0]);
 }
 
@@ -633,6 +635,8 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     if (auto c = destination.as_class();
         c && !(source.unqualified() == destination.unqualified()))
         return user_converted(*c, destination, initializer);
+    if (source.as_class() && !destination.as_class())
+        return converted_by_function(destination, initializer);
     if (!(source.unqualified() == destination.unqualified())) {
         if (auto pointer = destination.as_pointer())
             return pointer_conversion(destination, *pointer, initializer);
@@ -687,7 +691,9 @@ bool InitializationRules::is_implicitly_movable(Expression operand)
     if (!v || v->storage_duration() != StorageDuration::Automatic)
         return false;
     if (auto reference = v->type().as_reference())
-        return !reference->is_lvalue() && !reference->referred().is_volatile();
+        return !reference->is_lvalue() &&
+               !reference->referred().as_function_type() &&
+               !reference->referred().is_volatile();
     return !v->type().is_volatile();
 }
 
@@ -717,7 +723,7 @@ Analysed<Expression> InitializationRules::returned_value(Type returns,
             operand.where(), operand, operand.type(), ValueCategory::Xvalue,
             ConversionKind::Identity, WrittenCast::Implicit);
         /* ("If the first overload resolution fails": one that chose a deleted
-           function did not) */
+           or an inaccessible function did not) */
         bool deleted = false;
         auto made = well_formed(context, [&] {
             Diagnostics::Trap trap(context);
@@ -743,9 +749,6 @@ Analysed<Expression> InitializationRules::returned_value(Type returns,
 Analysed<Expression>
 InitializationRules::converted_value(Type destination, Expression initializer)
 {
-    /* (sema2 refuses each conversion function where it is declared) */
-    if (initializer.type().as_class())
-        return no_conversion(destination, initializer);
     if (destination.as_class())
         return context.not_yet(initializer.where(), "dcl.init",
                                "a conversion to or from a class type");
@@ -802,6 +805,17 @@ Failed InitializationRules::no_conversion(Type destination,
     if (entity.kind == InitializedEntity::Kind::Parameter)
         object = "a parameter";
     if (destination.as_class())
+        return context.ill_formed(at, "dcl.init",
+                                  "no viable conversion from '{}' to '{}'",
+                                  initializer.type(), destination);
+    /* [dcl.init]/17.7 */
+    if (initializer.type().as_class() &&
+        entity.kind == InitializedEntity::Kind::Return)
+        return context.ill_formed(at, "dcl.init",
+                                  "no viable conversion from returned value of "
+                                  "type '{}' to function return type '{}'",
+                                  initializer.type(), destination);
+    if (initializer.type().as_class())
         return context.ill_formed(at, "dcl.init",
                                   "no viable conversion from '{}' to '{}'",
                                   initializer.type(), destination);
@@ -1155,19 +1169,6 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
     }
     auto from = source.as_pointer();
     if (!from) {
-        /* (a class's conversion function, [class.conv.fct]) */
-        if (auto c = source.as_class(); c && c->is_closure()) {
-            auto made =
-                LambdaRules(context).function_pointer(initializer, destination);
-            if (!made)
-                return made.failure();
-            if (!*made)
-                return no_conversion(declared, written);
-            return pointer_conversion(declared, pointer, **made);
-        }
-        if (source.as_class())
-            return context.not_yet(initializer.where(), "conv",
-                                   "this conversion to a pointer");
         /* [conv]/1: no standard conversion makes a pointer of an integer
            other than a null pointer constant, of a floating-point type, of
            bool or of std::nullptr_t's other prvalues */
@@ -1202,9 +1203,6 @@ InitializationRules::member_pointer_conversion(Type declared,
                                                Expression initializer)
 {
     Type destination = declared.unqualified();
-    if (initializer.type().as_class())
-        return context.not_yet(initializer.where(), "conv",
-                               "a class converted to a pointer to member");
     auto value = prvalue(initializer);
     if (!value)
         return value.failure();
@@ -1286,7 +1284,7 @@ InitializationRules::bind_reference(ReferenceType reference,
                                           "non-const reference cannot bind "
                                           "to bit-field '{}'",
                                           field->name());
-            return temporary_bound(t1, initializer);
+            return temporary_bound(t1, initializer, !reference.is_lvalue());
         }
     /* 5.1: an lvalue reference and an lvalue initializer, T1
        reference-compatible with T2: "the reference is bound to the
@@ -1300,6 +1298,19 @@ InitializationRules::bind_reference(ReferenceType reference,
        function too */
     if (!reference.is_lvalue() && t2.as_function_type() && compatible)
         return initializer;
+    /* 5.1.2, 5.3.2: "has a class type (i.e., T2 is a class type), where T1 is
+       not reference-related to T2, and can be converted to an lvalue" (or
+       "to an rvalue or function lvalue") "of type "cv3 T3", where "cv1 T1"
+       is reference-compatible with "cv3 T3"": bound to the result of the
+       conversion */
+    if (!related && t2.as_class()) {
+        auto chosen = UserConversionRules(context, direct)
+                          .to_reference(initializer, reference);
+        if (!chosen)
+            return chosen.failure();
+        if (chosen->function)
+            return conversion_called(reference.type(), initializer, *chosen);
+    }
     /* 5.2: "Otherwise, if the reference is an lvalue reference to a type
        that is not const-qualified or is volatile-qualified, the program is
        ill-formed" */
@@ -1334,7 +1345,7 @@ InitializationRules::bind_reference(ReferenceType reference,
                                   "binding reference of type '{}' to value "
                                   "of type '{}' drops qualifiers",
                                   t1, t2);
-    return temporary_bound(t1, initializer);
+    return temporary_bound(t1, initializer, !reference.is_lvalue());
 }
 
 /* [dcl.init.ref]/5.4.2: "the initializer expression is implicitly converted
@@ -1342,10 +1353,36 @@ InitializationRules::bind_reference(ReferenceType reference,
    is applied and the reference is bound to the result." (5.4.1 of a class:
    by a user-defined conversion) */
 Analysed<Expression>
-InitializationRules::temporary_bound(Type referred, Expression initializer)
+InitializationRules::temporary_bound(Type referred, Expression initializer,
+                                     bool rvalue_reference)
 {
     if (referred.as_function_type() || referred.as_array())
         return no_conversion(referred, initializer);
+    /* 5.4.1: "The result of the call to the conversion function, as described
+       for the non-reference copy-initialization, is then used to
+       direct-initialize the reference.": an rvalue reference to no lvalue
+       (/5.4.4), and to one no more cv-qualified (/5.4.3) */
+    if (auto from = initializer.type().as_class();
+        from && !(context.unqualified(referred) ==
+                  context.unqualified(initializer.type()))) {
+        UserConversionRules conversions(context, direct);
+        Type value = context.unqualified(referred);
+        Analysed<UserConversion> chosen = UserConversion{};
+        if (value.as_class())
+            chosen = conversions.to_class(initializer, value);
+        else
+            chosen = conversions.to_value(initializer, value);
+        if (!chosen)
+            return chosen.failure();
+        if (chosen->function && yields_lvalue(*chosen->function)) {
+            Type yielded =
+                chosen->function->return_type().as_reference()->referred();
+            if (rvalue_reference || (context.unqualified(yielded) == value &&
+                                     yielded.qualifiers().volatile_ &&
+                                     !referred.qualifiers().volatile_))
+                return no_conversion(referred, initializer);
+        }
+    }
     auto value = copy_initialize(referred.unqualified(), initializer);
     if (!value)
         return value.failure();
@@ -1464,6 +1501,14 @@ Analysed<Optional<uint64_t>>
 InitializationRules::converted_constant(Type destination, Expression value,
                                         const char *what)
 {
+    /* /10: "user-defined conversions", the standard conversion after one of
+       the same kinds */
+    if (value.type().as_class() && !destination.as_class()) {
+        auto called = conversion_result(destination, value);
+        if (!called)
+            return called.failure();
+        value = *called;
+    }
     Type from = value.type().unqualified();
     Type to = destination.unqualified();
     if (from.is_floating_point() && to.is_integral())
@@ -1587,6 +1632,9 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
     case ExpressionKind::OffsetOf:
+        /* (known to the instantiation alone) */
+        if (e.is_value_dependent())
+            return none_value;
         return e.value();
     case ExpressionKind::LvalueToRvalue:
         if (e.operand().kind() == ExpressionKind::Name) {

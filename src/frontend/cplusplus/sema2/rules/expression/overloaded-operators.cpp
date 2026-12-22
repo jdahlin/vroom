@@ -14,6 +14,7 @@
 #include "../class/special-members.h"
 #include "../overload/overload-resolution.h"
 #include "../template/templates.h"
+#include "../overload/built-in-candidates.h"
 
 namespace cplusplus::sema2
 {
@@ -277,6 +278,67 @@ ExpressionRules::consider_member_operators(OverloadResolution &resolution,
     return done;
 }
 
+/* `operand` is of a class with conversion functions */
+bool ExpressionRules::has_conversions(Expression operand)
+{
+    auto c = operand.type().as_class();
+    if (!c)
+        return false;
+    OwnedArray<Declaration> found;
+    return UserConversionRules(context, false).visible(*c, found) &&
+           !found.empty();
+}
+
+Checked ExpressionRules::built_in_converted(Location at,
+                                            PreprocessingOpOrPunc op,
+                                            Expression &left,
+                                            Optional<Expression> &right)
+{
+    if (!has_conversions(left) && !(right && has_conversions(*right)))
+        return done;
+    PreprocessingOpOrPunc primary = preprocessing_op_or_punc_primary(op);
+    BuiltInCandidates candidates(context, primary, left, right);
+    auto chosen = candidates.best();
+    if (!chosen)
+        return chosen.failure();
+    if (chosen->types[0].is_void())
+        return done;
+    const char *spelling = preprocessing_op_or_punc_spelling(primary);
+    if (chosen->ambiguous && right)
+        return context.ill_formed(
+            at, "over.match.best",
+            "use of overloaded operator '{}' is ambiguous (with operand "
+            "types '{}' and '{}')",
+            spelling, left.type(), right->type());
+    if (chosen->ambiguous)
+        return context.ill_formed(
+            at, "over.match.best",
+            "use of overloaded operator '{}' is ambiguous (operand type "
+            "'{}')",
+            spelling, left.type());
+    auto first = candidates.converted(*chosen, left, true);
+    if (!first)
+        return first.failure();
+    if (right) {
+        auto second = candidates.converted(*chosen, *right, false);
+        if (!second)
+            return second.failure();
+        right = *second;
+    }
+    left = *first;
+    return done;
+}
+
+Checked ExpressionRules::built_in_converted(Location at,
+                                            PreprocessingOpOrPunc op,
+                                            Expression &left, Expression &right)
+{
+    Optional<Expression> second = right;
+    Checked converted = built_in_converted(at, op, left, second);
+    right = *second;
+    return converted;
+}
+
 /* [over.match.oper]/3: the candidates of the operator functions named
    `form.name`: the members of the first operand's class, `unqualified`,
    and those of argument-dependent lookup; for each a synthesized one of
@@ -334,11 +396,11 @@ Checked ExpressionRules::consider_operators(OverloadResolution &resolution,
    unqualified function calls ([basic.lookup.argdep]) except that all
    member functions are ignored" (of simple assignment, none: [over.ass]/1
    "A simple assignment operator function shall be a non-static member
-   function").  The built-in candidates ([over.built]) take no class
-   operand, and sema2 has no conversion function that could make one:
-   with no candidate the result is none, and the built-in operator's rules
-   say why the operands are invalid.  Of operands of enumeration type the
-   built-in candidates compete (built_in_operands) */
+   function").  The built-in candidates ([over.built]) take a class operand
+   its conversion functions convert (BuiltInCandidates), and one of
+   enumeration type (built_in_operands): the best of them competes.  None is
+   the result when it is chosen, or there is no candidate at all, and the
+   built-in operator's rules say why the operands are invalid */
 Analysed<Optional<Expression>>
 ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
                                      Expression left,
@@ -422,6 +484,12 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
         primary == PreprocessingOpOrPunc::Count ||
         (primary == PreprocessingOpOrPunc::Ampersand && !right))
         resolution.built_in(built_in_operands(primary, left, right));
+    else if (has_conversions(left) || (right && has_conversions(*right))) {
+        auto built_in = BuiltInCandidates(context, primary, left, right).best();
+        if (!built_in)
+            return built_in.failure();
+        resolution.built_in(built_in->types);
+    }
     ScratchFrame<ConversionSequence> sequences(context.scratch);
     auto best = resolution.best_operator(sequences);
     if (!best)

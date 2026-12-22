@@ -2,6 +2,7 @@
  * constructor-call.cpp: [dcl.init]/17.6.2 and [over.match.ctor]: an object
  * of class type initialized by a constructor.
  */
+#include "../overload/user-conversion.h"
 #include "../template/templates.h"
 #include "../expression/constant-expression.h"
 #include "initialization.h"
@@ -139,6 +140,28 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         return ExpressionRules(context).made_dependent(
             at, DependentForm::Construct, static_cast<uint8_t>(form),
             arguments.span(), type);
+    }
+    /* [dcl.init]/17.6.2.2: where no constructor takes a volatile object, an
+       aggregate's first member may be made from it by a conversion function */
+    if (arguments.size() == 1 && c.is_aggregate() &&
+        arguments[0].type().is_volatile() &&
+        ExpressionRules(context).has_conversions(arguments[0]))
+        return context.not_yet(at, "dcl.init",
+                               "an aggregate from a volatile object with a "
+                               "conversion function");
+    /* [class.conv.fct]/2, CWG2327: a conversion function of the argument's
+       class may make the object */
+    if (arguments.size() == 1 && arguments[0].type().as_class() &&
+        !of_class(arguments[0].type(), c) &&
+        !derived_to_base(arguments[0].type(), type)) {
+        UserConversionRules conversions(context, true);
+        auto chosen = conversions.to_class(arguments[0], type);
+        if (!chosen)
+            return chosen.failure();
+        if (chosen->function && !chosen->function->is_constructor()) {
+            Restore<bool> directly(direct, true);
+            return conversion_called(type, arguments[0], *chosen);
+        }
     }
     /* [class.copy.ctor]/6, /8: the implicit ones are candidates (for an
        argument of class type: another's conversion to `c` itself is by a
@@ -372,6 +395,14 @@ Checked InitializationRules::default_initialize_subobjects(
             if (!member || member->default_initializer() ||
                 named_in(initialized, d))
                 continue;
+            /* [class.union.anon]/1: its members are the class's */
+            if (auto inner = member->anonymous_class()) {
+                if (Checked used =
+                        default_initialize_subobjects(*inner, initialized, at);
+                    !used)
+                    return used;
+                continue;
+            }
             Type type = member->type();
             while (auto array = type.as_array())
                 type = array->element();
@@ -396,9 +427,8 @@ InitializationRules::one_argument_constructor(Class c, Expression argument,
                                               OneArgument which)
 {
     OneArgumentConstructor chosen;
-    ConversionSequence chosen_sequence;
     ConversionSequenceRules ranking(context);
-    ranking.user_defined = which == OneArgument::InitializerList;
+    ranking.user_defined = which != OneArgument::Converting;
     TemplateRules templates(context);
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(argument);
@@ -450,7 +480,7 @@ InitializationRules::one_argument_constructor(Class c, Expression argument,
             continue;
         int order = -1;
         if (chosen.best) {
-            order = ranking.compare(*sequence, chosen_sequence);
+            order = ranking.compare(*sequence, chosen.sequence);
             /* [over.match.best]/2.4, /2.5 */
             auto other = chosen.best->specialization();
             if (order == 0 && from && other)
@@ -464,8 +494,7 @@ InitializationRules::one_argument_constructor(Class c, Expression argument,
                 order = -1;
         }
         if (order < 0) {
-            chosen = {.best = *candidate};
-            chosen_sequence = *sequence;
+            chosen = {.best = *candidate, .sequence = *sequence};
         } else if (order == 0) {
             chosen.ambiguous = true;
         }
@@ -488,27 +517,110 @@ Analysed<Expression> InitializationRules::user_converted(Class c,
         return context.not_yet(initializer.where(), "dcl.init",
                                "a conversion to an incomplete class");
     auto chosen =
-        one_argument_constructor(c, initializer, OneArgument::Converting);
+        UserConversionRules(context, direct).to_class(initializer, destination);
     if (!chosen)
         return chosen.failure();
-    if (chosen->best && chosen->ambiguous)
-        return context.ill_formed(initializer.where(), "dcl.init",
-                                  "conversion from '{}' to '{}' is ambiguous",
-                                  initializer.type(), destination);
-    if (!chosen->best)
+    if (!chosen->function)
         return no_conversion(destination, initializer);
-    if (chosen->best->is_deleted())
+    if (chosen->ambiguous || !chosen->function->is_constructor())
+        return conversion_called(destination, initializer, *chosen);
+    Function constructor = *chosen->function;
+    if (constructor.is_deleted()) {
+        context.deleted_chosen();
         return context.ill_formed(initializer.where(), "dcl.fct.def.delete",
                                   "conversion function from '{}' to '{}' "
                                   "invokes a deleted function",
                                   initializer.type(), destination);
-    if (Checked defined = use_constructor(*chosen->best); !defined)
+    }
+    if (Checked defined = use_constructor(constructor); !defined)
         return defined.failure();
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(initializer);
     ScratchFrame<ConversionSequence> unranked(context.scratch);
-    return constructor_call(entity.written, initializer.where(), c,
-                            *chosen->best, arguments, unranked, false);
+    return constructor_call(entity.written, initializer.where(), c, constructor,
+                            arguments, unranked, false);
+}
+
+/* [dcl.init]/17.7: "Otherwise, if the source type is a (possibly
+   cv-qualified) class type, conversion functions are considered.  The
+   applicable conversion functions are enumerated ([over.match.conv]), and
+   the best one is chosen through overload resolution ([over.match]).  The
+   user-defined conversion so selected is called to convert the initializer
+   expression into the object being initialized.  If the conversion cannot be
+   done or is ambiguous, the initialization is ill-formed." */
+Analysed<Expression>
+InitializationRules::converted_by_function(Type destination,
+                                           Expression initializer)
+{
+    auto chosen =
+        UserConversionRules(context, direct).to_value(initializer, destination);
+    if (!chosen)
+        return chosen.failure();
+    if (!chosen->function)
+        return no_conversion(destination, initializer);
+    return conversion_called(destination, initializer, *chosen);
+}
+
+Analysed<Expression> InitializationRules::conversion_result(Type destination,
+                                                            Expression from)
+{
+    UserConversionRules conversions(context, direct);
+    auto chosen = conversions.to_value(from, destination);
+    if (!chosen)
+        return chosen.failure();
+    if (!chosen->function)
+        return context.ill_formed(from.where(), "expr.const",
+                                  "value of type '{}' is not implicitly "
+                                  "convertible to '{}'",
+                                  from.type(), destination);
+    if (chosen->ambiguous || chosen->function->is_deleted())
+        return conversion_called(destination, from, *chosen);
+    return conversions.converted(from, *chosen->function);
+}
+
+Analysed<Optional<Expression>>
+InitializationRules::converted_if_viable(Type destination, Expression from)
+{
+    auto chosen =
+        UserConversionRules(context, direct).to_value(from, destination);
+    if (!chosen)
+        return chosen.failure();
+    if (!chosen->function)
+        return Optional<Expression>();
+    auto value = conversion_called(destination, from, *chosen);
+    if (!value)
+        return value.failure();
+    return Optional<Expression>(*value);
+}
+
+Analysed<Expression>
+InitializationRules::conversion_called(Type destination, Expression initializer,
+                                       const UserConversion &chosen)
+{
+    if (chosen.ambiguous)
+        return context.ill_formed(entity_place(initializer), "dcl.init",
+                                  "conversion from '{}' to '{}' is ambiguous",
+                                  initializer.type(), destination);
+    if (chosen.function->is_deleted()) {
+        context.deleted_chosen();
+        return context.ill_formed(entity_place(initializer),
+                                  "dcl.fct.def.delete",
+                                  "conversion function from '{}' to '{}' "
+                                  "invokes a deleted function",
+                                  initializer.type(), destination);
+    }
+    auto called = UserConversionRules(context, direct)
+                      .converted(initializer, *chosen.function);
+    if (!called)
+        return called;
+    if (narrowing_checked && destination.is_scalar()) {
+        auto value = pointer_value(*called);
+        if (!value)
+            return value;
+        if (Checked checked = check_narrowing(destination, *value); !checked)
+            return checked.failure();
+    }
+    return copy_initialize(destination, *called);
 }
 
 /* [dcl.init.list]/3.5: "Otherwise, if the initializer list has no elements

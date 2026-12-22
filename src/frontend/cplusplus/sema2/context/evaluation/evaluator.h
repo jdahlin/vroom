@@ -370,6 +370,8 @@ class Evaluator
     bool default_initialize(ConstantAddress place, Type type, Expression at);
     bool default_members(ConstantAddress place, Class c,
                          Optional<Function> constructor, Expression at);
+    bool initialize_members(ConstantAddress place, Class c,
+                            Optional<Function> constructor, Expression at);
     bool zero_initialize(ConstantAddress place, Type type, Expression at);
     bool copy(ConstantAddress to, ConstantAddress from, Type type,
               Expression at);

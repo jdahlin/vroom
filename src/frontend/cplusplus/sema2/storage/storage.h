@@ -693,6 +693,24 @@ struct Storage {
         bool inherits_constructors : 1 = false;
         /* [class.mem]/10: a member has a default member initializer */
         bool member_initialized : 1 = false;
+        /* [class.copy.ctor]/1: it declares a copy or move constructor;
+           /11: its copy constructor is not trivial (declared, or a base's
+           or member's is not) */
+        bool copy_constructor_declared : 1 = false;
+        bool nontrivial_copy : 1 = false;
+        /* [class.dtor]/8: its destructor is not trivial (declared, or a
+           base's or member's is not) */
+        bool nontrivial_destructor : 1 = false;
+        /* [class.virtual]/1: a polymorphic class: it declares or inherits
+           a virtual function */
+        bool polymorphic : 1 = false;
+        /* [class.abstract]/4 (once it is complete) */
+        bool abstract : 1 = false;
+        /* [class.pre]/5: its class-virt-specifier final */
+        bool final_ : 1 = false;
+        /* [abi:class-types]: its primary base class is a (nearly empty)
+           virtual one */
+        bool primary_virtual : 1 = false;
         /* [class.ctor]: how many constructors it declares, and its default
            constructor among them ([class.default.ctor]/1: "a constructor
            for which each parameter that is not a function parameter pack
@@ -700,27 +718,14 @@ struct Storage {
            no parameters)") */
         uint32_t constructors = 0;
         Optional<DeclarationIndex> default_constructor;
-        /* [class.copy.ctor]/1: it declares a copy or move constructor;
-           /11: its copy constructor is not trivial (declared, or a base's
-           or member's is not) */
-        bool copy_constructor_declared : 1 = false;
-        bool nontrivial_copy : 1 = false;
-        /* [class.dtor]: its declared destructor; /8: its destructor is
-           not trivial (declared, or a base's or member's is not) */
-        bool nontrivial_destructor : 1 = false;
+        /* [class.dtor]: its declared destructor */
         Optional<DeclarationIndex> destructor;
-        /* [class.virtual]/1: a polymorphic class: it declares or inherits
-           a virtual function; its virtual table's function slots
-           ([abi:vtable-components]), its primary base's first */
-        bool polymorphic : 1 = false;
-        /* [class.abstract]/4 (once it is complete) */
-        bool abstract : 1 = false;
-        /* [class.pre]/5: its class-virt-specifier final */
-        bool final_ : 1 = false;
         /* the slot of its virtual destructor, declared or implicit
            ([class.dtor]/13), once it is complete */
         Optional<uint32_t> destructor_slot;
-        uint32_t vtable_functions = 0; /* (a polymorphic class's) */
+        /* a polymorphic class's virtual table's function slots
+           ([abi:vtable-components]), its primary base's first */
+        uint32_t vtable_functions = 0;
         /* [class.derived]/2: its direct base classes, a run of `bases` */
         BaseIndex first_base;
         uint32_t base_count = 0;
@@ -730,10 +735,8 @@ struct Storage {
            object of the class */
         BaseIndex first_virtual_base;
         uint32_t virtual_base_count = 0;
-        /* [abi:class-types]: its primary base class, and whether that is
-           a (nearly empty) virtual one */
+        /* [abi:class-types]: its primary base class */
         Optional<DeclarationIndex> primary_base;
-        bool primary_virtual : 1 = false;
         /* [temp.dep.type]: a pattern's dependent bases */
         DependentBaseIndex first_dependent_base;
         uint32_t dependent_base_count = 0;
@@ -770,6 +773,9 @@ struct Storage {
            when it is completed (0: not laid out, a member's type has no
            layout in the model) */
         uint32_t alignment = 0;
+        /* [class.union.anon]/1: the object an anonymous union (or struct)
+           is of: a data member, or a variable of a namespace or block */
+        Optional<DeclarationIndex> anonymous_object;
         /* Class::union_objects */
         uint32_t union_objects = 0;
         uint64_t size = 0;

@@ -104,16 +104,23 @@ Analysed<Function> LambdaRules::invoker(Closure closure, Function call)
     return made;
 }
 
+/* the type of a pointer to a function of the operator's parameters and
+   return type */
+static Type pointer_to_operator(Context &context, Function call)
+{
+    FunctionParameters parameters = call.declared_parameters();
+    parameters.object_cv = {};
+    return context.pointer_to(
+        context.function_type(call.return_type(), parameters));
+}
+
 /* /11: "The conversion function or conversion function template is public,
    constexpr, non-virtual, non-explicit, const, and has a non-throwing
-   exception specification": it returns `invoker`'s address */
-Function LambdaRules::conversion(Closure closure, Function call,
-                                 Function invoker)
+   exception specification" */
+Function LambdaRules::conversion(Class of, Function call)
 {
     Location at = call.where();
-    Expression name = new (context) FunctionName(at, invoker);
-    Type pointer = context.pointer_to(name.type());
-    Class of = closure.type();
+    Type pointer = pointer_to_operator(context, call);
     for (Declaration member : of.members())
         if (auto function = member.as_function();
             function && function->name().is_conversion() &&
@@ -125,81 +132,84 @@ Function LambdaRules::conversion(Closure closure, Function call,
     list.object_cv = {.const_ = true};
     EnteredScope members(context, of.members());
     Function made =
-        context.declare_function(at, Name::conversion(), pointer, list, false,
-                                 ConstexprKind::Constexpr, false);
+        context.declare_function(at, Name::conversion_function(), pointer, list,
+                                 false, ConstexprKind::Constexpr, false);
     context.closure_invoker(made, call);
+    context.member_accessed(made, MemberAccess::Public, false);
     made.mark_inline(context);
-    FunctionScope scope(context, pointer, made.parameters(), made);
-    ScratchFrame<Statement> body(context.scratch);
-    Expression converted = new (context)
-        ConversionExpression(name, pointer, ConversionKind::FunctionToPointer);
-    body.append(new (context) ReturnNode(at, converted));
-    made.define(context, new (context) CompoundNode(at, body), list,
-                context.scope());
     return made;
 }
 
-Analysed<Optional<Expression>>
-LambdaRules::function_pointer(Expression e, Optional<Type> target)
+void LambdaRules::declare_conversion(Class of)
 {
-    auto c = e.type().as_class();
-    if (!c || !c->is_closure())
-        return Optional<Expression>();
-    Closure closure = *c->closure();
-    if (closure.has_lambda_capture() || context.in_template())
-        return Optional<Expression>();
-    Location at = e.where();
-    Optional<Function> call = closure.call_operator()->as_function();
+    Closure closure = *of.closure();
+    if (closure.has_lambda_capture() || context.in_template() ||
+        !closure.call_operator())
+        return;
+    if (auto call = closure.call_operator()->as_function())
+        (void)conversion(of, *call);
+}
+
+/* /7: "For a generic lambda with no lambda-capture, the closure type has a
+   conversion function template to pointer to function" */
+Analysed<Optional<Function>>
+LambdaRules::conversion_candidate(Location at, Class of, Type to)
+{
+    Closure closure = *of.closure();
+    if (closure.has_lambda_capture() || context.in_template() ||
+        !closure.call_operator())
+        return Optional<Function>();
+    auto generic = closure.call_operator()->as_template();
+    if (auto reference = to.as_reference())
+        to = reference->referred();
+    auto pointer = to.as_pointer();
+    if (!generic || !pointer)
+        return Optional<Function>();
+    auto type = pointer->pointee().as_function_type();
+    if (!type || type->is_variadic())
+        return Optional<Function>();
+    FunctionParameters list = context.parameters_start();
+    for (Type parameter : type->parameter_types())
+        context.add_parameter(list, {.type = parameter, .where = at});
     TemplateRules templates(context);
-    if (auto generic = closure.call_operator()->as_template()) {
-        /* /7: "For a generic lambda with no lambda-capture, the closure type
-           has a conversion function template to pointer to function" */
-        Optional<PointerType> pointer;
-        if (target)
-            pointer = target->as_pointer();
-        if (!pointer)
-            return Optional<Expression>();
-        auto type = pointer->pointee().as_function_type();
-        if (!type || type->is_variadic())
-            return Optional<Expression>();
-        FunctionParameters list = context.parameters_start();
-        for (Type parameter : type->parameter_types())
-            context.add_parameter(list, {.type = parameter, .where = at});
-        auto found = templates.declared_specialization(
-            *generic, none_value, context.parameter_list(list), {});
-        if (!found)
-            return found.failure();
-        if (!*found)
-            return Optional<Expression>();
-        call = *found;
-        if (Checked defined = templates.define(*call); !defined)
-            return defined.failure();
-        if (!(call->return_type() == type->return_type()))
-            return Optional<Expression>();
-    }
+    auto call = templates.declared_specialization(
+        *generic, none_value, context.parameter_list(list), {});
+    if (!call)
+        return call.failure();
+    if (!*call)
+        return Optional<Function>();
+    if (Checked defined = templates.define(**call); !defined)
+        return defined.failure();
+    if (!((*call)->return_type() == type->return_type()))
+        return Optional<Function>();
+    return Optional<Function>(conversion(of, **call));
+}
+
+/* it returns the invoker's address */
+Checked LambdaRules::define_conversion(Function made)
+{
+    Closure closure = *made.object_class()->closure();
+    Optional<Function> call = closure.call_operator()->as_function();
+    if (auto specialization = made.specialization())
+        call = specialization->declaration().as_function();
+    Location at = call->where();
     if (call->parameters().variadic())
         return context.not_yet(at, "expr.prim.lambda.closure",
                                "a variadic lambda converted to a pointer");
     auto function = invoker(closure, *call);
     if (!function)
         return function.failure();
-    Expression object = e;
-    if (e.is_prvalue())
-        object = new (context) Materialize(e);
-    ScratchFrame<Expression> nothing(context.scratch);
-    return Optional<Expression>(
-        new (context) MemberCall(at, conversion(closure, *call, *function),
-                                 new (context) AddressOf(at, object), nothing));
-}
-
-Analysed<Expression> LambdaRules::operand(Expression e)
-{
-    auto pointer = function_pointer(e, none_value);
-    if (!pointer)
-        return pointer.failure();
-    if (*pointer)
-        return **pointer;
-    return e;
+    EnteredScope members(context, made.object_class()->members());
+    Type pointer = made.return_type();
+    FunctionScope scope(context, pointer, made.parameters(), made);
+    ScratchFrame<Statement> body(context.scratch);
+    Expression converted = new (context)
+        ConversionExpression(new (context) FunctionName(at, *function), pointer,
+                             ConversionKind::FunctionToPointer);
+    body.append(new (context) ReturnNode(at, converted));
+    made.define(context, new (context) CompoundNode(at, body),
+                made.declared_parameters(), context.scope());
+    return done;
 }
 
 } // namespace cplusplus::sema2

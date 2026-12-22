@@ -121,6 +121,11 @@ void Class::instantiate_from(Context &context, Class pattern)
     record.member_initialized = context.get_record(pattern).member_initialized;
 }
 
+void Class::become_anonymous(Context &context, Declaration object) const
+{
+    context.get_record(*this).anonymous_object = object.index();
+}
+
 void Class::defined_with(Context &context, ClassKey key)
 {
     mutable_record(context).key = key;

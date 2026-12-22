@@ -162,15 +162,6 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     if (to.as_array() || to.as_function_type())
         return context.not_yet(at, "expr.static.cast",
                                "a cast to an array or function type");
-    if (to.as_pointer() && operand.type().as_class()) {
-        auto pointer = LambdaRules(context).function_pointer(operand, to);
-        if (!pointer)
-            return pointer.failure();
-        /* [expr.static.cast]/4: as T t(E) */
-        if (*pointer && by_static)
-            return InitializationRules(context).copy_initialize(
-                to.unqualified(), **pointer);
-    }
     if (auto c = to.as_class()) {
         if (!by_static)
             return no_cast(at, kinds, operand, to);
@@ -180,8 +171,20 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     if (operand.type().as_class()) {
         if (!by_static)
             return no_cast(at, kinds, operand, to);
-        return context.not_yet(at, "expr.static.cast",
-                               "a cast from a class type");
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Temporary,
+                      .written = {},
+                      .place = at});
+        initialization.direct = true;
+        auto converted = initialization.converted_if_viable(to, operand);
+        if (!converted)
+            return converted.failure();
+        if (!*converted)
+            return context.ill_formed(at, "expr.static.cast",
+                                      "cannot convert '{}' to '{}' without a "
+                                      "conversion operator",
+                                      operand.type(), to);
+        return **converted;
     }
     InitializationRules initialization(context);
     auto value = initialization.pointer_value(operand);

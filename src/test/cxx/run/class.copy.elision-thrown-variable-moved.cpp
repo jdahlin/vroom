@@ -1,4 +1,5 @@
 /* cxx-run-requires: os!=windows */
+/* (sema2 refuses try and throw for the Microsoft ABI; its thrown types have no names yet) */
 /* [class.copy.elision]/3: a thrown variable is moved from, unless its scope is
    outside the innermost try-block; closure objects with a class captured by
    copy are copied, moved and thrown */

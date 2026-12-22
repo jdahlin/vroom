@@ -20,6 +20,7 @@
  * enumeration, and its enumerators are scoped enumerators."
  */
 #include "declarations.h"
+#include "../overload/user-conversion.h"
 #include "../../context/expression-nodes.h"
 #include "../expression/expressions.h"
 #include "../conversion/standard-conversions.h"
@@ -389,6 +390,36 @@ EnumerationDefinition::initialized(Expression analysed,
                                    Location initializer) const
 {
     Expression prvalue = analysed;
+    /* (of a class, by a conversion function) */
+    if (analysed.type().as_class() && fixed) {
+        auto called = InitializationRules(context).conversion_result(
+            Type::fundamental(*fixed), analysed);
+        if (!called)
+            return called.failure();
+        prvalue = *called;
+    } else if (analysed.type().as_class()) {
+        auto found = UserConversionRules(context, false).to_integral(analysed);
+        if (!found)
+            return found.failure();
+        if (found->several)
+            return context.ill_formed(initializer, "conv",
+                                      "ambiguous conversion from type '{}' to "
+                                      "an integral or unscoped enumeration "
+                                      "type",
+                                      analysed.type());
+        if (found->explicit_)
+            return context.ill_formed(initializer, "conv",
+                                      "integral constant expression requires "
+                                      "explicit conversion from '{}' to '{}'",
+                                      analysed.type(), *found->explicit_);
+        if (!found->value)
+            return context.ill_formed(initializer, "expr.const",
+                                      "integral constant expression must "
+                                      "have integral or unscoped enumeration "
+                                      "type, not '{}'",
+                                      analysed.type());
+        prvalue = *found->value;
+    }
     if (!prvalue.is_prvalue())
         prvalue = new (context) LvalueToRvalue{prvalue};
     Type type = prvalue.type().unqualified();

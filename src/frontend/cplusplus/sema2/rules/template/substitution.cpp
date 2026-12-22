@@ -2107,6 +2107,14 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
             return context.ill_formed(variable.where(), "temp.inst",
                                       "a type invalid with the template's "
                                       "arguments");
+        if (Checked made = TemplateRules(context).complete(*declared); !made)
+            return made.failure();
+        /* [basic.def]/5 */
+        if (declared->as_class() && !declared->is_dependent() &&
+            !declared->is_complete())
+            return context.ill_formed(variable.where(), "basic.def",
+                                      "variable has incomplete type '{}'",
+                                      *declared);
         Variable instance = context.declare_variable(
             variable.where(), variable.name(), *declared,
             {.duration = variable.storage_duration(),

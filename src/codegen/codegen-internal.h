@@ -678,9 +678,9 @@ struct CodegenContext {
        needs it (an array, aggregate or address-taken local, alloca, a VLA; -all: always) */
     int64_t canary_slot;
     bool canary_needed;
-    /* the VIR returns a value the C function type has not (Apple's C++
-       constructors and destructors return this) */
-    bool returns_in_register;
+    /* arm64: the general registers the function's returns leave its result in
+       (bit r: xr), from the VIR: not every front end gives a C type */
+    uint32_t result_registers;
     bool
         discarded_scalar; /* lowering exposed an already-emitted unused scalar result */
     int64_t variadic_register_save_slot; /* variadic register save area */

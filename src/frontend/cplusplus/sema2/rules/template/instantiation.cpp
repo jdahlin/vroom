@@ -81,6 +81,9 @@ Checked TemplateRules::define(Function used)
         return known;
     if (used.body())
         return done;
+    if (auto of = used.object_class();
+        of && of->is_closure() && used.name().is_conversion())
+        return LambdaRules(context).define_conversion(used);
     if (!used.specialization() && !used.instantiated_from())
         return done;
     Instantiation before = used.instantiation();
@@ -101,7 +104,9 @@ Checked TemplateRules::define(Function used)
     Specializations published(context);
     /* [temp.point]/7: the end of the translation unit is a point of
        instantiation too: of a class only declared so far, defined by then */
-    if (before == Instantiation::NotBegun && names_incomplete(used) &&
+    if (before == Instantiation::NotBegun &&
+        used.explicitly() != Explicitly::Instantiated &&
+        names_incomplete(used) &&
         used.constexpr_kind() == ConstexprKind::None &&
         !used.has_undeduced_return()) {
         published.instantiation(used, Instantiation::Awaited);
@@ -477,6 +482,8 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
        define it at the end of the translation unit) */
     if (!body)
         return done;
+    /* (the body is analysed all the same, for its own errors) */
+    (void)DeclarationRules::return_type_complete(context, used);
     if (Checked checked =
             DeclarationRules::signature_not_abstract(context, used);
         !checked)
@@ -1029,6 +1036,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
                                          Class pattern, Class made)
 {
     ImmediateAccess immediate(context);
+    Diagnostics::NotImmediate reported(context);
     if (port::stack_guard_low())
         return context.not_yet(pattern.where(), "temp.inst",
                                "an instantiation nested deeper than the "
@@ -1134,26 +1142,12 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
                           Type::of_class(made));
         !aligned)
         return aligned.failure();
-    /* [class.mem]/10: the default member initializers, substituted */
-    for (Declaration member : made.members()) {
-        auto data = member.as_data_member();
-        if (!data)
-            continue;
-        auto origin = member.instantiated_from();
-        if (!origin)
-            continue;
-        Optional<Expression> initializer =
-            origin->as_data_member()->default_initializer();
-        if (!initializer)
-            continue;
-        MemberInitializerScope scope(context, made);
-        ClosureIndex closures = context.next_closure();
-        auto value = substitution.expression(*initializer);
-        if (!value)
-            return value.failure();
-        context.closures_written_in(closures, *data, 0);
-        context.default_member_initializer(*data, *value);
-    }
+    /* [class.mem]/10: the default member initializers, substituted (an
+       anonymous union's with those of the class it is in) */
+    if (!pattern.anonymous_object())
+        if (Checked checked = instantiate_initializers(substitution, made);
+            !checked)
+            return checked;
     if (Checked checked = DeclarationRules::exceptions_no_laxer(context, made);
         !checked)
         return checked;
@@ -1166,6 +1160,36 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
         destructor && destructor->constexpr_kind() != ConstexprKind::None)
         if (Checked defined = define(*destructor); !defined)
             return defined.failure();
+    return done;
+}
+
+Checked TemplateRules::instantiate_initializers(Substitution &substitution,
+                                                Class members)
+{
+    for (Declaration member : members.members()) {
+        auto data = member.as_data_member();
+        if (!data)
+            continue;
+        if (auto inner = data->anonymous_class())
+            if (Checked checked =
+                    instantiate_initializers(substitution, *inner);
+                !checked)
+                return checked;
+        auto origin = member.instantiated_from();
+        if (!origin)
+            continue;
+        Optional<Expression> initializer =
+            origin->as_data_member()->default_initializer();
+        if (!initializer)
+            continue;
+        MemberInitializerScope scope(context, members);
+        ClosureIndex closures = context.next_closure();
+        auto value = substitution.expression(*initializer);
+        if (!value)
+            return value.failure();
+        context.closures_written_in(closures, *data, 0);
+        context.default_member_initializer(*data, *value);
+    }
     return done;
 }
 
@@ -1255,6 +1279,10 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                 not_abstract(context, at, *type, AbstractUse::DataMember);
             !checked)
             return checked;
+        if (Checked checked = DeclarationRules(context).no_reference_in_union(
+                made, at, member.name(), *type);
+            !checked)
+            return checked;
         DataMember declared = context.declare_data_member(
             at, member.name(), *type, data->is_mutable());
         if (data->bit_width())
@@ -1263,6 +1291,16 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
                                 member.access_written());
         context.data_member_accessed(made, member.member_access());
         context.instantiated_from(declared, member);
+        if (data->anonymous_class()) {
+            type->as_class()->become_anonymous(context, declared);
+            if (Checked bound = DeclarationRules(context).bind_anonymous(
+                    *type->as_class(), "union");
+                !bound)
+                return bound;
+            DeclarationRules(context).names_accessed(*type->as_class(),
+                                                     member.member_access(),
+                                                     member.access_written());
+        }
         return instantiate_alignment(substitution, member, declared, *type);
     }
     if (auto function = member.as_function()) {

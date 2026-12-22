@@ -97,6 +97,11 @@ const char *SourceReader::spelling(Name name, size_t *length) const
         *length = 0;
         return "";
     }
+    /* (the type is the function's: Diagnostics::append_function_name) */
+    if (name.is_conversion()) {
+        *length = strlen("operator");
+        return "operator";
+    }
     /* (the table's number is one less than the token's, 0 being none) */
     return tokens.files.identifiers.spelling(
         name.identifier_name().identifier - 1, length);
@@ -215,6 +220,9 @@ Name SourceReader::name(SyntaxElement identifier)
             return Name::allocation(allocation->delete_, allocation->array);
         return Name::operator_of(*syntax::operator_function_operator(written));
     }
+    if (!identifier.is_token() &&
+        ConversionFunctionId::accepts(identifier.kind()))
+        return Name::conversion_function();
     /* [class.dtor]/1: ~ class-name, a destructor's name */
     if (!identifier.is_token() && DestructorTypeId::accepts(identifier.kind()))
         return Name::destructor_of(

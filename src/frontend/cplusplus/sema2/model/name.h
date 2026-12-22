@@ -5,7 +5,8 @@
  * literal-operator-id, or conversion-function-id": an identifier, the
  * preprocessor's number for it (equal spellings, equal numbers), or an
  * operator-function-id's operator; the names of constructors and
- * destructors are made from their class's.
+ * destructors are made from their class's; the conversion functions of a
+ * class share one, told apart by their types.
  */
 #pragma once
 
@@ -87,15 +88,16 @@ class Name
     {
         return is_allocation() && (identifier & 1) != 0;
     }
-    /* [class.conv.fct]/1: the name of the conversion functions of a class,
-       which differ in the type converted to, their return type */
-    static constexpr Name conversion()
+    /* [class.conv.fct]/1: the name the conversion functions of a class are
+       declared and looked up by in its scope, of whatever type each
+       converts to: that is its return type */
+    static constexpr Name conversion_function()
     {
         return Name(conversion_bit);
     }
     constexpr bool is_conversion() const
     {
-        return (identifier & conversion_bit) != 0;
+        return identifier == conversion_bit;
     }
     /* the class name a constructor's or destructor's name is made from,
        or itself */

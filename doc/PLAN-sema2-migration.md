@@ -111,6 +111,7 @@ subclauses or rejected in its rules, and `sema2-run` passes at `-O0` and
 | with M1 | | 871 of 3,254 | 26 | 210 of 978 | 7,199 |
 | with M3 | 11.5% | 1,214 of 3,269 | 18 | 231 of 978 | 6,868 |
 | with M8, M9 | | 1,646 of 3,281 | 7 | 286 of 978 | 5,698 |
+| M3, second round | | 1,796 of 3,292 | 7 | 303 of 978 | |
 
 M10's coroutines came after M5 (`rules/declaration/coroutine-definition.cpp`):
 the analysis only, as in the old one; lowering refuses a coroutine's code, and
@@ -129,6 +130,14 @@ default.
   `cxx/run` run there for that reason).
 - For the same target a class with virtual bases has the Itanium layout, not
   vbptr and vtordisp (sema1 too, TODO.md).
+
+- About 140 attributes are accepted as hints (`rules/declaration/attributes.cpp`)
+  though some change the program or must be diagnosed: `noinline`, `optnone`,
+  `returns_twice`, `error`, `disable_tail_calls`, `tls_model`, ...
+
+What the back ends read from C's types and symbols, not from the VIR, is a
+trap: sema2 gives them none.  Found so: variadic, the 32-bit result, arm64's
+result registers.  `VTEST_QEMU=1 vtest sema2-run` runs the programs as arm64.
 
 ## Switching
 

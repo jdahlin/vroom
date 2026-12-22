@@ -121,6 +121,9 @@ class BackEnd
                       const OwnedArray<uint32_t> &labels);
     /* [dcl.asm]: assembled with the translation unit */
     void file_assembly(CheckedSpan<const char> text);
+    /* the function's result is a 32-bit integer: the ABI leaves the upper
+       half of its register unspecified */
+    void returns_int32(Symbol function);
     /* its body, built as VIR */
     void function_body(Symbol function, const vir::Function &body,
                        const codegen::gen::NamedBlocks &named);

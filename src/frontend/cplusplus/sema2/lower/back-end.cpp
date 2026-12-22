@@ -88,6 +88,23 @@ static void object_linkage(ObjectLinkage linkage, int &storage, uint32_t &flags)
         flags |= cc::AstSymbolFlagWeak | cc::AstSymbolFlagComdat;
 }
 
+/* VIR has the signature.  From a function's C type the CPUs' lowerings read
+   one thing, whether its result is a 32-bit integer, whose register's upper
+   half nobody may read: `void` says no (returns_int32 says yes) */
+static cc::AstQualifiedType untold_function_type(cc::Context &unit)
+{
+    return cc::ast_builder_type_function(
+        &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
+}
+
+void BackEnd::returns_int32(Symbol function)
+{
+    cc::ast_builder_symbol_retype(
+        &unit, function.reference(),
+        cc::ast_builder_type_function(
+            &unit, cc::ast_builder_type_basic(cc::AstTypeInt)));
+}
+
 bool BackEnd::has_popcount(Symbol function)
 {
     return cc::ast_builder_has_popcount(&unit, function.reference());
@@ -98,8 +115,7 @@ Symbol BackEnd::defined_function(const char *name, size_t length, bool internal)
     int storage = 0;
     uint32_t flags = 0;
     linkage_flags_of(internal, storage, flags);
-    cc::AstQualifiedType type = cc::ast_builder_type_function(
-        &unit, cc::ast_builder_type_basic(cc::AstTypeInt));
+    cc::AstQualifiedType type = untold_function_type(unit);
     uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolFunction, name,
                                         length, type, storage, flags, 0);
     cc::ast_builder_symbol_define(&unit, s);
@@ -111,8 +127,7 @@ Symbol BackEnd::inline_function(const char *name, size_t length, bool internal)
 {
     if (internal)
         return defined_function(name, length, true);
-    cc::AstQualifiedType type = cc::ast_builder_type_function(
-        &unit, cc::ast_builder_type_basic(cc::AstTypeInt));
+    cc::AstQualifiedType type = untold_function_type(unit);
     uint32_t s = cc::ast_builder_symbol(
         &unit, cc::AstSymbolFunction, name, length, type, cc::AstStorageNone,
         cc::AstSymbolFlagGlobal | cc::AstSymbolFlagDefined |
@@ -127,8 +142,7 @@ Symbol BackEnd::inline_function(const char *name, size_t length, bool internal)
 Symbol BackEnd::explicitly_instantiated_function(const char *name,
                                                  size_t length)
 {
-    cc::AstQualifiedType type = cc::ast_builder_type_function(
-        &unit, cc::ast_builder_type_basic(cc::AstTypeInt));
+    cc::AstQualifiedType type = untold_function_type(unit);
     uint32_t s = cc::ast_builder_symbol(
         &unit, cc::AstSymbolFunction, name, length, type, cc::AstStorageNone,
         cc::AstSymbolFlagGlobal | cc::AstSymbolFlagDefined |
@@ -141,8 +155,7 @@ Symbol BackEnd::explicitly_instantiated_function(const char *name,
 
 Symbol BackEnd::declared_function(const char *name, size_t length)
 {
-    cc::AstQualifiedType type = cc::ast_builder_type_function(
-        &unit, cc::ast_builder_type_basic(cc::AstTypeInt));
+    cc::AstQualifiedType type = untold_function_type(unit);
     uint32_t s = cc::ast_builder_symbol(
         &unit, cc::AstSymbolFunction, name, length, type, cc::AstStorageExtern,
         cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed, 0);

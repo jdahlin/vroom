@@ -97,10 +97,17 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
     SyntaxElement id = written.identifier();
     if (!id)
         id = written.unqualified_id();
-    if (!id || (!id.is_identifier() && !operator_named(id)))
+    ConversionFunctionId conversion = syntax::conversion_declarator_id(id);
+    if (!id || (!id.is_identifier() && !operator_named(id) && !conversion))
         return context.not_yet(written, "namespace.udecl",
-                               "a using-declarator of a conversion or "
-                               "allocation function");
+                               "a using-declarator of an allocation function");
+    Optional<Type> converts_to;
+    if (conversion) {
+        auto type = conversion_type(conversion);
+        if (!type)
+            return type.failure();
+        converts_to = *type;
+    }
     Class of = *context.scope().owner()->as_class();
     NestedNameSpecifier nested = written.nested_name_specifier();
     auto named = qualifier(context, nested);
@@ -140,6 +147,10 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
                    .typename_ = typename_,
                    .constructors =
                        inherits_constructors(context, nested, name, base)};
+    if (named->dependent && conversion)
+        return context.not_yet(written, "namespace.udecl",
+                               "a using-declarator of a conversion function in "
+                               "a class template");
     if (named->dependent) {
         kept.qualifier = *named->dependent;
         context.member_accessed(context.declare_base_using(at, name, kept),
@@ -148,6 +159,10 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
     }
     kept.qualifier = Type::of_class(*base);
     kept.resolved = true;
+    if (conversion && (of.is_pattern() || converts_to->is_dependent()))
+        return context.not_yet(written, "namespace.udecl",
+                               "a using-declarator of a conversion function in "
+                               "a class template");
     /* (a class template's own dependent bases may have it as theirs) */
     if (of.dependent_base_count() && !of.derives_from(*base))
         return context.not_yet(nested, "namespace.udecl",
@@ -166,11 +181,12 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
        member-specification" (clang's words, of the same qualifier) */
     LookupResult here = context.declarations_here(name);
     for (auto it = here.begin(); it != here.end(); ++it)
-        if (it.entry().is_using() && (*it).scope() == base->members())
+        if (it.entry().is_using() && (*it).scope() == base->members() &&
+            !conversion)
             return context.ill_formed(at, "class.mem",
                                       "redeclaration of using declaration");
     if (Checked introduced =
-            introduce_members(at, *base, name, typename_, access);
+            introduce_members(at, *base, name, typename_, access, converts_to);
         !introduced)
         return introduced;
     if (of.is_pattern())
@@ -203,12 +219,22 @@ Checked DeclarationRules::instantiated_using(Class made, Declaration member,
 
 Checked DeclarationRules::introduce_members(Location at, Class base, Name name,
                                             bool typename_,
-                                            MemberAccessGiven access)
+                                            MemberAccessGiven access,
+                                            Optional<Type> conversion)
 {
-    auto looked_up = MemberLookupRules(context).lookup(base, name, at);
-    if (!looked_up)
-        return looked_up.failure();
-    LookupResult found = looked_up->found;
+    LookupResult found;
+    if (conversion) {
+        auto one =
+            ExpressionRules(context).conversion_lookup(at, base, *conversion);
+        if (!one)
+            return one.failure();
+        found = *one;
+    } else {
+        auto looked_up = MemberLookupRules(context).lookup(base, name, at);
+        if (!looked_up)
+            return looked_up.failure();
+        found = looked_up->found;
+    }
     if (found.empty())
         return context.ill_formed(at, "namespace.udecl",
                                   "no member named '{}' in '{}'", name,
@@ -243,7 +269,12 @@ Checked DeclarationRules::introduce_members(Location at, Class base, Name name,
                 continue;
             auto f = target.as_function();
             auto declared = (*it).as_function();
-            hidden = hidden || (f && declared &&
+            /* ([class.conv.fct]/1: of the same type) */
+            bool same_type =
+                !name.is_conversion() ||
+                (f && declared &&
+                 f->declared_return_type() == declared->declared_return_type());
+            hidden = hidden || (f && declared && same_type &&
                                 f->parameters() == declared->parameters());
             auto t = target.as_template();
             auto own_template = (*it).as_template();

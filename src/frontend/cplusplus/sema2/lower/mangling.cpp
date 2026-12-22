@@ -420,13 +420,15 @@ void Mangler::specialization_encoding(Specialization specialization,
     template_args(specialization, constrained);
     if (nested)
         writer.write(itanium::Terminal::EEnd);
-    /* [abi:mangling-type]: a constructor template's specialization
-       or a conversion function's encodes no return type */
-    if (named.name().is_conversion()) {
+    /* (a generic closure type's: its pattern is the operator()'s) */
+    if (named.name().is_conversion() && !pattern.name().is_conversion()) {
         bare_function_type(named);
         return;
     }
-    if (!pattern.is_constructor())
+    /* [abi:mangle.function-type]: "The exceptions mentioned in (1) and (2)
+       above, for which the return type is never included, are":
+       "Constructors.", conversion operator functions */
+    if (!pattern.is_constructor() && !pattern.name().is_conversion())
         type(pattern.declared_return_type());
     bare_function_type(pattern);
     /* [impl.clang]: a trailing requires-clause, Q <expression> after the
@@ -901,6 +903,23 @@ bool Mangler::is_std(Declaration entity) const
     return length == 3 && !memcmp(spelled, "std", 3);
 }
 
+/* the name of the first named data member of the anonymous union `c`, one of
+   an anonymous struct or union in it in its place */
+static Optional<Name> first_member_name(Class c)
+{
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        if (!(member->name() == Name(0)))
+            return member->name();
+        if (auto inner = member->anonymous_class())
+            if (auto name = first_member_name(*inner))
+                return name;
+    }
+    return none_value;
+}
+
 /*
  * [abi:mangle.name]:
  *
@@ -967,15 +986,17 @@ void Mangler::unqualified_name(Declaration entity)
         return;
     }
     /* [impl.clang]: L for one declared so, not for a member of an unnamed
-       namespace */
+       namespace, an operator or an anonymous union's variable */
     bool internal = entity.declared_internal();
     if (auto t = entity.as_template())
         if (auto pattern = t->pattern())
             internal = pattern->declared_internal();
-    if (internal && !entity.scope().in_unnamed_namespace()) {
+    bool plain = !entity.name().is_operator() &&
+                 !(entity.as_variable() && entity.name() == Name(0));
+    if (internal && !entity.scope().in_unnamed_namespace())
         names_unit_local = true;
+    if (internal && plain && !entity.scope().in_unnamed_namespace())
         writer.write(itanium::Terminal::LInternalLinkage);
-    }
     /* [abi:mangling-operator]: "<operator-name>": an operator function's
        name, by its operator and (of + - * &) whether it is unary */
     if (entity.name().is_allocation()) {
@@ -1019,6 +1040,19 @@ void Mangler::unqualified_name(Declaration entity)
             return;
         }
     }
+    /* [impl.clang]: an anonymous union variable has its first named member's
+       name */
+    if (auto variable = entity.as_variable();
+        variable && entity.name() == Name(0)) {
+        auto union_ = variable->type().as_class();
+        Optional<Name> first;
+        if (union_ && union_->anonymous_object())
+            first = first_member_name(*union_);
+        if (first) {
+            source_name(*first);
+            return;
+        }
+    }
     if (entity.name() == Name(0)) {
         context.not_yet(entity.where(), "abi:mangling-unnamed",
                         "an unnamed class or enumeration in a mangled name");
@@ -1027,13 +1061,14 @@ void Mangler::unqualified_name(Declaration entity)
     source_name(entity.name());
 }
 
-/* the <type> of a conversion function's name; a generic closure type's: of
-   its operator()'s template */
+/* the <type> of a conversion function's name; of a template's specialization
+   the template's, of a generic closure type's its operator()'s */
 Type Mangler::converted_type(Function f)
 {
     auto specialization = f.specialization();
-    if (!specialization)
-        return f.return_type();
+    auto of = f.object_class();
+    if (!specialization || !of || !of->is_closure())
+        return f.declared_return_type();
     Function pattern = *specialization->of().pattern()->as_function();
     /* (a pointer to the function alone: no const of the operator()) */
     FunctionParameters parameters = pattern.declared_parameters();
