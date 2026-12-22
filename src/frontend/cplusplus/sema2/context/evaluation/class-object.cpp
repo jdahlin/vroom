@@ -417,8 +417,7 @@ bool Evaluator::copy(ConstantAddress to, ConstantAddress from, Type type,
         (!active(*source, from, type) ||
          !find_subobject(context, context.bound_type(source->type),
                          from.offset(), type, *source->active, read))) {
-        (void)stated(at, "read of an inactive member of a union is not "
-                         "allowed in a constant expression");
+        (void)inactive(at, *source, from);
         return false;
     }
     if (unions && !find_subobject(context, context.bound_type(target->type),

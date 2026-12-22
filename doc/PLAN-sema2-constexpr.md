@@ -172,7 +172,8 @@ Refused, and what each waits for:
 | objects larger than an address's offset | nothing uses them but tests |
 
 An implicit default constructor that would be an immediate function is
-refused too.  "in call to" notes are not written.
+refused too.  "in call to" notes leave out member functions, specializations
+and calls with a class, pointer, floating or character argument.
 
 Instructions (`perf stat -e instructions:u`, whole `v++ -fsyntax-only`, in
 millions; an empty file is 3.1):

@@ -76,6 +76,34 @@ Evaluated Evaluator::out_of_steps()
     return {};
 }
 
+/* the call of `f`, its parameters the objects from `first` on, as clang's
+   "in call to" note shows them */
+void Evaluator::failed_in(Expression call, Function f, uint32_t first,
+                          uint32_t given)
+{
+    TracedCall traced{.call = call,
+                      .function = f,
+                      .first = trace_values.size(),
+                      .count = given,
+                      .spelled = !f.object_class() && !f.specialization()};
+    for (uint32_t i = first; traced.spelled && i < first + given; i++) {
+        ConstantView held = memory.view(i);
+        Type type = context.bound_type(held.type);
+        FundamentalType which = type.fundamental_type();
+        /* (a character's is written as its literal, not here yet) */
+        traced.spelled = which == FundamentalType::Bool ||
+                         (type.is_integral() && held.size >= 2 &&
+                          held.size <= 8 && which != FundamentalType::WcharT &&
+                          which != FundamentalType::Char16T &&
+                          which != FundamentalType::Char32T);
+        uint64_t bits = 0;
+        memcpy(&bits, held.bytes, std::min(held.size, 8U));
+        if (traced.spelled)
+            trace_values.append(context.integral_value(bits, which));
+    }
+    trace.append(traced);
+}
+
 /* ---- an evaluation ---- */
 
 /* `run` as an evaluation of its own: its objects end with it, and the
@@ -85,6 +113,8 @@ template <class Run> EvaluationResult Evaluator::outermost(Run run)
     uint32_t mark = memory.top();
     if (!memory.evaluations++)
         memory.restart();
+    trace.clear();
+    trace_values.clear();
     Evaluated result;
     {
         Restore<Frame> outer(frame, {.base = mark});
