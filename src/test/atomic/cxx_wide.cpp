@@ -73,8 +73,45 @@ static int sizes()
     return 0;
 }
 
+/* 16 bytes aligned to them, which libatomic's functions of that size take:
+   __float128's arithmetic, which they have none of, and a struct */
+struct alignas(16) Two {
+    long a, b;
+};
+
+static int sixteen()
+{
+    _Atomic(__float128) q = 1.5;
+    if (__c11_atomic_fetch_add(&q, (__float128)2, 5) != 1.5 || q != 3.5)
+        return 1;
+    __float128 plain = 2;
+    if (__atomic_add_fetch(&plain, (__float128)3, 5) != 5 ||
+        __atomic_fetch_sub(&plain, (__float128)1, 5) != 5 || plain != 4 ||
+        __atomic_fetch_min(&plain, (__float128)1, 5) != 4 || plain != 1 ||
+        __atomic_fetch_max(&plain, (__float128)7, 5) != 1 || plain != 7)
+        return 2;
+    Two two = {1, 2}, out, next = {3, 4};
+    __atomic_exchange(&two, &next, &out, 5);
+    if (out.b != 2 || two.a != 3 ||
+        __atomic_compare_exchange(&two, &out, &next, false, 5, 5) ||
+        out.a != 3 || !__atomic_compare_exchange(&two, &out, &next, false, 5, 5))
+        return 3;
+    __atomic_store(&two, &out, 5);
+    __atomic_load(&two, &next, 5);
+    __int128 n = 6;
+    if (next.b != 4 || __sync_val_compare_and_swap(&n, 6, 8) != 6 ||
+        !__sync_bool_compare_and_swap(&n, 8, 9) ||
+        __sync_lock_test_and_set(&n, 10) != 9 ||
+        __sync_fetch_and_nand(&n, 3) != 10 || n != ~(__int128)2 ||
+        __atomic_exchange_n(&n, 1, 5) != ~(__int128)2 || n != 1)
+        return 4;
+    return 0;
+}
+
 int main()
 {
+    if (int failed = sixteen())
+        return 10 + failed;
     if (int failed = sizes())
         return failed;
     unsigned long first, other;

@@ -57,6 +57,64 @@ static Place bits_at(const Lowering::AtomicAccess &object, Value address)
             .is_volatile = object.is_volatile};
 }
 
+/* [impl.clang]: an object of 16 bytes aligned to them, which libatomic's
+   functions of that size take, their values as __int128 */
+static bool is_sixteen(const Lowering::AtomicAccess &object)
+{
+    return object.sized && object.size == 16 && object.align >= 16;
+}
+
+/* libatomic's operation of a 16-byte integer that is `op`'s; empty: none */
+static const char *sixteen_operation(BinaryOperator op)
+{
+    switch (op) {
+    case BinaryOperator::Add:
+        return "__atomic_fetch_add_16";
+    case BinaryOperator::Subtract:
+        return "__atomic_fetch_sub_16";
+    case BinaryOperator::BitAnd:
+        return "__atomic_fetch_and_16";
+    case BinaryOperator::BitOr:
+        return "__atomic_fetch_or_16";
+    case BinaryOperator::BitXor:
+        return "__atomic_fetch_xor_16";
+    default:
+        return "";
+    }
+}
+
+/* a call of one of them; an operand of the object's bytes is at an address,
+   a result of 16 bytes stored at `out` */
+Value Lowering::atomic_sixteen(const char *name,
+                               CheckedSpan<const WideOperand> given,
+                               Optional<Value> out, Optional<Scalar> result,
+                               FunctionBuilder &b)
+{
+    codegen::gen::Signature shape;
+    if (back_end.windows())
+        shape.microsoft();
+    Optional<WideKind> whole;
+    if (out) {
+        whole = WideKind::Unsigned128;
+        shape.result(wide_passing(*whole, true));
+    } else if (result) {
+        shape.result(*result);
+    }
+    Value callee = b.symbol_address(runtime_function(name).reference());
+    return helper_call(callee, given, shape, result, whole, out, b);
+}
+
+Lowering::WideOperand Lowering::sixteen_bytes(Value at)
+{
+    return {.kind = WideKind::Unsigned128, .value = at};
+}
+
+/* (every access is sequentially consistent) */
+Lowering::WideOperand Lowering::memory_order(FunctionBuilder &b)
+{
+    return {.value = b.integer(vir::Type::I32, seq_cst), .scalar = Scalar::I32};
+}
+
 /* a slot of the object's size, zero: the bytes of the padding compare
    equal */
 Value Lowering::atomic_slot(const AtomicAccess &object, FunctionBuilder &b)
@@ -75,6 +133,14 @@ void Lowering::atomic_load_into(const AtomicAccess &object, Value to,
         b.store(raw, b.atomic_load(bits_at(object, object.address)));
         return;
     }
+    if (is_sixteen(object)) {
+        std::array given = {
+            WideOperand{.value = object.address, .scalar = Scalar::Ptr},
+            memory_order(b)};
+        (void)atomic_sixteen("__atomic_load_16", {given.data(), given.size()},
+                             to, none_value, b);
+        return;
+    }
     std::array given = {
         b.integer(vir::Type::I64, static_cast<int64_t>(object.size)),
         object.address, to, b.integer(vir::Type::I32, seq_cst)};
@@ -89,6 +155,14 @@ void Lowering::atomic_store_from(const AtomicAccess &object, Value from,
         Place raw = bits_at(object, from);
         raw.is_volatile = false;
         b.atomic_store(bits_at(object, object.address), b.load(raw));
+        return;
+    }
+    if (is_sixteen(object)) {
+        std::array given = {
+            WideOperand{.value = object.address, .scalar = Scalar::Ptr},
+            sixteen_bytes(from), memory_order(b)};
+        (void)atomic_sixteen("__atomic_store_16", {given.data(), given.size()},
+                             none_value, none_value, b);
         return;
     }
     std::array given = {
@@ -112,6 +186,15 @@ Value Lowering::atomic_compare_exchange_from(const AtomicAccess &object,
                                               wanted, b.load(made));
         b.store(seen, old);
         return b.compare(Compare::Eq, old, wanted, false);
+    }
+    if (is_sixteen(object)) {
+        std::array given = {
+            WideOperand{.value = object.address, .scalar = Scalar::Ptr},
+            WideOperand{.value = expected, .scalar = Scalar::Ptr},
+            sixteen_bytes(desired), memory_order(b), memory_order(b)};
+        return atomic_sixteen("__atomic_compare_exchange_16",
+                              {given.data(), given.size()}, none_value,
+                              Scalar::Bool, b);
     }
     std::array given = {
         b.integer(vir::Type::I64, static_cast<int64_t>(object.size)),
@@ -185,6 +268,33 @@ Optional<Value> Lowering::atomic_delta(Expression e, Value right,
     return delta;
 }
 
+/* x += y, x++ and the like of an __int128, y an integer: libatomic's own
+   operation, the value before in the slot returned */
+Optional<Value> Lowering::atomic_wide_delta(Expression e, Value right,
+                                            const AtomicAccess &object,
+                                            FunctionBuilder &b)
+{
+    Type value = e.assigned_object().type().atomic_value();
+    Type operand = e.assigned_operand().type();
+    const char *function = sixteen_operation(*e.compound_operator());
+    if (!*function || !is_int128(wide_kind(value)) || object.align < 16 ||
+        !(operand.is_integral() || operand.is_unscoped_enumeration()))
+        return none_value;
+    Value delta = right;
+    if (!is_wide(operand)) {
+        delta = b.slot(16, 16);
+        wide_from_scalar(right, *scalar_of(operand), delta, wide_kind(value),
+                         b);
+    }
+    Value old = b.slot(16, 16);
+    std::array given = {
+        WideOperand{.value = object.address, .scalar = Scalar::Ptr},
+        sixteen_bytes(delta), memory_order(b)};
+    (void)atomic_sixteen(function, {given.data(), given.size()}, old,
+                         none_value, b);
+    return old;
+}
+
 /* [ext:clang_atomic]: E1 = E2 and E1 op= E2 of an atomic E1; the object's
    address, and in `stored` the value stored (a scalar's) or its bytes'
    address */
@@ -233,6 +343,16 @@ Value Lowering::atomic_assign(Expression e, Value &stored, FunctionBuilder &b)
                                         .right = right,
                                         .old_left = old});
         stored = expression(e.assigned_value(), b);
+        return left;
+    }
+    if (Optional<Value> old = atomic_wide_delta(e, right, access, b)) {
+        stored = b.slot(access.size, access.align);
+        last_old_left = *old;
+        Restore<Optional<AssignmentState>> active(
+            assignment, AssignmentState{.operand = e.assigned_operand(),
+                                        .right = right,
+                                        .old_left = *old});
+        initialize_object(e.assigned_value(), stored, false, b);
         return left;
     }
     Value expected = b.slot(access.size, access.align);

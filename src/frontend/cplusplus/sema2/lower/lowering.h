@@ -288,10 +288,10 @@ class Lowering
                              Type type, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value wide_address(Expression e,
                                      codegen::gen::FunctionBuilder &b);
-    codegen::gen::Value helper_call(codegen::gen::Runtime helper,
+    codegen::gen::Value helper_call(codegen::gen::Value callee,
                                     CheckedSpan<const WideOperand> given,
                                     codegen::gen::Signature &call_shape,
-                                    codegen::gen::Scalar scalar,
+                                    Optional<codegen::gen::Scalar> scalar,
                                     Optional<WideKind> result,
                                     Optional<codegen::gen::Value> out,
                                     codegen::gen::FunctionBuilder &b);
@@ -339,6 +339,10 @@ class Lowering
     void float_convert(codegen::gen::Value out, WideKind to,
                        codegen::gen::Value x, WideKind from,
                        codegen::gen::FunctionBuilder &b);
+    void float_arithmetic(BinaryOperator op, WideKind kind,
+                          codegen::gen::Value out, codegen::gen::Value x,
+                          codegen::gen::Value y,
+                          codegen::gen::FunctionBuilder &b);
     void float_binary(Expression e, codegen::gen::Value out,
                       codegen::gen::FunctionBuilder &b);
     void float_negate(codegen::gen::Value out, codegen::gen::Value x,
@@ -476,12 +480,31 @@ class Lowering
         uint32_t align = 4;
         bool lock_free = true;
         bool is_volatile = false;
+        /* [impl.clang]: a builtin's, which calls libatomic's functions of
+           the object's size; a written access calls the generic ones */
+        bool sized = false;
     };
 
   private:
+    Optional<codegen::gen::Value>
+    atomic_wide_delta(Expression e, codegen::gen::Value right,
+                      const AtomicAccess &object,
+                      codegen::gen::FunctionBuilder &b);
     AtomicAccess atomic_access(Type atomic, codegen::gen::Value address) const;
     codegen::gen::Value atomic_slot(const AtomicAccess &object,
                                     codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value atomic_sixteen(const char *name,
+                                       CheckedSpan<const WideOperand> given,
+                                       Optional<codegen::gen::Value> out,
+                                       Optional<codegen::gen::Scalar> result,
+                                       codegen::gen::FunctionBuilder &b);
+    static WideOperand sixteen_bytes(codegen::gen::Value at);
+    static WideOperand memory_order(codegen::gen::FunctionBuilder &b);
+    void atomic_combined_floating(const AtomicOperation &operation,
+                                  WideKind kind, codegen::gen::Value old,
+                                  codegen::gen::Value operand,
+                                  codegen::gen::Value made,
+                                  codegen::gen::FunctionBuilder &b);
     void atomic_load_into(const AtomicAccess &object, codegen::gen::Value to,
                           codegen::gen::FunctionBuilder &b);
     void atomic_store_from(const AtomicAccess &object, codegen::gen::Value from,

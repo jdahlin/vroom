@@ -91,11 +91,10 @@ Value Lowering::wide_address(Expression e, FunctionBuilder &b)
 
 /* a call of a run-time helper of one or two arguments, objects or scalars,
    whose signature has its result */
-Value Lowering::helper_call(Runtime helper,
-                            CheckedSpan<const WideOperand> given,
-                            codegen::gen::Signature &call_shape, Scalar scalar,
-                            Optional<WideKind> result, Optional<Value> out,
-                            FunctionBuilder &b)
+Value Lowering::helper_call(Value callee, CheckedSpan<const WideOperand> given,
+                            codegen::gen::Signature &call_shape,
+                            Optional<Scalar> scalar, Optional<WideKind> result,
+                            Optional<Value> out, FunctionBuilder &b)
 {
     OwnedArray<Value> words;
     for (const WideOperand &operand : given) {
@@ -115,10 +114,9 @@ Value Lowering::helper_call(Runtime helper,
         for (uint32_t i = 0; i < p.pieces; i++)
             words.append(pieces[i]);
     }
-    Value callee = b.symbol_address(codegen::gen::runtime_reference(helper));
     if (!result)
-        return b.call(callee, call_shape, words.data(), words.size(), scalar,
-                      true);
+        return b.call(callee, call_shape, words.data(), words.size(),
+                      scalar.value_or(Scalar::I32), static_cast<bool>(scalar));
     Passing whole = wide_passing(*result, true);
     std::array<Value, 4> pieces;
     b.call(callee, call_shape, words.data(), words.size(), &whole,
@@ -135,7 +133,8 @@ Value Lowering::wide_call(Runtime helper, CheckedSpan<const WideOperand> given,
     if (back_end.windows())
         call_shape.microsoft();
     call_shape.result(scalar);
-    return helper_call(helper, given, call_shape, scalar, none_value,
+    Value callee = b.symbol_address(codegen::gen::runtime_reference(helper));
+    return helper_call(callee, given, call_shape, scalar, none_value,
                        none_value, b);
 }
 
@@ -148,7 +147,8 @@ void Lowering::wide_result(Runtime helper, CheckedSpan<const WideOperand> given,
         call_shape.microsoft();
     Passing whole = wide_passing(kind, true);
     call_shape.result(whole);
-    (void)helper_call(helper, given, call_shape, Scalar::I64, kind, out, b);
+    Value callee = b.symbol_address(codegen::gen::runtime_reference(helper));
+    (void)helper_call(callee, given, call_shape, Scalar::I64, kind, out, b);
 }
 
 /* [conv.integral], [conv.fpint], [conv.bool]: `value` of the scalar `from`

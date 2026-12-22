@@ -548,6 +548,11 @@ symbols; calls between clang's and vcc's objects on x86-64 and arm64).
 
 Differences and refusals that are left:
 
+- An object of 16 bytes aligned to them is reached through libatomic's
+  `__atomic_*_16` where clang calls them (builtins, and `+=`, `-=`, `&=`,
+  `|=`, `^=`, `++`, `--` of an integer), else through the generic ones, on
+  arm64 too (clang's inline `ldaxp`/`stlxp` there).  `++` of an atomic
+  `__float128` calls the generic compare-exchange (clang: `_16`).
 - Every operation is sequentially consistent, whatever order is asked, as
   sema1's (clang weakens them; on arm64 it is `ldr` for a relaxed load).
 - A template argument that `_Atomic(T)` does not take gives the general

@@ -226,25 +226,100 @@ void Lowering::atomic_combined_wide(const AtomicOperation &operation, Value old,
     store_wide(made, lower, upper, false, b);
 }
 
-/* atomic_fetch() of an __int128, whose value is its object */
+/* libatomic's own operation of a 16-byte integer: none of min and max */
+static const char *sixteen_fetch(AtomicOperation::Kind kind)
+{
+    using Kind = AtomicOperation::Kind;
+    switch (kind) {
+    case Kind::Add:
+        return "__atomic_fetch_add_16";
+    case Kind::Sub:
+        return "__atomic_fetch_sub_16";
+    case Kind::And:
+        return "__atomic_fetch_and_16";
+    case Kind::Or:
+        return "__atomic_fetch_or_16";
+    case Kind::Xor:
+        return "__atomic_fetch_xor_16";
+    case Kind::Nand:
+        return "__atomic_fetch_nand_16";
+    case Kind::Min:
+    case Kind::Max:
+        break;
+    }
+    return "";
+}
+
+/* what `operation` makes of the 16-byte floating-point objects at `old` and
+   `operand`, into `made`; min and max as fmin and fmax, a NaN the other */
+void Lowering::atomic_combined_floating(const AtomicOperation &operation,
+                                        WideKind kind, Value old, Value operand,
+                                        Value made, FunctionBuilder &b)
+{
+    using Kind = AtomicOperation::Kind;
+    if (operation.kind == Kind::Add) {
+        float_arithmetic(BinaryOperator::Add, kind, made, old, operand, b);
+        return;
+    }
+    if (operation.kind == Kind::Sub) {
+        float_arithmetic(BinaryOperator::Subtract, kind, made, old, operand, b);
+        return;
+    }
+    Compare order = Compare::Lt;
+    if (operation.kind == Kind::Max)
+        order = Compare::Gt;
+    Value replaces =
+        b.binary(Binary::Or, float_compare(order, operand, old, kind, b),
+                 float_compare(Compare::Ne, old, old, kind, b), false, false);
+    codegen::gen::Label replace = b.label();
+    codegen::gen::Label joined = b.label();
+    b.copy(made, 16, old, 16, 16);
+    b.branch_if(replaces, replace, joined);
+    b.place(replace);
+    b.copy(made, 16, operand, 16, 16);
+    b.branch(joined);
+    b.place(joined);
+}
+
+/* atomic_fetch() of a 16-byte type, whose value is its object */
 Value Lowering::atomic_fetch_wide(const AtomicOperation &operation,
                                   const AtomicAccess &access, Type value,
                                   Value operand, Optional<Value> into,
                                   FunctionBuilder &b)
 {
-    Value expected = b.slot(16, 16);
-    atomic_load_into(access, expected, b);
-    codegen::gen::Label retry = b.label();
-    codegen::gen::Label exchanged = b.label();
-    b.branch(retry);
-    b.place(retry);
-    Value desired = b.slot(16, 16);
-    atomic_combined_wide(operation, expected, operand, desired,
-                         context.is_signed(value.representation()), b);
-    b.branch_if(atomic_compare_exchange_from(access, expected, desired, b),
-                exchanged, retry);
-    b.place(exchanged);
-    Value from = expected;
+    WideKind kind = wide_kind(value);
+    bool is_signed =
+        is_int128(kind) && context.is_signed(value.representation());
+    auto combined = [&](Value old, Value made) {
+        if (is_int128(kind))
+            atomic_combined_wide(operation, old, operand, made, is_signed, b);
+        else
+            atomic_combined_floating(operation, kind, old, operand, made, b);
+    };
+    const char *function = sixteen_fetch(operation.kind);
+    Value from = b.slot(16, 16);
+    Value desired;
+    if (is_int128(kind) && *function && access.align >= 16) {
+        std::array given = {
+            WideOperand{.value = access.address, .scalar = Scalar::Ptr},
+            sixteen_bytes(operand), memory_order(b)};
+        (void)atomic_sixteen(function, {given.data(), given.size()}, from,
+                             none_value, b);
+        desired = b.slot(16, 16);
+        if (operation.after)
+            combined(from, desired);
+    } else {
+        atomic_load_into(access, from, b);
+        codegen::gen::Label retry = b.label();
+        codegen::gen::Label exchanged = b.label();
+        b.branch(retry);
+        b.place(retry);
+        desired = b.slot(16, 16);
+        combined(from, desired);
+        b.branch_if(atomic_compare_exchange_from(access, from, desired, b),
+                    exchanged, retry);
+        b.place(exchanged);
+    }
     if (operation.after)
         from = desired;
     return atomic_result(value, from, 16, into, b);
@@ -363,6 +438,14 @@ void Lowering::atomic_exchange_from(const AtomicAccess &access, Value from,
         b.store({.address = to, .scalar = bits, .align = size}, old);
         return;
     }
+    if (access.sized && access.size == 16 && access.align >= 16) {
+        std::array given = {
+            WideOperand{.value = access.address, .scalar = Scalar::Ptr},
+            sixteen_bytes(from), memory_order(b)};
+        (void)atomic_sixteen("__atomic_exchange_16",
+                             {given.data(), given.size()}, to, none_value, b);
+        return;
+    }
     std::array given = {
         b.integer(vir::Type::I64, static_cast<int64_t>(access.size)),
         access.address, from, to, b.integer(vir::Type::I32, 5)};
@@ -420,7 +503,8 @@ Value Lowering::atomic_call(Expression e, FunctionBuilder &b,
         operands.append({.written = argument, .value = value});
     }
     if (id == BuiltinId::AtomicTestAndSet || id == BuiltinId::AtomicClear) {
-        AtomicAccess byte{.address = operands[0].value, .size = 1, .align = 1};
+        AtomicAccess byte{
+            .address = operands[0].value, .size = 1, .align = 1, .sized = true};
         Value given = atomic_slot(byte, b);
         if (id == BuiltinId::AtomicClear) {
             atomic_store_from(byte, given, b);
@@ -438,6 +522,7 @@ Value Lowering::atomic_call(Expression e, FunctionBuilder &b,
     Type object = operands[0].written.type().as_pointer()->pointee();
     Type value = object.atomic_value();
     AtomicAccess access = atomic_access(object, operands[0].value);
+    access.sized = true;
     if (Optional<AtomicOperation> operation = atomic_operation_of(id))
         return atomic_fetch(
             *operation, access, value, operands[1].value,

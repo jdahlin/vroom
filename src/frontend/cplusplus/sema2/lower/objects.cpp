@@ -392,7 +392,12 @@ void Lowering::initialize_object(Expression initializer, Value at,
         return;
     }
     Type type = initializer.type();
-    if (is_wide(type) && !initializer.is_call() &&
+    /* (a call that is an assignment's operand has been made: wide_value
+       copies its result) */
+    if (is_wide(type) &&
+        (!initializer.is_call() ||
+         (assignment && assignment->operand == initializer) ||
+         (common && common->operand == initializer)) &&
         wide_value(initializer, at, b))
         return;
     if (type.as_vector()) {

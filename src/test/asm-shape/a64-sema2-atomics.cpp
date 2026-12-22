@@ -12,10 +12,13 @@
  * MATCH: store: \t\.inst\t0x889ffc
  * MATCH: add: \t\.inst\t0x885ffc
  * MATCH: add: \t\.inst\t0x880.fc
+ * MATCH: add_wide: __atomic_fetch_add_16
  */
 _Atomic(int) v;
 extern "C" {
 int load() { return v; }
 void store(int x) { v = x; }
 void add(int x) { v += x; }
+_Atomic(__int128) w;
+void add_wide(__int128 x) { w += x; }
 }

@@ -257,31 +257,36 @@ void Lowering::float_binary(Expression e, Value out, FunctionBuilder &b)
     WideKind kind = wide_kind(e.type());
     Value x = wide_address(e.left(), b);
     Value y = wide_address(e.right(), b);
-    Runtime helper = Runtime::Addtf3;
-    vir::X87Op op = vir::X87Op::Add;
-    switch (e.binary_operator()) {
-    case BinaryOperator::Add:
-        break;
-    case BinaryOperator::Subtract:
-        helper = Runtime::Subtf3;
-        op = vir::X87Op::Subtract;
-        break;
-    case BinaryOperator::Multiply:
-        helper = Runtime::Multf3;
-        op = vir::X87Op::Multiply;
-        break;
-    case BinaryOperator::Divide:
-        helper = Runtime::Divtf3;
-        op = vir::X87Op::Divide;
-        break;
-    default:
+    BinaryOperator op = e.binary_operator();
+    if (op != BinaryOperator::Add && op != BinaryOperator::Subtract &&
+        op != BinaryOperator::Multiply && op != BinaryOperator::Divide) {
         refuse(e.where(), "expr",
                "lowering this operator of a floating-point value");
         return;
     }
+    float_arithmetic(op, kind, out, x, y, b);
+}
+
+/* the object at `out`: those at `x` and `y` added, subtracted, multiplied
+   or divided */
+void Lowering::float_arithmetic(BinaryOperator op, WideKind kind, Value out,
+                                Value x, Value y, FunctionBuilder &b)
+{
+    Runtime helper = Runtime::Addtf3;
+    vir::X87Op x87 = vir::X87Op::Add;
+    if (op == BinaryOperator::Subtract) {
+        helper = Runtime::Subtf3;
+        x87 = vir::X87Op::Subtract;
+    } else if (op == BinaryOperator::Multiply) {
+        helper = Runtime::Multf3;
+        x87 = vir::X87Op::Multiply;
+    } else if (op == BinaryOperator::Divide) {
+        helper = Runtime::Divtf3;
+        x87 = vir::X87Op::Divide;
+    }
     if (kind == WideKind::X87) {
         b.copy(out, 16, x, 16, 16);
-        b.x87(vir::Type::Void, out, y, vir::x87_operand(op));
+        b.x87(vir::Type::Void, out, y, vir::x87_operand(x87));
         return;
     }
     std::array given = {WideOperand{.kind = kind, .value = x},
