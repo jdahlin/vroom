@@ -44,7 +44,10 @@ bool ExpressionRules::potentially_throwing(Expression e)
    default member initializer is */
 static bool default_construction_throws(Class c)
 {
-    if (auto declared = c.default_constructor())
+    auto declared = c.default_constructor();
+    /* (/11: a defaulted one without a noexcept-specifier as the implicit) */
+    if (declared && !(declared->is_defaulted() &&
+                      !declared->parameters().noexcept_written()))
         return !declared->parameters().non_throwing();
     uint32_t throwing = 0;
     for (BaseClass base : c.bases())

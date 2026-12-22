@@ -340,10 +340,6 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
         if (parts.other || (!parts.identifier && !parts.template_id))
             return context.not_yet(parts.at, "class.derived",
                                    "this base-specifier");
-        /* [class.mi]/4: a virtual base class */
-        if (parts.virtual_)
-            return context.not_yet(parts.at, "class.mi",
-                                   "a virtual base class");
         SyntaxElement named_at = parts.identifier;
         if (parts.template_id)
             named_at = parts.template_id;
@@ -370,6 +366,7 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
             dependent.append({.type = base_type->stored(),
                               .where = context.location(parts.at),
                               .access = access,
+                              .virtual_ = parts.virtual_,
                               .position = written_before++});
             continue;
         }
@@ -389,8 +386,14 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
         /* [class.derived]/2: "A class-or-decltype shall denote a (possibly
            cv-qualified) class type that is not an incompletely defined
            class" */
-        if (Checked made = TemplateRules(context).complete(*base); !made)
+        if (Checked made = TemplateRules(context).complete(*base); !made) {
+            if (made.failure().why == Failure::Diagnosed)
+                context.note(context.location(named_at),
+                             "in instantiation of template class '{}' "
+                             "requested here",
+                             Declaration(*base));
             return made.failure();
+        }
         if (!base->is_defined())
             return context.ill_formed(named_at, "class.derived",
                                       "base class has incomplete type");
@@ -410,8 +413,10 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
                          Declaration(*base));
             return failed;
         }
-        context.add_base(derived, *base, access, context.location(parts.at));
+        context.add_base(derived, *base, access, context.location(parts.at),
+                         parts.virtual_);
     }
+    context.bases_complete(derived);
     if (!dependent.empty()) {
         ScratchFrame<DependentBaseRecord> made(context.scratch);
         for (DependentBaseRecord base : dependent)
@@ -564,8 +569,12 @@ void DeclarationRules::member_specification(
                     bodies->append(*body);
             },
         });
-        if (context.refusals() != refusals)
+        if (context.refusals() != refusals) {
             context.names_refused(e);
+            if (MemberSimpleDeclaration::accepts(e.kind()) &&
+                syntax::may_change_layout(MemberSimpleDeclaration(e)))
+                context.member_refused(defined);
+        }
         for (Declaration member : context.scope().members_after(before)) {
             context.member_accessed(member, access, access_written);
             if (member.kind() == DeclarationKind::DataMember)
@@ -663,15 +672,15 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
             [&](MemberDeclarator) {},
             [&](MemberDeclaratorWithParts with) {
                 parts = syntax::member_declarator_parts(with);
-                other = with.pure_specifier() || with.requires_clause();
+                other = static_cast<bool>(with.requires_clause());
+                virtuals.pure = SyntaxElement(with.pure_specifier());
                 own_attributes = with.attribute_specifier_seq();
                 virt_specifiers(parts.virt_specifiers, virtuals);
             },
         });
     if (other) {
         context.not_yet(member, "class.mem",
-                        "a member-declarator with a pure-specifier or "
-                        "requires-clause");
+                        "a member-declarator with a requires-clause");
         return;
     }
     if (parts.bit_field && flags.placeholder) {
@@ -718,6 +727,14 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
     }
     if (!constructor_specifiers(flags, *meaning))
         return;
+    /* [class.mem]/1: a pure-specifier is a virtual function's
+       ([class.abstract]/2), of clang's message for another member */
+    if (virtuals.pure && !meaning->function) {
+        context.ill_formed(meaning->id, "class.abstract",
+                           "'{}' is not virtual and cannot be declared pure",
+                           context.name(meaning->id));
+        return;
+    }
     type = meaning->type;
     bool static_ = flags.storage.kind == StorageClass::Static;
     if (parts.initializer && (meaning->function || flags.typedef_)) {

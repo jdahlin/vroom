@@ -120,7 +120,9 @@ void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
         out.signature.result(out.result.scalar);
     if (member)
         out.signature.parameter(Scalar::Ptr);
-    out.parameters_passed = !variadic;
+    if (variadic)
+        out.signature.variadic();
+    out.parameters_passed = true;
     for (Type parameter : parameters) {
         Passed p;
         out.parameters_passed =
@@ -149,11 +151,27 @@ Value Lowering::temporary(Type type, FunctionBuilder &b)
    the destination object" (a call's result is made there, [stmt.return]);
    a glvalue's copy is its bytes ([class.copy.ctor]/14: trivial) */
 void Lowering::initialize_object(Expression initializer, Value at,
-                                 FunctionBuilder &b)
+                                 FunctionBuilder &b,
+                                 Optional<BaseSubobject> base)
 {
     ObjectLayout layout = *context.layout(initializer.type());
-    if (initializer.is_call() ||
-        initializer.kind() == ExpressionKind::Construct) {
+    if (initializer.kind() == ExpressionKind::Construct) {
+        (void)call(initializer, b, at, base);
+        return;
+    }
+    Class c = *initializer.type().as_class();
+    /* [class.mi]/4: any other expression makes a complete object, whose
+       virtual bases are not where the most derived object's are */
+    if (base && c.has_virtual_bases()) {
+        refuse(initializer.where(), "class.base.init",
+               "lowering this initializer of a base class with virtual bases");
+        return;
+    }
+    /* a base's tail padding may hold what comes after it
+       ([abi:class-types], its nvsize) */
+    if (base)
+        layout.size = c.nonvirtual_size();
+    if (initializer.is_call()) {
         (void)call(initializer, b, at);
         return;
     }
@@ -165,7 +183,7 @@ void Lowering::initialize_object(Expression initializer, Value at,
        base, padding as zero bits), then default-initialized */
     case ExpressionKind::ValueInitialize: {
         b.fill(at, layout.alignment, 0, layout.size);
-        default_initialize(*initializer.type().as_class(), at, b);
+        default_initialize(c, at, b, base);
         return;
     }
     case ExpressionKind::LvalueToRvalue: {
@@ -174,8 +192,7 @@ void Lowering::initialize_object(Expression initializer, Value at,
         /* [class.copy.ctor]/14: the subobjects are copied; the virtual
            table pointer is the new object's class's (a base subobject's
            copy, [class.cdtor]/4) */
-        if (auto c = initializer.type().as_class(); c && c->is_polymorphic())
-            store_vtable_pointer(*c, at, b);
+        store_vtable_pointers(c, at, none_value, b);
         return;
     }
     default:

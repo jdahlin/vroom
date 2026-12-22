@@ -226,6 +226,8 @@ class Function : public Declaration
     bool is_virtual() const;
     uint32_t vtable_slot() const;
     bool is_final() const;
+    /* [class.abstract]/2: a pure virtual function */
+    bool is_pure() const;
     /* [class.ctor]/1: a constructor */
     bool is_constructor() const;
     /* [class.base.init]/9: the initializer a constructor's
@@ -253,11 +255,13 @@ class Function : public Declaration
     bool is_nonnull() const;
     /* [class.static.mfct]: a static member */
     void mark_static_member(Context &context);
-    /* [class.virtual]/1: virtual, a member of `of`, in slot `given_slot` of
-       its virtual table (a new one past the last when none:
-       [abi:vtable-components]); /4: final */
-    void mark_virtual(Context &context, Class of, Optional<uint32_t> given_slot,
-                      bool final_);
+    /* [class.virtual]/1: virtual, a member of `of` (its slot in the
+       virtual table is given when the class is complete); /4: final;
+       [class.abstract]/2: pure */
+    void mark_virtual(Context &context, Class of, bool final_, bool pure);
+    /* [abi:vtable-components]: its function slot in its class's virtual
+       table */
+    void assign_vtable_slot(Context &context, uint32_t given);
     /* [dcl.fct.def.general]: defined, with this body */
     void define(Context &context, Statement body, FunctionParameters parameters,
                 Scope parameter_scope);

@@ -47,6 +47,9 @@ struct InitializedEntity {
 class InitializationRules
 {
   public:
+    /* an object of class `c` is initialized at `at`: not of an abstract
+       class, but as a base class subobject */
+    Checked object_made(Location at, Class c);
     explicit InitializationRules(Context &context)
         : context(context), constants(context)
     {
@@ -136,6 +139,10 @@ class InitializationRules
     {
         return default_initialize(at, context.location(at), c);
     }
+    /* the default constructors a constructor of `of` calls for its
+       subobjects, but those `initialized` names, used at `at` */
+    Checked default_initialize_subobjects(
+        Class of, CheckedSpan<const Declaration> initialized, Location at);
     /* [conv.array], [conv.func], [conv.lval]: `e` as a prvalue, an array
        or a function as a pointer */
     Analysed<Expression> pointer_value(Expression e);
@@ -153,7 +160,17 @@ class InitializationRules
     Analysed<Expression> list_initialize(Type destination, BracedInitList list,
                                          bool copy = false);
 
+    /* [conv.ptr]/3, [dcl.init.ref]/4: a conversion from `derived` to its
+       base class `base` a program necessitates, at `at` */
+    Checked base_conversion(Location at, Class derived, Class base);
+
   private:
+    Checked use_default_constructor(Class c, Location at);
+    Analysed<Expression>
+    constructor_call(SyntaxElement written, Location at, Class c, Function best,
+                     const ScratchFrame<Expression> &arguments,
+                     const ScratchFrame<ConversionSequence> &sequences,
+                     bool list_arguments);
     /* [dcl.init.list]/3: a class's object from the braced-init-list's
        `items` (written at `at`) */
     Analysed<Expression>
@@ -198,9 +215,6 @@ class InitializationRules
     Analysed<Expression> class_copy(Expression glvalue);
     Analysed<Expression> converted_value(Type destination,
                                          Expression initializer);
-    /* [conv.ptr]/3, [dcl.init.ref]/4: a conversion from `derived` to its
-       base class `base` a program necessitates, at `at` */
-    Checked base_conversion(Location at, Class derived, Class base);
     Checked pointer_base_conversion(Expression value, Type destination);
     Analysed<Expression> pointer_conversion(Type declared, PointerType pointer,
                                             Expression initializer);

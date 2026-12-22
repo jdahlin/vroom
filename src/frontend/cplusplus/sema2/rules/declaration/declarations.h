@@ -142,6 +142,8 @@ struct DeclSpecifiers {
    and final ([class.mem]/1) */
 struct VirtualSpecifiers {
     SyntaxElement virtual_, override_, final_;
+    /* [class.mem]/1: pure-specifier */
+    SyntaxElement pure;
 };
 
 /* [class.mem]/6: a member function's body, analysed once its class is
@@ -174,6 +176,10 @@ struct DeferredDefault {
 class DeclarationRules
 {
   public:
+    /* [class.virtual] of a class template specialization's member function,
+       as `pattern` is declared */
+    static Checked instantiated_virtual_function(Context &context, Function f,
+                                                 Class of, Function pattern);
     explicit DeclarationRules(Context &context) : context(context)
     {
     }
@@ -536,6 +542,9 @@ class DeclarationRules
        one it overrides, and their rules */
     Checked virtual_function(SyntaxElement id, Function f, Class of,
                              VirtualSpecifiers virtuals);
+    /* ... of a function that overrides those of the bases of `of`: what
+       it must be to override each */
+    static Checked overrides(Context &context, Function f, Class of);
     /* [class.mem]/1: a virt-specifier-seq's override and final */
     void virt_specifiers(SyntaxElement seq, VirtualSpecifiers &out);
     void member_declaration(syntax::MemberSimpleDeclaration written);
@@ -663,6 +672,8 @@ class DeclarationRules
     bool names_constructor(const DeclaratorMeaning &meaning);
     /* [class.base.init]: a constructor's ctor-initializer, if written */
     Checked ctor_initializer(Function constructor, CtorInitializer written);
+    Analysed<Type>
+    mem_initializer_class(Class of, const syntax::MemInitializerParts &parts);
     Checked mem_initializer(Class of, const syntax::MemInitializerParts &parts,
                             OwnedArray<Declaration> &initialized,
                             OwnedArray<Expression> &initializers);

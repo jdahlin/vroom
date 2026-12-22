@@ -50,30 +50,18 @@ void Function::mark_static_member(Context &context)
     record.static_member = true;
 }
 
-/* (the function's slot and its class's count of slots together: the
-   count is where the next slot goes) */
-void Function::mark_virtual(Context &context, Class of,
-                            Optional<uint32_t> given_slot, bool final_)
+void Function::mark_virtual(Context &context, Class of, bool final_, bool pure)
 {
-    uint32_t inherited = 0;
-    if (auto primary = of.primary_base())
-        inherited = primary->vtable_functions();
-    bool destructor = name().is_destructor();
-    auto &owner = context.get_record(of);
-    owner.polymorphic = true;
-    owner.vtable_functions = std::max(owner.vtable_functions, inherited);
+    context.get_record(of).polymorphic = true;
     auto &record = mutable_record(context);
     record.virtual_ = true;
     record.final_ = final_;
-    if (given_slot) {
-        record.vtable_slot = *given_slot;
-        return;
-    }
-    /* (a destructor's two: complete and deleting, [abi:vtable-components]) */
-    record.vtable_slot = owner.vtable_functions;
-    owner.vtable_functions++;
-    if (destructor)
-        owner.vtable_functions++;
+    record.pure = pure;
+}
+
+void Function::assign_vtable_slot(Context &context, uint32_t given)
+{
+    mutable_record(context).vtable_slot = given;
 }
 
 void Function::define(Context &context, Statement body,
@@ -84,6 +72,11 @@ void Function::define(Context &context, Statement body,
     record.body = body.index();
     record.definition_parameters = parameters;
     record.parameter_scope = parameter_scope.index();
+    /* (its class's virtual tables are used by a constructor or destructor,
+       or emitted with a key function) */
+    bool structor = is_constructor() || name().is_destructor();
+    if (auto of = object_class(); of && (structor || is_virtual()))
+        context.mark_constructed(*of, where());
 }
 
 void Function::mark_deleted(Context &context)
@@ -91,6 +84,9 @@ void Function::mark_deleted(Context &context)
     context.get_declaration(*this).defined = true;
     auto &record = mutable_record(context);
     record.deleted = true;
+    /* [dcl.fct.def.delete]/4: "A deleted function is implicitly an inline
+       function" */
+    mark_inline(context);
 }
 
 void Function::mark_constructor_template_of(Context &context, Class of)
@@ -166,6 +162,9 @@ void Function::mark_defaulted_in(Context &context, Class of)
 {
     context.get_declaration(*this).defined = true;
     mutable_record(context).defaulted = true;
+    /* [dcl.fct.def.default]/3: "A function explicitly defaulted on its
+       first declaration is implicitly inline" */
+    mark_inline(context);
     /* [class.dtor]/8: trivial "if it is not user-provided and if: the
        destructor is not virtual" and its subobjects' are */
     if (name().is_destructor()) {

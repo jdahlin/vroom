@@ -245,12 +245,13 @@ Symbol BackEnd::defined_data(const char *name, size_t length,
                              const uint8_t *bytes, uint32_t size,
                              uint32_t alignment,
                              CheckedSpan<const cc::RawRelocation> relocations,
-                             bool vague)
+                             bool vague, bool kept)
 {
     uint32_t flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagDefined;
     if (vague)
-        flags |= cc::AstSymbolFlagLinkonce | cc::AstSymbolFlagWeak |
-                 cc::AstSymbolFlagComdat;
+        flags |= cc::AstSymbolFlagWeak | cc::AstSymbolFlagComdat;
+    if (vague && !kept)
+        flags |= cc::AstSymbolFlagLinkonce;
     cc::AstQualifiedType type = cc::ast_builder_type_qualified(
         &unit, bytes_type(unit, size), cc::AstQualifierConst);
     uint32_t s =

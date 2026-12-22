@@ -18,6 +18,7 @@
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../class/access.h"
+#include "../class/member-lookup.h"
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
@@ -526,7 +527,8 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     /* [temp.inst]/4: a member function of the specialization the pattern
        calls is used, its definition instantiated */
     if (!same_declaration)
-        if (auto function = renamed->as_function())
+        if (auto function = renamed->as_function();
+            function && (!function->is_pure() || pattern.is_qualified_call()))
             if (Checked defined = TemplateRules(context).define(*function);
                 !defined)
                 return defined.failure();
@@ -565,19 +567,31 @@ Substitution::scoped_call(Expression callee, Location at,
         return context.ill_formed(at, "basic.lookup.qual",
                                   "no member named '{}' in '{}'", name,
                                   Declaration(*c));
-    for (Declaration d : *found) {
-        auto f = d.as_function();
-        if (!f || f->object_class())
+    for (Declaration d : *found)
+        if (!d.as_function() && !d.as_template())
             return context.not_yet(at, "class.qual",
-                                   "a qualified call of a non-static "
-                                   "member of a class");
-    }
+                                   "a qualified call of a member other than "
+                                   "a function");
     ScratchFrame<Expression> call_arguments(context.scratch);
     for (uint32_t i = 1; i < operands.size(); i++)
         call_arguments.append(operands[i]);
     ScratchFrame<SyntaxElement> written(context.scratch);
-    return ExpressionRules(context).named_call(
-        SyntaxElement(), at, name, *found, false, call_arguments, written);
+    ExpressionRules expressions(context);
+    if (names_non_static_member(*found) &&
+        expressions.implies_object(*found->first())) {
+        auto object = expressions.implicit_object(at, *found->first());
+        if (!object)
+            return object.failure();
+        auto target = expressions.member_lookup(at, SyntaxElement(), at,
+                                                *object, name, false, *c);
+        if (!target)
+            return target.failure();
+        return expressions.member_function_call(
+            SyntaxElement(), at, name, target->object, target->found,
+            call_arguments, written, at, none_value, true);
+    }
+    return expressions.named_call(SyntaxElement(), at, name, *found, false,
+                                  call_arguments, written);
 }
 
 Analysed<Expression> Substitution::scoped_name(Expression pattern)
@@ -714,7 +728,9 @@ Substitution::dependent(Expression pattern,
     }
     case DependentForm::Construct: {
         /* [dcl.init]/17.6.2, /16.3: T(args) direct-initialized */
-        if (pattern.dependent_operator() != 0)
+        auto written =
+            static_cast<DependentConstruct>(pattern.dependent_operator());
+        if (written == DependentConstruct::Braced)
             return context.not_yet(at, "temp.inst", "T{args} instantiated");
         auto destination_substituted = type(pattern.type());
         if (!destination_substituted)
@@ -724,8 +740,11 @@ Substitution::dependent(Expression pattern,
             return context.ill_formed(at, "temp.inst",
                                       "a type invalid with the template's "
                                       "arguments");
-        InitializationRules initialization(
-            context, {.kind = InitializedEntity::Kind::Variable, .place = at});
+        InitializedEntity::Kind kind = InitializedEntity::Kind::Variable;
+        if (written == DependentConstruct::Subobject)
+            kind = InitializedEntity::Kind::Base;
+        InitializationRules initialization(context,
+                                           {.kind = kind, .place = at});
         ScratchFrame<Expression> given(context.scratch);
         for (Expression operand : operands)
             given.append(operand);
@@ -808,6 +827,17 @@ Substitution::dependent(Expression pattern,
                                        "template's definition in a "
                                        "nearer scope");
         }
+        /* [temp.dep.type]/5: a member of the current instantiation: the
+           specialization's */
+        if (auto first = found.first())
+            if (auto owner = first->scope().owner())
+                if (auto instance = instance_of(*owner)) {
+                    auto members =
+                        MemberLookupRules(context).lookup(*instance, name, at);
+                    if (!members)
+                        return members.failure();
+                    found = members->found;
+                }
         for (Declaration d : found)
             if (!d.as_function() && !d.as_template())
                 return context.not_yet(at, "temp.dep.candidate",
@@ -842,6 +872,20 @@ Substitution::dependent(Expression pattern,
         for (uint32_t i = 1; i < operands.size(); i++)
             call_arguments.append(operands[i]);
         ScratchFrame<SyntaxElement> written(context.scratch);
+        /* [over.call.func]/3: of members, the implied object is (*this) */
+        if (names_non_static_member(found) &&
+            expressions.implies_object(*found.first())) {
+            if (explicit_)
+                return context.not_yet(at, "temp.arg.explicit",
+                                       "a member template-id called in an "
+                                       "instantiation");
+            auto object = expressions.implicit_object(at, *found.first());
+            if (!object)
+                return object.failure();
+            return expressions.member_function_call(
+                SyntaxElement(), at, name, *object, found, call_arguments,
+                written, at);
+        }
         Optional<CheckedSpan<const TemplateArgument>> given;
         if (explicit_)
             given = CheckedSpan<const TemplateArgument>(specified.span());

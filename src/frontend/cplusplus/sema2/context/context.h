@@ -61,6 +61,12 @@ class EnumerationCompletion
     }
 };
 
+/* a class the program makes objects of, and where first */
+struct ConstructedClass {
+    Class class_;
+    Location at;
+};
+
 class Context : public Diagnostics
 {
   public:
@@ -390,6 +396,18 @@ class Context : public Diagnostics
        state is the function's: Function::explicitly) */
     uint32_t explicit_instantiation_count() const;
     Function explicit_instantiation(uint32_t i) const;
+    /* [temp.inst]/11: "it is unspecified whether or not an implementation
+       implicitly instantiates a virtual member function of a class
+       template if the virtual member function would not otherwise be
+       instantiated": those of the classes a program makes objects of are,
+       at its end ([impl.clang]).  `c` is one, and so are its bases and its
+       members' classes; they are listed in the order marked */
+    void mark_constructed(Class c, Location at);
+    uint32_t constructed_count() const;
+    /* its default constructor is called for a subobject; false: known */
+    bool mark_default_constructed(Class c);
+    void set_default_construction(Class c, Expression call);
+    ConstructedClass constructed(uint32_t i) const;
     /* [temp.param]/13: a redeclaration's default template-arguments merged
        into the template's; [basic.def]: a definition of it */
     void redeclare_template(Template declared,
@@ -438,7 +456,18 @@ class Context : public Diagnostics
     /* [class.derived]/2: `base` is the next direct base class of
        `derived`, of `access` ([class.access.base]/1) */
     void add_base(Class derived, Class base, MemberAccess access,
-                  Location where);
+                  Location where, bool virtual_ = false);
+    /* [class.derived]: the direct base classes of `derived` are all added
+       (its members come next): its virtual base classes ([class.mi]/4)
+       and its primary base ([abi:class-types]) are known */
+    void bases_complete(Class derived);
+    /* [impl.sema2]: a member of `c` was refused: it gets no layout */
+    void member_refused(Class c);
+    /* [abi:vtable-components]: the slots of the virtual functions of
+       `defined`, laid out: its primary base's first, then one for each
+       function that overrides none of those, or whose result needs an
+       adjustment to be theirs */
+    void assign_vtable_slots(Class defined);
     /* [class.mem]/7: the class is complete at the closing }, where it is
        laid out ([abi:class-types]) */
     void define_class(Class defined);
@@ -601,6 +630,7 @@ class Context : public Diagnostics
     void enter_block();
     Storage storage;
     Table<Index<struct ExplicitTag>, DeclarationIndex> explicit_instantiations;
+    OwnedArray<ConstructedClass> constructed_classes;
     Scope current;
     /* [basic.scope.namespace]/4: the first region made */
     Scope global;

@@ -18,6 +18,7 @@
 #include "../../context/specializations.h"
 #include "../../context/expression-nodes.h"
 #include "../initialization/initialization.h"
+#include "../declaration/declarations.h"
 
 namespace cplusplus::sema2
 {
@@ -66,6 +67,32 @@ Checked TemplateRules::define(Function used)
         state = Instantiation::Unsupported;
     published.instantiation(used, state);
     return made;
+}
+
+void TemplateRules::define_constructed_members()
+{
+    /* (a body defined may make more) */
+    for (uint32_t i = 0; i < context.constructed_count(); i++) {
+        ConstructedClass made = context.constructed(i);
+        for (Declaration d : made.class_.members()) {
+            auto f = d.as_function();
+            if (!f || !f->instantiated_from())
+                continue;
+            /* [basic.def.odr]/7: "A virtual member function is odr-used if
+               it is not pure"; [class.dtor]/12: a destructor, pure too */
+            bool used =
+                f->name().is_destructor() || (f->is_virtual() && !f->is_pure());
+            if (!used)
+                continue;
+            /* (a failure is reported, and the function's state) */
+            Checked defined = define(*f);
+            if (!defined && defined.failure().why == Failure::Diagnosed)
+                context.note(made.at,
+                             "in instantiation of member function '{}' "
+                             "requested here",
+                             d);
+        }
+    }
 }
 
 Analysed<Expression>
@@ -204,8 +231,11 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
         for (MemberInitializer initializer : pattern.initializers()) {
             Declaration target = initializer.target;
             if (auto base = target.as_class()) {
-                auto made_substituted =
-                    substitution.type(Type::of_class(*base));
+                /* (a base of a dependent type: its initializer's) */
+                Type named = Type::of_class(*base);
+                if (initializer.initializer.type().is_dependent())
+                    named = initializer.initializer.type();
+                auto made_substituted = substitution.type(named);
                 if (!made_substituted)
                     return made_substituted.failure();
                 Optional<Type> made = *made_substituted;
@@ -256,7 +286,9 @@ bool TemplateRules::enclose(Template of, Substitution &substitution)
         return false;
     Class made = *owner->as_class();
     Optional<Specialization> of_class = made.specialization();
-    if (!of_class)
+    /* ([temp.expl.spec]/5: an explicit specialization's members are its own,
+       of no template of the class's) */
+    if (!of_class || made.explicitly() == Explicitly::Specialized)
         return false;
     Template class_template = of_class->of();
     substitution.enclosing(class_template.depth(), *of_class);
@@ -635,6 +667,7 @@ TemplateRules::instantiate_class(Template of, Class pattern, Class made,
         Class base;
         MemberAccess access;
         Location where;
+        bool virtual_;
     };
     OwnedArray<MadeBase> bases;
     uint32_t next_dependent = 0;
@@ -646,18 +679,21 @@ TemplateRules::instantiate_class(Template of, Class pattern, Class made,
         Type pattern_type = Type::placeholder();
         MemberAccess access = MemberAccess::Public;
         Location where = pattern.where();
+        bool virtual_ = false;
         if (next_dependent < pattern.dependent_base_count() &&
             pattern.dependent_base(next_dependent).position == written) {
             Class::DependentBase d = pattern.dependent_base(next_dependent++);
             pattern_type = d.type;
             access = d.access;
             where = d.where;
+            virtual_ = d.virtual_;
         } else {
             BaseClass b = *plain_base;
             ++plain_base;
             pattern_type = Type::of_class(b.base);
             access = b.access;
             where = b.where;
+            virtual_ = b.virtual_;
         }
         written++;
         auto type_substituted = substitution.type(pattern_type);
@@ -674,10 +710,15 @@ TemplateRules::instantiate_class(Template of, Class pattern, Class made,
         if (!base.is_defined())
             return context.ill_formed(where, "class.derived",
                                       "base class has incomplete type");
-        bases.append({.base = base, .access = access, .where = where});
+        bases.append({.base = base,
+                      .access = access,
+                      .where = where,
+                      .virtual_ = virtual_});
     }
     for (MadeBase base : bases)
-        context.add_base(made, base.base, base.access, base.where);
+        context.add_base(made, base.base, base.access, base.where,
+                         base.virtual_);
+    context.bases_complete(made);
     {
         /* [temp.inst]/3: "The implicit instantiation of a class template
            specialization causes the implicit instantiation of the
@@ -711,9 +752,10 @@ TemplateRules::instantiate_class(Template of, Class pattern, Class made,
             return value.failure();
         context.default_member_initializer(*data, *value);
     }
-    /* (the destructor's body now: nothing chooses it where it is called,
-       [class.dtor]/14) */
-    if (auto destructor = made.provided_destructor())
+    /* (a constexpr destructor's body now, for constant evaluation; another
+       one's when an object is known to be made, [temp.inst]/4) */
+    if (auto destructor = made.provided_destructor();
+        destructor && destructor->constexpr_kind() != ConstexprKind::None)
         if (Checked defined = define(*destructor); !defined)
             return defined.failure();
     return done;
@@ -746,9 +788,6 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         return done;
     }
     if (auto function = member.as_function()) {
-        if (function->is_virtual())
-            return context.not_yet(at, "class.virtual",
-                                   "a virtual function of a class template");
         auto returns_substituted = substitution.type(function->return_type());
         if (!returns_substituted)
             return returns_substituted.failure();
@@ -773,6 +812,12 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             declared.mark_destructor_of(context, made);
         else if (function->is_constructor())
             declared.mark_constructor_of(context, made);
+        if (declared.object_class() && !declared.is_constructor())
+            if (Checked checked =
+                    DeclarationRules::instantiated_virtual_function(
+                        context, declared, made, *function);
+                !checked)
+                return checked.failure();
         if (function->is_defaulted())
             declared.mark_defaulted_in(context, made);
         if (function->is_deleted())

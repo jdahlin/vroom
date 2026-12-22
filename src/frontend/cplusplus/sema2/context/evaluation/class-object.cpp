@@ -250,6 +250,9 @@ EvaluationResult Evaluator::default_initialize(uint32_t slot, Class c,
 EvaluationResult Evaluator::member_initializers(Function f, Class c,
                                                 uint32_t slot, Expression at)
 {
+    /* /6: a delegating constructor */
+    if (auto target = f.member_initializer(c))
+        return initialize(slot, target->type(), *target);
     for (BaseClass base : c.bases()) {
         auto offset = base_slot(c, base.base);
         if (!offset)

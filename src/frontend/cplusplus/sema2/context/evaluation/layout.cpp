@@ -18,7 +18,8 @@ bool holds_value(Type type)
 
 Optional<uint32_t> class_slot_count(Class c)
 {
-    if (c.is_polymorphic())
+    /* (a virtual table pointer is no slot of the model) */
+    if (c.is_dynamic())
         return none_value;
     uint32_t count = 0;
     for (BaseClass base : c.bases()) {

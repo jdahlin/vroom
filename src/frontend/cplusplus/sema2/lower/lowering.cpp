@@ -90,6 +90,37 @@ static bool defined_where_used(Function f)
     return f.is_inline() || f.constexpr_kind() != ConstexprKind::None;
 }
 
+/* [temp.inst]: a specialization, or a member of one, made for its uses */
+static bool is_implicit_instantiation(Function f)
+{
+    return f.explicitly() == Explicitly::No &&
+           (f.specialization() || f.instantiated_from());
+}
+
+/* [impl.clang]: whether anything a destructor of `of` with this body runs
+   could look at the virtual table pointers: not of a final class (they are
+   its own already), nor with an empty body and members whose destructors
+   are trivial */
+static bool calls_virtual_functions(Class of, Statement body)
+{
+    if (of.is_final())
+        return false;
+    bool runs = body.kind() != StatementKind::Compound;
+    if (!runs)
+        for (Statement inner : body.statements())
+            runs = runs || inner.kind() != StatementKind::Expression ||
+                   inner.operand();
+    for (Declaration d : of.members())
+        if (auto member = d.as_data_member()) {
+            Type type = member->type();
+            while (auto array = type.as_array())
+                type = array->element();
+            auto inner = type.as_class();
+            runs = runs || (inner && inner->has_nontrivial_destructor());
+        }
+    return runs;
+}
+
 void Lowering::translation_unit()
 {
     /* (the analysis is done: every declaration is made) */
@@ -107,19 +138,30 @@ void Lowering::translation_unit()
        it is walked) */
     uint32_t next = 0;
     uint32_t next_implicit = 0;
-    uint32_t next_deleting = 0;
-    while (next < inline_used.size() ||
-           next_implicit < implicit_members.size() ||
-           next_deleting < deleting_bodies.size()) {
+    uint32_t next_destructor = 0;
+    uint32_t next_constructor = 0;
+    uint32_t next_thunk = 0;
+    /* (each a copy: a body may append to its list) */
+    for (;;) {
         if (next < inline_used.size()) {
             function(inline_used[next++]);
-        } else if (next_deleting < deleting_bodies.size()) {
-            DeletingBody body = deleting_bodies[next_deleting++];
-            deleting_body(body);
-        } else {
-            /* (a copy: the body may append to the list) */
+        } else if (next_destructor < destructor_bodies.size()) {
+            DestructorBody body = destructor_bodies[next_destructor++];
+            destructor_body(body);
+        } else if (next_constructor < complete_constructors.size()) {
+            CompleteConstructor made =
+                complete_constructors[next_constructor++];
+            if (made.emitted)
+                function(made.function, made.symbol);
+        } else if (next_thunk < thunks.size()) {
+            ThunkBody body = thunks[next_thunk++];
+            if (body.emitted)
+                thunk_body(body);
+        } else if (next_implicit < implicit_members.size()) {
             ImplicitMember member = implicit_members[next_implicit++];
             implicit_member_body(member);
+        } else {
+            break;
         }
     }
 }
@@ -130,24 +172,45 @@ void Lowering::translation_unit()
    deleted is implicitly defined when it is odr-used"; each "an inline
    public member of its class" ([class.default.ctor]/1, [class.dtor]/2):
    weak, in each unit that uses it ([abi:vague]) */
-Symbol Lowering::implicit_member(Class c, bool destructor)
+Symbol Lowering::implicit_member(Class c, bool destructor, bool complete)
 {
+    if (!c.has_virtual_bases())
+        complete = false;
     for (const ImplicitMember &made : implicit_members)
-        if (made.of == c && made.destructor == destructor)
+        if (made.of == c && made.destructor == destructor &&
+            made.complete == complete)
             return made.symbol;
+    itanium::Terminal variant = itanium::Terminal::C2BaseConstructor;
+    if (destructor)
+        variant = itanium::Terminal::D2BaseDestructor;
+    else if (complete)
+        variant = itanium::Terminal::C1CompleteConstructor;
     OwnedBuffer name;
-    Mangler(context, name.get()).implicit_member_symbol(c, destructor);
+    Mangler(context, name.get()).implicit_member_symbol(c, variant);
     Symbol made = back_end.inline_function(name.data(), name.size());
-    implicit_members.append(
-        {.of = c, .destructor = destructor, .symbol = made});
+    implicit_members.append({.of = c,
+                             .destructor = destructor,
+                             .complete = complete,
+                             .symbol = made});
     return made;
+}
+
+/* (a VTT is an array of pointers) */
+void Lowering::vtt_parameter(Class c, bool complete,
+                             OwnedArray<Type> &out) const
+{
+    if (!complete && c.has_virtual_bases())
+        out.append(
+            context.pointer_to(Type::fundamental(FundamentalType::Void)));
 }
 
 void Lowering::implicit_member_body(const ImplicitMember &member)
 {
     AbiSignature abi;
-    abi_signature(Type::fundamental(FundamentalType::Void), {}, false, true,
-                  abi);
+    OwnedArray<Type> parameters;
+    vtt_parameter(member.of, member.complete, parameters);
+    abi_signature(Type::fundamental(FundamentalType::Void), parameters, false,
+                  true, abi);
     vir::Function built{};
     popcount_instruction = back_end.has_popcount(member.symbol);
     FunctionBuilder b(&built, back_end.target(), member.symbol.reference(),
@@ -160,24 +223,33 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     live.resize(0);
     failed = false;
     this_value = b.parameter(0, Scalar::Ptr);
+    vtt_value = none_value;
+    if (!parameters.empty())
+        vtt_value = b.parameter(1, Scalar::Ptr);
     /* [class.cdtor]/4: the destructor's own class's virtual functions */
-    if (member.destructor && member.of.is_polymorphic())
-        store_vtable_pointer(member.of, *this_value, b);
-    if (member.destructor)
+    if (member.destructor) {
+        store_vtable_pointers(member.of, *this_value, vtt_value, b);
         destroy_subobjects(member.of, *this_value, b);
-    else
-        initialize_subobjects(member.of, *this_value, none_value, b);
+    } else {
+        initialize_subobjects(member.of, *this_value, none_value,
+                              member.complete, b);
+    }
     if (failed)
         return;
     b.return_void();
+    finish_body(member.of.where(), member.symbol, built, b);
+}
+
+void Lowering::finish_body(Location at, Symbol symbol, vir::Function &built,
+                           FunctionBuilder &b)
+{
     if (!b.finish()) {
-        context.not_yet(member.of.where(), "implimits",
-                        "a function past a VIR limit");
+        context.not_yet(at, "implimits", "a function past a VIR limit");
         return;
     }
     codegen::gen::NamedBlocks named;
     b.take_named_blocks(named);
-    back_end.function_body(member.symbol, built, named);
+    back_end.function_body(symbol, built, named);
 }
 
 void Lowering::scope(Scope region, bool functions)
@@ -219,10 +291,18 @@ void Lowering::function(Function f, Optional<Symbol> as)
        another function, a body may not read one (refused there) */
     Type returns = f.return_type();
     ParameterList parameters = f.definition_parameters();
+    /* [abi:mangling-special-ctor-dtor]: `as` is a complete object
+       constructor's or destructor's symbol, f's own the base object one's */
+    Optional<Class> of = f.object_class();
+    bool complete = as.has_value();
+    bool structor = f.is_constructor() || f.name().is_destructor();
     OwnedArray<Type> parameter_types;
+    if (structor)
+        vtt_parameter(*of, complete, parameter_types);
+    uint32_t first_parameter = parameter_types.size();
     for (Parameter parameter : parameters)
         parameter_types.append(parameter.type);
-    bool member = static_cast<bool>(f.object_class());
+    bool member = of.has_value();
     AbiSignature abi;
     abi_signature(returns, parameter_types, parameters.variadic(), member, abi);
     if (!abi.result_passed) {
@@ -239,6 +319,8 @@ void Lowering::function(Function f, Optional<Symbol> as)
     popcount_instruction = back_end.has_popcount(symbol);
     FunctionBuilder b(&built, back_end.target(), symbol.reference(), signature,
                       back_end.windows());
+    if (parameters.variadic())
+        b.variadic();
     locals.clear();
     locals.resize_zeroed(context.next_declaration());
     lowered = f;
@@ -253,24 +335,26 @@ void Lowering::function(Function f, Optional<Symbol> as)
         result_object = b.result_pointer();
     if (member)
         this_value = b.parameter(0, Scalar::Ptr);
+    vtt_value = none_value;
+    if (first_parameter)
+        vtt_value = b.parameter(1, Scalar::Ptr);
     if (passed_parameters)
-        parameter_slots(f, passed, b);
+        parameter_slots(f, passed, first_parameter, b);
     /* [class.base.init]/13: a constructor initializes the bases, then the
        members, before its compound-statement */
     if (f.is_constructor())
-        initialize_subobjects(*f.object_class(), *this_value, f, b);
+        initialize_subobjects(*of, *this_value, f, complete, b);
     /* [class.cdtor]/4: "When a virtual function is called directly or
        indirectly from a constructor or from a destructor ... the function
        called is the final overrider in the constructor’s or destructor’s
        class" */
-    Optional<Class> of = f.object_class();
-    if (f.name().is_destructor() && of->is_polymorphic())
-        store_vtable_pointer(*of, *this_value, b);
+    if (f.name().is_destructor() && calls_virtual_functions(*of, *body))
+        store_vtable_pointers(*of, *this_value, vtt_value, b);
     /* [abi:vague-vtable]: the virtual table with its key function */
     if (of && !as) {
         auto key = key_function(*of);
         if (key && *key == f)
-            (void)vtable_symbol(*of);
+            define_tables(*of);
     }
     statement(*body, b);
     if (failed)
@@ -294,32 +378,43 @@ void Lowering::function(Function f, Optional<Symbol> as)
         } else
             b.trap();
     }
-    if (!b.finish()) {
-        context.not_yet(f.where(), "implimits", "a function past a VIR limit");
+    finish_body(f.where(), symbol, built, b);
+    if (as || defined_where_used(f) || !of)
         return;
-    }
-    codegen::gen::NamedBlocks named;
-    b.take_named_blocks(named);
-    back_end.function_body(symbol, built, named);
-    /* [abi:mangling-special-ctor-dtor]: of a class without virtual bases
-       the complete object constructor (C1) is the base object
-       constructor's (C2) body ([impl.clang]: an alias of it; another copy
-       here, the back end making no alias); an inline one's C1 is made
-       where it is used, which calls only C2 */
-    if ((f.is_constructor() || f.name().is_destructor()) && !as &&
-        !defined_where_used(f)) {
+    /* a function of external linkage: the variants another unit may call
+       are defined with it.  [abi:mangling-special-ctor-dtor]: of a class
+       without virtual bases the complete object constructor (C1) is the
+       base object constructor's (C2) body ([impl.clang]: an alias of it;
+       another copy here, the back end making no alias); an inline one's C1
+       is made where it is used, which calls only C2 */
+    if (structor && !of->has_virtual_bases()) {
         OwnedBuffer name;
         Mangler(context, name.get()).complete_constructor_symbol(f);
         function(f, back_end.defined_function(name.data(), name.size(),
                                               f.has_internal_linkage()));
+    } else if (f.is_constructor()) {
+        (void)constructor_symbol(f, true);
+    } else if (structor) {
+        (void)destructor_symbol(*of, true);
     }
+    if (!f.is_virtual())
+        return;
+    if (structor)
+        (void)deleting_destructor(*of);
+    VtableLayout layout(
+        {.of = *of, .within = *of, .at = 0, .is_virtual = false});
+    for (const VtableComponent &entry : layout.components)
+        if (entry.thunk.any() && entry.function && *entry.function == f)
+            (void)thunk_symbol(entry);
 }
 
 /* [basic.scope.param]/1: each named parameter is a variable of the
    function parameter scope, in order: its incoming value stored in its
-   own slot (every parameter is read before any other instruction) */
+   own slot (every parameter is read before any other instruction);
+   `implicit`: how many of `passed` come before the declared ones (a
+   VTT) */
 void Lowering::parameter_slots(Function f, const OwnedArray<Passed> &passed,
-                               FunctionBuilder &b)
+                               uint32_t implicit, FunctionBuilder &b)
 {
     /* each group's pieces: a scalar's, an object's in registers, or the
        address of one passed in memory (SPEC-vir.md 9.3) */
@@ -344,8 +439,9 @@ void Lowering::parameter_slots(Function f, const OwnedArray<Passed> &passed,
     }
     /* (the named parameters' variables, in the order of the list) */
     Scope::Members variable = f.parameter_scope()->begin();
-    for (auto [parameter, p, pieces] :
-         std::views::zip(f.definition_parameters(), passed, first)) {
+    for (auto [parameter, p, pieces] : std::views::zip(
+             f.definition_parameters(), std::views::drop(passed, implicit),
+             std::views::drop(first, implicit))) {
         if (!parameter.name)
             continue;
         /* an object of class type: the caller's copy in memory, or a
@@ -870,6 +966,10 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
                    "lowering a static local of class type");
             return;
         }
+        if (!context.layout(v.type())) {
+            refuse(v.where(), "class.mem", "the layout of this class");
+            return;
+        }
         Value object = temporary(v.type(), b);
         locals[v.index()] = object;
         uint32_t mark = live.size();
@@ -923,41 +1023,43 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
    by a user-written default constructor for that class with no
    ctor-initializer and an empty compound-statement"; a declared one is
    called */
-void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b)
+void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b,
+                                  Optional<BaseSubobject> base)
 {
-    if (!c.default_constructor_is_implicit()) {
-        call_default_constructor(c, at, b);
+    if (c.default_constructor_is_implicit()) {
+        if (!c.has_trivial_default_constructor())
+            call_constructor(implicit_member(c, false, !base), at, b, base);
         return;
     }
-    if (c.has_trivial_default_constructor())
-        return;
-    call_constructor(implicit_member(c, false), at, b);
-}
-
-/* [class.default.ctor]/1: the class's default constructor, called for the
-   object at `at` (the analysis found it exists, [class.default.ctor]/2) */
-void Lowering::call_default_constructor(Class c, Value at, FunctionBuilder &b)
-{
+    /* [class.default.ctor]/1 (the analysis found it exists, /2) */
     auto constructor = c.default_constructor();
     if (!constructor) {
         refuse(c.where(), "class.default.ctor",
                "lowering a class without a default constructor");
         return;
     }
-    call_constructor(function_symbol(*constructor), at, b);
+    /* [dcl.fct.default]/9: "A default argument is evaluated each time the
+       function is called with no argument for the corresponding parameter" */
+    if (auto construction = c.default_construction()) {
+        (void)call(*construction, b, at, base);
+        return;
+    }
+    if (!constructor->parameters().empty()) {
+        refuse(c.where(), "dcl.fct.default",
+               "lowering these default arguments of a default constructor");
+        return;
+    }
+    call_constructor(constructor_symbol(*constructor, !base), at, b, base);
 }
 
 /* [class.dtor]/15: "A destructor is invoked implicitly ... for a
    constructed object with automatic storage duration ... when the block
    in which an object is created exits"; a trivial one, never */
-void Lowering::destroy(Class c, Value at, FunctionBuilder &b)
+void Lowering::destroy(Class c, Value at, FunctionBuilder &b,
+                       Optional<BaseSubobject> base)
 {
-    if (!c.has_nontrivial_destructor())
-        return;
-    if (auto declared = c.provided_destructor())
-        call_constructor(function_symbol(*declared), at, b);
-    else
-        call_constructor(implicit_member(c, true), at, b);
+    if (c.has_nontrivial_destructor())
+        call_constructor(destructor_symbol(c, !base), at, b, base);
 }
 
 void Lowering::destroy_live(uint32_t mark, FunctionBuilder &b)
@@ -993,7 +1095,8 @@ void Lowering::destroy_subobjects(Class c, Value at, FunctionBuilder &b)
 {
     OwnedArray<DataMember> members;
     for (Declaration d : c.members())
-        if (auto member = d.as_data_member())
+        if (auto member = d.as_data_member();
+            member && c.key() != ClassKey::Union)
             members.append(*member);
     for (DataMember member : std::views::reverse(members)) {
         Type type = member.type();
@@ -1016,23 +1119,88 @@ void Lowering::destroy_subobjects(Class c, Value at, FunctionBuilder &b)
         destroy(*inner, place, b);
     }
     for (BaseClass base : std::views::reverse(c.bases())) {
+        if (base.virtual_ || !base.base.has_nontrivial_destructor())
+            continue;
         Value place = at;
         if (base.offset)
             place = b.offset(at, static_cast<int64_t>(base.offset));
-        destroy(base.base, place, b);
+        destroy(base.base, place, b,
+                base_subobject(c, base.base, base.offset, b));
     }
 }
 
-/* a call of a constructor without parameters for the object at `at` */
+/* a call of a constructor without parameters, or a destructor, for the
+   object at `at` */
 void Lowering::call_constructor(Symbol constructor, Value at,
-                                FunctionBuilder &b)
+                                FunctionBuilder &b,
+                                Optional<BaseSubobject> base)
 {
+    OwnedArray<Type> parameters;
+    std::array<Value, 2> arguments = {b.to_piece(at, Scalar::Ptr), Value{}};
+    uint32_t count = 1;
+    if (base && base->vtt) {
+        parameters.append(
+            context.pointer_to(Type::fundamental(FundamentalType::Void)));
+        arguments[count++] = b.to_piece(*base->vtt, Scalar::Ptr);
+    }
     AbiSignature abi;
-    abi_signature(Type::fundamental(FundamentalType::Void), {}, false, true,
-                  abi);
+    abi_signature(Type::fundamental(FundamentalType::Void), parameters, false,
+                  true, abi);
     Value callee = b.symbol_address(constructor.reference());
-    Value object = b.to_piece(at, Scalar::Ptr);
-    (void)b.call(callee, abi.signature, &object, 1, Scalar::I32, false);
+    (void)b.call(callee, abi.signature, arguments.data(), count, Scalar::I32,
+                 false);
+}
+
+/* [abi:vtable-ctor-vtt]: a base with virtual bases of its own is given its
+   sub-VTT, in the VTT of the class itself or, in a base object constructor
+   or destructor, in the one given */
+Lowering::BaseSubobject Lowering::base_subobject(Class c, Class base,
+                                                 uint64_t offset,
+                                                 FunctionBuilder &b)
+{
+    if (!base.has_virtual_bases())
+        return {.vtt = none_value};
+    Value vtt;
+    if (vtt_value)
+        vtt = *vtt_value;
+    else
+        vtt = b.symbol_address(vtt_symbol(c).reference());
+    uint32_t index = *VttLayout(c).sub_vtt(base, offset);
+    return {.vtt = b.offset(vtt, int64_t{8} * index)};
+}
+
+/* [class.base.init]/13.1: "virtual base classes are initialized in the
+   order they appear on a depth-first left-to-right traversal of the
+   directed acyclic graph of base classes", each after its own bases */
+void construction_order(Class c, OwnedArray<Class> &out)
+{
+    for (BaseClass base : c.bases()) {
+        if (base.base.has_virtual_bases())
+            construction_order(base.base, out);
+        if (!base.virtual_)
+            continue;
+        bool known = false;
+        for (const Class &earlier : out)
+            known = known || Declaration(earlier) == Declaration(base.base);
+        if (!known)
+            out.append(base.base);
+    }
+}
+
+void Lowering::initialize_base(Class base, Value at,
+                               const BaseSubobject &subobject,
+                               Optional<Function> constructor,
+                               FunctionBuilder &b)
+{
+    Optional<Expression> initializer;
+    if (constructor)
+        initializer = constructor->member_initializer(base);
+    uint32_t mark = live.size();
+    if (initializer)
+        initialize_object(*initializer, at, b, subobject);
+    else
+        default_initialize(base, at, b, subobject);
+    end_full_expression(mark, b);
 }
 
 /* [class.base.init]/9: "In a non-delegating constructor, if a given
@@ -1047,30 +1215,58 @@ void Lowering::call_constructor(Symbol constructor, Value at,
    initializers are evaluated */
 void Lowering::initialize_subobjects(Class c, Value at,
                                      Optional<Function> constructor,
-                                     FunctionBuilder &b)
+                                     bool complete, FunctionBuilder &b)
 {
     Optional<Value> outer = this_value;
     this_value = at;
+    /* [class.base.init]/6: a delegating constructor: "the target
+       constructor is selected by overload resolution and executed" */
+    if (constructor)
+        if (auto target = constructor->member_initializer(c)) {
+            Optional<BaseSubobject> base;
+            if (!complete)
+                base = BaseSubobject{.vtt = vtt_value};
+            uint32_t mark = live.size();
+            initialize_object(*target, at, b, base);
+            end_full_expression(mark, b);
+            this_value = outer;
+            return;
+        }
+    if (complete && c.has_virtual_bases()) {
+        OwnedArray<Class> order;
+        construction_order(c, order);
+        for (Class base : order) {
+            uint64_t offset = c.virtual_base(base)->offset;
+            initialize_base(base, b.offset(at, static_cast<int64_t>(offset)),
+                            base_subobject(c, base, offset, b), constructor, b);
+        }
+    }
     for (BaseClass base : c.bases()) {
+        if (base.virtual_)
+            continue;
         Value place = at;
         if (base.offset)
             place = b.offset(at, static_cast<int64_t>(base.offset));
-        Optional<Expression> initializer;
-        if (constructor)
-            initializer = constructor->member_initializer(base.base);
-        uint32_t mark = live.size();
-        if (initializer)
-            initialize_object(*initializer, place, b);
-        else
-            default_initialize(base.base, place, b);
-        end_full_expression(mark, b);
+        initialize_base(base.base, place,
+                        base_subobject(c, base.base, base.offset, b),
+                        constructor, b);
     }
     /* [class.cdtor]/4: after the bases, before the members */
-    if (c.is_polymorphic())
-        store_vtable_pointer(c, at, b);
+    store_vtable_pointers(c, at, vtt_value, b);
+    /* /9.1: of a union's members, the one a mem-initializer designates or,
+       without one, the one with a default member initializer */
+    Optional<DataMember> variant;
+    bool union_ = c.key() == ClassKey::Union;
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member(); member && union_) {
+            bool designated =
+                constructor && constructor->member_initializer(*member);
+            if (designated || (!variant && member->default_initializer()))
+                variant = *member;
+        }
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
-        if (!member)
+        if (!member || (union_ && (!variant || !(*variant == *member))))
             continue;
         Value place = at;
         if (member->offset())
@@ -1405,7 +1601,8 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b)
     VBUG("a call of no builtin function lowered as one");
 }
 
-Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
+Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
+                     Optional<BaseSubobject> base)
 {
     Optional<Function> named;
     Type returns = Type::fundamental(FundamentalType::Void);
@@ -1427,6 +1624,9 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
         named = f;
         returns = f.return_type();
         variadic = f.parameters().variadic();
+        /* (the VTT, before the declared parameters) */
+        if (base && base->vtt)
+            vtt_parameter(*f.object_class(), false, parameter_types);
         for (Parameter parameter : f.parameters())
             parameter_types.append(parameter.type);
     } else {
@@ -1459,8 +1659,15 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
     if (e.kind() == ExpressionKind::MemberCall)
         object_pointer = expression(e.object_pointer(), b);
     Value callee;
-    if (named && named->is_virtual() && e.kind() == ExpressionKind::MemberCall)
+    if (named && named->is_virtual() &&
+        e.kind() == ExpressionKind::MemberCall && !e.is_qualified_call())
         callee = virtual_callee(*named, *object_pointer, b);
+    else if (named && e.kind() == ExpressionKind::Construct)
+        callee =
+            b.symbol_address(constructor_symbol(*named, !base).reference());
+    else if (named && named->name().is_destructor())
+        callee = b.symbol_address(
+            destructor_symbol(*named->object_class(), true).reference());
     else if (named)
         callee = b.symbol_address(function_symbol(*named).reference());
     else
@@ -1483,13 +1690,34 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
     }
     if (object_pointer)
         arguments.append(b.to_piece(*object_pointer, Scalar::Ptr));
+    uint32_t implicit = 0;
+    if (base && base->vtt) {
+        arguments.append(b.to_piece(*base->vtt, Scalar::Ptr));
+        implicit = 1;
+    }
     /* [expr.call]/8: "the initialization and destruction of each parameter
        occurs within the context of the calling function" (their order is
        unspecified: left to right here); a parameter of class type is a
        temporary the argument initializes, passed by its pieces or its
        address */
-    for (auto [argument, type, p] :
-         std::views::zip(e.arguments(), parameter_types, passed)) {
+    uint32_t given = implicit;
+    for (Expression argument : e.arguments()) {
+        /* [expr.call]/12: past the parameters, through the ellipsis */
+        bool unnamed = given >= parameter_types.size();
+        Type type = argument.type();
+        Passed p;
+        if (!unnamed) {
+            type = parameter_types[given];
+            p = passed[given++];
+        } else if (!passed_as(type, false, p)) {
+            refuse(argument.where(), "abi:calls",
+                   "lowering this argument through an ellipsis");
+            return b.integer(vir::Type::I32, 0);
+        }
+        if (unnamed && p.aggregate)
+            signature.parameter(p.passing, true);
+        else if (unnamed)
+            signature.parameter(p.scalar, true);
         if (!p.aggregate) {
             arguments.append(
                 b.to_piece(initial_value(type, argument, b), p.scalar));
@@ -1563,27 +1791,50 @@ Symbol Lowering::function_symbol(Function f)
     }
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(f);
-    Symbol made = back_end.declared_function(name.data(), name.size());
-    /* [temp.explicit]/10: another unit's (an explicit instantiation
-       declaration's, not instantiated here) */
-    if (f.explicitly() == Explicitly::InstantiatedElsewhere) {
-        symbols[f.index()] = made;
-        return made;
-    }
-    /* [class.mfct]/1: a member function defined in its class is inline,
-       emitted where it is used ([dcl.inline]/6); [abi:vague]: an implicit
-       instantiation likewise, in each unit that uses it */
-    bool instantiated = f.explicitly() == Explicitly::No &&
-                        (f.specialization() || f.instantiated_from());
-    if (f.body() && (defined_where_used(f) || instantiated)) {
-        made = back_end.inline_function(name.data(), name.size());
+    bool emitted = false;
+    Symbol made = variant_symbol(f, name, emitted);
+    if (emitted && (defined_where_used(f) || is_implicit_instantiation(f)))
         inline_used.append(f);
-    } else if (f.body()) {
-        made = back_end.defined_function(name.data(), name.size(),
-                                         f.has_internal_linkage());
-    }
     symbols[f.index()] = made;
     return made;
+}
+
+/* [class.mfct]/1: a member function defined in its class is inline, emitted
+   where it is used ([dcl.inline]/6); [abi:vague]: an implicit
+   instantiation likewise, in each unit that uses it; an explicit
+   instantiation declaration's is another unit's, not instantiated here
+   ([temp.explicit]/10) */
+Symbol Lowering::variant_symbol(Optional<Function> f, const OwnedBuffer &name,
+                                bool &emitted)
+{
+    emitted = !f || (f->body() &&
+                     f->explicitly() != Explicitly::InstantiatedElsewhere);
+    if (!emitted)
+        return back_end.declared_function(name.data(), name.size());
+    if (!f || ((defined_where_used(*f) || is_implicit_instantiation(*f)) &&
+               !f->has_internal_linkage()))
+        return back_end.inline_function(name.data(), name.size());
+    if (f->explicitly() == Explicitly::Instantiated)
+        return back_end.explicitly_instantiated_function(name.data(),
+                                                         name.size());
+    return back_end.defined_function(name.data(), name.size(),
+                                     f->has_internal_linkage());
+}
+
+Symbol Lowering::constructor_symbol(Function f, bool complete)
+{
+    if (!complete || !f.object_class()->has_virtual_bases())
+        return function_symbol(f);
+    for (const CompleteConstructor &made : complete_constructors)
+        if (made.function == f)
+            return made.symbol;
+    OwnedBuffer name;
+    Mangler(context, name.get()).complete_constructor_symbol(f);
+    bool emitted = false;
+    Symbol symbol = variant_symbol(f, name, emitted);
+    complete_constructors.append(
+        {.function = f, .symbol = symbol, .emitted = emitted});
+    return symbol;
 }
 
 /* a variable of static storage duration's symbol: made by variable() or
@@ -1827,6 +2078,11 @@ Value Lowering::logical(Expression e, FunctionBuilder &b)
 Value Lowering::conditional(Expression e, bool glvalue, FunctionBuilder &b)
 {
     using codegen::gen::Label;
+    if (auto chosen = chosen_operand(e)) {
+        if (glvalue)
+            return address(*chosen, b);
+        return expression(*chosen, b);
+    }
     Optional<Scalar> scalar = Scalar::Ptr;
     if (!glvalue)
         scalar = scalar_of(e.type());
@@ -1853,6 +2109,10 @@ Value Lowering::conditional(Expression e, bool glvalue, FunctionBuilder &b)
             b.place(if_false);
         uint32_t mark = live.size();
         Value value;
+        if (glvalue && operand.kind() == ExpressionKind::Member &&
+            operand.accessed_member().bit_width())
+            refuse(operand.where(), "expr.cond",
+                   "lowering a conditional lvalue that is a bit-field");
         if (glvalue)
             value = address(operand, b);
         else
@@ -1865,9 +2125,25 @@ Value Lowering::conditional(Expression e, bool glvalue, FunctionBuilder &b)
     return b.load(result);
 }
 
+/* [impl.clang]: of a conditional with a constant condition, the operand
+   evaluated, at -O0 too: the other may name what nothing defines */
+Optional<Expression> Lowering::chosen_operand(Expression e)
+{
+    auto condition = constant(e.condition());
+    if (!condition)
+        return none_value;
+    if (*condition)
+        return e.if_true();
+    return e.if_false();
+}
+
 void Lowering::discarded_conditional(Expression e, FunctionBuilder &b)
 {
     using codegen::gen::Label;
+    if (auto chosen = chosen_operand(e)) {
+        discarded(*chosen, b);
+        return;
+    }
     Value condition = expression(e.condition(), b);
     Label if_true = b.label();
     Label if_false = b.label();
@@ -2157,14 +2433,8 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Conversion:
         if (e.conversion() == ConversionKind::DerivedToBase) {
             Value object = address(e.operand(), b);
-            uint64_t offset = e.operand()
-                                  .type()
-                                  .as_class()
-                                  ->find_base(*e.type().as_class())
-                                  .first_offset;
-            if (!offset)
-                return object;
-            return b.offset(object, static_cast<int64_t>(offset));
+            return base_address(object, *e.operand().type().as_class(),
+                                *e.type().as_class(), b);
         }
         break;
     /* [conv.rval]: a temporary the prvalue initializes */
@@ -2363,11 +2633,11 @@ Value Lowering::derived_to_base_pointer(Expression e, FunctionBuilder &b)
     Value pointer = expression(e.operand(), b);
     Class derived = *e.operand().type().as_pointer()->pointee().as_class();
     Class base = *e.type().as_pointer()->pointee().as_class();
-    auto offset = static_cast<int64_t>(derived.find_base(base).first_offset);
-    if (!offset)
+    Class::BaseSubobjects found = derived.find_base(base);
+    if (!found.virtual_base && !found.first_offset)
         return pointer;
     if (e.operand().kind() == ExpressionKind::This)
-        return b.offset(pointer, offset);
+        return base_address(pointer, derived, base, b);
     Value result = b.slot(8, 8);
     const codegen::gen::Place place = {.address = result,
                                        .scalar = Scalar::Ptr,
@@ -2379,7 +2649,7 @@ Value Lowering::derived_to_base_pointer(Expression e, FunctionBuilder &b)
                           b.integer(vir::Type::Ptr, 0), false),
                 adjust, done_);
     b.place(adjust);
-    b.store(place, b.offset(pointer, offset));
+    b.store(place, base_address(pointer, derived, base, b));
     b.branch(done_);
     b.place(done_);
     return b.load(place);

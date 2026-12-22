@@ -53,6 +53,8 @@ int form_order(Sequence::Form form)
 {
     if (form == Sequence::Form::Standard)
         return 0;
+    if (form == Sequence::Form::UserDefined)
+        return 1;
     return 2;
 }
 
@@ -126,6 +128,13 @@ Checked ConversionSequenceRules::complete_inspected(Type from, Type to)
         source = pointer->pointee().as_class();
     if (target && source && *target == *source)
         return done;
+    /* (no temporary is bound to a reference to a non-const class: its
+       constructors are not looked at, and a class derived from it, complete,
+       has completed it) */
+    if (auto reference = to.as_reference(); reference &&
+                                            reference->is_lvalue() &&
+                                            !reference->referred().is_const())
+        target = none_value;
     TemplateRules templates(context);
     if (target && (source || !through_pointer))
         if (Checked made = templates.complete(*target); !made)
@@ -174,10 +183,15 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
             s.conversion.rank = ConversionRank::Conversion;
             return s;
         }
-        if (to.as_class() && to.as_class()->has_constructors())
-            return context.not_yet(argument.where(), "over.ics.user",
-                                   "ranking a user-defined conversion");
-        return bad();
+        if (!to.as_class())
+            return bad();
+        auto converts = has_converting_constructor(argument, *to.as_class());
+        if (!converts)
+            return converts.failure();
+        if (!*converts)
+            return bad();
+        s.form = Sequence::Form::UserDefined;
+        return s;
     }
     if (writable_string(argument, to))
         return context.not_yet(argument.where(), "conv.qual",
@@ -252,6 +266,16 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
         /* [dcl.init.ref]/5.4.1: a class's temporary would be made by a
            user-defined conversion, which the model's classes have none
            of */
+        if (binds_rvalues && !related && t1.as_class()) {
+            auto converts =
+                has_converting_constructor(argument, *t1.as_class());
+            if (!converts)
+                return converts.failure();
+            if (*converts) {
+                s.form = Sequence::Form::UserDefined;
+                return s;
+            }
+        }
         if (!binds_rvalues || t1.as_function_type() || t1.as_class() ||
             t2.as_class())
             return bad();
@@ -275,6 +299,46 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
     s.binds_rvalue = !lvalue;
     s.target = t1;
     return s;
+}
+
+/* [over.match.copy]/1.1, [class.conv.ctor]/1: a constructor of `c`, not
+   explicit, takes `argument` alone, converted by no user-defined
+   conversion ([over.best.ics]/4) */
+Analysed<bool>
+ConversionSequenceRules::has_converting_constructor(Expression argument,
+                                                    Class c)
+{
+    if (nested || !c.has_constructors())
+        return false;
+    ScratchFrame<Expression> arguments(context.scratch);
+    arguments.append(argument);
+    ConversionSequenceRules ranking(context);
+    ranking.nested = true;
+    for (Declaration d : context.lookup_in(
+             c.members(), Name::constructor_of(Declaration(c).name()))) {
+        Optional<Function> f = d.as_function();
+        if (auto t = d.as_template()) {
+            auto candidate =
+                TemplateRules(context).call_candidate(*t, arguments);
+            if (!candidate)
+                return candidate.failure();
+            f = *candidate;
+        }
+        if (!f || f->is_explicit() || f->parameters().required() > 1)
+            continue;
+        if (f->parameters().empty()) {
+            if (f->parameters().variadic())
+                return true;
+            continue;
+        }
+        auto sequence =
+            ranking.implicit(argument, (*f->parameters().begin()).type);
+        if (!sequence)
+            return sequence.failure();
+        if (sequence->form != Sequence::Form::Bad)
+            return true;
+    }
+    return false;
 }
 
 /* [dcl.init.ref]/4: "T1 is a base class of T2": class `to` a base class of

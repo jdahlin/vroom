@@ -286,7 +286,8 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
        (*this).name, named in the object's class ([class.access.base]/5,
        [class.protected]/1) */
     if (auto data_member = found.first()->as_data_member()) {
-        auto object = implicit_object(identifier, *data_member);
+        auto object =
+            implicit_object(context.location(identifier), *data_member);
         if (!object)
             return object.failure();
         if (auto naming = object->type().as_class(); unqualified && naming)
@@ -401,7 +402,8 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     /* [class.static]/1: a static data member is named X::s; a class's
        other members named so wait */
     if (region->kind() == QualifiedRegion::Kind::Class &&
-        !found->first()->as_enumerator() && !found->first()->as_variable())
+        !found->first()->as_enumerator() && !found->first()->as_variable() &&
+        (!found->first()->as_data_member() || context.unevaluated))
         return context.not_yet(written, "expr.prim.id.qual",
                                "a qualified-id naming a member of a class");
     return named_entity(identifier, *found);
@@ -461,9 +463,17 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
         return increment(op, syntax::unary_operand(written), false);
     if (!star && !op.is(PreprocessingOpOrPunc::Ampersand))
         return context.not_yet(written, "expr.unary", "a unary-expression");
-    auto operand = expression(syntax::unary_operand(written));
+    /* [expr.unary.op]/3: "If the operand is a qualified-id naming a
+       non-static or variant member m of some class C with type T, the
+       result has type "pointer to member of class C of type T"" */
+    SyntaxElement operand_written = syntax::unary_operand(written);
+    bool qualified = !star && !operand_written.is_token() &&
+                     QualifiedId::accepts(operand_written.kind());
+    auto operand = expression(operand_written);
     if (!operand)
         return operand.failure();
+    if (qualified && operand->kind() == ExpressionKind::Member)
+        return context.not_yet(written, "expr.unary.op", "a pointer to member");
     DependentForm form = DependentForm::AddressOf;
     if (star)
         form = DependentForm::Indirection;
@@ -638,7 +648,7 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
         return id_expression(token);
     switch (token.keyword()) {
     case StandardKeyword::This:
-        return this_expression(token);
+        return this_expression(context.location(token));
     case StandardKeyword::Nullptr:
     case StandardKeyword::True:
     case StandardKeyword::False:

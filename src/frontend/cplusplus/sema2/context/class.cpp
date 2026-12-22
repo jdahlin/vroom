@@ -9,6 +9,53 @@
 namespace cplusplus::sema2
 {
 
+void Context::member_refused(Class c)
+{
+    get_record(c).member_refused = true;
+}
+
+void Context::mark_constructed(Class c, Location at)
+{
+    if (get_record(c).constructed || !c.is_defined())
+        return;
+    get_record(c).constructed = true;
+    constructed_classes.append({.class_ = c, .at = at});
+    for (BaseClass base : c.bases())
+        mark_constructed(base.base, Declaration(c).where());
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        Type type = member->type();
+        while (auto array = type.as_array())
+            type = array->element();
+        if (auto inner = type.as_class())
+            mark_constructed(*inner, Declaration(c).where());
+    }
+}
+
+bool Context::mark_default_constructed(Class c)
+{
+    bool known = get_record(c).default_constructed;
+    get_record(c).default_constructed = true;
+    return !known;
+}
+
+void Context::set_default_construction(Class c, Expression call)
+{
+    get_record(c).default_construction = call.index();
+}
+
+uint32_t Context::constructed_count() const
+{
+    return constructed_classes.size();
+}
+
+ConstructedClass Context::constructed(uint32_t i) const
+{
+    return constructed_classes[i];
+}
+
 /* (the records to change in place: the owner checked by the context) */
 auto &Class::mutable_record(Context &context)
 {
@@ -28,6 +75,8 @@ void Class::record_layout(Context &context, const LaidOutClass &laid_out)
     record.data_size = laid_out.data_size;
     record.pod_for_layout = laid_out.pod_for_layout;
     record.holds_empty = laid_out.holds_empty;
+    record.nonvirtual_size = laid_out.nonvirtual_size;
+    record.nonvirtual_alignment = laid_out.nonvirtual_alignment;
 }
 
 void Class::instantiate_from(Context &context, Class pattern)

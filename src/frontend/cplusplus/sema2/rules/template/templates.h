@@ -116,6 +116,9 @@ class TemplateRules
        when it is used (odr-used, or needed for a constant): its body
        instantiated, once */
     Checked define(Function used);
+    /* [temp.inst]/11: the destructors and virtual functions of the class template
+       specializations the program makes objects of */
+    void define_constructed_members();
     /* [temp.spec]/4, [temp.inst]/2: the specialization of the class
        template `of` for `arguments`, its definition instantiated */
     Analysed<Class>

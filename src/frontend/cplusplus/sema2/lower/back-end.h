@@ -98,11 +98,12 @@ class BackEnd
                           uint32_t alignment);
     /* read-only data of `size` bytes, `alignment`, with the addresses in
        `relocations` stored in it: global, or (`vague`) in each unit that
-       needs it, one kept ([abi:vague]) */
+       needs it, one kept ([abi:vague]); `kept`: also when nothing here
+       refers to it */
     Symbol defined_data(const char *name, size_t length, const uint8_t *bytes,
                         uint32_t size, uint32_t alignment,
                         CheckedSpan<const cc::RawRelocation> relocations,
-                        bool vague);
+                        bool vague, bool kept = false);
     /* [lex.string]: a string-literal's object of `count` code units of
        `size` bytes each, the '\0' included, not named: one with the same
        bytes may be the same object (/13) */

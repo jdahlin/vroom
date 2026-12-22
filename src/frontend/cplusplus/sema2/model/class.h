@@ -39,6 +39,9 @@ struct LaidOutClass {
     bool pod_for_layout = false;
     /* an empty class subobject in it (itself included) */
     bool holds_empty = false;
+    /* nvsize(C), nvalign(C): without its virtual bases */
+    uint64_t nonvirtual_size = 0;
+    uint32_t nonvirtual_alignment = 0;
 };
 
 /* a class's direct base classes, in the order of its base-clause (a range
@@ -142,6 +145,7 @@ class Class : public Declaration
         Type type;
         Location where;
         MemberAccess access{};
+        bool virtual_ = false;
         uint32_t position = 0;
     };
     DependentBase dependent_base(uint32_t i) const;
@@ -153,8 +157,28 @@ class Class : public Declaration
     struct BaseSubobjects {
         uint32_t count = 0;
         uint64_t first_offset = 0;
+        /* [class.mi]/4: the virtual base class the first one is in (or
+           is): `first_offset` is then its offset within that base, whose
+           own place the most derived class decides */
+        Optional<DeclarationIndex> virtual_base;
     };
     BaseSubobjects find_base(Class base) const;
+    /* [class.mi]/4: its virtual base classes, direct and indirect, each
+       once, depth first; their offsets are a complete object's */
+    BaseList virtual_bases() const;
+    /* ... `base` among them */
+    Optional<BaseClass> virtual_base(Class base) const;
+    bool has_virtual_bases() const
+    {
+        return !virtual_bases().empty();
+    }
+    /* [abi:definitions]: a dynamic class: its objects have a virtual table
+       pointer, for a virtual function or a virtual base class of it or of
+       its bases */
+    bool is_dynamic() const
+    {
+        return is_polymorphic() || has_virtual_bases();
+    }
     bool derives_from(Class base) const
     {
         return find_base(base).count != 0;
@@ -168,6 +192,10 @@ class Class : public Declaration
        implicit default constructor does: none is declared, or the declared
        one is defaulted ([dcl.fct.def.default]/5) */
     bool default_constructor_is_implicit() const;
+    /* the call of its default constructor for a subobject, analysed with
+       the constructor that makes it, when that one has parameters
+       ([dcl.fct.default]) */
+    Optional<Expression> default_construction() const;
     /* [class.copy.ctor]/1: it declares a copy or move constructor (and so
        overload resolution chooses the copy, /6) */
     bool declares_copy_constructor() const;
@@ -191,6 +219,12 @@ class Class : public Declaration
     /* [class.virtual]/1: "A class that declares or inherits a virtual
        function is called a polymorphic class" */
     bool is_polymorphic() const;
+    /* [class.abstract]/4: an abstract class (once it is complete) */
+    bool is_abstract() const;
+    /* [class.dtor]/13: its virtual destructor's first slot, of a declared
+       one or of the implicit one a base's makes virtual (once it is
+       complete) */
+    Optional<uint32_t> virtual_destructor_slot() const;
     /* [class.pre]/5: marked with the class-virt-specifier final */
     bool is_final() const;
     /* [dcl.init]/7: a const object of it may be default-initialized */
@@ -198,9 +232,13 @@ class Class : public Declaration
     /* [abi:vtable-components]: the virtual function pointers its virtual
        table has */
     uint32_t vtable_functions() const;
-    /* [abi:class-types]: its primary base class, the first base when that
-       one is polymorphic (sema2 refuses a polymorphic base after it) */
+    /* [abi:class-types]: its primary base class, whose virtual table
+       pointer is its own: the first non-virtual dynamic base, or a nearly
+       empty virtual one */
     Optional<Class> primary_base() const;
+    bool primary_base_is_virtual() const;
+    /* ... the virtual base class its chain of primary bases ends in */
+    Optional<Class> primary_virtual_base() const;
     /* [class.temporary]/3 ([abi:non-trivial-parameters]): not trivial for the
        purposes of calls: passed and returned through memory */
     bool is_nontrivial_for_calls() const
@@ -219,6 +257,10 @@ class Class : public Declaration
        0 for one the model cannot lay out */
     uint64_t size() const;
     uint32_t alignment() const;
+    /* [abi:class-types]: nvsize and nvalign: what it takes as a base class
+       subobject, its virtual bases being the most derived class's */
+    uint64_t nonvirtual_size() const;
+    uint32_t nonvirtual_alignment() const;
     /* [abi:class-types]: an empty class subobject in it, itself included
        (once laid out) */
     bool holds_empty() const;
@@ -244,6 +286,9 @@ struct BaseClass {
     Class base;
     Location where;
     MemberAccess access{};
+    /* [class.mi]/4: a virtual base class (its offset is in the class's
+       virtual_bases(), not here) */
+    bool virtual_ = false;
     uint64_t offset = 0;
     /* (its record: for the context's placement alone) */
     BaseIndex record;

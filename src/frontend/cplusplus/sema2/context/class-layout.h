@@ -30,9 +30,30 @@ class ClassLayout
         Class type;
         uint64_t offset = 0;
     };
+    /* [abi:class-types] III: a virtual base class that is the primary
+       base of a base class subobject (an indirect primary base) lies at
+       the start of that subobject: `offset` within `c`'s non-virtual part
+       or, when given, within the virtual base `anchor` */
+    struct IndirectPrimary {
+        Class of;
+        Optional<Class> anchor;
+        uint64_t offset = 0;
+    };
     void place_vptr();
     bool place_bases();
+    /* a base class subobject, placed: `base` its record, direct or one of
+       the class's virtual bases */
     bool place_base(BaseClass base);
+    bool place_virtual_bases();
+    void find_indirect_primaries(Class of, Optional<Class> anchor,
+                                 uint64_t offset);
+    /* the virtual base `v` is at `at`: so are the indirect primary bases
+       in it */
+    void place_with(Class v, uint64_t at);
+    /* the indirect primary bases that come with `v`, at `at` within the
+       base being placed */
+    void gather_shared(Class v, uint64_t at);
+    bool is_placed(Class v) const;
     bool place_members();
     bool place_member(DataMember member);
     void place_bit_field(DataMember member, ObjectLayout layout);
@@ -41,9 +62,11 @@ class ClassLayout
        component of class `type` (`count` of them, `stride` apart: an
        array's elements) makes no conflict */
     uint64_t free_offset(Class type, uint64_t start, uint64_t step,
-                         uint64_t count, uint64_t stride);
-    bool conflicts(Class type, uint64_t at) const;
-    void record_empty(Class type, uint64_t at);
+                         uint64_t count, uint64_t stride, bool complete);
+    /* (`complete`: a member's object, which has its virtual bases; not a
+       base class subobject) */
+    bool conflicts(Class type, uint64_t at, bool complete) const;
+    void record_empty(Class type, uint64_t at, bool complete);
     uint64_t data_bytes() const
     {
         return (data_bits + 7) / 8;
@@ -57,6 +80,19 @@ class ClassLayout
     /* sizeof(C) so far: an empty base placed past dsize(C) grows it alone */
     uint64_t size = 0;
     uint32_t alignment = 1;
+    /* nvsize(C) and nvalign(C), once the virtual bases are next */
+    uint64_t nonvirtual_size = 0;
+    uint32_t nonvirtual_alignment = 1;
+    OwnedArray<IndirectPrimary> primaries;
+    OwnedArray<Class> visited, placed_bases;
+    /* the indirect primary bases placed with the virtual base being
+       placed, at their offsets in it: [impl.clang] their empty subobjects
+       count as its own */
+    struct Shared {
+        Class type;
+        uint64_t offset = 0;
+    };
+    OwnedArray<Shared> shared_primaries;
     bool pod;
     /* (an array of more elements holding empty subobjects than this is
        not laid out yet) */

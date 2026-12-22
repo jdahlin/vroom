@@ -374,7 +374,8 @@ struct CallExpression : ExpressionNode {
 struct MemberCall : ExpressionNode {
     template <class At>
     MemberCall(At at, Function function, Expression object_pointer,
-               const ScratchFrame<Expression> &arguments)
+               const ScratchFrame<Expression> &arguments,
+               bool qualified = false)
         : ExpressionNode(at, function.return_type(), ValueCategory::Prvalue,
                          ExpressionKind::MemberCall,
                          {.call = {.function = function.index()}})
@@ -386,6 +387,7 @@ struct MemberCall : ExpressionNode {
         for (Expression argument : arguments)
             all.append(argument);
         record.payload.call.arguments = made_in().listed(all.span());
+        record.qualified_call = qualified;
     }
 };
 

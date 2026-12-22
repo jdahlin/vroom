@@ -78,7 +78,16 @@ bool SpecialMemberRules::default_constructible(Class c)
 Optional<UninitializedSubobject> SpecialMemberRules::uninitialized_subobject(
     Class of, CheckedSpan<const Declaration> initialized, bool implicit)
 {
-    for (BaseClass base : of.bases()) {
+    /* [class.base.init]/9: the virtual bases too, of a class that is not
+       abstract (its constructors initialize none) */
+    OwnedArray<BaseClass> bases;
+    for (BaseClass base : of.bases())
+        if (!base.virtual_)
+            bases.append(base);
+    if (!of.is_abstract())
+        for (BaseClass base : of.virtual_bases())
+            bases.append(base);
+    for (BaseClass base : bases) {
         uint32_t named = 0;
         for (Declaration d : initialized)
             named += static_cast<uint32_t>(d == Declaration(base.base));

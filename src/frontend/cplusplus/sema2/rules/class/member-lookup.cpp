@@ -1,7 +1,6 @@
 /*
  * member-lookup.cpp: [class.member.lookup] Member name lookup, see
- * member-lookup.h.  No virtual base classes yet: each base class
- * subobject is its own.
+ * member-lookup.h.
  */
 #include "member-lookup.h"
 
@@ -28,39 +27,69 @@ static bool any_non_static(const LookupResult &found)
     return non_static;
 }
 
+/* [class.member.lookup]/6.1: "each of the subobject members of S(f, Bi) is
+   a base class subobject of at least one of the subobject members of
+   S(f, C)": `hidden`'s one subobject is in a virtual base of the class
+   `over` was found in, so is `over`'s own (two sets in unshared
+   subobjects of different direct bases have nothing in common) */
+static bool hides(const ClassLookup &over, const ClassLookup &hidden)
+{
+    if (!hidden.shared)
+        return false;
+    if (over.shared && Declaration(*over.shared) == Declaration(*hidden.shared))
+        return false;
+    return over.in->virtual_base(*hidden.shared).has_value();
+}
+
 /* [class.member.lookup]/4: "If C contains a declaration of the name f,
    the declaration set contains every declaration of f declared in C";
    /5: "Otherwise (i.e., C does not contain a declaration of f or the
    resulting declaration set is empty), S(f,C) is initially empty.
    Calculate the lookup set for f in each direct base class subobject
    Bi, and merge each such lookup set S(f,Bi) in turn into S(f,C)"; /6:
-   merging: an empty set is replaced; the same declaration set from other
-   subobjects joins them; another is "ambiguous" */
+   merging: an empty set is replaced, and one whose subobjects the other's
+   contain; the same declaration set from other subobjects joins them;
+   another is "ambiguous", unless a later base hides both */
 Analysed<ClassLookup> MemberLookupRules::lookup(Class c, Name name, Location at)
 {
     LookupResult here = context.lookup_in(c.members(), name);
     if (!here.empty())
-        return ClassLookup{.found = here, .in = c};
+        return ClassLookup{.found = here, .in = c, .shared = none_value};
     ClassLookup merged;
+    Optional<ClassLookup> conflict;
     for (BaseClass base : c.bases()) {
-        auto from = lookup(base.base, name, at);
-        if (!from)
-            return from.failure();
-        if (from->found.empty())
+        auto looked_up = lookup(base.base, name, at);
+        if (!looked_up)
+            return looked_up.failure();
+        ClassLookup from = *looked_up;
+        if (from.found.empty())
             continue;
-        if (!merged.in) {
-            merged = *from;
+        if (base.virtual_ && !from.shared)
+            from.shared = base.base;
+        if (!merged.in ||
+            (hides(from, merged) && (!conflict || hides(from, *conflict)))) {
+            merged = from;
+            conflict = none_value;
             continue;
         }
-        if (Declaration(*merged.in) == Declaration(*from->in))
+        if (hides(merged, from))
             continue;
+        if (Declaration(*merged.in) != Declaration(*from.in)) {
+            conflict = from;
+            continue;
+        }
+        if (!merged.shared || !from.shared ||
+            Declaration(*merged.shared) != Declaration(*from.shared))
+            merged.shared = none_value;
+    }
+    if (conflict) {
         Failed failed = context.ill_formed(
             at, "class.member.lookup",
             "member '{}' found in multiple base classes of different types",
             name);
         context.note(merged.found.first()->where(),
                      "member found by ambiguous name lookup");
-        context.note(from->found.first()->where(),
+        context.note(conflict->found.first()->where(),
                      "member found by ambiguous name lookup");
         return failed;
     }

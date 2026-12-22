@@ -421,6 +421,10 @@ Analysed<Function> OverloadResolution::best_viable_function(
     auto chosen = choose(sequences);
     if (!chosen)
         return chosen;
+    /* [basic.def.odr]/7: a pure virtual function is not odr-used by a
+       virtual call (one of a qualified-id defines it itself) */
+    if (chosen->is_pure())
+        return chosen;
     if (Checked defined = TemplateRules(context).define(*chosen); !defined)
         return defined.failure();
     return chosen;
@@ -517,6 +521,14 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
     if (!best)
         return this->none_viable(none_viable, sequences);
     bool unique = choice->unique;
+    /* [over.ics.rank]/3.3: two user-defined conversions are not told
+       apart yet, nor is one applied */
+    uint32_t columns = width();
+    for (uint32_t i = 0; i < sequences.size(); i++)
+        if (sequences[i].form == ConversionSequence::Form::UserDefined &&
+            (!unique || i / columns == *best))
+            return context.not_yet(at, "over.ics.user",
+                                   "an argument's user-defined conversion");
     if (unique && viable(*best).is_deleted())
         return deleted_chosen(viable(*best), sequences);
     if (unique) {

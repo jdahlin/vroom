@@ -51,12 +51,39 @@ Analysed<bool> InitializationRules::template_beats_implicit_copy(
     return better;
 }
 
+static bool named_in(CheckedSpan<const Declaration> listed, Declaration d)
+{
+    bool named = false;
+    for (Declaration one : listed)
+        named = named || one == d;
+    return named;
+}
+
 static bool takes_itself_by_value(Function constructor, Class c)
 {
     ParameterList parameters = constructor.parameters();
     if (parameters.size() != 1)
         return false;
     return (*parameters.begin()).type.unqualified() == Type::of_class(c);
+}
+
+/* [class.abstract]/3: "An abstract class shall not be used as a parameter
+   type, as a function return type, or as the type of an explicit
+   conversion"; /2: "no objects of an abstract class can be created except
+   as subobjects of a class derived from it" */
+Checked InitializationRules::object_made(Location at, Class c)
+{
+    context.mark_constructed(c, at);
+    if (entity.kind == InitializedEntity::Kind::Base || !c.is_abstract())
+        return done;
+    if (entity.kind == InitializedEntity::Kind::Variable)
+        return context.ill_formed(at, "class.abstract",
+                                  "variable type '{}' is an abstract class",
+                                  Declaration(c));
+    return context.ill_formed(at, "class.abstract",
+                              "allocating an object of abstract class type "
+                              "'{}'",
+                              Declaration(c));
 }
 
 /* [dcl.init]/17.6.2: "Otherwise, if the initialization is
@@ -75,6 +102,8 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
                                bool list_arguments)
 {
     Type type = Type::of_class(c);
+    if (Checked checked = object_made(at, c); !checked)
+        return checked.failure();
     if (arguments.size() == 1 && of_class(arguments[0].type(), c) &&
         !c.declares_copy_constructor())
         return copy_initialize(type, arguments[0]);
@@ -162,11 +191,17 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
                                    "constructor");
         return new (context) LvalueToRvalue{arguments[0]};
     }
-    if (best->parameters().variadic())
-        return context.not_yet(at, "class.ctor",
-                               "a call of a variadic constructor");
-    /* [over.match.ctor]/1: each parameter initialized as a call's is
-       ([expr.call]/7) */
+    return constructor_call(written, at, c, *best, arguments, sequences,
+                            list_arguments);
+}
+
+/* [over.match.ctor]/1: each parameter initialized as a call's is
+   ([expr.call]/7) */
+Analysed<Expression> InitializationRules::constructor_call(
+    SyntaxElement written, Location at, Class c, Function best,
+    const ScratchFrame<Expression> &arguments,
+    const ScratchFrame<ConversionSequence> &sequences, bool list_arguments)
+{
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::ConstructorArgument,
                   .written = written,
@@ -175,14 +210,14 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
                   .from_list = list_arguments});
     ScratchFrame<Expression> converted(context.scratch);
     for (auto [i, parameter] :
-         std::views::zip(std::views::iota(0u), best->parameters())) {
+         std::views::zip(std::views::iota(0u), best.parameters())) {
         /* [dcl.fct.default]/1: the rest are default arguments */
         bool given = i < arguments.size();
         Analysed<Expression> value = Failed{Failure::Diagnosed};
         if (given)
             value = arguments[i];
         else
-            value = ExpressionRules(context).default_argument_of(*best, i);
+            value = ExpressionRules(context).default_argument_of(best, i);
         if (!value)
             return value.failure();
         if (sequences.empty() || !given)
@@ -194,12 +229,78 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
             return value.failure();
         converted.append(*value);
     }
+    for (uint32_t i = converted.size(); i < arguments.size(); i++) {
+        auto value =
+            ExpressionRules(context).ellipsis_argument(at, arguments[i]);
+        if (!value)
+            return value.failure();
+        converted.append(*value);
+    }
     Expression construction =
-        new (context) Construction(at, *best, c, converted);
-    if (best->constexpr_kind() != ConstexprKind::Consteval)
+        new (context) Construction(at, best, c, converted);
+    if (best.constexpr_kind() != ConstexprKind::Consteval)
         return construction;
     return ConstantExpressionRules(context).immediate_construction(
-        at, construction, *best);
+        at, construction, best);
+}
+
+/* [class.default.ctor]/4, [basic.def.odr]/10: the default constructor of
+   `c` is odr-used for a subobject of an object being made: its definition
+   instantiated, its default arguments analysed ([dcl.fct.default]/9) */
+Checked InitializationRules::use_default_constructor(Class c, Location at)
+{
+    if (!context.mark_default_constructed(c))
+        return done;
+    if (c.default_constructor_is_implicit()) {
+        if (c.has_trivial_default_constructor())
+            return done;
+        return default_initialize_subobjects(c, {}, at);
+    }
+    auto constructor = c.default_constructor();
+    if (!constructor)
+        return done;
+    if (Checked defined = TemplateRules(context).define(*constructor); !defined)
+        return defined;
+    if (constructor->parameters().empty())
+        return done;
+    ScratchFrame<Expression> none(context.scratch);
+    ScratchFrame<ConversionSequence> unranked(context.scratch);
+    auto call = constructor_call(SyntaxElement(), at, c, *constructor, none,
+                                 unranked, false);
+    if (!call)
+        return call.failure();
+    context.set_default_construction(c, *call);
+    return done;
+}
+
+/* [class.base.init]/9: the bases and members of `of` that `initialized`
+   does not name, nor a default member initializer initializes */
+Checked InitializationRules::default_initialize_subobjects(
+    Class of, CheckedSpan<const Declaration> initialized, Location at)
+{
+    ScratchFrame<Class> made(context.scratch);
+    for (BaseClass base : of.bases())
+        if (!named_in(initialized, base.base))
+            made.append(base.base);
+    for (BaseClass base : of.virtual_bases())
+        if (!named_in(initialized, base.base))
+            made.append(base.base);
+    if (of.key() != ClassKey::Union)
+        for (Declaration d : of.members()) {
+            auto member = d.as_data_member();
+            if (!member || member->default_initializer() ||
+                named_in(initialized, d))
+                continue;
+            Type type = member->type();
+            while (auto array = type.as_array())
+                type = array->element();
+            if (auto inner = type.as_class())
+                made.append(*inner);
+        }
+    for (Class c : made)
+        if (Checked used = use_default_constructor(c, at); !used)
+            return used;
+    return done;
 }
 
 /* [dcl.init]/7: "To default-initialize an object of type T means: If T is
@@ -211,6 +312,8 @@ Analysed<Optional<Expression>>
 InitializationRules::default_initialize(SyntaxElement written, Location at,
                                         Class c)
 {
+    if (Checked checked = object_made(at, c); !checked)
+        return checked.failure();
     if (auto declared = c.default_constructor())
         if (Checked checked = AccessRules(context).accessible(at, *declared);
             !checked)
@@ -231,6 +334,8 @@ InitializationRules::default_initialize(SyntaxElement written, Location at,
         special.deleted_default_constructor_because(c);
         return failed;
     }
+    if (Checked used = use_default_constructor(c, at); !used)
+        return used.failure();
     return Optional<Expression>();
 }
 

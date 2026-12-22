@@ -397,6 +397,11 @@ bool Expression::is_value_dependent() const
     }
 }
 
+bool Expression::is_qualified_call() const
+{
+    return home->expressions[slot].qualified_call;
+}
+
 Expression Expression::object_pointer() const
 {
     Run<ExpressionIndex> arguments =
@@ -734,6 +739,11 @@ bool Function::is_virtual() const
     return record().virtual_;
 }
 
+bool Function::is_pure() const
+{
+    return record().pure;
+}
+
 uint32_t Function::vtable_slot() const
 {
     return record().vtable_slot;
@@ -752,6 +762,9 @@ bool Function::is_constructor() const
 Optional<Expression> Function::member_initializer(Declaration target) const
 {
     const auto &stored = record();
+    /* (an instantiated constructor without mem-initializers has no lists) */
+    if (!stored.initialized.count)
+        return none_value;
     for (auto [variable, initializer] :
          std::views::zip(home->variable_lists.run(stored.initialized.first,
                                                   stored.initialized.count),
@@ -1511,6 +1524,7 @@ BaseClass BaseList::Iterator::operator*() const
     return {.base = Class(*home, stored.base),
             .where = stored.where,
             .access = stored.access,
+            .virtual_ = stored.virtual_,
             .offset = stored.offset,
             .record = at};
 }
@@ -1529,6 +1543,7 @@ Class::DependentBase Class::dependent_base(uint32_t i) const
     return {.type = Type::bound(*home, d.type),
             .where = d.where,
             .access = d.access,
+            .virtual_ = d.virtual_,
             .position = d.position};
 }
 
@@ -1538,15 +1553,49 @@ BaseList Class::bases() const
     return {*home, c.first_base, c.base_count};
 }
 
-Class::BaseSubobjects Class::find_base(Class base) const
+BaseList Class::virtual_bases() const
 {
-    BaseSubobjects found;
-    for (BaseClass direct : bases()) {
-        BaseSubobjects inner{.count = 1, .first_offset = 0};
+    const Storage::ClassRecord &c = record();
+    return {*home, c.first_virtual_base, c.virtual_base_count};
+}
+
+Optional<BaseClass> Class::virtual_base(Class base) const
+{
+    for (BaseClass each : virtual_bases())
+        if (Declaration(each.base) == Declaration(base))
+            return each;
+    return none_value;
+}
+
+/* the subobjects of class `base` in `c`'s non-virtual part */
+static Class::BaseSubobjects nonvirtual_subobjects(Class c, Class base)
+{
+    Class::BaseSubobjects found;
+    for (BaseClass direct : c.bases()) {
+        if (direct.virtual_)
+            continue;
+        Class::BaseSubobjects inner{.count = 1, .first_offset = 0};
         if (Declaration(direct.base) != Declaration(base))
-            inner = direct.base.find_base(base);
+            inner = nonvirtual_subobjects(direct.base, base);
         if (inner.count && !found.count)
             found.first_offset = direct.offset + inner.first_offset;
+        found.count += inner.count;
+    }
+    return found;
+}
+
+/* (a virtual base's are one set, along however many paths) */
+Class::BaseSubobjects Class::find_base(Class base) const
+{
+    BaseSubobjects found = nonvirtual_subobjects(*this, base);
+    for (BaseClass shared : virtual_bases()) {
+        BaseSubobjects inner{.count = 1, .first_offset = 0};
+        if (Declaration(shared.base) != Declaration(base))
+            inner = nonvirtual_subobjects(shared.base, base);
+        if (inner.count && !found.count) {
+            found.first_offset = inner.first_offset;
+            found.virtual_base = shared.base.index();
+        }
         found.count += inner.count;
     }
     return found;
@@ -1569,7 +1618,7 @@ bool Class::is_pod_for_layout() const
 
 bool Class::is_empty() const
 {
-    bool empty = data_member_access() == 0 && !is_polymorphic();
+    bool empty = data_member_access() == 0 && !is_dynamic();
     for (BaseClass direct : bases())
         empty = empty && direct.base.is_empty();
     return empty;
@@ -1586,6 +1635,14 @@ Optional<Function> Class::default_constructor() const
     if (!found)
         return none_value;
     return Function(*home, *found);
+}
+
+Optional<Expression> Class::default_construction() const
+{
+    auto found = record().default_construction;
+    if (!found)
+        return none_value;
+    return Expression(*home, *found);
 }
 
 bool Class::default_constructor_is_implicit() const
@@ -1639,14 +1696,15 @@ bool Class::declares_copy_constructor() const
 
 /* [dcl.init.aggr]/1.1, /1.4: "no user-declared or inherited
    constructors", no private or protected direct non-static data member,
-   no private or protected direct base class */
+   no virtual, private or protected direct base class */
 bool Class::is_aggregate() const
 {
     bool aggregate = !has_constructors() && !is_polymorphic() &&
                      (data_member_access() &
                       ~static_cast<uint8_t>(MemberAccess::Public)) == 0;
     for (BaseClass base : bases())
-        aggregate = aggregate && base.access == MemberAccess::Public;
+        aggregate =
+            aggregate && base.access == MemberAccess::Public && !base.virtual_;
     return aggregate;
 }
 
@@ -1673,6 +1731,16 @@ bool Class::has_nontrivial_destructor() const
     return record().nontrivial_destructor;
 }
 
+bool Class::is_abstract() const
+{
+    return record().abstract;
+}
+
+Optional<uint32_t> Class::virtual_destructor_slot() const
+{
+    return record().destructor_slot;
+}
+
 bool Class::is_final() const
 {
     return record().final_;
@@ -1690,10 +1758,33 @@ uint32_t Class::vtable_functions() const
 
 Optional<Class> Class::primary_base() const
 {
-    BaseList all = bases();
-    if (all.empty() || !(*all.begin()).base.is_polymorphic())
-        return none_value;
-    return (*all.begin()).base;
+    return handle<Class>(*home, record().primary_base);
+}
+
+bool Class::primary_base_is_virtual() const
+{
+    return record().primary_virtual;
+}
+
+Optional<Class> Class::primary_virtual_base() const
+{
+    Class of = *this;
+    while (auto primary = of.primary_base()) {
+        if (of.primary_base_is_virtual())
+            return primary;
+        of = *primary;
+    }
+    return none_value;
+}
+
+uint64_t Class::nonvirtual_size() const
+{
+    return record().nonvirtual_size;
+}
+
+uint32_t Class::nonvirtual_alignment() const
+{
+    return record().nonvirtual_alignment;
 }
 
 bool Class::has_trivial_default_constructor() const

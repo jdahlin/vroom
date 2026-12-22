@@ -149,6 +149,18 @@ static bool of_current_instantiation(Type type)
 /* [temp.arg.explicit]: a call of the function templates `found` by the
    template-id's name, its explicit arguments; a dependent one's name is
    looked up again from `scope` */
+bool names_non_static_member(LookupResult found)
+{
+    bool non_static = false;
+    for (Declaration d : found) {
+        Optional<Function> f = d.as_function();
+        if (auto t = d.as_template(); t && t->pattern())
+            f = t->pattern()->as_function();
+        non_static = non_static || (f && f->object_class());
+    }
+    return non_static;
+}
+
 Analysed<Expression> ExpressionRules::template_id_call(
     PostfixOperationCall written, SyntaxElement template_id, LookupResult found,
     bool argument_dependent, Scope scope,
@@ -194,6 +206,16 @@ Analysed<Expression> ExpressionRules::template_id_call(
             id, name, scope, context.next_declaration(), unresolved_id);
         return dependent_call(written.node, unresolved, arguments);
     }
+    /* [over.call.func]/3: of members, the implied object is (*this) */
+    if (names_non_static_member(found) && implies_object(*found.first())) {
+        auto object = implicit_object(context.location(id), *found.first());
+        if (!object)
+            return object.failure();
+        return member_function_call(id, context.location(id), name, *object,
+                                    found, arguments, written_arguments,
+                                    context.last_location(written.node),
+                                    template_id);
+    }
     return named_call(id, context.location(id), name, found, argument_dependent,
                       arguments, written_arguments, specified);
 }
@@ -238,7 +260,8 @@ ExpressionRules::function_call(PostfixOperationCall written)
             return member_function_call(
                 member->member, member->place, member->name, member->object,
                 member->found, arguments, written_arguments,
-                context.last_location(written.node), member->specified);
+                context.last_location(written.node), member->specified,
+                member->qualified);
         /* (a data member's value is called through: [expr.call]/1;
            its object, analysed already, is not analysed again) */
         if (!member->found.first()->as_data_member())
@@ -317,6 +340,10 @@ ExpressionRules::function_call(PostfixOperationCall written)
                                        "a builtin of the implementation");
             return undeclared(name_written, name);
         }
+        if (auto t = found.first()->as_template();
+            t && t->templated() == DeclarationKind::Class)
+            return context.not_yet(name_written, "over.match.class.deduct",
+                                   "class template argument deduction");
         /* [over.call.func]/3: "If the name resolves to a non-member
            function ... the function call is an ordinary unqualified
            function call": a name of functions; of an object, the call is
@@ -337,8 +364,9 @@ ExpressionRules::function_call(PostfixOperationCall written)
             if (f)
                 non_static = non_static || f->object_class();
         }
-        if (functions && non_static) {
-            auto object = implicit_object(name_written, *found.first());
+        if (functions && non_static && implies_object(*found.first())) {
+            auto object =
+                implicit_object(context.location(name_written), *found.first());
             if (!object)
                 return object.failure();
             return member_function_call(name_written, name, *object, found,
@@ -411,6 +439,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
                referred to using the qualified-id expression X::s"; a
                non-static one is called through (*this) (not yet) */
             bool functions = true;
+            bool non_static = false;
             for (Declaration d : *found) {
                 auto f = d.as_function();
                 /* (a member function template: as its specializations,
@@ -418,23 +447,39 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 if (auto t = d.as_template())
                     if (auto pattern = t->pattern())
                         f = pattern->as_function();
-                /* [class.mfct.non-static]/1: of no object where there
-                   is no this */
-                Optional<Function> enclosing = context.enclosing_function();
-                if (region->kind() == QualifiedRegion::Kind::Class && f &&
-                    f->object_class() &&
-                    (!enclosing || !enclosing->object_class()))
-                    return context.ill_formed(identifier,
-                                              "class.mfct.non-static",
-                                              "call to non-static member "
-                                              "function without an object "
-                                              "argument");
-                if (region->kind() == QualifiedRegion::Kind::Class &&
-                    (!f || f->object_class()))
-                    return context.not_yet(identifier, "class.qual",
-                                           "a qualified call of a "
-                                           "non-static member of a class");
+                non_static = non_static || (f && f->object_class());
                 functions = functions && f;
+            }
+            /* [temp.dep.expr]/3, [temp.dep.type]/4: a member of the current
+               instantiation called with a type-dependent argument is
+               chosen at instantiation */
+            bool dependent = false;
+            for (Expression argument : arguments)
+                dependent = dependent || argument.is_type_dependent() ||
+                            of_current_instantiation(argument.type());
+            if (functions && dependent &&
+                region->kind() == QualifiedRegion::Kind::Class) {
+                Type of = Type::of_class(*region->owner()->as_class());
+                Expression target =
+                    new (context) DependentScopeNameNode(identifier, of, name);
+                return dependent_call(written.node, target, arguments);
+            }
+            /* [class.mfct.non-static]/3: (*this).X::f(), the object as one
+               of X */
+            if (functions && non_static && implies_object(*found->first())) {
+                Class naming = *region->owner()->as_class();
+                Location place = context.location(identifier);
+                auto object = implicit_object(place, *found->first());
+                if (!object)
+                    return object.failure();
+                auto target = member_lookup(place, identifier, place, *object,
+                                            name, false, naming);
+                if (!target)
+                    return target.failure();
+                return member_function_call(
+                    identifier, place, name, target->object, target->found,
+                    arguments, written_arguments,
+                    context.last_location(written.node), none_value, true);
             }
             if (functions)
                 return named_call(identifier, name, *found, false, arguments,
@@ -595,6 +640,11 @@ Analysed<Expression> ExpressionRules::named_call(
                                  sequences, 0, &converted, *best);
     if (!passed)
         return passed.failure();
+    /* [class.mfct.non-static]/1: chosen where there is no this */
+    if (best->object_class())
+        return context.ill_formed(place, "class.mfct.non-static",
+                                  "call to non-static member function "
+                                  "without an object argument");
     Expression call = new (context) CallExpression(place, *best, converted);
     if (best->constexpr_kind() != ConstexprKind::Consteval)
         return call;
@@ -614,7 +664,7 @@ Analysed<Expression> ExpressionRules::member_function_call(
     SyntaxElement callee, Location place, Name name, Expression object,
     LookupResult found, const ScratchFrame<Expression> &arguments,
     const ScratchFrame<SyntaxElement> &written, Location closing,
-    Optional<SyntaxElement> specified)
+    Optional<SyntaxElement> specified, bool qualified)
 {
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (specified)
@@ -648,6 +698,9 @@ Analysed<Expression> ExpressionRules::member_function_call(
     auto best = resolution.best_viable_function(sequences);
     if (!best)
         return best.failure();
+    if (qualified && best->is_pure())
+        if (Checked defined = TemplateRules(context).define(*best); !defined)
+            return defined.failure();
     /* [class.access.base]/5: named in the object's class */
     if (Checked checked = AccessRules(context).accessible(
             place, *best, *object.type().as_class());
@@ -684,7 +737,7 @@ Analysed<Expression> ExpressionRules::member_function_call(
     object = to_member_class(object, *best);
     Expression pointer = new (context) AddressOf(object.where(), object);
     Expression call =
-        new (context) MemberCall(place, *best, pointer, converted);
+        new (context) MemberCall(place, *best, pointer, converted, qualified);
     if (best->constexpr_kind() != ConstexprKind::Consteval)
         return call;
     return ConstantExpressionRules(context).immediate(place, call, *best);
@@ -795,23 +848,49 @@ Analysed<bool> ExpressionRules::pass_arguments(
             return value.failure();
         converted->append(*value);
     }
-    ConversionRules conversions(context);
     for (; at < arguments.size(); at++) {
-        Expression argument = arguments[at];
-        Type type = argument.type();
-        if (!type.is_arithmetic() && !type.as_pointer() && !type.as_array() &&
-            !type.as_function_type())
-            return context.not_yet(place, "expr.call",
-                                   "passing this type through an ellipsis");
-        auto value = initialization.pointer_value(argument);
+        auto value = ellipsis_argument(place, arguments[at]);
         if (!value)
             return value.failure();
-        auto promoted = conversions.promote(*value);
-        if (!promoted)
-            return promoted.failure();
-        converted->append(*promoted);
+        converted->append(*value);
     }
     return true;
+}
+
+/* [expr.call]/12: "When there is no parameter for a given argument": the
+   conversions above, "An argument that has type cv std::nullptr_t is
+   converted to type void*", then the integral or floating-point promotion;
+   an object of class type is copied (one with an "eligible non-trivial
+   copy constructor" or destructor is conditionally-supported: clang's
+   error, not analysed yet) */
+Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
+                                                        Expression argument)
+{
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Argument,
+                  .written = SyntaxElement(),
+                  .place = place});
+    Type type = argument.type();
+    if (type.is_scalar() &&
+        type.fundamental_type() == FundamentalType::StdNullptrT)
+        return initialization.copy_initialize(
+            context.pointer_to(Type::fundamental(FundamentalType::Void)),
+            argument);
+    if (auto c = type.as_class()) {
+        if (c->is_nontrivial_for_calls() || c->has_nontrivial_destructor())
+            return context.not_yet(place, "expr.call",
+                                   "passing an object of a non-trivial class "
+                                   "through an ellipsis");
+        return initialization.copy_initialize(type.unqualified(), argument);
+    }
+    if (!type.is_arithmetic() && !type.as_pointer() && !type.as_array() &&
+        !type.as_function_type() && !type.as_enumeration())
+        return context.not_yet(place, "expr.call",
+                               "passing this type through an ellipsis");
+    auto value = initialization.pointer_value(argument);
+    if (!value)
+        return value.failure();
+    return ConversionRules(context).promote(*value);
 }
 
 Analysed<Expression> ExpressionRules::default_argument_of(Function called,

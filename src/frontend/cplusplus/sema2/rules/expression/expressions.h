@@ -33,7 +33,13 @@ struct MemberLookup {
     /* [temp.dep.expr]/5: E1 is type-dependent: nothing is looked up
        until instantiation */
     bool dependent = false;
+    /* [class.virtual]/15: named by a qualified-id, whose virtual function
+       is called directly */
+    bool qualified = false;
 };
+
+/* a non-static member function, or a template of one, among `found` */
+bool names_non_static_member(LookupResult found);
 
 /* [class.dtor]: what destroying an object of class `c` is, seen from a
    context that is no friend of the trait's asker */
@@ -252,14 +258,19 @@ class ExpressionRules
     Expression dependent_call(SyntaxElement at, Expression callee,
                               const ScratchFrame<Expression> &arguments);
     Analysed<MemberLookup> member_lookup(PostfixOperationMemberAccess written);
+    Analysed<Class> object_qualifier(NestedNameSpecifier written,
+                                     Expression object);
     Analysed<Expression> member_access(PostfixOperationMemberAccess written);
     Expression data_member_access(Location at, Expression object,
                                   DataMember member, bool arrow);
     /* [expr.prim.this] */
-    Analysed<Expression> this_expression(SyntaxElement at);
+    Analysed<Expression> this_expression(Location at);
     /* [class.mfct.non-static]/3: the object *this a member's name in a
        member function implies */
-    Analysed<Expression> implicit_object(SyntaxElement at, Declaration member);
+    Analysed<Expression> implicit_object(Location at, Declaration member);
+    /* there is such an object: `this`, of the class of `member` or one
+       derived from it */
+    bool implies_object(Declaration member);
     Expression to_member_class(Expression object, Declaration member);
     /* [over.call.func]/2: a call of the member functions `found` for
        `object` (a glvalue of class type) */
@@ -268,7 +279,7 @@ class ExpressionRules
         SyntaxElement callee, Location place, Name name, Expression object,
         LookupResult found, const ScratchFrame<Expression> &arguments,
         const ScratchFrame<SyntaxElement> &written, Location closing,
-        Optional<SyntaxElement> specified = none_value);
+        Optional<SyntaxElement> specified = none_value, bool qualified = false);
     using ExplicitEnds = std::array<uint32_t, 16>;
     /* [ext:clang_type_traits]: the traits of two or more types
        (type-relations.cpp) */
@@ -318,10 +329,12 @@ class ExpressionRules
                                     object, found, arguments, written, closing);
     }
     /* [expr.ref]: E1.name or E1->name of an analysed object, looked up in
-       its class (an instantiation's, [temp.dep.expr]/5) */
+       its class (an instantiation's, [temp.dep.expr]/5) or in `naming`,
+       the class a qualified-id names */
     Analysed<MemberLookup> member_lookup(Location op, SyntaxElement written,
                                          Location member, Expression object,
-                                         Name name, bool arrow);
+                                         Name name, bool arrow,
+                                         Optional<Class> naming = none_value);
     /* [expr.call]/7: the arguments as written, analysed into `out` */
     Checked call_arguments(const ScratchFrame<SyntaxElement> &written,
                            ScratchFrame<Expression> *out);
@@ -385,6 +398,8 @@ class ExpressionRules
     }
 
   public:
+    /* [expr.call]/12: an argument there is no parameter for */
+    Analysed<Expression> ellipsis_argument(Location place, Expression argument);
     /* [expr.call]/7, [dcl.fct.default]/1: the argument of `called`'s
        parameter `i`, which the call does not give: its default, before
        the conversion to the parameter's type */

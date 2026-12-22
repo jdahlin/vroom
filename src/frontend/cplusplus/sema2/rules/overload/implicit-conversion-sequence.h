@@ -24,11 +24,11 @@ bool writable_string(Expression argument, Type to);
 
 struct ConversionSequence {
     /* [over.best.ics]: none (the candidate is not viable,
-       [over.match.viable]/3), a standard conversion sequence or an
-       ellipsis conversion sequence ([over.ics.ellipsis]); user-defined
-       ones need what the model's classes cannot declare yet (converting
-       constructors, conversion functions) */
-    enum class Form : uint8_t { Bad, Standard, Ellipsis };
+       [over.match.viable]/3), a standard conversion sequence, a
+       user-defined one ([over.ics.user]: by a converting constructor,
+       ranked against the others but not applied yet) or an ellipsis
+       conversion sequence ([over.ics.ellipsis]) */
+    enum class Form : uint8_t { Bad, Standard, UserDefined, Ellipsis };
     Form form = Form::Bad;
     /* the conversion the sequence makes and its rank, as the conversion
        rules classified it: what initialization applies to the argument
@@ -85,7 +85,11 @@ class ConversionSequenceRules
     /* [conv.fctptr]/1: `from` is a pointer to a noexcept function and
        `to` the pointer to the potentially-throwing one */
     bool function_pointer_convertible(Type from, Type to);
+    Analysed<bool> has_converting_constructor(Expression argument, Class c);
     Context &context;
+    /* [over.best.ics]/4: inside a user-defined conversion, where another
+       is not considered */
+    bool nested = false;
 };
 
 } // namespace cplusplus::sema2

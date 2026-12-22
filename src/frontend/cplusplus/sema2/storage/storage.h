@@ -156,6 +156,8 @@ struct BaseRecord {
     DeclarationIndex base;
     Location where;
     MemberAccess access{};
+    /* [class.mi]/4: declared virtual */
+    bool virtual_ = false;
     /* [abi:class-types]: its offset in the derived class */
     uint64_t offset = 0;
 };
@@ -166,6 +168,7 @@ struct DependentBaseRecord {
     StoredType type;
     Location where;
     MemberAccess access{};
+    bool virtual_ = false;
     uint32_t position = 0;
 };
 
@@ -192,7 +195,10 @@ struct Storage {
         /* how many parentheses it is written in ([expr.prim.paren]), which
            change nothing but how it is printed */
         uint8_t parentheses = 0;
-        bool lowering_nonconstant = false;
+        bool lowering_nonconstant : 1 = false;
+        /* MemberCall: the function named by a qualified-id, called
+           directly though virtual ([class.virtual]/15) */
+        bool qualified_call : 1 = false;
         Location where;
         /* Literal: [lex.icon] an integer literal's value, in two halves
            (a uint64_t would make every record 8-aligned) */
@@ -487,11 +493,11 @@ struct Storage {
         /* the MemberAccess bits of its non-static data members */
         uint8_t data_member_access = 0;
         /* [class.prop]/3: found once, when the class is completed */
-        bool standard_layout = false;
+        bool standard_layout : 1 = false;
         /* [class.default.ctor]/3: its implicit default constructor is not
            trivial: a non-static data member has a default member
            initializer, or is of (an array of) a class whose is not */
-        bool nontrivial_default_constructor = false;
+        bool nontrivial_default_constructor : 1 = false;
         /* [class.ctor]: how many constructors it declares, and its default
            constructor among them ([class.default.ctor]/1: "a constructor
            for which each parameter that is not a function parameter pack
@@ -502,39 +508,67 @@ struct Storage {
         /* [class.copy.ctor]/1: it declares a copy or move constructor;
            /11: its copy constructor is not trivial (declared, or a base's
            or member's is not) */
-        bool copy_constructor_declared = false;
-        bool nontrivial_copy = false;
+        bool copy_constructor_declared : 1 = false;
+        bool nontrivial_copy : 1 = false;
         /* /2: a move constructor it declares; /6: with no copy constructor
            declared the implicit one is deleted */
-        bool lvalue_copy_constructor = false;
+        bool lvalue_copy_constructor : 1 = false;
         Optional<DeclarationIndex> move_constructor;
         /* [class.dtor]: its declared destructor; /8: its destructor is
            not trivial (declared, or a base's or member's is not) */
         Optional<DeclarationIndex> destructor;
-        bool nontrivial_destructor = false;
+        bool nontrivial_destructor : 1 = false;
         /* [class.virtual]/1: a polymorphic class: it declares or inherits
            a virtual function; its virtual table's function slots
            ([abi:vtable-components]), its primary base's first */
-        bool polymorphic = false;
+        bool polymorphic : 1 = false;
+        /* [class.abstract]/4 (once it is complete) */
+        bool abstract : 1 = false;
+        /* the slot of its virtual destructor, declared or implicit
+           ([class.dtor]/13), once it is complete */
+        Optional<uint32_t> destructor_slot;
         uint32_t vtable_functions = 0;
         /* [class.pre]/5: its class-virt-specifier final */
-        bool final_ = false;
+        bool final_ : 1 = false;
         /* [class.derived]/2: its direct base classes, a run of `bases` */
         BaseIndex first_base;
         uint32_t base_count = 0;
+        /* [class.mi]/4: its virtual base classes, direct and indirect,
+           each once, in the order a depth-first walk meets them: a run of
+           `bases` after its direct ones, with their offsets in a complete
+           object of the class */
+        BaseIndex first_virtual_base;
+        uint32_t virtual_base_count = 0;
+        /* [abi:class-types]: its primary base class, and whether that is
+           a (nearly empty) virtual one */
+        Optional<DeclarationIndex> primary_base;
+        bool primary_virtual : 1 = false;
         /* [temp.dep.type]: a pattern's dependent bases */
         DependentBaseIndex first_dependent_base;
         uint32_t dependent_base_count = 0;
         /* [abi:class-types]: "POD for the purpose of layout" (C++03's
            POD); its data size, dsize (its size when a POD) */
-        bool pod_for_layout = false;
-        bool holds_empty = false;
+        bool pod_for_layout : 1 = false;
+        bool holds_empty : 1 = false;
+        /* a member's declaration was refused: its layout is not known */
+        bool member_refused : 1 = false;
+        /* an object of it is made, or its virtual tables are emitted: its
+           virtual functions are needed ([temp.inst]/11) */
+        bool constructed : 1 = false;
+        /* [class.default.ctor]/4: its default constructor's call for a
+           subobject was analysed, and the call when it has parameters */
+        bool default_constructed : 1 = false;
+        Optional<ExpressionIndex> default_construction;
         uint64_t data_size = 0;
         /* [abi:class-types]: its size and alignment in bytes, laid out
            when it is completed (0: not laid out, a member's type has no
            layout in the model) */
         uint32_t alignment = 0;
         uint64_t size = 0;
+        /* [abi:class-types]: nvsize and nvalign, without its virtual
+           bases: what it takes as a base class subobject */
+        uint32_t nonvirtual_alignment = 0;
+        uint64_t nonvirtual_size = 0;
     };
     struct EnumerationRecord {
         ScopeIndex members;
@@ -624,6 +658,8 @@ struct Storage {
            destructor's two from it); /4: marked final */
         bool virtual_ = false;
         bool final_ = false;
+        /* [class.abstract]/2: declared with a pure-specifier */
+        bool pure = false;
         uint32_t vtable_slot = 0;
         Run<DeclarationIndex> initialized;
         Run<ExpressionIndex> initializers;

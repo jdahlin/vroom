@@ -6,6 +6,7 @@
  *         global-module-fragment_opt module-declaration declaration-seq_opt private-module-fragment_opt
  */
 #include "../declaration/declarations.h"
+#include "../template/templates.h"
 
 namespace cplusplus::sema2
 {
@@ -21,6 +22,7 @@ void DeclarationRules::translation_unit(syntax::TranslationUnit written)
        declarations." */
     for (syntax::Declaration d : written.declaration_seq().declarations())
         declaration(d);
+    TemplateRules(context).define_constructed_members();
 }
 
 } // namespace cplusplus::sema2
