@@ -131,6 +131,19 @@ template <class T> constexpr bool four =
     __is_constructible(Four, T, T, T, T);
 static_assert(four<int>);
 static_assert(!four<int *>);
+/* (a public defaulted destructor cannot undo implicit deletion) */
+struct Hidden {
+  private:
+    ~Hidden() = default;
+};
+struct Holds {
+    Hidden hidden;
+    ~Holds() = default;
+};
+static_assert(!__is_destructible(Holds));
+static_assert(!__is_destructible(Hidden));
+static_assert(!__is_trivially_destructible(Hidden));
+static_assert(__is_trivially_destructible(Hidden &));
 template <class T, class U> int assignable()
 {
     return __is_assignable(T, U);

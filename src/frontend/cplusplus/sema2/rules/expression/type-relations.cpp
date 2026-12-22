@@ -98,10 +98,10 @@ Destruction destruction(Class c)
     auto subobject = [&](Class inner, bool base) {
         Destruction of = destruction(inner);
         auto declared = inner.destructor();
-        bool usable = of.accessible || inner.is_friend(c) ||
+        bool usable = of.public_ || inner.is_friend(c) ||
                       (base && declared &&
                        declared->member_access() == MemberAccess::Protected);
-        found.accessible = found.accessible && usable;
+        found.deleted = found.deleted || of.deleted || !usable;
         found.nothrow = found.nothrow && of.nothrow;
     };
     for (BaseClass base : c.bases())
@@ -111,7 +111,7 @@ Destruction destruction(Class c)
             if (auto inner = member->element_type().as_class())
                 subobject(*inner, false);
     if (auto declared = c.destructor()) {
-        found.accessible = declared->member_access() == MemberAccess::Public;
+        found.public_ = declared->member_access() == MemberAccess::Public;
         ParameterList list = declared->parameters();
         if (list.noexcept_written())
             found.nothrow = list.non_throwing();
@@ -377,7 +377,7 @@ Analysed<bool> ExpressionRules::type_relation(Location at, TypeTraitKind trait,
     if (!c)
         return true;
     Destruction ended = destruction(*c);
-    return ended.accessible && (!nothrow || ended.nothrow) &&
+    return ended.accessible() && (!nothrow || ended.nothrow) &&
            (!trivially || !c->has_nontrivial_destructor());
 }
 

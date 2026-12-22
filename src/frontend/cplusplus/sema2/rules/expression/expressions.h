@@ -37,8 +37,15 @@ struct MemberLookup {
 /* [class.dtor]: what destroying an object of class `c` is, seen from a
    context that is no friend of the trait's asker */
 struct Destruction {
-    bool accessible = true;
+    /* defined as deleted by a subobject's, whatever its own access */
+    bool deleted = false;
+    /* declared, or implicitly, public */
+    bool public_ = true;
     bool nothrow = true;
+    bool accessible() const
+    {
+        return !deleted && public_;
+    }
 };
 Destruction destruction(Class c);
 

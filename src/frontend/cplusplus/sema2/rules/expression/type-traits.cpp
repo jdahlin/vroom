@@ -354,17 +354,15 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
        destructor is known to be trivial" ([class.dtor]/8, of an array's
        element) */
     case TypeTraitKind::IsTriviallyDestructible:
-        if (auto element = e.as_class();
-            element && element->has_nontrivial_destructor())
-            return false;
-        return !function && !is_void && !w.unbounded;
     case TypeTraitKind::IsDestructible:
     case TypeTraitKind::IsNothrowDestructible:
         if (auto element = e.as_class(); element && !w.unbounded) {
             Destruction ended = destruction(*element);
-            if (!ended.accessible ||
+            if (!ended.accessible() ||
                 (trait == TypeTraitKind::IsNothrowDestructible &&
-                 !ended.nothrow))
+                 !ended.nothrow) ||
+                (trait == TypeTraitKind::IsTriviallyDestructible &&
+                 element->has_nontrivial_destructor()))
                 return false;
         }
         return !function && !is_void && !w.unbounded;
@@ -407,7 +405,8 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
     if (arguments < shape.arity ||
         (arguments != shape.arity && !shape.variadic))
         return wrong_arity(keyword, shape.arity, arguments);
-    ScratchFrame<Type> types(context.scratch);
+    /* (not on the scratch stack: analysing the trait grows it) */
+    OwnedArray<Type> types;
     DeclarationRules declarations(context);
     for (uint32_t i = 0; i < arguments; i++) {
         SyntaxElement id = syntax::trait_argument_type_id(argument[i]);
@@ -422,7 +421,8 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
                                    "a type trait of a variable length array");
         types.append(*type);
     }
-    return trait_value(context.location(keyword), *trait, types.span());
+    return trait_value(context.location(keyword), *trait,
+                       {types.data(), types.size()});
 }
 
 /* [ext:clang_type_traits] `which` asked about `types`; of a dependent

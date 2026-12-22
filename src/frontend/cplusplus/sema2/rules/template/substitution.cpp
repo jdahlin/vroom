@@ -399,7 +399,7 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     case ExpressionKind::TypeTrait: {
         if (!pattern.is_value_dependent())
             return pattern;
-        ScratchFrame<Type> types(context.scratch);
+        OwnedArray<Type> types;
         for (uint32_t i = 0; i < pattern.trait_arity(); i++) {
             auto made = type(pattern.trait_argument(i));
             if (!made)
@@ -410,8 +410,8 @@ Analysed<Expression> Substitution::expression(Expression pattern)
                                        "the template's arguments");
             types.append(**made);
         }
-        return ExpressionRules(context).trait_value(at, pattern.trait(),
-                                                    types.span());
+        return ExpressionRules(context).trait_value(
+            at, pattern.trait(), {types.data(), types.size()});
     }
     case ExpressionKind::SizeOf: {
         /* [temp.dep.constexpr]/3: measured again, of the substituted type
