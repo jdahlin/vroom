@@ -208,9 +208,9 @@ class Evaluator
                                      Variable variable);
     [[gnu::cold]] Evaluated violated(Violation violation, Expression at,
                                      Function function);
+    /* [expr.const]/5.9: `at` reads a mutable member of a constant object */
+    [[gnu::cold]] Evaluated mutable_read(Expression at);
     /* a violation whose note is `note` */
-    static constexpr const char *mutable_read =
-        "read of mutable member is not allowed in a constant expression";
     [[gnu::cold]] Evaluated stated(Expression at, const char *note);
     [[gnu::cold]] Evaluated unsupported(Location at, const char *subclause,
                                         const char *what);
@@ -376,6 +376,9 @@ class Evaluator
     /* ---- statements (statement.cpp) ---- */
     Flow execute(Statement s);
     Flow block(Statement s);
+    /* [ext:gnu_statement_expressions]: the value (of class type: the
+       object `into`) */
+    Evaluated statement_expression(Expression e, ConstantAddress into = {});
     Flow selection(Statement s);
     Flow iteration(Statement s);
     Flow switched(Statement s);

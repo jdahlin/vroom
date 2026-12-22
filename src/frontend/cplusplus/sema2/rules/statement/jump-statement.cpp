@@ -27,7 +27,7 @@ Analysed<Statement> StatementRules::jump_statement(syntax::Jump written)
     case StandardKeyword::Continue:
         return break_or_continue(written, false);
     case StandardKeyword::Goto:
-        return context.not_yet(written, "stmt.goto", "goto");
+        return goto_statement(written);
     default:
         return context.not_yet(written, "stmt.jump", "this jump statement");
     }

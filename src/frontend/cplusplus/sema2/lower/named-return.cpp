@@ -100,6 +100,8 @@ Lowering::Returns Lowering::find_elided_variables(Statement s)
     case StatementKind::Switch:
         return find_elided_variables(s.body());
     case StatementKind::Case:
+    case StatementKind::Label:
+    case StatementKind::LocalLabel:
         return find_elided_variables(s.labeled());
     case StatementKind::Declaration:
     case StatementKind::Expression:
@@ -107,6 +109,12 @@ Lowering::Returns Lowering::find_elided_variables(Statement s)
     case StatementKind::Break:
     case StatementKind::Continue:
     case StatementKind::StaticAssert:
+    case StatementKind::Goto:
+    case StatementKind::ComputedGoto:
+    case StatementKind::Assembly:
+    case StatementKind::Assume:
+    /* (a template's alone) */
+    case StatementKind::RangeFor:
         return returns;
     }
     return returns;

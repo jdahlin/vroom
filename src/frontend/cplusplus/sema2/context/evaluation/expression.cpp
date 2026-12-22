@@ -431,6 +431,12 @@ Evaluated Evaluator::node(Expression e)
     case ExpressionKind::ValueInitialize:
     case ExpressionKind::Aggregate:
         return discard(e);
+    case ExpressionKind::StatementExpression:
+        if (e.type().as_class())
+            return discard(e);
+        return statement_expression(e);
+    case ExpressionKind::LabelAddress:
+        return value(ConstantAddress::of_label(e.label().index()));
     /* (a list is converted before it is evaluated; glvalues: locate()) */
     case ExpressionKind::BracedList:
     case ExpressionKind::Designated:

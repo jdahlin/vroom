@@ -11,6 +11,7 @@
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 #include "../declaration/declarations.h"
+#include "../statement/statements.h"
 #include "../template/templates.h"
 #include "../../context/specializations.h"
 
@@ -37,8 +38,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
                     context.parenthesized(*analysed);
                 return analysed;
             }
-            return context.not_yet(e, "expr.prim.paren",
-                                   "a statement expression");
+            return StatementRules(context).statement_expression(e);
         },
         [&](QualifiedId e) -> Result { return qualified_id(e); },
         [&](DestructorTypeId e) -> Result {
@@ -128,7 +128,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
                                    "a compound literal");
         },
         [&](GnuLabelAddress e) -> Result {
-            return context.not_yet(e, "ext:gnu_label_address", "&&label");
+            return StatementRules(context).label_address(e);
         },
         [&](GnuOffsetofExpression e) -> Result { return offset_of(e); },
         [&](GnuVaArgExpression e) -> Result {
@@ -410,11 +410,6 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
 /* clang: "use of undeclared identifier 'x'" */
 Failed ExpressionRules::undeclared(SyntaxElement identifier, Name name)
 {
-    /* [basic.scope.param]/1: it may name an earlier parameter, whose
-       names this analysis does not declare before the body */
-    if (context.after_first_parameter)
-        return context.not_yet(identifier, "basic.scope.param",
-                               "a parameter's name before the body");
     return context.ill_formed(identifier, "basic.lookup.unqual",
                               "use of undeclared identifier '{}'", name);
 }

@@ -666,7 +666,10 @@ Checked DeclarationRules::constexpr_variable(SyntaxElement id, Type type,
     if (constexpr_.kind == ConstexprKind::Constexpr && !initialized &&
         !element.as_class() && !type.is_dependent()) {
         return context.ill_formed(
-            id, "dcl.constexpr", "a constexpr variable without an initializer");
+            id, "dcl.constexpr",
+            "constexpr variable '{}' must be initialized by a constant "
+            "expression",
+            context.name(id));
     }
     return done;
 }
@@ -847,7 +850,9 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                 "default initialization of an object of const type '{}' "
                 "without a user-provided default constructor",
                 type);
-        if (!class_ || !class_->is_const_default_constructible())
+        /* ([dcl.constexpr]/10 has a constexpr one, below) */
+        if ((!class_ && constexpr_.kind != ConstexprKind::Constexpr) ||
+            (class_ && !class_->is_const_default_constructible()))
             return context.ill_formed(id, "dcl.init",
                                       "default initialization of an object "
                                       "of const type '{}'",

@@ -1305,6 +1305,12 @@ void DeclarationRules::deferred_default_arguments(
                 if (function.scope().is_template_parameters())
                     around = function.scope();
                 EnteredScope in(context, around);
+                ParameterNames in_scope(context);
+                /* (the ones before it and its own, [basic.scope.pdecl]/1) */
+                uint32_t before = 0;
+                for (Parameter earlier : function.parameters())
+                    if (before++ <= at && earlier.name)
+                        in_scope.append(*earlier.name);
                 /* (a recovery point) */
                 if (auto value =
                         default_argument(pending.initializer, parameter.type))

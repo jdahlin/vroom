@@ -131,6 +131,8 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
     case ExpressionKind::Comma:
         return discard(init.left()) &&
                initialize(place, type, init.right(), extend);
+    case ExpressionKind::StatementExpression:
+        return static_cast<bool>(statement_expression(init, place));
     case ExpressionKind::Conditional: {
         Evaluated condition = prvalue(init.condition());
         if (!condition)
@@ -407,7 +409,7 @@ bool Evaluator::copy(ConstantAddress to, ConstantAddress from, Type type,
     if (from.base() == Base::Temporary && source &&
         reads_mutable(context, context.bound_type(source->type), from.offset(),
                       type)) {
-        (void)stated(at, mutable_read);
+        (void)mutable_read(at);
         return false;
     }
     if (from.base() == Base::Variable) {
@@ -417,7 +419,7 @@ bool Evaluator::copy(ConstantAddress to, ConstantAddress from, Type type,
         if (!known)
             return false;
         if (reads_mutable(context, variable.type(), from.offset(), type)) {
-            (void)stated(at, mutable_read);
+            (void)mutable_read(at);
             return false;
         }
         source = memory.kept(static_cast<uint32_t>(known.value));
@@ -595,7 +597,11 @@ Evaluator::Flow Evaluator::leave(uint32_t mark, Flow flow)
             continue;
         memory[i].destroyed = false;
         memory[i].read_only = false;
-        if (!frame.call) {
+        if (!frame.call && !frame.function) {
+            /* (a statement expression's variable, folded) */
+            failure = {.status = EvaluationStatus::NotConstant};
+            flow = failed();
+        } else if (!frame.call) {
             /* (a definition's own evaluation claims no more) */
             (void)unsupported(frame.function->where(), "expr.const",
                               "a destructor's call outside a call");

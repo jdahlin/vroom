@@ -5,7 +5,7 @@ sema2-array-ill-formed.cpp:7:6: error: an array of arrays of unknown bound [dcl.
 sema2-array-ill-formed.cpp:8:6: error: an array of functions [dcl.array]
 sema2-array-ill-formed.cpp:9:8: error: a function returning an array [dcl.fct]
 sema2-array-ill-formed.cpp:11:6: error: a function returning an array [dcl.fct]
-sema2-array-ill-formed.cpp:12:12: error: an array initialized by an expression [dcl.init]
+sema2-array-ill-formed.cpp:12:5: error: array initializer must be an initializer list [dcl.init]
 sema2-array-ill-formed.cpp:14:12: error: a variable redeclared with another type [basic.link]
 sema2-array-ill-formed.cpp:16:13: error: a variable redeclared with another type [basic.link]
 sema2-array-ill-formed.cpp:18:12: error: variable has incomplete type 'Incomplete' [basic.def]

@@ -16,7 +16,7 @@ namespace cplusplus::sema2
 using codegen::gen::Binary;
 using codegen::gen::Compare;
 using codegen::gen::FunctionBuilder;
-using codegen::gen::Label;
+using BlockLabel = codegen::gen::Label;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
@@ -80,7 +80,7 @@ Lowering::ElementLoop Lowering::begin_elements(Value at, uint64_t first,
             b.integer(vir::Type::I64, static_cast<int64_t>(start)));
     b.place(loop.test);
     Value offset = b.load(loop.offset);
-    Label body = b.label();
+    BlockLabel body = b.label();
     b.branch_if(b.compare(Compare::Ne, offset,
                           b.integer(vir::Type::I64, static_cast<int64_t>(stop)),
                           false),
@@ -352,17 +352,22 @@ void Lowering::clear_conditional_flags(uint32_t mark, uint32_t end,
 
 void Lowering::destroy_object(const LiveObject &object, FunctionBuilder &b)
 {
-    if (!object.flag) {
-        destroy(object.of, object.at, b);
+    /* [ext:clang_vla] the stack as it was before the array */
+    if (!object.of) {
+        b.stack_restore(object.at);
         return;
     }
-    Label made = b.label();
-    Label joined = b.label();
+    if (!object.flag) {
+        destroy(*object.of, object.at, b);
+        return;
+    }
+    BlockLabel made = b.label();
+    BlockLabel joined = b.label();
     b.branch_if(
         b.load({.address = *object.flag, .scalar = Scalar::Bool, .align = 1}),
         made, joined);
     b.place(made);
-    destroy(object.of, object.at, b);
+    destroy(*object.of, object.at, b);
     b.branch(joined);
     b.place(joined);
 }
@@ -372,6 +377,23 @@ void Lowering::destroy_object(const LiveObject &object, FunctionBuilder &b)
    those whose lifetime a reference extends, which stay */
 void Lowering::end_full_expression(uint32_t mark, FunctionBuilder &b)
 {
+    bool extends = false;
+    for (uint32_t i = mark; i < live.size(); i++)
+        extends = extends || live[i].extended;
+    if (!extends) {
+        end_scope(mark, b);
+        return;
+    }
+    /* (the goto's own path would destroy the temporaries, those extended
+       too) */
+    if (!pending_gotos.empty() &&
+        pending_gotos[pending_gotos.size() - 1].mark > mark) {
+        context.not_yet(pending_gotos[pending_gotos.size() - 1].to.where(),
+                        "class.temporary",
+                        "a goto out of an initializer whose temporaries a "
+                        "reference extends");
+        failed = true;
+    }
     if (!b.is_terminated())
         for (uint32_t i = live.size(); i > mark; i--) {
             LiveObject object = live[i - 1];

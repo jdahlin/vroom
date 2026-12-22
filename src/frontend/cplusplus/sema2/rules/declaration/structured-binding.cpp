@@ -26,6 +26,55 @@
 namespace cplusplus::sema2
 {
 
+namespace
+{
+
+/* the identifiers of an identifier-list as they are found, no scratch
+   frame opened after the names' */
+struct BoundNames {
+    Context &context;
+    ScratchFrame<DeclarationRules::BoundName> &names;
+    void append(SyntaxElement identifier)
+    {
+        names.append({.name = context.name(identifier),
+                      .where = context.location(identifier)});
+    }
+};
+
+} // namespace
+
+/* /1: the names of the identifier-list of `written`, a simple-declaration or
+   a for-range-declaration, and the type e is declared with: `type` or a
+   reference to it */
+template <class Written>
+Analysed<Type> DeclarationRules::bound_names(Written written, Type type,
+                                             bool constrained,
+                                             ScratchFrame<BoundName> *names)
+{
+    if (!type.is_placeholder() || constrained)
+        return context.ill_formed(written, "dcl.struct.bind",
+                                  "structured binding declaration cannot be "
+                                  "declared with type '{}'; declared type "
+                                  "must be 'auto' or reference to 'auto'",
+                                  type);
+    BoundNames found{.context = context, .names = *names};
+    syntax::StructuredBindingParts parts =
+        syntax::structured_binding_parts(written, &found);
+    for (uint32_t i = 0; i < names->size(); i++) {
+        BoundName bound = (*names)[i];
+        /* [basic.scope.declarative]/4: one entity of a name in the region */
+        bool again = static_cast<bool>(context.scope().find(bound.name));
+        for (uint32_t k = 0; k < i; k++)
+            again = again || (*names)[k].name == bound.name;
+        if (again)
+            return context.ill_formed(bound.where, "basic.scope.declarative",
+                                      "redefinition of '{}'", bound.name);
+    }
+    if (parts.lvalue_reference || parts.rvalue_reference)
+        return context.reference_to(type, parts.lvalue_reference);
+    return type;
+}
+
 Checked DeclarationRules::structured_binding(syntax::SimpleDeclaration written)
 {
     DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
@@ -50,36 +99,17 @@ Checked DeclarationRules::structured_binding(syntax::SimpleDeclaration written)
         return context.ill_formed(written, "dcl.pre",
                                   "structured binding declaration cannot be "
                                   "declared with this specifier");
-    if (!type->is_placeholder() || specifiers.type_constraint)
-        return context.ill_formed(written, "dcl.struct.bind",
-                                  "structured binding declaration cannot be "
-                                  "declared with type '{}'; declared type "
-                                  "must be 'auto' or reference to 'auto'",
-                                  *type);
-    ScratchFrame<SyntaxElement> identifiers(context.scratch);
-    syntax::StructuredBindingParts parts =
-        syntax::structured_binding_parts(written, &identifiers);
     ScratchFrame<BoundName> names(context.scratch);
-    for (SyntaxElement identifier : identifiers) {
-        Name name = context.name(identifier);
-        /* [basic.scope.declarative]/4: one entity of a name in the region */
-        bool again = static_cast<bool>(context.scope().find(name));
-        for (BoundName earlier : names)
-            again = again || earlier.name == name;
-        if (again)
-            return context.ill_formed(identifier, "basic.scope.declarative",
-                                      "redefinition of '{}'", name);
-        names.append({.name = name, .where = context.location(identifier)});
-    }
+    auto declared = bound_names(
+        written, *type, static_cast<bool>(specifiers.type_constraint), &names);
+    if (!declared)
+        return declared.failure();
     if (!written.initializer())
         return context.ill_formed(written, "dcl.struct.bind",
                                   "structured binding declaration requires an "
                                   "initializer");
-    Type declared = *type;
-    if (parts.lvalue_reference || parts.rvalue_reference)
-        declared = context.reference_to(declared, parts.lvalue_reference);
-    auto initial = placeholder_initializer(
-        identifiers[0], specifiers.placeholder, written.initializer());
+    auto initial = placeholder_initializer(written, specifiers.placeholder,
+                                           written.initializer());
     if (!initial)
         return initial.failure();
     bool block = context.scope().is_block();
@@ -91,8 +121,36 @@ Checked DeclarationRules::structured_binding(syntax::SimpleDeclaration written)
                                 .defined = true};
     if (block && !static_)
         specifics.duration = StorageDuration::Automatic;
-    return bind(context.location(written), declared, *initial, specifics,
-                names);
+    return bind(context.location(syntax::structured_binding_bracket(written)),
+                *declared, *initial, specifics, names);
+}
+
+/* [stmt.ranged]/1: "for-range-declaration = * begin ;" of an
+   identifier-list: the type of e, its placeholder not deduced yet */
+Analysed<Type>
+DeclarationRules::range_bindings(cplusplus::ForRangeDeclaration written,
+                                 ScratchFrame<BoundName> *names)
+{
+    DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
+                              .placeholder_allowed = true};
+    auto type =
+        decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    if (!type)
+        return type.failure();
+    if (Checked checked = attributes(context, specifiers.attributes,
+                                     AttributeSubject::Declared);
+        !checked)
+        return checked.failure();
+    if (Checked checked =
+            only_type_specifiers(specifiers, "for-range-declaration");
+        !checked)
+        return checked.failure();
+    if (specifiers.constexpr_.kind != ConstexprKind::None)
+        return context.ill_formed(specifiers.constexpr_.at, "dcl.pre",
+                                  "structured binding declaration cannot be "
+                                  "declared with this specifier");
+    return bound_names(written, *type,
+                       static_cast<bool>(specifiers.type_constraint), names);
 }
 
 /* a variable of the implementation's, under a name no lookup asks for */

@@ -19,7 +19,7 @@ namespace cplusplus::sema2
 
 using codegen::gen::Binary;
 using codegen::gen::FunctionBuilder;
-using codegen::gen::Label;
+using BlockLabel = codegen::gen::Label;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
@@ -88,7 +88,7 @@ ObjectLinkage Lowering::object_linkage(Variable v)
     return ObjectLinkage::External;
 }
 
-/* [basic.start]/1: a namespace-scope variable or static data member
+/* [basic.start.static]/1: a namespace-scope variable or static data member
    defined here */
 void Lowering::variable(Variable v)
 {
@@ -133,6 +133,8 @@ void Lowering::begin_generated()
     result_object = none_value;
     static_locals.resize(0);
     live.resize(0);
+    pending_gotos.resize(0);
+    function_serial++;
     failed = false;
     this_value = none_value;
 }
@@ -306,8 +308,8 @@ void Lowering::dynamic_initialization(const char *main_path)
                 guard_variable(own_name, ObjectLinkage::Vague).reference());
             const codegen::gen::Place first = {
                 .address = guard, .scalar = Scalar::U8, .align = 8};
-            Label done_ = b.label();
-            Label mine = b.label();
+            BlockLabel done_ = b.label();
+            BlockLabel mine = b.label();
             b.branch_if(b.load(first), done_, mine);
             b.place(mine);
             b.store(first, b.integer(vir::Type::I32, 1));
@@ -406,9 +408,9 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
         b.atomic_load({.address = guard, .scalar = Scalar::I32, .align = 4});
     Value first = b.binary(Binary::And, seen, b.integer(vir::Type::I32, 0xff),
                            false, false);
-    Label unmade = b.label();
-    Label mine = b.label();
-    Label done_ = b.label();
+    BlockLabel unmade = b.label();
+    BlockLabel mine = b.label();
+    BlockLabel done_ = b.label();
     b.branch_if(first, done_, unmade);
     b.place(unmade);
     codegen::gen::Signature acquire;

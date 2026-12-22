@@ -118,6 +118,10 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
     auto analysed = braced_list(list);
     if (!analysed)
         return analysed.failure();
+    /* (a scalar's elements too many: clang at the variable's name) */
+    if (entity.kind == InitializedEntity::Kind::Variable &&
+        destination.is_scalar() && analysed->argument_count() > 1)
+        return excess_elements(analysed->where());
     return list_initialize(destination, *analysed, copy);
 }
 
@@ -240,10 +244,9 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
        object is value-initialized." */
     if (count == 0)
         return value_initialize(destination, list.where());
-    /* /3.12: "Otherwise, the program is ill-formed."  (clang: at the
-       first element too many) */
+    /* /3.12: "Otherwise, the program is ill-formed." */
     if (count != 1)
-        return context.ill_formed(list.argument(1).where(), "dcl.init.list",
+        return context.ill_formed(list.where(), "dcl.init.list",
                                   "excess elements in scalar initializer");
     /* (`int i = {{1}}`: [over.ics.list]/9 has it only as clang does, with
        a warning) */

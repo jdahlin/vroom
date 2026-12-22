@@ -224,9 +224,24 @@ Analysed<Type> DeclarationRules::deduced_list_type(Location at, Expression list)
                                   "cannot deduce type of initializer list "
                                   "because std::initializer_list was not "
                                   "found; include <initializer_list>");
-    TemplateArgument argument = TemplateArgument::of_type(*element);
-    auto made = TemplateRules(context).class_specialization(
-        *of, CheckedSpan<const TemplateArgument>(&argument, 1), at);
+    ScratchFrame<TemplateArgument> arguments(context.scratch);
+    arguments.append(TemplateArgument::of_type(*element));
+    TemplateRules templates(context);
+    for (uint32_t rest = 1; rest < of->parameter_count(); rest++) {
+        auto given = templates.default_argument(*of, rest, arguments.span());
+        if (!given) {
+            context.note(context.location(at),
+                         "in instantiation of default argument for '{}' "
+                         "required here",
+                         of->name());
+            return given.failure();
+        }
+        if (!*given)
+            return context.not_yet(at, "dcl.init.list",
+                                   "this std::initializer_list");
+        arguments.append(**given);
+    }
+    auto made = templates.class_specialization(*of, arguments.span(), at);
     if (!made)
         return made.failure();
     return Type::of_class(*made);

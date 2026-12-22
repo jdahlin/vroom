@@ -197,6 +197,14 @@ StringUnits SourceReader::string_literal_units(SyntaxElement literal) const
     return {.first = value.string_offset, .count = value.string_length};
 }
 
+void SourceReader::characters(StringUnits units, common::Buffer *out) const
+{
+    for (uint32_t i = 0; i < units.count; i++) {
+        char c = static_cast<char>(code_unit(units, i));
+        common::buffer_append(out, &c, 1);
+    }
+}
+
 uint32_t SourceReader::code_unit(StringUnits units, uint32_t i) const
 {
     return tokens.files.phase7().string_code_units()[units.first + i];

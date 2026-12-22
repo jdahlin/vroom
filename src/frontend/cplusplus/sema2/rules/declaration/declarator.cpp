@@ -674,12 +674,8 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
         parameters_and_qualifiers(function.parameters_and_qualifiers());
     if (!parameters)
         return parameters.failure();
-    /* [basic.scope.param]/1: the type may name a parameter, which this
-       analysis does not declare before the body */
-    bool named = false;
-    for (Parameter parameter : context.parameter_list(*parameters))
-        named = named || parameter.name;
-    Restore<bool> later(context.after_first_parameter, named);
+    ParameterNames in_scope(context);
+    in_scope.append(context.parameter_list(*parameters));
     auto returns = type_id(written.trailing_return_type().type_id(), true);
     if (!returns) {
         context.drop_parameters(*parameters);
@@ -765,13 +761,6 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
                                        "than const and volatile");
         }
     }
-    bool non_throwing = false;
-    if (written.noexcept_specifier()) {
-        auto specified = noexcept_specifier(written.noexcept_specifier());
-        if (!specified)
-            return specified.failure();
-        non_throwing = *specified;
-    }
     if (SyntaxElement ref = syntax::ref_qualifier(written))
         return context.not_yet(ref, "class.mfct.non-static", "a ref-qualifier");
     /* [dcl.fct]/1: "The optional attribute-specifier-seq appertains to
@@ -781,10 +770,21 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
         !checked)
         return checked.failure();
     FunctionParameters list = context.parameters_start();
-    list.non_throwing = non_throwing;
     list.noexcept_written = static_cast<bool>(written.noexcept_specifier());
     list.object_cv = object_cv;
-    return parameter_clause(SyntaxRef(written), list);
+    auto parameters = parameter_clause(SyntaxRef(written), list);
+    if (!parameters || !written.noexcept_specifier())
+        return parameters;
+    ParameterNames in_scope(context);
+    in_scope.append(context.parameter_list(*parameters));
+    auto specified = noexcept_specifier(written.noexcept_specifier());
+    if (!specified) {
+        context.drop_parameters(*parameters);
+        return specified.failure();
+    }
+    list = *parameters;
+    list.non_throwing = *specified;
+    return list;
 }
 
 /* [dcl.fct]/3: the parameter-declaration-clause of `written` (a
@@ -798,14 +798,14 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
     list.variadic = variadic;
     /* [basic.scope.param]: the parameters' names, one region */
     ScratchFrame<Name> names(context.scratch);
-    Restore<bool> later(context.after_first_parameter, false);
+    ParameterNames in_scope(context);
     for (syntax::ParameterDeclaration declaration : declarations) {
-        if (Checked checked = parameter_declaration(declaration, list, names);
+        if (Checked checked =
+                parameter_declaration(declaration, list, names, in_scope);
             !checked) {
             context.drop_parameters(list);
             return checked.failure();
         }
-        context.after_first_parameter = !names.empty();
     }
     /* [dcl.fct]/4: "A parameter list consisting of a single unnamed
        parameter of non-dependent type void is equivalent to an empty
@@ -883,10 +883,9 @@ Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
     return value;
 }
 
-Checked
-DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
-                                        FunctionParameters &list,
-                                        ScratchFrame<Name> &names)
+Checked DeclarationRules::parameter_declaration(
+    syntax::ParameterDeclaration written, FunctionParameters &list,
+    ScratchFrame<Name> &names, ParameterNames &in_scope)
 {
     /* [dcl.fct]/3: "The optional attribute-specifier-seq in a
        parameter-declaration appertains to the parameter" */
@@ -966,6 +965,7 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
                                           "two parameters of one name");
             }
         names.append(name);
+        in_scope.append(name);
         parameter.where = context.location(id);
         parameter.name = name;
     }

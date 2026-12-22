@@ -1706,21 +1706,21 @@ sema/declaration/attribute-specifier.cpp:attribute_without_effect	65	declaration
 sema/declaration/attribute-specifier.cpp:does_not_apply	20	declarations-lookup	unclassified
 sema/declaration/attribute-specifier.cpp:gnu_attribute_without_effect	7	declarations-lookup	unclassified
 sema/declaration/attribute-specifier.cpp:preserve_flag	13	declarations-lookup	unclassified
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::await_expression	19	coroutines	missing		co_await, co_yield and co_return refuse
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::await_of	122	coroutines	missing		co_await, co_yield and co_return refuse
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::call_may_throw	22	coroutines	missing		co_await, co_yield and co_return refuse
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::class_of_operand	7	coroutines	missing		co_await, co_yield and co_return refuse
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_allocation	73	coroutines	missing		co_await, co_yield and co_return refuse
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_finish	18	coroutines	missing		co_await, co_yield and co_return refuse
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_member_call	65	coroutines	missing		co_await, co_yield and co_return refuse
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_return	50	coroutines	missing		co_await, co_yield and co_return refuse
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_start	307	coroutines	missing		co_await, co_yield and co_return refuse
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::nothrow_allocation_declared	23	coroutines	missing		co_await, co_yield and co_return refuse
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::promise_object	6	coroutines	missing		co_await, co_yield and co_return refuse
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::promise_static_call	51	coroutines	missing		co_await, co_yield and co_return refuse
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::required_member_call	11	coroutines	missing		co_await, co_yield and co_return refuse
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::yield_expression	33	coroutines	missing		co_await, co_yield and co_return refuse
-sema/declaration/coroutine-definition.cpp:name_of	6	coroutines	missing		co_await, co_yield and co_return refuse
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::await_expression	19	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::await_of	122	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::call_may_throw	22	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::class_of_operand	7	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_allocation	73	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_finish	18	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_member_call	65	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_return	50	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_start	307	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::nothrow_allocation_declared	23	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::promise_object	6	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::promise_static_call	51	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::required_member_call	11	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::yield_expression	33	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
+sema/declaration/coroutine-definition.cpp:name_of	6	coroutines	missing		co_await, co_yield and co_return refuse: needs new, exceptions and lambda captures (M5)
 sema/declaration/decl-specifier.cpp:SemanticAnalysis::base_member_type_access	24	declarations-lookup	unclassified
 sema/declaration/decl-specifier.cpp:SemanticAnalysis::class_specifier_before	11	declarations-lookup	unclassified
 sema/declaration/decl-specifier.cpp:SemanticAnalysis::decl_specifier_seq	1161	declarations-lookup	unclassified
@@ -2714,11 +2714,11 @@ sema/ext/clang/type-traits.cpp:trait_spelled	4	type-traits	unclassified
 sema/ext/clang/type-traits.cpp:transformation_named	32	type-traits	unclassified
 sema/ext/clang/type-traits.cpp:unary_trait_named	17	type-traits	unclassified
 sema/ext/clang/type-traits.cpp:zero_length_array	4	type-traits	unclassified
-sema/ext/gnu/asm-statement.cpp:SemanticAnalysis::asm_declaration	5	extensions	unclassified
-sema/ext/gnu/asm-statement.cpp:SemanticAnalysis::gnu_asm_operand	68	extensions	unclassified
-sema/ext/gnu/asm-statement.cpp:SemanticAnalysis::gnu_asm_statement	112	extensions	unclassified
-sema/ext/gnu/asm-statement.cpp:gnu_asm_string_value	9	extensions	unclassified
-sema/ext/gnu/asm-statement.cpp:gnu_register_variable_number	86	extensions	unclassified
+sema/ext/gnu/asm-statement.cpp:SemanticAnalysis::asm_declaration	5	extensions	ported	rules/statement/assembly-statement.cpp
+sema/ext/gnu/asm-statement.cpp:SemanticAnalysis::gnu_asm_operand	68	extensions	ported	rules/statement/assembly-statement.cpp
+sema/ext/gnu/asm-statement.cpp:SemanticAnalysis::gnu_asm_statement	112	extensions	ported	rules/statement/assembly-statement.cpp
+sema/ext/gnu/asm-statement.cpp:gnu_asm_string_value	9	extensions	ported	rules/statement/assembly-statement.cpp
+sema/ext/gnu/asm-statement.cpp:gnu_register_variable_number	86	extensions	ported	rules/statement/assembly-statement.cpp
 sema/ext/gnu/attribute.cpp:SemanticAnalysis::add_gnu_abi_tag	35	extensions	unclassified
 sema/ext/gnu/attribute.cpp:SemanticAnalysis::clang_ext_vector_attribute	27	extensions	unclassified
 sema/ext/gnu/attribute.cpp:SemanticAnalysis::enable_if_call_terms	45	extensions	unclassified
@@ -2767,9 +2767,9 @@ sema/ext/gnu/builtin-registry.cpp:gnu_builtin_folds	4	extensions	unclassified
 sema/ext/gnu/builtin-registry.cpp:gnu_builtin_untyped	22	extensions	unclassified
 sema/ext/gnu/compound-literal.cpp:SemanticAnalysis::gnu_compound_literal	45	extensions	unclassified
 sema/ext/gnu/conditional-omitted.cpp:SemanticAnalysis::gnu_conditional_omitted	43	extensions	unclassified
-sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::check_indirect_gotos	87	extensions	unclassified
-sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::gnu_computed_goto	44	extensions	unclassified
-sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::gnu_label_address	26	extensions	unclassified
+sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::check_indirect_gotos	87	extensions	ported	rules/statement/labels.cpp
+sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::gnu_computed_goto	44	extensions	ported	rules/statement/labels.cpp
+sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::gnu_label_address	26	extensions	ported	rules/statement/statement-expression.cpp
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::align_result	65	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::atomic_builtin_result	236	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::bit_count_arguments	49	extensions	unclassified
@@ -2821,7 +2821,7 @@ sema/ext/gnu/offsetof.cpp:SemanticAnalysis::offsetof_member	22	extensions	ported
 sema/ext/gnu/pragma-diagnostic.cpp:Preprocessor::gnu_pragma_diagnostic	72	extensions	unclassified
 sema/ext/gnu/pragmas.cpp:Preprocessor::gnu_pragma	25	extensions	unclassified
 sema/ext/gnu/pragmas.cpp:Preprocessor::pragma_message	29	extensions	unclassified
-sema/ext/gnu/typeof.cpp:SemanticAnalysis::gnu_typeof_type	44	extensions	unclassified
+sema/ext/gnu/typeof.cpp:SemanticAnalysis::gnu_typeof_type	44	extensions	partial	rules/declaration/typeof-specifier.cpp	of a type-dependent expression refuses
 sema/ext/gnu/va-arg.cpp:SemanticAnalysis::gnu_va_arg	57	extensions	unclassified
 sema/ext/gnu/va-arg.cpp:SemanticAnalysis::is_va_list	17	extensions	unclassified
 sema/ext/gnu/va-arg.cpp:SemanticAnalysis::read_through_ellipsis	24	extensions	unclassified
@@ -3085,46 +3085,46 @@ sema/semantic-tree.cpp:SemanticTree::add	6	model	unclassified
 sema/semantic-tree.cpp:SemanticTree::list(CheckedSpan<const SemanticIndex>)	10	model	unclassified
 sema/semantic-tree.cpp:SemanticTree::list(CheckedSpan<const uint32_t>)	10	model	unclassified
 sema/semantic-tree.cpp:semantic_kind_name	9	model	unclassified
-sema/statement/compound-statement.cpp:SemanticAnalysis::block_items	58	statements	unclassified
-sema/statement/compound-statement.cpp:SemanticAnalysis::compound_statement	10	statements	unclassified
-sema/statement/declaration-statement.cpp:SemanticAnalysis::in_scope	12	statements	unclassified
-sema/statement/declaration-statement.cpp:SemanticAnalysis::jump_bypasses	7	statements	unclassified
-sema/statement/expression-statement.cpp:SemanticAnalysis::expression_statement	42	statements	unclassified
-sema/statement/iteration-statement.cpp:SemanticAnalysis::exposition_variable	15	statements	unclassified
-sema/statement/iteration-statement.cpp:SemanticAnalysis::for_range_declaration	69	statements	unclassified
-sema/statement/iteration-statement.cpp:SemanticAnalysis::iteration_statement	90	statements	unclassified
-sema/statement/iteration-statement.cpp:SemanticAnalysis::range_based_for	238	statements	unclassified
-sema/statement/iteration-statement.cpp:SemanticAnalysis::range_call	126	statements	unclassified
-sema/statement/jump-statement.cpp:SemanticAnalysis::base_class_of	7	statements	unclassified
-sema/statement/jump-statement.cpp:SemanticAnalysis::implicitly_movable	32	statements	unclassified
-sema/statement/jump-statement.cpp:SemanticAnalysis::jump_statement	57	statements	unclassified
-sema/statement/jump-statement.cpp:SemanticAnalysis::move_to_other_class	44	statements	unclassified
-sema/statement/jump-statement.cpp:SemanticAnalysis::return_statement	244	statements	unclassified
-sema/statement/jump-statement.cpp:SemanticAnalysis::takes_only_lvalue_of	21	statements	unclassified
-sema/statement/jump-statement.cpp:SemanticAnalysis::template_beside_deleted_copy	14	statements	unclassified
-sema/statement/labeled-statement.cpp:SemanticAnalysis::case_label	31	statements	unclassified
-sema/statement/labeled-statement.cpp:SemanticAnalysis::case_value	45	statements	unclassified
-sema/statement/labeled-statement.cpp:SemanticAnalysis::collect_labels	52	statements	unclassified
-sema/statement/labeled-statement.cpp:SemanticAnalysis::gnu_local_label_declaration	10	statements	unclassified
-sema/statement/labeled-statement.cpp:SemanticAnalysis::label_name	15	statements	unclassified
-sema/statement/labeled-statement.cpp:SemanticAnalysis::labeled_statement	109	statements	unclassified
-sema/statement/selection-statement.cpp:SemanticAnalysis::consteval_if_statement	42	statements	unclassified
-sema/statement/selection-statement.cpp:SemanticAnalysis::selection_statement	232	statements	unclassified
-sema/statement/statement.cpp:SemanticAnalysis::assume_argument	36	statements	unclassified
-sema/statement/statement.cpp:SemanticAnalysis::attributed_statement	128	statements	unclassified
-sema/statement/statement.cpp:SemanticAnalysis::case_or_default_label	20	statements	unclassified
-sema/statement/statement.cpp:SemanticAnalysis::code_align_argument	18	statements	unclassified
-sema/statement/statement.cpp:SemanticAnalysis::condition	86	statements	unclassified
-sema/statement/statement.cpp:SemanticAnalysis::declaration_statements	18	statements	unclassified
-sema/statement/statement.cpp:SemanticAnalysis::fallthrough_statement	15	statements	unclassified
-sema/statement/statement.cpp:SemanticAnalysis::musttail_return	127	statements	unclassified
-sema/statement/statement.cpp:SemanticAnalysis::musttail_similar	9	statements	unclassified
-sema/statement/statement.cpp:SemanticAnalysis::node_of	6	statements	unclassified
-sema/statement/statement.cpp:SemanticAnalysis::statement	86	statements	unclassified
-sema/statement/statement.cpp:SemanticAnalysis::substatement	25	statements	unclassified
-sema/statement/statement.cpp:SemanticAnalysis::switch_class_condition	121	statements	unclassified
-sema/statement/statement.cpp:SemanticAnalysis::switch_condition	31	statements	unclassified
-sema/statement/statement.cpp:argument_clause_at	13	statements	unclassified
+sema/statement/compound-statement.cpp:SemanticAnalysis::block_items	58	statements	ported	rules/statement/compound-statement.cpp
+sema/statement/compound-statement.cpp:SemanticAnalysis::compound_statement	10	statements	ported	rules/statement/compound-statement.cpp
+sema/statement/declaration-statement.cpp:SemanticAnalysis::in_scope	12	statements	ported	rules/statement/labels.cpp
+sema/statement/declaration-statement.cpp:SemanticAnalysis::jump_bypasses	7	statements	ported	rules/statement/labels.cpp
+sema/statement/expression-statement.cpp:SemanticAnalysis::expression_statement	42	statements	ported	rules/statement/expression-statement.cpp
+sema/statement/iteration-statement.cpp:SemanticAnalysis::exposition_variable	15	statements	ported	rules/statement/range-for.cpp
+sema/statement/iteration-statement.cpp:SemanticAnalysis::for_range_declaration	69	statements	ported	rules/statement/range-for.cpp
+sema/statement/iteration-statement.cpp:SemanticAnalysis::iteration_statement	90	statements	ported	rules/statement/iteration-statement.cpp
+sema/statement/iteration-statement.cpp:SemanticAnalysis::range_based_for	238	statements	partial	rules/statement/range-for.cpp	a braced-init-list or VLA range, a structured binding (M2) and iterators of class type with overloaded operators refuse
+sema/statement/iteration-statement.cpp:SemanticAnalysis::range_call	126	statements	ported	rules/statement/range-for.cpp
+sema/statement/jump-statement.cpp:SemanticAnalysis::base_class_of	7	statements	missing		implicit move ([class.copy.elision]/3): M2's branch rewrites the return
+sema/statement/jump-statement.cpp:SemanticAnalysis::implicitly_movable	32	statements	missing		implicit move ([class.copy.elision]/3): M2's branch rewrites the return
+sema/statement/jump-statement.cpp:SemanticAnalysis::jump_statement	57	statements	partial	rules/statement/jump-statement.cpp	co_return refuses; gotos are in labels.cpp
+sema/statement/jump-statement.cpp:SemanticAnalysis::move_to_other_class	44	statements	missing		implicit move ([class.copy.elision]/3): M2's branch rewrites the return
+sema/statement/jump-statement.cpp:SemanticAnalysis::return_statement	244	statements	partial	rules/statement/jump-statement.cpp	implicit move and elision are M2's, deduced return types M5's
+sema/statement/jump-statement.cpp:SemanticAnalysis::takes_only_lvalue_of	21	statements	missing		implicit move ([class.copy.elision]/3): M2's branch rewrites the return
+sema/statement/jump-statement.cpp:SemanticAnalysis::template_beside_deleted_copy	14	statements	missing		implicit move ([class.copy.elision]/3): M2's branch rewrites the return
+sema/statement/labeled-statement.cpp:SemanticAnalysis::case_label	31	statements	ported	rules/statement/selection-statement.cpp
+sema/statement/labeled-statement.cpp:SemanticAnalysis::case_value	45	statements	ported	rules/statement/selection-statement.cpp
+sema/statement/labeled-statement.cpp:SemanticAnalysis::collect_labels	52	statements	ported	rules/statement/labels.cpp
+sema/statement/labeled-statement.cpp:SemanticAnalysis::gnu_local_label_declaration	10	statements	ported	rules/statement/labels.cpp
+sema/statement/labeled-statement.cpp:SemanticAnalysis::label_name	15	statements	ported	rules/statement/labels.cpp
+sema/statement/labeled-statement.cpp:SemanticAnalysis::labeled_statement	109	statements	ported	rules/statement/labels.cpp
+sema/statement/selection-statement.cpp:SemanticAnalysis::consteval_if_statement	42	statements	ported	rules/statement/selection-statement.cpp
+sema/statement/selection-statement.cpp:SemanticAnalysis::selection_statement	232	statements	partial	rules/statement/selection-statement.cpp	a condition of class type refuses (conversion functions)
+sema/statement/statement.cpp:SemanticAnalysis::assume_argument	36	statements	partial	rules/statement/attributed-statement.cpp	GNU's spelling with more than one token, and several on one statement, refuse
+sema/statement/statement.cpp:SemanticAnalysis::attributed_statement	128	statements	partial	rules/statement/attributed-statement.cpp	musttail, code_align refuse
+sema/statement/statement.cpp:SemanticAnalysis::case_or_default_label	20	statements	ported	rules/statement/statement.cpp
+sema/statement/statement.cpp:SemanticAnalysis::code_align_argument	18	statements	missing		clang::code_align refuses
+sema/statement/statement.cpp:SemanticAnalysis::condition	86	statements	ported	rules/statement/statement.cpp
+sema/statement/statement.cpp:SemanticAnalysis::declaration_statements	18	statements	ported	rules/statement/statement.cpp
+sema/statement/statement.cpp:SemanticAnalysis::fallthrough_statement	15	statements	ported	rules/statement/statement.cpp
+sema/statement/statement.cpp:SemanticAnalysis::musttail_return	127	statements	missing		clang::musttail refuses
+sema/statement/statement.cpp:SemanticAnalysis::musttail_similar	9	statements	missing		clang::musttail refuses
+sema/statement/statement.cpp:SemanticAnalysis::node_of	6	statements	ported	rules/statement/statement.cpp
+sema/statement/statement.cpp:SemanticAnalysis::statement	86	statements	partial	rules/statement/statement.cpp	try, __try, namespace-alias-definitions and using-directives refuse
+sema/statement/statement.cpp:SemanticAnalysis::substatement	25	statements	ported	rules/statement/statement.cpp
+sema/statement/statement.cpp:SemanticAnalysis::switch_class_condition	121	statements	missing		[stmt.switch]/2: a condition of class type refuses (conversion functions)
+sema/statement/statement.cpp:SemanticAnalysis::switch_condition	31	statements	ported	rules/statement/statement.cpp
+sema/statement/statement.cpp:argument_clause_at	13	statements	ported	rules/statement/statement.cpp
 sema/template/alias-template.cpp:SemanticAnalysis::alias_argument_kept	11	templates	unclassified
 sema/template/alias-template.cpp:SemanticAnalysis::alias_deduced_arguments	39	templates	unclassified
 sema/template/alias-template.cpp:SemanticAnalysis::alias_deduced_class	35	templates	unclassified
@@ -3782,11 +3782,11 @@ vir-build/initialize.cpp:codegen::virbuild::Emitter::initialize	320	lowering	unc
 vir-build/initialize.cpp:codegen::virbuild::Emitter::initialize_list	162	lowering	unclassified
 vir-build/initialize.cpp:codegen::virbuild::Emitter::vector_convert	140	lowering	unclassified
 vir-build/initialize.cpp:codegen::virbuild::Emitter::vector_literal	28	lowering	unclassified
-vir-build/inline-asm.cpp:codegen::virbuild::Emitter::asm_address_constant	7	lowering	unclassified
-vir-build/inline-asm.cpp:codegen::virbuild::Emitter::asm_constant	22	lowering	unclassified
-vir-build/inline-asm.cpp:codegen::virbuild::Emitter::asm_register_operand	79	lowering	unclassified
-vir-build/inline-asm.cpp:codegen::virbuild::Emitter::asm_statement	458	lowering	unclassified
-vir-build/inline-asm.cpp:codegen::virbuild::flag_condition	11	lowering	unclassified
+vir-build/inline-asm.cpp:codegen::virbuild::Emitter::asm_address_constant	7	lowering	ported	lower/inline-assembly.cpp
+vir-build/inline-asm.cpp:codegen::virbuild::Emitter::asm_constant	22	lowering	ported	lower/inline-assembly.cpp
+vir-build/inline-asm.cpp:codegen::virbuild::Emitter::asm_register_operand	79	lowering	partial	lower/inline-assembly.cpp	vector operands refuse
+vir-build/inline-asm.cpp:codegen::virbuild::Emitter::asm_statement	458	lowering	partial	lower/inline-assembly.cpp	register variables, vectors and an asm that may unwind refuse
+vir-build/inline-asm.cpp:codegen::virbuild::flag_condition	11	lowering	ported	lower/inline-assembly.cpp
 vir-build/integer-builtins.cpp:codegen::virbuild::Emitter::bit_builtin	67	lowering	unclassified
 vir-build/integer-builtins.cpp:codegen::virbuild::Emitter::bit_operation	113	lowering	unclassified
 vir-build/integer-builtins.cpp:codegen::virbuild::Emitter::count_zeros	14	lowering	unclassified
@@ -3860,11 +3860,11 @@ vir-build/places.cpp:codegen::virbuild::Emitter::subscript	49	lowering	unclassif
 vir-build/places.cpp:codegen::virbuild::Emitter::subscript_index	9	lowering	unclassified
 vir-build/places.cpp:codegen::virbuild::Emitter::thread_object	23	lowering	unclassified
 vir-build/places.cpp:codegen::virbuild::Emitter::volatile_unit	59	lowering	unclassified
-vir-build/statements.cpp:codegen::virbuild::Emitter::goto_statement	34	lowering	unclassified
-vir-build/statements.cpp:codegen::virbuild::Emitter::identifier_label	49	lowering	unclassified
+vir-build/statements.cpp:codegen::virbuild::Emitter::goto_statement	34	lowering	ported	lower/statements.cpp
+vir-build/statements.cpp:codegen::virbuild::Emitter::identifier_label	49	lowering	ported	lower/statements.cpp
 vir-build/statements.cpp:codegen::virbuild::Emitter::is_noreturn_call_statement	15	lowering	unclassified
-vir-build/statements.cpp:codegen::virbuild::Emitter::jump_allowed	9	lowering	unclassified
-vir-build/statements.cpp:codegen::virbuild::Emitter::statement	405	lowering	unclassified
+vir-build/statements.cpp:codegen::virbuild::Emitter::jump_allowed	9	lowering	replaced	lower/statements.cpp	gotos destroy what is left (end_scope)
+vir-build/statements.cpp:codegen::virbuild::Emitter::statement	405	lowering	partial	lower/lowering.cpp	try blocks; a switch on 128 bits refuses
 vir-build/synthesized.cpp:codegen::build_function	57	lowering	unclassified
 vir-build/synthesized.cpp:codegen::virbuild::Emitter::build_calls	25	lowering	unclassified
 vir-build/synthesized.cpp:codegen::virbuild::Emitter::build_deleting	61	lowering	unclassified

@@ -535,6 +535,13 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
             out.append(")");
         return;
     }
+    /* (clang prints the statements too) */
+    case ExpressionKind::StatementExpression:
+        out.append("({ ... })");
+        return;
+    case ExpressionKind::LabelAddress:
+        context.format(out, "&&{}", e.label().name());
+        return;
     /* [temp.dep.expr]: what an instantiation decides (printed only in
        a template's own diagnostics) */
     case ExpressionKind::TemplateParameterValue:

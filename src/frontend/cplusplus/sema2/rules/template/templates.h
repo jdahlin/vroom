@@ -202,7 +202,7 @@ class TemplateRules
        (false: of no such class) */
     bool enclose(Template of, Substitution &substitution);
 
-    /* [temp.point]/8: a point of instantiation of the destructors put
+    /* [temp.point]/7: a point of instantiation of the destructors put
        off by a class's instantiation may be the end of the translation
        unit, where the classes they use are complete */
     void define_implicitly_used();
@@ -430,6 +430,10 @@ class Substitution
     Analysed<Optional<Expression>> trapped(Expression pattern);
     Analysed<Statement> declaration_statement(Statement pattern);
     Analysed<Optional<Statement>> optional(Optional<Statement> pattern);
+    Analysed<Optional<Statement>> substatement(Optional<Statement> pattern,
+                                               ScopeEntry entry);
+    Analysed<Optional<Expression>> case_constant(Optional<Expression> pattern);
+    Analysed<Statement> range_for(Statement pattern);
     Analysed<Optional<Expression>> optional(Optional<Expression> pattern);
 };
 

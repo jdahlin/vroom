@@ -175,9 +175,37 @@ struct DeferredDefault {
     SyntaxElement initializer;
 };
 
+/* [stmt.ranged]/1: what a for-range-declaration declares */
+struct RangeDeclaration {
+    SyntaxElement id;
+    Type type;
+    /* the type has a placeholder to deduce */
+    bool placeholder = false;
+    bool constexpr_ = false;
+};
+
+/* a variable a statement declares with an initializer it has analysed
+   already (`id` its declarator-id, empty for an instantiation's and one
+   for exposition only) */
+struct NamedDeclaration {
+    Location at;
+    SyntaxElement id;
+    Name name;
+    Type type;
+    bool placeholder = false;
+    bool constexpr_ = false;
+};
+
 class DeclarationRules
 {
   public:
+    /* [stmt.pre]/4: the variable a condition declares, in the current
+       scope */
+    Analysed<Variable> condition_variable(ConditionDeclaration written);
+    Analysed<RangeDeclaration>
+    range_declaration(cplusplus::ForRangeDeclaration written);
+    Analysed<Variable> initialized_variable(const NamedDeclaration &declared,
+                                            Expression element);
     explicit DeclarationRules(Context &context) : context(context)
     {
     }
@@ -210,7 +238,7 @@ class DeclarationRules
     Checked head_constraints(syntax::TemplateHead written,
                              ScratchFrame<TemplateParameter> &parameters,
                              TemplateConstraints &constraints);
-    Checked trailing_constraint(RequiresClause clause,
+    Checked trailing_constraint(RequiresClause clause, SyntaxElement declarator,
                                 TemplateConstraints &constraints);
     Analysed<Expression> clause_expression(SyntaxElement written);
     Checked conjoin(TemplateConstraints &constraints, Expression constraint);
@@ -259,6 +287,8 @@ class DeclarationRules
         Name name;
         Location where;
     };
+    Analysed<Type> range_bindings(cplusplus::ForRangeDeclaration written,
+                                  ScratchFrame<BoundName> *names);
     Checked bind(Location at, Type declared, Expression initial,
                  const VariableSpecifics &specifics,
                  const ScratchFrame<BoundName> &names);
@@ -312,6 +342,8 @@ class DeclarationRules
                                    const DeclaratorMeaning &meaning);
 
   private:
+    Checked only_type_specifiers(const DeclSpecifiers &specifiers,
+                                 const char *what);
     /* [dcl.spec]: the type the decl-specifier-seq specifies */
     /* (specifiers: where typedef, constexpr or consteval may appear, set
        from them) */
@@ -353,7 +385,8 @@ class DeclarationRules
     Failed exception_specification_mismatch(SyntaxElement id, Function earlier);
     Checked parameter_declaration(syntax::ParameterDeclaration written,
                                   FunctionParameters &list,
-                                  ScratchFrame<Name> &names);
+                                  ScratchFrame<Name> &names,
+                                  ParameterNames &in_scope);
     /* [dcl.fct.def.general]/2: a definition's parameters are complete */
     Checked parameters_complete(Function function);
     /* [dcl.decl]/3: one init-declarator of a declaration whose
@@ -410,12 +443,17 @@ class DeclarationRules
                                        SyntaxElement initializer);
     /* [dcl.type.decltype]/1 */
     Analysed<Type> decltype_specifier(DecltypeSpecifier written);
+    /* [ext:gnu_typeof] */
+    Analysed<Type> typeof_specifier(SyntaxElement written);
     /* [dcl.type.auto.deduct]/2.2: E, a deduced variable's initializer */
     Analysed<Expression> placeholder_initializer(SyntaxElement id,
                                                  SyntaxElement placeholder,
                                                  SyntaxElement initializer);
     /* [dcl.struct.bind] (structured-binding.cpp) */
     Checked structured_binding(syntax::SimpleDeclaration written);
+    template <class Written>
+    Analysed<Type> bound_names(Written written, Type type, bool constrained,
+                               ScratchFrame<BoundName> *names);
     Variable unnamed_variable(Location at, Type type,
                               const VariableSpecifics &specifics);
     Analysed<Variable> array_binding_object(Location at, Type declared,

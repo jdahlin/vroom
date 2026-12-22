@@ -74,7 +74,11 @@ InitializationRules::direct_initialize(Type destination,
             ExpressionRules(context).call_arguments(items, &values);
         !analysed)
         return analysed.failure();
-    return direct_initialize(destination, context.location(list), values);
+    /* (clang: a variable's or member's is at its name) */
+    Location at = context.location(list);
+    if (entity.kind == InitializedEntity::Kind::Variable && entity.written)
+        at = context.location(entity.written);
+    return direct_initialize(destination, at, values);
 }
 
 Analysed<Expression>
@@ -708,6 +712,10 @@ Failed InitializationRules::no_conversion(Type destination,
     }
     if (entity.kind == InitializedEntity::Kind::Parameter)
         object = "a parameter";
+    if (destination.as_class())
+        return context.ill_formed(at, "dcl.init",
+                                  "no viable conversion from '{}' to '{}'",
+                                  initializer.type(), destination);
     const char *category = "rvalue";
     if (initializer.category() == ValueCategory::Lvalue)
         category = "lvalue";
@@ -1398,6 +1406,9 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::Requirement:
     case ExpressionKind::StringLiteral:
     case ExpressionKind::Constant:
+    /* (its statements' expressions were each checked) */
+    case ExpressionKind::StatementExpression:
+    case ExpressionKind::LabelAddress:
         return none_value;
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:

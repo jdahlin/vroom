@@ -16,6 +16,8 @@ class Declaration;
 class Function;
 class DataMember;
 class ExpressionNode;
+class Label;
+class Statement;
 class Scope;
 struct FunctionParameters;
 
@@ -120,6 +122,12 @@ enum class ExpressionKind : uint8_t {
     PostIncrement,   /* [expr.post.incr]: E++ or E--, the prvalue of E's
                         value before the Assignment (the operand()) that
                         adds or subtracts 1 */
+    StatementExpression, /* [ext:gnu_statement_expressions]: body(), a block
+                            whose last statement, an expression-statement
+                            of a prvalue, is its value (of another last
+                            statement: none, of type void) */
+    LabelAddress,        /* [ext:gnu_labels_as_values]: && of the label(), a
+                     prvalue of type void * */
     /* [temp.dep.expr], [temp.dep.constexpr]: what a template's definition
        cannot decide, kept for its instantiation to make again
        ([temp.inst]) */
@@ -350,6 +358,9 @@ class Expression : public Handle<ExpressionIndex>
        (none of a type-id's); the type measured */
     bool measures_alignment() const;
     Optional<Expression> measured_operand() const;
+    /* a StatementExpression's block; a LabelAddress's label */
+    Statement body() const;
+    Label label() const;
     Type measured_type() const;
     /* [conv.ptr]/1: "A null pointer constant is an integer literal with
        value zero or a prvalue of type std::nullptr_t" */

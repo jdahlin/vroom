@@ -168,6 +168,10 @@ class Context : public Diagnostics
     {
         return {storage, index};
     }
+    Label label(LabelIndex index) const
+    {
+        return {storage, index};
+    }
     /* the expression at `index` (a variable length array's bound) */
     Expression expression(ExpressionIndex index) const
     {
@@ -208,14 +212,15 @@ class Context : public Diagnostics
     /* the index the next declaration will have: those made from here on
        compare greater or equal */
     DeclarationIndex next_declaration() const;
+    LabelIndex next_label() const;
     /* [stmt.break]/1, [stmt.cont]/1, [stmt.switch]/2: the statements
        being analysed a break, a continue or a case label is in */
     struct Nesting {
         uint32_t loops = 0;
         uint32_t breakable = 0;
-        /* a case label here belongs to the innermost switch, directly
-           (in its body, not in a nested if or loop) */
-        bool case_here = false;
+        /* [expr.const]/13: in an immediate function context ([ext:clang_later_edition_features]
+           if consteval) */
+        bool immediate = false;
         /* the innermost switch's promoted condition's type */
         Optional<Type> switch_type;
         /* the scope its body is entered from ([stmt.dcl]/3) */
@@ -233,6 +238,39 @@ class Context : public Diagnostics
         Optional<Declaration> member_defined;
     };
     Nesting nesting;
+    /* [stmt.label]: the label of this name visible here, if one is
+       declared or used in the function so far; one made, of the function
+       or (`local`, [ext:gnu_local_labels]) of this block; its labeled
+       statement met, here; its address taken by && */
+    Optional<Label> find_label(Name name) const;
+    Label make_label(Name name, Location at, bool local);
+    void place_label(Label label, Location at);
+    void take_address(Label label);
+    /* [ext:gnu_asm_statements] */
+    Assembly make_assembly(const AssemblyForm &form,
+                           const ScratchFrame<AssemblyPart> &parts);
+    /* [dcl.asm]: the namespaces' asm-declarations, in order */
+    OwnedArray<StringUnits> file_assemblies;
+    /* [ext:gnu_statement_expressions]: jumps may not enter this scope */
+    void restrict_entry(ScopeEntry entry);
+    /* [stmt.dcl]/3: the jumps of the function's body so far, checked when
+       its last statement is met (labels.cpp) */
+    struct PendingJump {
+        Location at;
+        Scope from;
+        /* the declarations made before it precede this */
+        DeclarationIndex before;
+        /* none: a computed goto's */
+        Optional<Label> to;
+        /* an asm goto's */
+        bool assembly = false;
+    };
+    OwnedArray<PendingJump> pending_jumps;
+    /* the function's first jump, and first label, of them and of the
+       labels made */
+    uint32_t first_jump = 0;
+    OwnedArray<Label> function_labels;
+    uint32_t first_label = 0;
     /* [basic.scope.pdecl]/1: a variable whose placeholder type its
        initializer, being analysed, deduces: its name, declared before the
        initializer, in `scope` ([dcl.spec.auto]/11) */
@@ -241,10 +279,12 @@ class Context : public Diagnostics
         Scope scope;
     };
     Optional<Deducing> deducing;
-    /* [basic.scope.param]/1: a later parameter-declaration of a
-       parameter-declaration-clause is being read, in which an earlier
-       parameter's name is in scope (not declared there yet) */
-    bool after_first_parameter = false;
+    /* [basic.scope.param]/1: the parameters' names in scope where a
+       declarator (a later parameter, a default argument, the
+       noexcept-specifier, the trailing-return-type) or a trailing
+       requires-clause is read; not declared there yet, a lookup of one is
+       refused */
+    OwnedArray<Name> parameter_names;
     /* [temp.inst]/16: the instantiations being made, one inside another */
     uint32_t instantiation_depth = 0;
     /* [temp.constr.atomic]: the satisfaction checks under way */
@@ -720,6 +760,36 @@ class EnteredScope
     Restore<Scope> current;
 };
 
+/* [basic.scope.param]/1: the names added while it lives are in scope */
+class ParameterNames
+{
+  public:
+    explicit ParameterNames(Context &context)
+        : names(context.parameter_names), outer(names.size())
+    {
+    }
+    ParameterNames(const ParameterNames &) = delete;
+    ParameterNames &operator=(const ParameterNames &) = delete;
+    ~ParameterNames()
+    {
+        names.truncate(outer);
+    }
+    void append(Name name)
+    {
+        names.append(name);
+    }
+    void append(ParameterList parameters)
+    {
+        for (Parameter parameter : parameters)
+            if (parameter.name)
+                names.append(*parameter.name);
+    }
+
+  private:
+    OwnedArray<Name> &names;
+    size_t outer;
+};
+
 /* [basic.scope.param], [dcl.fct.def.general]: while it lives, analysis is
    in the body of a function returning `return_type`, its parameters
    declared in the function parameter scope */
@@ -734,11 +804,21 @@ class FunctionScope
     FunctionScope(Context &context, Type return_type, ParameterList parameters,
                   Optional<Function> function, ParameterList names)
         : returns(context.return_type), function_(context.function_),
-          current(context.current), nesting(context.nesting, {})
+          current(context.current), nesting(context.nesting, {}),
+          jumps(context.first_jump, context.pending_jumps.size()),
+          labels(context.first_label, context.function_labels.size()),
+          entered(context)
     {
         context.enter_function(return_type, parameters, names);
         context.function_ = function;
     }
+    ~FunctionScope()
+    {
+        entered.pending_jumps.resize(entered.first_jump);
+        entered.function_labels.resize(entered.first_label);
+    }
+    FunctionScope(const FunctionScope &) = delete;
+    FunctionScope &operator=(const FunctionScope &) = delete;
 
   private:
     Restore<Optional<Type>> returns;
@@ -746,6 +826,8 @@ class FunctionScope
     Restore<Scope> current;
     /* (a function's body is in no loop nor switch) */
     Restore<Context::Nesting> nesting;
+    Restore<uint32_t> jumps, labels;
+    Context &entered;
 };
 
 /* while it lives, analysis is in no function (an unrelated context,
