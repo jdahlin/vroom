@@ -28,6 +28,8 @@ using codegen::gen::Value;
    type, not lowered yet */
 Optional<Scalar> Lowering::scalar_of(Type type) const
 {
+    /* [ext:clang_atomic]: an atomic value is its T's */
+    type = type.atomic_value();
     /* [basic.fundamental]/14: std::nullptr_t has a pointer's size */
     if (type.as_pointer() || type.as_reference() ||
         type.fundamental_type() == FundamentalType::StdNullptrT)
@@ -2030,6 +2032,8 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         case ConversionKind::PointerToVoid:
         case ConversionKind::Pointer:
         case ConversionKind::PointerFromVoid:
+        /* [ext:clang_atomic]: an atomic value is its T's */
+        case ConversionKind::ToAtomic:
             return expression(e.operand(), b);
         /* [expr.reinterpret.cast]/4, /5: the address's 64 bits, an integer
            of fewer extended by its own sign first */
@@ -2220,6 +2224,10 @@ Value Lowering::logical(Expression e, FunctionBuilder &b, bool only_tested)
 
 Value Lowering::read(Expression glvalue, Scalar scalar, FunctionBuilder &b)
 {
+    if (glvalue.type().as_atomic() ||
+        (glvalue.kind() == ExpressionKind::Assignment &&
+         glvalue.assigned_object().type().as_atomic()))
+        return read_atomic(glvalue, scalar, b);
     if (auto field = designated_bit_field(glvalue))
         return bit_field_value(*field, address(glvalue, b),
                                glvalue.type().is_volatile(), b);
@@ -3003,6 +3011,10 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
         b.copy(left, alignment_of(object, layout.alignment), right,
                alignment_of(e.assigned_value(), layout.alignment), layout.size);
         return left;
+    }
+    if (object.type().as_atomic()) {
+        Value stored;
+        return atomic_assign(e, stored, b);
     }
     if (object.type().as_vector())
         return assign_vector(e, b);

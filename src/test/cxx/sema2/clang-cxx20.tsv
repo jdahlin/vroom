@@ -240,8 +240,8 @@ SemaCXX/aggregate-default-member-initializers.cpp	not-yet	ext:clang_source_locat
 SemaCXX/aggregate-initialization.cpp	agree
 SemaCXX/anonymous-struct.cpp	not-yet	class.union.anon
 SemaCXX/array-type-trait-with-template.cpp	not-yet	ext:clang_type_traits
-SemaCXX/atomic-auto.cpp	not-yet	dcl.type.simple
-SemaCXX/atomic-constexpr.cpp	not-yet	ext.clang
+SemaCXX/atomic-auto.cpp	not-yet	ext:clang_atomic
+SemaCXX/atomic-constexpr.cpp	agree
 SemaCXX/attr-annotate-ast.cpp	agree
 SemaCXX/attr-annotate.cpp	not-yet	dcl.attr.grammar
 SemaCXX/attr-exclude_from_explicit_instantiation.local-class.cpp	agree
@@ -466,7 +466,7 @@ SemaCXX/os_log.cpp	not-yet	lex.name
 SemaCXX/overload-ary-bind.cpp	not-yet	conv.qual
 SemaCXX/overload-bitint.cpp	not-yet	ext.clang
 SemaCXX/overload-resolution-deferred-templates.cpp	not-yet	temp.constr.atomic
-SemaCXX/overloaded-builtin-operators-arithmetic-pruning.cpp	not-yet	ext.clang
+SemaCXX/overloaded-builtin-operators-arithmetic-pruning.cpp	not-yet	over.match.oper
 SemaCXX/overloaded-operator-decl.cpp	not-yet	over.oper
 SemaCXX/paren-list-agg-init.cpp	not-yet	ext:gnu_zero_length_array
 SemaCXX/paren-list-agg-init.cpp#2	not-yet	ext:gnu_zero_length_array
@@ -542,8 +542,8 @@ SemaCXX/warn-unsafe-buffer-usage-fixits-parm-main.cpp#2	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-parm-span-overload.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-parm-span-qualified-names.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-parm-span.cpp	not-yet	basic.link
-SemaCXX/warn-unsafe-buffer-usage-fixits-parm-unsupported.cpp	not-yet	dcl.type.simple
-SemaCXX/warn-unsafe-buffer-usage-fixits-parm-unsupported.cpp#2	not-yet	dcl.type.simple
+SemaCXX/warn-unsafe-buffer-usage-fixits-parm-unsupported.cpp	agree
+SemaCXX/warn-unsafe-buffer-usage-fixits-parm-unsupported.cpp#2	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-pointer-access.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-pointer-arg-to-func-ptr-call.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-pointer-deref.cpp	agree

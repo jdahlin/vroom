@@ -139,6 +139,8 @@ bool each_value(const Context &context, Type type, uint32_t offset,
                 const ConstantView &view, uint32_t &unions, bool is_mutable,
                 Visit &visit)
 {
+    /* [ext:clang_atomic]: an _Atomic object is read as its T */
+    type = type.atomic_value();
     if (auto c = type.as_class())
         return each_member_value(context, *c, offset, view, unions, is_mutable,
                                  visit);

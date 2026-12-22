@@ -3741,6 +3741,37 @@ Type ComplexType::part() const
         storage.compound_types[*complex.stored_.compound_record()].element);
 }
 
+Type Type::atomic_of(Storage &storage, Type value)
+{
+    VCHECK(!value.home || value.home == &storage);
+    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
+        .kind = CompoundKind::Atomic, .element = value.stored_});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<AtomicType> Type::compound_as_atomic() const
+{
+    auto record = stored_.compound_record();
+    if (!record || home->compound_types[*record].kind != CompoundKind::Atomic)
+        return none_value;
+    return AtomicType(*this);
+}
+
+Type AtomicType::value() const
+{
+    const Storage &storage = *atomic.home;
+    return Type::bound(
+        storage,
+        storage.compound_types[*atomic.stored_.compound_record()].element);
+}
+
+Type Type::loaded_type() const
+{
+    if (auto atomic = as_atomic(); atomic && !atomic->value().as_class())
+        return atomic->value();
+    return unqualified();
+}
+
 Type Type::vector_of(Storage &storage, Type element, uint32_t lanes,
                      bool extended)
 {

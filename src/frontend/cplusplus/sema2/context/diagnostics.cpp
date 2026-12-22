@@ -377,6 +377,10 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
     if (auto complex = type.as_complex()) {
         out.append("_Complex ");
         out.append(fundamental_name(complex->part().fundamental_type()));
+    } else if (auto atomic = type.as_atomic()) {
+        out.append("_Atomic(");
+        spell(d, out, atomic->value(), DiagnosticText());
+        out.append(")");
     } else if (auto vector = type.as_vector()) {
         /* clang: "__attribute__((__vector_size__(4 * sizeof(int)))) int",
            "int __attribute__((ext_vector_type(4)))" */

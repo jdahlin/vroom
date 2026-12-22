@@ -223,6 +223,10 @@ void unexpanded_packs(const Context &context, Type pattern,
                 context, context.expression(vector->dependent_size()), packs);
         return;
     }
+    if (auto atomic = pattern.as_atomic()) {
+        unexpanded_packs(context, atomic->value(), packs);
+        return;
+    }
     if (auto pointer = pattern.as_pointer()) {
         unexpanded_packs(context, pointer->pointee(), packs);
         return;

@@ -52,16 +52,21 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                                      Optional<uint32_t &> alias_alignment)
 {
     AttributeEffects::VectorSize vector;
-    auto type = specified_type(written, declarators, specifiers, vector,
+    SyntaxElement atomic;
+    auto type = specified_type(written, declarators, specifiers, vector, atomic,
                                alias_alignment);
     if (!type)
         return type;
-    return vector_type(context, vector, *type);
+    auto made = vector_type(context, vector, *type);
+    if (!made || !atomic)
+        return made;
+    return atomic_qualified(atomic, *made);
 }
 
 Analysed<Type> DeclarationRules::specified_type(
     SyntaxRef written, bool declarators, Optional<DeclSpecifiers &> specifiers,
-    AttributeEffects::VectorSize &vector, Optional<uint32_t &> alias_alignment)
+    AttributeEffects::VectorSize &vector, SyntaxElement &atomic,
+    Optional<uint32_t &> alias_alignment)
 {
     SimpleTypeKeywords keywords;
     /* [dcl.type.cv]/1: the cv-qualifiers among the specifiers */
@@ -240,6 +245,9 @@ Analysed<Type> DeclarationRules::specified_type(
                 [&](EnumSpecifier s) -> Analysed<Type> {
                     return enum_specifier(s);
                 },
+                [&](ClangAtomicTypeSpecifier s) -> Analysed<Type> {
+                    return atomic_specifier(s);
+                },
                 [&](ClangTypeTransformation s) -> Analysed<Type> {
                     return TypeTransformationRules(context).written(s);
                 },
@@ -375,6 +383,15 @@ Analysed<Type> DeclarationRules::specified_type(
         if (specifier.extension_keyword() == ExtensionKeyword::Restrict) {
             cv.restrict_ = true;
             restrict_written = specifier;
+            continue;
+        }
+        /* [ext:clang_atomic]: C's qualifier */
+        if (specifier.extension_keyword() == ExtensionKeyword::Atomic) {
+            if (atomic)
+                context.warning(
+                    context.location(specifier), "duplicate-decl-specifier",
+                    "duplicate '{}' declaration specifier", "_Atomic");
+            atomic = specifier;
             continue;
         }
         /* [dcl.spec.auto]/1: auto, a placeholder for a type
@@ -526,6 +543,8 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
         return qualified_type_name(SimpleTypeName(written));
     if (written.is_node() && DecltypeSpecifier::accepts(written.kind()))
         return decltype_specifier(DecltypeSpecifier(written));
+    if (written.is(SyntaxKind::ClangAtomicTypeSpecifier))
+        return atomic_specifier(ClangAtomicTypeSpecifier(written));
     if (written.is(SyntaxKind::GnuTypeofSpecifier))
         return typeof_specifier(written);
     if (written.is_node() && SimpleTemplateId::accepts(written.kind()))

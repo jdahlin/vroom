@@ -453,6 +453,7 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
         switch (e.conversion()) {
         case ConversionKind::Identity:
         case ConversionKind::Qualification:
+        case ConversionKind::ToAtomic:
             initialize_object(operand, at, false, b);
             return true;
         case ConversionKind::IntegralPromotion:

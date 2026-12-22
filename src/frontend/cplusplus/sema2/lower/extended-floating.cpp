@@ -27,7 +27,7 @@ using codegen::gen::Value;
 /* none: a type a scalar holds, or one not lowered */
 WideKind Lowering::wide_kind(Type type) const
 {
-    FundamentalType which = type.representation();
+    FundamentalType which = type.atomic_value().representation();
     if (which == FundamentalType::Int128)
         return WideKind::Signed128;
     if (which == FundamentalType::UnsignedInt128)

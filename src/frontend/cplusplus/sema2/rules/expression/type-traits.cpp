@@ -309,6 +309,10 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
     /* (of a scalar and of a class of the model: trivial, [basic.types]/9;
        a function, a reference and void are not object types) */
     bool object = !function && !reference && !is_void;
+    /* [impl.clang]: an _Atomic type is no class, scalar, fundamental or
+       compound type, nor trivially copyable (a class with one as a member
+       may be) */
+    bool atomic = e.as_atomic().has_value();
     switch (trait) {
     case TypeTraitKind::IsVoid:
         return is_void;
@@ -355,7 +359,7 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
         return u.is_scalar();
     /* [basic.compound]/1 */
     case TypeTraitKind::IsCompound:
-        return !fundamental;
+        return !fundamental && !u.as_atomic();
     /* [basic.types]/8: "An object type is a (possibly cv-qualified) type
        that is not a function type, not a reference type, and not cv
        void." */
@@ -401,16 +405,16 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
             return object && has_trivial_default(*c) &&
                    !c->has_default_constructor_template() &&
                    SpecialMemberRules(context).is_trivially_copyable(*c);
-        return object;
+        return object && !atomic;
     case TypeTraitKind::IsTriviallyCopyable:
-        return object &&
+        return object && !atomic &&
                (!c || SpecialMemberRules(context).is_trivially_copyable(*c));
     case TypeTraitKind::IsStandardLayout:
         if (c)
             return c->is_standard_layout();
-        return object;
+        return object && !u.as_atomic();
     case TypeTraitKind::IsPod:
-        return object &&
+        return object && !atomic &&
                (!c || (c->is_standard_layout() && has_trivial_default(*c) &&
                        SpecialMemberRules(context).is_trivially_copyable(*c)));
     case TypeTraitKind::IsLiteral:

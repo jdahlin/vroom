@@ -709,6 +709,13 @@ Analysed<FundamentalType> DeclarationRules::enum_base(SyntaxElement base,
 Analysed<FundamentalType> DeclarationRules::underlying_of(Type named,
                                                           Location at)
 {
+    /* [ext:clang_atomic]: clang ignores the _Atomic of an enum-base */
+    if (auto atomic = named.as_atomic()) {
+        context.warning(at, "underlying-atomic-qualifier-ignored",
+                        "'_Atomic' qualifier ignored; operations involving "
+                        "the enumeration type will be non-atomic");
+        named = atomic->value();
+    }
     if (!named.is_integral())
         return context.ill_formed(at, "dcl.enum",
                                   "non-integral type '{}' is an invalid "

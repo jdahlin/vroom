@@ -290,6 +290,9 @@ enum class CompoundKind : uint8_t {
     /* [dcl.type.class.deduct]/1: a placeholder for a deduced class type:
        `bound` the declaration of the class template it names */
     DeducedClass,
+    /* [ext:clang_atomic] _Atomic(T), the element T: cv-unqualified,
+       neither array, function, reference nor atomic */
+    Atomic,
     /* (not a type: one link of a parameter-type-list, its element the
        parameter's type and `bound` the next link plus one, so equal
        lists intern to one link) */
@@ -303,6 +306,7 @@ class ReferenceType;
 class MemberPointerType;
 class ComplexType;
 class VectorType;
+class AtomicType;
 
 /* the class-key or enum keyword of an elaborated-type-specifier (class and
    struct name the same classes, [dcl.type.elab]/3) */
@@ -350,6 +354,8 @@ class Type
     static Type member_pointer_to(Storage &storage, Type class_, Type member);
     /* [ext:gnu_complex]: _Complex `part` */
     static Type complex_of(Storage &storage, Type part);
+    /* [ext:clang_atomic]: _Atomic(`value`) */
+    static Type atomic_of(Storage &storage, Type value);
     /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: `lanes` of
        `element` (cv-unqualified) */
     static Type vector_of(Storage &storage, Type element, uint32_t lanes,
@@ -566,6 +572,13 @@ class Type
     /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: the vector
        type's view, for one */
     inline Optional<VectorType> as_vector() const;
+    /* [ext:clang_atomic]: the atomic type's view, for one */
+    inline Optional<AtomicType> as_atomic() const;
+    /* ... T of _Atomic(T); another type as it is */
+    inline Type atomic_value() const;
+    /* [conv.lval]/1: the type of a prvalue read from an object of this
+       type: cv-unqualified, and T of an _Atomic(T) that is no class */
+    Type loaded_type() const;
     /* [dcl.fct]: the function type's view, for a function type */
     inline Optional<FunctionType> as_function_type() const;
     /* [dcl.array]: the array type's view, for an array type (inline as
@@ -599,6 +612,8 @@ class Type
     friend class MemberPointerType;
     friend class ComplexType;
     friend class VectorType;
+    friend class AtomicType;
+    Optional<AtomicType> compound_as_atomic() const;
     Optional<ReferenceType> compound_as_reference() const;
     Optional<MemberPointerType> compound_as_member_pointer() const;
     Optional<ComplexType> compound_as_complex() const;
@@ -713,6 +728,23 @@ class VectorType
     {
     }
     Type vector;
+};
+
+/* [ext:clang_atomic]: _Atomic(T) */
+class AtomicType
+{
+  public:
+    /* T (cv-unqualified) */
+    Type value() const;
+
+  private:
+    friend class Type;
+    template <typename T> friend class cplusplus::Optional;
+    AtomicType() = default;
+    explicit AtomicType(Type atomic) : atomic(atomic)
+    {
+    }
+    Type atomic;
 };
 
 /* [dcl.fct]/1: a function type */
@@ -904,6 +936,20 @@ inline Optional<VectorType> Type::as_vector() const
     if (stored_.form != TypeForm::Compound)
         return none_value;
     return compound_as_vector();
+}
+
+inline Optional<AtomicType> Type::as_atomic() const
+{
+    if (stored_.form != TypeForm::Compound)
+        return none_value;
+    return compound_as_atomic();
+}
+
+inline Type Type::atomic_value() const
+{
+    if (auto atomic = as_atomic())
+        return atomic->value();
+    return *this;
 }
 
 inline Optional<FunctionType> Type::as_function_type() const

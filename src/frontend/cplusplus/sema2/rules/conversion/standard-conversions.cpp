@@ -267,6 +267,9 @@ ConversionRules::arithmetic_kind(Expression value, Type destination)
 {
     Type source = value.type().unqualified();
     destination = destination.unqualified();
+    /* [impl.clang]: a prvalue of an _Atomic type converts to nothing */
+    if (source.as_atomic())
+        return Optional<ConversionKind>();
     if (source.is_enumeration() || destination.is_enumeration()) {
         if (source.is_enumeration() &&
             (destination.is_integral() || destination.is_floating_point())) {
@@ -506,14 +509,22 @@ ConversionRules::classify_member_pointer(Expression value, Type source,
 Analysed<Optional<Expression>> ConversionRules::arithmetic(Expression value,
                                                            Type destination)
 {
+    bool to_atomic = destination.as_atomic() && !value.type().as_atomic();
+    if (to_atomic)
+        destination = destination.atomic_value();
     auto kind = arithmetic_kind(value, destination);
     if (!kind)
         return kind.failure();
     if (!*kind)
         return Optional<Expression>();
-    auto converted = apply(value, destination, {.operation = **kind});
+    auto converted =
+        apply(value, destination, {.operation = **kind, .to_atomic = false});
     if (!converted)
         return converted.failure();
+    if (to_atomic)
+        return Optional<Expression>(new (context) ConversionExpression(
+            *converted, context.atomic_of(destination),
+            ConversionKind::ToAtomic));
     return Optional<Expression>(*converted);
 }
 
@@ -521,6 +532,14 @@ Analysed<Expression> ConversionRules::apply(Expression prvalue,
                                             Type destination,
                                             StandardConversion classified)
 {
+    if (classified.to_atomic) {
+        classified.to_atomic = false;
+        auto converted = apply(prvalue, destination.atomic_value(), classified);
+        if (!converted)
+            return converted;
+        return Expression(new (context) ConversionExpression(
+            *converted, destination.unqualified(), ConversionKind::ToAtomic));
+    }
     if (classified.operation == ConversionKind::Identity)
         return prvalue;
     /* (the scalar is converted to the lanes' type first) */
@@ -551,12 +570,29 @@ ConversionRules::sequence(Expression value, Type destination)
     Type from = value.type();
     if (auto array = from.as_array())
         from = context.pointer_to(array->element());
-    else
+    else if (value.is_prvalue())
         from = from.unqualified();
+    else
+        from = from.loaded_type();
     if (from.as_function_type())
         from = context.pointer_to(value.type());
     if (from == destination)
         return Optional<StandardConversion>(StandardConversion{});
+    /* [impl.clang]: a prvalue of an _Atomic type converts to nothing; to
+       one the value converts as to T, ranked as that, a promotion as a
+       conversion */
+    if (from.as_atomic())
+        return Optional<StandardConversion>();
+    if (auto atomic = destination.as_atomic()) {
+        auto inner = sequence(value, atomic->value());
+        if (!inner || !*inner)
+            return inner;
+        StandardConversion classified = **inner;
+        if (classified.rank == ConversionRank::Promotion)
+            classified.rank = ConversionRank::Conversion;
+        classified.to_atomic = true;
+        return Optional<StandardConversion>(classified);
+    }
     if (from.as_vector() || destination.as_vector())
         return vector_sequence(from, destination);
     if ((from.is_arithmetic() || from.is_enumeration()) &&

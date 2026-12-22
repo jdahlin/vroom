@@ -141,6 +141,10 @@ class InitializationRules
     converted_constant(Type destination, Expression value, const char *what);
     Analysed<Expression> copy_initialize(Type destination,
                                          Expression initializer);
+    /* [ext:clang_atomic] */
+    Analysed<Expression> atomic_initialize(Type destination,
+                                           Expression initializer);
+    Analysed<Expression> made_atomic(Type atomic, Analysed<Expression> value);
     /* [dcl.init.ref]/5: a reference of type `reference` bound to
        `initializer`: the glvalue it refers to */
     Analysed<Expression> bind_to_base(ReferenceType reference,

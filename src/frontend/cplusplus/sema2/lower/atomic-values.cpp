@@ -1,0 +1,271 @@
+/*
+ * atomic-values.cpp: [ext:clang_atomic] the objects of _Atomic types
+ * (doc/PLAN-sema2-migration.md "Atomics"): their reads and writes,
+ * sequentially consistent, and the one read-modify-write of their compound
+ * assignments, increments and decrements.  An atomic value is its T's, held
+ * in a slot of the atomic type's size where its bytes are compared and
+ * exchanged: by an instruction of 1, 2, 4 and 8 bytes, by libatomic of
+ * another size.
+ */
+#include "builtin-code.h"
+#include "lowering.h"
+
+namespace cplusplus::sema2
+{
+
+using codegen::gen::Binary;
+using codegen::gen::Compare;
+using codegen::gen::FunctionBuilder;
+using codegen::gen::Place;
+using codegen::gen::Scalar;
+using codegen::gen::Value;
+
+/* __ATOMIC_SEQ_CST, libatomic's memory order */
+constexpr int64_t seq_cst = 5;
+
+static Scalar bits_of(uint32_t size)
+{
+    switch (size) {
+    case 1:
+        return Scalar::U8;
+    case 2:
+        return Scalar::U16;
+    case 4:
+        return Scalar::U32;
+    default:
+        return Scalar::U64;
+    }
+}
+
+Lowering::AtomicAccess Lowering::atomic_access(Type atomic, Value address) const
+{
+    ObjectLayout layout = *context.layout(atomic);
+    return {.address = address,
+            .size = layout.size,
+            .align = layout.alignment,
+            .lock_free = std::has_single_bit(layout.size) && layout.size <= 8 &&
+                         layout.alignment >= layout.size,
+            .is_volatile = atomic.is_volatile()};
+}
+
+static Place bits_at(const Lowering::AtomicAccess &object, Value address)
+{
+    auto size = static_cast<uint32_t>(object.size);
+    return {.address = address,
+            .scalar = bits_of(size),
+            .align = size,
+            .is_volatile = object.is_volatile};
+}
+
+/* a slot of the object's size, zero: the bytes of the padding compare
+   equal */
+Value Lowering::atomic_slot(const AtomicAccess &object, FunctionBuilder &b)
+{
+    Value slot = b.slot(object.size, object.align);
+    b.fill(slot, object.align, 0, object.size);
+    return slot;
+}
+
+void Lowering::atomic_load_into(const AtomicAccess &object, Value to,
+                                FunctionBuilder &b)
+{
+    if (object.lock_free) {
+        Place raw = bits_at(object, to);
+        raw.is_volatile = false;
+        b.store(raw, b.atomic_load(bits_at(object, object.address)));
+        return;
+    }
+    std::array given = {
+        b.integer(vir::Type::I64, static_cast<int64_t>(object.size)),
+        object.address, to, b.integer(vir::Type::I32, seq_cst)};
+    (void)runtime_call("__atomic_load", {given.data(), given.size()},
+                       none_value, false, b);
+}
+
+void Lowering::atomic_store_from(const AtomicAccess &object, Value from,
+                                 FunctionBuilder &b)
+{
+    if (object.lock_free) {
+        Place raw = bits_at(object, from);
+        raw.is_volatile = false;
+        b.atomic_store(bits_at(object, object.address), b.load(raw));
+        return;
+    }
+    std::array given = {
+        b.integer(vir::Type::I64, static_cast<int64_t>(object.size)),
+        object.address, from, b.integer(vir::Type::I32, seq_cst)};
+    (void)runtime_call("__atomic_store", {given.data(), given.size()},
+                       none_value, false, b);
+}
+
+Value Lowering::atomic_compare_exchange_from(const AtomicAccess &object,
+                                             Value expected, Value desired,
+                                             FunctionBuilder &b)
+{
+    if (object.lock_free) {
+        Place seen = bits_at(object, expected);
+        Place made = bits_at(object, desired);
+        seen.is_volatile = false;
+        made.is_volatile = false;
+        Value wanted = b.load(seen);
+        Value old = b.atomic_compare_exchange(bits_at(object, object.address),
+                                              wanted, b.load(made));
+        b.store(seen, old);
+        return b.compare(Compare::Eq, old, wanted, false);
+    }
+    std::array given = {
+        b.integer(vir::Type::I64, static_cast<int64_t>(object.size)),
+        object.address,
+        expected,
+        desired,
+        b.integer(vir::Type::I32, seq_cst),
+        b.integer(vir::Type::I32, seq_cst)};
+    return runtime_call("__atomic_compare_exchange",
+                        {given.data(), given.size()}, Scalar::Bool, false, b);
+}
+
+Value Lowering::atomic_read(Type atomic, Value address, Scalar scalar,
+                            FunctionBuilder &b)
+{
+    AtomicAccess object = atomic_access(atomic, address);
+    Value slot = b.slot(object.size, object.align);
+    atomic_load_into(object, slot, b);
+    return b.load({.address = slot, .scalar = scalar, .align = object.align});
+}
+
+/* the read of an atomic object that a glvalue of the value's type also
+   names: ++a's, which is an lvalue of T, and a = b's, whose value is what
+   was stored, not read retry */
+Value Lowering::read_atomic(Expression glvalue, Scalar scalar,
+                            FunctionBuilder &b)
+{
+    if (glvalue.kind() == ExpressionKind::Assignment) {
+        Value stored;
+        (void)atomic_assign(glvalue, stored, b);
+        return stored;
+    }
+    Value at = address(glvalue, b);
+    return atomic_read(glvalue.type(), at, scalar, b);
+}
+
+/* x += y, x -= y of an integer or x++ of a pointer: one instruction adds
+   it, where the delta is what T's conversion of the sum leaves */
+Optional<Value> Lowering::atomic_delta(Expression e, Value right,
+                                       const AtomicAccess &object,
+                                       FunctionBuilder &b)
+{
+    auto op = e.compound_operator();
+    if (*op != BinaryOperator::Add && *op != BinaryOperator::Subtract)
+        return none_value;
+    Type value = e.assigned_object().type().atomic_value();
+    Type operand = e.assigned_operand().type();
+    if (!object.lock_free || !operand.is_integral())
+        return none_value;
+    Optional<Scalar> given = scalar_of(operand);
+    if (!given)
+        return none_value;
+    Value delta;
+    if (auto pointer = value.as_pointer()) {
+        auto element = context.layout(pointer->pointee());
+        if (!element)
+            return none_value;
+        delta = b.binary(
+            Binary::Mul, b.convert(right, *given, Scalar::I64),
+            b.integer(vir::Type::I64, static_cast<int64_t>(element->size)),
+            false, false);
+    } else if (value.is_integral() &&
+               value.fundamental_type() != FundamentalType::Bool) {
+        delta = b.convert(right, *given,
+                          bits_of(static_cast<uint32_t>(object.size)));
+    } else {
+        return none_value;
+    }
+    if (*op == BinaryOperator::Subtract)
+        delta = b.negate(delta);
+    return delta;
+}
+
+/* [ext:clang_atomic]: E1 = E2 and E1 op= E2 of an atomic E1; the object's
+   address, and in `stored` the value stored (a scalar's) or its bytes'
+   address */
+Value Lowering::atomic_assign(Expression e, Value &stored, FunctionBuilder &b)
+{
+    Expression object = e.assigned_object();
+    Type value_type = object.type().atomic_value();
+    Optional<Scalar> scalar = scalar_of(value_type);
+    bool compound = static_cast<bool>(e.compound_operator());
+    Value right;
+    if (scalar || compound)
+        right = expression(e.assigned_operand(), b);
+    Value left = address(object, b);
+    AtomicAccess access = atomic_access(object.type(), left);
+    last_old_left = none_value;
+    if (!compound) {
+        Value desired = atomic_slot(access, b);
+        if (scalar) {
+            Restore<Optional<AssignmentState>> active(
+                assignment, AssignmentState{.operand = e.assigned_operand(),
+                                            .right = right});
+            stored = expression(e.assigned_value(), b);
+            b.store(
+                {.address = desired, .scalar = *scalar, .align = access.align},
+                stored);
+        } else {
+            initialize_object(e.assigned_value(), desired, false, b);
+            stored = desired;
+        }
+        atomic_store_from(access, desired, b);
+        return left;
+    }
+    if (Optional<Value> delta = atomic_delta(e, right, access, b)) {
+        Scalar held = bits_of(static_cast<uint32_t>(access.size));
+        Value old = b.atomic_add(bits_at(access, left), *delta);
+        if (value_type.as_pointer())
+            old = b.offset(b.integer(vir::Type::Ptr, 0), old);
+        else
+            old = b.convert(old, held, *scalar);
+        Value kept = b.slot(access.size, access.align);
+        b.store({.address = kept, .scalar = *scalar, .align = access.align},
+                old);
+        last_old_left = old;
+        Restore<Optional<AssignmentState>> active(
+            assignment, AssignmentState{.operand = e.assigned_operand(),
+                                        .right = right,
+                                        .old_left = old});
+        stored = expression(e.assigned_value(), b);
+        return left;
+    }
+    Value expected = b.slot(access.size, access.align);
+    atomic_load_into(access, expected, b);
+    codegen::gen::Label retry = b.label();
+    codegen::gen::Label exchanged = b.label();
+    b.branch(retry);
+    b.place(retry);
+    Value old = expected;
+    if (scalar)
+        old = b.load(
+            {.address = expected, .scalar = *scalar, .align = access.align});
+    Value desired = atomic_slot(access, b);
+    {
+        Restore<Optional<AssignmentState>> active(
+            assignment, AssignmentState{.operand = e.assigned_operand(),
+                                        .right = right,
+                                        .old_left = old});
+        if (scalar) {
+            stored = expression(e.assigned_value(), b);
+            b.store(
+                {.address = desired, .scalar = *scalar, .align = access.align},
+                stored);
+        } else {
+            initialize_object(e.assigned_value(), desired, false, b);
+            stored = desired;
+        }
+    }
+    b.branch_if(atomic_compare_exchange_from(access, expected, desired, b),
+                exchanged, retry);
+    b.place(exchanged);
+    last_old_left = old;
+    return left;
+}
+
+} // namespace cplusplus::sema2

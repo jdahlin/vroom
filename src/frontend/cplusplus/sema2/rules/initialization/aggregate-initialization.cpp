@@ -193,6 +193,10 @@ Analysed<Expression> InitializationRules::omitted_element(Declaration element,
 Analysed<Expression> InitializationRules::empty_list_initialize(Type type,
                                                                 Location at)
 {
+    /* [impl.clang]: an _Atomic scalar no initializer-clause reaches is
+       zero, though it takes no braced-init-list */
+    if (auto atomic = type.as_atomic(); atomic && !atomic->value().as_class())
+        return value_initialize(type, at);
     ScratchFrame<Expression> none(context.scratch);
     return list_initialize(type, new (context) BracedListNode(at, none), true);
 }

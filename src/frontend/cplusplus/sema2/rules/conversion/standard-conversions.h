@@ -52,6 +52,7 @@ constexpr ConversionRank conversion_rank(ConversionKind kind)
     case ConversionKind::FunctionToPointer:
     case ConversionKind::Qualification:
     case ConversionKind::FunctionPointer:
+    case ConversionKind::ToAtomic:
         return ConversionRank::ExactMatch;
     case ConversionKind::IntegralPromotion:
     case ConversionKind::FloatingPromotion:
@@ -98,6 +99,9 @@ struct StandardConversion {
     /* [impl.clang] a vector_size vector and an ext_vector_type of the same
        lanes, better than another conversion of vectors */
     bool compatible_vectors = false;
+    /* [impl.clang] to _Atomic(T): `operation` is the conversion to T, then
+       the value is made atomic */
+    bool to_atomic = false;
 };
 
 class ConversionRules

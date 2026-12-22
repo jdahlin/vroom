@@ -336,6 +336,27 @@ void Lowering::initialize_object(Expression initializer, Value at,
                                  bool extended, FunctionBuilder &b,
                                  Optional<BaseSubobject> base, bool overlapping)
 {
+    if (initializer.kind() == ExpressionKind::LvalueToRvalue &&
+        initializer.operand().type().as_atomic()) {
+        Expression from = initializer.operand();
+        AtomicAccess object = atomic_access(from.type(), address(from, b));
+        Value kept = b.slot(object.size, object.align);
+        atomic_load_into(object, kept, b);
+        uint64_t size = context.layout(initializer.type())->size;
+        uint32_t alignment = context.layout(initializer.type())->alignment;
+        b.copy(at, alignment, kept, object.align, size);
+        return;
+    }
+    /* [ext:clang_atomic]: an _Atomic object's value is its T's, its padding
+       zero */
+    if (initializer.type().as_atomic() &&
+        initializer.kind() == ExpressionKind::Conversion &&
+        initializer.conversion() == ConversionKind::ToAtomic) {
+        ObjectLayout made = *context.layout(initializer.type());
+        b.fill(at, made.alignment, 0, made.size);
+        initialize_object(initializer.operand(), at, extended, b);
+        return;
+    }
     if (points_to_member_function(initializer.type())) {
         member_function_pointer(initializer, at, b);
         return;

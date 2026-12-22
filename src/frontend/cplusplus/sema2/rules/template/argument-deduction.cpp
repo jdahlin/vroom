@@ -1102,6 +1102,9 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         return deduce_value(context.expression(array->dependent_bound()), found,
                             true, deduced);
     }
+    /* [impl.clang]: _Atomic(T) is a non-deduced context */
+    if (bare_parameter.as_atomic() && bare_parameter.is_dependent())
+        return true;
     /* [ext:clang_ext_vector_type]: T and N; [ext:gnu_vector_size]: T, whose
        vector's bytes substitution checks */
     if (auto vector = bare_parameter.as_vector()) {

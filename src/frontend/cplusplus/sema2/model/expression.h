@@ -502,6 +502,8 @@ enum class ConversionKind : uint8_t {
                            a vector: the same bytes */
     VectorSplat,        /* [ext:clang_ext_vector_type]: a prvalue of the
                            element type in every lane of a vector */
+    ToAtomic,           /* [ext:clang_atomic]: a prvalue of T as one of
+                           _Atomic(T), the same value */
 };
 
 /* [dcl.init.aggr]/3.1: what a designator names: a member, or

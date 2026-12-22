@@ -128,7 +128,7 @@ struct CommaResult : ExpressionNode {
 struct PostIncrementExpression : ExpressionNode {
     template <class At>
     PostIncrementExpression(At at, Expression assignment)
-        : ExpressionNode(at, assignment.type().unqualified(),
+        : ExpressionNode(at, assignment.type().loaded_type(),
                          ValueCategory::Prvalue, ExpressionKind::PostIncrement,
                          {.unary = {.glvalue = assignment.index()}})
     {
@@ -436,9 +436,12 @@ struct GlvalueCast : ExpressionNode {
 struct AssignmentExpression : ExpressionNode {
     template <class At>
     AssignmentExpression(At at, Expression object, Expression operand,
-                         Expression value, Optional<BinaryOperator> compound)
+                         Expression value, Optional<BinaryOperator> compound,
+                         Optional<Type> named = none_value)
+        /* (`named`: the lvalue's type where it is not the object's: ++a of
+           an atomic a is of the value's) */
         : ExpressionNode(
-              at, object.type(), ValueCategory::Lvalue,
+              at, named.value_or(object.type()), ValueCategory::Lvalue,
               ExpressionKind::Assignment,
               {.assignment = {.object = object.index(),
                               .value = value.index(),

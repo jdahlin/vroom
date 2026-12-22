@@ -141,7 +141,7 @@ void ExpressionNode::returns(Type result)
 }
 
 LvalueToRvalue::LvalueToRvalue(Expression glvalue)
-    : ExpressionNode(glvalue.where(), glvalue.type().unqualified(),
+    : ExpressionNode(glvalue.where(), glvalue.type().loaded_type(),
                      ValueCategory::Prvalue, ExpressionKind::LvalueToRvalue,
                      {.lvalue_to_rvalue = {.glvalue = glvalue.index()}})
 {
@@ -2036,6 +2036,21 @@ Optional<ObjectLayout> Context::layout(Type type) const
     }
     if (auto vector = type.as_vector())
         return vector_layout(*vector);
+    /* [ext:clang_atomic] [impl.clang]: T's size rounded up to a power of
+       two, at least a byte, and aligned to it, up to the 16 bytes an
+       atomic operation may be wide; a larger one is laid out as T is */
+    if (auto atomic = type.as_atomic()) {
+        auto value = layout(atomic->value());
+        if (!value)
+            return none_value;
+        if (value->size > 16)
+            return value;
+        uint64_t size = std::bit_ceil(value->size);
+        if (!value->size)
+            size = 1;
+        return ObjectLayout{.size = size,
+                            .alignment = static_cast<uint32_t>(size)};
+    }
     if (auto array = type.as_array()) {
         if (!array->has_bound() || array->is_variable())
             return none_value;

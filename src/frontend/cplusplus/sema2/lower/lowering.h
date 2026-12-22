@@ -459,6 +459,42 @@ class Lowering
     codegen::gen::Value conditional(Expression e, Chosen what,
                                     codegen::gen::FunctionBuilder &b);
     Optional<Expression> chosen_operand(Expression e);
+
+  public:
+    /* (atomic-values.cpp) an atomic object: its bytes, and whether an
+       instruction operates on them */
+    struct AtomicAccess {
+        codegen::gen::Value address;
+        uint64_t size = 4;
+        uint32_t align = 4;
+        bool lock_free = true;
+        bool is_volatile = false;
+    };
+
+  private:
+    AtomicAccess atomic_access(Type atomic, codegen::gen::Value address) const;
+    codegen::gen::Value atomic_slot(const AtomicAccess &object,
+                                    codegen::gen::FunctionBuilder &b);
+    void atomic_load_into(const AtomicAccess &object, codegen::gen::Value to,
+                          codegen::gen::FunctionBuilder &b);
+    void atomic_store_from(const AtomicAccess &object, codegen::gen::Value from,
+                           codegen::gen::FunctionBuilder &b);
+    /* whether the object held `expected`'s bytes and now holds `desired`'s;
+       what it held is left in `expected` */
+    codegen::gen::Value atomic_compare_exchange_from(
+        const AtomicAccess &object, codegen::gen::Value expected,
+        codegen::gen::Value desired, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value atomic_read(Type atomic, codegen::gen::Value address,
+                                    codegen::gen::Scalar scalar,
+                                    codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value read_atomic(Expression glvalue,
+                                    codegen::gen::Scalar scalar,
+                                    codegen::gen::FunctionBuilder &b);
+    Optional<codegen::gen::Value>
+    atomic_delta(Expression e, codegen::gen::Value right,
+                 const AtomicAccess &object, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value atomic_assign(Expression e, codegen::gen::Value &stored,
+                                      codegen::gen::FunctionBuilder &b);
     void discarded_conditional(Expression e, codegen::gen::FunctionBuilder &b);
     /* the two paths of a conditional, for its operands in turn */
     struct ConditionalPaths {

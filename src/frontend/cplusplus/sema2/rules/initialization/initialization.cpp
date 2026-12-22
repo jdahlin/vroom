@@ -149,6 +149,32 @@ InitializationRules::direct_initialize(Type destination, Location at,
 /* (/17.5: a temporary bound to a reference element is not lifetime
    extended, and a narrowing conversion is no error, unlike a braced
    list's) */
+/* [impl.clang]: the prvalue `value` of T as one of `atomic`, _Atomic(T) */
+Analysed<Expression>
+InitializationRules::made_atomic(Type atomic, Analysed<Expression> value)
+{
+    if (!value)
+        return value;
+    return Expression(new (context) ConversionExpression(
+        *value, atomic.unqualified(), ConversionKind::ToAtomic));
+}
+
+/* [impl.clang]: an _Atomic(T) object initialized from an expression: from
+   a prvalue of its type as it is, else from the value T is initialized
+   with; an _Atomic class object is not copied */
+Analysed<Expression>
+InitializationRules::atomic_initialize(Type destination, Expression initializer)
+{
+    Type of = initializer.type();
+    if (initializer.is_prvalue() &&
+        of.unqualified() == destination.unqualified())
+        return initializer;
+    Type value = destination.atomic_value();
+    if (value.as_class() && of.as_atomic())
+        return no_conversion(destination, initializer);
+    return made_atomic(destination, copy_initialize(value, initializer));
+}
+
 Analysed<Expression>
 InitializationRules::parenthesized_array(Type type, Location at,
                                          const ScratchFrame<Expression> &values)
@@ -309,6 +335,8 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
         return new (context) ArrayInitialization(at, destination, elements);
     }
     Type type = destination.unqualified();
+    if (auto atomic = type.as_atomic())
+        return made_atomic(type, value_initialize(atomic->value(), at));
     /* [ext:gnu_vector_size]: 0 in every lane */
     if (type.as_vector())
         return new (context) ValueInitialized(at, type);
@@ -560,6 +588,8 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
        [dcl.init.ref]" */
     if (auto reference = destination.as_reference())
         return bind_reference(*reference, initializer);
+    if (destination.as_atomic())
+        return atomic_initialize(destination, initializer);
     /* 17.9: "Otherwise, the initial value of the object being initialized
        is the (possibly converted) value of the initializer expression.  A
        standard conversion sequence ([conv]) will be used, if necessary, to
@@ -1081,7 +1111,7 @@ Analysed<Expression> InitializationRules::prvalue(Expression e)
         }
         return Expression(new (context) ConditionalChoice(
             e.where(), e.condition(), arms[0], arms[1],
-            context.unqualified(e.type()), ValueCategory::Prvalue,
+            context.unqualified(e.type().loaded_type()), ValueCategory::Prvalue,
             e.common_operand()));
     }
     /* (a comma's right operand may be such a conditional: the read is
@@ -1180,6 +1210,8 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
     Type destination = pointer.type().unqualified();
     Expression written = initializer;
     Type source = initializer.type();
+    if (source.as_atomic() && !initializer.is_prvalue())
+        source = source.loaded_type();
     /* [conv.ptr]/1: "A null pointer constant can be converted to a pointer
        type; the result is the null pointer value of that type" */
     bool nullptr_type =

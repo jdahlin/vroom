@@ -66,6 +66,7 @@ ConstantValue value_at(const Context &context, const ConstantView &view,
 
 bool is_scalar_value(Type type)
 {
+    type = type.atomic_value();
     return type.is_integral() || type.is_floating_point() ||
            type.is_enumeration() || type.as_pointer() ||
            type.as_member_pointer() ||

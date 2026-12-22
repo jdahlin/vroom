@@ -503,6 +503,8 @@ class DeclarationRules
     /* [dcl.type.simple]: the type one simple-type-specifier names (of
        [expr.type.conv]) */
     Analysed<Type> simple_type_specifier(SyntaxElement written);
+    /* [ext:clang_atomic]: _Atomic(`value`), or its error at `written` */
+    Analysed<Type> atomic_type(SyntaxElement written, Type value);
     Analysed<FunctionParameters> parameter_clause(SyntaxRef written,
                                                   FunctionParameters list);
     /* [expr.prim.req.type]/1: the type a type-requirement names */
@@ -625,7 +627,11 @@ class DeclarationRules
     Analysed<Type> specified_type(SyntaxRef written, bool declarators,
                                   Optional<DeclSpecifiers &> specifiers,
                                   AttributeEffects::VectorSize &vector,
+                                  SyntaxElement &atomic,
                                   Optional<uint32_t &> alias_alignment);
+    /* [ext:clang_atomic] (atomic-type.cpp) */
+    Analysed<Type> atomic_specifier(ClangAtomicTypeSpecifier written);
+    Analysed<Type> atomic_qualified(SyntaxElement written, Type type);
     /* [dcl.type.class.deduct]/1: where the template-name of a class template
        is a placeholder for a class deduced */
     bool deduces_class = false;

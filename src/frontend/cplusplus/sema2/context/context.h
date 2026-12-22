@@ -204,6 +204,11 @@ class Context : public Diagnostics
     {
         return Type::complex_of(storage, part);
     }
+    /* [ext:clang_atomic]: _Atomic(`value`) */
+    Type atomic_of(Type value)
+    {
+        return Type::atomic_of(storage, value);
+    }
     /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: `lanes` of
        `element` */
     Type vector_of(Type element, uint32_t lanes, bool extended)

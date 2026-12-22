@@ -161,21 +161,21 @@ assign.implicit-copy-over-conversion	compiles
 assignable-trait-no-viable	compiles
 assignment-as-object	compiles
 assignment-declared-beats-implicit	compiles
-atomic-argument-overloads	not-yet	dcl.type.simple
+atomic-argument-overloads	compiles
 atomic-builtins	compiles
 atomic-constraint-evaluated	compiles
-atomic-double	not-yet	ext.clang
+atomic-double	not-yet	lex.name
 atomic-flag	compiles
 atomic-generic-scoped-enum	compiles
 atomic-min-max	compiles
 atomic-minmax-narrow	compiles
-atomic-objects	not-yet	dcl.type.simple
-atomic-of-uninstantiated-specialization	not-yet	ext.clang
-atomic-pointer-arithmetic	not-yet	ext.clang
-atomic-reference-arguments	not-yet	ext.clang
+atomic-objects	not-yet	lex.name
+atomic-of-uninstantiated-specialization	compiles
+atomic-pointer-arithmetic	not-yet	lex.name
+atomic-reference-arguments	compiles
 atomic-signal-fence	compiles
-atomic-type-layout	not-yet	ext.clang
-atomics.types.operations-scoped-enum	not-yet	ext.clang
+atomic-type-layout	compiles
+atomics.types.operations-scoped-enum	not-yet	lex.name
 attr-assume	compiles
 attribute-clang-scoped-member	compiles
 attribute-lifetimebound-declarator	compiles
@@ -306,7 +306,7 @@ builtin-three-way-values	compiles
 builtin-unary-conversion	compiles
 by-address	compiles
 c-style-cast-to-virtual-base	compiles
-c11-atomic-pointer	not-yet	dcl.ptr
+c11-atomic-pointer	compiles
 c11-keywords	compiles
 c11-thread-local	compiles
 call-address-of-overload-set	compiles
@@ -696,12 +696,12 @@ constexpr-void-cast	compiles
 constexpr-weak-address	compiles
 constexpr-zero-init	not-yet	class.bit
 constinit-address-constants	compiles
-constinit-atomic-member	not-yet	ext.clang
+constinit-atomic-member	not-yet	lex.name
 constinit-pointer-into-own-array	compiles
 constinit-static-member-definition	compiles
 constinit-temporary-member-reference	compiles
 constinit-thread-local	compiles
-constinit-void-pointer-member	not-yet	ext.clang
+constinit-void-pointer-member	not-yet	lex.name
 constrained-auto	not-yet	dcl.spec.auto
 constrained-constructor-template-declared	compiles
 constrained-constructor-template	compiles
@@ -839,7 +839,7 @@ dcl.fct.default.qualified-member-shadow	compiles
 dcl.fct.spec-explicit-condition	compiles
 dcl.fct.unnamed-template-id-pack	compiles
 dcl.init-aggregate-prvalue-elements	compiles
-dcl.init-atomic-class-member	not-yet	ext.clang
+dcl.init-atomic-class-member	not-yet	lex.name
 dcl.init-braced-list-moved-into-aggregate	compiles
 dcl.init-constexpr-local-default	compiles
 dcl.init-functional-cast-to-own-base-ignores-conversion-function	compiles
@@ -914,7 +914,7 @@ dcl.type.decltype-mangle-doctest-comparison	compiles
 dcl.type.decltype-mangle-implicit-this-member	compiles
 dcl.type.decltype-mangle-resolved-specialization-call	compiles
 dcl.type.decltype-mangle-void-cast-comma-braced	compiles
-dcl.type.decltype.atomic-member	not-yet	ext.clang
+dcl.type.decltype.atomic-member	compiles
 dcl.type.elab.simple-template-id	compiles
 dcl.type.simple-qualified-cv-alias	compiles
 dcl.typedef-alias-of-member-of-argument	compiles
@@ -1136,7 +1136,7 @@ expr.cond-converting-constructor-template	compiles
 expr.cond-noexcept-function-lvalues	compiles
 expr.const-addr-specialization-lambda	compiles
 expr.const-address-offset-const-variable	compiles
-expr.const-atomic-member-initializer	not-yet	ext.clang
+expr.const-atomic-member-initializer	not-yet	lex.name
 expr.const-call-through-pointer	compiles
 expr.const-const-enumeration	compiles
 expr.const-consteval-tuple-with-empty-bases	compiles
@@ -1160,9 +1160,9 @@ expr.const-preincrement-through-pointer	compiles
 expr.const-range-for-capture	compiles
 expr.const-reference-result-of-call	compiles
 expr.const-reference-to-extern-member	compiles
-expr.const-static-member-address	not-yet	ext.clang
+expr.const-static-member-address	compiles
 expr.const-static-member-initializer-calls-member-function-template	compiles
-expr.const-string-array-object	not-yet	ext.clang
+expr.const-string-array-object	not-yet	lex.name
 expr.const-string-builtin-opaque-array	compiles
 expr.const-subobject-address-through-call	compiles
 expr.const-union-assigned-in-callee	compiles
@@ -1234,8 +1234,8 @@ ext-vector-overload	compiles
 ext-vector-type-standard-attribute	compiles
 ext-vector-type	compiles
 ext-vector-zero-convert	compiles
-ext.clang-atomic-class-unevaluated	not-yet	ext.clang
-ext.clang-atomic-class	not-yet	ext.clang
+ext.clang-atomic-class-unevaluated	compiles
+ext.clang-atomic-class	not-yet	lex.name
 ext.clang-builtin-invoke-reference-wrapper	not-yet	lex.name
 ext.clang-builtin-invoke-smart-pointer	not-yet	lex.name
 ext.clang-class-nullable	compiles
@@ -1885,7 +1885,7 @@ old-builtins2	not-yet	ext:clang_source_location
 old-cast-to-reference	compiles
 old-casts-returns	compiles
 old-class-pack-params	compiles
-old-class-scalar-operand	not-yet	ext.clang
+old-class-scalar-operand	compiles
 old-class-templates	compiles
 old-class-values	compiles
 old-comma-class-operand	compiles
@@ -3221,8 +3221,8 @@ vir-direct-asm	compiles
 vir-direct-assigned-value	compiles
 vir-direct-assignment-order	compiles
 vir-direct-atomic-bits	compiles
-vir-direct-atomic-bool	not-yet	ext.clang
-vir-direct-atomic-complex	not-yet	dcl.type.simple
+vir-direct-atomic-bool	not-yet	lex.name
+vir-direct-atomic-complex	not-yet	ext:gnu_complex
 vir-direct-attributed-calls	not-yet	dcl.attr.grammar
 vir-direct-auto-var-init	compiles
 vir-direct-avx-class	compiles
@@ -3234,8 +3234,8 @@ vir-direct-bit-fields	compiles
 vir-direct-blendvb	compiles
 vir-direct-builtin-conversions	compiles
 vir-direct-builtin-leftovers	not-yet	expr.call
-vir-direct-builtin-values	not-yet	ext.clang
-vir-direct-builtins	not-yet	ext.clang
+vir-direct-builtin-values	not-yet	lex.name
+vir-direct-builtins	not-yet	lex.name
 vir-direct-by-callee-argument-throws	compiles
 vir-direct-clear-padding	not-yet	expr.call
 vir-direct-const-statics	compiles
@@ -3257,13 +3257,13 @@ vir-direct-elementwise-sqrt	compiles
 vir-direct-empty-classes	compiles
 vir-direct-extended-subobjects	compiles
 vir-direct-fallbacks-assign	compiles
-vir-direct-fallbacks-types	not-yet	dcl.type.simple
+vir-direct-fallbacks-types	compiles
 vir-direct-fallbacks	not-yet	dcl.attr.grammar
 vir-direct-ffs-expect-probability	compiles
 vir-direct-ffs-zero	compiles
 vir-direct-float-builtins	compiles
 vir-direct-folded-condition-effects	compiles
-vir-direct-frame-builtins	not-yet	ext.clang
+vir-direct-frame-builtins	not-yet	lex.name
 vir-direct-function-pointers	compiles
 vir-direct-global-init	not-yet	dcl.attr.grammar
 vir-direct-goto-static	compiles

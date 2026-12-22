@@ -738,7 +738,14 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
                 unqualified_function(SyntaxElement(written), operand, what);
             !checked)
             return checked.failure();
+    ScratchFrame<SyntaxElement> qualifiers(context.scratch);
+    syntax::ptr_operator_qualifiers(written, &qualifiers);
     if (reference) {
+        for (SyntaxElement qualifier : qualifiers)
+            if (qualifier.extension_keyword() == ExtensionKeyword::Atomic)
+                return context.ill_formed(qualifier, "ext:clang_atomic",
+                                          "'_Atomic' qualifier may not be "
+                                          "applied to a reference");
         /* [dcl.ref]/1: "A declarator that specifies the type 'reference
            to cv void' is ill-formed." */
         if (operand.is_void())
@@ -750,9 +757,10 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
     }
     if (!of_class)
         pointer = context.pointer_to(operand);
-    ScratchFrame<SyntaxElement> qualifiers(context.scratch);
-    syntax::ptr_operator_qualifiers(written, &qualifiers);
     CvQualifiers cv;
+    /* [ext:clang_atomic]: T *_Atomic is _Atomic(T *), the other
+       qualifiers the atomic type's */
+    SyntaxElement atomic;
     for (SyntaxElement qualifier : qualifiers) {
         /* [dcl.decl]/5: "the cv-qualifier-seq" of a ptr-operator; one
            written twice is the same qualifier (clang: a warning, which
@@ -765,6 +773,8 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
            *__restrict` is not `int *`) */
         else if (qualifier.extension_keyword() == ExtensionKeyword::Restrict)
             cv.restrict_ = true;
+        else if (qualifier.extension_keyword() == ExtensionKeyword::Atomic)
+            atomic = qualifier;
         /* nullability is not ([ext:clang_nullability]), not analysed
            yet */
         else
@@ -772,7 +782,12 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
                                    "a qualifier of a pointer other than "
                                    "const and volatile");
     }
-    return pointer->qualified(cv);
+    if (!atomic)
+        return pointer->qualified(cv);
+    auto made = atomic_type(atomic, *pointer);
+    if (!made)
+        return made;
+    return made->qualified(cv);
 }
 
 /* [dcl.mptr]/1: "pointer to member of class nested-name-specifier of type
@@ -1120,6 +1135,10 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
                 object_cv.const_ = true;
             else if (qualifier.is(StandardKeyword::Volatile))
                 object_cv.volatile_ = true;
+            else if (qualifier.extension_keyword() == ExtensionKeyword::Atomic)
+                return context.ill_formed(qualifier, "ext:clang_atomic",
+                                          "_Atomic is no cv-qualifier of a "
+                                          "function type");
             else
                 return context.not_yet(qualifier, "dcl.fct",
                                        "a qualifier of a function other "

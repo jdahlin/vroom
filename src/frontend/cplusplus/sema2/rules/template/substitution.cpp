@@ -11,6 +11,7 @@
  * sema1 analysed the syntax again under a binding (sema/instantiation.cpp);
  * only its order and limits are kept (instantiation.cpp here).
  */
+#include "../declaration/atomic-type.h"
 #include "../declaration/type-transformation.h"
 #include "../class/abstract-classes.h"
 #include "../../context/statement-nodes.h"
@@ -179,6 +180,19 @@ Substituted<Type> Substitution::type(Type pattern)
     }
     if (auto vector = unqualified.as_vector())
         return vector_type(*vector, cv);
+    if (auto atomic = unqualified.as_atomic()) {
+        auto value = type(atomic->value());
+        if (!value)
+            return value.failure();
+        if (!*value)
+            return invalid();
+        auto fault = atomic_value_fault(context, **value);
+        if (!fault)
+            return fault.failure();
+        if (*fault)
+            return invalid();
+        return made(context.atomic_of(**value).qualified(cv));
+    }
     if (auto pointer = unqualified.as_member_pointer()) {
         auto of = type(pointer->class_type());
         if (!of)

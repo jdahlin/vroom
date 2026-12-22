@@ -160,7 +160,7 @@ EvaluationResult Evaluator::evaluate(Expression e)
                 return Evaluated{};
             return object;
         }
-        bool pointer = e.type().as_pointer() || !e.is_prvalue();
+        bool pointer = e.type().atomic_value().as_pointer() || !e.is_prvalue();
         Evaluated result;
         if (e.is_prvalue())
             result = prvalue(e);
@@ -318,7 +318,7 @@ EvaluationResult Evaluator::initialize_variable(Variable variable,
                 !has_two_words(type.representation())) {
                 uint32_t mark = memory.top();
                 Evaluated scalar = prvalue(init);
-                if (scalar && type.as_pointer() && scalar.value)
+                if (scalar && type.atomic_value().as_pointer() && scalar.value)
                     scalar = constant_address(scalar.value, init, none_value,
                                               {}, false);
                 if (!scalar || !end_full_expression(mark, init))

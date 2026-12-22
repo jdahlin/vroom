@@ -492,6 +492,35 @@ Mark: [x] implemented and probed against clang; [ ] not yet.
 - [ ] A1 `_Atomic(T)` (sema2 has no atomic type: `CompoundKind`) and the
   `__c11_atomic` builtins
 
+## Atomics (A1)
+
+`_Atomic(T)` and the atomic builtins ([ext:clang_atomic], [ext:gnu_library_builtins]).
+
+Design.
+- Type: `CompoundKind::Atomic`, its element the value type T (cv-unqualified,
+  non-array, non-reference, non-atomic, trivially copyable); the atomic
+  type's own cv-qualifiers are the compound's.  `Context::layout` gives it
+  clang's layout: T's size rounded up to a power of two and aligned to it up
+  to 16 bytes, T's own layout beyond.  It is no scalar, arithmetic, class or
+  fundamental type, as in clang's traits.
+- The implicit load is one place: the `LvalueToRvalue` of a glvalue of a
+  non-class atomic type has the value type, so every operator that converts
+  its operands reads atomically without knowing.  The implicit store is a
+  `ToAtomic` conversion (prvalue T to prvalue `_Atomic(T)`) that
+  initialization applies; overload resolution ranks as for T.  A prvalue of
+  atomic type converts to nothing (clang).  Deduction, `auto` and `decltype`
+  keep the atomic type.
+- A prefix `++`/`--` is an lvalue of the value type (clang); assignment and
+  compound assignment are lvalues of the atomic type.  The value read from
+  one of these is what it stored, not a second load.
+- Lowering: an atomic value is its T's (the same scalar or object).  One
+  read-modify-write (`lower/atomic-operations.cpp`) serves compound
+  assignment, `++`, `--` and the builtins: VIR's instruction where there is
+  one (add, exchange), else a compare-exchange loop; libatomic for a size
+  other than 1, 2, 4 and 8 or an object aligned less than its size.
+- Constant evaluation reads an atomic object as its T and refuses (as clang)
+  to write one; of the builtins only the lock-free queries are constant.
+
 ## Intentional differences from clang
 
 - A member access's template-parameter qualifier in a signature

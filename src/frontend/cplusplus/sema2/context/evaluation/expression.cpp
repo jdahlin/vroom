@@ -87,6 +87,9 @@ Evaluated Evaluator::conversion(Expression e)
         e.operand().type().as_member_pointer())
         return violated(Violation::ReinterpretCast, e);
     switch (e.conversion()) {
+    /* [ext:clang_atomic]: the same value */
+    case ConversionKind::ToAtomic:
+        return prvalue(e.operand());
     /* [conv.array]/1: "a pointer to the first element of the array";
        [conv.func]/1 */
     case ConversionKind::ArrayToPointer:
