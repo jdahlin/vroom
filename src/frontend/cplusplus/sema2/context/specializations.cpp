@@ -63,6 +63,25 @@ Specializations::pack(CheckedSpan<const TemplateArgument> elements)
     return TemplateArgument::of_pack(*s);
 }
 
+Optional<Variable>
+Specializations::parameter_object(SpecializationIndex values) const
+{
+    DeclarationIndex made = context.storage.specializations[values].made;
+    if (made == DeclarationIndex())
+        return none_value;
+    return context.declaration(made).as_variable();
+}
+
+void Specializations::parameter_object(SpecializationIndex values,
+                                       Variable made)
+{
+    Storage &storage = context.storage;
+    storage.specializations[values].made = made.index();
+    storage
+        .variables[storage.declarations[made.index()].detail.variable_record()]
+        .parameter_object = values;
+}
+
 Optional<bool>
 Specializations::satisfied(Template of,
                            CheckedSpan<const TemplateArgument> arguments)

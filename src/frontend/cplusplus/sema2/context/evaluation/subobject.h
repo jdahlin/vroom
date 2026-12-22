@@ -26,6 +26,11 @@ bool is_scalar_value(Type type);
    words (a variable's is kept as an object) */
 bool is_wide(Type type);
 
+/* the value of the scalar of `type` at `offset` (`bit_field`: of that
+   member), one of 64 bits at most: a float's as the double it is */
+uint64_t value_at(const Context &context, const ConstantView &view,
+                  uint32_t offset, Type type, Optional<DataMember> bit_field);
+
 /* the subobject of a type at an offset */
 struct FoundSubobject {
     /* the array it is an element of: where its first element is and how

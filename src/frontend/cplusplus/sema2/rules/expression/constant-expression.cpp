@@ -22,17 +22,28 @@ static unsigned note_digits(FundamentalType type)
 Analysed<Optional<uint64_t>>
 ConstantExpressionRules::evaluate(Expression prvalue, Report report)
 {
-    EvaluationResult result = evaluator.evaluate(prvalue);
+    return answered(prvalue, evaluator.evaluate(prvalue), report);
+}
+
+Analysed<Optional<uint64_t>> ConstantExpressionRules::result(Expression e,
+                                                             Report report)
+{
+    return answered(e, evaluator.evaluate_result(e), report);
+}
+
+Analysed<Optional<uint64_t>>
+ConstantExpressionRules::answered(Expression e, const EvaluationResult &result,
+                                  Report report)
+{
     if (result.status == EvaluationStatus::Value)
         return Optional<uint64_t>(result.value);
     if (result.status == EvaluationStatus::Unsupported) {
         if (report == Report::Refusals)
-            return context.not_yet(
-                result.unsupported_at.value_or(prvalue.where()),
-                result.subclause, result.what);
+            return context.not_yet(result.unsupported_at.value_or(e.where()),
+                                   result.subclause, result.what);
         refused = true;
     }
-    failed = prvalue;
+    failed = e;
     failure = result;
     if (report == Report::Notes)
         note(result, none_value);

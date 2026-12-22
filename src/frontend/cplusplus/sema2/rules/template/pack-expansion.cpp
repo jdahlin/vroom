@@ -71,6 +71,10 @@ Substitution::expansion(const OwnedArray<UnexpandedPack> &named)
     }
     if (!count)
         return Expansion{.state = Expansion::State::Kept};
+    if (kept && partial) {
+        mixed = true;
+        return Expansion{.state = Expansion::State::Invalid};
+    }
     if (kept)
         return context.not_yet(point, "temp.variadic",
                                "an expansion of packs of a template and of "

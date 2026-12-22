@@ -9,6 +9,7 @@
 #include "../model/template.h"
 
 #include <array>
+#include <bit>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -109,6 +110,35 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
 static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
                             Specialization s);
 
+/* clang: an argument of another type than an integral one: an enumeration's
+   "(E)1", "nullptr", "&x", a reference's "x", an object's type */
+static void spell_value(const Diagnostics &d, DiagnosticText &out,
+                        Specialization s, uint32_t i)
+{
+    Type type = s.argument_type(i);
+    uint64_t value = s.argument(i).value();
+    if (type.as_enumeration()) {
+        out.append_integer(value, d.is_signed(type.representation()));
+        return;
+    }
+    if (type.as_class()) {
+        spell(d, out, type, DiagnosticText());
+        out.append("{...}");
+        return;
+    }
+    if (type.is_floating_point()) {
+        out.append_floating(std::bit_cast<double>(value), 6);
+        return;
+    }
+    if (value == 0) {
+        out.append("nullptr");
+        return;
+    }
+    if (type.as_pointer())
+        out.append("&");
+    d.append_qualified_name(out, s.argument_referent(i));
+}
+
 static void spell_argument(const Diagnostics &d, DiagnosticText &out,
                            Specialization s, uint32_t i)
 {
@@ -127,7 +157,11 @@ static void spell_argument(const Diagnostics &d, DiagnosticText &out,
                 out.append("false");
             break;
         }
-        out.append_integer(value, d.is_signed(type.fundamental_type()));
+        if (type.is_integral()) {
+            out.append_integer(value, d.is_signed(type.fundamental_type()));
+            break;
+        }
+        spell_value(d, out, s, i);
         break;
     }
     case TemplateArgumentKind::Expression:

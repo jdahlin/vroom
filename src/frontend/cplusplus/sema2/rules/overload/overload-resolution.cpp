@@ -446,7 +446,7 @@ Analysed<Function> OverloadResolution::best_viable_function(
     if (!chosen)
         return chosen;
     /* (an ill-formed definition is reported; the call is not, [impl.clang]) */
-    if (Checked defined = TemplateRules(context).define(*chosen);
+    if (Checked defined = TemplateRules(context).use(*chosen);
         !defined && defined.failure().why != Failure::Diagnosed)
         return defined.failure();
     return chosen;

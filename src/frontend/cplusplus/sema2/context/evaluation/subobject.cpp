@@ -3,6 +3,10 @@
  */
 #include "subobject.h"
 
+#include <algorithm>
+#include <bit>
+#include <string.h>
+
 namespace cplusplus::sema2
 {
 
@@ -22,6 +26,30 @@ Optional<uint32_t> union_objects(Type type)
     if (count > union_limit || count * c->union_objects() > union_limit)
         return none_value;
     return static_cast<uint32_t>(count * c->union_objects());
+}
+
+uint64_t value_at(const Context &context, const ConstantView &view,
+                  uint32_t offset, Type type, Optional<DataMember> bit_field)
+{
+    FundamentalType which = type.representation();
+    uint64_t raw = 0;
+    uint64_t size = sizeof raw;
+    if (!type.as_reference())
+        size = context.layout(type)->size;
+    memcpy(&raw, view.bytes + offset, std::min(size, uint64_t{sizeof raw}));
+    if (which == FundamentalType::Float)
+        return std::bit_cast<uint64_t>(static_cast<double>(
+            std::bit_cast<float>(static_cast<uint32_t>(raw))));
+    if (which == FundamentalType::Double || which == FundamentalType::None)
+        return raw;
+    if (bit_field) {
+        unsigned above = 64U - bit_field->bit_width();
+        raw = raw >> bit_field->bit_shift() << above;
+        if (context.is_signed(which))
+            return static_cast<uint64_t>(static_cast<int64_t>(raw) >> above);
+        return raw >> above;
+    }
+    return context.integral_value(raw, which);
 }
 
 bool is_scalar_value(Type type)

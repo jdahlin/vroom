@@ -238,6 +238,14 @@ class Context : public Diagnostics
     bool after_first_parameter = false;
     /* [temp.inst]/16: the instantiations being made, one inside another */
     uint32_t instantiation_depth = 0;
+    /* [temp.point]/7: the functions used (Instantiation::Used) whose
+       definitions are made at the end of the translation unit, each with
+       the depth of the instantiation that used it */
+    struct UsedInstantiation {
+        DeclarationIndex function;
+        uint32_t depth = 0;
+    };
+    OwnedArray<UsedInstantiation> used_instantiations;
     /* [temp.deduct]/8, [temp.friend]/1: the template whose declaration is
        being substituted into, or written: names are used from it, for a
        class it is a friend of */
@@ -441,6 +449,9 @@ class Context : public Diagnostics
        its declaration with the class's arguments substituted */
     Template declare_member_template(Location at, Name name, Template from,
                                      Optional<Declaration> pattern);
+    /* ... its own `parameters`, where their types name the class's */
+    void member_template_parameters(
+        Template declared, const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.explicit]/2: the functions explicit instantiation definitions
        and explicit specializations define, in the order declared (their
        state is the function's: Function::explicitly) */
@@ -567,6 +578,10 @@ class Context : public Diagnostics
     {
         return function_;
     }
+    /* [temp.alias]/2: a template-id of an alias template with a dependent
+       argument named a type that depends on none (what the symbol of a
+       template declared with it encodes, [impl.clang]) */
+    bool alias_folded = false;
     /* [expr.context]/1: how many unevaluated operands enclose what is being
        analysed, held by a Restore */
     uint32_t unevaluated = 0;

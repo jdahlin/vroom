@@ -71,7 +71,8 @@ bool qualification_converts(Type from, Type to)
 /* [over.ics.rank]/3.2.5: `a` and `b` differ only in their qualification
    conversion: each makes none but lvalue transformations and a
    qualification adjustment, or both make the same [conv.ptr]/2
-   conversion to cv void*, one adjusting qualifications after it (a null
+   conversion to cv void* or /3 conversion to one base's pointer (types
+   that are not similar convert neither way below), one adjusting qualifications after it (a null
    pointer conversion converts to its result type at once: two of them
    differ in that conversion) */
 bool qualification_at_most(ConversionKind k)
@@ -85,8 +86,8 @@ bool differ_in_qualification(const Sequence &a, const Sequence &b)
     ConversionKind y = b.conversion.operation;
     if (qualification_at_most(x) && qualification_at_most(y))
         return true;
-    return x == ConversionKind::PointerToVoid &&
-           y == ConversionKind::PointerToVoid;
+    return x == y && (x == ConversionKind::PointerToVoid ||
+                      x == ConversionKind::DerivedToBase);
 }
 
 } // namespace

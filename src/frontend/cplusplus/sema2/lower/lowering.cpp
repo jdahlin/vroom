@@ -2,6 +2,7 @@
  * lowering.cpp: sema2's model to VIR and the back end's symbols.
  */
 #include "lowering.h"
+#include "linkage.h"
 #include "mangling.h"
 
 #include <array>
@@ -410,9 +411,9 @@ static bool trivially_destructible(Type type)
     return !c || !c->has_nontrivial_destructor();
 }
 
-static ObjectLinkage object_linkage(Variable v)
+static ObjectLinkage object_linkage(const Context &context, Variable v)
 {
-    if (v.has_internal_linkage())
+    if (unit_local(context, v))
         return ObjectLinkage::Internal;
     /* ([abi:vague]: a variable template's implicit specialization, in
        each unit that uses it) */
@@ -439,7 +440,7 @@ void Lowering::variable(Variable v)
     }
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(v);
-    static_object(v, name, object_linkage(v));
+    static_object(v, name, object_linkage(context, v));
 }
 
 /* the fold of `e`, the value its code would compute (no diagnostics; a
@@ -1481,7 +1482,9 @@ void Lowering::explicit_instantiation(Function f)
        definition is weak; [temp.expl.spec]: an explicit specialization's
        is this unit's alone, unless declared inline */
     Symbol made;
-    if (f.explicitly() == Explicitly::Specialized && f.is_inline())
+    if (unit_local(context, f))
+        made = back_end.defined_function(name.data(), name.size(), true);
+    else if (f.explicitly() == Explicitly::Specialized && f.is_inline())
         made = back_end.inline_function(name.data(), name.size());
     else if (f.explicitly() == Explicitly::Specialized)
         made = back_end.defined_function(name.data(), name.size(), false);
@@ -1519,7 +1522,10 @@ Symbol Lowering::function_symbol(Function f)
     bool instantiated = f.explicitly() == Explicitly::No &&
                         (f.specialization() || f.instantiated_from());
     if (f.body() && (defined_where_used(f) || instantiated)) {
-        made = back_end.inline_function(name.data(), name.size());
+        if (unit_local(context, f))
+            made = back_end.defined_function(name.data(), name.size(), true);
+        else
+            made = back_end.inline_function(name.data(), name.size());
         inline_used.append(f);
     } else if (f.body()) {
         made = back_end.defined_function(name.data(), name.size(),

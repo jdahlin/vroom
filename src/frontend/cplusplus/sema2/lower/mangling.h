@@ -67,10 +67,31 @@ class Mangler
     void template_args(Specialization specialization,
                        Optional<Template> constrained = none_value,
                        uint32_t from = 0);
-    void template_arg(TemplateArgument argument);
+    /* [impl.clang]: of a template-id in an expression, the arguments as
+       written, those of a pack not J <template-arg>* E */
+    void written_args(Specialization written, uint32_t from = 0);
+    void template_arg(TemplateArgument argument, bool exact = false);
+    /* (mangling-value.cpp) */
+    void value_argument(Type of, uint64_t value, bool exact);
+    void scalar_value(Type of, uint64_t value, bool exact);
+    void object_value(Type of, Specialization values, uint32_t first);
+    void parameter_object_symbol(Variable object);
+    struct Referent {
+        Type type;
+        bool whole = true;
+        bool same_type = false;
+    };
+    Referent referent(ConstantAddress address, Type referent) const;
     /* a template template-argument's or -parameter's name */
     void template_name(Template of);
     void template_parameter(TemplateParameterPosition position);
+    void write_parameter(TemplateParameterPosition position);
+    TemplateParameterPosition
+    encoded_position(TemplateParameterPosition position) const;
+    /* a constraint, of the template declared and not of the member template
+       its class's specialization has: its parameters are written with
+       their levels ([abi:mangle.template-param]) */
+    bool in_constraint = false;
     /* [impl.clang]: a type-constraint: <name> [<template-args>] */
     void concept_name(Expression constraint);
     void expr_primary(Type of, uint64_t value);
@@ -78,6 +99,7 @@ class Mangler
     void expression(Expression e);
     void operands(Expression e);
     void literal(Expression e);
+    void floating(Type of, uint64_t value);
     void entity_reference(Declaration named);
     bool requirement_parameter(Variable variable);
     void unresolved_scope(Type qualifier, WrittenQualifier before);
@@ -127,6 +149,10 @@ class Mangler
     /* [abi:mangling-compression]: an entity written before, as its
        <substitution>; false when it is not a candidate yet */
     bool substitution(Declaration entity);
+    bool is_candidate(Declaration entity) const;
+    bool is_named(Declaration entity, const char *spelled) const;
+    /* "<substitution> ::= Sa # ::std::allocator" and the others */
+    Optional<itanium::Terminal> abbreviation(Declaration entity) const;
     /* [abi:mangling-compression]: the region is ::std's, written St */
     bool is_std(Scope region) const;
     bool is_std(Declaration entity) const;

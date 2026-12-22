@@ -35,11 +35,20 @@ inline Type decltype_of_operand(Context &context, Expression e,
         return decltype_of_expression(context, e);
     switch (e.kind()) {
     case ExpressionKind::Name:
-        if (auto variable = e.named().as_variable())
+        if (auto variable = e.named().as_variable()) {
+            /* ("naming a non-type template-parameter ... the type of the
+               template-parameter", not its template parameter object's) */
+            if (variable->parameter_object())
+                return variable->type().unqualified();
             return variable->type();
+        }
         return e.type();
     case ExpressionKind::Enumerator:
         return e.type();
+    case ExpressionKind::TemplateParameterValue:
+        if (e.names_reference_parameter())
+            return context.reference_to(e.type(), true);
+        return e.type().unqualified();
     case ExpressionKind::Member:
         return e.accessed_member().type();
     default:

@@ -150,6 +150,9 @@ class TemplateRules
        when it is used (odr-used, or needed for a constant): its body
        instantiated, once */
     Checked define(Function used);
+    /* ... or at the end of the translation unit (define_used) */
+    Checked use(Function used);
+    void define_used();
     /* [temp.spec]/4, [temp.inst]/2: the specialization of the class
        template `of` for `arguments`, its definition instantiated */
     Analysed<Class>
@@ -265,8 +268,15 @@ class TemplateRules
     Substituted<Type>
     parameter_type(Template of, uint32_t i,
                    CheckedSpan<const TemplateArgument> earlier, Location at);
+    /* non-type-arguments.cpp */
     Analysed<TemplateArgument> non_type_argument(Type type, Expression value,
                                                  Location at);
+    Expression argument_expression(const TemplateArgument &argument,
+                                   Location at);
+    Checked structural(Type type, Location at);
+    Checked designated(ConstantAddress address, Type type, Location at);
+    Analysed<Variable> parameter_object(Type type, uint32_t block,
+                                        Expression value, Location at);
     Substituted<TemplateArgument>
     matched_argument(Template of, uint32_t i, TemplateArgument argument,
                      CheckedSpan<const TemplateArgument> earlier, Location at);
@@ -304,6 +314,7 @@ class TemplateRules
     Checked instantiate_class(Class pattern, Class made);
     Checked instantiate_base(Substitution &substitution, Type pattern,
                              Location where, OwnedArray<Class> &bases);
+    Checked member_parameters(Substitution &substitution, Template declared);
     Checked instantiate_member(Substitution &substitution, Class made,
                                Declaration member);
     Checked instantiate_definition(Function used);
@@ -433,6 +444,10 @@ class Substitution
     /* [temp.dep.candidate]/1: of a body: the first declaration after the
        pattern's definition */
     Optional<DeclarationIndex> definition;
+    /* a pack expansion some of whose packs have no argument yet makes
+       nothing, `mixed` set, instead of being refused */
+    bool partial = false;
+    bool mixed = false;
     /* [temp.variadic]/7: the elements of the expansion `written` (false:
        invalid with these arguments) */
     Analysed<bool> expand(TemplateArgument written,

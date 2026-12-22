@@ -708,6 +708,8 @@ struct Storage {
         Optional<DeclarationIndex> instantiated_from;
         /* [temp.spec]/4: of a variable template's specialization */
         Optional<SpecializationIndex> specialization;
+        /* [temp.param]/8: a template parameter object's value */
+        Optional<SpecializationIndex> parameter_object;
         uint64_t value = 0;
     };
     Table<ExpressionIndex, ExpressionRecord> expressions;

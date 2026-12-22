@@ -81,48 +81,19 @@ TemplateRules::parameter_type(Template of, uint32_t i,
         return Optional<Type>(type);
     Substitution substitution(context, at, of.depth(), earlier);
     (void)enclose(of, substitution);
-    return substitution.type(type);
-}
-
-/* [temp.arg.nontype]/2: "A template-argument for a non-type
-   template-parameter shall be a converted constant expression
-   ([expr.const]) of the type of the template-parameter"; a dependent one
-   is converted when the template-id is instantiated
-   ([temp.dep.constexpr]) */
-Analysed<TemplateArgument>
-TemplateRules::non_type_argument(Type type, Expression value, Location at)
-{
-    if (value.is_type_dependent() || value.is_value_dependent() ||
-        type.is_dependent())
-        return TemplateArgument::of_expression(type, value.index());
-    Type to = type.unqualified();
-    /* (a value of integral or enumeration type alone is an argument sema2
-       keeps) */
-    if (!to.is_integral() && !to.is_enumeration())
-        return context.not_yet(at, "temp.arg.nontype",
-                               "a non-type template argument of other than "
-                               "integral or enumeration type");
-    auto constant = InitializationRules(context).converted_constant(
-        type, value, "non-type template argument");
-    if (!constant)
-        return constant.failure();
-    if (!*constant)
-        return context.ill_formed(at, "temp.arg.nontype",
-                                  "non-type template argument is not a "
-                                  "constant expression");
-    return TemplateArgument::of_value(to, **constant);
-}
-
-/* a non-type argument as the expression that gives it */
-static Expression argument_expression(Context &context,
-                                      const TemplateArgument &argument,
-                                      Location at)
-{
-    if (argument.kind == TemplateArgumentKind::Expression)
-        return context.expression(*argument.dependent);
-    return new (context)
-        LiteralExpression(at, context.bound_type(argument.type),
-                          argument.value(), LiteralCategory::Integer);
+    auto made = substitution.type(type);
+    if (!made || !*made)
+        return made;
+    /* ([temp.deduct]/8: "Attempting to create a function type or
+       template-parameter type that is not allowed" is invalid) */
+    Diagnostics::Trap trap(context);
+    Checked allowed = structural(**made, at);
+    if (!allowed && allowed.failure().why == Failure::Diagnosed &&
+        trap.sprung())
+        return Optional<Type>();
+    if (!allowed)
+        return allowed.failure();
+    return made;
 }
 
 /* [temp.arg]/1: `argument`, analysed before its parameter was known, for
@@ -164,8 +135,8 @@ Substituted<TemplateArgument> TemplateRules::matched_argument(
         (*type)->unqualified() == context.bound_type(argument.type))
         return Result(argument);
     Diagnostics::Trap trap(context);
-    auto converted = non_type_argument(
-        **type, argument_expression(context, argument, at), at);
+    auto converted =
+        non_type_argument(**type, argument_expression(argument, at), at);
     if (!converted && converted.failure().why == Failure::Diagnosed &&
         trap.sprung())
         return Result();
@@ -596,6 +567,10 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
                                       "'{}' invalid with these template "
                                       "arguments",
                                       of.name());
+        if (!(*aliased)->is_dependent())
+            for (TemplateArgument argument : analysed)
+                context.alias_folded =
+                    context.alias_folded || context.is_dependent(argument);
         return **aliased;
     }
     /* [temp.arg.template]: a template template-parameter's, dependent */

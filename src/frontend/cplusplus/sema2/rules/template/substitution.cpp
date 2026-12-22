@@ -508,25 +508,17 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     Location at = pattern.where();
     switch (pattern.kind()) {
     case ExpressionKind::TemplateParameterValue: {
-        /* [temp.param]/8: a non-type parameter names its argument's
-           value, a prvalue */
+        /* [temp.param]/8: what the parameter names with its argument */
         TemplateParameterPosition position = pattern.template_parameter();
         Optional<TemplateArgument> found = argument(position);
         if (!found)
             return pattern;
         const TemplateArgument &argument = *found;
-        /* (still value-dependent: an enclosing template's expression) */
-        if (argument.kind == TemplateArgumentKind::Expression)
-            return context.expression(*argument.dependent);
-        if (argument.kind != TemplateArgumentKind::Value)
+        if (argument.kind != TemplateArgumentKind::Value &&
+            argument.kind != TemplateArgumentKind::Expression)
             return context.ill_formed(at, "temp.arg.nontype",
                                       "a type for a non-type parameter");
-        Type value_type = context.bound_type(argument.type);
-        LiteralCategory category = LiteralCategory::Integer;
-        if (value_type.fundamental_type() == FundamentalType::Bool)
-            category = LiteralCategory::Boolean;
-        return new (context)
-            LiteralExpression(at, value_type, argument.value(), category);
+        return TemplateRules(context).argument_expression(argument, at);
     }
     case ExpressionKind::DependentScopeName:
         return scoped_name(pattern);
@@ -735,7 +727,7 @@ Analysed<Expression> Substitution::expression(Expression pattern)
        calls is used, its definition instantiated */
     if (!same_declaration)
         if (auto function = renamed->as_function())
-            if (Checked defined = TemplateRules(context).define(*function);
+            if (Checked defined = TemplateRules(context).use(*function);
                 !defined)
                 return defined.failure();
     if (!changed && same_declaration && *made_type == pattern.type())

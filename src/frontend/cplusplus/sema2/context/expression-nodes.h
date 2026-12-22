@@ -273,6 +273,15 @@ struct ConstantResult : ExpressionNode {
                              .high = static_cast<uint32_t>(value >> 32)}})
     {
     }
+    /* [temp.param]/8: a non-type template-parameter's argument, `value`
+       the address of (a subobject of) what `named` names */
+    ConstantResult(Expression named, Type type, ValueCategory category,
+                   uint64_t value)
+        : ConstantResult(named, value)
+    {
+        typed(type);
+        record.category = category;
+    }
 };
 
 /* [expr.prim.id.unqual]/2: an enumerator's name, a prvalue of its type */
@@ -582,7 +591,8 @@ struct Materialize : ExpressionNode {
 
 /* [temp.param]/8: the value of the non-type template parameter
    `parameter`, a prvalue of its type (an lvalue of the type a reference
-   refers to, [expr.type]/1), known at instantiation */
+   refers to, [expr.type]/1, or of const T of a class type T), known at
+   instantiation */
 struct TemplateParameterValueNode : ExpressionNode {
     template <class At>
     TemplateParameterValueNode(At at, TemplateParameter parameter, Type type)
@@ -594,6 +604,9 @@ struct TemplateParameterValueNode : ExpressionNode {
     {
         if (auto reference = type.as_reference()) {
             typed(reference->referred());
+            record.category = ValueCategory::Lvalue;
+        } else if (type.as_class()) {
+            typed(type.qualified({.const_ = true}));
             record.category = ValueCategory::Lvalue;
         }
     }

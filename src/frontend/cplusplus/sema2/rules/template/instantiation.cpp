@@ -45,6 +45,7 @@ Checked TemplateRules::define(Function used)
     case Instantiation::Unsupported:
         return Failed{Failure::Unsupported};
     case Instantiation::NotBegun:
+    case Instantiation::Used:
         break;
     }
     /* [temp.expl.spec]/1: an explicit specialization's definition is its
@@ -69,8 +70,42 @@ Checked TemplateRules::define(Function used)
         state = Instantiation::Diagnosed;
     else if (!made)
         state = Instantiation::Unsupported;
+    /* (its template is not defined yet, or in another unit) */
+    else if (!used.body())
+        state = Instantiation::NotBegun;
     published.instantiation(used, state);
     return made;
+}
+
+/* [temp.point]/7: "for any such specialization ..., in addition to the
+   points of instantiation described above, the point immediately following
+   the declaration-seq of the translation-unit ... is also considered a
+   point of instantiation"; [impl.clang]: the one taken, but for a constexpr
+   function, whose definition a constant expression may need at once */
+Checked TemplateRules::use(Function used)
+{
+    if (used.constexpr_kind() != ConstexprKind::None)
+        if (Checked defined = define(used); !defined || used.body())
+            return defined;
+    if (context.unevaluated || used.body() ||
+        used.instantiation() != Instantiation::NotBegun ||
+        (!used.specialization() && !used.instantiated_from()))
+        return done;
+    Specializations(context).instantiation(used, Instantiation::Used);
+    context.used_instantiations.append(
+        {.function = used.index(), .depth = context.instantiation_depth});
+    return done;
+}
+
+void TemplateRules::define_used()
+{
+    /* (each definition may use others) */
+    uint32_t next = 0;
+    while (next < context.used_instantiations.size()) {
+        Context::UsedInstantiation used = context.used_instantiations[next++];
+        Restore<uint32_t> deeper(context.instantiation_depth, used.depth);
+        (void)define(*context.declaration(used.function).as_function());
+    }
 }
 
 Analysed<Expression>
@@ -271,10 +306,7 @@ bool TemplateRules::enclose(Class made, Substitution &substitution)
 
 Template TemplateRules::origin(Template of)
 {
-    Template from = of;
-    while (auto pattern = Declaration(from).instantiated_from())
-        from = *pattern->as_template();
-    return from;
+    return of.origin();
 }
 
 Analysed<Optional<TemplateArgument>>
@@ -556,6 +588,7 @@ Checked TemplateRules::complete(Class c)
     case Instantiation::Unsupported:
         return Failed{Failure::Unsupported};
     case Instantiation::NotBegun:
+    case Instantiation::Used:
         break;
     }
     Optional<Class> pattern = member_pattern;
@@ -796,8 +829,50 @@ Checked TemplateRules::instantiate_class(Class pattern, Class made)
     /* (the destructor's body now: nothing chooses it where it is called,
        [class.dtor]/14) */
     if (auto destructor = made.provided_destructor())
-        if (Checked defined = define(*destructor); !defined)
+        if (Checked defined = use(*destructor); !defined)
             return defined.failure();
+    return done;
+}
+
+/* [temp.inst]/3: the types of a member template's non-type parameters with
+   its class's arguments */
+Checked TemplateRules::member_parameters(Substitution &substitution,
+                                         Template declared)
+{
+    bool dependent = false;
+    for (TemplateParameter parameter : declared.parameters())
+        dependent =
+            dependent || (parameter.kind == TemplateParameterKind::NonType &&
+                          context.bound_type(parameter.type).is_dependent());
+    if (!dependent)
+        return done;
+    ScratchFrame<TemplateParameter> parameters(context.scratch);
+    for (TemplateParameter parameter : declared.parameters()) {
+        if (parameter.kind == TemplateParameterKind::NonType) {
+            /* [abi:mangling-compression]: an expansion of a pack of the
+               class and one of the member template is known when the
+               template's arguments are, both substituted then */
+            Restore<bool> partial(substitution.partial, true);
+            substitution.mixed = false;
+            Diagnostics::Trap trap(context);
+            auto type = substitution.type(context.bound_type(parameter.type));
+            if (substitution.mixed) {
+                parameters.append(parameter);
+                continue;
+            }
+            if (!type && type.failure().why == Failure::Diagnosed)
+                type = Optional<Type>(none_value);
+            if (!type)
+                return type.failure();
+            if (!*type)
+                return context.ill_formed(declared.where(), "temp.inst",
+                                          "a template parameter's type invalid "
+                                          "with the template's arguments");
+            parameter.type = (*type)->stored();
+        }
+        parameters.append(parameter);
+    }
+    context.member_template_parameters(declared, parameters);
     return done;
 }
 
@@ -915,6 +990,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         context.instantiated_from(declared, pattern);
         Template made_template =
             context.declare_member_template(at, member.name(), *t, declared);
+        if (Checked own = member_parameters(substitution, made_template); !own)
+            return own.failure();
         context.member_accessed(made_template, member.member_access(),
                                 member.access_written());
         context.instantiated_from(made_template, member);

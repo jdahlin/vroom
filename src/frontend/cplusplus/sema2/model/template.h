@@ -34,6 +34,9 @@ struct TemplateParameter {
     TemplateParameterPosition position;
     /* [temp.param]/6: a non-type parameter's type (adjusted, /10) */
     StoredType type;
+    /* ... which is written with a dependent template-id of an alias
+       template and is the same whatever its arguments ([temp.alias]/2) */
+    bool type_written_dependent = false;
     /* [temp.param]/18: a template parameter pack */
     bool pack = false;
     /* [temp.param]/12: where its default template-argument is, from this
@@ -151,6 +154,9 @@ class Template : public Declaration
         : Declaration(storage, record)
     {
     }
+    /* [temp.inst]/3: the template declared: of a class template
+       specialization's member template, the class template's */
+    Template origin() const;
     /* [temp.pre]/1: what the family's members are */
     DeclarationKind templated() const;
     /* [temp.param]: its template-parameters, in order */
@@ -240,6 +246,9 @@ class Specialization : public Handle<SpecializationIndex>
     Type argument_type(uint32_t i) const;
     /* its i-th argument, a Template's template; a Pack's elements */
     Template argument_template(uint32_t i) const;
+    /* a non-null pointer's or reference's: the object (which it may
+       designate a part of) or function */
+    Declaration argument_referent(uint32_t i) const;
     Specialization elements(uint32_t i) const;
     using Arguments =
         Positions<Specialization, TemplateArgument, &Specialization::argument,

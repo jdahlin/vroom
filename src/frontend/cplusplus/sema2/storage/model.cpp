@@ -3,6 +3,7 @@
  */
 #include "expression-shape.h"
 #include "storage.h"
+#include "constant-address.h"
 #include "../model/lookup.h"
 #include "common/fail.h"
 #include <ranges>
@@ -840,6 +841,11 @@ bool Variable::is_constinit() const
 bool Variable::is_inline() const
 {
     return variable_record(*home, slot).inline_;
+}
+
+Optional<SpecializationIndex> Variable::parameter_object() const
+{
+    return record().parameter_object;
 }
 
 ConstantState Variable::constant_state() const
@@ -2017,6 +2023,20 @@ Optional<ExpressionIndex> Type::as_dependent_decltype() const
     if (r.kind != CompoundKind::DependentDecltype)
         return none_value;
     return TypeInterner::expression_of_bound(r.bound);
+}
+
+Declaration Specialization::argument_referent(uint32_t i) const
+{
+    return {*home,
+            ConstantAddress::from_value(argument(i).value()).declaration()};
+}
+
+Template Template::origin() const
+{
+    Template from = *this;
+    while (auto pattern = from.instantiated_from())
+        from = *pattern->as_template();
+    return from;
 }
 
 Template Specialization::argument_template(uint32_t i) const

@@ -102,16 +102,7 @@ void Mangler::operands(Expression e)
 void Mangler::literal(Expression e)
 {
     if (e.literal_category() == LiteralCategory::Floating) {
-        writer.write(itanium::Terminal::LExprPrimary);
-        type(e.type().unqualified());
-        /* (the model keeps a float as the double of its value) */
-        if (e.type().fundamental_type() == FundamentalType::Float)
-            writer.hexadecimal(std::bit_cast<uint32_t>(static_cast<float>(
-                                   std::bit_cast<double>(e.value()))),
-                               8);
-        else
-            writer.hexadecimal(e.value(), 16);
-        writer.write(itanium::Terminal::EEnd);
+        floating(e.type().unqualified(), e.value());
         return;
     }
     if (e.literal_category() == LiteralCategory::Pointer) {
@@ -121,6 +112,20 @@ void Mangler::literal(Expression e)
         return;
     }
     expr_primary(e.type(), e.value());
+}
+
+void Mangler::floating(Type of, uint64_t value)
+{
+    writer.write(itanium::Terminal::LExprPrimary);
+    type(of);
+    /* (the model keeps a float as the double of its value) */
+    if (of.fundamental_type() == FundamentalType::Float)
+        writer.hexadecimal(std::bit_cast<uint32_t>(static_cast<float>(
+                               std::bit_cast<double>(value))),
+                           8);
+    else
+        writer.hexadecimal(value, 16);
+    writer.write(itanium::Terminal::EEnd);
 }
 
 /* [abi:expressions]: "<expr-primary> ::= L <mangled-name> E", an external
@@ -212,11 +217,14 @@ void Mangler::unresolved_scope(Type qualifier, WrittenQualifier before)
         writer.write(itanium::Terminal::GsGlobalScope);
     writer.write(itanium::Terminal::SrUnresolvedScope);
     bool levels = true;
-    if (auto written = innermost.as_dependent_specialization()) {
+    /* (a template template-parameter's is an <unresolved-type>) */
+    if (auto written = innermost.as_dependent_specialization();
+        written &&
+        !context.specialization(*written).of().parameter_position()) {
         Specialization s = context.specialization(*written);
         qualifier_levels(s.of().scope(), before.levels);
         source_name(s.of().name());
-        template_args(s);
+        written_args(s);
     } else {
         levels = !members.empty();
         if (levels)
@@ -250,6 +258,18 @@ void Mangler::qualifier_levels(Scope region, uint8_t levels)
     if (levels == 0 || region.is_global())
         return;
     Declaration owner = *region.owner();
+    /* (an inline namespace may be left out: written unless fewer levels
+       were than would name all the others) */
+    if (auto n = owner.as_namespace(); n && n->is_inline()) {
+        uint32_t others = 0;
+        for (Scope around = owner.scope(); !around.is_global();
+             around = around.owner()->scope())
+            others++;
+        if (levels <= others) {
+            qualifier_levels(owner.scope(), levels);
+            return;
+        }
+    }
     qualifier_levels(owner.scope(), static_cast<uint8_t>(levels - 1));
     source_name(owner.name());
     /* (a class template's specialization: "<simple-id> ::= <source-name>
@@ -505,8 +525,7 @@ void Mangler::expression(Expression e)
         expr_primary(e.type(), e.value());
         return;
     case ExpressionKind::TemplateParameterValue:
-        writer.write(itanium::Terminal::TTemplateParam);
-        writer.ordinal_underscore(e.template_parameter().index);
+        write_parameter(e.template_parameter());
         return;
     case ExpressionKind::Name:
         entity_reference(e.named());
@@ -608,7 +627,7 @@ void Mangler::expression(Expression e)
         written_scope(region, e.written_qualifier());
         source_name(e.unresolved_name());
         if (auto specified = e.type().as_dependent_specialization())
-            template_args(context.specialization(*specified));
+            written_args(context.specialization(*specified));
         return;
     }
     case ExpressionKind::DependentScopeName:
@@ -619,7 +638,7 @@ void Mangler::expression(Expression e)
         Specialization written = context.specialization(e.written_variable());
         written_scope(written.of().scope(), e.written_qualifier());
         source_name(written.of().name());
-        template_args(written);
+        written_args(written);
         return;
     }
     case ExpressionKind::Requires:

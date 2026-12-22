@@ -714,6 +714,7 @@ Checked DeclarationRules::non_type_parameter(
     if (!parameters->empty())
         region = context.template_parameter_scope(*parameters);
     Analysed<Type> type = Failed{Failure::Diagnosed};
+    Restore<bool> folded(context.alias_folded, false);
     {
         EnteredScope earlier(context, region);
         type = decl_specifier_seq(written.decl_specifier_seq());
@@ -756,10 +757,12 @@ Checked DeclarationRules::non_type_parameter(
     }
     if (parts.default_argument)
         parameter.default_argument = context.location(parts.default_argument);
-    if (type->is_void()) {
-        return context.ill_formed(parameter.where, "temp.param",
-                                  "a non-type template parameter of type void");
-    }
+    /* /6 */
+    if (Checked checked =
+            TemplateRules(context).structural(*type, parameter.where);
+        !checked)
+        return checked.failure();
+    parameter.type_written_dependent = context.alias_folded;
     parameter.type = type->stored();
     parameters->append(parameter);
     return done;

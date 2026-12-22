@@ -35,6 +35,10 @@ class Specializations
     /* [temp.variadic]/3: the pack of `elements` (equal elements are one
        pack) */
     TemplateArgument pack(CheckedSpan<const TemplateArgument> elements);
+    /* [temp.param]/8: the template parameter object of the value `values`
+       (Variable::parameter_object()), if one was made; `made` is it */
+    Optional<Variable> parameter_object(SpecializationIndex values) const;
+    void parameter_object(SpecializationIndex values, Variable made);
     /* [temp.constr.atomic]/3: whether the constraints of `of` (a concept,
        or a constrained template) are satisfied by `arguments`, when it
        was asked before: "If, at different points in the program, the

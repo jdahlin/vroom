@@ -858,6 +858,17 @@ Template Context::declare_member_template(Location at, Name name, Template from,
     return {storage, declared};
 }
 
+void Context::member_template_parameters(
+    Template declared, const ScratchFrame<TemplateParameter> &parameters)
+{
+    storage
+        .templates[storage.declarations[declared.index()]
+                       .detail.template_record()]
+        .first = storage.template_parameters.next();
+    for (TemplateParameter parameter : parameters)
+        storage.template_parameters.append(parameter);
+}
+
 Class Context::declare_class(Location at, Name name, ClassKey key)
 {
     /* (its region's owner is the class: the record follows) */
