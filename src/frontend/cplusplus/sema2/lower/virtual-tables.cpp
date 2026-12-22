@@ -732,7 +732,7 @@ void Lowering::thunk_body(const ThunkBody &body)
             value = adjusted(value, thunk.result_constant, thunk.result_entry,
                              true, b);
         if (abi.has_result)
-            b.return_value(value);
+            b.return_value(b.to_piece(value, scalar));
         else
             b.return_void();
     }

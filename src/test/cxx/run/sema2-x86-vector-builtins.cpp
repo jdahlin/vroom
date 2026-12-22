@@ -73,7 +73,9 @@ int main()
     show("sad", __builtin_ia32_psadbw128(a, b));
     show("pack", __builtin_ia32_packsswb128(h, h));
     show("avgs", __builtin_ia32_pmaddubsw128(a, b));
-    show("rsqrt", __builtin_ia32_rsqrtps((f4){1, 4, 9, 16}));
+    /* (an approximation, whose bits differ between CPUs: in hundredths) */
+    f4 hundredths = __builtin_ia32_rsqrtps((f4){1, 4, 9, 16}) * 100 + 0.5f;
+    show("rsqrt", __builtin_ia32_cvttps2dq(hundredths));
     show("cmp", (l2)__builtin_ia32_cmppd(d, d, 0));
     show("round", __builtin_ia32_roundps(f, 1));
     printf("%d %d\n", __builtin_ia32_ptestz128(l, l),

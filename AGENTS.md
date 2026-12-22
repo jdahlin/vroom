@@ -636,7 +636,7 @@ argument in the thread.
 - C++ library: only the header-only, non-allocating headers that
   `vtest --check std-headers` allows (`<utility>`, `<bit>`, `<type_traits>`,
   `<concepts>`, `<limits>`, `<initializer_list>`, `<cstdint>`, `<cstddef>`,
-  `<array>`, `<algorithm>`, `<atomic>`, `<ranges>`), and only in C++-only code (code that
+  `<array>`, `<algorithm>`, `<atomic>`, `<ranges>`, `<string_view>`), and only in C++-only code (code that
   is still C stays C).  Containers, strings, streams,
   `std::function`, smart pointers and `std::stable_sort` allocate and stay
   banned; `std::sort` gets a comparator (libc++ keeps the plain one in its

@@ -6,6 +6,7 @@
  */
 #include <bit>
 #include <limits>
+#include <string_view>
 #include "expressions.h"
 #include "builtin-signatures.h"
 #include "constant-expression.h"

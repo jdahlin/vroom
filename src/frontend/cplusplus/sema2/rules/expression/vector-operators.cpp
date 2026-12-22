@@ -18,6 +18,7 @@
 #include "constant-expression.h"
 #include "expressions.h"
 #include <bit>
+#include <string_view>
 
 namespace cplusplus::sema2
 {
