@@ -47,10 +47,11 @@ DeclarationRules::explicit_specialization(ExplicitSpecialization written,
         MemberSimpleDeclaration d(declared);
         ScratchFrame<SyntaxElement> declarators(context.scratch);
         syntax::member_declarators(d, &declarators);
-        if (!declarators.empty() || d.attribute_specifier_seq())
+        if (!declarators.empty())
+            return explicit_member_specialization_declaration(d, declarators);
+        if (d.attribute_specifier_seq())
             return context.not_yet(d, "temp.expl.spec",
-                                   "an explicit specialization of a member "
-                                   "variable template in its class");
+                                   "this explicit-specialization");
         return explicit_type_specialization(d.decl_specifier_seq(), declared);
     }
     syntax::Declaration(declared).visit(Overloaded{
@@ -650,12 +651,51 @@ DeclarationRules::explicit_specialization_declaration(SimpleDeclaration written)
     if (declarators.size() != 1 || parts.requires_clause)
         return context.not_yet(written, "temp.expl.spec",
                                "this explicit-specialization");
+    return specialization_declarator(written.decl_specifier_seq(),
+                                     written.attribute_specifier_seq(),
+                                     {.declarator = parts.declarator,
+                                      .initializer = parts.initializer,
+                                      .gnu = parts.gnu},
+                                     written);
+}
+
+/* [temp.expl.spec]/3 (CWG727): the same in the member-specification, its
+   member-declarator ([class.mem]) */
+Checked DeclarationRules::explicit_member_specialization_declaration(
+    syntax::MemberSimpleDeclaration written,
+    const ScratchFrame<SyntaxElement> &declarators)
+{
+    SyntaxElement member = declarators[0];
+    SpecializationDeclarator parts{.declarator = member};
+    if (!member.is_token() &&
+        MemberDeclaratorWithParts::accepts(member.kind())) {
+        MemberDeclaratorWithParts with(member);
+        syntax::MemberDeclaratorParts p = syntax::member_declarator_parts(with);
+        if (with.requires_clause() || with.pure_specifier() || p.bit_field ||
+            p.virt_specifiers || with.attribute_specifier_seq())
+            return context.not_yet(written, "temp.expl.spec",
+                                   "this explicit-specialization");
+        parts.declarator = p.declarator;
+        parts.initializer = p.initializer;
+    }
+    if (declarators.size() != 1 || !written.decl_specifier_seq())
+        return context.not_yet(written, "temp.expl.spec",
+                               "this explicit-specialization");
+    return specialization_declarator(written.decl_specifier_seq(),
+                                     written.attribute_specifier_seq(), parts,
+                                     written);
+}
+
+Checked DeclarationRules::specialization_declarator(
+    syntax::DeclSpecifierSeq written_specifiers,
+    AttributeSpecifierSeq attributes, const SpecializationDeclarator &parts,
+    SyntaxElement written)
+{
     Restore<bool> template_ids(instantiating, true);
     DeferredAccessCheck access(context);
-    DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
+    DeclSpecifiers specifiers{.attributes = attributes,
                               .placeholder_allowed = true};
-    auto type =
-        decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    auto type = decl_specifier_seq(written_specifiers, true, specifiers);
     if (!type)
         return type.failure();
     auto target = specialized_in(parts.declarator);

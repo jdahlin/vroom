@@ -989,6 +989,18 @@ class DeclarationRules
     explicit_enumeration_specialization(const syntax::EnumHeadParts &head,
                                         Optional<EnumSpecifier> written);
     Checked explicit_specialization_declaration(SimpleDeclaration written);
+    /* the parts of an explicit specialization's one declarator */
+    struct SpecializationDeclarator {
+        SyntaxElement declarator, initializer, gnu;
+    };
+    Checked explicit_member_specialization_declaration(
+        syntax::MemberSimpleDeclaration written,
+        const ScratchFrame<SyntaxElement> &declarators);
+    Checked
+    specialization_declarator(syntax::DeclSpecifierSeq written_specifiers,
+                              AttributeSpecifierSeq attributes,
+                              const SpecializationDeclarator &parts,
+                              SyntaxElement written);
     Analysed<Scope> specialized_in(SyntaxElement declarator);
     Analysed<Function> specialized_function(const DeclaratorMeaning &meaning,
                                             const DeclSpecifiers &specifiers);
