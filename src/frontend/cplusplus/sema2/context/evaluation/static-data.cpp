@@ -4,6 +4,7 @@
  * initializer folds (evaluator.h, EvaluationPurpose::StaticData).
  */
 #include <string.h>
+#include "../../model/aggregate-elements.h"
 #include "evaluator.h"
 #include "subobject.h"
 
@@ -59,15 +60,11 @@ bool Evaluator::fold_part(Expression e, Type type, uint64_t offset,
     if (e.kind() != ExpressionKind::Aggregate || c->key() == ClassKey::Union ||
         !c->bases().empty())
         return false;
-    uint32_t i = 0;
-    for (Declaration d : c->members()) {
-        auto member = d.as_data_member();
-        if (!member || (member->bit_width() && member->name() == Name(0)))
-            continue;
-        if (i == e.argument_count())
-            break;
-        Expression element = e.argument(i++);
-        uint64_t at = offset + member->offset();
+    AggregateElements elements(*c, e);
+    while (auto found = elements.next()) {
+        Optional<DataMember> member = found->member;
+        Expression element = found->initializer;
+        uint64_t at = offset + found->offset;
         if (!member->bit_width()) {
             if (!fold_part(element, member->type(), at, made))
                 return false;

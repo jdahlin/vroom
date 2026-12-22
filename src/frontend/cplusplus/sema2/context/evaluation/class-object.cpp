@@ -4,6 +4,7 @@
  * ([class.dtor]) (evaluator.h).
  */
 #include <ranges>
+#include "../../model/aggregate-elements.h"
 #include "evaluator.h"
 
 namespace cplusplus::sema2
@@ -179,40 +180,27 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
 bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
                           bool extend)
 {
-    Expression::Arguments elements = init.arguments();
-    auto element = elements.begin();
-    if (!elements.empty())
-        for (BaseClass base : c.bases()) {
-            if (element == elements.end())
-                break;
+    AggregateElements elements(c, init);
+    while (auto element = elements.next()) {
+        if (!element->member) {
             ConstantAddress at =
-                place.moved(static_cast<uint32_t>(base.offset));
-            if (!initialize(at, Type::of_class(base.base), *element, extend))
+                place.moved(static_cast<uint32_t>(element->offset));
+            if (!initialize(at,
+                            Type::of_class(*element->declaration.as_class()),
+                            element->initializer, extend))
                 return false;
-            ++element;
+            continue;
         }
-    bool union_ = c.key() == ClassKey::Union;
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member || (member->bit_width() && member->name() == Name(0)))
-            continue;
-        if (element == elements.end())
-            break;
-        if (union_ && init.declaration() && !(*init.declaration() == d))
-            continue;
-        if (union_)
-            activate(place, c, d);
+        if (c.key() == ClassKey::Union)
+            activate(place, c, element->declaration);
         /* (a default member initializer's `this` is the aggregate's,
            [class.mem]/9) */
         Restore<ConstantAddress> outer(frame.object);
-        auto by_default = member->default_initializer();
-        if (by_default && *by_default == *element)
+        if (element->by_default())
             frame.object = place;
-        if (!initialize_member(place, *member, *element, extend))
+        if (!initialize_member(place, *element->member, element->initializer,
+                               extend))
             return false;
-        if (union_)
-            break;
-        ++element;
     }
     return true;
 }

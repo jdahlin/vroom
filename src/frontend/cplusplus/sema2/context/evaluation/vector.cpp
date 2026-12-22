@@ -3,8 +3,8 @@
  * constant evaluation (evaluator.h).  A vector's value is the address of an
  * object of the evaluation, as a class's is; an operator works on the lanes.
  */
+#include "frontend/builtin-fold.h"
 #include <array>
-#include <bit>
 #include "evaluator.h"
 
 namespace cplusplus::sema2
@@ -274,20 +274,23 @@ Optional<uint64_t> Evaluator::elementwise(VectorOperator op, Type element,
             return lowest;
         return x - y;
     }
+    /* (the scalar builtins' operations; the zeros of zero: no value) */
     case VectorOperator::PopulationCount:
-        return static_cast<uint64_t>(std::popcount(bits));
     case VectorOperator::BitReverse:
-        for (unsigned i = 0; i < width; i++)
-            made |= (bits >> i & 1) << (width - 1 - i);
-        return context.integral_value(made, which);
     case VectorOperator::LeadingZeros:
-        if (!bits)
+    case VectorOperator::TrailingZeros: {
+        VfoldOp of = VfoldPopcount;
+        if (op == VectorOperator::BitReverse)
+            of = VfoldBitreverse;
+        else if (op == VectorOperator::LeadingZeros)
+            of = VfoldClz;
+        else if (op == VectorOperator::TrailingZeros)
+            of = VfoldCtz;
+        common::UInt128 counted = 0;
+        if (!vfold_integer(of, bits, width, &counted))
             return none_value;
-        return static_cast<uint64_t>(std::countl_zero(bits)) - (64 - width);
-    case VectorOperator::TrailingZeros:
-        if (!bits)
-            return none_value;
-        return static_cast<uint64_t>(std::countr_zero(bits));
+        return context.integral_value(static_cast<uint64_t>(counted), which);
+    }
     /* "z is taken modulo the bit width" */
     case VectorOperator::FunnelLeft:
     case VectorOperator::FunnelRight: {
