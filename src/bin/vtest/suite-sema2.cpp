@@ -484,9 +484,15 @@ int run_sema2(const Host &h, const Options &o)
         collector_run("sema2", collector, judge_run, nullptr, o, false);
     if (o.list)
         return status;
-    summary_print();
+    /* (a selection's other runs have no outcome to count) */
+    if (!o.filters.n)
+        summary_print();
     if (!o.bless)
         return status;
+    if (o.filters.n) {
+        fprintf(stderr, "sema2: --bless needs every run\n");
+        return 1;
+    }
     FILE *out = fopen(expectation_path, "wb");
     if (!out)
         return 1;
