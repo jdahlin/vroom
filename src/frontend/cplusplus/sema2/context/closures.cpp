@@ -65,10 +65,11 @@ Class Context::declare_closure(Location at, Optional<Function> enclosing)
                 .defined = false,
                 .internal = false},
                current);
-    storage.classes.append({.members = region(declared, ScopeKind::Class),
-                            .key = ClassKey::Class,
-                            .first_base = storage.bases.next(),
-                            .first_virtual_base = storage.bases.next()});
+    storage.classes.append(
+        Storage::ClassRecord{.members = region(declared, ScopeKind::Class),
+                             .key = ClassKey::Class,
+                             .first_base = storage.bases.next(),
+                             .first_virtual_base = storage.bases.next()});
     hide(declared);
     Class made(storage, declared);
     ClosureRecord record{.type = made.index()};

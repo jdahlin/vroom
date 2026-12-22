@@ -204,7 +204,7 @@ struct OneClass {
         auto record = std::bit_cast<Storage::DeclarationRecord>(
             std::array<unsigned char, sizeof(Storage::DeclarationRecord)>{});
         record.detail =
-            DeclarationDetail::class_type(storage.classes.append({}));
+            DeclarationDetail::class_type(storage.classes.append(Storage::ClassRecord{}));
         declared = storage.declarations.append(record);
     }
     Type type() const

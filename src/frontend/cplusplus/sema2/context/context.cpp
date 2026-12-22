@@ -753,10 +753,11 @@ Class Context::declare_hidden_class(Scope target, Location at, Name name,
     /* (its region is enclosed by the namespace's) */
     Scope outer = current;
     current = target;
-    storage.classes.append({.members = region(declared, ScopeKind::Class),
-                            .key = key,
-                            .first_base = storage.bases.next(),
-                            .first_virtual_base = storage.bases.next()});
+    storage.classes.append(
+        Storage::ClassRecord{.members = region(declared, ScopeKind::Class),
+                             .key = key,
+                             .first_base = storage.bases.next(),
+                             .first_virtual_base = storage.bases.next()});
     current = outer;
     hide(declared);
     return {storage, declared};
@@ -1273,10 +1274,11 @@ Class Context::declare_class(Location at, Name name, ClassKey key)
          .internal = false});
     if (current.is_block())
         local_types.append({.type = declared});
-    storage.classes.append({.members = region(declared, ScopeKind::Class),
-                            .key = key,
-                            .first_base = storage.bases.next(),
-                            .first_virtual_base = storage.bases.next()});
+    storage.classes.append(
+        Storage::ClassRecord{.members = region(declared, ScopeKind::Class),
+                             .key = key,
+                             .first_base = storage.bases.next(),
+                             .first_virtual_base = storage.bases.next()});
     return {storage, declared};
 }
 
