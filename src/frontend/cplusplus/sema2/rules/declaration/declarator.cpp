@@ -18,6 +18,7 @@
 #include "../../syntax/packs.h"
 #include "../class/abstract-classes.h"
 #include "declarations.h"
+#include "../../syntax/lambda-expression.h"
 #include "../template/templates.h"
 #include "../../context/evaluation/evaluator.h"
 #include "../../context/unexpanded.h"
@@ -68,7 +69,7 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
                                "a qualified declarator-id of another "
                                "unqualified-id");
     auto region =
-        nested_name_specifier(context, written.nested_name_specifier());
+        nested_name_specifier(context, written.nested_name_specifier(), true);
     if (!region)
         return region.failure();
     /* (in a templated definition, the parameters' scope is around it) */
@@ -147,6 +148,10 @@ Failed DeclarationRules::no_previous_declaration(SyntaxElement id,
             region = QualifiedRegion::global(here);
         return not_found_in(context, id, *region, "member");
     }
+    for (Declaration d : context.lookup_in(here, name))
+        if (d.as_template())
+            return context.not_yet(id, "temp.mem",
+                                   "a member template declared again");
     DiagnosticText written;
     context.format(written, "{}", name);
     if (ConversionFunctionId conversion = syntax::conversion_declarator_id(id))
@@ -857,10 +862,16 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
     /* [class.dtor]/1: ~ class-name names a destructor */
     if (DestructorTypeId destructor = syntax::destructor_declarator_id(d1))
         id = destructor;
-    /* [over.oper]/1: operator @ names an operator function (of
-       new, delete and co_await not yet) */
+    /* [over.oper]/1: operator @ names an operator function */
     if (OperatorFunctionId op = syntax::operator_declarator_id(d1)) {
-        if (!syntax::operator_function_operator(op))
+        auto allocation = syntax::allocation_function_words(op);
+        /* [except.spec]/10: "A deallocation function
+           ([basic.stc.dynamic.deallocation]) with no explicit
+           noexcept-specifier has a non-throwing exception
+           specification." */
+        if (allocation && allocation->delete_ && !parameters.noexcept_written)
+            parameters.non_throwing = true;
+        if (!allocation && !syntax::operator_function_operator(op))
             return context.not_yet(op, "over.oper", "this operator function");
         id = op;
     }
@@ -1237,7 +1248,19 @@ Analysed<bool> DeclarationRules::parameter_declaration(
                                   "C++2b");
     /* (no typedef, constexpr or consteval: [dcl.typedef]/1,
        [dcl.constexpr]/1) */
-    auto type = decl_specifier_seq(written.decl_specifier_seq());
+    /* [dcl.spec.auto]/2: "The auto type-specifier ... of a
+       parameter-declaration ... designates a placeholder type" for an
+       invented template parameter */
+    SyntaxElement generic;
+    if (invented)
+        generic = syntax::placeholder_parameter(written);
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
+    Analysed<Type> type = Type::placeholder();
+    if (generic)
+        type =
+            decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    else
+        type = decl_specifier_seq(written.decl_specifier_seq());
     if (!type)
         return type.failure();
     /* (an unnamed parameter is where its omitted declarator would be) */
@@ -1251,12 +1274,41 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     SyntaxElement id = parts.identifier;
     bool pack = static_cast<bool>(parts.ellipsis);
     if (parts.declarator) {
-        auto meaning = parameter_declarator(parts.declarator, *type);
+        /* (a nested declarator's parameters invent none) */
+        auto meaning = [&] {
+            Restore<Optional<TemplateParameterPosition>> own(invented,
+                                                             none_value);
+            return parameter_declarator(parts.declarator, *type);
+        }();
         if (!meaning)
             return meaning.failure();
+        if (Checked checked = dropped_attribute(context, parts.declarator);
+            !checked)
+            return checked.failure();
+        if (Checked checked = attributes(context, meaning->attributes,
+                                         AttributeSubject::Parameter);
+            !checked)
+            return checked.failure();
+        if (Checked checked = no_effects(context, meaning->effects); !checked)
+            return checked.failure();
+        /* a function declarator: the parameter's type is the function
+           type, its parameters' names gone with it ([basic.scope.param]:
+           their region is the declarator's) */
         parameter.type = meaning->type;
         id = meaning->id;
         pack = pack || meaning->pack;
+    }
+    if (generic) {
+        if (!parameter.type.has_placeholder())
+            return context.not_yet(generic, "dcl.spec.auto",
+                                   "this declared type with auto");
+        TemplateParameterPosition next = *invented;
+        next.pack = pack || adjoining;
+        parameter.type =
+            with_placeholder(context, parameter.where, parameter.type,
+                             context.template_parameter_type(next));
+        next.index++;
+        invented = next;
     }
     /* [dcl.fct]/5 (Context::adjusted_parameter).  The parameter's
        top-level cv-qualifiers stay on it, for the function body; the
@@ -1299,8 +1351,11 @@ Analysed<bool> DeclarationRules::parameter_declaration(
            entities of one name in one region */
         for (Name earlier : names)
             if (earlier == name) {
-                return context.ill_formed(id, "basic.scope.declarative",
-                                          "two parameters of one name");
+                /* (the function is declared all the same, for the errors of
+                   its body) */
+                (void)context.ill_formed(id, "basic.scope.declarative",
+                                         "two parameters of one name");
+                name = Name(0);
             }
         names.append(name);
         parameter.where = context.location(id);
@@ -1368,6 +1423,7 @@ Analysed<Type> DeclarationRules::variable_length_array(SyntaxElement bound,
                 element, Optional<uint32_t>(static_cast<uint32_t>(n)));
         }
     }
+    context.coroutine.variable_length = context.location(bound);
     /* the bound as std::size_t */
     Expression size =
         ConversionRules(context).integral(prvalue, context.size_type());

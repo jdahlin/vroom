@@ -7,6 +7,7 @@
 #include "lowering.h"
 #include "../model/class.h"
 #include "../context/restore.h"
+#include "../context/exception-specification.h"
 #include <algorithm>
 #include <ranges>
 
@@ -123,6 +124,15 @@ void Lowering::end_elements(const ElementLoop &loop, FunctionBuilder &b)
 void Lowering::initialize(Type type, Expression initializer, Value at,
                           bool extended, FunctionBuilder &b, uint32_t alignment)
 {
+    /* [expr.prim.lambda.capture]/15: an array captured by copy, its elements
+       trivially copyable (LambdaRules::by_copy) */
+    if (type.as_array() && !initializer.is_prvalue() &&
+        initializer.kind() != ExpressionKind::StringLiteral) {
+        ObjectLayout layout = *context.layout(type);
+        b.copy(at, layout.alignment, address(initializer, b), layout.alignment,
+               layout.size);
+        return;
+    }
     if (held_in_memory(type) || type.as_array()) {
         initialize_object(initializer, at, extended, b);
         return;
@@ -225,10 +235,14 @@ void Lowering::default_initialize(Type type, Value at, FunctionBuilder &b)
         return;
     }
     ArrayType array = *type.as_array();
-    ElementLoop loop = begin_elements(
-        at, 0, array.bound(), context.layout(array.element())->size, false, b);
+    uint64_t size = context.layout(array.element())->size;
+    uint32_t mark = live.size();
+    Optional<Value> made = guard_elements(array.element(), at, b);
+    ElementLoop loop = begin_elements(at, 0, array.bound(), size, false, b);
     default_initialize(array.element(), loop.element, b);
+    elements_made(made, loop.element, size, b);
     end_elements(loop, b);
+    live.resize(mark);
 }
 
 /* [class.dtor]/14, [dcl.init]: an array's elements "in the reverse order of
@@ -242,10 +256,52 @@ void Lowering::destroy(Type type, Value at, FunctionBuilder &b)
         return;
     }
     ArrayType array = *type.as_array();
-    ElementLoop loop = begin_elements(
-        at, 0, array.bound(), context.layout(array.element())->size, true, b);
+    uint64_t size = context.layout(array.element())->size;
+    Type element = array.element();
+    while (auto inner = element.as_array())
+        element = inner->element();
+    /* [except.ctor]/3: the others are destroyed when one throws */
+    if (back_end.exceptions() && destruction_throws(*element.as_class())) {
+        Value extent = b.slot(8, 8);
+        b.store({.address = extent, .scalar = Scalar::Ptr, .align = 8},
+                element_address(at, array.bound() * size, b));
+        destroy_elements(*element.as_class(), at, extent, b);
+        return;
+    }
+    ElementLoop loop = begin_elements(at, 0, array.bound(), size, true, b);
     destroy(array.element(), loop.element, b);
     end_elements(loop, b);
+}
+
+/* [except.ctor]/3: "If the initialization ... of an object ... is
+   terminated by an exception, the destructor is invoked for each of the
+   object's direct subobjects ... whose initialization has completed": of the
+   array at `at`, the elements up to the address in the slot returned (none
+   where nothing would be destroyed) */
+Optional<Value> Lowering::guard_elements(Type element, Value at,
+                                         FunctionBuilder &b)
+{
+    if (!back_end.exceptions() || trivially_destructible(element))
+        return none_value;
+    while (auto inner = element.as_array())
+        element = inner->element();
+    Value extent = b.slot(8, 8);
+    b.store({.address = extent, .scalar = Scalar::Ptr, .align = 8}, at);
+    live.append({.of = element,
+                 .at = at,
+                 .kind = LiveObject::Kind::Elements,
+                 .unwinding_only = true,
+                 .extent = extent});
+    return extent;
+}
+
+/* ... the one at `element`, of `size` bytes, is made */
+void Lowering::elements_made(Optional<Value> extent, Value element,
+                             uint64_t size, FunctionBuilder &b)
+{
+    if (extent && !b.is_terminated())
+        b.store({.address = *extent, .scalar = Scalar::Ptr, .align = 8},
+                b.offset(element, static_cast<int64_t>(size)));
 }
 
 static bool holds_reference(Type type)
@@ -282,16 +338,19 @@ void Lowering::initialize_array(Expression aggregate, Value at, bool extended,
     }
     uint64_t bound = array.bound();
     uint32_t given = aggregate.argument_count();
+    uint32_t guard = live.size();
+    Optional<Value> made = guard_elements(element, at, b);
     for (uint32_t i = 0; i < given; i++) {
         Expression initializer = aggregate.argument(i);
         uint64_t rest = bound - i;
         if (failed)
             return;
         if (i + 1 < given || rest <= 1) {
-            if (rest)
-                initialize(element, initializer,
-                           element_address(at, i * layout->size, b), extended,
-                           b);
+            if (rest) {
+                Value place = element_address(at, i * layout->size, b);
+                initialize(element, initializer, place, extended, b);
+                elements_made(made, place, layout->size, b);
+            }
             continue;
         }
         if (is_zero_initializer(initializer)) {
@@ -301,9 +360,11 @@ void Lowering::initialize_array(Expression aggregate, Value at, bool extended,
         }
         /* (each element's references need temporaries of their own) */
         if (extended && holds_reference(element)) {
-            for (uint64_t k = i; k < bound && !failed; k++)
-                initialize(element, initializer,
-                           element_address(at, k * layout->size, b), true, b);
+            for (uint64_t k = i; k < bound && !failed; k++) {
+                Value place = element_address(at, k * layout->size, b);
+                initialize(element, initializer, place, true, b);
+                elements_made(made, place, layout->size, b);
+            }
             continue;
         }
         ElementLoop loop = begin_elements(at, i, bound, layout->size, false, b);
@@ -313,8 +374,12 @@ void Lowering::initialize_array(Expression aggregate, Value at, bool extended,
            in a default argument is sequenced before the construction of
            the next array element, if any" */
         end_full_expression(mark, b);
+        elements_made(made, loop.element, layout->size, b);
         end_elements(loop, b);
     }
+    /* (the array is the one to destroy now) */
+    if (made)
+        retire(guard);
 }
 
 /* [dcl.init.string]/1, /3: the literal's elements, then zeros;
@@ -338,11 +403,15 @@ void Lowering::copy_array(Expression copy, Value at, FunctionBuilder &b)
 bool Lowering::flag_conditional_temporaries(uint32_t mark, FunctionBuilder &b)
 {
     for (uint32_t i = mark; i < live.size(); i++) {
-        if (live[i].flag)
+        /* (a landing pad before knows it was made) */
+        live[i].node = 0;
+        if (live[i].flag || live[i].kind == LiveObject::Kind::Done)
             continue;
         Value flag = b.slot(1, 1);
-        b.store({.address = flag, .scalar = Scalar::Bool, .align = 1},
-                b.integer(vir::Type::I32, 1));
+        /* (the arm may end in a throw-expression) */
+        if (!b.is_terminated())
+            b.store({.address = flag, .scalar = Scalar::Bool, .align = 1},
+                    b.integer(vir::Type::I32, 1));
         live[i].flag = flag;
     }
     return live.size() != mark;
@@ -353,30 +422,10 @@ void Lowering::clear_conditional_flags(uint32_t mark, uint32_t end,
                                        FunctionBuilder &b)
 {
     for (uint32_t i = mark; i < end; i++)
-        b.store({.address = *live[i].flag, .scalar = Scalar::Bool, .align = 1},
+        if (live[i].flag)
+            b.store(
+                {.address = *live[i].flag, .scalar = Scalar::Bool, .align = 1},
                 b.integer(vir::Type::I32, 0));
-}
-
-void Lowering::destroy_object(const LiveObject &object, FunctionBuilder &b)
-{
-    /* [ext:clang_vla] the stack as it was before the array */
-    if (!object.of) {
-        b.stack_restore(object.at);
-        return;
-    }
-    if (!object.flag) {
-        destroy(*object.of, object.at, b);
-        return;
-    }
-    BlockLabel made = b.label();
-    BlockLabel joined = b.label();
-    b.branch_if(
-        b.load({.address = *object.flag, .scalar = Scalar::Bool, .align = 1}),
-        made, joined);
-    b.place(made);
-    destroy(*object.of, object.at, b);
-    b.branch(joined);
-    b.place(joined);
 }
 
 /* [class.temporary]/4: the temporaries made since `mark` destroyed, in
@@ -404,13 +453,18 @@ void Lowering::end_full_expression(uint32_t mark, FunctionBuilder &b)
     if (!b.is_terminated())
         for (uint32_t i = live.size(); i > mark; i--) {
             LiveObject object = live[i - 1];
-            if (!object.extended)
-                destroy_object(object, b);
+            if (object.extended || object.unwinding_only)
+                continue;
+            Restore<Optional<uint32_t>> depth(unwinding_depth, i - 1);
+            clean_up(object, b);
         }
     uint32_t kept = mark;
     for (uint32_t i = mark; i < live.size(); i++)
-        if (live[i].extended)
-            live[kept++] = live[i];
+        if (live[i].extended) {
+            live[kept] = live[i];
+            /* (what was around it may be gone: another landing pad) */
+            live[kept++].node = 0;
+        }
     live.resize(kept);
 }
 
@@ -439,11 +493,13 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
     Class c = *aggregate.type().as_class();
     uint32_t count = aggregate.argument_count();
     uint32_t i = 0;
+    uint32_t from = live.size();
     for (BaseClass base : c.bases()) {
         if (i == count)
-            return;
-        initialize_object(aggregate.argument(i++),
-                          element_address(at, base.offset, b), extended, b);
+            break;
+        Value place = element_address(at, base.offset, b);
+        initialize_object(aggregate.argument(i++), place, extended, b);
+        constructed(Type::of_class(base.base), place);
     }
     Restore<Optional<Value>> outer(this_value);
     Optional<Value> enclosing = this_value;
@@ -454,8 +510,10 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
         auto member = d.as_data_member();
         if (!member || (member->bit_width() && member->name() == Name(0)))
             continue;
-        if (i == count || failed)
+        if (failed)
             return;
+        if (i == count)
+            break;
         if (union_ && !(d == *aggregate.declaration()))
             continue;
         Expression element = aggregate.argument(i++);
@@ -465,10 +523,15 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
         if (auto initializer = member->default_initializer();
             initializer && *initializer == element)
             this_value = at;
-        initialize_member(*member, element,
-                          element_address(at, member->offset(), b), extended,
-                          b);
+        Value place = element_address(at, member->offset(), b);
+        initialize_member(*member, element, place, extended, b);
+        /* [except.ctor]/3: destroyed if a later element's throws */
+        constructed(member->type(), place);
     }
+    /* (the aggregate is the one to destroy now) */
+    for (uint32_t k = from; k < live.size(); k++)
+        if (live[k].unwinding_only)
+            retire(k);
 }
 
 } // namespace cplusplus::sema2

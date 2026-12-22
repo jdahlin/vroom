@@ -17,6 +17,7 @@
 #include "access.h"
 #include "defaulted-comparison.h"
 #include "../declaration/declarations.h"
+#include "../basic/allocation-functions.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/name-lookup.h"
@@ -231,6 +232,17 @@ void DeclarationRules::member_body(const MemberFunctionBody &deferred,
                         deferred.parameters, deferred.function);
 }
 
+/* (once the outermost class's exception specifications are known, of its
+   nested classes too; each a recovery point) */
+void DeclarationRules::overriders_no_laxer(Class of)
+{
+    for (Declaration member : of.members())
+        if (auto inner = member.as_class();
+            inner && inner->is_defined() && inner->scope() == of.members())
+            overriders_no_laxer(*inner);
+    (void)exceptions_no_laxer(context, of);
+}
+
 /* [class.mem]: the class-specifier's base-clause and members, of the class
    `defined` it declares */
 Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
@@ -326,6 +338,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     if (!nested) {
         deferred_default_arguments(defined, defaults);
         deferred_exceptions(exceptions);
+        overriders_no_laxer(defined);
     }
     for (DeferredInitializer deferred : initializers)
         (void)default_member_initializer(defined, deferred);
@@ -819,6 +832,7 @@ void DeclarationRules::member_specification(
             e = syntax::extended(e);
         Optional<Declaration> before = context.scope().last();
         uint32_t refusals = context.refusals();
+        uint32_t errors = context.errors();
         MemberDeclaration(e).visit(Overloaded{
             [&](MemberDeclaration d) {
                 context.not_yet(d, syntax_kind_subclause(d.kind()),
@@ -856,7 +870,11 @@ void DeclarationRules::member_specification(
                     bodies->append(*body);
             },
         });
-        if (context.refusals() != refusals) {
+        /* (an ill-formed one that declared nothing: its name is not reported
+           again where it is used) */
+        bool failed =
+            context.errors() != errors && context.scope().last() == before;
+        if (context.refusals() != refusals || failed) {
             context.names_refused(e);
             if (MemberSimpleDeclaration::accepts(e.kind()) &&
                 syntax::may_change_layout(MemberSimpleDeclaration(e)))
@@ -1235,6 +1253,7 @@ Checked DeclarationRules::default_member_initializer(
 {
     MemberInitializerScope scope(context,
                                  *deferred.member.scope().owner()->as_class());
+    ClosureIndex closures = context.next_closure();
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable,
                   .written = deferred.initializer});
@@ -1243,6 +1262,7 @@ Checked DeclarationRules::default_member_initializer(
     if (!value)
         return value.failure();
     context.default_member_initializer(deferred.member, *value);
+    context.closures_written_in(closures, deferred.member, 0);
     return done;
 }
 
@@ -1412,6 +1432,10 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
                                   bool static_, VirtualSpecifiers virtuals)
 {
     SyntaxElement id = meaning.id;
+    /* [class.free]/1, /5: "Any allocation function for a class T is a
+       static member (even if not explicitly declared static)", and any
+       deallocation function */
+    static_ = static_ || context.name(id).is_allocation();
     /* [dcl.fct.spec]/2: "The virtual specifier shall be used only in the
        initial declaration of a non-static class member function"; of a
        constructor, clang's "constructor cannot be declared 'virtual'" */
@@ -1455,6 +1479,13 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
         context.drop_parameters(meaning.parameters);
         return named.failure();
     }
+    if (name.is_allocation())
+        if (Checked checked = AllocationRules(context).declaration(
+                id, name, returns, parameters, static_);
+            !checked) {
+            context.drop_parameters(meaning.parameters);
+            return checked.failure();
+        }
     if (name.is_operator())
         if (Checked checked =
                 operator_function(id, name, parameters, true, static_);
@@ -1663,7 +1694,9 @@ void DeclarationRules::constructor_declaration(
 DeclaratorOf
 DeclarationRules::declarator_of_member(const DeclSpecifiers &specifiers)
 {
-    if (specifiers.friend_ || specifiers.typedef_)
+    if (specifiers.friend_)
+        return DeclaratorOf::Friend;
+    if (specifiers.typedef_)
         return DeclaratorOf::Other;
     if (specifiers.storage.kind == StorageClass::Static)
         return DeclaratorOf::StaticMember;
@@ -1826,11 +1859,14 @@ void DeclarationRules::deferred_default_arguments(
                 if (function.scope().is_template_parameters())
                     around = function.scope();
                 EnteredScope in_class(context, around);
+                ClosureIndex closures = context.next_closure();
                 EnteredScope in(context, parameters_until(function, at));
                 /* (a recovery point) */
                 if (auto value =
                         default_argument(pending.initializer, parameter.type))
                     context.set_default_argument(function, at, *value);
+                context.closures_written_in(closures, function,
+                                            function.parameters().size() - at);
                 break;
             }
         }

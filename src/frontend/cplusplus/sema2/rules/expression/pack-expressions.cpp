@@ -9,7 +9,7 @@
 #include "../../context/expression-nodes.h"
 #include "../../context/unexpanded.h"
 #include "../basic/name-lookup.h"
-#include "expressions.h"
+#include "lambda.h"
 
 namespace cplusplus::sema2
 {
@@ -134,6 +134,15 @@ Analysed<Expression> ExpressionRules::sizeof_pack(SyntaxElement written,
         if (variable && variable->type().as_pack_expansion()) {
             Expression value =
                 new (context) VariableName(identifier, *variable);
+            return new (context) PackCount(at, size, value, value.type());
+        }
+        /* [expr.prim.lambda.capture]/17: "an init-capture pack" */
+        auto member = named->as_data_member();
+        if (auto lambda = context.active_lambda();
+            member && member->type().as_pack_expansion() && lambda) {
+            Expression value = data_member_access(
+                at, LambdaRules::closure_object(context, at, *lambda), *member,
+                false);
             return new (context) PackCount(at, size, value, value.type());
         }
         /* (a template template-parameter pack: by its place alone) */

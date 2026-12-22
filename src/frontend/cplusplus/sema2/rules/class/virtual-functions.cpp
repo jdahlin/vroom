@@ -5,6 +5,8 @@
  * ([abi:vtable-components]).
  */
 #include "../declaration/declarations.h"
+#include "../template/templates.h"
+#include "../../context/exception-specification.h"
 #include "../../context/overriders.h"
 #include "access.h"
 #include <ranges>
@@ -209,6 +211,66 @@ static Checked unconstrained(Context &context, Function f)
     return context.ill_formed(f.where(), "class.virtual",
                               "virtual function cannot have a requires "
                               "clause");
+}
+
+/* [except.spec]/4: "If a virtual function has a non-throwing exception
+   specification, all declarations, including the definition, of any
+   function that overrides that virtual function in any derived class shall
+   have a non-throwing exception specification, unless the overriding
+   function is defined as deleted."  Clang's message; one that overrides
+   functions of several bases is reported for each */
+static Checked no_laxer(Context &context, Location at,
+                        const OwnedArray<Function> &overridden)
+{
+    Checked result = done;
+    for (const Function &each : overridden) {
+        if (Checked known = TemplateRules(context).exception_needed(each);
+            !known)
+            return known;
+        /* (GNU's nothrow is of the calls, no exception specification) */
+        if (each.symbol_attributes().nothrow || !non_throwing(each))
+            continue;
+        result = context.ill_formed(at, "except.spec",
+                                    "exception specification of overriding "
+                                    "function is more lax than base version");
+        overridden_here(context, each);
+    }
+    return result;
+}
+
+Checked DeclarationRules::exceptions_no_laxer(Context &context, Class of)
+{
+    if (!of.is_polymorphic() || of.bases().empty())
+        return done;
+    Checked result = done;
+    for (Declaration member : of.members()) {
+        auto f = member.as_function();
+        if (!f || !f->is_virtual() || f->is_deleted())
+            continue;
+        if (Checked known = TemplateRules(context).exception_needed(*f); !known)
+            return known;
+        /* (one not known was reported, or depends on a template's
+           parameters) */
+        if (f->parameters().exception_state() != ExceptionState::Known ||
+            non_throwing(*f))
+            continue;
+        OwnedArray<Function> overridden;
+        overridden_functions(*f, of, overridden);
+        if (Checked checked = no_laxer(context, f->where(), overridden);
+            !checked)
+            result = checked;
+    }
+    /* [class.dtor]/13: the implicit destructor overrides them too */
+    if (of.destructor() || !destruction_throws(of))
+        return result;
+    OwnedArray<Function> overridden;
+    for (BaseClass base : of.bases())
+        if (auto destructor = base.base.destructor();
+            destructor && destructor->is_virtual())
+            overridden.append(*destructor);
+    if (Checked checked = no_laxer(context, of.where(), overridden); !checked)
+        return checked;
+    return result;
 }
 
 Checked DeclarationRules::instantiated_virtual_function(Context &context,

@@ -240,11 +240,10 @@ void Specializations::explicitly(Class c, Explicitly declared)
     Explicitly &kind =
         storage.classes[storage.declarations[c.index()].detail.class_record()]
             .explicitly;
-    /* (its members are ordinary ones, defined outside it perhaps:
-       [temp.expl.spec]/5) */
-    if (declared == Explicitly::Specialized && kind != declared)
-        context.explicit_instantiations.append(c.index());
-    kind = declared;
+    /* (a specialized one's members are ordinary ones, defined outside it
+       perhaps: [temp.expl.spec]/5; an instantiated one's virtual tables are
+       this unit's to define) */
+    declare_explicitly(c, kind, declared);
 }
 
 } // namespace cplusplus::sema2

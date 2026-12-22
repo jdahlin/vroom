@@ -278,6 +278,14 @@ bool is_assignment_operator(PreprocessingOpOrPunc op)
     }
 }
 
+/* an operator function's operator as the expression writes it */
+static const char *operator_symbol(Name name)
+{
+    if (name == Name::operator_co_await())
+        return "co_await";
+    return preprocessing_op_or_punc_spelling(name.operator_token());
+}
+
 Failed OverloadResolution::none_viable(
     const char *message, const ScratchFrame<ConversionSequence> &sequences)
 {
@@ -701,6 +709,19 @@ Analysed<Function> OverloadResolution::best_viable_function(
     return **chosen;
 }
 
+Analysed<bool> OverloadResolution::any_viable()
+{
+    ScratchFrame<ConversionSequence> sequences(context.scratch);
+    if (Checked ranked = rank(sequences); !ranked)
+        return ranked.failure();
+    uint32_t row = 0;
+    for (Candidate candidate : candidates)
+        if (viable_by_count(candidate.function) &&
+            has_sequences(sequences, row++))
+            return true;
+    return false;
+}
+
 Analysed<Optional<Function>>
 OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
 {
@@ -748,6 +769,10 @@ OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
     /* [basic.def.odr]/7: a pure virtual function is not odr-used by a
        virtual call (one of a qualified-id defines it itself) */
     if (chosen.is_pure())
+        return found;
+    /* (one that a call may be the argument of: the call's to decide) */
+    if (!chosen.has_undeduced_return() &&
+        ExpressionRules::is_library_identity(context, chosen))
         return found;
     /* (an ill-formed definition is reported; the call is not, [impl.clang]) */
     if (Checked defined = TemplateRules(context).use(chosen, at);
@@ -960,8 +985,7 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
             at, "over.match.best",
             "use of overloaded operator '{}' is ambiguous (operand type "
             "'{}')",
-            preprocessing_op_or_punc_spelling(name.operator_token()),
-            arguments[0].type());
+            operator_symbol(name), arguments[0].type());
     else
         ambiguity = context.ill_formed(at, "over.match.best", ambiguous, name);
     Failed failed = *ambiguity;

@@ -103,6 +103,13 @@ Lowering::Returns Lowering::find_elided_variables(Statement s)
     case StatementKind::Label:
     case StatementKind::LocalLabel:
         return find_elided_variables(s.labeled());
+    case StatementKind::Try:
+        returns = find_elided_variables(s.body());
+        for (Statement handler : s.handlers())
+            returns.join(find_elided_variables(handler));
+        return returns;
+    case StatementKind::Handler:
+        return find_elided_variables(s.body());
     case StatementKind::Declaration:
     case StatementKind::Expression:
     case StatementKind::Fallthrough:

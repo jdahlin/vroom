@@ -8,6 +8,7 @@
 #include "../class/access.h"
 #include "../declaration/declarations.h"
 #include "../expression/constant-expression.h"
+#include "../expression/lambda.h"
 #include "../initialization/initialization.h"
 #include "../template/constraint-order.h"
 #include "../template/templates.h"
@@ -54,6 +55,13 @@ static bool is_known(const OwnedArray<Declaration> &out, uint32_t own,
 
 Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out)
 {
+    if (c.is_closure()) {
+        LambdaRules(context).declare_conversion(c);
+        /* (a generic one's are a template's specializations: functions()) */
+        if (auto call = c.closure()->call_operator();
+            !call || call->as_template())
+            return done;
+    }
     for (Declaration d :
          context.lookup_in(c.members(), Name::conversion_function()))
         out.append(d);
@@ -100,6 +108,14 @@ Checked UserConversionRules::functions(Expression a, Type to, Yields yields,
     OwnedArray<Declaration> found;
     if (Checked known = visible(*c, found); !known)
         return known;
+    if (c->is_closure()) {
+        auto made =
+            LambdaRules(context).conversion_candidate(a.where(), *c, to);
+        if (!made)
+            return made.failure();
+        if (*made)
+            found.append(**made);
+    }
     ConversionSequenceRules ranking(context);
     /* [over.best.ics]/4: the second conversion is a standard one */
     ranking.user_defined = false;

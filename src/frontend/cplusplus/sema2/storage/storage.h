@@ -5,6 +5,7 @@
 #pragma once
 
 #include "../model/class.h"
+#include "../model/closure.h"
 #include "../model/enumeration.h"
 #include "../model/function.h"
 #include "../model/namespace.h"
@@ -191,6 +192,29 @@ struct FriendRecord {
     DeclarationIndex of;
     DeclarationIndex friend_;
     Optional<FriendIndex> next;
+};
+
+/* [expr.prim.lambda]: a closure type and one of its captures
+   (model/closure.h) */
+struct ClosureRecord {
+    DeclarationIndex type;
+    Optional<DeclarationIndex> call_operator;
+    Optional<CaptureIndex> first, last;
+    bool lambda_capture = false;
+    CaptureDefault capture_default = CaptureDefault::None;
+    Optional<DeclarationIndex> context;
+    uint32_t default_argument_of = 0;
+    Optional<ClosureIndex> previous, pattern;
+    /* the first closure type of its context (none: this one) */
+    Optional<ClosureIndex> first_in_context;
+};
+struct CaptureRecord {
+    Optional<DeclarationIndex> entity;
+    DeclarationIndex member;
+    ExpressionIndex initializer;
+    bool by_copy = false, object = false, declared = false;
+    bool pack = false, expansion = false;
+    Optional<CaptureIndex> next, from;
 };
 
 /* [namespace.udir]/1: a using-directive of a scope: the namespace it
@@ -395,8 +419,43 @@ struct Storage {
             uint32_t position;
             bool reference;
         };
+        /* New: its operands (model/expression.h's NewForm says which),
+           and its functions */
+        struct Allocating {
+            Run<ExpressionIndex> operands;
+            DeclarationIndex allocation, deallocation;
+            NewForm form;
+        };
+        /* Delete */
+        struct Deallocating {
+            ExpressionIndex operand;
+            DeclarationIndex deallocation;
+            DeleteForm form;
+        };
+        /* Destroy: the object, and the type named */
+        struct Destroying {
+            ExpressionIndex object;
+            StoredType named;
+            bool virtual_;
+        };
+        /* Throw: whether it has an operand */
+        struct Throwing {
+            ExpressionIndex operand;
+            bool given;
+        };
+        /* TypeId: the type; the operand, whether evaluated */
+        struct Identified {
+            StoredType type;
+            ExpressionIndex operand;
+            bool of_expression, evaluated;
+        };
         union Payload {
             Literal literal{};
+            Allocating allocating;
+            Deallocating deallocating;
+            Destroying destroying;
+            Throwing throwing;
+            Identified identified;
             Evaluated evaluated;
             StringUnits string;
             DependentOperation dependent;
@@ -503,6 +562,18 @@ struct Storage {
                 ExpressionIndex condition;
                 uint32_t written;
             } assertion;
+            /* Try: its body and handlers */
+            struct Guarded {
+                StatementIndex body;
+                Run<StatementIndex> handlers;
+            } guarded;
+            /* Handler: what it catches (of no fundamental type: every
+               exception) */
+            struct Handling {
+                StatementIndex body;
+                Optional<DeclarationIndex> variable;
+                StoredType type;
+            } handling;
         } payload;
         /* (of any of the kinds that share a payload) */
         template <typename... Kinds>
@@ -603,6 +674,9 @@ struct Storage {
     };
     struct ClassRecord {
         ScopeIndex members;
+        /* [expr.prim.lambda.closure]/1: the lambda-expression's, if it is
+           a closure type */
+        Optional<ClosureIndex> closure;
         /* [temp.spec]/4: the specialization it is, if one */
         Optional<SpecializationIndex> specialization;
         /* [dcl.align]: the alignment its class-head asks for, if any */
@@ -639,6 +713,19 @@ struct Storage {
            or member's is not) */
         bool copy_constructor_declared : 1 = false;
         bool nontrivial_copy : 1 = false;
+        /* [class.dtor]/8: its destructor is not trivial (declared, or a
+           base's or member's is not) */
+        bool nontrivial_destructor : 1 = false;
+        /* [class.virtual]/1: a polymorphic class: it declares or inherits
+           a virtual function */
+        bool polymorphic : 1 = false;
+        /* [class.abstract]/4 (once it is complete) */
+        bool abstract : 1 = false;
+        /* [class.pre]/5: its class-virt-specifier final */
+        bool final_ : 1 = false;
+        /* [abi:class-types]: its primary base class is a (nearly empty)
+           virtual one */
+        bool primary_virtual : 1 = false;
         /* [class.ctor]: how many constructors it declares, and its default
            constructor among them ([class.default.ctor]/1: "a constructor
            for which each parameter that is not a function parameter pack
@@ -646,21 +733,13 @@ struct Storage {
            no parameters)") */
         uint32_t constructors = 0;
         Optional<DeclarationIndex> default_constructor;
-        /* [class.dtor]: its declared destructor; /8: its destructor is
-           not trivial (declared, or a base's or member's is not) */
+        /* [class.dtor]: its declared destructor */
         Optional<DeclarationIndex> destructor;
-        bool nontrivial_destructor : 1 = false;
-        /* [class.virtual]/1: a polymorphic class: it declares or inherits
-           a virtual function; its virtual table's function slots
-           ([abi:vtable-components]), its primary base's first */
-        bool polymorphic : 1 = false;
-        /* [class.abstract]/4 (once it is complete) */
-        bool abstract : 1 = false;
-        /* [class.pre]/5: its class-virt-specifier final */
-        bool final_ : 1 = false;
         /* the slot of its virtual destructor, declared or implicit
            ([class.dtor]/13), once it is complete */
         Optional<uint32_t> destructor_slot;
+        /* a polymorphic class's virtual table's function slots
+           ([abi:vtable-components]), its primary base's first */
         uint32_t vtable_functions = 0;
         /* [class.derived]/2: its direct base classes, a run of `bases` */
         BaseIndex first_base;
@@ -671,10 +750,8 @@ struct Storage {
            object of the class */
         BaseIndex first_virtual_base;
         uint32_t virtual_base_count = 0;
-        /* [abi:class-types]: its primary base class, and whether that is
-           a (nearly empty) virtual one */
+        /* [abi:class-types]: its primary base class */
         Optional<DeclarationIndex> primary_base;
-        bool primary_virtual : 1 = false;
         /* [temp.dep.type]: a pattern's dependent bases */
         DependentBaseIndex first_dependent_base;
         uint32_t dependent_base_count = 0;
@@ -701,6 +778,7 @@ struct Storage {
         /* an object of it is made, or its virtual tables are emitted: its
            virtual functions are needed ([temp.inst]/11) */
         bool constructed : 1 = false;
+        bool destroyed : 1 = false;
         /* [class.default.ctor]/4: its default constructor's call for a
            subobject was analysed, and the call when it has parameters */
         bool default_constructed : 1 = false;
@@ -857,6 +935,8 @@ struct Storage {
         /* [dcl.attr.noreturn]/1: its first declaration says noreturn */
         bool noreturn_ : 1 = false;
         bool nonnull_ : 1 = false;
+        /* [dcl.fct.def.coroutine]/1 */
+        bool coroutine : 1 = false;
         /* [dcl.fct.def.default]/1: explicitly defaulted on its first
            declaration, so not user-provided (/5) */
         bool defaulted : 1 = false;
@@ -880,6 +960,8 @@ struct Storage {
         /* [temp.inst]/3: a member of a class template specialization: the
            template's member it was instantiated from */
         Optional<DeclarationIndex> instantiated_from;
+        /* [abi:closure-types]: the last closure type written in it */
+        Optional<ClosureIndex> last_closure;
         /* [class.inhctor.init]: the base class's constructor it is in a
            class that inherits it */
         Optional<DeclarationIndex> inherited_from;
@@ -959,6 +1041,8 @@ struct Storage {
     Table<BaseIndex, BaseRecord> bases;
     Table<DependentBaseIndex, DependentBaseRecord> dependent_bases;
     Table<FriendIndex, FriendRecord> friends;
+    Table<ClosureIndex, ClosureRecord> closures;
+    Table<CaptureIndex, CaptureRecord> captures;
     Table<UsingDirectiveIndex, UsingDirectiveRecord> using_directives;
     /* what a lookup found in more than one namespace, each one's
        declarations (LookupResult) */

@@ -189,6 +189,7 @@ ExpressionRules::built_in_operands(PreprocessingOpOrPunc op, Expression left,
     if (assigns(op) || op == PreprocessingOpOrPunc::PlusPlus ||
         op == PreprocessingOpOrPunc::MinusMinus ||
         op == PreprocessingOpOrPunc::Comma ||
+        op == PreprocessingOpOrPunc::Count ||
         (op == PreprocessingOpOrPunc::Ampersand && !right))
         return types;
     types[0] = built_in_operand(context, left);
@@ -407,7 +408,10 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
                                      Expression left,
                                      Optional<Expression> right)
 {
-    PreprocessingOpOrPunc primary = preprocessing_op_or_punc_primary(op);
+    /* (co_await has no punctuator) */
+    PreprocessingOpOrPunc primary = op;
+    if (op != PreprocessingOpOrPunc::Count)
+        primary = preprocessing_op_or_punc_primary(op);
     bool of_class =
         left.type().as_class() || (right && right->type().as_class());
     Name name = Name::operator_of(primary);
@@ -477,7 +481,9 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
     /* (12: "If the operator is the operator ,, the unary operator &, or
        the operator ->, and there are no viable functions, then the
        operator is assumed to be the built-in operator") */
+    /* ([expr.await]/3: "If no viable functions are found, o is a.") */
     if (!of_class || primary == PreprocessingOpOrPunc::Comma ||
+        primary == PreprocessingOpOrPunc::Count ||
         (primary == PreprocessingOpOrPunc::Ampersand && !right))
         resolution.built_in(built_in_operands(primary, left, right));
     else if (has_conversions(left) || (right && has_conversions(*right))) {

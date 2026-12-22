@@ -398,7 +398,7 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
            known is read inside it, before its lifetime begins;
            [expr.const]/5.8 asks one "whose lifetime began within the
            evaluation" or that is usable in constant expressions */
-        if (reference)
+        if (reference && variable.is_defined())
             return violated(Violation::NonConstantVariable, name, variable);
         if (variable.is_defined())
             return violated(Violation::OutsideLifetime, name, variable);
@@ -474,17 +474,17 @@ Evaluated Evaluator::derived_to_base(Expression at, ConstantAddress object,
         return unsupported(at, "this conversion to a base class");
     Class::BaseSubobjects found = from->find_base(*to);
     uint64_t offset = found.first_offset;
+    /* [class.mi]/4: where a virtual base class is, the most derived object
+       says: a variable of the class itself is one */
     if (found.virtual_base) {
-        /* [abi:class-types]: where a virtual base is, the complete object's
-           class says: a variable of this class is one */
-        if (object.offset() || object.base() != Base::Variable)
-            return unsupported(at, "this conversion to a virtual base class");
-        Type whole =
-            context.declaration(object.declaration()).as_variable()->type();
-        if (!whole.as_class() || *whole.as_class() != *from)
-            return unsupported(at, "this conversion to a virtual base class");
+        Optional<Variable> whole;
+        if (object.base() == ConstantAddress::Base::Variable &&
+            !object.offset())
+            whole = context.declaration(object.declaration()).as_variable();
+        if (!whole || !(whole->type().unqualified() == derived.unqualified()))
+            return unsupported(at, "a conversion to a virtual base class");
         for (BaseClass shared : from->virtual_bases())
-            if (Declaration(shared.base).index() == *found.virtual_base)
+            if (shared.base.index() == *found.virtual_base)
                 offset += shared.offset;
     }
     return value(object.moved(static_cast<uint32_t>(offset)));
@@ -525,6 +525,8 @@ Evaluated Evaluator::temporary(Expression materialize, bool extend)
     if (folding())
         return violated(Violation::None, materialize);
     Expression init = materialize.operand();
+    if (has_virtual_base(materialize.type()))
+        return virtual_base_object(init);
     /* (of the glvalue's type: a scalar's prvalue has no cv) */
     Evaluated made = make(materialize.where(), materialize.type());
     if (!made)
@@ -538,6 +540,25 @@ Evaluated Evaluator::temporary(Expression materialize, bool extend)
     return made;
 }
 
+/* [expr.prim.lambda.capture]/12: the entity whose capture by reference
+   `named` is, in the body of a lambda-expression no call of which is
+   evaluated: its static_asserts and constant conditions */
+static Optional<Expression> captured_by_reference(Expression named)
+{
+    DataMember member = named.accessed_member();
+    auto closure = Declaration(member).scope().owner()->as_class()->closure();
+    if (!closure || !member.type().as_reference())
+        return none_value;
+    for (Optional<CaptureIndex> c = closure->first_capture(); c;
+         c = closure->next_capture(*c)) {
+        Capture capture = closure->capture(*c);
+        if (capture.kind.entity &&
+            Declaration(capture.member) == Declaration(member))
+            return capture.initializer;
+    }
+    return none_value;
+}
+
 /* [basic.lval]/1.1: the object or function a glvalue determines */
 Evaluated Evaluator::locate(Expression glvalue, bool extend)
 {
@@ -548,6 +569,9 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
         return value(ConstantAddress::of_string(glvalue.index()));
     /* [expr.ref]/6.2: the member subobject */
     case ExpressionKind::Member: {
+        if (frame.object.is_null())
+            if (auto entity = captured_by_reference(glvalue))
+                return locate(*entity, extend);
         Evaluated object = locate(glvalue.object(), extend);
         if (!object)
             return object;

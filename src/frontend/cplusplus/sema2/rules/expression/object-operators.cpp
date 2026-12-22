@@ -43,7 +43,11 @@ ExpressionRules::object_call(const CallPlace &place, Expression object,
     auto found = member_operators(place.at, name, object);
     if (!found)
         return found.failure();
-    auto surrogate = UserConversionRules(context, false).to_function(object);
+    /* (a closure type's operator() is a better match than its conversion to
+       a pointer to function, which takes the same arguments) */
+    Analysed<Optional<Expression>> surrogate{Optional<Expression>()};
+    if (!object.type().as_class()->is_closure())
+        surrogate = UserConversionRules(context, false).to_function(object);
     if (!surrogate)
         return surrogate.failure();
     if (*surrogate && !found->empty())

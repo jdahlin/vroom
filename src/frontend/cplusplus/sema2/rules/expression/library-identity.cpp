@@ -26,26 +26,50 @@ static bool in_std(Function f, Name std_)
     return false;
 }
 
-/* the value of a call of `f` with `argument`, its parameter's initializer,
-   when it is one of those (clang: "Unrelated move functions are not the
+/* whether `f` is one of those (clang: "Unrelated move functions are not the
    builtin", std::move of two parameters) */
+bool ExpressionRules::is_library_identity(Context &context, Function f)
+{
+    if (!f.specialization() || f.parameters().size() != 1)
+        return false;
+    const Context::LibraryNames &names = context.library_names();
+    Name name = f.name();
+    bool one = name == names.addressof_ || name == names.addressof2 ||
+               name == names.forward || name == names.move ||
+               name == names.move_if_noexcept || name == names.forward_like ||
+               name == names.as_const;
+    return one && in_std(f, names.std_);
+}
+
+/* [impl.clang]: a reference (or pointer) to T from one to U, "where T and U only differ in
+   qualification" */
+bool ExpressionRules::library_identity_signature(Function f)
+{
+    const Context::LibraryNames &names = context.library_names();
+    auto parameter = (*f.parameters().begin()).type.as_reference();
+    auto to = f.return_type().as_reference();
+    auto pointer = f.return_type().as_pointer();
+    if (!parameter)
+        return false;
+    Type from = parameter->referred().unqualified();
+    if (f.name() == names.addressof_ || f.name() == names.addressof2)
+        return pointer && pointer->pointee().unqualified() == from;
+    return to && to->referred().unqualified() == from;
+}
+
+/* the value of a call of `f` with `argument`, its parameter's initializer,
+   when it is one of those */
 Optional<Expression> ExpressionRules::library_identity(Location place,
                                                        Function f,
                                                        Expression argument)
 {
-    if (!f.specialization())
+    if (!is_library_identity(context, f))
         return none_value;
     const Context::LibraryNames &names = context.library_names();
     Name name = f.name();
     bool address = name == names.addressof_ || name == names.addressof2;
     bool forward = name == names.forward;
-    if (!address && !forward && name != names.move &&
-        name != names.move_if_noexcept && name != names.forward_like &&
-        name != names.as_const)
-        return none_value;
     ParameterList parameters = f.parameters();
-    if (parameters.size() != 1 || !in_std(f, names.std_))
-        return none_value;
     auto parameter = (*parameters.begin()).type.as_reference();
     if (!parameter || argument.is_prvalue())
         return none_value;

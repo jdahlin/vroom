@@ -165,6 +165,35 @@ Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written)
     return *joined;
 }
 
+/* [temp.param]/4: the constraint-expression that the type-constraint of
+   template parameter `i` introduces, added to `constraints` */
+Checked DeclarationRules::parameter_constraint(
+    TypeConstraint written, uint32_t i,
+    ScratchFrame<TemplateParameter> &parameters,
+    TemplateConstraints &constraints)
+{
+    TemplateParameter parameter = parameters[i];
+    auto constraint = type_constraint(
+        written, context.template_parameter_type(parameter.position));
+    if (!constraint)
+        return constraint.failure();
+    if (!encodable(context, *constraint))
+        return context.not_yet(written, "abi:mangle.template-arg",
+                               "a type-constraint with this argument");
+    parameter.type_constraint = constraint->index();
+    parameters.set(i, parameter);
+    /* "If T is not a pack, then E is E', otherwise E is (E' && ...)." */
+    Expression introduced = *constraint;
+    if (parameter.pack) {
+        std::array<const Expression, 1> repeated{*constraint};
+        introduced = ExpressionRules(context).made_dependent(
+            constraint->where(), DependentForm::Fold,
+            FoldOperator{.form = DependentForm::Logical, .op = 1}.packed(),
+            {repeated.data(), repeated.size()}, none_value);
+    }
+    return conjoin(constraints, introduced);
+}
+
 /* [temp.constr.decl]/3: "Otherwise, the associated constraints are the
    normal form of a logical AND expression ([expr.log.and]) whose operands
    are in the following order: the constraint-expression introduced by
@@ -174,44 +203,24 @@ Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written)
    template-parameter-list ([temp.pre])" (a function's later ones not
    yet) */
 Checked
-DeclarationRules::head_constraints(syntax::TemplateHead written,
+DeclarationRules::head_constraints(TemplateParameterList list,
+                                   RequiresClause clause,
                                    ScratchFrame<TemplateParameter> &parameters,
                                    TemplateConstraints &constraints)
 {
     uint32_t i = 0;
-    for (syntax::TemplateParameter p :
-         written.template_parameter_list().template_parameters()) {
-        TemplateParameter parameter = parameters[i++];
+    for (syntax::TemplateParameter p : list.template_parameters()) {
+        i++;
         if (!TypeParameter::accepts(p.kind()))
             continue;
         TypeParameter type(p);
         if (!type.type_constraint())
             continue;
-        auto constraint = type_constraint(
-            type.type_constraint(),
-            context.template_parameter_type(parameter.position));
-        if (!constraint)
-            return constraint.failure();
-        if (!encodable(context, *constraint))
-            return context.not_yet(type.type_constraint(),
-                                   "abi:mangle.template-arg",
-                                   "a type-constraint with this argument");
-        parameter.type_constraint = constraint->index();
-        parameters.set(i - 1, parameter);
-        /* [temp.param]/4: "If T is not a pack, then E is E', otherwise E
-           is (E' && ...)." */
-        Expression introduced = *constraint;
-        if (parameter.pack) {
-            std::array<const Expression, 1> repeated{*constraint};
-            introduced = ExpressionRules(context).made_dependent(
-                constraint->where(), DependentForm::Fold,
-                FoldOperator{.form = DependentForm::Logical, .op = 1}.packed(),
-                {repeated.data(), repeated.size()}, none_value);
-        }
-        if (Checked joined = conjoin(constraints, introduced); !joined)
-            return joined;
+        if (Checked checked = parameter_constraint(
+                type.type_constraint(), i - 1, parameters, constraints);
+            !checked)
+            return checked.failure();
     }
-    RequiresClause clause = written.requires_clause();
     if (!clause)
         return done;
     auto constraint =

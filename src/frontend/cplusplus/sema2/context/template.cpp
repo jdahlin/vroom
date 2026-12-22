@@ -66,8 +66,9 @@ static bool of_current_instantiation(Type type)
             found = found || of_current_instantiation(parameter);
         return found;
     }
+    /* (a closure type of an instantiation is in the template's scope) */
     auto c = type.as_class();
-    return c && Declaration(*c).scope().is_templated();
+    return c && c->is_pattern();
 }
 
 bool Context::is_dependent(const TemplateArgument &argument) const

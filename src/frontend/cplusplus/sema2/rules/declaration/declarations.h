@@ -206,20 +206,26 @@ struct DeferredInitializer {
     syntax::BraceOrEqualInitializer initializer;
 };
 
-/* [class.mem]/6: a member's noexcept-specifier, analysed once its class is
-   complete: its constant-expression, in its declarator's function parameter
-   scope, `object` the type of `*this` there */
+/* [class.mem]/6: a member's or a friend's noexcept-specifier, analysed once
+   the class is complete: its constant-expression, in its declarator's
+   function parameter scope, `object` the type of `*this` there */
 struct DeferredException {
     ExceptionSpecificationIndex specification;
     SyntaxElement argument;
     Scope parameters;
     Optional<Type> object;
+    /* a friend, `later` its parameters, declared before: it must have the
+       specification of `earlier` */
+    SyntaxElement id;
+    Optional<Function> earlier;
+    FunctionParameters later;
 };
 
-/* whose declarator is analysed: a member's own, in its class, not a friend's
-   nor a typedef-name's */
+/* whose declarator is analysed: a member's own, in its class, or a friend's;
+   Other a typedef-name's too */
 enum class DeclaratorOf : uint8_t {
     Other,
+    Friend,
     NonStaticMember,
     StaticMember,
 };
@@ -230,6 +236,14 @@ struct DeferredDefault {
     Location where;
     SyntaxElement initializer;
 };
+
+/* [temp.param]: the position of the next parameter of the template-head
+   being read in the scope `current`, after `parameters` */
+TemplateParameterPosition
+next_template_position(Scope current,
+                       const ScratchFrame<TemplateParameter> &parameters);
+/* [dcl.type.auto.deduct]/4: `p` with `u` in the place of its placeholder */
+Type with_placeholder(Context &context, Location at, Type p, Type u);
 
 class Substitution;
 
@@ -262,8 +276,12 @@ class DeclarationRules
     /* [dcl.fct.def.general]/2: neither the return type nor a parameter's of
        a function being defined is abstract */
     static Checked signature_not_abstract(Context &context, Function function);
+    static Checked return_type_complete(Context &context, Function function);
     static Checked instantiated_virtual_function(Context &context, Function f,
                                                  Class of, Function pattern);
+    /* [except.spec]/4: of the complete class `of`, whose members' exception
+       specifications are known */
+    static Checked exceptions_no_laxer(Context &context, Class of);
     /* [temp.inst]/3: a class template's member enumeration, instantiated */
     Checked instantiated_enumeration(Substitution &substitution,
                                      Enumeration pattern);
@@ -316,9 +334,20 @@ class DeclarationRules
     /* [temp.constr.decl]/3: into `constraints`, those of the
        type-constraints of `written`'s parameters and its
        requires-clause, and a function template's trailing one */
-    Checked head_constraints(syntax::TemplateHead written,
+    Checked parameter_constraint(TypeConstraint written, uint32_t i,
+                                 ScratchFrame<TemplateParameter> &parameters,
+                                 TemplateConstraints &constraints);
+    Checked head_constraints(TemplateParameterList list, RequiresClause clause,
                              ScratchFrame<TemplateParameter> &parameters,
                              TemplateConstraints &constraints);
+    Checked head_constraints(syntax::TemplateHead written,
+                             ScratchFrame<TemplateParameter> &parameters,
+                             TemplateConstraints &constraints)
+    {
+        return head_constraints(written.template_parameter_list(),
+                                written.requires_clause(), parameters,
+                                constraints);
+    }
     /* (`written`: a requires-clause, or none) */
     Checked trailing_constraint(SyntaxElement written,
                                 const DeclaratorMeaning &meaning,
@@ -449,7 +478,60 @@ class DeclarationRules
     Checked placeholder_of_virtual(const DeclSpecifiers &specifiers,
                                    const DeclaratorMeaning &meaning);
 
+    /* [except.pre]/1: what an exception-declaration declares: its type as
+       written, and its name ({}: none) */
+    struct ExceptionDeclared {
+        Type type;
+        SyntaxElement id;
+    };
+    Analysed<ExceptionDeclared>
+    exception_declaration(syntax::ExceptionDeclaration written);
+
+    /* [expr.new]/1: the type of a new-type-id, or of its elements when
+       `bound` is the first `[ ]` of its noptr-new-declarator */
+    struct NewType {
+        Type type;
+        /* [dcl.spec.auto]/2: a placeholder in it, as written */
+        SyntaxElement placeholder;
+        bool array = false;
+        SyntaxElement bracket, bound;
+    };
+    Analysed<NewType> new_type_id(NewTypeId written);
+    /* ... or of the type-id in its parentheses */
+    Analysed<NewType> new_parenthesized_type(SyntaxElement type_id);
+    /* [dcl.type.auto.deduct]/2.2: `declared`, of a placeholder, deduced
+       from the new-initializer's one expression */
+    Analysed<Type> new_deduced_type(SyntaxElement at, Type declared,
+                                    Expression initial);
+
+    /* [dcl.spec.auto]/2: a function parameter's placeholder */
+    struct PlaceholderParameter {
+        SyntaxElement placeholder;
+        bool pack = false;
+    };
+    /* [expr.prim.lambda.closure]/3 (rules/expression/lambda-expression.cpp):
+       a generic lambda's template parameters, and a lambda-declarator's
+       parameter-declaration-clause and noexcept-specifier */
+    Checked
+    lambda_template_parameters(TemplateParameterList written,
+                               const ScratchFrame<PlaceholderParameter> &auto_,
+                               ScratchFrame<TemplateParameter> *parameters);
+    /* [dcl.fct]/18 (abbreviated-template.cpp): the parameters a
+       parameter-declaration-clause's placeholders invent */
+    void placeholder_parameters(SyntaxRef clause,
+                                ScratchFrame<PlaceholderParameter> *found);
+    Checked
+    invented_parameters(const ScratchFrame<PlaceholderParameter> &placeholders,
+                        ScratchFrame<TemplateParameter> *parameters);
+    Checked
+    invented_constraints(const ScratchFrame<PlaceholderParameter> &placeholders,
+                         ScratchFrame<TemplateParameter> &parameters,
+                         TemplateConstraints &constraints);
+    Analysed<FunctionParameters> lambda_parameters(LambdaDeclarator written,
+                                                   FunctionParameters list);
+
   private:
+    friend class LambdaRules; /* a lambda-declarator's parts */
     Checked only_type_specifiers(const DeclSpecifiers &specifiers,
                                  const char *what);
     /* [dcl.spec]: the type the decl-specifier-seq specifies */
@@ -507,6 +589,7 @@ class DeclarationRules
     exception_specification(SyntaxElement argument);
     /* [class.mem]/6: of the members of a class now complete */
     void deferred_exceptions(const OwnedArray<DeferredException> &deferred);
+    void overriders_no_laxer(Class of);
     /* whether d1 of `d1 ( parameter-declaration-clause )` is the
        declarator-id, so that a function is declared */
     bool declares_function(SyntaxElement d1);
@@ -524,6 +607,9 @@ class DeclarationRules
                                          FunctionParameters &list,
                                          ScratchFrame<Name> &names,
                                          bool adjoining);
+    /* [dcl.spec.auto]/2: the invented template parameter the next parameter
+       with auto declares (none: auto is refused) */
+    Optional<TemplateParameterPosition> invented;
     /* [dcl.fct]/8, [basic.link]/11: a redeclaration's is the earlier's */
     Checked same_exception_specification(SyntaxElement id, Function earlier,
                                          ParameterList later);
@@ -662,6 +748,9 @@ class DeclarationRules
                                       Type return_type,
                                       FunctionParameters parameters,
                                       Optional<Function> defined);
+    /* [dcl.constexpr]/6: the function whose body was just analysed
+       (`complete`: without an error) returns something */
+    Checked constexpr_result(Function f, bool complete);
     /* [basic.scope.block]/2: an error when the name redeclares a
        parameter in the function's outermost block */
     Checked parameter_not_redeclared(SyntaxElement id);
@@ -936,7 +1025,7 @@ class DeclarationRules
     template_template_parameter(syntax::TypeParameter written,
                                 TemplateParameter parameter,
                                 ScratchFrame<TemplateParameter> *parameters);
-    Checked default_arguments(syntax::TemplateHead written,
+    Checked default_arguments(TemplateParameterList written,
                               ScratchFrame<TemplateParameter> *parameters);
     Checked template_head(syntax::TemplateHead written,
                           ScratchFrame<TemplateParameter> *parameters);

@@ -40,6 +40,7 @@ enum class AttributeMeaning : uint8_t {
        an optimizer or a tool ([dcl.attr.grammar]/6 for an
        implementation's) */
     Hint,
+    NamesLock,
     /* GNU's packed: a data member or a class's members without padding */
     Packed,
     /* GNU's visibility: of the default visibility, a hint */
@@ -117,6 +118,10 @@ struct AttributeRule {
 /* the rule of an attribute ({}: one sema2 has no row for) */
 Optional<const AttributeRule &>
 attribute_rule(Context &context, const syntax::SyntaxAttribute &a);
+
+/* an attribute after a parameter's declarator that the parser left out of
+   the tree */
+Checked dropped_attribute(Context &context, SyntaxElement declarator);
 
 /* [dcl.attr.grammar]/5: each attribute of `seq` appertains to `subject`:
    what it may appertain to checked (its arguments the parser's), what it

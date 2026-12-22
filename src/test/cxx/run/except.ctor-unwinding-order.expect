@@ -1,0 +1,66 @@
+vtest-expect exit=0
+A1
+A3
+~Two
+~A3
+bad
+~A1
+two 1
+A11
+~A11
+11
+A13
+~A13
+1
+0
+A12
+copy112
+~A12
+c 112
+~A112
+A70
+copy170
+~A70
+copy270
+v 270
+~A270
+~A170
+live 3
+long 9 live 0
+A0
+~A0
+sw -1
+A0
+~A0
+A1
+~A1
+A2
+~A2
+A3
+~A3
+sw -1
+A0
+~A0
+A1
+~A1
+A2
+~A2
+sw 2
+ptr 5
+cref 5
+ref 2
+A60
+A61
+~A61
+~A60
+inner
+3
+1
+0
+A80
+~A80
+A81
+~A81
+dbl
+A90
+~A90

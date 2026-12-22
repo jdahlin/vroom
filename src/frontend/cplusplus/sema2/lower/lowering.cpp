@@ -3,6 +3,7 @@
  */
 #include "inline-assembly.h"
 #include "lowering.h"
+#include "../context/exception-specification.h"
 #include "linkage.h"
 #include "mangling.h"
 
@@ -142,9 +143,6 @@ void Lowering::translation_unit(const char *main_path)
 {
     /* (the analysis is done: every declaration is made) */
     symbols.resize_zeroed(context.next_declaration());
-    /* (every variable's object first: a function's body may name one of
-       a namespace declared after the function, [dcl.meaning]/1's
-       out-of-line definition) */
     /* [temp.explicit]/2: an explicit instantiation definition's
        specializations, used or not (first: a use finds the symbol) */
     for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++)
@@ -157,10 +155,8 @@ void Lowering::translation_unit(const char *main_path)
         context.characters(text, characters.get());
         back_end.file_assembly({characters.data(), characters.size()});
     }
-    scope(context.global_scope(), false);
-    explicit_specializations(false);
-    scope(context.global_scope(), true);
-    explicit_specializations(true);
+    scope(context.global_scope());
+    explicit_specializations();
     /* (a function lowered may use another inline one: the list grows as
        it is walked) */
     uint32_t next = 0;
@@ -189,6 +185,8 @@ void Lowering::translation_unit(const char *main_path)
         } else if (next_destroyer < array_destroyers.size()) {
             ArrayDestroyer destroyer = array_destroyers[next_destroyer++];
             array_destroyer(destroyer);
+        } else if (noop && !noop_defined) {
+            noop_coroutine_body();
         } else if (next_implicit == implicit_members.size()) {
             if (initialized)
                 break;
@@ -204,18 +202,26 @@ void Lowering::translation_unit(const char *main_path)
 }
 
 /* the explicit specializations and instantiations of variables and the
-   members of the explicitly specialized classes, which are in no scope */
-void Lowering::explicit_specializations(bool functions)
+   members of the explicitly specialized classes, which are in no scope; the
+   virtual tables of the explicitly instantiated ones, which the units with
+   an explicit instantiation declaration leave to this one
+   ([temp.explicit]/11) */
+void Lowering::explicit_specializations()
 {
     for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++) {
-        if (auto c = context.explicit_instantiation(i).as_class())
-            scope(c->members(), functions);
+        if (auto c = context.explicit_instantiation(i).as_class()) {
+            if (c->explicitly() == Explicitly::Specialized)
+                scope(c->members());
+            else if (c->is_dynamic())
+                define_tables(*c);
+        }
         auto v = context.explicit_instantiation(i).as_variable();
         bool where_used = v && v->explicitly() == Explicitly::Specialized &&
                           object_linkage(*v) == ObjectLinkage::Vague;
-        if (v && !functions && v->is_defined() && !where_used &&
-            !symbols[v->index()])
+        if (v && v->is_defined() && !where_used && !symbols[v->index()]) {
             variable(*v);
+            initialize_dynamically(*v);
+        }
     }
 }
 
@@ -235,7 +241,7 @@ Symbol Lowering::implicit_member(Class c, bool destructor, bool complete)
             return made.symbol;
     /* ([abi:mangling.named]: an unnamed member class's <unnamed-type-name>
        is not written yet) */
-    if (c.name() == Name(0) &&
+    if (c.name() == Name(0) && !c.is_closure() &&
         !(c.scope().owner() && c.scope().owner()->as_class())) {
         refuse(c.where(), "abi:mangling.named",
                "the name of an unnamed class's member");
@@ -247,9 +253,10 @@ Symbol Lowering::implicit_member(Class c, bool destructor, bool complete)
     else if (complete)
         variant = itanium::Terminal::C1CompleteConstructor;
     OwnedBuffer name;
-    Mangler(context, name.get()).implicit_member_symbol(c, variant);
-    Symbol made =
-        back_end.inline_function(name.data(), name.size(), has_local_symbol(c));
+    Mangler mangler(context, name.get());
+    mangler.implicit_member_symbol(c, variant);
+    Symbol made = back_end.inline_function(name.data(), name.size(),
+                                           unit_local(c, mangler));
     implicit_members.append({.of = c,
                              .destructor = destructor,
                              .complete = complete,
@@ -283,11 +290,10 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     result_object = none_value;
     elided.resize(0);
     static_locals.resize(0);
-    live.resize(0);
-    block_bytes = 0;
-    pending_gotos.resize(0);
-    function_serial++;
-    failed = false;
+    bool throws = default_construction_throws(member.of);
+    if (member.destructor)
+        throws = destruction_throws(member.of);
+    begin_function(!throws);
     this_value = b.parameter(0, Scalar::Ptr);
     vtt_value = none_value;
     if (!parameters.empty())
@@ -295,6 +301,7 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     /* [class.cdtor]/4: the destructor's own class's virtual functions */
     if (member.destructor) {
         store_vtable_pointers(member.of, *this_value, vtt_value, b);
+        guard_subobjects(member.of, *this_value, b);
         destroy_subobjects(member.of, *this_value, b);
     } else {
         initialize_subobjects(member.of, *this_value, none_value,
@@ -309,6 +316,9 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
 void Lowering::finish_body(Location at, Symbol symbol, vir::Function &built,
                            FunctionBuilder &b)
 {
+    finish_unwinding(b);
+    if (failed)
+        return;
     if (!b.finish()) {
         context.not_yet(at, "implimits", "a function past a VIR limit");
         return;
@@ -318,7 +328,10 @@ void Lowering::finish_body(Location at, Symbol symbol, vir::Function &built,
     back_end.function_body(symbol, built, named);
 }
 
-void Lowering::scope(Scope region, bool functions)
+/* [impl.clang]: in the order of the declarations, which numbers the closure
+   types without a function ($_0); a variable defined after a function that
+   names it has its object at that use (variable_symbol()) */
+void Lowering::scope(Scope region)
 {
     for (Declaration d : region) {
         if (auto f = d.as_function()) {
@@ -327,7 +340,7 @@ void Lowering::scope(Scope region, bool functions)
                says) */
             bool instantiated = f->specialization() || f->instantiated_from() ||
                                 f->explicitly() != Explicitly::No;
-            if (!functions || instantiated || inlined_alone(*f))
+            if (instantiated || inlined_alone(*f))
                 continue;
             SymbolAttributes asked = f->symbol_attributes();
             bool kept = asked.used || asked.before_main || asked.after_main;
@@ -336,12 +349,12 @@ void Lowering::scope(Scope region, bool functions)
             else if (f->body() && kept)
                 function_symbol(*f);
         } else if (auto v = d.as_variable()) {
-            if (!functions)
-                variable(*v);
+            variable(*v);
+            initialize_dynamically(*v);
         } else if (auto n = d.as_namespace()) {
-            scope(n->members(), functions);
+            scope(n->members());
         } else if (auto c = d.as_class()) {
-            scope(c->members(), functions);
+            scope(c->members());
         }
     }
 }
@@ -357,6 +370,12 @@ void Lowering::function(Function f, Optional<Symbol> as)
        emitted */
     if (f.constexpr_kind() == ConstexprKind::Consteval)
         return;
+    /* [dcl.fct.def.coroutine]/5: the body a coroutine's is replaced by */
+    if (f.is_coroutine()) {
+        context.not_yet(f.where(), "dcl.fct.def.coroutine",
+                        "the code of a coroutine");
+        return;
+    }
     /* [dcl.fct]: a void result, a scalar's, or an object of class type
        ([abi:calls]); [class.this]/1: a member function's object pointer
        first.  The parameters are passed as the signature says when each is
@@ -400,11 +419,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
     returned = result;
     result_object = none_value;
     static_locals.resize(0);
-    live.resize(0);
-    block_bytes = 0;
-    pending_gotos.resize(0);
-    function_serial++;
-    failed = false;
+    begin_function(non_throwing(f));
     this_value = none_value;
     /* (SPEC-vir.md 9.3: the sret pointer read first, with the parameters) */
     if (result.aggregate && result.passing.kind == Passing::Kind::Result)
@@ -418,7 +433,8 @@ void Lowering::function(Function f, Optional<Symbol> as)
         parameter_slots(f, passed, first_parameter, b);
     /* [class.base.init]/13: a constructor initializes the bases, then the
        members, before its compound-statement */
-    if (f.is_constructor())
+    bool function_try = body->kind() == StatementKind::Try && member;
+    if (f.is_constructor() && !function_try)
         initialize_subobjects(*of, *this_value, f, complete, b);
     /* [class.cdtor]/4: "When a virtual function is called directly or
        indirectly from a constructor or from a destructor ... the function
@@ -447,7 +463,12 @@ void Lowering::function(Function f, Optional<Symbol> as)
     }
     if (result_object)
         find_elided_variables(*body);
-    statement(*body, b);
+    if (f.name().is_destructor() && !function_try)
+        guard_subobjects(*of, *this_value, b);
+    if (function_try)
+        try_statement(*body, b, f, complete);
+    else
+        statement(*body, b);
     if (failed)
         return;
     /* [basic.start.main]/5: "If control flows off the end of the
@@ -476,7 +497,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
     /* ([temp.explicit]/2: an explicit instantiation's too, inline or not) */
     bool where_used =
         defined_where_used(f) && f.explicitly() != Explicitly::Instantiated;
-    if (as || where_used || !of)
+    if (failed || as || where_used || !of)
         return;
     /* a function of external linkage: the variants another unit may call
        are defined with it (an implicit instantiation's: where they are
@@ -487,9 +508,10 @@ void Lowering::function(Function f, Optional<Symbol> as)
        it is used, which calls only C2 */
     if (structor && !of->has_virtual_bases()) {
         OwnedBuffer name;
-        Mangler(context, name.get()).complete_constructor_symbol(f);
+        Mangler mangler(context, name.get());
+        mangler.complete_constructor_symbol(f);
         bool emitted = false;
-        function(f, variant_symbol(f, has_local_symbol(f), name, emitted));
+        function(f, variant_symbol(f, unit_local(f, mangler), name, emitted));
     } else if (f.is_constructor()) {
         (void)constructor_symbol(f, true);
     } else if (structor) {
@@ -664,6 +686,11 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
     case StatementKind::For:
         loop(s, b);
         return;
+    case StatementKind::Try:
+        try_statement(s, b);
+        return;
+    case StatementKind::Handler:
+        VBUG("a handler lowered outside its try block");
     case StatementKind::Switch:
         switch_statement(s, b);
         return;
@@ -722,66 +749,75 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         }
         return;
     case StatementKind::Return: {
-        /* [stmt.return]/2: the operand copy-initializes the result; one of
-           type void is evaluated, then the function returns */
-        /* [stmt.jump]/2: "On exit from a scope (however accomplished),
-           objects with automatic storage duration ... that have been
-           constructed in that scope are destroyed in the reverse order of
-           their construction", after the result is initialized
-           ([stmt.return]/3) */
-        auto operand = s.operand();
-        if (!operand) {
-            leave(b);
+        /* (what `leave` destroyed is no longer live in the statements after
+           this one, reached by a label) */
+        uint32_t mark = live.size();
+        return_statement(s, b);
+        live.resize(mark);
+        return;
+    }
+    }
+}
+
+void Lowering::return_statement(Statement s, FunctionBuilder &b)
+{
+    /* [stmt.return]/2: the operand copy-initializes the result; one of
+       type void is evaluated, then the function returns */
+    /* [stmt.jump]/2: "On exit from a scope (however accomplished),
+       objects with automatic storage duration ... that have been
+       constructed in that scope are destroyed in the reverse order of
+       their construction", after the result is initialized
+       ([stmt.return]/3) */
+    auto operand = s.operand();
+    if (!operand) {
+        leave(b);
+        b.return_void();
+        return;
+    }
+    if (operand->type().is_void()) {
+        discarded(*operand, b);
+        leave(b);
+        if (!failed)
             b.return_void();
-            return;
-        }
-        if (operand->type().is_void()) {
-            discarded(*operand, b);
-            leave(b);
-            if (!failed)
-                b.return_void();
-            return;
-        }
-        /* [dcl.init]/17.6.1: an object of class type is made in the
-           caller's object, or in a frame object whose pieces are returned */
-        if (returned.aggregate) {
-            const Passing &p = returned.passing;
-            Value at = result_object.value_or(Value{});
-            /* [class.copy.elision]/1.1: the variable is the result object,
-               not destroyed here (the others are) */
-            if (auto named = returned_variable(*operand);
-                named && is_elided(*named)) {
-                leave(b, true);
-                std::array<Value, 4> pieces{};
-                if (!failed)
-                    b.return_pieces(p, pieces.data());
-                return;
-            }
-            if (in_statement_expression && !elided.empty())
-                refuse(s.where(), "class.copy.elision",
-                       "a return in a statement expression beside a variable "
-                       "made in the result object");
-            if (!result_object)
-                at = temporary(lowered->return_type(), b);
-            initialize_object(*operand, at, false, b);
+        return;
+    }
+    /* [dcl.init]/17.6.1: an object of class type is made in the
+       caller's object, or in a frame object whose pieces are returned */
+    if (returned.aggregate) {
+        const Passing &p = returned.passing;
+        Value at = result_object.value_or(Value{});
+        /* [class.copy.elision]/1.1: the variable is the result object,
+           not destroyed here (the others are) */
+        if (auto named = returned_variable(*operand);
+            named && is_elided(*named)) {
+            leave(b, true);
             std::array<Value, 4> pieces{};
-            if (p.kind == Passing::Kind::Registers)
-                b.load_pieces(p, at, p.align, pieces.data());
-            leave(b);
             if (!failed)
                 b.return_pieces(p, pieces.data());
             return;
         }
-        /* [dcl.init.ref]: a reference result is bound to the operand's
-           glvalue: its address is returned */
-        Scalar scalar = *scalar_of(lowered->return_type());
-        Value value = initial_value(lowered->return_type(), *operand, b);
+        if (in_statement_expression && !elided.empty())
+            refuse(s.where(), "class.copy.elision",
+                   "a return in a statement expression beside a variable "
+                   "made in the result object");
+        if (!result_object)
+            at = temporary(lowered->return_type(), b);
+        initialize_object(*operand, at, false, b);
+        std::array<Value, 4> pieces{};
+        if (p.kind == Passing::Kind::Registers)
+            b.load_pieces(p, at, p.align, pieces.data());
         leave(b);
         if (!failed)
-            b.return_value(b.to_piece(value, scalar));
+            b.return_pieces(p, pieces.data());
         return;
     }
-    }
+    /* [dcl.init.ref]: a reference result is bound to the operand's
+       glvalue: its address is returned */
+    Scalar scalar = *scalar_of(lowered->return_type());
+    Value value = initial_value(lowered->return_type(), *operand, b);
+    leave(b);
+    if (!failed)
+        b.return_value(b.to_piece(value, scalar));
 }
 
 /* [basic.stc.auto]: a local variable's object, a slot of the frame */
@@ -881,7 +917,8 @@ void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b,
 {
     if (c.default_constructor_is_implicit()) {
         if (!c.has_trivial_default_constructor())
-            call_constructor(implicit_member(c, false, !base), at, b, base);
+            call_constructor(implicit_member(c, false, !base), at, b,
+                             default_construction_throws(c), base);
         return;
     }
     /* [dcl.fct.default]/9: "A default argument is evaluated each time the
@@ -898,7 +935,8 @@ void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b,
         return;
     }
     if (constructor->parameters().empty()) {
-        call_constructor(constructor_symbol(*constructor, !base), at, b, base);
+        call_constructor(constructor_symbol(*constructor, !base), at, b,
+                         !non_throwing(*constructor), base);
         return;
     }
     /* [class.default.ctor]/1: "each parameter that is not a function
@@ -928,8 +966,10 @@ void Lowering::default_initialize(Class c, Value at, FunctionBuilder &b,
         pass_argument(*parameter.default_argument, parameter.type, p, arguments,
                       b);
     }
+    before_call(!non_throwing(*constructor), b);
     (void)b.call(callee, abi.signature, arguments.data(), arguments.size(),
                  Scalar::I32, false);
+    b.unwind_to({});
     end_full_expression(mark, b);
 }
 
@@ -940,13 +980,14 @@ void Lowering::destroy(Class c, Value at, FunctionBuilder &b,
                        Optional<BaseSubobject> base)
 {
     if (c.has_nontrivial_destructor())
-        call_constructor(destructor_symbol(c, !base), at, b, base);
+        call_constructor(destructor_symbol(c, !base), at, b,
+                         destruction_throws(c), base);
 }
 
 void Lowering::leave(FunctionBuilder &b, bool result_made)
 {
     destroy_live(0, live.size(), b, result_made);
-    if (lowered && lowered->name().is_destructor())
+    if (lowered && lowered->name().is_destructor() && !subobjects_destroyed)
         destroy_subobjects(*lowered->object_class(), *this_value, b);
 }
 
@@ -958,13 +999,22 @@ void Lowering::leave(FunctionBuilder &b, bool result_made)
    completion of their constructor" */
 void Lowering::destroy_subobjects(Class c, Value at, FunctionBuilder &b)
 {
+    /* (a union has only variant members) */
+    if (c.key() == ClassKey::Union)
+        return;
     OwnedArray<DataMember> members;
     for (Declaration d : c.members())
         if (auto member = d.as_data_member(); member &&
                                               c.key() != ClassKey::Union &&
                                               !member->is_anonymous_union())
             members.append(*member);
+    /* [except.ctor]/3: the ones left are destroyed when one throws */
+    Restore<Optional<uint32_t>> depth(unwinding_depth,
+                                      subobjects_from + guarded_subobjects(c));
     for (DataMember member : std::views::reverse(members)) {
+        if (trivially_destructible(member.type()))
+            continue;
+        unwinding_depth = *unwinding_depth - 1;
         destroy(member.type(), element_address(at, member.offset(), b), b);
     }
     for (BaseClass base : std::views::reverse(c.bases())) {
@@ -973,6 +1023,7 @@ void Lowering::destroy_subobjects(Class c, Value at, FunctionBuilder &b)
         Value place = at;
         if (base.offset)
             place = b.offset(at, static_cast<int64_t>(base.offset));
+        unwinding_depth = *unwinding_depth - 1;
         destroy(base.base, place, b,
                 base_subobject(c, base.base, base.offset, b));
     }
@@ -981,7 +1032,7 @@ void Lowering::destroy_subobjects(Class c, Value at, FunctionBuilder &b)
 /* a call of a constructor without parameters, or a destructor, for the
    object at `at` */
 void Lowering::call_constructor(Symbol constructor, Value at,
-                                FunctionBuilder &b,
+                                FunctionBuilder &b, bool may_throw,
                                 Optional<BaseSubobject> base)
 {
     OwnedArray<Type> parameters;
@@ -996,8 +1047,10 @@ void Lowering::call_constructor(Symbol constructor, Value at,
     abi_signature(Type::fundamental(FundamentalType::Void), parameters, false,
                   true, abi);
     Value callee = b.symbol_address(constructor.reference());
+    before_call(may_throw, b);
     (void)b.call(callee, abi.signature, arguments.data(), count, Scalar::I32,
                  false);
+    b.unwind_to({});
 }
 
 /* [abi:vtable-ctor-vtt]: a base with virtual bases of its own is given its
@@ -1050,6 +1103,7 @@ void Lowering::initialize_base(Class base, Value at,
     else
         default_initialize(base, at, b, subobject);
     end_full_expression(mark, b);
+    constructed(Type::of_class(base), at, subobject);
 }
 
 /* [class.base.init]/9: "In a non-delegating constructor, if a given
@@ -1078,6 +1132,10 @@ void Lowering::initialize_subobjects(Class c, Value at,
             uint32_t mark = live.size();
             initialize_object(*target, at, false, b, base);
             end_full_expression(mark, b);
+            /* [except.ctor]/4: "if the compound-statement of the
+               function-body of a delegating constructor for an object exits
+               via an exception, the object's destructor is invoked" */
+            constructed(Type::of_class(c), at, base);
             this_value = outer;
             return;
         }
@@ -1149,15 +1207,16 @@ void Lowering::initialize_members(Class c, Value at,
         uint32_t mark = live.size();
         /* [expr.prim.this]/3: `this` in a default member initializer is of
            the class the member is of, an anonymous one too */
-        Optional<Value> constructed = this_value;
+        Optional<Value> object = this_value;
         if (initializer == member->default_initializer())
             this_value = at;
         if (initializer)
             initialize_member(*member, *initializer, place, false, b);
         else
             default_initialize(type, place, b);
-        this_value = constructed;
+        this_value = object;
         end_full_expression(mark, b);
+        constructed(type, place);
     }
 }
 
@@ -1276,8 +1335,29 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Assignment:
         (void)assign(e, b);
         return;
+    case ExpressionKind::New:
+        (void)new_expression(e, b);
+        return;
+    case ExpressionKind::Delete:
+        delete_expression(e, b);
+        return;
+    case ExpressionKind::Destroy:
+        destructor_call(e, b);
+        return;
+    case ExpressionKind::Throw:
+        throw_expression(e, b);
+        return;
+    case ExpressionKind::TypeId:
+        (void)type_information(e, b);
+        return;
+    case ExpressionKind::DynamicCast:
+        (void)dynamic_cast_value(e, b);
+        return;
     case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
+    /* (a coroutine's: its body is not lowered) */
+    case ExpressionKind::Await:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
@@ -1294,6 +1374,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Name:
     case ExpressionKind::MemberAddress:
     case ExpressionKind::This:
+    case ExpressionKind::Caught:
     case ExpressionKind::Assigned:
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
@@ -1462,10 +1543,16 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
             signature.parameter(p.scalar, true);
         pass_argument(argument, type, p, arguments, b);
     }
+    /* [except.spec]/6.1: the function called, or the pointer's type */
+    if (named)
+        before_call(!non_throwing(*named), b);
+    else
+        before_call(!e.callee_type().is_noexcept(), b);
     if (has_result && result.aggregate) {
         std::array<Value, 4> pieces{};
         b.call(callee, signature, arguments.data(), arguments.size(),
                &result.passing, pieces.data());
+        b.unwind_to({});
         if (result.passing.kind == Passing::Kind::Registers)
             b.store_pieces(result.passing, destination,
                            context.layout(returns)->alignment, pieces.data());
@@ -1476,6 +1563,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         result_scalar = result.scalar;
     Value value = b.call(callee, signature, arguments.data(), arguments.size(),
                          result_scalar, has_result);
+    b.unwind_to({});
     if (!has_result)
         return b.integer(vir::Type::I32, 0);
     return b.from_piece(value, result_scalar);
@@ -1562,23 +1650,30 @@ void Lowering::explicit_instantiation(Function f)
     if (symbols[f.index()] || !f.body())
         return;
     OwnedBuffer name;
-    Mangler(context, name.get()).symbol(f);
+    Mangler mangler(context, name.get());
+    mangler.symbol(f);
+    bool local = unit_local(f, mangler);
     /* [temp.explicit]/2, [abi:vague]: an explicit instantiation's
        definition is weak; [temp.expl.spec]: an explicit specialization's
        is this unit's alone, unless declared inline */
     Symbol made;
-    if (has_local_symbol(f))
-        made = back_end.defined_function(name.data(), name.size(), true);
-    else if (f.explicitly() == Explicitly::Specialized && f.is_inline())
-        made = back_end.inline_function(name.data(), name.size());
-    else if (f.explicitly() == Explicitly::Specialized)
-        made = back_end.defined_function(name.data(), name.size(), false);
+    if (f.explicitly() == Explicitly::Specialized && f.is_inline())
+        made = back_end.inline_function(name.data(), name.size(), local);
+    else if (f.explicitly() == Explicitly::Specialized || local)
+        made = back_end.defined_function(name.data(), name.size(), local);
     else
         made =
             back_end.explicitly_instantiated_function(name.data(), name.size());
     symbols[f.index()] = made;
     symbol_attributes(f, made);
     inline_used.append(f);
+}
+
+/* an entity of this unit alone, itself or by what its name says (an argument
+   of a specialization around it) */
+bool Lowering::unit_local(Declaration entity, const Mangler &name)
+{
+    return name.unit_local() || has_local_symbol(entity);
 }
 
 Symbol Lowering::function_symbol(Function f)
@@ -1605,7 +1700,7 @@ Symbol Lowering::function_symbol(Function f)
         context.not_yet(f.where(), "ext:gnu_attributes",
                         "a call of a gnu_inline and always_inline function");
     bool emitted = false;
-    Symbol made = variant_symbol(f, has_local_symbol(f), name, emitted);
+    Symbol made = variant_symbol(f, unit_local(f, mangler), name, emitted);
     if (emitted && made_where_used(f))
         inline_used.append(f);
     symbols[f.index()] = made;
@@ -1617,7 +1712,7 @@ Symbol Lowering::function_symbol(Function f)
    where it is used ([dcl.inline]/6); [abi:vague]: an implicit
    instantiation likewise, in each unit that uses it; an explicit
    instantiation declaration's is another unit's, not instantiated here
-   ([temp.explicit]/10) */
+   ([temp.explicit]/11) */
 Symbol Lowering::variant_symbol(Optional<Function> f, bool local,
                                 const OwnedBuffer &name, bool &emitted)
 {
@@ -1644,9 +1739,10 @@ Symbol Lowering::constructor_symbol(Function f, bool complete)
         if (made.function == f)
             return made.symbol;
     OwnedBuffer name;
-    Mangler(context, name.get()).complete_constructor_symbol(f);
+    Mangler mangler(context, name.get());
+    mangler.complete_constructor_symbol(f);
     bool emitted = false;
-    Symbol symbol = variant_symbol(f, has_local_symbol(f), name, emitted);
+    Symbol symbol = variant_symbol(f, unit_local(f, mangler), name, emitted);
     complete_constructors.append(
         {.function = f, .symbol = symbol, .emitted = emitted});
     return symbol;
@@ -1779,7 +1875,10 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     /* [expr.post.incr]/1: "The value computation of the ++ expression is
        sequenced before the modification of the operand object" */
     case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
+    /* (a coroutine's: its body is not lowered) */
+    case ExpressionKind::Await:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:
@@ -1788,6 +1887,16 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::Requires:
     case ExpressionKind::Requirement:
         VBUG("a template's dependent expression lowered");
+    case ExpressionKind::New:
+        return new_expression(e, b);
+    case ExpressionKind::DynamicCast:
+        return dynamic_cast_value(e, b);
+    /* (void prvalues: evaluated for their effects) */
+    case ExpressionKind::Delete:
+    case ExpressionKind::Destroy:
+    case ExpressionKind::Throw:
+        discarded(e, b);
+        return b.integer(vir::Type::I32, 0);
     case ExpressionKind::PostIncrement:
         (void)assign(e.operand(), b);
         return last_old_left.value_or(Value{});
@@ -1817,6 +1926,8 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         if (assignment && assignment->old_left)
             return *assignment->old_left;
         break;
+    case ExpressionKind::TypeId:
+    case ExpressionKind::Caught:
     case ExpressionKind::Literal:
     case ExpressionKind::StringLiteral:
     case ExpressionKind::Name:
@@ -1919,13 +2030,17 @@ Value Lowering::conditional(Expression e, Chosen what, FunctionBuilder &b)
             operand.accessed_member().bit_width())
             refuse(operand.where(), "expr.cond",
                    "lowering a conditional lvalue that is a bit-field");
-        if (what == Chosen::Address)
+        if (operand.type().is_void())
+            discarded(operand, b);
+        else if (what == Chosen::Address)
             value = address(operand, b);
         else if (what == Chosen::Read)
             value = read(operand, *scalar, b);
         else
             value = expression(operand, b);
-        b.store(result, value);
+        /* [expr.cond]/2.1: a throw-expression has no value */
+        if (!b.is_terminated() && !operand.type().is_void())
+            b.store(result, value);
         end_conditional_arm(paths, first, b);
     }
     return b.load(result);
@@ -2422,6 +2537,17 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::MemberAddress:
     case ExpressionKind::Constant:
         return address_value(e.constant(), e.where(), b);
+    case ExpressionKind::TypeId:
+        return type_information(e, b);
+    case ExpressionKind::DynamicCast:
+        return dynamic_cast_value(e, b);
+    /* [except.throw]/3 */
+    case ExpressionKind::Caught:
+        return *caught_object;
+    case ExpressionKind::New:
+    case ExpressionKind::Delete:
+    case ExpressionKind::Destroy:
+    case ExpressionKind::Throw:
     case ExpressionKind::BracedList:
     case ExpressionKind::Designated:
     case ExpressionKind::BitCast:
@@ -2445,7 +2571,10 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Unary:
     case ExpressionKind::Logical:
     case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
+    /* (a coroutine's: its body is not lowered) */
+    case ExpressionKind::Await:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
     case ExpressionKind::DependentScopeName:

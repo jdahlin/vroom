@@ -53,10 +53,15 @@ Expression Expression::operand() const
         record.kind == ExpressionKind::Materialize ||
         record.kind == ExpressionKind::BitCast ||
         record.kind == ExpressionKind::PostIncrement ||
+        record.kind == ExpressionKind::DynamicCast ||
         record.kind == ExpressionKind::Indirection)
         return {*home, record.payload.unary.glvalue};
     if (record.kind == ExpressionKind::Unary)
         return {*home, record.payload.unary_operation.operand};
+    if (record.kind == ExpressionKind::Delete)
+        return {*home, record.payload.deallocating.operand};
+    if (record.kind == ExpressionKind::Destroy)
+        return {*home, record.payload.destroying.object};
     if (record.kind == ExpressionKind::Noexcept ||
         record.kind == ExpressionKind::ConstantProbe)
         return {*home, record.payload.noexcept_.operand};
@@ -212,7 +217,8 @@ static Run<ExpressionIndex> call_arguments(const Storage &home,
     if (record.kind == ExpressionKind::MemberCall ||
         record.kind == ExpressionKind::Construct ||
         record.kind == ExpressionKind::Aggregate ||
-        record.kind == ExpressionKind::BracedList)
+        record.kind == ExpressionKind::BracedList ||
+        record.kind == ExpressionKind::Await)
         return record.payload.call.arguments;
     return record.of(ExpressionKind::Call).call.arguments;
 }
@@ -411,6 +417,112 @@ DeclarationIndex Expression::unresolved_before() const
         .unresolved.before;
 }
 
+NewForm Expression::new_form() const
+{
+    return home->expressions[slot].of(ExpressionKind::New).allocating.form;
+}
+
+Optional<Expression> Expression::element_count() const
+{
+    if (!new_form().counted)
+        return none_value;
+    return operand(0);
+}
+
+Optional<Expression> Expression::object_initializer() const
+{
+    NewForm form = new_form();
+    if (!form.initialized)
+        return none_value;
+    return operand(static_cast<uint32_t>(form.counted));
+}
+
+uint32_t Expression::placement_start() const
+{
+    NewForm form = new_form();
+    return static_cast<uint32_t>(form.counted) +
+           static_cast<uint32_t>(form.initialized);
+}
+
+Function Expression::allocation_function() const
+{
+    const auto &made =
+        home->expressions[slot].of(ExpressionKind::New).allocating;
+    return {*home, made.allocation};
+}
+
+Function Expression::deallocation_function() const
+{
+    const Storage::ExpressionRecord &record = home->expressions[slot];
+    if (record.kind == ExpressionKind::New)
+        return {*home, record.payload.allocating.deallocation};
+    return {*home, record.of(ExpressionKind::Delete).deallocating.deallocation};
+}
+
+DeleteForm Expression::delete_form() const
+{
+    return home->expressions[slot].of(ExpressionKind::Delete).deallocating.form;
+}
+
+Type Expression::destroyed_type() const
+{
+    return Type::bound(
+        *home,
+        home->expressions[slot].of(ExpressionKind::Destroy).destroying.named);
+}
+
+bool Expression::destroys_dependent() const
+{
+    return destroyed_type().is_dependent() || operand().is_type_dependent();
+}
+
+bool Expression::destroys_virtually() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::Destroy)
+        .destroying.virtual_;
+}
+
+Class Expression::lambda_type() const
+{
+    return *Declaration(*home, home->expressions[slot]
+                                   .of(ExpressionKind::Lambda)
+                                   .call.function)
+                .as_class();
+}
+
+Optional<Expression> Expression::thrown() const
+{
+    const auto &throwing =
+        home->expressions[slot].of(ExpressionKind::Throw).throwing;
+    if (!throwing.given)
+        return none_value;
+    return Expression(*home, throwing.operand);
+}
+
+Type Expression::identified_type() const
+{
+    return Type::bound(
+        *home,
+        home->expressions[slot].of(ExpressionKind::TypeId).identified.type);
+}
+
+Optional<Expression> Expression::identified_object() const
+{
+    const auto &asked =
+        home->expressions[slot].of(ExpressionKind::TypeId).identified;
+    if (!asked.of_expression)
+        return none_value;
+    return Expression(*home, asked.operand);
+}
+
+bool Expression::identifies_dynamic_type() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::TypeId)
+        .identified.evaluated;
+}
+
 Expression Expression::dependent_object() const
 {
     return {*home, home->expressions[slot]
@@ -429,6 +541,7 @@ bool Expression::is_value_dependent() const
 {
     switch (kind()) {
     case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
@@ -499,13 +612,26 @@ bool Expression::is_value_dependent() const
     case ExpressionKind::Assignment:
         return assigned_object().is_value_dependent() ||
                assigned_operand().is_value_dependent();
-    /* /1: "if any subexpression is value-dependent" */
+    case ExpressionKind::New:
+        if (new_form().dependent)
+            return true;
+        break;
+    case ExpressionKind::Delete:
+        return delete_form().dependent;
+    case ExpressionKind::Destroy:
+        return destroys_dependent();
+    case ExpressionKind::TypeId:
+        if (auto operand = identified_object())
+            return operand->is_type_dependent();
+        return identified_type().is_dependent();
     default:
-        for (Expression operand : operands())
-            if (operand.is_value_dependent())
-                return true;
-        return false;
+        break;
     }
+    /* /1: "if any subexpression is value-dependent" */
+    bool dependent = false;
+    for (Expression operand : operands())
+        dependent = dependent || operand.is_value_dependent();
+    return dependent;
 }
 
 bool Expression::involves_template_parameter() const
@@ -615,7 +741,40 @@ Statement Statement::body() const
     const Storage::StatementRecord &s = home->statements[slot];
     if (s.kind == StatementKind::RangeFor)
         return {*home, s.payload.ranged.body};
+    if (s.kind == StatementKind::Try)
+        return {*home, s.payload.guarded.body};
+    if (s.kind == StatementKind::Handler)
+        return {*home, s.payload.handling.body};
     return {*home, loop_of(s).body};
+}
+
+uint32_t Statement::handler_count() const
+{
+    return home->statements[slot].of(StatementKind::Try).guarded.handlers.count;
+}
+
+Statement Statement::handler(uint32_t i) const
+{
+    Run<StatementIndex> handlers =
+        home->statements[slot].of(StatementKind::Try).guarded.handlers;
+    check_element(i < handlers.count);
+    return {*home, home->statement_lists[handlers.first.after(i)]};
+}
+
+Optional<Type> Statement::caught_type() const
+{
+    const auto &h = home->statements[slot].of(StatementKind::Handler).handling;
+    if (h.type.form == TypeForm::Fundamental &&
+        h.type.which == FundamentalType::None)
+        return none_value;
+    return Type::bound(*home, h.type);
+}
+
+Optional<Variable> Statement::caught_variable() const
+{
+    return handle<Variable>(
+        *home,
+        home->statements[slot].of(StatementKind::Handler).handling.variable);
 }
 
 Optional<Expression> Statement::increment() const
@@ -1295,6 +1454,11 @@ bool Declaration::has_internal_linkage() const
 bool Declaration::declared_internal() const
 {
     return home->declarations[slot].internal;
+}
+
+bool Function::is_coroutine() const
+{
+    return record().coroutine;
 }
 
 bool Function::is_deleted() const
@@ -2160,6 +2324,10 @@ Optional<Declaration> Declaration::instantiated_from() const
 
 bool Declaration::is_pattern() const
 {
+    /* (a template's closure type is never defined, an instance's is, in the
+       same scope) */
+    if (auto c = as_class(); c && c->is_closure())
+        return !c->is_defined();
     for (Optional<Scope> s = scope(); s; s = s->enclosing()) {
         if (s->is_template_parameters())
             return true;
@@ -2526,14 +2694,29 @@ bool Class::declares_copy_constructor() const
     return record().copy_constructor_declared;
 }
 
+bool Class::is_closure() const
+{
+    return static_cast<bool>(record().closure);
+}
+
+Optional<Closure> Class::closure() const
+{
+    if (auto at = record().closure)
+        return Closure(*home, *at);
+    return none_value;
+}
+
 /* [dcl.init.aggr]/1.1, /1.4: "no user-declared or inherited
    constructors", no private or protected direct non-static data member,
    no virtual, private or protected direct base class */
 bool Class::is_aggregate() const
 {
-    bool aggregate = !has_constructors() && !is_polymorphic() &&
-                     (data_member_access() &
-                      ~static_cast<uint8_t>(MemberAccess::Public)) == 0;
+    /* ([expr.prim.lambda.closure]/1: "The closure type is not an aggregate
+       type") */
+    bool aggregate =
+        !is_closure() && !has_constructors() && !is_polymorphic() &&
+        (data_member_access() & ~static_cast<uint8_t>(MemberAccess::Public)) ==
+            0;
     for (BaseClass base : bases())
         aggregate =
             aggregate && base.access == MemberAccess::Public && !base.virtual_;
@@ -3255,6 +3438,13 @@ Optional<FunctionType> Type::compound_as_function_type() const
     if (!record || home->compound_types[*record].kind != CompoundKind::Function)
         return none_value;
     return FunctionType(*this);
+}
+
+bool Type::is_undeduced() const
+{
+    auto record = stored_.compound_record();
+    return record &&
+           home->compound_types[*record].kind == CompoundKind::Dependent;
 }
 
 Type FunctionType::return_type() const

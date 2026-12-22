@@ -39,6 +39,19 @@ Analysed<Statement> StatementRules::jump_statement(syntax::Jump written)
 Analysed<Statement> StatementRules::return_statement(syntax::Jump written)
 {
     SyntaxElement operand = syntax::return_operand(written);
+    /* [except.handle]/13 */
+    if (context.nesting.constructor_handler)
+        return context.ill_formed(written, "except.handle",
+                                  "return in the catch of a function try "
+                                  "block of a constructor is illegal");
+    /* [stmt.return.coroutine]/1: "A coroutine shall not enclose a return
+       statement ([stmt.return])." */
+    if (context.coroutine.promise)
+        return context.ill_formed(written, "stmt.return.coroutine",
+                                  "return statement not allowed in "
+                                  "coroutine; did you mean 'co_return'?");
+    if (!context.coroutine.returns)
+        context.coroutine.returns = context.location(written);
     uint32_t binaries = context.binary_count();
     Optional<Expression> value;
     if (operand) {

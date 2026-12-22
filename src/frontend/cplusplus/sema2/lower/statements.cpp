@@ -23,10 +23,15 @@ using codegen::gen::Value;
 void Lowering::destroy_live(uint32_t first, uint32_t last, FunctionBuilder &b,
                             bool result_made)
 {
+    Restore<Optional<uint32_t>> depth(unwinding_depth);
     for (uint32_t i = last; i > first; i--) {
+        /* (a copy: lowering a cleanup may append) */
         LiveObject object = live[i - 1];
-        if (!result_made || !object.is_result)
-            destroy_object(object, b);
+        if (object.unwinding_only || (result_made && object.is_result))
+            continue;
+        /* (one that throws unwinds through those around it) */
+        unwinding_depth = i - 1;
+        clean_up(object, b);
     }
 }
 

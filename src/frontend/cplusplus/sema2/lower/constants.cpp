@@ -16,9 +16,18 @@ using codegen::gen::FunctionBuilder;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
-/* [abi:vtable-components]: past the offset to top and the typeinfo
-   pointer */
-static constexpr int64_t address_point = 16;
+/* where the virtual table pointer of the subobject of class `of` at `offset`
+   in a complete object of class `dynamic` points, from its virtual table's
+   start */
+static int64_t address_point(Class dynamic, Class of, uint64_t offset)
+{
+    /* [abi:vtable-components]: past the offset to top and the typeinfo
+       pointer, unless offsets of virtual bases are before them */
+    if (!offset && !dynamic.has_virtual_bases())
+        return 16;
+    VtableLayout layout({.of = dynamic, .within = dynamic});
+    return int64_t{8} * layout.address_point(of, offset);
+}
 
 /* the symbol of what an address designates, none (refused at `at`) of
    what has none */
@@ -146,7 +155,9 @@ void Lowering::contents(Symbol symbol, ConstantView kept, Location at)
             return false;
         int64_t addend = pointed.offset();
         if (place.kind == ValuePlace::Kind::VirtualTablePointer)
-            addend = address_point;
+            addend = address_point(
+                *context.declaration(pointed.declaration()).as_class(),
+                *place.type.as_class(), pointed.offset());
         relocations.append({.offset = place.offset,
                             .reference = target->reference(),
                             .addend = addend,

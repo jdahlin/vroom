@@ -86,6 +86,7 @@ Analysed<Expression> StatementRules::label_address(GnuLabelAddress written)
 
 Expression StatementRules::address_of_label(Location at, Name name)
 {
+    context.label_addresses.append(at);
     return new (context) LabelAddressNode(
         at, label_named(name, at, true),
         context.pointer_to(Type::fundamental(FundamentalType::Void)));

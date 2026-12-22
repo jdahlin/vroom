@@ -52,6 +52,8 @@ struct Run {
     char *standard = nullptr; /* -std=c++20 or -std=gnu++20 */
     char *defines = nullptr;  /* its -D and -U options, space-separated */
     Array<int> errors;        /* clang's error lines */
+    Array<int>
+        syntax; /* ... of those its parser reports: an error of ours there is right */
     Outcome outcome = Outcome::NotYet;
     char *detail = nullptr; /* not-yet: the subclause; wrong: the lines */
     Array<char *>
@@ -293,7 +295,11 @@ void run_one(Run &r)
             break;
         line = next + 1;
     }
-    bool same = lines.n == r.errors.n;
+    int counted = 0;
+    for (int i = 0; i < lines.n; i++)
+        if (contains(r.errors, lines.v[i]) || !contains(r.syntax, lines.v[i]))
+            counted++;
+    bool same = counted == r.errors.n;
     for (int i = 0; same && i < r.errors.n; i++)
         same = contains(lines, r.errors.v[i]);
     if (same) {
@@ -419,8 +425,8 @@ bool runs_load(const Host &h)
         char *next = strchr(line, '\n');
         if (next)
             *next = 0;
-        /* TEST TAB OPTIONS TAB err=LINES|skip=WHY ... */
-        std::array<char *, 3> f = {};
+        /* TEST TAB OPTIONS TAB err=LINES|skip=WHY [TAB syn=LINES ...] */
+        std::array<char *, 4> f = {};
         size_t k = 0;
         for (char *rest = line; rest && k < f.size();) {
             f[k++] = rest;
@@ -432,7 +438,7 @@ bool runs_load(const Host &h)
             }
         }
         char *standard = nullptr;
-        if (*line != '#' && k == 3)
+        if (*line != '#' && k >= 3)
             standard = cxx20(f[1]);
         if (standard && !strncmp(f[2], "err=", 4)) {
             int same_test = 0;
@@ -451,6 +457,8 @@ bool runs_load(const Host &h)
             r.standard = standard;
             r.defines = defines_of(f[1]);
             numbers_read(f[2] + 4, &r.errors);
+            if (f[3] && !strncmp(f[3], "syn=", 4))
+                numbers_read(f[3] + 4, &r.syntax);
         }
         if (!next)
             break;

@@ -427,13 +427,20 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
             }
         }
         SourcePosition p = position(d.where());
+        /* (a closure type "(lambda at ...)") */
         const char *how = "(unnamed ";
-        if (auto class_ = d.as_class())
+        const char *what = kind;
+        if (auto class_ = d.as_class()) {
             if (auto object = class_->anonymous_object();
                 object && object->as_data_member())
                 how = "(anonymous ";
+            if (class_->is_closure()) {
+                how = "(";
+                what = "lambda";
+            }
+        }
         out.append(how);
-        out.append(kind);
+        out.append(what);
         out.append(" at ");
         out.append(p.file_name);
         out.append(":");

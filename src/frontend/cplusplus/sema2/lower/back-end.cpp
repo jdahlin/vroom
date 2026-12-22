@@ -37,6 +37,25 @@ bool BackEnd::rtti() const
     return cc::ast_builder_options(&unit)->rtti != 0;
 }
 
+bool BackEnd::exceptions() const
+{
+    return cc::ast_builder_exceptions_enabled(&unit) &&
+           !cc::ast_builder_exceptions_ms(&unit);
+}
+
+BackEnd::ExceptionSymbols BackEnd::exception_symbols()
+{
+    cc::ast_builder_exceptions_ready(&unit, true);
+    uint32_t personality = 0;
+    uint32_t begin_catch = 0;
+    uint32_t terminate = 0;
+    cc::ast_builder_exception_symbols(&unit, &personality, &begin_catch,
+                                      &terminate);
+    return {.personality = Symbol(personality),
+            .begin_catch = Symbol(begin_catch),
+            .terminate = Symbol(terminate)};
+}
+
 bool BackEnd::windows() const
 {
     return cc::ast_builder_options(&unit)->target == pp::PpWin64;

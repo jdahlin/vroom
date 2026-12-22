@@ -14,6 +14,7 @@
  */
 #include "implicit-conversion-sequence.h"
 #include "../class/special-members.h"
+#include "../expression/lambda.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
 #include "overloaded-address.h"

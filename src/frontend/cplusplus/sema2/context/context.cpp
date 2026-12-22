@@ -230,6 +230,16 @@ void Context::enter_function(Type returns, ParameterList parameters,
     }
 }
 
+bool Context::in_template() const
+{
+    if (instantiating)
+        return false;
+    bool within = false;
+    for (Optional<Scope> s = current; s; s = s->enclosing())
+        within = within || s->is_template_parameters();
+    return within;
+}
+
 DeclarationIndex Context::next_declaration() const
 {
     return storage.declarations.next();

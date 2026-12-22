@@ -37,6 +37,8 @@ struct TemplateParameter {
     /* ... which is written with a dependent template-id of an alias
        template and is the same whatever its arguments ([temp.alias]/2) */
     bool type_written_dependent = false;
+    /* [dcl.spec.auto]/2: of a parameter declared with auto */
+    bool invented = false;
     /* [temp.param]/18: a template parameter pack */
     bool pack = false;
     /* [temp.param]/12: where its default template-argument is, from this

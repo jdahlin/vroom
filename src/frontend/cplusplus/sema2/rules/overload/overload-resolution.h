@@ -108,6 +108,9 @@ class OverloadResolution
        built-in one is chosen, or no candidate considered is viable */
     Analysed<Optional<Function>>
     best_operator(ScratchFrame<ConversionSequence> &sequences);
+    /* [dcl.fct.def.coroutine]/4, /9: whether any candidate is viable (other
+       arguments are tried when none is) */
+    Analysed<bool> any_viable();
     /* the candidate best_operator() chose */
     Candidate chosen() const
     {

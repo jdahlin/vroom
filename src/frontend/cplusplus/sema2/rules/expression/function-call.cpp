@@ -7,12 +7,14 @@
 #include "../template/templates.h"
 #include "../class/special-members.h"
 #include "../../context/specializations.h"
+#include "../basic/allocation-functions.h"
 #include "expressions.h"
 #include "../overload/overloaded-address.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/argument-dependent-lookup.h"
 #include "../basic/name-lookup.h"
 #include "../class/access.h"
+#include "../class/member-lookup.h"
 #include "constant-expression.h"
 #include "../basic/qualified-lookup.h"
 #include "../declaration/declarations.h"
@@ -29,6 +31,9 @@ namespace cplusplus::sema2
 Analysed<Expression>
 ExpressionRules::postfix_operation(PostfixOperation written)
 {
+    /* (first: the keyword reads as a simple-type-specifier too) */
+    if (auto identification = written.typeid_operation())
+        return type_identification(identification);
     if (auto call = written.call()) {
         if (call.callee().keyword() != StandardKeyword::None ||
             call.callee().extension_keyword() != ExtensionKeyword::None)
@@ -265,7 +270,8 @@ Analysed<Expression> ExpressionRules::template_id_call(
         Expression unresolved = new (context)
             UnresolvedNameNode(id, name, scope, context.next_declaration(),
                                unresolved_id, qualifier);
-        return dependent_call(written.node, unresolved, arguments);
+        return dependent_call(context.location(written.node), unresolved,
+                              arguments);
     }
     /* [over.call.func]/3: "the implied object argument is (*this)" */
     auto object = implied_object(context.location(id), found);
@@ -300,6 +306,11 @@ ExpressionRules::function_call(PostfixOperationCall written)
     if (!name_written.is_token() &&
         PostfixOperation::accepts(name_written.kind()))
         if (auto access = PostfixOperation(name_written).member_access()) {
+            auto destroyed = destructor_call(written, access);
+            if (!destroyed)
+                return destroyed.failure();
+            if (*destroyed)
+                return **destroyed;
             auto looked_up = member_lookup(access);
             if (!looked_up)
                 return looked_up.failure();
@@ -313,7 +324,8 @@ ExpressionRules::function_call(PostfixOperationCall written)
         auto target = member_expression(*member);
         if (!target)
             return target.failure();
-        return dependent_call(written.node, *target, arguments);
+        return dependent_call(context.location(written.node), *target,
+                              arguments);
     }
     if (member) {
         bool functions = true;
@@ -328,7 +340,8 @@ ExpressionRules::function_call(PostfixOperationCall written)
                                        "type-dependent arguments");
             Expression target = new (context) DependentMemberNode(
                 member->place, member->object, member->name, false);
-            return dependent_call(written.node, target, arguments);
+            return dependent_call(context.location(written.node), target,
+                                  arguments);
         }
         if (functions)
             return member_function_call(
@@ -379,8 +392,9 @@ ExpressionRules::function_call(PostfixOperationCall written)
             return looked_up.failure();
         LookupResult found = *looked_up;
         if (found.base_using())
-            return dependent_call(
-                written.node, dependent_base_member(name_written), arguments);
+            return dependent_call(context.location(written.node),
+                                  dependent_base_member(name_written),
+                                  arguments);
         /* [temp.dep.candidate]: a name called with a type-dependent
            argument is looked up again at instantiation, by ADL too, from
            where it was written ([temp.res]/10: the functions declared
@@ -391,7 +405,8 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 dependent_arguments ||
                 associates_current_instantiation(argument.type());
         /* [impl.clang]: a builtin, which no declaration names */
-        if (found.empty() && !dependent_arguments) {
+        if (found.empty() && !dependent_arguments &&
+            name_written.is_identifier()) {
             auto builtin =
                 builtin_call(name_written, context.location(name_written), name,
                              arguments, written_arguments);
@@ -419,7 +434,8 @@ ExpressionRules::function_call(PostfixOperationCall written)
             Expression unresolved = new (context)
                 UnresolvedNameNode(name_written, name, context.scope(),
                                    context.next_declaration());
-            return dependent_call(written.node, unresolved, arguments);
+            return dependent_call(context.location(written.node), unresolved,
+                                  arguments);
         }
         if (dependent_arguments && parenthesized && !found.empty() &&
             (found.first()->as_function() || found.first()->as_template()))
@@ -543,7 +559,8 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 auto target = expression(name_written);
                 if (!target)
                     return target.failure();
-                return dependent_call(written.node, *target, arguments);
+                return dependent_call(context.location(written.node), *target,
+                                      arguments);
             }
         }
         if (region) {
@@ -552,6 +569,13 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 QualifiedNameRules(context).lookup(*region, name, identifier);
             if (!found)
                 return found.failure();
+            if (found->empty() && is_unknown_specialization(*region)) {
+                auto target = expression(name_written);
+                if (!target)
+                    return target.failure();
+                return dependent_call(context.location(written.node), *target,
+                                      arguments);
+            }
             if (found->empty())
                 return not_found_in(context, identifier, *region, "member");
             /* [class.static]/1: "A static member s of class X may be
@@ -912,6 +936,16 @@ ExpressionRules::resolved_call(OverloadResolution &resolution,
     if (converted.size() == 1)
         if (auto same = library_identity(place, *best, converted[0]))
             return *same;
+    /* (its definition is needed now that it is called) */
+    if (is_library_identity(context, *best)) {
+        if (!library_identity_signature(*best))
+            return context.ill_formed(place, "impl.clang",
+                                      "unsupported signature for '{}'",
+                                      Declaration(*best));
+        if (Checked defined = TemplateRules(context).use(*best, place);
+            !defined && defined.failure().why != Failure::Diagnosed)
+            return defined.failure();
+    }
     Expression call = new (context) CallExpression(place, *best, converted);
     if (best->constexpr_kind() != ConstexprKind::Consteval)
         return call;
@@ -1049,16 +1083,17 @@ ExpressionRules::call_through(PostfixOperationCall call,
         auto target = operand_of_target(callee);
         if (!target)
             return target.failure();
-        bool dependent = target->is_type_dependent();
+        /* [temp.dep.expr]/3 */
+        bool dependent = false;
         for (Expression argument : arguments)
             dependent = dependent || argument.is_type_dependent();
-        /* [temp.dep.expr]/3 */
-        if (target->is_type_dependent() ||
-            (dependent && target->kind() == ExpressionKind::OverloadSet))
-            return dependent_call(call.node, *target, arguments);
-        if (target->kind() == ExpressionKind::OverloadSet)
+        if (target->kind() == ExpressionKind::OverloadSet &&
+            !target->is_type_dependent() && !dependent)
             return overload_set_call(callee, *target, arguments, written);
-        return call_through(call, *target, arguments, written);
+        analysed = *target;
+        if (dependent && target->kind() == ExpressionKind::OverloadSet)
+            return dependent_call(context.location(call.node), *target,
+                                  arguments);
     }
     /* [temp.dep.expr]/1: made at instantiation; [temp.variadic]/7: so is
        one of as many arguments as a pack has elements */
@@ -1068,7 +1103,7 @@ ExpressionRules::call_through(PostfixOperationCall call,
                     (argument.kind() == ExpressionKind::Dependent &&
                      argument.dependent_form() == DependentForm::Expansion);
     if (dependent)
-        return dependent_call(callee, *analysed, arguments);
+        return dependent_call(context.location(callee), *analysed, arguments);
     return called_value({.callee = callee,
                          .at = context.location(callee),
                          .parenthesis = context.location(call.parenthesis()),
@@ -1076,14 +1111,19 @@ ExpressionRules::call_through(PostfixOperationCall call,
                         *analysed, arguments, written);
 }
 
+/* ... `target` its value, of a call written or instantiated */
 Analysed<Expression>
 ExpressionRules::called_value(const CallPlace &place, Expression target,
                               const ScratchFrame<Expression> &arguments,
                               const ScratchFrame<SyntaxElement> &written)
 {
     Type type = target.type();
-    /* [temp.dep.expr]/1: called at instantiation */
-    if (target.is_type_dependent())
+    /* [temp.dep.expr]/1: of a type-dependent callee or argument, called at
+       instantiation */
+    bool dependent = target.is_type_dependent();
+    for (Expression argument : arguments)
+        dependent = dependent || argument.is_type_dependent();
+    if (dependent)
         return dependent_call(place.at, target, arguments);
     /* [over.call.object]: an object of class type is called by its
        operator() or a surrogate call function */

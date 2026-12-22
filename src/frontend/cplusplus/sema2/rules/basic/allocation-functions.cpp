@@ -1,0 +1,271 @@
+/*
+ * allocation-functions.cpp: [basic.stc.dynamic] (the header's).
+ */
+#include "allocation-functions.h"
+#include "../class/access.h"
+#include "../class/member-lookup.h"
+#include "../template/templates.h"
+
+namespace cplusplus::sema2
+{
+
+/* [replacement.functions]/2: one of the signatures <new> declares that a
+   program may replace: std::size_t or void*, then a size (of a
+   deallocation function), std::align_val_t and const std::nothrow_t&,
+   each optional */
+static bool replaceable(Context &context, Name name, ParameterList parameters)
+{
+    AllocationTypes types = allocation_types(context);
+    uint32_t i = 0;
+    bool nothrow = false;
+    for (Parameter parameter : parameters) {
+        if (i++ == 0)
+            continue;
+        Type type = parameter.type.unqualified();
+        if (nothrow)
+            return false;
+        if ((name.is_deallocation() && type == types.size) ||
+            (types.align && type == *types.align))
+            continue;
+        auto reference = type.as_reference();
+        if (!reference)
+            return false;
+        auto c = reference->referred().as_class();
+        if (!c || !(Declaration(*c).name() == context.name_of("nothrow_t")))
+            return false;
+        nothrow = true;
+    }
+    return !parameters.variadic();
+}
+
+Checked AllocationRules::declaration(SyntaxElement id, Name name, Type returns,
+                                     ParameterList parameters, bool static_,
+                                     SyntaxElement inline_)
+{
+    Scope scope = context.scope();
+    while (scope.is_template_parameters())
+        scope = *scope.enclosing();
+    auto owner = scope.owner();
+    auto of = Optional<Class>();
+    if (owner)
+        of = owner->as_class();
+    /* [basic.stc.dynamic.allocation]/1: "a program is ill-formed if an
+       allocation function is declared in a namespace scope other than
+       global scope or declared static in global scope"; the messages are
+       clang's */
+    if (!of && !scope.is_global())
+        return context.ill_formed(id, "basic.stc.dynamic.allocation",
+                                  "'{}' cannot be declared inside a "
+                                  "namespace",
+                                  name);
+    if (!of && static_)
+        return context.ill_formed(id, "basic.stc.dynamic.allocation",
+                                  "'{}' cannot be declared static in global "
+                                  "scope",
+                                  name);
+    /* [replacement.functions]/3: "The program’s declarations shall not be
+       specified as inline.  No diagnostic is required." (clang's one) */
+    if (!of && inline_ && replaceable(context, name, parameters))
+        return context.ill_formed(inline_, "replacement.functions",
+                                  "replacement function '{}' cannot be "
+                                  "declared 'inline'",
+                                  name);
+    Type void_ = Type::fundamental(FundamentalType::Void);
+    Type returned = context.pointer_to(void_);
+    if (name.is_deallocation())
+        returned = void_;
+    if (!returns.is_dependent() && !(returns.unqualified() == returned))
+        return context.ill_formed(id, "basic.stc.dynamic.allocation",
+                                  "'{}' must return type '{}'", name, returned);
+    if (parameters.empty())
+        return context.ill_formed(id, "basic.stc.dynamic.allocation",
+                                  "'{}' must have at least one parameter",
+                                  name);
+    Parameter first = *parameters.begin();
+    Type given = first.type.unqualified();
+    if (given.is_dependent())
+        return done;
+    if (!name.is_deallocation()) {
+        /* "The first parameter shall have type std::size_t.  The first
+           parameter shall not have an associated default argument" */
+        Type size = Type::fundamental(context.size_type());
+        if (!(given == size))
+            return context.ill_formed(id, "basic.stc.dynamic.allocation",
+                                      "'{}' takes type size_t ('{}') as first "
+                                      "parameter",
+                                      name, size);
+        if (first.default_argument)
+            return context.ill_formed(id, "basic.stc.dynamic.allocation",
+                                      "parameter of '{}' cannot have a default "
+                                      "argument",
+                                      name);
+        return done;
+    }
+    /* [basic.stc.dynamic.deallocation]/2: "A destroying operator delete
+       shall be a class member function named operator delete.", /1: "shall
+       have ... type void*" or, of a destroying one of a class C, C* */
+    Type wanted = context.pointer_to(void_);
+    AllocationTypes types = allocation_types(context);
+    bool destroying = false;
+    uint32_t i = 0;
+    for (Parameter parameter : parameters)
+        if (i++ == 1 && types.destroying &&
+            parameter.type.unqualified() == *types.destroying)
+            destroying = true;
+    if (destroying && !of)
+        return done;
+    if (destroying && name.is_array_allocation())
+        return context.ill_formed(id, "basic.stc.dynamic.deallocation",
+                                  "destroying operator delete can only be a "
+                                  "class member named operator delete");
+    if (destroying)
+        wanted = context.pointer_to(Type::of_class(*of));
+    if (!(given == wanted))
+        return context.ill_formed(id, "basic.stc.dynamic.deallocation",
+                                  "first parameter of '{}' must have type "
+                                  "'{}'",
+                                  name, wanted);
+    return done;
+}
+
+/* one implicit declaration, unless the program declared the function */
+void AllocationRules::implicit_declaration(Location at, Name name,
+                                           CheckedSpan<const Type> parameters)
+{
+    FunctionParameters list = context.parameters_start();
+    for (Type type : parameters)
+        context.add_parameter(list,
+                              {.type = type, .where = at, .name = none_value});
+    /* [basic.stc.dynamic]/2: the deallocation functions noexcept */
+    list.non_throwing = name.is_deallocation();
+    ParameterList given = context.parameter_list(list);
+    for (Declaration d : context.lookup_in(context.global_scope(), name))
+        if (auto f = d.as_function(); f && f->parameters() == given) {
+            context.drop_parameters(list);
+            return;
+        }
+    Type returns = Type::fundamental(FundamentalType::Void);
+    if (!name.is_deallocation())
+        returns = context.pointer_to(returns);
+    (void)context.declare_function(at, name, returns, list, false,
+                                   ConstexprKind::None, false);
+}
+
+void AllocationRules::implicit_declarations(Location at)
+{
+    if (context.allocation_declared == Context::AllocationDeclared::Aligned)
+        return;
+    AllocationTypes types = allocation_types(context);
+    bool plain =
+        context.allocation_declared == Context::AllocationDeclared::None;
+    if (!plain && !types.align)
+        return;
+    EnteredScope global(context, context.global_scope());
+    LinkageSpecified language(context, false, false);
+    Type pointer = context.pointer_to(Type::fundamental(FundamentalType::Void));
+    for (bool array : {false, true}) {
+        Name new_ = Name::allocation(false, array);
+        Name delete_ = Name::allocation(true, array);
+        std::array<Type, 3> list{types.size, types.size, types.size};
+        if (plain) {
+            implicit_declaration(at, new_, {list.data(), 1});
+            list[0] = pointer;
+            implicit_declaration(at, delete_, {list.data(), 1});
+            implicit_declaration(at, delete_, {list.data(), 2});
+        }
+        if (types.align) {
+            list = {types.size, *types.align, *types.align};
+            implicit_declaration(at, new_, {list.data(), 2});
+            list[0] = pointer;
+            implicit_declaration(at, delete_, {list.data(), 2});
+            list[1] = types.size;
+            implicit_declaration(at, delete_, {list.data(), 3});
+        }
+    }
+    context.allocation_declared = Context::AllocationDeclared::Plain;
+    if (types.align)
+        context.allocation_declared = Context::AllocationDeclared::Aligned;
+}
+
+Analysed<AllocationRules::Found>
+AllocationRules::lookup(Name name, Optional<Class> c, Location at)
+{
+    if (c) {
+        /* [class.free]/2, [expr.new]/12: "If this lookup fails to find the
+           name ... the allocation function's name is looked up in the
+           global scope" */
+        auto found = MemberLookupRules(context).lookup(*c, name, at);
+        if (!found)
+            return found.failure();
+        if (!found->found.empty())
+            return Found{.functions = found->found, .in_class = true};
+    }
+    implicit_declarations(at);
+    return Found{.functions = context.lookup_in(context.global_scope(), name),
+                 .in_class = false};
+}
+
+Analysed<Function> AllocationRules::usual(Deallocated of, Location at)
+{
+    Name name = Name::allocation(true, of.array);
+    auto found = lookup(name, of.of, at);
+    if (!found)
+        return found.failure();
+    AllocationTypes types = allocation_types(context);
+    auto chosen =
+        usual_deallocation(found->functions, types,
+                           {.sized = of.sized && !found->in_class,
+                            .aligned = of.aligned,
+                            .destroying = of.destroying && found->in_class});
+    if (!chosen) {
+        /* (at namespace scope the implicit ones are always found) */
+        if (!of.of)
+            return context.not_yet(at, "expr.delete",
+                                   "a program without a usual deallocation "
+                                   "function");
+        Declaration owner = *of.of;
+        return context.ill_formed(
+            at, "expr.delete", "no suitable member '{}' in '{}'", name, owner);
+    }
+    /* [dcl.fct.def.delete]/2 */
+    if (chosen->is_deleted()) {
+        Failed failed = context.ill_formed(at, "dcl.fct.def.delete",
+                                           "attempt to use a deleted function");
+        context.note(chosen->where(),
+                     "'{}' has been explicitly marked deleted here",
+                     Declaration(*chosen));
+        return failed;
+    }
+    if (found->in_class)
+        if (Checked checked = AccessRules(context).accessible(at, *chosen);
+            !checked)
+            return checked.failure();
+    /* [temp.inst]/4 */
+    if (Checked defined = TemplateRules(context).define(*chosen); !defined)
+        return defined.failure();
+    return *chosen;
+}
+
+bool AllocationRules::array_cookie(Type element)
+{
+    while (auto array = element.as_array())
+        element = array->element();
+    auto c = element.as_class();
+    if (!c)
+        return false;
+    if (c->has_nontrivial_destructor())
+        return true;
+    AllocationTypes types = allocation_types(context);
+    auto usual = usual_deallocation(
+        class_deallocation_functions(context, *c, Name::allocation(true, true)),
+        types, {});
+    return usual && usual_parameters(*usual, types)->sized;
+}
+
+bool AllocationRules::new_extended(Type type) const
+{
+    auto layout = context.layout(type);
+    return layout && layout->alignment > 16;
+}
+
+} // namespace cplusplus::sema2

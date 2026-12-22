@@ -16,6 +16,19 @@
 namespace cplusplus::sema2
 {
 
+/* whether a lambda-expression is in `e` */
+static bool holds_lambda(Expression e)
+{
+    if (e.kind() == ExpressionKind::Lambda)
+        return true;
+    if (e.kind() == ExpressionKind::Noexcept)
+        return holds_lambda(e.operand());
+    bool holds = false;
+    for (Expression operand : e.operands())
+        holds = holds || holds_lambda(operand);
+    return holds;
+}
+
 Analysed<Type> DeclarationRules::decltype_specifier(DecltypeSpecifier written)
 {
     Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
@@ -26,6 +39,13 @@ Analysed<Type> DeclarationRules::decltype_specifier(DecltypeSpecifier written)
     auto e = expressions.expression(operand);
     if (!e)
         return e.failure();
+    /* [temp.over.link]/5: two lambda-expressions are never equivalent, which
+       a declared type without them would not say */
+    if (context.scope().is_templated() && e->kind() != ExpressionKind::Lambda &&
+        holds_lambda(*e))
+        return context.not_yet(operand, "temp.over.link",
+                               "decltype of an expression with a "
+                               "lambda-expression in a template");
     /* [temp.type]/4: "If an expression e is type-dependent, decltype(e)
        denotes a unique dependent type."; in a signature, one of any
        operand that involves a template parameter is kept to be substituted,

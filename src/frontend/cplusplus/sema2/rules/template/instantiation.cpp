@@ -21,11 +21,13 @@
 #include "../declaration/declarations.h"
 #include "port/stack-guard.h"
 #include "templates.h"
+#include "../expression/lambda.h"
 #include "../../context/specializations.h"
 #include "../../context/expression-nodes.h"
 #include "../class/special-members.h"
 #include "../declaration/declarations.h"
 #include "../initialization/initialization.h"
+#include "../statement/statements.h"
 
 #include <algorithm>
 
@@ -58,6 +60,9 @@ Checked TemplateRules::define(Function used)
         return known;
     if (used.body())
         return done;
+    if (auto of = used.object_class();
+        of && of->is_closure() && used.name().is_conversion())
+        return LambdaRules(context).define_conversion(used);
     if (!used.specialization() && !used.instantiated_from())
         return done;
     Instantiation before = used.instantiation();
@@ -109,8 +114,9 @@ void TemplateRules::define_constructed_members(uint32_t &next)
                 continue;
             /* [basic.def.odr]/7: "A virtual member function is odr-used if
                it is not pure"; [class.dtor]/12: a destructor, pure too */
-            bool used =
-                f->name().is_destructor() || (f->is_virtual() && !f->is_pure());
+            bool used = f->is_virtual() && !f->is_pure();
+            if (f->name().is_destructor())
+                used = made.destroyed || f->is_virtual();
             if (!used)
                 continue;
             /* (a failure is reported, and the function's state) */
@@ -248,7 +254,8 @@ TemplateRules::function_default_argument(Function used, Expression pattern)
     Optional<Class> made = used.friend_of_instance();
     if (!made)
         made = used.member_of();
-    if (!used.instantiated_from() || !made)
+    /* (a lambda's in a template: the enclosing ones' arguments alone) */
+    if (!made)
         return pattern;
     Substitution substitution(context, used.where());
     if (!enclose(*made, substitution))
@@ -550,11 +557,27 @@ Checked TemplateRules::instantiate_exception(Substitution &substitution,
 Checked TemplateRules::instantiate_body(Substitution &substitution,
                                         Function used, Function pattern)
 {
+    /* (a lambda-expression's body: its captures) */
+    if (auto within =
+            LambdaRules::instantiated_body(used, context.active_lambda())) {
+        Context::LambdaBody lambda = *within;
+        Restore<Optional<Context::LambdaBody &>> body(context.lambda_body,
+                                                      lambda);
+        return substituted_body(substitution, used, pattern);
+    }
+    return substituted_body(substitution, used, pattern);
+}
+
+Checked TemplateRules::substituted_body(Substitution &substitution,
+                                        Function used, Function pattern)
+{
     Optional<Statement> body = pattern.body();
     /* (a template defined after its use: not yet, [temp.point]/7 would
        define it at the end of the translation unit) */
     if (!body)
         return done;
+    /* (the body is analysed all the same, for its own errors) */
+    (void)DeclarationRules::return_type_complete(context, used);
     if (Checked checked =
             DeclarationRules::signature_not_abstract(context, used);
         !checked)
@@ -573,6 +596,7 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
        instantiation is in the template's scope, the parameters of the
        specialization in its function parameter scope */
     EnteredScope template_scope(context, pattern.scope());
+    Restore<uint32_t> evaluated(context.unevaluated, 0);
     substitution.definition = pattern.defined_before();
     ParameterList definition = pattern.definition_parameters();
     OwnedArray<uint32_t> counts;
@@ -674,6 +698,8 @@ bool TemplateRules::enclose(Template of, Substitution &substitution)
 
 bool TemplateRules::enclose(Class made, Substitution &substitution)
 {
+    if (made.is_closure())
+        return enclose(*made.closure(), substitution);
     bool any = false;
     for (Optional<Class> c = made; c;) {
         if (auto pattern = c->instantiation_pattern()) {
@@ -982,7 +1008,8 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
                 made, substitution.declaration(friend_).value_or(friend_));
             continue;
         }
-        auto returns_substituted = substitution.type(function->return_type());
+        auto returns_substituted =
+            substitution.type(function->declared_return_type());
         if (!returns_substituted)
             return returns_substituted.failure();
         Optional<Type> returns = *returns_substituted;
@@ -1230,6 +1257,9 @@ Checked TemplateRules::instantiate_class(Class pattern, Class made)
         context.default_member_initializer(*data, *initializer);
         Specializations(context).instantiation(*data, Instantiation::Used);
     }
+    if (Checked checked = DeclarationRules::exceptions_no_laxer(context, made);
+        !checked)
+        return checked;
     if (Checked compared = ComparisonRules(context, made).define(made);
         !compared)
         return compared;
@@ -1262,11 +1292,14 @@ Checked TemplateRules::member_initializer(DataMember member)
     if (enclose(of, substitution)) {
         EnteredScope body(context, of.members());
         MemberInitializerScope scope(context, of);
+        ClosureIndex closures = context.next_closure();
         auto value = substitution.expression(*member.default_initializer());
-        if (value)
+        if (value) {
+            context.closures_written_in(closures, member, 0);
             context.default_member_initializer(member, *value);
-        else
+        } else {
             made = value.failure();
+        }
     } else {
         made = context.not_yet(member.where(), "temp.inst",
                                "this default member initializer");
@@ -1453,7 +1486,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             return done;
         if (member.name().is_destructor() && made.destructor())
             return done;
-        auto returns_substituted = substitution.type(function->return_type());
+        auto returns_substituted =
+            substitution.type(function->declared_return_type());
         if (!returns_substituted)
             return returns_substituted.failure();
         Optional<Type> returns = *returns_substituted;
@@ -1529,7 +1563,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         Function pattern = *t->pattern()->as_function();
         DeclaratorScope in(context, context.scope(),
                            object_of_declaration(made, pattern));
-        auto returns_substituted = substitution.type(pattern.return_type());
+        auto returns_substituted =
+            substitution.type(pattern.declared_return_type());
         if (!returns_substituted)
             return returns_substituted.failure();
         Optional<Type> returns = *returns_substituted;

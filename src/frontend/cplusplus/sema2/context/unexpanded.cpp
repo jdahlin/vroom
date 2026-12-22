@@ -4,6 +4,8 @@
  * over a type or an expression that stops at the expansions inside it.
  */
 #include "unexpanded.h"
+#include "../model/closure.h"
+#include "../model/statement.h"
 
 namespace cplusplus::sema2
 {
@@ -19,10 +21,17 @@ static void add(OwnedArray<UnexpandedPack> &packs,
     packs.append({.parameter = position, .variable = none_value});
 }
 
+bool names_pack(Declaration named)
+{
+    if (auto variable = named.as_variable())
+        return variable->type().as_pack_expansion().has_value();
+    auto member = named.as_data_member();
+    return member && member->type().as_pack_expansion();
+}
+
 static void add(OwnedArray<UnexpandedPack> &packs, Declaration named)
 {
-    auto variable = named.as_variable();
-    if (!variable || !variable->type().as_pack_expansion())
+    if (!names_pack(named))
         return;
     for (const UnexpandedPack &p : packs)
         if (p.variable && *p.variable == named)
@@ -40,6 +49,116 @@ static void in_template_id(const Context &context, SpecializationIndex written,
         add(packs, *position);
     for (TemplateArgument argument : s.arguments())
         unexpanded_packs(context, argument, packs);
+}
+
+/* those of a lambda-expression's body: its statements' expressions and
+   variables */
+struct StatementPacks {
+    const Context &context;
+    OwnedArray<UnexpandedPack> &packs;
+    void add(Optional<Expression> e)
+    {
+        if (e)
+            unexpanded_packs(context, *e, packs);
+    }
+    void declares(Variable v)
+    {
+        unexpanded_packs(context, v.type(), packs);
+        add(v.initializer());
+    }
+    void operator()(Statement s)
+    {
+        switch (s.kind()) {
+        case StatementKind::Return:
+        case StatementKind::Expression:
+        case StatementKind::ComputedGoto:
+            add(s.operand());
+            break;
+        case StatementKind::Declaration:
+            for (Variable v : s.variables())
+                declares(v);
+            break;
+        case StatementKind::If:
+            add(s.condition());
+            if (auto init = s.init_statement())
+                (*this)(*init);
+            break;
+        case StatementKind::Case:
+            add(s.case_expression());
+            add(s.case_last_expression());
+            break;
+        case StatementKind::RangeFor:
+            unexpanded_packs(context, s.range_declared_type(), packs);
+            add(s.range_variable().initializer());
+            if (auto init = s.init_statement())
+                (*this)(*init);
+            break;
+        case StatementKind::While:
+        case StatementKind::Do:
+        case StatementKind::For:
+        case StatementKind::Switch:
+            add(s.loop_condition());
+            add(s.increment());
+            if (auto init = s.init_statement())
+                (*this)(*init);
+            if (auto declared = s.condition_declaration())
+                (*this)(*declared);
+            break;
+        case StatementKind::Try:
+            (*this)(s.body());
+            for (Statement handler : s.handlers())
+                (*this)(handler);
+            break;
+        case StatementKind::Handler:
+            if (auto caught = s.caught_type())
+                unexpanded_packs(context, *caught, packs);
+            (*this)(s.body());
+            break;
+        default:
+            break;
+        }
+        each_substatement(s, *this);
+    }
+};
+
+void unexpanded_packs(const Context &context, Statement pattern,
+                      OwnedArray<UnexpandedPack> &packs)
+{
+    StatementPacks visit{.context = context, .packs = packs};
+    visit(pattern);
+}
+
+/* [temp.variadic]/5: a lambda-expression's: of its captures (one with an
+   ellipsis is an expansion of its own), its lambda-declarator and its
+   body */
+static void in_lambda(const Context &context, Class type,
+                      OwnedArray<UnexpandedPack> &packs)
+{
+    Closure closure = *type.closure();
+    OwnedArray<UnexpandedPack> inside;
+    for (Optional<CaptureIndex> c = closure.first_capture(); c;
+         c = closure.next_capture(*c)) {
+        Capture capture = closure.capture(*c);
+        if (!capture.kind.expansion)
+            unexpanded_packs(context, capture.initializer, inside);
+    }
+    if (auto call = closure.call_function()) {
+        for (Parameter parameter : call->parameters())
+            unexpanded_packs(context, parameter.type, inside);
+        unexpanded_packs(context, call->declared_return_type(), inside);
+        if (auto body = call->body())
+            unexpanded_packs(context, *body, inside);
+    }
+    /* (its own members are what its captures' initializers name) */
+    for (const UnexpandedPack &pack : inside) {
+        if (!pack.variable) {
+            add(packs, *pack.parameter);
+            continue;
+        }
+        auto owner = pack.variable->scope().owner();
+        if (!owner || *owner != Declaration(type))
+            add(packs, *pack.variable);
+    }
 }
 
 void unexpanded_packs(const Context &context, const TemplateArgument &pattern,
@@ -118,6 +237,23 @@ void unexpanded_packs(const Context &context, Expression pattern,
     case ExpressionKind::Name:
         add(packs, pattern.named());
         return;
+    /* (a closure type's member that captures a pack) */
+    case ExpressionKind::Member:
+        add(packs, pattern.accessed_member());
+        break;
+    case ExpressionKind::Lambda:
+        in_lambda(context, pattern.lambda_type(), packs);
+        return;
+    case ExpressionKind::New:
+    case ExpressionKind::DynamicCast:
+        unexpanded_packs(context, pattern.type(), packs);
+        break;
+    case ExpressionKind::Destroy:
+        unexpanded_packs(context, pattern.destroyed_type(), packs);
+        break;
+    case ExpressionKind::TypeId:
+        unexpanded_packs(context, pattern.identified_type(), packs);
+        break;
     case ExpressionKind::Dependent:
         if (pattern.dependent_form() == DependentForm::Expansion)
             return;

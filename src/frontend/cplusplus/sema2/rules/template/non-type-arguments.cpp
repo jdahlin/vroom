@@ -345,6 +345,25 @@ TemplateRules::non_type_argument(Type type, Expression value, Location at)
         return failed;
     }
     if (to.as_class()) {
+        /* [expr.const]/11, [temp.param]/8: "constant destruction" too, as
+           a constexpr variable's */
+        if (to.as_class()->has_nontrivial_destructor()) {
+            Variable probe = context.declare_hidden_variable(
+                context.global_scope(), at, context.name_of(""),
+                context.qualified(to, {.const_ = true}),
+                {.duration = StorageDuration::Static,
+                 .constexpr_ = true,
+                 .defined = true});
+            auto destroyed = constants.variable(probe, *converted);
+            if (!destroyed)
+                return destroyed.failure();
+            if (!*destroyed) {
+                Failed failed =
+                    context.ill_formed(at, "temp.arg.nontype", not_constant);
+                constants.explain(*converted, to);
+                return failed;
+            }
+        }
         auto object = parameter_object(to, static_cast<uint32_t>(**result),
                                        *converted, at);
         if (!object)

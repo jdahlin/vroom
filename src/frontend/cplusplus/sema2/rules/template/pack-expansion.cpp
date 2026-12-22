@@ -94,10 +94,8 @@ bool Substitution::element_expands(const OwnedArray<UnexpandedPack> &named,
         if (pack.variable) {
             auto variables = variables_of(*pack.variable);
             if (variables && i < variables->count)
-                expands = expands || pack_variables[variables->first + i]
-                                         .as_variable()
-                                         ->type()
-                                         .as_pack_expansion();
+                expands =
+                    expands || names_pack(pack_variables[variables->first + i]);
             continue;
         }
         auto argument = whole(*pack.parameter);
@@ -253,6 +251,33 @@ Checked Substitution::bind_declared_parameters(Declaration named)
         }
     }
     return done;
+}
+
+Analysed<Optional<uint32_t>> Substitution::elements_of(Expression pattern)
+{
+    OwnedArray<UnexpandedPack> named;
+    unexpanded_packs(context, pattern, named);
+    auto expanding = expansion(named);
+    if (!expanding)
+        return expanding.failure();
+    if (expanding->state == Expansion::State::Invalid)
+        return context.ill_formed(pattern.where(), "temp.variadic",
+                                  "pack expansion contains parameter packs "
+                                  "that have different lengths");
+    if (expanding->state == Expansion::State::Kept)
+        return Optional<uint32_t>();
+    for (uint32_t i = 0; i < expanding->count; i++)
+        if (element_expands(named, i))
+            return context.not_yet(point, "expr.prim.lambda.capture",
+                                   "a captured pack that is expanded in "
+                                   "part");
+    return Optional<uint32_t>(expanding->count);
+}
+
+Analysed<Expression> Substitution::element_of(Expression pattern, uint32_t i)
+{
+    Restore<Optional<uint32_t>> at(element, i);
+    return expression(pattern);
 }
 
 Checked Substitution::expand(Expression written, ScratchFrame<Expression> &made)

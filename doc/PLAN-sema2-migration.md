@@ -113,8 +113,9 @@ subclauses or rejected in its rules, and `sema2-run` passes at `-O0` and
 | with M8, M9 | | 1,646 of 3,281 | 7 | 286 of 978 | 5,698 |
 | M3, second round | | 1,796 of 3,292 | 7 | 303 of 978 | |
 
-M10 left out: coroutines (`missing`: they need M5's `new`, exceptions and
-captures), conditions and range iterators of class type that need conversion
+M10's coroutines came after M5 (`rules/declaration/coroutine-definition.cpp`):
+the analysis only, as in the old one; lowering refuses a coroutine's code, and
+a coroutine in a template refuses.  M10 left out: conditions and range iterators of class type that need conversion
 functions or overloaded operators, structured bindings and implicit move
 (M2), braced-init-list ranges, variable length arrays outside a local's own
 type, `clang::musttail`, `clang::code_align`, register variables.

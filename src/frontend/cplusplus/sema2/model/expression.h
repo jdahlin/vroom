@@ -12,6 +12,8 @@
 namespace cplusplus::sema2
 {
 
+class Class;
+
 class Declaration;
 class Function;
 class DataMember;
@@ -130,6 +132,10 @@ enum class ExpressionKind : uint8_t {
     Comma,           /* [expr.comma]: the left a discarded-value
                         expression, then the right, whose type and category
                         it has */
+    Await,           /* [expr.await]/3-/5: of arguments() o, await-ready (a
+                        bool), await-suspend and await-resume, whose type
+                        and category it has; what they and the coroutine's
+                        promise and handle name are DeclaredValues */
     Conditional,     /* [expr.cond]: one of two operands of one type and
                         category, chosen by a bool prvalue */
     PostIncrement,   /* [expr.post.incr]: E++ or E--, the prvalue of E's
@@ -147,38 +153,100 @@ enum class ExpressionKind : uint8_t {
     TemplateParameterValue, /* [temp.param]/8: a non-type template
                                parameter's name, a prvalue of its type
                                (value-dependent) */
-    Dependent,              /* an operation one of whose operands is
+    /* [expr.prim.lambda]: a lambda-expression in a template, whose closure
+       type each instantiation makes its own of */
+    Lambda,
+    Dependent,          /* an operation one of whose operands is
                                type-dependent: its form, operator and
                                operands (dependent_form(), operands()),
                                of the type the operation's result has when
                                that is known (a cast's), else of the
                                dependent type */
-    UnresolvedName,         /* [temp.dep.candidate]: an unqualified name
+    UnresolvedName,     /* [temp.dep.candidate]: an unqualified name
                                called with dependent arguments, looked up
                                again (and by ADL) at instantiation from
                                the scope it was written in */
-    DependentMember,        /* [temp.dep.expr]/5: E1.name or E1->name of a
+    DependentMember,    /* [temp.dep.expr]/5: E1.name or E1->name of a
                                type-dependent E1 */
-    DependentScopeName,     /* [temp.dep.expr]/3: Q::name, the
+    DependentScopeName, /* [temp.dep.expr]/3: Q::name, the
                                nested-name-specifier's type Q dependent
                                (unresolved_name(), scoped_qualifier()) */
-    OverloadSet,            /* [over.over]: an id-expression naming several
+    OverloadSet,        /* [over.over]: an id-expression naming several
                                functions or function templates (or a
                                template-id of these), & before it or not:
                                one is chosen by the target type; it is an
                                operand of a conversion alone (overloads(),
                                overload_arguments(), overload_address()) */
-    VariableTemplateId,     /* [temp.names]: a variable template's
+    VariableTemplateId, /* [temp.names]: a variable template's
                                template-id with a dependent argument
                                (written_variable(): the written
                                specialization), the specialization's
                                variable at instantiation */
-    Requires,               /* [expr.prim.req]: a requires-expression
+    Requires,           /* [expr.prim.req]: a requires-expression
                                with a dependent requirement, a bool
                                prvalue at instantiation (operands(): its
                                Requirements; requirement_parameters()) */
-    Requirement,            /* [expr.prim.req]/1: one requirement
+    Requirement,        /* [expr.prim.req]/1: one requirement
                                of a Requires (requirement_kind()) */
+    New,                /* [expr.new]: a pointer to the object made, or to the
+                    first element of the array (new_form(), element_count(),
+                    object_initializer(), operands()) */
+    Delete,             /* [expr.delete]: a void prvalue (delete_form(),
+                    operand(), deallocation_function()) */
+    Destroy,            /* [expr.prim.id.dtor], [class.dtor]: a destructor, or a
+                    pseudo-destructor, called by its name for the
+                    operand(), a void prvalue (destroyed_type()) */
+    Throw,              /* [expr.throw]: a void prvalue; its exception object's
+                    initializer is thrown(), none rethrows */
+    TypeId,             /* [expr.typeid]: an lvalue of const std::type_info
+                    (identified_type(), or of a polymorphic object the
+                    identified_object()) */
+    DynamicCast,        /* [expr.dynamic.cast]/6: a cast the operand's dynamic
+                    type decides, a pointer or a glvalue */
+    Caught,             /* [except.throw]/3: in a handler, the exception object
+                    (or the pointer itself, of a handler of pointer
+                    type), an lvalue */
+};
+
+/* [expr.new]: what a New is beyond its operands.  Its operands are the
+   element count, the initializer of the object, and the new-placement's
+   arguments, in that order; of a dependent one (made again at
+   instantiation) the new-initializer's clauses come last, unconverted */
+enum class NewInitializerForm : uint8_t { None, Parenthesized, Braced };
+struct NewForm {
+    /* the number of the new-placement's arguments */
+    uint8_t placement = 0;
+    NewInitializerForm written = NewInitializerForm::None;
+    bool counted : 1 = false;
+    bool initialized : 1 = false;
+    bool dependent : 1 = false;
+    /* /12: begun with the unary :: */
+    bool global : 1 = false;
+    /* [new.delete.placement]: the allocation function does nothing: the
+       object is made where the argument points, never null */
+    bool reserved : 1 = false;
+    /* /23: the allocation function is non-throwing: a null result makes no
+       object */
+    bool may_be_null : 1 = false;
+    /* /24: a deallocation function to call when the initialization
+       throws */
+    bool deallocated : 1 = false;
+    /* /15, [abi:array-cookies]: the count is kept before the elements */
+    bool cookie : 1 = false;
+};
+
+/* [expr.delete]: what a Delete is beyond its operand */
+struct DeleteForm {
+    bool array : 1 = false;
+    bool global : 1 = false;
+    bool dependent : 1 = false;
+    bool cookie : 1 = false;
+    /* /3: the object is destroyed by its dynamic type's destructor, which
+       deallocates too */
+    bool virtual_ : 1 = false;
+    /* [basic.stc.dynamic.deallocation]/3: the deallocation function is a
+       destroying operator delete */
+    bool destroying : 1 = false;
 };
 
 /* [expr.prim.req]/1: "requirement: simple-requirement
@@ -314,6 +382,7 @@ enum class WrittenCast : uint8_t {
     Functional, /* T ( e ) */
     Static,
     Reinterpret,
+    Dynamic, /* (of a dependent cast alone) */
     Const,
 };
 
@@ -400,6 +469,30 @@ class Expression : public Handle<ExpressionIndex>
     {
         return Operands(*this);
     }
+    /* New: its parts (NewForm); an element count of type std::size_t, the
+       initializer of the object, or of an array its elements' (none:
+       nothing to do); [expr.new]/12: the allocation function, and with
+       Delete the deallocation function, where the form has one */
+    NewForm new_form() const;
+    Optional<Expression> element_count() const;
+    Optional<Expression> object_initializer() const;
+    /* the number of operands before the new-placement's */
+    uint32_t placement_start() const;
+    Function allocation_function() const;
+    Function deallocation_function() const;
+    DeleteForm delete_form() const;
+    /* Destroy: the type its name names, and whether it is dependent */
+    Type destroyed_type() const;
+    bool destroys_dependent() const;
+    /* ... virtually ([class.virtual]/16) */
+    bool destroys_virtually() const;
+    /* Throw: the exception object's initializer, whose type it has */
+    Optional<Expression> thrown() const;
+    /* TypeId: the type, or the object whose dynamic type it asks
+       ([expr.typeid]/2), or in a template the dependent operand */
+    Type identified_type() const;
+    Optional<Expression> identified_object() const;
+    bool identifies_dynamic_type() const;
     /* a node `new (context)` just made (context/expression-nodes.h),
        appended to the table */
     Expression(const ExpressionNode *made);
@@ -493,6 +586,8 @@ class Expression : public Handle<ExpressionIndex>
     BinaryOperator binary_operator() const;
     /* [temp.dep.expr]: a type-dependent expression (of a dependent
        type) */
+    /* a Lambda's closure type */
+    Class lambda_type() const;
     bool is_type_dependent() const
     {
         /* (a cast to a reference whose operand's type decides what it is:

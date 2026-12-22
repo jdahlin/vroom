@@ -1,0 +1,661 @@
+/*
+ * new-expression.cpp: [expr.new].  Ported from the old analysis's
+ * new_expression (sema/expression/new-expression.cpp): the type and the
+ * bound, the allocation function ([expr.new]/12-/21) and the deallocation
+ * function that takes the storage back when the initialization throws
+ * (/24-/28).  In a template the parts of a new-expression that depends on
+ * its parameters are kept, and analysed by new_values at instantiation.
+ */
+#include "../../context/expression-nodes.h"
+#include "../../syntax/new-expression.h"
+#include "../basic/allocation-functions.h"
+#include "../class/access.h"
+#include "../class/special-members.h"
+#include "../conversion/standard-conversions.h"
+#include "../declaration/declarations.h"
+#include "../initialization/initialization.h"
+#include "../overload/overload-resolution.h"
+#include "../template/templates.h"
+#include "../../context/exception-specification.h"
+#include "expressions.h"
+
+namespace cplusplus::sema2
+{
+
+Analysed<DeclarationRules::NewType>
+DeclarationRules::new_type_id(NewTypeId written)
+{
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
+    auto type =
+        decl_specifier_seq(written.type_specifier_seq(), false, specifiers);
+    if (!type)
+        return type.failure();
+    using Part = syntax::NewDeclaratorPart;
+    ScratchFrame<Part> parts(context.scratch);
+    syntax::new_declarator_parts(written, &parts);
+    NewType made{.type = *type,
+                 .placeholder = specifiers.placeholder,
+                 .array = false,
+                 .bracket = {},
+                 .bound = {}};
+    uint32_t first_bracket = 0;
+    for (uint32_t i = 0; i < parts.size(); i++) {
+        Part part = parts[i];
+        if (part.kind == Part::Kind::Operator) {
+            auto pointer =
+                ptr_operator(PtrOperator(part.written), made.type, false);
+            if (!pointer)
+                return pointer.failure();
+            made.type = *pointer;
+        }
+        /* [expr.new]/7: "The attribute-specifier-seq in a
+           noptr-new-declarator appertains to the associated array type." */
+        if (part.kind == Part::Kind::Attributes)
+            if (Checked checked =
+                    attributes(context, part.written, AttributeSubject::Type);
+                !checked)
+                return checked.failure();
+        if (part.kind == Part::Kind::Bracket && !made.array) {
+            made.array = true;
+            first_bracket = i;
+            made.bracket = part.written;
+            made.bound = part.bound;
+        }
+    }
+    /* /8: "Every constant-expression in a noptr-new-declarator shall be a
+       converted constant expression ... of type std::size_t"; the first
+       `[ ]` alone holds an expression */
+    for (uint32_t i = parts.size(); i-- > 0;) {
+        Part part = parts[i];
+        if (part.kind != Part::Kind::Bracket || i == first_bracket)
+            continue;
+        auto array =
+            array_suffix(part.written, part.bound, made.type, SyntaxElement());
+        if (!array)
+            return array.failure();
+        made.type = *array;
+    }
+    return made;
+}
+
+Analysed<DeclarationRules::NewType>
+DeclarationRules::new_parenthesized_type(SyntaxElement type_id)
+{
+    cplusplus::TypeId view(type_id);
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
+    auto type =
+        decl_specifier_seq(view.type_specifier_seq(), false, specifiers);
+    if (!type)
+        return type.failure();
+    if (SyntaxElement abstract = view.abstract_declarator()) {
+        if (!syntax::PtrAbstractDeclarator::accepts(abstract.kind()))
+            return context.not_yet(abstract,
+                                   syntax_kind_subclause(abstract.kind()),
+                                   syntax_kind_name(abstract.kind()));
+        type = abstract_declarator(abstract, *type);
+        if (!type)
+            return type.failure();
+    }
+    return NewType{.type = *type,
+                   .placeholder = specifiers.placeholder,
+                   .array = false,
+                   .bracket = {},
+                   .bound = {}};
+}
+
+Analysed<Type> DeclarationRules::new_deduced_type(SyntaxElement at,
+                                                  Type declared,
+                                                  Expression initial)
+{
+    auto deduced = deduced_type(at, declared, initial);
+    if (!deduced)
+        return deduced.failure();
+    return deduced->completed;
+}
+
+Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
+{
+    syntax::NewExpressionParts syntax_parts =
+        syntax::new_expression_parts(written);
+    DeclarationRules declarations(context);
+    Analysed<DeclarationRules::NewType> named = Failed{Failure::Diagnosed};
+    if (syntax_parts.new_type_id)
+        named = declarations.new_type_id(syntax_parts.new_type_id);
+    else
+        named = declarations.new_parenthesized_type(syntax_parts.type_id);
+    if (!named)
+        return named.failure();
+    NewParts parts{.written = written,
+                   .at = context.location(SyntaxElement(written)),
+                   .global = syntax_parts.global,
+                   .allocated = named->type,
+                   .count = none_value,
+                   .braced = syntax_parts.braced};
+    /* [expr.new]/6: "If the expression in a noptr-new-declarator is
+       present, it is implicitly converted to std::size_t."; "If the
+       allocated type is an array ... the expression ... may be omitted"
+       with a new-initializer that gives the bound */
+    if (named->array) {
+        if (named->type.as_reference() || named->type.is_void() ||
+            named->type.as_function_type())
+            return context.ill_formed(named->bracket, "dcl.array",
+                                      "a new-expression of an array of this "
+                                      "type");
+        if (!named->bound)
+            return context.not_yet(named->bracket, "expr.new",
+                                   "an array new-declarator with no bound");
+        auto bound = expression(named->bound);
+        if (!bound)
+            return bound.failure();
+        parts.count = *bound;
+    }
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    if (syntax_parts.placement)
+        syntax::parenthesized_items(syntax_parts.placement, &items);
+    ScratchFrame<Expression> placement(context.scratch);
+    if (Checked analysed = call_arguments(items, &placement); !analysed)
+        return analysed.failure();
+    if (placement.size() > UINT8_MAX)
+        return context.not_yet(written, "expr.new",
+                               "a new-placement of so many arguments");
+    bool dependent = parts.allocated.is_dependent() ||
+                     (parts.count && parts.count->is_type_dependent());
+    for (Expression argument : placement)
+        dependent = dependent || argument.is_type_dependent();
+    /* (a braced-init-list is read by its rule as it is written; its
+       clauses alone are kept for an instantiation) */
+    ScratchFrame<SyntaxElement> clause_items(context.scratch);
+    if (syntax_parts.parenthesized) {
+        parts.form = NewInitializerForm::Parenthesized;
+        syntax::parenthesized_items(syntax_parts.parenthesized, &clause_items);
+    } else if (syntax_parts.braced) {
+        parts.form = NewInitializerForm::Braced;
+        if (dependent || named->placeholder) {
+            if (!syntax::braced_init_list_items(
+                    BracedInitList(syntax_parts.braced), &clause_items))
+                return context.not_yet(syntax_parts.braced, "dcl.init.list",
+                                       "a designated-initializer-list");
+            for (SyntaxElement item : clause_items)
+                if (!item.is_token() && BracedInitList::accepts(item.kind()))
+                    return context.not_yet(item, "expr.new",
+                                           "braces in the initializer of a "
+                                           "dependent new-expression");
+        }
+    }
+    ScratchFrame<Expression> clauses(context.scratch);
+    if (Checked analysed = call_arguments(clause_items, &clauses); !analysed)
+        return analysed.failure();
+    /* [dcl.spec.auto]/4: "In a new-expression, ... the new-initializer
+       shall be ... a single parenthesized expression" (or braced one) */
+    if (named->placeholder) {
+        if (named->array)
+            return context.ill_formed(named->placeholder, "expr.new",
+                                      "cannot allocate array of 'auto'");
+        if (clauses.size() != 1)
+            return context.ill_formed(
+                named->placeholder, "dcl.type.auto.deduct",
+                "new expression for type '{}' requires a constructor "
+                "argument",
+                parts.allocated);
+        if (clauses[0].is_type_dependent())
+            return context.not_yet(named->placeholder, "dcl.type.auto.deduct",
+                                   "a new-expression's placeholder deduced "
+                                   "from a dependent expression");
+        auto deduced =
+            declarations.new_deduced_type(written, parts.allocated, clauses[0]);
+        if (!deduced)
+            return deduced.failure();
+        parts.allocated = *deduced;
+    }
+    return new_values(parts, placement, clauses);
+}
+
+/* [expr.new]/1, /6-/28, of the analysed parts */
+Analysed<Expression>
+ExpressionRules::new_values(NewParts parts,
+                            const ScratchFrame<Expression> &placement,
+                            const ScratchFrame<Expression> &clauses)
+{
+    Location at = parts.at;
+    bool dependent = parts.allocated.is_dependent() ||
+                     (parts.count && parts.count->is_type_dependent());
+    for (Expression argument : placement)
+        dependent = dependent || argument.is_type_dependent();
+    for (Expression clause : clauses)
+        dependent = dependent || clause.is_type_dependent();
+    NewForm form{.placement = static_cast<uint8_t>(placement.size()),
+                 .written = parts.form,
+                 .counted = static_cast<bool>(parts.count),
+                 .dependent = dependent,
+                 .global = parts.global};
+    if (dependent) {
+        ScratchFrame<Expression> kept(context.scratch);
+        if (parts.count)
+            kept.append(*parts.count);
+        for (Expression argument : placement)
+            kept.append(argument);
+        for (Expression clause : clauses)
+            kept.append(clause);
+        /* [temp.dep.expr]/3: type-dependent when its type is */
+        return new (context) NewNode(at, context.pointer_to(parts.allocated),
+                                     form, kept.span(), none_value, none_value);
+    }
+    /* /5: "When the allocated type is an array type, ... the new-expression
+       yields a pointer to the initial element (if any) of the array": a
+       typedef's array too */
+    if (!parts.count)
+        if (auto array = parts.allocated.as_array()) {
+            if (!array->has_bound())
+                return context.ill_formed(at, "expr.new",
+                                          "array size must be specified in new "
+                                          "expression with no initializer");
+            Expression bound = new (context)
+                LiteralExpression(at, Type::fundamental(context.size_type()),
+                                  array->bound(), LiteralCategory::Integer);
+            parts.count = bound;
+            parts.allocated = array->element();
+            form.counted = true;
+        }
+    Type allocated = parts.allocated;
+    if (Checked made = TemplateRules(context).complete(allocated); !made)
+        return made.failure();
+    /* /1: "This type shall be a complete object type, but not an abstract
+       class type or array thereof" */
+    if (allocated.as_reference())
+        return context.ill_formed(at, "expr.new",
+                                  "cannot allocate reference type '{}' with "
+                                  "new",
+                                  allocated);
+    if (allocated.as_function_type())
+        return context.ill_formed(at, "expr.new",
+                                  "cannot allocate function type '{}' with new",
+                                  allocated);
+    if (!allocated.is_complete() || allocated.is_void())
+        return context.ill_formed(
+            at, "expr.new", "allocation of incomplete type '{}'", allocated);
+    Type object = allocated;
+    while (auto array = object.as_array())
+        object = array->element();
+    auto c = object.as_class();
+    if (c) {
+        const std::array asked = {Type::of_class(*c)};
+        auto abstract =
+            trait_value(at, TypeTraitKind::IsAbstract, {asked.data(), 1});
+        if (!abstract)
+            return abstract.failure();
+        if (abstract->value() != 0)
+            return context.ill_formed(at, "expr.new",
+                                      "allocating an object of abstract class "
+                                      "type '{}'",
+                                      object.unqualified());
+    }
+    if (parts.count) {
+        auto bound = array_bound(at, *parts.count, allocated);
+        if (!bound)
+            return bound.failure();
+        parts.count = *bound;
+        /* /21: an array's elements are destroyed when one throws */
+        if (c)
+            if (Checked checked = AccessRules(context).destructor_accessible(
+                    at, *c, AccessRules::Destroyed::Variable);
+                !checked)
+                return checked.failure();
+    }
+    auto initializer = new_initializer(parts, clauses);
+    if (!initializer)
+        return initializer.failure();
+    AllocationRules rules(context);
+    bool aligned = rules.new_extended(object);
+    /* /18: "the alignment ... is passed ... If no matching function is
+       found and the allocated object type has new-extended alignment, the
+       alignment argument is removed" */
+    ScratchFrame<Expression> converted(context.scratch);
+    auto allocation = allocation_for(parts, aligned, placement, &converted);
+    if (!allocation)
+        return allocation.failure();
+    Function function = **allocation;
+    form.initialized = static_cast<bool>(*initializer);
+    /* [new.delete.placement]: the global functions that return their
+       argument */
+    bool global = function.scope().is_global();
+    ParameterList parameters = function.parameters();
+    if (global && parameters.size() == 2 && !parameters.variadic()) {
+        auto second = (*++parameters.begin()).type.as_pointer();
+        form.reserved = second && second->pointee() ==
+                                      Type::fundamental(FundamentalType::Void);
+    }
+    /* /23: "If the allocation function is a non-allocating form ..., the
+       behavior is undefined if the allocation function returns null.
+       Otherwise, if the allocation function has a non-throwing exception
+       specification, ... the value of the new-expression is the null
+       pointer" */
+    form.may_be_null = !form.reserved && parameters.non_throwing();
+    if (parts.count && !form.reserved)
+        form.cookie = rules.array_cookie(allocated);
+    /* /24: "If any part of the object initialization described above
+       terminates by throwing an exception and a suitable deallocation
+       function can be found, the deallocation function is called" */
+    Optional<Function> deallocation;
+    bool throws = c && default_construction_throws(*c);
+    if (*initializer) {
+        auto throwing = initialization_throws(**initializer);
+        if (!throwing)
+            return throwing.failure();
+        throws = *throwing;
+    }
+    if (!form.reserved && throws) {
+        auto matching = placement_deallocation(parts, function);
+        if (!matching)
+            return matching.failure();
+        deallocation = *matching;
+    }
+    form.deallocated = static_cast<bool>(deallocation);
+    form.placement = static_cast<uint8_t>(converted.size());
+    ScratchFrame<Expression> operands(context.scratch);
+    if (parts.count)
+        operands.append(*parts.count);
+    if (*initializer)
+        operands.append(**initializer);
+    for (Expression argument : converted)
+        operands.append(argument);
+    return new (context) NewNode(at, context.pointer_to(allocated), form,
+                                 operands.span(), function, deallocation);
+}
+
+/* /7-/9: the bound as a value of type std::size_t */
+Analysed<Expression> ExpressionRules::array_bound(Location at, Expression bound,
+                                                  Type element)
+{
+    Type type = bound.type();
+    if (type.as_class())
+        return context.not_yet(at, "class.conv.fct",
+                               "an array bound of class type");
+    auto enumeration = type.as_enumeration();
+    if (!type.is_integral() || (enumeration && enumeration->is_scoped()))
+        return context.ill_formed(at, "expr.new",
+                                  "array size expression must have integral or "
+                                  "unscoped enumeration type, not '{}'",
+                                  type);
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Temporary,
+                  .written = {},
+                  .place = at});
+    auto prvalue = initialization.pointer_value(bound);
+    if (!prvalue)
+        return prvalue.failure();
+    if (!prvalue->is_value_dependent()) {
+        auto constant = initialization.constant_value(*prvalue);
+        if (!constant)
+            return constant.failure();
+        /* /8: "If the expression is a core constant expression that is
+           erroneous, the program is ill-formed" (/9: negative, or a size
+           past the implementation's limit) */
+        if (*constant) {
+            bool signed_ = context.is_signed(prvalue->type().representation());
+            if (signed_ && static_cast<int64_t>(**constant) < 0)
+                return context.ill_formed(at, "expr.new",
+                                          "array size is negative");
+            auto layout = context.layout(element);
+            constexpr uint64_t most = (uint64_t{1} << 61) - 1;
+            if (layout && layout->size && **constant > most / layout->size)
+                return context.ill_formed(at, "expr.new",
+                                          "array is too large ({} elements)",
+                                          **constant);
+        }
+    }
+    return ConversionRules(context).integral(*prvalue, context.size_type());
+}
+
+/* /22: "If the new-initializer is omitted, the object is
+   default-initialized ... Otherwise, the new-initializer is interpreted
+   according to the initialization rules of [dcl.init] for
+   direct-initialization": the initializer of the object, or of each of an
+   array's elements (none: nothing to run) */
+Analysed<Optional<Expression>>
+ExpressionRules::new_initializer(const NewParts &parts,
+                                 const ScratchFrame<Expression> &clauses)
+{
+    Location at = parts.at;
+    Type object = parts.allocated;
+    while (auto array = object.as_array())
+        object = array->element();
+    auto c = object.as_class();
+    bool array = parts.count || parts.allocated.as_array();
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Allocated,
+                  .written = parts.written,
+                  .place = at});
+    /* /24: "If the new-expression creates an array of objects of class
+       type, the destructor is potentially invoked" */
+    if (c && array)
+        if (Checked checked = AccessRules(context).destructor_accessible(
+                at, *c, AccessRules::Destroyed::Temporary);
+            !checked)
+            return checked.failure();
+    if (parts.form == NewInitializerForm::None) {
+        /* [dcl.init]/7 */
+        if (c)
+            return initialization.default_initialize(parts.written, at, *c);
+        if (object.is_const())
+            return context.ill_formed(at, "dcl.init",
+                                      "default initialization of an object of "
+                                      "const type '{}'",
+                                      object);
+        return Optional<Expression>();
+    }
+    Analysed<Expression> made = Failed{Failure::Diagnosed};
+    if (array) {
+        /* [dcl.init]/17.5, [dcl.init.list]/3.3: ( ) and { } value-initialize
+           every element */
+        bool empty = clauses.empty();
+        if (parts.braced) {
+            ScratchFrame<SyntaxElement> items(context.scratch);
+            empty = syntax::braced_init_list_items(BracedInitList(parts.braced),
+                                                   &items) &&
+                    items.empty();
+        }
+        if (!empty)
+            return context.not_yet(at, "dcl.init.aggr",
+                                   "a new-initializer of an array's elements");
+        if (c) {
+            ScratchFrame<Expression> none(context.scratch);
+            made = initialization.construct(parts.written, at, *c, none);
+        } else {
+            made = initialization.value_initialize(object, at);
+        }
+    } else if (parts.form == NewInitializerForm::Braced && parts.braced) {
+        made = initialization.list_initialize(parts.allocated,
+                                              BracedInitList(parts.braced));
+    } else if (c) {
+        /* (an instantiation's braces: [dcl.init.list]/3.6 of a class whose
+           constructors decide) */
+        bool braced = parts.form == NewInitializerForm::Braced;
+        if (braced && !clauses.empty() && !c->has_constructors())
+            return context.not_yet(at, "dcl.init.aggr",
+                                   "aggregate initialization in an "
+                                   "instantiated new-expression");
+        made = initialization.construct(parts.written, at, *c, clauses, braced);
+    } else if (clauses.empty()) {
+        made = initialization.value_initialize(parts.allocated, at);
+    } else if (clauses.size() != 1) {
+        return context.ill_formed(at, "dcl.init",
+                                  "excess elements in scalar initializer");
+    } else {
+        made = initialization.copy_initialize(parts.allocated, clauses[0]);
+    }
+    if (!made)
+        return made.failure();
+    return Optional<Expression>(*made);
+}
+
+/* /19: "Overload resolution is performed on a function call created by
+   assembling an argument list.  The first argument is the amount of space
+   requested, and has type std::size_t.  If the type of the allocated
+   object has new-extended alignment, the next argument is the type's
+   alignment, and has type std::align_val_t.  If the new-placement syntax
+   is used, the initializer-clauses in its expression-list are the
+   succeeding arguments" */
+Analysed<Optional<Function>>
+ExpressionRules::allocation_for(const NewParts &parts, bool aligned,
+                                const ScratchFrame<Expression> &placement,
+                                ScratchFrame<Expression> *converted)
+{
+    Location at = parts.at;
+    Type object = parts.allocated;
+    while (auto array = object.as_array())
+        object = array->element();
+    Optional<Class> c = object.as_class();
+    if (parts.global)
+        c = none_value;
+    AllocationRules rules(context);
+    Name name = Name::allocation(false, static_cast<bool>(parts.count));
+    auto found = rules.lookup(name, c, at);
+    if (!found)
+        return found.failure();
+    AllocationTypes types = allocation_types(context);
+    if (aligned && !types.align)
+        return context.not_yet(at, "expr.new",
+                               "an object of new-extended alignment without "
+                               "std::align_val_t");
+    OwnedArray<Expression> passed;
+    Optional<Function> chosen;
+    uint32_t implied = 1;
+    for (bool with_alignment : {true, false}) {
+        if (with_alignment && !aligned)
+            continue;
+        ScratchFrame<Expression> arguments(context.scratch);
+        arguments.append(new (context) DeclaredValue(at, types.size,
+                                                     ValueCategory::Prvalue));
+        if (with_alignment)
+            arguments.append(new (context) DeclaredValue(
+                at, *types.align, ValueCategory::Prvalue));
+        implied = arguments.size();
+        for (Expression argument : placement)
+            arguments.append(argument);
+        OverloadResolution resolution(context, at, name, arguments);
+        if (Checked considered =
+                consider_found(resolution, found->functions, arguments,
+                               none_value, none_value);
+            !considered)
+            return considered.failure();
+        ScratchFrame<ConversionSequence> sequences(context.scratch);
+        if (with_alignment) {
+            /* (tried: none viable is no error yet) */
+            Diagnostics::Trap trap(context);
+            uint32_t refusals = context.refusals();
+            auto best = resolution.best_viable_function(sequences);
+            if (!best && context.refusals() != refusals)
+                return best.failure();
+            if (!best)
+                continue;
+            chosen = *best;
+        } else {
+            auto best = resolution.best_viable_function(sequences);
+            if (!best)
+                return best.failure();
+            chosen = *best;
+        }
+        ScratchFrame<Type> parameters(context.scratch);
+        for (Parameter parameter : chosen->parameters())
+            parameters.append(parameter.type);
+        ScratchFrame<SyntaxElement> written(context.scratch);
+        ScratchFrame<Expression> values(context.scratch);
+        auto given = pass_arguments(parts.written, at, parameters, arguments,
+                                    written, sequences, 0, &values, *chosen);
+        if (!given)
+            return given.failure();
+        for (Expression value : values)
+            passed.append(value);
+        break;
+    }
+    if (found->in_class)
+        if (Checked checked = AccessRules(context).accessible(
+                at, *chosen, *object.as_class());
+            !checked)
+            return checked.failure();
+    /* (the size and the alignment are lowering's) */
+    for (uint32_t i = implied; i < passed.size(); i++)
+        converted->append(passed[i]);
+    return chosen;
+}
+
+/* /27: "A declaration of a placement deallocation function matches the
+   declaration of a placement allocation function if it has the same number
+   of parameters and, after parameter transformations ([dcl.fct]), all
+   parameter types except the first are identical.  If the lookup finds a
+   single matching deallocation function, that function will be called;
+   otherwise, no deallocation function will be called."; /26: a
+   non-placement allocation function's, a usual one */
+Analysed<Optional<Function>>
+ExpressionRules::placement_deallocation(const NewParts &parts,
+                                        Function allocation)
+{
+    Location at = parts.at;
+    Type object = parts.allocated;
+    while (auto array = object.as_array())
+        object = array->element();
+    Optional<Class> c = object.as_class();
+    if (parts.global)
+        c = none_value;
+    AllocationRules rules(context);
+    AllocationTypes types = allocation_types(context);
+    ParameterList parameters = allocation.parameters();
+    uint32_t plain = 1;
+    uint32_t i = 0;
+    for (Parameter parameter : parameters)
+        if (i++ == 1 && types.align &&
+            parameter.type.unqualified() == *types.align)
+            plain = 2;
+    bool array = static_cast<bool>(parts.count);
+    if (parameters.size() == plain && !parameters.variadic()) {
+        auto usual = rules.usual({.of = c,
+                                  .aligned = rules.new_extended(object),
+                                  .array = array,
+                                  .sized = true,
+                                  .destroying = false},
+                                 at);
+        if (!usual)
+            return usual.failure();
+        return Optional<Function>(*usual);
+    }
+    auto found = rules.lookup(Name::allocation(true, array), c, at);
+    if (!found)
+        return found.failure();
+    Optional<Function> matching;
+    uint32_t matches = 0;
+    for (Declaration d : found->functions) {
+        auto f = d.as_function();
+        if (!f)
+            return context.not_yet(at, "expr.new",
+                                   "a placement deallocation function "
+                                   "template");
+        ParameterList given = f->parameters();
+        if (given.size() != parameters.size() ||
+            given.variadic() != parameters.variadic())
+            continue;
+        bool same = true;
+        uint32_t position = 0;
+        for (auto [a, b] : std::views::zip(parameters, given))
+            same = same && (position++ == 0 ||
+                            a.type.unqualified() == b.type.unqualified());
+        if (same) {
+            matching = f;
+            matches++;
+        }
+    }
+    if (matches != 1)
+        return Optional<Function>();
+    /* [dcl.fct.def.delete]/2 */
+    if (matching->is_deleted())
+        return context.ill_formed(at, "dcl.fct.def.delete",
+                                  "attempt to use a deleted function");
+    if (found->in_class)
+        if (Checked checked = AccessRules(context).accessible(at, *matching);
+            !checked)
+            return checked.failure();
+    if (Checked defined = TemplateRules(context).define(*matching); !defined)
+        return defined.failure();
+    return matching;
+}
+
+} // namespace cplusplus::sema2

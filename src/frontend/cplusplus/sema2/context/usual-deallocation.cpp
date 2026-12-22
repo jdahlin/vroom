@@ -1,0 +1,110 @@
+/*
+ * usual-deallocation.cpp: [basic.stc.dynamic.deallocation] (the header's).
+ */
+#include "usual-deallocation.h"
+
+namespace cplusplus::sema2
+{
+
+AllocationTypes allocation_types(Context &context)
+{
+    AllocationTypes types{
+        .size = Type::fundamental(context.size_type()),
+        .align = none_value,
+        .destroying = none_value,
+    };
+    for (Declaration named :
+         context.lookup_in(context.global_scope(), context.name_of("std"))) {
+        auto std_ = named.as_namespace();
+        if (!std_)
+            continue;
+        for (Declaration d :
+             context.lookup_in(std_->members(), context.name_of("align_val_t")))
+            if (auto e = d.as_enumeration())
+                types.align = Type::of_enumeration(*e);
+        for (Declaration d : context.lookup_in(
+                 std_->members(), context.name_of("destroying_delete_t")))
+            if (auto c = d.as_class())
+                types.destroying = Type::of_class(*c);
+    }
+    return types;
+}
+
+Optional<UsualParameters> usual_parameters(Function f,
+                                           const AllocationTypes &types)
+{
+    /* /3: a specialization of a function template is never one */
+    ParameterList parameters = f.parameters();
+    if (parameters.empty() || parameters.variadic() || f.specialization())
+        return none_value;
+    UsualParameters usual;
+    uint32_t i = 0;
+    for (Parameter parameter : parameters) {
+        Type type = parameter.type.unqualified();
+        uint32_t at = i++;
+        if (at == 0)
+            continue;
+        if (at == 1 && types.destroying && type == *types.destroying)
+            usual.destroying = true;
+        else if (!usual.sized && !usual.aligned && type == types.size)
+            usual.sized = true;
+        else if (!usual.aligned && types.align && type == *types.align)
+            usual.aligned = true;
+        else
+            return none_value;
+    }
+    return usual;
+}
+
+Optional<Function> usual_deallocation(const LookupResult &found,
+                                      const AllocationTypes &types,
+                                      DeallocationWanted wanted)
+{
+    Optional<Function> best;
+    uint32_t best_rank = 0;
+    for (Declaration d : found) {
+        auto f = d.as_function();
+        if (!f)
+            continue;
+        auto usual = usual_parameters(*f, types);
+        if (!usual || (usual->destroying && !wanted.destroying))
+            continue;
+        /* [expr.delete]/10: a destroying one first, then by the alignment
+           parameter, then by the size's */
+        uint32_t rank = 1;
+        rank += static_cast<uint32_t>(usual->destroying) * 4;
+        rank += static_cast<uint32_t>(usual->aligned == wanted.aligned) * 2;
+        rank += static_cast<uint32_t>(usual->sized == wanted.sized);
+        if (rank > best_rank) {
+            best = f;
+            best_rank = rank;
+        }
+    }
+    return best;
+}
+
+Optional<Function> virtual_destructor(Class c)
+{
+    if (auto declared = c.destructor()) {
+        if (declared->is_virtual())
+            return declared;
+        return none_value;
+    }
+    for (BaseClass base : c.bases())
+        if (auto inherited = virtual_destructor(base.base))
+            return inherited;
+    return none_value;
+}
+
+LookupResult class_deallocation_functions(Context &context, Class c, Name name)
+{
+    LookupResult found = context.lookup_in(c.members(), name);
+    for (BaseClass base : c.bases()) {
+        if (!found.empty())
+            break;
+        found = class_deallocation_functions(context, base.base, name);
+    }
+    return found;
+}
+
+} // namespace cplusplus::sema2

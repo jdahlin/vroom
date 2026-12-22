@@ -46,6 +46,8 @@ const char *cast_spelling(WrittenCast kinds)
         return "reinterpret_cast";
     case WrittenCast::Const:
         return "const_cast";
+    case WrittenCast::Dynamic:
+        return "dynamic_cast";
     case WrittenCast::Functional:
         return "functional-style cast";
     case WrittenCast::Notation:

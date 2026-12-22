@@ -37,12 +37,20 @@ void Context::set_plain(Class c, bool plain)
     get_record(c).plain = plain;
 }
 
-void Context::mark_constructed(Class c, Location at)
+void Context::mark_constructed(Class c, Location at, bool destroyed)
 {
-    if (get_record(c).constructed || !c.is_defined())
+    if (!c.is_defined())
+        return;
+    bool constructed = get_record(c).constructed;
+    if (constructed && (get_record(c).destroyed || !destroyed))
         return;
     get_record(c).constructed = true;
-    constructed_classes.append({.class_ = c, .at = at});
+    get_record(c).destroyed = destroyed;
+    constructed_classes.append({.class_ = c, .at = at, .destroyed = destroyed});
+    /* (a constructor potentially invokes its subobjects' destructors,
+       [class.base.init]/12: they are marked with the first) */
+    if (constructed)
+        return;
     for (BaseClass base : c.bases())
         mark_constructed(base.base, Declaration(c).where());
     for (Declaration d : c.members()) {

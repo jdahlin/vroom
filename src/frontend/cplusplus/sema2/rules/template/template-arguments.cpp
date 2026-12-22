@@ -78,10 +78,12 @@ TemplateRules::parameter_type(Template of, uint32_t i,
                               Location at)
 {
     Type type = context.bound_type(of.parameter(i).type);
-    if (!type.is_dependent())
-        return Optional<Type>(type);
+    /* (a member template's of an instantiation: the pattern's classes in
+       it are the instantiation's, dependent or not) */
     Substitution substitution(context, at, of.depth(), earlier);
-    (void)enclose(of, substitution);
+    bool within = enclose(of, substitution);
+    if (!within && !type.is_dependent())
+        return Optional<Type>(type);
     auto made = substitution.type(type);
     if (!made || !*made)
         return made;

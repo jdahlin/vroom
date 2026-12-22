@@ -163,7 +163,8 @@ Checked DeclarationRules::template_template_parameter(
         if (Checked head = template_head(written.template_head(), &own); !head)
             return head;
         EnteredScope inner(context, context.template_parameter_scope(own));
-        if (Checked defaults = default_arguments(written.template_head(), &own);
+        if (Checked defaults = default_arguments(
+                written.template_head().template_parameter_list(), &own);
             !defaults)
             return defaults;
         TemplateConstraints constraints;

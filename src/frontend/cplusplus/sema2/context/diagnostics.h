@@ -134,7 +134,8 @@ class Diagnostics : public SourceReader
     {
         return trapping > 0;
     }
-    /* the error reported next is that a deleted function was chosen */
+    /* the error reported next is that a deleted function was chosen, or one
+       not accessible ([class.access]/4: overload resolution is over) */
     void deleted_chosen()
     {
         deleted_error = trapped_count + 1;
@@ -176,8 +177,8 @@ class Diagnostics : public SourceReader
         {
             return d.trapped_count != before;
         }
-        /* its last error was that overload resolution chose a deleted
-           function, not one inside a trap in it */
+        /* its last error was that overload resolution chose a deleted or
+           an inaccessible function, not one inside a trap in it */
         bool chose_deleted() const
         {
             return sprung() && d.deleted_error == d.trapped_count &&

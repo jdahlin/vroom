@@ -24,6 +24,13 @@ void unexpanded_packs(const Context &context, Expression pattern,
 void unexpanded_packs(const Context &context, const TemplateArgument &pattern,
                       OwnedArray<UnexpandedPack> &packs);
 
+void unexpanded_packs(const Context &context, Statement pattern,
+                      OwnedArray<UnexpandedPack> &packs);
+
+/* whether `named` is a function parameter pack, or a closure type's member
+   that captures one */
+bool names_pack(Declaration named);
+
 /* [temp.variadic]/8: whether there is one */
 template <class Pattern>
 bool has_unexpanded_pack(const Context &context, Pattern pattern)

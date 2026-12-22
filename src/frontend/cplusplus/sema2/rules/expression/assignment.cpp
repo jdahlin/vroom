@@ -6,6 +6,7 @@
  */
 #include "constant-expression.h"
 #include "expressions.h"
+#include "lambda.h"
 #include "../overload/overloaded-address.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
@@ -222,6 +223,16 @@ ExpressionRules::assignment_values(Location at,
     }
     /* [expr.ass]/1: "The right operand is sequenced before the left
        operand": its value apart, computed first */
+    if (!compound && right.type().as_class()) {
+        /* (by its conversion function, a part of the right operand) */
+        InitializationRules conversion(
+            context,
+            {.kind = InitializedEntity::Kind::Assignment, .place = at});
+        auto converted = conversion.copy_initialize(target, right);
+        if (!converted)
+            return converted.failure();
+        right = *converted;
+    }
     auto operand = InitializationRules(context).pointer_value(right);
     if (!operand)
         return operand.failure();

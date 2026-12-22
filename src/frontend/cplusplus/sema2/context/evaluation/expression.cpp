@@ -159,6 +159,12 @@ Evaluated Evaluator::conversion(Expression e)
     /* /5.14: "a conversion from type cv void* to a pointer-to-object
        type" */
     case ConversionKind::PointerFromVoid:
+        /* ([allocator.members], /6: storage std::allocator allocates) */
+        if (Expression call = e.operand();
+            call.kind() == ExpressionKind::Call &&
+            call.called().name().is_allocation())
+            return unsupported(e.where(), "expr.const",
+                               "an allocation in a constant expression");
         if (!casts_addresses())
             return violated(Violation::CastFromVoid, e);
         break;
@@ -411,6 +417,7 @@ Evaluated Evaluator::node(Expression e)
         return call(e);
     /* [temp.dep.constexpr]: its value is the instantiation's */
     case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::Lambda:
     case ExpressionKind::Dependent:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::DependentMember:
@@ -421,6 +428,22 @@ Evaluated Evaluator::node(Expression e)
     case ExpressionKind::Requirement:
         return unsupported(e.where(), "temp.dep.constexpr",
                            "a value-dependent constant expression");
+    /* [expr.const]/5: "an await-expression", "a yield-expression", "a
+       throw-expression" */
+    case ExpressionKind::Await:
+    case ExpressionKind::Throw:
+        return stated(e, "subexpression not valid in a constant expression");
+    /* [expr.const]/5: transient allocations, and a dynamic_cast or typeid
+       of an object's dynamic type, are not modelled */
+    case ExpressionKind::New:
+    case ExpressionKind::Delete:
+    case ExpressionKind::Destroy:
+    case ExpressionKind::TypeId:
+    case ExpressionKind::DynamicCast:
+    case ExpressionKind::Caught:
+        return unsupported(e.where(), "expr.const",
+                           "a new-expression or run-time type in a "
+                           "constant expression");
     /* [temp.dep.constexpr]: of a dependent type, the instantiation's */
     case ExpressionKind::TypeTrait:
         if (e.is_value_dependent())

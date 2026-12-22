@@ -589,8 +589,7 @@ Analysed<Statement> StatementRules::labeled_statement(LabeledStatement written)
                                   "'default' statement not in switch "
                                   "statement");
     }
-    if (Checked checked = jump_into_scope(context.location(written)); !checked)
-        return checked.failure();
+    Checked reached = jump_into_scope(context.location(written));
     Optional<Expression> value;
     Optional<Expression> last;
     if (label.keyword == StandardKeyword::Case) {
@@ -615,6 +614,8 @@ Analysed<Statement> StatementRules::labeled_statement(LabeledStatement written)
     auto labeled = statement(written.statement());
     if (!labeled)
         return labeled.failure();
+    if (!reached)
+        return reached.failure();
     /* (clang's place of a case: its value) */
     Location at = context.location(written);
     if (label.value)

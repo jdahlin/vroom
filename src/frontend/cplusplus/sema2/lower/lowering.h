@@ -24,6 +24,7 @@ inline int64_t zero_value(Type type)
         return -1;
     return 0;
 }
+class Mangler;
 /* the bytes of an object held in `s` */
 inline uint32_t scalar_bytes(codegen::gen::Scalar s)
 {
@@ -197,8 +198,7 @@ class Lowering
                                       codegen::gen::FunctionBuilder &b);
     static void end_elements(const ElementLoop &loop,
                              codegen::gen::FunctionBuilder &b);
-
-    void scope(Scope region, bool functions);
+    void scope(Scope region);
     void function(Function f, Optional<Symbol> as = none_value);
     /* [class.base.init]/13: the bases, then the members, of the object of
        class `c` at `at`, initialized by `constructor`'s mem-initializers
@@ -223,6 +223,7 @@ class Lowering
                                  codegen::gen::FunctionBuilder &b);
     void variable(Variable v);
     void statement(Statement s, codegen::gen::FunctionBuilder &b);
+    void return_statement(Statement s, codegen::gen::FunctionBuilder &b);
     void substatement(Statement s, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value expression(Expression e,
                                    codegen::gen::FunctionBuilder &b);
@@ -349,9 +350,14 @@ class Lowering
                             codegen::gen::FunctionBuilder &b);
     bool clear_padding(Type type, codegen::gen::Value at,
                        codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value
+    coroutine_builtin(Expression e, BuiltinId which,
+                      const ScratchFrame<codegen::gen::Value> &arguments,
+                      codegen::gen::FunctionBuilder &b);
     codegen::gen::Value call(Expression e, codegen::gen::FunctionBuilder &b,
                              Optional<codegen::gen::Value> into = none_value,
                              Optional<BaseSubobject> base = none_value);
+    static bool unit_local(Declaration entity, const Mangler &name);
     Symbol function_symbol(Function f);
     /* another symbol `name` for a variant of `f` (or, none, of an
        implicitly-defined member), linked as `f` is; `emitted`: its body is
@@ -369,7 +375,7 @@ class Lowering
     /* [temp.explicit]/2: an explicit instantiation definition's
        specialization, emitted */
     void explicit_instantiation(Function f);
-    void explicit_specializations(bool functions);
+    void explicit_specializations();
     static bool made_where_used(Function f);
     Optional<Symbol> variable_symbol(Variable v);
     /* static storage duration (static-storage.cpp) */
@@ -385,8 +391,6 @@ class Lowering
     Symbol generated_function(const char *prefix, uint32_t &made);
     void register_destruction(Type type, Location where, codegen::gen::Value at,
                               codegen::gen::FunctionBuilder &b);
-    enum class RuntimeFunction : uint8_t { AtExit, GuardAcquire, GuardRelease };
-    Symbol runtime_function(RuntimeFunction which);
     struct ArrayDestroyer {
         Symbol symbol;
         Type type;
@@ -396,6 +400,8 @@ class Lowering
     void initialize_static(Variable v, Symbol object, bool initialize_it,
                            codegen::gen::FunctionBuilder &b);
     Symbol guard_variable(const OwnedBuffer &name, ObjectLinkage linkage);
+    void initialize_dynamically(Variable v);
+    void dynamic_initializer(uint32_t index);
     void dynamic_initialization(const char *main_path);
     void refuse(Location at, const char *subclause, const char *what);
 
@@ -449,22 +455,52 @@ class Lowering
     void implicit_member_body(const ImplicitMember &member);
     /* [stmt.jump]/2, [stmt.dcl]/2: the objects of automatic storage
        duration with a destructor to call, in the order made; a block
-       destroys back to its mark as it ends, a return all of them.
-       [ext:clang_vla]: a variable length array's is `at` the stack as it
-       was before it, `of` none */
+       destroys back to its mark as it ends, a return all of them */
+    /* and the other cleanups of a scope's end: what an exception leaving it
+       undoes too ([except.ctor]/1) */
     struct LiveObject {
+        enum class Kind : uint8_t {
+            /* the object of type `of` at `at`; [ext:clang_vla]: `of` none, the
+               stack as it was before a variable length array */
+            Object,
+            /* [except.ctor]/3: the elements of class type `of` of an array,
+               from `at` up to the one whose address is in the slot `extent` */
+            Elements,
+            /* [expr.new]/26, [expr.delete]/7: the storage deallocations[
+               action] frees */
+            Storage,
+            /* [except.throw]/4: an exception object's storage at `at` */
+            Exception,
+            /* [except.handle]/7: the exception a handler has caught */
+            Handled,
+            /* the handlers try_regions[action] of the try block entered */
+            Try,
+            /* [abi:guards]: the initialization the guard variable `at` is
+               held for */
+            Guard,
+            Done, /* nothing: it was undone, or has an owner now */
+        };
         Optional<Type> of;
         codegen::gen::Value at;
+        Kind kind = Kind::Object;
+        /* undone only when an exception leaves the scope */
+        bool unwinding_only = false;
+        /* Handled: ending the handler may run a destructor that throws */
+        bool throws = false;
         /* [class.temporary]/6: lives with the reference bound to it */
         bool extended = false;
         /* made on one path only: whether it was */
         Optional<codegen::gen::Value> flag;
         /* the function's result object ([class.copy.elision]/1.1) */
         bool is_result = false;
+        uint32_t action = 0;
+        /* its unwind_nodes[node - 1], once a call unwinds to it */
+        uint32_t node = 0;
+        Optional<codegen::gen::Value> extent;
+        /* a base class subobject: its base object destructor */
+        Optional<BaseSubobject> base;
     };
     OwnedArray<LiveObject> live;
-    void destroy_object(const LiveObject &object,
-                        codegen::gen::FunctionBuilder &b);
     /* [basic.start.dynamic]: the variables to initialize before main (or
        only to register the destruction of) */
     struct DynamicInitializer {
@@ -472,8 +508,12 @@ class Lowering
         Symbol object;
         bool initialize = false;
         bool guarded = false;
+        bool lowered = false;
+        /* its __cxx_global_var_init, once lowered */
+        Optional<Symbol> function;
     };
     OwnedArray<DynamicInitializer> dynamic_initializers;
+    uint32_t first_not_lowered = 0;
     struct StaticLocal {
         Variable of;
         Symbol guard;
@@ -481,8 +521,17 @@ class Lowering
     };
     OwnedArray<StaticLocal> guarded_locals;
     OwnedArray<ArrayDestroyer> array_destroyers;
+    /* __builtin_coro_noop's frame and function, once used
+       (coroutine-builtins.cpp) */
+    struct NoopCoroutine {
+        Symbol frame, function;
+        Location at;
+    };
+    Optional<NoopCoroutine> noop;
+    bool noop_defined = false;
+    Symbol noop_coroutine(Location at);
+    void noop_coroutine_body();
     uint32_t array_destructors = 0, variable_initializers = 0;
-    std::array<Optional<Symbol>, 3> runtime_functions;
     Optional<Symbol> dso_handle;
     OwnedBuffer static_temporary_name;
     /* [stmt.break], [stmt.cont]: the enclosing loops and switches, the
@@ -559,6 +608,7 @@ class Lowering
     void leave(codegen::gen::FunctionBuilder &b, bool result_made = false);
     void call_constructor(Symbol constructor, codegen::gen::Value at,
                           codegen::gen::FunctionBuilder &b,
+                          bool may_throw = true,
                           Optional<BaseSubobject> base = none_value);
     /* the parameters every variant of a constructor or destructor of class
        `c` begins with, but the object: its VTT, of a base object one */
@@ -574,10 +624,11 @@ class Lowering
     OwnedArray<ClassSymbols> class_symbols;
     ClassSymbols &symbols_of(Class c);
     Optional<Function> key_function(Class c);
-    /* [abi:vague-vtable]: where a class's tables are defined */
-    enum class TableHome : uint8_t { Elsewhere, Here, Vague };
+    /* [abi:vague-vtable]: where a class's tables are defined; Unit: of a
+       class no other unit can name */
+    enum class TableHome : uint8_t { Elsewhere, Here, Vague, Unit };
     TableHome table_home(Class c);
-    static ObjectLinkage table_linkage(Class c, TableHome home);
+    static ObjectLinkage table_linkage(TableHome home);
     Symbol vtable_symbol(Class c);
     Symbol vtt_symbol(Class c);
     Symbol vtable_data(const VtableRequest &asked, const OwnedBuffer &name,
@@ -626,6 +677,8 @@ class Lowering
     void destructor_body(const DestructorBody &body);
     void free_object(Class c, codegen::gen::Value object,
                      codegen::gen::FunctionBuilder &b);
+    void destroy_complete_object(Class c, codegen::gen::Value object,
+                                 codegen::gen::FunctionBuilder &b);
     /* [abi:mangling-special-thunks]: the thunks made, and the bodies this
        unit gives them */
     struct ThunkBody {
@@ -645,9 +698,163 @@ class Lowering
     /* the type_info classes' virtual tables: __class_type_info's, __si_'s
        and __vmi_'s */
     std::array<Optional<Symbol>, 3> abi_type_infos;
-    Optional<Symbol> sized_delete;
     /* the VTT the constructor or destructor being lowered was given */
     Optional<codegen::gen::Value> vtt_value;
+    /* [expr.new], [expr.delete], [expr.prim.id.dtor] (new-delete.cpp) */
+    codegen::gen::Value new_expression(Expression e,
+                                       codegen::gen::FunctionBuilder &b);
+    void delete_expression(Expression e, codegen::gen::FunctionBuilder &b);
+    void destructor_call(Expression e, codegen::gen::FunctionBuilder &b);
+    /* [except] (exceptions.cpp) */
+    void throw_expression(Expression e, codegen::gen::FunctionBuilder &b);
+    /* (`whole`: s is the function-try-block of that constructor or
+       destructor, the `complete` object one) */
+    void try_statement(Statement s, codegen::gen::FunctionBuilder &b,
+                       Optional<Function> whole = none_value,
+                       bool complete = false);
+    void handler(Statement s, bool rethrows, codegen::gen::Label done,
+                 codegen::gen::FunctionBuilder &b);
+    /* ... what a call unwinds to: a node for each cleanup an exception met,
+       linked to the one around it, each function's own.  Its block undoes
+       the entry and goes on to `outer`'s; its pad is where a call made
+       inside it lands (written at the function's end) */
+    struct UnwindNode {
+        LiveObject entry;
+        uint32_t outer = 0; /* unwind_nodes[outer - 1] */
+        codegen::gen::Label block;
+        Optional<codegen::gen::Label> pad;
+    };
+    struct TryHandler {
+        Optional<Symbol> type; /* none: catch (...) */
+        codegen::gen::Label at;
+    };
+    struct TryRegion {
+        uint32_t first = 0, count = 0; /* of try_handlers */
+    };
+    struct Deallocation {
+        Function function;
+        codegen::gen::Value storage;
+        Optional<codegen::gen::Value> size;
+        uint64_t alignment = 0;
+        /* a placement one's arguments: deallocation_arguments */
+        bool placement = false;
+        uint32_t first = 0, count = 0;
+    };
+    OwnedArray<UnwindNode> unwind_nodes;
+    OwnedArray<TryHandler> try_handlers;
+    OwnedArray<TryRegion> try_regions;
+    OwnedArray<Deallocation> deallocations;
+    OwnedArray<codegen::gen::Value> deallocation_arguments;
+    /* the exception and the selector a landing pad received */
+    Optional<codegen::gen::Value> exception_slot, selector_slot;
+    Optional<codegen::gen::Label> resume_block, terminate_block, terminate_pad;
+    /* [except.spec]/5: an exception leaving the function calls
+       std::terminate */
+    bool function_terminates = false;
+    /* [except.terminate]/1.1, /1.5: what is lowered runs while an exception
+       is handled: one it throws calls std::terminate */
+    bool cleaning_up = false;
+    /* the live entries around what is lowered, when not all of them */
+    Optional<uint32_t> unwinding_depth;
+    /* a destructor's subobjects: `live` entries from here on */
+    uint32_t subobjects_from = 0;
+    /* a destructor's handler: its subobjects are destroyed */
+    bool subobjects_destroyed = false;
+    Optional<BackEnd::ExceptionSymbols> exception_symbols;
+    /* a function's state above and the objects', made empty for the next */
+    void begin_function(bool terminates);
+    /* its landing pads and cleanups written, its last code */
+    void finish_unwinding(codegen::gen::FunctionBuilder &b);
+    /* the next call may throw (or not): where it unwinds to */
+    void before_call(bool may_throw, codegen::gen::FunctionBuilder &b);
+    Optional<codegen::gen::Label> unwind_pad(codegen::gen::FunctionBuilder &b);
+    uint32_t unwind_node(uint32_t depth, codegen::gen::FunctionBuilder &b);
+    void landing_pad(uint32_t node, codegen::gen::FunctionBuilder &b);
+    void unwind_block(uint32_t node, codegen::gen::FunctionBuilder &b);
+    void go_on_unwinding(uint32_t outer, codegen::gen::FunctionBuilder &b);
+    void clean_up(const LiveObject &entry, codegen::gen::FunctionBuilder &b);
+    /* entry `index` of `live` needs no undoing from here on */
+    void retire(uint32_t index);
+    /* the subobject of type `type` at `at` is constructed: destroyed if the
+       constructor throws ([except.ctor]/3) */
+    void constructed(Type type, codegen::gen::Value at,
+                     Optional<BaseSubobject> base = none_value);
+    Optional<codegen::gen::Value>
+    guard_elements(Type element, codegen::gen::Value at,
+                   codegen::gen::FunctionBuilder &b);
+    static void elements_made(Optional<codegen::gen::Value> extent,
+                              codegen::gen::Value element, uint64_t size,
+                              codegen::gen::FunctionBuilder &b);
+    /* [except.ctor]/3: a destructor's subobjects, destroyed if it throws */
+    static uint32_t guarded_subobjects(Class c);
+    void guard_subobjects(Class c, codegen::gen::Value at,
+                          codegen::gen::FunctionBuilder &b);
+    /* the elements of class `c` from `begin` up to the address in the slot
+       `extent` destroyed, the last first */
+    void destroy_elements(Class c, codegen::gen::Value begin,
+                          codegen::gen::Value extent,
+                          codegen::gen::FunctionBuilder &b);
+    void deallocate(const Deallocation &d, codegen::gen::FunctionBuilder &b);
+    /* freed when an exception leaves what follows: its place in `live` */
+    uint32_t guard_storage(const Deallocation &d);
+    /* the allocation function's call for a new-expression (`keep`: its
+       placement arguments appended to deallocation_arguments) */
+    codegen::gen::Value allocate(Expression e, codegen::gen::Value size,
+                                 uint64_t alignment, bool keep,
+                                 codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value array_bytes(codegen::gen::Value count, uint64_t element,
+                                    uint64_t cookie,
+                                    codegen::gen::FunctionBuilder &b);
+    uint64_t cookie_bytes(Type element) const;
+    /* where the count is, before the `elements` */
+    codegen::gen::Value cookie_count(codegen::gen::Value elements,
+                                     codegen::gen::FunctionBuilder &b);
+    void destroy_virtually(Class c, bool deleting, codegen::gen::Value at,
+                           codegen::gen::FunctionBuilder &b);
+    void call_destructor(codegen::gen::Value callee, codegen::gen::Value at,
+                         bool may_throw, codegen::gen::FunctionBuilder &b);
+    /* a call of `f`, no member function with an object, with the values
+       given (an object of class type: its address) */
+    codegen::gen::Value call_with(Function f,
+                                  const OwnedArray<codegen::gen::Value> &given,
+                                  codegen::gen::FunctionBuilder &b);
+    /* a call of a function of the C++ run-time library, whose parameters
+       are its arguments' types */
+    codegen::gen::Value
+    runtime_call(const char *name, CheckedSpan<const codegen::gen::Value> given,
+                 Optional<codegen::gen::Scalar> result, bool may_throw,
+                 codegen::gen::FunctionBuilder &b);
+    struct RuntimeSymbol {
+        const char *name = "";
+        Symbol symbol;
+    };
+    OwnedArray<RuntimeSymbol> runtime_symbols;
+    Symbol runtime_function(const char *name);
+    /* [abi:rtti-layout]: the std::type_info object of `type` */
+    Symbol type_info(Type type);
+    /* ... of `size` bytes: the virtual table of its class `kind`, its name,
+       and of a pointer's `flags` and the pointee's object */
+    Symbol type_info_object(Type type, const char *kind, uint32_t flags,
+                            Optional<Symbol> pointee,
+                            Optional<Symbol> member_of, bool internal);
+    struct TypeInfoSymbol {
+        Type type;
+        Symbol symbol;
+    };
+    OwnedArray<TypeInfoSymbol> type_infos;
+    void initialize_new_array(Expression e, codegen::gen::Value first,
+                              codegen::gen::Value count, Type element,
+                              codegen::gen::FunctionBuilder &b);
+    /* [expr.typeid], [expr.dynamic.cast] (type-information.cpp): the
+       address of the std::type_info object `e` names; the pointer, or the
+       object's address, a dynamic_cast finds */
+    codegen::gen::Value type_information(Expression e,
+                                         codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value dynamic_cast_value(Expression e,
+                                           codegen::gen::FunctionBuilder &b);
+    /* [except.handle]: the address of the exception object of the handler
+       being entered */
+    Optional<codegen::gen::Value> caught_object;
     /* how the function being lowered returns its result, and of one
        returned in memory the caller's object (SPEC-vir.md 9.2) */
     Passed returned;

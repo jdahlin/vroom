@@ -33,6 +33,12 @@ template <typename I, typename Record> class Table
     {
         return I::at(records.size());
     }
+    /* the index of the record made after the one at i (next()'s, after the
+       last): a walk of what was made since one */
+    I following(I i) const
+    {
+        return I::at(i.position() + 1);
+    }
     uint32_t size() const
     {
         return records.size();

@@ -77,6 +77,14 @@ constexpr AttributeRule hint(const char *identifier)
                 "dcl.attr.grammar");
 }
 
+/* clang's thread safety attributes that name a lock: a hint, whose
+   arguments are looked up when it is a parameter's */
+constexpr AttributeRule names_lock(const char *identifier)
+{
+    return rule(identifier, AttributeMeaning::NamesLock, vendor, anything, "",
+                "dcl.attr.grammar");
+}
+
 constexpr auto rules = std::to_array<AttributeRule>({
     /* [dcl.attr.depend]/1, [dcl.attr.deprecated]/1, [dcl.attr.unused]/1,
        [dcl.attr.nodiscard]/1, [dcl.attr.noreturn]/1: each a diagnostic or
@@ -194,27 +202,29 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("optnone"),
     hint("unsafe_buffer_usage"),
     hint("require_explicit_initialization"),
-    hint("annotate"),
+    /* (its arguments are constant expressions, not analysed) */
+    rule("annotate", AttributeMeaning::NotAnalysed, vendor, anything, "",
+         "ext:gnu_attributes"),
     hint("capability"),
     hint("lockable"),
     hint("scoped_lockable"),
-    hint("acquire_capability"),
-    hint("acquire_shared_capability"),
-    hint("release_capability"),
-    hint("release_shared_capability"),
-    hint("release_generic_capability"),
-    hint("try_acquire_capability"),
-    hint("try_acquire_shared_capability"),
-    hint("requires_capability"),
-    hint("requires_shared_capability"),
-    hint("guarded_by"),
-    hint("pt_guarded_by"),
-    hint("acquired_before"),
-    hint("acquired_after"),
-    hint("locks_excluded"),
-    hint("assert_capability"),
-    hint("assert_shared_capability"),
-    hint("return_capability"),
+    names_lock("acquire_capability"),
+    names_lock("acquire_shared_capability"),
+    names_lock("release_capability"),
+    names_lock("release_shared_capability"),
+    names_lock("release_generic_capability"),
+    names_lock("try_acquire_capability"),
+    names_lock("try_acquire_shared_capability"),
+    names_lock("requires_capability"),
+    names_lock("requires_shared_capability"),
+    names_lock("guarded_by"),
+    names_lock("pt_guarded_by"),
+    names_lock("acquired_before"),
+    names_lock("acquired_after"),
+    names_lock("locks_excluded"),
+    names_lock("assert_capability"),
+    names_lock("assert_shared_capability"),
+    names_lock("return_capability"),
     hint("no_thread_safety_analysis"),
     /* GCC's and clang's more: the alias analysis vcc does not do
        (may_alias), promises about a pointer (noescape, assume_aligned,
@@ -638,6 +648,13 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Hint:
     case AttributeMeaning::Fallthrough:
         return done;
+    /* (a parameter's may name another of the prototype's parameters,
+       [basic.scope.param]) */
+    case AttributeMeaning::NamesLock:
+        if (subject != AttributeSubject::Parameter || !a.arguments)
+            return done;
+        return context.not_yet(a.name, "basic.scope.param",
+                               "the lock a parameter's attribute names");
     /* (a statement's: attributed-statement.cpp) */
     case AttributeMeaning::Assume:
         if (subject == AttributeSubject::Statement)
@@ -748,6 +765,19 @@ Optional<const AttributeRule &> attribute_rule(Context &context,
         if ((r.scopes & scope_bit(token.scope)) && token.names(r.identifier))
             return r;
     return none_value;
+}
+
+Checked dropped_attribute(Context &context, SyntaxElement declarator)
+{
+    auto token = context.dropped_attribute_after(SyntaxRef(declarator));
+    if (!token)
+        return done;
+    for (const AttributeRule &r : rules)
+        if (r.meaning == AttributeMeaning::NamesLock &&
+            token->names(r.identifier))
+            return context.not_yet(declarator, "basic.scope.param",
+                                   "the lock a parameter's attribute names");
+    return done;
 }
 
 Analysed<uint32_t> alignment_value(Context &context, Location at,

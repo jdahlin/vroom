@@ -96,7 +96,8 @@ class QualifiedNameRules
    is followed by a ::, it shall designate a namespace, class, enumeration,
    or dependent type" */
 Analysed<QualifiedRegion> nested_name_specifier(Context &context,
-                                                NestedNameSpecifier written);
+                                                NestedNameSpecifier written,
+                                                bool declarator = false);
 
 /* [temp.dep.type]/7.2: what a nested-name-specifier names: a region, or
    a dependent type ([temp.res]/5: its members are known at
@@ -107,7 +108,10 @@ struct Qualifier {
     /* the names written before the dependent type */
     WrittenQualifier written;
 };
-Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written);
+/* (`declarator`: a declarator-id's, whose nested classes are named as in
+   the member declared, [class.access]/6) */
+Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
+                              bool declarator = false);
 
 /* clang: "no member named 'x' in 'S'" (`what`: member or type), "... in
    namespace 'N'", "... in the global namespace" */
