@@ -104,6 +104,12 @@ class TemplateRules
     Analysed<Optional<Function>>
     call_candidate(Template of, const ScratchFrame<Expression> &arguments,
                    CheckedSpan<const TemplateArgument> specified = {});
+    /* [temp.deduct.conv]: the specialization of the conversion function
+       template `of` that converts to `to` */
+    Analysed<Optional<Function>> conversion_candidate(Template of, Type to);
+    /* [temp.deduct.partial]/3.2: `a` is more specialized than `b`, two
+       conversion function templates, compared by their return types */
+    bool more_specialized_conversion(Template a, Template b);
     /* [temp.deduct.decl]/1: the specialization of `of` a declaration of
        return type `returns` and parameters `declared` names, its
        arguments deduced from the declaration's types (none: no match) */
@@ -210,6 +216,8 @@ class TemplateRules
                        CheckedSpan<const TemplateArgument> arguments) const;
     /* [temp.func.order]: `a` at least as specialized as `b`, for a call
        of `count` arguments */
+    bool type_as_specialized(Type argument, Type p,
+                             ScratchFrame<Deduced> &deduced);
     bool at_least_as_specialized(Template a, Template b, uint32_t count,
                                  bool reversed = false);
     /* [temp.func.order]/3: the types ordering compares, a member's object
@@ -288,6 +296,9 @@ class TemplateRules
     Checked defined_from(Substitution &substitution, Class pattern, Class made);
     Checked instantiate_member(Substitution &substitution, Class made,
                                Declaration member);
+    /* [class.mem]/10: the default member initializers of `members`, a class,
+       and of the anonymous unions in it */
+    Checked instantiate_initializers(Substitution &substitution, Class members);
     /* what of a specialization is needed, from its pattern */
     enum class Needed : uint8_t { Definition, ExceptionSpecification };
     Checked instantiate_definition(Function used, Needed needed);
@@ -304,6 +315,9 @@ class TemplateRules
     /* [temp.inst]/4: a function's body from its pattern's */
     Checked instantiate_body(Substitution &substitution, Function used,
                              Function pattern);
+    /* [temp.deduct.partial]/3.2: the return type of the conversion function
+       template `a` is at least as specialized as `b`'s */
+    bool conversion_as_specialized(Template a, Template b);
     Context &context;
     /* the depth of the template whose arguments are deduced */
     uint16_t depth = 0;

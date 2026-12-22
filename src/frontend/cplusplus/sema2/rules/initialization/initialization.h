@@ -5,6 +5,7 @@
 
 #include "../../context/context.h"
 #include "../expression/constant-expression.h"
+#include "../overload/implicit-conversion-sequence.h"
 #include "../../syntax/syntax.h"
 
 namespace cplusplus::sema2
@@ -60,14 +61,19 @@ struct ListCursor {
     }
 };
 
+struct UserConversion;
+
 /* [over.match.copy], [over.match.list]/1.1: the constructor of one
    argument overload resolution chooses, if one is viable */
 struct OneArgumentConstructor {
     Optional<Function> best;
     bool ambiguous = false;
+    /* of the argument to its parameter */
+    ConversionSequence sequence;
 };
 enum class OneArgument : uint8_t {
     Converting,     /* [class.conv.ctor]/1: declared without explicit */
+    Direct,         /* [over.match.ctor]/1: any */
     InitializerList /* [dcl.init.list]/2: an initializer-list constructor */
 };
 
@@ -213,6 +219,21 @@ class InitializationRules
        there is a conversion: a narrowing one is one
        ([over.ics.list]) */
     bool tried = false;
+    /* [dcl.init]/16: direct-initialization, which an explicit conversion
+       function converts for too ([class.conv.fct]/2) */
+    bool direct = false;
+    /* [dcl.init.list]/7: the standard conversion after a conversion function
+       may not narrow */
+    bool narrowing_checked = false;
+    /* [expr.const]/10: `from`, an object of a class, by the conversion
+       function chosen for a converted constant expression of type
+       `destination`: what it yields */
+    Analysed<Expression> conversion_result(Type destination, Expression from);
+    /* [dcl.init]/17.7: `from`, an object of a class, converted to
+       `destination`, no class, by a conversion function; none when none is
+       viable */
+    Analysed<Optional<Expression>> converted_if_viable(Type destination,
+                                                       Expression from);
 
     /* [dcl.init]/16.2, /17: an object of type `destination` from the
        parenthesized expression-list `values` at `at` */
@@ -244,6 +265,7 @@ class InitializationRules
     Analysed<Expression> designated_clause(SyntaxElement designation,
                                            Expression clause);
     Analysed<uint32_t> designator_index(SyntaxElement written);
+    static bool designates(DataMember member, Name name);
     Analysed<uint32_t>
     designated_member(Class c, const ScratchFrame<Declaration> &elements,
                       Expression clause);
@@ -272,7 +294,17 @@ class InitializationRules
        another type, by a converting constructor */
     Analysed<Expression> user_converted(Class c, Type destination,
                                         Expression initializer);
-    Analysed<Expression> temporary_bound(Type referred, Expression initializer);
+    Analysed<Expression> temporary_bound(Type referred, Expression initializer,
+                                         bool rvalue_reference);
+    /* /17.7: an object of type `destination`, no class, from one of a
+       class, by its conversion functions */
+    Analysed<Expression> converted_by_function(Type destination,
+                                               Expression initializer);
+    /* the function `chosen` for that called, its result converted to
+       `destination` */
+    Analysed<Expression> conversion_called(Type destination,
+                                           Expression initializer,
+                                           const UserConversion &chosen);
     /* [dcl.init.list]/3.5, /3.7: a class's object by a constructor */
     Analysed<Expression> class_list_initialize(Class c, Expression list,
                                                bool copy);

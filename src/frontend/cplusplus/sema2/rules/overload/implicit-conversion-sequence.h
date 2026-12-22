@@ -26,6 +26,8 @@ bool similar_arrays(Context &context, Type t1, Type t2);
    clang allows with a warning */
 bool writable_string(Expression argument, Type to);
 
+struct UserConversion;
+
 struct ConversionSequence {
     /* [over.best.ics]: none (the candidate is not viable,
        [over.match.viable]/3), a standard conversion sequence, a
@@ -101,8 +103,12 @@ class ConversionSequenceRules
     Analysed<ConversionSequence> list_elements(Expression list, Type to,
                                                Type element, bool with_empty);
     Analysed<ConversionSequence> list_object(Expression list, Type to);
-    /* [over.ics.user]: `argument` to the class `to` by a constructor */
+    /* [over.ics.user]: `argument` to `to` by a constructor or a conversion
+       function; to a reference, one bound directly to the result of a
+       conversion function */
     Analysed<ConversionSequence> user(Expression argument, Type to);
+    static Analysed<ConversionSequence>
+    by_user(const Analysed<UserConversion> &chosen);
     Analysed<ConversionSequence> standard(Expression argument, Type to);
     Analysed<ConversionSequence> reference(Expression argument,
                                            ReferenceType reference);

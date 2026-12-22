@@ -168,8 +168,20 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     if (operand.type().as_class()) {
         if (!by_static)
             return no_cast(at, kinds, operand, to);
-        return context.not_yet(at, "expr.static.cast",
-                               "a cast from a class type");
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Temporary,
+                      .written = {},
+                      .place = at});
+        initialization.direct = true;
+        auto converted = initialization.converted_if_viable(to, operand);
+        if (!converted)
+            return converted.failure();
+        if (!*converted)
+            return context.ill_formed(at, "expr.static.cast",
+                                      "cannot convert '{}' to '{}' without a "
+                                      "conversion operator",
+                                      operand.type(), to);
+        return **converted;
     }
     InitializationRules initialization(context);
     auto value = initialization.pointer_value(operand);

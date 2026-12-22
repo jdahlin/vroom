@@ -111,6 +111,7 @@ subclauses or rejected in its rules, and `sema2-run` passes at `-O0` and
 | with M1 | | 871 of 3,254 | 26 | 210 of 978 | 7,199 |
 | with M3 | 11.5% | 1,214 of 3,269 | 18 | 231 of 978 | 6,868 |
 | with M8, M9 | | 1,646 of 3,281 | 7 | 286 of 978 | 5,698 |
+| M3, second round | | 1,796 of 3,292 | 7 | 303 of 978 | |
 
 M10 left out: coroutines (`missing`: they need M5's `new`, exceptions and
 captures), conditions and range iterators of class type that need conversion

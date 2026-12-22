@@ -718,6 +718,45 @@ inline OperatorFunctionId operator_declarator_id(SyntaxElement id)
     return {id};
 }
 
+/* [class.conv.fct]/1: a declarator-id that is a conversion-function-id,
+   alone or after a nested-name-specifier */
+inline ConversionFunctionId conversion_declarator_id(SyntaxElement id)
+{
+    if (id && !id.is_token() && QualifiedId::accepts(id.kind()))
+        id = QualifiedId(id).unqualified_id();
+    if (!id || id.is_token() || !ConversionFunctionId::accepts(id.kind()))
+        return {};
+    return {id};
+}
+
+/*
+ * [class.conv.fct]/1:
+ *
+ *     conversion-type-id:
+ *         type-specifier-seq conversion-declarator_opt
+ *     conversion-declarator:
+ *         ptr-operator conversion-declarator_opt
+ *
+ * its type-specifier-seq, and its ptr-operators in order into `out`
+ */
+template <typename Out>
+TypeSpecifierSeq conversion_type_parts(ConversionFunctionId id, Out *out)
+{
+    SyntaxElement type = id.conversion_type_id();
+    if (!ConversionTypeWithDeclarator::accepts(type.kind()))
+        return {type};
+    ConversionTypeWithDeclarator with(type);
+    SyntaxElement declarator = with.conversion_declarator();
+    while (declarator &&
+           PointerConversionDeclarator::accepts(declarator.kind())) {
+        out->append(declarator[0]);
+        declarator = declarator[1];
+    }
+    if (declarator)
+        out->append(declarator);
+    return with.type_specifier_seq();
+}
+
 /* [over.oper]/1: the operator an operator-function-id names, by its
    primary spelling: the punctuator after `operator` (the first of `()`
    and `[]`); none for new, delete and co_await */

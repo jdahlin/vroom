@@ -108,21 +108,26 @@ void DeclarationRules::friend_declaration(
 /* [dcl.meaning]/1, in clang's words (`context.scope()`: the region named) */
 Failed DeclarationRules::unmatched_friend(SyntaxElement id, Name name)
 {
+    DiagnosticText written;
+    context.format(written, "{}", name);
+    if (ConversionFunctionId conversion = syntax::conversion_declarator_id(id))
+        if (auto type = conversion_type(conversion))
+            context.format(written, " {}", *type);
     auto owner = context.scope().owner();
     if (!owner)
         return context.ill_formed(id, "dcl.meaning",
                                   "friend declaration of '{}' does not match "
                                   "any declaration in the global namespace",
-                                  name);
+                                  written.text());
     if (owner->as_class())
         return context.ill_formed(id, "dcl.meaning",
                                   "friend declaration of '{}' does not match "
                                   "any declaration in '{}'",
-                                  name, *owner);
+                                  written.text(), *owner);
     return context.ill_formed(id, "dcl.meaning",
                               "friend declaration of '{}' does not match any "
                               "declaration in namespace '{}'",
-                              name, *owner);
+                              written.text(), *owner);
 }
 
 /* [class.friend]/5, [temp.friend]/1: a friend named by a qualified-id or a
@@ -190,7 +195,7 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
     if (meaning->id.is_token() ||
         meaning->id.kind() != SyntaxKind::SimpleTemplateId) {
         /* [class.friend]/7: a constructor or destructor, too */
-        if (constructor_declarator && !names_constructor(*meaning)) {
+        if (!names_typeless(*meaning)) {
             context.drop_parameters(meaning->parameters);
             context.not_yet(id, "class.friend",
                             "a friend declaration without a type-specifier");

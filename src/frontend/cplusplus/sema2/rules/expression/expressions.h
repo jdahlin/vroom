@@ -322,6 +322,15 @@ class ExpressionRules
     {
         return overloaded_operator(context.location(at), op, left, right);
     }
+    /* [over.match.oper]/11: the operands of the built-in operator chosen,
+       no operator function (overloaded_operator() gave none), those of class
+       type converted by their conversion functions; left as they are when no
+       built-in candidate is viable */
+    bool has_conversions(Expression operand);
+    Checked built_in_converted(Location at, PreprocessingOpOrPunc op,
+                               Expression &left, Optional<Expression> &right);
+    Checked built_in_converted(Location at, PreprocessingOpOrPunc op,
+                               Expression &left, Expression &right);
     /* [over.match.oper]/1: "If no operand of an operator in an expression
        has a type that is a class or an enumeration, the operator is
        assumed to be a built-in operator" */
@@ -422,6 +431,10 @@ class ExpressionRules
                             ConversionKind conversion, WrittenCast kinds);
     Analysed<Expression> reference_cast(Location at, ReferenceType to,
                                         Expression operand, WrittenCast kinds);
+    Analysed<Optional<Expression>> reference_conversion(Location at,
+                                                        ReferenceType to,
+                                                        Expression operand,
+                                                        WrittenCast kinds);
     Analysed<Expression> class_cast(Location at, Type to, Class c,
                                     Expression operand);
     Analysed<Expression> bound_temporary(Location at, ReferenceType to,
@@ -460,7 +473,6 @@ class ExpressionRules
     /* there is such an object: `this`, of the class of `member` or one
        derived from it */
     bool implies_object(Declaration member);
-    Expression to_member_class(Expression object, Declaration member);
     /* [over.call.func]/2: a call of the member functions `found` for
        `object` (a glvalue of class type) */
     /* (`callee` empty and `place` its place: an instantiation's call) */
@@ -545,10 +557,14 @@ class ExpressionRules
     /* [expr.ref]: E1.name or E1->name of an analysed object, looked up in
        its class (an instantiation's, [temp.dep.expr]/5) or in `naming`,
        the class a qualified-id names */
-    Analysed<MemberLookup> member_lookup(Location op, SyntaxElement written,
-                                         Location member, Expression object,
-                                         Name name, bool arrow,
-                                         Optional<Class> naming = none_value);
+    Analysed<MemberLookup>
+    member_lookup(Location op, SyntaxElement written, Location member,
+                  Expression object, Name name, bool arrow,
+                  Optional<Class> naming = none_value,
+                  Optional<Type> conversion = none_value);
+    /* the conversion function to `type` of the class of the object looked up
+       in (E1.operator T) */
+    Analysed<LookupResult> conversion_lookup(Location at, Class c, Type type);
     /* [expr.call]/7: the arguments as written, analysed into `out` */
     Checked call_arguments(const ScratchFrame<SyntaxElement> &written,
                            ScratchFrame<Expression> *out);
@@ -649,6 +665,8 @@ class ExpressionRules
        parameter `i`, which the call does not give: its default, before
        the conversion to the parameter's type */
     Analysed<Expression> default_argument_of(Function called, uint32_t i);
+    /* [expr.ref]/4: `object` as one of the class `member` is of */
+    Expression to_member_class(Expression object, Declaration member);
 
   private:
     /* [expr.prim.literal] */

@@ -163,6 +163,17 @@ Checked DeclarationRules::static_assert_holds(StaticAssertDeclaration written,
 {
     SyntaxElement condition = syntax::static_assert_condition(written);
     InitializationRules initialization(context);
+    if (analysed.type().as_class()) {
+        ExpressionRules expressions(context);
+        auto truth = expressions.contextually_converted(
+            context.location(condition), analysed);
+        if (!truth)
+            return truth.failure();
+        if (!*truth)
+            return expressions.not_contextually_bool(
+                context.location(condition), analysed);
+        analysed = **truth;
+    }
     auto prvalue = initialization.pointer_value(analysed);
     if (!prvalue)
         return prvalue.failure();

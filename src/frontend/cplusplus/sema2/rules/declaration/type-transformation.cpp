@@ -34,6 +34,10 @@ Analysed<Type> TypeTransformationRules::written(ClangTypeTransformation written)
 Type TypeTransformationRules::without(Type type, CvQualifiers removed)
 {
     if (auto array = type.as_array()) {
+        if (array->has_dependent_bound())
+            return context.dependent_array_of(
+                without(array->element(), removed),
+                context.expression(array->dependent_bound()));
         if (!array->has_bound())
             return context.array_of(without(array->element(), removed),
                                     none_value);

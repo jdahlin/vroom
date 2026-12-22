@@ -5,6 +5,7 @@
  * found by the operator's name.
  */
 #include "expressions.h"
+#include "../overload/user-conversion.h"
 #include "../../context/expression-nodes.h"
 #include "../class/member-lookup.h"
 #include "../template/templates.h"
@@ -31,9 +32,8 @@ Analysed<LookupResult> ExpressionRules::member_operators(Location at, Name name,
    class type ... x(arg1, ...) is interpreted as x.operator()(arg1, ...)
    for a class object x of type T if T::operator()(T1, T2, T3) exists and
    if the operator is selected as the best match function by the overload
-   resolution mechanism".  (The surrogate call functions of
-   [over.call.object]/2 are conversion functions', which no class of the
-   model declares yet) */
+   resolution mechanism"; /2: or a surrogate call function calls the result
+   of a conversion function */
 Analysed<Expression>
 ExpressionRules::object_call(const CallPlace &place, Expression object,
                              const ScratchFrame<Expression> &arguments,
@@ -43,6 +43,14 @@ ExpressionRules::object_call(const CallPlace &place, Expression object,
     auto found = member_operators(place.at, name, object);
     if (!found)
         return found.failure();
+    auto surrogate = UserConversionRules(context, false).to_function(object);
+    if (!surrogate)
+        return surrogate.failure();
+    if (*surrogate && !found->empty())
+        return context.not_yet(place.at, "over.call.object",
+                               "a surrogate call function beside operator()");
+    if (*surrogate)
+        return called_value(place, **surrogate, arguments, written);
     if (found->empty())
         return context.ill_formed(place.at, "over.call.object",
                                   "type '{}' does not provide a call operator",

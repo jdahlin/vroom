@@ -31,7 +31,8 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     /* (first: an enumeration it declares is refused as such) */
     DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
                               .placeholder_allowed = true,
-                              .thread_allowed = true};
+                              .thread_allowed = true,
+                              .anonymous_allowed = true};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    static_cast<bool>(list), specifiers);
     access.collected();
@@ -69,6 +70,8 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     if (specifiers.thread_ && (!list || specifiers.typedef_))
         return context.not_yet(specifiers.thread_, "dcl.stc",
                                "thread_local where no variable is declared");
+    if (specifiers.anonymous)
+        return anonymous_object(*type, specifiers);
     /* [dcl.pre]/5: a class it declares is the whole declaration */
     if (!list && (type->as_class() || type->is_enumeration()))
         return done;
@@ -582,8 +585,11 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
             return context.ill_formed(id, "basic.scope.declarative",
                                       "redefinition as a different kind of "
                                       "entity");
-        /* [over.load]/1: another parameter-type-list, an overload */
-        if (!(function->parameters() == parameters))
+        /* [over.load]/1: another parameter-type-list, an overload;
+           [class.conv.fct]/1: another type, another conversion function */
+        if (!(function->parameters() == parameters) ||
+            (name.is_conversion() &&
+             !(function->declared_return_type() == returns)))
             continue;
         /* (a member of a class template, declared out of it) */
         if (!(function->return_type() == returns) &&
@@ -1078,7 +1084,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         introduced = none_value;
         previous = none_value;
     }
-    if (introduced && introduced->kind() == DeclarationKind::Using) {
+    if (introduced && introduced->kind() == DeclarationKind::Using &&
+        !LookupEntry(*introduced).target().as_data_member()) {
         if (block && LookupEntry(*introduced).is_block_declaration()) {
             Failed failed = context.ill_formed(id, "basic.def.odr",
                                                "redefinition of '{}'", name);

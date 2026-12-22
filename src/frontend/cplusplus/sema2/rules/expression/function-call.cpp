@@ -19,6 +19,8 @@
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 #include "../overload/overload-resolution.h"
+#include "../overload/user-conversion.h"
+#include "../class/member-lookup.h"
 
 namespace cplusplus::sema2
 {
@@ -403,6 +405,11 @@ ExpressionRules::function_call(PostfixOperationCall written)
                                    context.next_declaration());
             return dependent_call(written.node, unresolved, arguments);
         }
+        if (dependent_arguments && parenthesized && !found.empty() &&
+            (found.first()->as_function() || found.first()->as_template()))
+            return context.not_yet(name_written, "temp.dep",
+                                   "a name in parentheses called with a "
+                                   "type-dependent argument");
         /* [basic.lookup.argdep]/3: "The set of declarations found by the
            lookup of the name is the union of X and Y": Y alone when X is
            empty */

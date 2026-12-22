@@ -1,0 +1,10 @@
+_Z5twicei global
+_ZN1AcvRiEv weak comdat
+_ZNK1BcviEv weak comdat
+_ZNK3ToKcvRK1KEv weak comdat
+_ZNK5IndexcviEv weak comdat
+_ZNK7LettersixEi weak comdat
+_ZNK7NumberscvPiEv weak comdat
+_ZNK8CallablecvPFiiEEv weak comdat
+_ZZNK3ToKcvRK1KEvE4made weak comdat
+main global

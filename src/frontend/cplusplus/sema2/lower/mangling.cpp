@@ -240,9 +240,10 @@ void Mangler::specialization_encoding(Specialization specialization)
     template_args(specialization, of);
     if (nested)
         writer.write(itanium::Terminal::EEnd);
-    /* [abi:mangling-type]: a constructor template's specialization
-       encodes no return type */
-    if (!pattern.is_constructor())
+    /* [abi:mangle.function-type]: "The exceptions mentioned in (1) and (2)
+       above, for which the return type is never included, are":
+       "Constructors.", conversion operator functions */
+    if (!pattern.is_constructor() && !pattern.name().is_conversion())
         type(pattern.declared_return_type());
     bare_function_type(pattern);
     /* [impl.clang]: a trailing requires-clause, Q <expression> after the
@@ -676,6 +677,23 @@ bool Mangler::is_std(Declaration entity) const
     return length == 3 && !memcmp(spelled, "std", 3);
 }
 
+/* the name of the first named data member of the anonymous union `c`, one of
+   an anonymous struct or union in it in its place */
+static Optional<Name> first_member_name(Class c)
+{
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        if (!(member->name() == Name(0)))
+            return member->name();
+        if (auto inner = member->anonymous_class())
+            if (auto name = first_member_name(*inner))
+                return name;
+    }
+    return none_value;
+}
+
 /*
  * [abi:mangle.name]:
  *
@@ -737,17 +755,25 @@ void Mangler::unqualified_name(Declaration entity)
         return;
     }
     /* [impl.clang]: L for one declared so, not for a member of an unnamed
-       namespace */
+       namespace, an operator or an anonymous union's variable */
     bool internal = entity.declared_internal();
     if (auto t = entity.as_template())
         if (auto pattern = t->pattern())
             internal = pattern->declared_internal();
-    if (internal && !entity.scope().in_unnamed_namespace())
+    bool plain = !entity.name().is_operator() &&
+                 !(entity.as_variable() && entity.name() == Name(0));
+    if (internal && plain && !entity.scope().in_unnamed_namespace())
         writer.write(itanium::Terminal::LInternalLinkage);
     /* [abi:mangling-operator]: "<operator-name>": an operator function's
        name, by its operator and (of + - * &) whether it is unary */
     if (entity.name().is_operator()) {
         writer.write(operator_name(*entity.as_function()));
+        return;
+    }
+    /* "::= cv <type>  # (cast)", the type converted to */
+    if (entity.name().is_conversion()) {
+        writer.write(itanium::Terminal::CvCast);
+        type(entity.as_function()->declared_return_type());
         return;
     }
     /* [abi:mangle.name]: "<unqualified-name> ::= DC <source-name>+ E", the
@@ -766,6 +792,19 @@ void Mangler::unqualified_name(Declaration entity)
         }
         if (bindings) {
             writer.write(itanium::Terminal::EEnd);
+            return;
+        }
+    }
+    /* [impl.clang]: an anonymous union variable has its first named member's
+       name */
+    if (auto variable = entity.as_variable();
+        variable && entity.name() == Name(0)) {
+        auto union_ = variable->type().as_class();
+        Optional<Name> first;
+        if (union_ && union_->anonymous_object())
+            first = first_member_name(*union_);
+        if (first) {
+            source_name(*first);
             return;
         }
     }
