@@ -64,6 +64,7 @@ struct Sema2Suite {
     char *tests = nullptr; /* clang/test */
     char *root = nullptr;  /* the checkout */
     Array<Run> runs;
+    bool inventory = false;
     char *expectation = nullptr; /* the expectation file's text, "\n" first */
 };
 
@@ -186,6 +187,8 @@ void run_one(Run &r)
     for (const char *option : {"-funsigned-char", "-fsyntax-only", "-fsema2",
                                "-fno-color-diagnostics"})
         args.add() = text_dup(option);
+    if (suite.inventory)
+        args.add() = text_dup("-fcxx-sema2-byte-coverage");
     args.add() = r.path;
     char *diagnostics = nullptr;
     char *directory = run_directory(r);
@@ -194,6 +197,8 @@ void run_one(Run &r)
     r.unit.name = r.name;
     r.unit.program = r.name;
     refusals_read(diagnostics, directory, suite.root, &r.unit.refusals);
+    if (suite.inventory)
+        bytes_read(diagnostics, &r.unit.byte_rows);
     r.unit.status = unit_status(status, diagnostics, r.unit.refusals.n != 0);
     if (r.unit.status == UnitStatus::Internal) {
         r.outcome = Outcome::Crash;
@@ -451,6 +456,7 @@ bool runs_load(const Host &h)
 
 int run_sema2(const Host &h, const Options &o)
 {
+    suite.inventory = o.inventory != nullptr;
     if (!runs_load(h))
         return 1;
     char *expectation_path =

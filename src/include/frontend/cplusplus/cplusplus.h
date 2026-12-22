@@ -125,6 +125,7 @@ struct ImplementationDefinedBehavior {
     bool sema2 = false;
     /* -fcxx-sema2-statistics: sema2's sizes and records made, to stderr */
     bool sema2_statistics = false;
+    bool sema2_byte_coverage = false;
     /* [ext:gnu_library_builtins]: memcpy by its plain name is the builtin
        (no -fno-builtin or -fno-builtin-memcpy) */
     bool builtin_memcpy = true;

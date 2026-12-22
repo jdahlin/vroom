@@ -1,5 +1,6 @@
 /* The source map: a location's file entry, presumed file and line, system-header and main-file tests. */
 #include "pp-internal.h"
+#include "frontend/pp/physical-source.h"
 #include "common/buffer.h"
 #include <ctype.h>
 #include <errno.h>
@@ -28,6 +29,16 @@ VPRIV const pp::FileEntry *location_file_entry(const pp::Context *p,
         return &p->files[lo];
     }
     return nullptr;
+}
+
+const lex::File *physical_source(const Context *p, uint32_t location,
+                                 uint32_t *offset)
+{
+    const FileEntry *e = location_file_entry(p, location);
+    if (!e || !e->lex_file || location - e->location_base > e->lex_file->size)
+        return nullptr;
+    *offset = location - e->location_base;
+    return e->lex_file;
 }
 
 uint32_t location_included_from(const pp::Context *p, uint32_t loc)

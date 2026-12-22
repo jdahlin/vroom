@@ -217,6 +217,10 @@ void TokenStream::make_more_c(TokenIndex i)
                 pieces.append(next);
             }
         }
+        if (coverage)
+            for (const auto &piece : pieces)
+                if (!piece.expansion && piece.token.len && piece.token.kind != lex::LexTokenEof)
+                    coverage->pieces.append({tokens.size(), piece.token.loc, piece.token.len});
         add_c_spelling(pieces.data(), pieces.size());
         size_t issued = files.diagnostics.messages.size();
         tokens.append(Token());

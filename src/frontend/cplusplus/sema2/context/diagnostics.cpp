@@ -54,6 +54,7 @@ Failed Diagnostics::not_yet(Location at, const char *subclause,
     include_stack(at);
     dprintf(errfd, "%s:%u:%u: error: -fsema2 does not analyse %s yet [%s]\n",
             p.file_name, p.line, p.column, what, subclause);
+    record_anchor(at);
     error_count++;
     refusal_count++;
     return record(at, subclause, Failure::Unsupported);
@@ -76,6 +77,7 @@ Failed Diagnostics::ill_formed(Location at, const char *rule,
     include_stack(at);
     dprintf(errfd, "%s:%u:%u: error: %s [%s]\n", p.file_name, p.line, p.column,
             message, rule);
+    record_anchor(at);
     error_count++;
     return record(at, rule, Failure::Diagnosed);
 }

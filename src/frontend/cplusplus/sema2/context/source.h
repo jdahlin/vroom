@@ -108,6 +108,11 @@ class SourceReader
         return a.token < b.token;
     }
     /* the file, line and column of a place */
+    void record_anchor(Location at) const
+    {
+        if (tokens.coverage)
+            tokens.coverage->anchors.append(tokens.location(at.token));
+    }
     SourcePosition position(Location at) const;
     SourcePosition position(SourceLocation at) const;
     /* where the #include of the place's file is (0: it was not included) */

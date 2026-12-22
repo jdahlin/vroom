@@ -16,6 +16,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "../dump/dump.h"
+#include "byte-coverage.h"
 #include "frontend/cplusplus/compile.h"
 #include "../sema2/sema2.h"
 #include "frontend/cplusplus/emit-unit.h"
@@ -590,8 +591,13 @@ static int analyse_translation_unit(
                               "-std=c++20 or -std=gnu++20\n");
             return 1;
         }
+        auto report_bytes = [&] {
+            if (tokens.coverage)
+                report_byte_coverage(o->errfd, p, tree, diagnostics, *tokens.coverage);
+        };
         if (diagnostics.error_count || diagnostics.fatal_count ||
             pp::error_count(p)) {
+            report_bytes();
             dprintf(o->errfd, "vcc: note: -fsema2: not analysed after "
                               "syntax errors\n");
             return 1;
@@ -606,6 +612,7 @@ static int analyse_translation_unit(
         sema2::Analysis analysis(tree, tokens, parse, diagnostics, o->errfd,
                                  tokens.files.behavior.sema2_statistics);
         const uint32_t errors = analysis.finish(unit, o->path);
+        report_bytes();
         if (request.phase() == DumpPhase::Analysis)
             analysis.write_claims(
                 {.declarations = request.has(DumpOutput::DeclarationClaims),
@@ -723,6 +730,8 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
             r.sections = true;
         else if (!strcmp(a, "-fcxx-debug-fallbacks"))
             r.debug_fallbacks = true;
+        else if (!strcmp(a, "-fcxx-sema2-byte-coverage"))
+            behavior.sema2_byte_coverage = true;
         else if (!strcmp(a, "-fcxx-sema2-statistics"))
             behavior.sema2_statistics = true;
         else if (!strncmp(a, "-fcxx-speculation-limit=", 24))
@@ -898,6 +907,9 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
         {
             OwnedObject<TokenStream> tokens_object(pp);
             TokenStream &tokens = *tokens_object;
+            TokenStream::Coverage coverage;
+            if (behavior.sema2_byte_coverage)
+                tokens.coverage = &coverage;
             tokens.read_c_preprocessor(*p);
             if (request.has(DumpOutput::ParserTokens))
                 dump_parser_tokens(request, files, tokens, diagnostics,

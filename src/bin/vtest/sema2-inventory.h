@@ -31,12 +31,16 @@ struct InventoryUnit {
     const char *program = nullptr; /* the program or test it is of */
     UnitStatus status = UnitStatus::NotRun;
     Array<Refusal> refusals;
+    Array<char *> byte_rows; /* validated compiler records */
 };
 
 /* every refusal in a compile's diagnostics, in their order; `directory` is where it was compiled, `root` the
    checkout */
 void refusals_read(const char *diagnostics, const char *directory,
                    const char *root, Array<Refusal> *out);
+
+void bytes_read(const char *diagnostics, Array<char *> *out);
+char *bytes_rows(const Array<const InventoryUnit *> &units);
 
 /* a compile's status from its exit status and diagnostics */
 UnitStatus unit_status(int status, const char *diagnostics, bool refused);

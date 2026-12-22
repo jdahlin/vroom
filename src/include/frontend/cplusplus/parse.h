@@ -46,6 +46,16 @@ class TokenStream
        the end-of-file token is taken back */
     void resume();
     explicit TokenStream(Preprocessor &pp);
+    /* Only the inventory needs the direct physical spans of all pieces
+       of a concatenated literal, before the parser combines them. */
+    struct Coverage {
+        struct Piece {
+            uint32_t token, location, extent;
+        };
+        OwnedArray<Piece> pieces;
+        OwnedArray<SourceLocation> anchors;
+    };
+    Coverage *coverage = nullptr;
     TokenStream(const TokenStream &) = delete;
     TokenStream &operator=(const TokenStream &) = delete;
     /* the tokens come from the C preprocessor; before the first one is

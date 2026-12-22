@@ -278,6 +278,51 @@ void refusals_read(const char *diagnostics, const char *directory,
     }
 }
 
+void bytes_read(const char *diagnostics, Array<char *> *out)
+{
+    constexpr const char *prefix = "sema2-bytes:\t";
+    for (const char *line = diagnostics; line && *line;) {
+        const char *end = strchr(line, '\n');
+        if (!end)
+            end = line + strlen(line);
+        if (static_cast<size_t>(end - line) >= strlen(prefix) &&
+            !strncmp(line, prefix, strlen(prefix))) {
+            const char *p = line + strlen(prefix);
+            bool valid = true;
+            for (int i = 0; i < 6; i++) {
+                const char *first = p;
+                while (p < end && *p >= '0' && *p <= '9')
+                    p++;
+                if (p == first || p == end || *p++ != '\t') {
+                    valid = false;
+                    break;
+                }
+            }
+            if (valid && p < end &&
+                !memchr(p, '\t', static_cast<size_t>(end - p)))
+                out->add() = text_format(
+                    "%.*s", static_cast<int>(end - (line + strlen(prefix))),
+                    line + strlen(prefix));
+        }
+        line = *end ? end + 1 : end;
+    }
+}
+
+char *bytes_rows(const Array<const InventoryUnit *> &units)
+{
+    Text rows;
+    for (const InventoryUnit *unit : units)
+        for (const char *row : unit->byte_rows) {
+            rows.add(unit->name);
+            rows.add("\t");
+            rows.add(unit->program);
+            rows.add("\t");
+            rows.add(row);
+            rows.add("\n");
+        }
+    return rows.take();
+}
+
 UnitStatus unit_status(int status, const char *diagnostics, bool refused)
 {
     /* (a check of the compiler's own says what it was compiling) */
@@ -405,6 +450,22 @@ int inventory_write(const char *directory, const char *suite,
         fprintf(out, "partial\t%s\n", suite);
     fputs(inventory_rows(suite, units), out);
     fclose(out);
+
+    char *bytes_path = text_format("%s/%s-bytes.tsv", directory, suite);
+    FILE *bytes = fopen(bytes_path, "wb");
+    if (!bytes) {
+        fprintf(stderr, "vtest: cannot write %s\n", bytes_path);
+        return 1;
+    }
+    fputs(
+        "# "
+        "UNIT\tPROGRAM\tTOTAL\tACTIVE\tPARSED\tERROR\tUNCOVERED\tOTHER\tPATH\n",
+        bytes);
+    fputs(bytes_rows(units), bytes);
+    if (fclose(bytes)) {
+        fprintf(stderr, "vtest: cannot write %s\n", bytes_path);
+        return 1;
+    }
 
     Text all;
     Text read;

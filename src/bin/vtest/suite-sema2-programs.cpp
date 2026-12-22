@@ -134,6 +134,8 @@ void compile_one(Program &p, const Compile &c, int at)
     for (const char *option :
          {"-fsema2", "-fno-color-diagnostics", "-c", "-o", "/dev/null"})
         args.add() = text_dup(option);
+    if (programs.inventory)
+        args.add() = text_dup("-fcxx-sema2-byte-coverage");
     char *diagnostics = nullptr;
     int status = compile_capture(p.built->cwd, args.v, args.n, &diagnostics);
     auto *unit = static_cast<InventoryUnit *>(calloc(1, sizeof(InventoryUnit)));
@@ -142,6 +144,8 @@ void compile_one(Program &p, const Compile &c, int at)
     if (at)
         unit->name = text_format("%s#%d", p.name, at + 1);
     refusals_read(diagnostics, p.built->cwd, programs.root, &unit->refusals);
+    if (programs.inventory)
+        bytes_read(diagnostics, &unit->byte_rows);
     unit->status = unit_status(status, diagnostics, unit->refusals.n != 0);
     p.units.add() = unit;
     if (!status || p.fate != Fate::Compiles)

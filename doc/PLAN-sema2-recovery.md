@@ -816,6 +816,37 @@ Do not allow additional refusals to hide an internal compiler failure.
 A program containing an unsupported construct remains unjudged for
 conformance according to the existing suite policy.
 
+### Physical byte coverage
+
+Run `vtest sema2 --inventory DIR` and `vtest sema2-programs --inventory DIR`.
+Each writes `DIR/SUITE-bytes.tsv` beside the refusal inventory. For a single
+translation unit use `v++ -std=c++20 -fsema2 -fsyntax-only -fcxx-sema2-byte-coverage file.cpp`.
+The compiler emits one tab-separated `sema2-bytes:` record per physical
+path in the translation unit, including the main file and headers that
+contribute direct tokens. Paths containing tabs or newlines are omitted.
+
+| Column | Bytes counted |
+|---|---|
+| TOTAL | Physical file size before preprocessing |
+| ACTIVE | Directly spelled token pieces delivered to the parser |
+| PARSED | Active bytes represented by token children reachable from the syntax root outside Unparsed and Erroneous subtrees |
+| ERROR | Active token bytes containing a parser error, fatal diagnostic or reported sema2 error or refusal location |
+| UNCOVERED | Active bytes in neither PARSED nor ERROR |
+| OTHER | TOTAL minus ACTIVE, including trivia, directives, inactive source and macro expansions without a direct spelling |
+
+PARSED and ERROR can overlap. A byte is counted once per category per
+physical path per translation unit, even for repeated includes. To get
+all physical bytes outside the union, add OTHER and UNCOVERED. Rank by
+UNCOVERED to avoid giving credit for recovering whitespace. Separate runs
+and translation units can visit the same file with different definitions.
+
+ERROR measures anchor tokens only. Diagnostics at EOF, in macro expansions
+or emitted separately by the preprocessor can have no matching anchor.
+The parser can retain syntax that sema2 never visits, and punctuation
+omitted from the tree may count as uncovered. This metric cannot establish
+semantic correctness or semantic reach. Check the unit status in SUITE.tsv
+to see whether sema2 ran at all. A missing row is not a zero.
+
 ### Machine-readable inventory
 
 Provide a machine-readable representation suitable for comparison

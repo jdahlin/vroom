@@ -1,6 +1,6 @@
 /*
- * The sema2-inventory suite: the refusal inventory (sema2-inventory.h) on made-up diagnostics, so that it does not
- * change with what sema2 refuses.
+ * The sema2-inventory suite checks the report on synthetic diagnostics
+ * and verifies byte accounting on small translation units.
  */
 #include "check.h"
 #include "collector.h"
@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 namespace vtest_suite
 {
@@ -122,13 +123,76 @@ char *keeps_internal_failures()
     return nullptr;
 }
 
-constexpr std::array<const char *, 3> names = {"collects", "ranks",
-                                               "keeps-internal-failures"};
+char *byte_records()
+{
+    InventoryUnit unit;
+    unit.name = "unit";
+    unit.program = "program";
+    bytes_read("sema2-bytes:\t10\t6\t3\t2\t1\t4\ta.cpp\n"
+               "sema2-bytes:\tbad\t6\t3\t2\t1\t4\tb.cpp\n"
+               "sema2-bytes:\t9\t5\t3\t1\t1\t4\theader.h",
+               &unit.byte_rows);
+    Array<const InventoryUnit *> units;
+    units.add() = &unit;
+    const char *expected = "unit\tprogram\t10\t6\t3\t2\t1\t4\ta.cpp\n"
+                           "unit\tprogram\t9\t5\t3\t1\t1\t4\theader.h\n";
+    if (unit.byte_rows.n != 2 || strcmp(bytes_rows(units), expected))
+        return text_dup("incorrect byte records");
+    return nullptr;
+}
+
+char *byte_coverage()
+{
+    mkdir("build", 0777);
+    const char *path = "build/sema2-inventory-bytes.cpp";
+    struct Case {
+        const char *source;
+        int status;
+        const char *counts;
+    };
+    constexpr Case cases[] = {
+        {"", 0, "0\t0\t0\t0\t0\t0"},
+        {"int x = 1; // note\n", 0, "19\t7\t7\t0\t0\t12"},
+        {"const char *str=\"a\" \"bc\";\n", 0, "26\t22\t22\t0\t0\t4"},
+        {"#define F(x) x + x\nint z = F(123);\n", 0, "35\t6\t6\t0\t0\t29"},
+        {"int y = missing;\n", 1, "17\t13\t13\t7\t0\t4"},
+        {"int x = ; int y;\n", 1, "17\t11\t5\t1\t5\t6"},
+    };
+    for (const Case &test : cases) {
+        FILE *f = fopen(path, "wb");
+        if (!f)
+            return text_dup("cannot create the byte coverage input");
+        fputs(test.source, f);
+        if (fclose(f))
+            return text_dup("cannot write the byte coverage input");
+        std::array<char *, 5> args = {
+            text_dup("-std=c++20"), text_dup("-fsyntax-only"),
+            text_dup("-fsema2"), text_dup("-fcxx-sema2-byte-coverage"),
+            text_dup(path)};
+        char *diagnostics = nullptr;
+        int status = compile_capture(
+            nullptr, args.data(), static_cast<int>(args.size()), &diagnostics);
+        for (char *arg : args)
+            free(arg);
+        Array<char *> rows;
+        bytes_read(diagnostics, &rows);
+        if (status != test.status || rows.n != 1 ||
+            strncmp(rows.v[0], test.counts, strlen(test.counts)) ||
+            rows.v[0][strlen(test.counts)] != '\t')
+            return text_format("expected %s for %s, got %s", test.counts,
+                               test.source, diagnostics ? diagnostics : "");
+    }
+    return nullptr;
+}
+
+constexpr std::array<const char *, 5> names = {"collects", "ranks",
+                                               "keeps-internal-failures",
+                                               "byte-records", "byte-coverage"};
 
 char *judge(void *, const Instance &instance)
 {
-    constexpr std::array<char *(*)(), 3> checks = {collects, ranks,
-                                                   keeps_internal_failures};
+    constexpr std::array<char *(*)(), 5> checks = {
+        collects, ranks, keeps_internal_failures, byte_records, byte_coverage};
     return checks[static_cast<size_t>(instance.index)]();
 }
 
