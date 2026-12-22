@@ -73,8 +73,11 @@ class StatementRules
 
     /* [except.pre]/1: the handlers of `handler_seq` for `body`, a
        try-block's or a function-try-block's */
+    /* (`complete`: every statement of `body` was analysed, so the jumps of
+       a function's are checked) */
     Analysed<Statement> guarded(Location at, Statement body,
-                                SyntaxElement handler_seq);
+                                SyntaxElement handler_seq,
+                                bool complete = true);
 
     /* [except.handle]/1: what a handler catches (none: ...), a dependent
        type as written, and the variable it declares */

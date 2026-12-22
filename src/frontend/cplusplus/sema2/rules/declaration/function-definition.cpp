@@ -797,10 +797,11 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     Scope parameter_scope = context.scope();
     /* [class.base.init]/9: what the ctor-initializer does not name is
        default-initialized, which must be possible */
+    Optional<Failed> uninitialized;
     if (constructor)
         if (Checked initialized = ctor_initializer(*defined, initializers);
             !initialized)
-            return initialized.failure();
+            uninitialized = initialized.failure();
     StatementRules statements(context);
     ScopeEntry entry = ScopeEntry::Free;
     if (written.try_handlers())
@@ -810,11 +811,25 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
         entry);
     /* [except.pre]/4: the handlers of a function-try-block, in the scope of
        the parameters ([except.handle]/11) */
-    if (SyntaxElement handlers = written.try_handlers(); handlers && body) {
+    if (SyntaxElement handlers = written.try_handlers()) {
         Restore<bool> of_constructor(context.nesting.constructor_handler,
                                      constructor);
-        body = statements.guarded(context.location(written), *body, handlers);
+        /* (of a failed body, the handlers for their own failures) */
+        Analysed<Statement> handled = body;
+        if (!body)
+            handled = Statement(new (context) CompoundNode(
+                context.location(written),
+                ScratchFrame<Statement>(context.scratch)));
+        handled = statements.guarded(context.location(written), *handled,
+                                     handlers, body && !uninitialized);
+        if (body)
+            body = handled;
+        else if (!handled && handled.unsupported())
+            body = handled.failure();
     }
+    /* (the mem-initializers' failure, unless the body's is a refusal) */
+    if (uninitialized && (body || !body.unsupported()))
+        body = *uninitialized;
     /* (one without a return statement is defined all the same) */
     bool returns = true;
     if (defined)

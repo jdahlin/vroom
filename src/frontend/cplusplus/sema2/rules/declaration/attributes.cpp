@@ -833,7 +833,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     return context.not_yet(a.name, r.subclause, what.text());
 }
 
-/* each attribute in turn, until one fails */
+/* each attribute in turn, after a failure too; the first refusal is the
+   list's failure, else the first error */
 struct EachAttribute {
     Context &context;
     AttributeSubject subject = AttributeSubject::Declared;
@@ -842,9 +843,9 @@ struct EachAttribute {
 
     void operator()(const syntax::SyntaxAttribute &a)
     {
-        if (failed)
-            return;
-        if (Checked checked = attribute(context, a, subject, effects); !checked)
+        if (Checked checked = attribute(context, a, subject, effects);
+            !checked && (!failed || (checked.unsupported() &&
+                                     failed->why == Failure::Diagnosed)))
             failed = checked.failure();
     }
 };

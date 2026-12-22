@@ -56,7 +56,8 @@ Analysed<Statement> StatementRules::try_block(TryBlock written)
 }
 
 Analysed<Statement> StatementRules::guarded(Location at, Statement body,
-                                            SyntaxElement handler_seq)
+                                            SyntaxElement handler_seq,
+                                            bool complete)
 {
     ScratchFrame<SyntaxElement> written(context.scratch);
     syntax::handlers(handler_seq, &written);
@@ -66,11 +67,9 @@ Analysed<Statement> StatementRules::guarded(Location at, Statement body,
     for (SyntaxElement one : written) {
         auto analysed = handler(syntax::Handler(one), ++i == written.size());
         if (!analysed) {
-            /* (after a refused handler the others, for their refusals) */
+            /* (after a failed handler the others, for their own) */
             if (!failed || analysed.unsupported())
                 failed = analysed.failure();
-            if (failed->why == Failure::Diagnosed)
-                break;
             continue;
         }
         handlers.append(*analysed);
@@ -78,7 +77,7 @@ Analysed<Statement> StatementRules::guarded(Location at, Statement body,
     if (failed)
         return *failed;
     /* (the function's body: its handlers' jumps too) */
-    if (context.scope().kind() == ScopeKind::FunctionParameters)
+    if (complete && context.scope().kind() == ScopeKind::FunctionParameters)
         if (Checked checked = check_jumps(true); !checked)
             return checked.failure();
     return new (context) TryNode(at, body, handlers);
