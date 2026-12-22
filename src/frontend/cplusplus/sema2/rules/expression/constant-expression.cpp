@@ -55,7 +55,15 @@ bool ConstantExpressionRules::probe(Expression operand)
     failed = none_value;
     EvaluationResult result = evaluator.probe_operand(operand);
     refused = refused || result.status == EvaluationStatus::Unsupported;
-    return result.status == EvaluationStatus::Value;
+    if (result.status != EvaluationStatus::Value)
+        return false;
+    /* (a pointer is constant to it when null or a string literal's
+       start) */
+    if (!operand.type().as_pointer() || result.value == 0)
+        return true;
+    ConstantAddress address = ConstantAddress::from_value(result.value);
+    return address.base() == ConstantAddress::Base::StringLiteral &&
+           address.offset() == 0;
 }
 
 void ConstantExpressionRules::explain(Expression prvalue,

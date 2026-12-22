@@ -10,7 +10,7 @@ CXX/class/class.compare/class.compare.default/p1.cpp	not-yet	class.bit
 CXX/class/class.compare/class.compare.default/p2.cpp	not-yet	class.spaceship
 CXX/class/class.compare/class.compare.default/p3.cpp	not-yet	class.spaceship
 CXX/class/class.compare/class.compare.default/p4.cpp	not-yet	class.compare.default
-CXX/class/class.compare/class.compare.default/p5.cpp	not-yet	expr.cond
+CXX/class/class.compare/class.compare.default/p5.cpp	agree
 CXX/class/class.compare/class.compare.secondary/p2.cpp	agree
 CXX/class/class.compare/class.eq/p1.cpp	agree
 CXX/class/class.compare/class.eq/p2.cpp	not-yet	class.compare.default
@@ -35,7 +35,7 @@ CXX/dcl.dcl/dcl.spec/dcl.constexpr/p4.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.constexpr/p9.cpp	not-yet	expr.const
 CXX/dcl.dcl/dcl.spec/dcl.constinit/p1.cpp	not-parsed
 CXX/dcl.dcl/dcl.spec/dcl.constinit/p2.cpp	agree
-CXX/dcl.dcl/dcl.spec/dcl.constinit/p3.cpp	not-yet	expr.cond
+CXX/dcl.dcl/dcl.spec/dcl.constinit/p3.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p7-cxx14.cpp	not-yet	support.initlist
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.auto.deduct/p2.cpp	not-yet	dcl.type.simple
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.class.deduct/p2.cpp	agree
@@ -56,7 +56,7 @@ CXX/drs/cwg12xx.cpp	not-yet	dcl.name
 CXX/drs/cwg13xx.cpp	not-yet	stmt.block
 CXX/drs/cwg14xx.cpp	not-yet	temp.names
 CXX/drs/cwg158.cpp	agree
-CXX/drs/cwg15xx.cpp	not-yet	expr.type
+CXX/drs/cwg15xx.cpp	not-yet	ext:gnu_typeof
 CXX/drs/cwg16xx.cpp	not-yet	dcl.pre
 CXX/drs/cwg1736.cpp	agree
 CXX/drs/cwg1748.cpp	agree
@@ -92,7 +92,7 @@ CXX/drs/cwg2881.cpp	agree
 CXX/drs/cwg28xx.cpp	not-yet	temp.expl.spec
 CXX/drs/cwg292.cpp	agree
 CXX/drs/cwg29xx.cpp	not-yet	dcl.pre
-CXX/drs/cwg2xx.cpp	not-yet	conv.ptr
+CXX/drs/cwg2xx.cpp	not-yet	basic.link
 CXX/drs/cwg3088.cpp	not-parsed
 CXX/drs/cwg30xx.cpp	agree
 CXX/drs/cwg31xx.cpp	not-yet	dcl.struct.bind
@@ -250,7 +250,7 @@ SemaCXX/attribute-pack-expansion.cpp	not-yet	dcl.attr.grammar
 SemaCXX/bug149071318.cpp	agree
 SemaCXX/builtin-assume-separate-storage.cpp	not-yet	expr.const
 SemaCXX/builtin-bit-cast.cpp	not-yet	ext:clang_bit_cast
-SemaCXX/builtin-constant-p.cpp	not-yet	expr.cond
+SemaCXX/builtin-constant-p.cpp	not-yet	expr.const
 SemaCXX/builtin-dump-struct.cpp	not-yet	class.bit
 SemaCXX/builtin-get-vtable-pointer.cpp	agree
 SemaCXX/builtin-is-constant-evaluated.cpp	not-yet	dcl.array
@@ -268,7 +268,7 @@ SemaCXX/c99.cpp	not-parsed
 SemaCXX/char8_t.cpp	not-yet	over.literal
 SemaCXX/co_await-ast.cpp	agree
 SemaCXX/co_await-range-for.cpp	not-parsed
-SemaCXX/compare-function-pointer.cpp	not-yet	expr.type
+SemaCXX/compare-function-pointer.cpp	agree
 SemaCXX/concept-crash-on-diagnostic.cpp	not-yet	dcl.pre
 SemaCXX/concept-fatal-error.cpp	not-parsed
 SemaCXX/concepts-subsumption.cpp	not-yet	abi:mangle.template-arg
@@ -295,7 +295,7 @@ SemaCXX/constexpr-single-element-array.cpp	agree
 SemaCXX/constexpr-string.cpp	not-yet	expr.const
 SemaCXX/constexpr-string.cpp#2	not-yet	expr.const
 SemaCXX/constexpr-string.cpp#3	not-parsed
-SemaCXX/constexpr-turing-cxx2a.cpp	not-yet	expr.cond
+SemaCXX/constexpr-turing-cxx2a.cpp	not-yet	expr.const
 SemaCXX/constexpr-vectors-access-elements.cpp	agree
 SemaCXX/constexpr-x86-avx-builtins.cpp	not-yet	conv.double
 SemaCXX/constexpr-x86-avx512f-builtins.cpp	not-yet	conv.double
@@ -363,7 +363,7 @@ SemaCXX/cxx20-delayed-typo-correction-crashes.cpp	agree
 SemaCXX/cxx20-designated-initializer-fixits.cpp	not-yet	class.bit
 SemaCXX/cxx20-lambda-decltype-this.cpp	agree
 SemaCXX/cxx20-lambda-decltype-this.cpp#2	agree
-SemaCXX/cxx20-p0388-unbound-ary.cpp	not-yet	conv.qual
+SemaCXX/cxx20-p0388-unbound-ary.cpp	agree
 SemaCXX/cxx20-using-enum.cpp	not-parsed
 SemaCXX/cxx20-warn-dangling-paren-list-agg-init.cpp	not-yet	dcl.init
 SemaCXX/cxx23-assume.cpp	not-yet	ext:clang_later_edition_features
@@ -430,7 +430,7 @@ SemaCXX/gh65522.cpp	agree
 SemaCXX/gnu-constexpr-computed-goto.cpp	agree
 SemaCXX/has_unique_object_reps_no_unique_addr.cpp	not-yet	ext:clang_type_traits
 SemaCXX/identical-type-primary-partial-specialization.cpp	agree
-SemaCXX/implicit-special-member-deprecated.cpp	not-yet	expr.cond
+SemaCXX/implicit-special-member-deprecated.cpp	agree
 SemaCXX/inline-namespace-redeclarations.cpp	not-yet	dcl.enum
 SemaCXX/instantiate-template-broken-nontype-default.cpp	not-parsed
 SemaCXX/integer-overflow.cpp	not-yet	ext:gnu_complex
@@ -464,7 +464,7 @@ SemaCXX/noexcept-destroying-delete.cpp	agree
 SemaCXX/opaque-enum-declaration-in-class-template.cpp	not-yet	dcl.enum
 SemaCXX/os_log.cpp	not-yet	lex.name
 SemaCXX/overload-ary-bind.cpp	not-yet	conv.qual
-SemaCXX/overload-bitint.cpp	not-yet	expr.cond
+SemaCXX/overload-bitint.cpp	not-yet	ext.clang
 SemaCXX/overload-resolution-deferred-templates.cpp	not-yet	temp.constr.atomic
 SemaCXX/overloaded-builtin-operators-arithmetic-pruning.cpp	not-yet	ext.clang
 SemaCXX/overloaded-operator-decl.cpp	not-yet	over.oper
@@ -478,7 +478,7 @@ SemaCXX/ptrauth-qualifier.cpp	not-yet	dcl.pre
 SemaCXX/recovery-expr-type.cpp	not-yet	dcl.init
 SemaCXX/remove-nested-immediate-invocation-crash.cpp	not-parsed
 SemaCXX/reserved-identifier.cpp	not-yet	over.literal
-SemaCXX/return-stack-addr.cpp	not-yet	expr.cond
+SemaCXX/return-stack-addr.cpp	agree
 SemaCXX/self-comparison.cpp	agree
 SemaCXX/shift.cpp	agree
 SemaCXX/size_t-literal.cpp	agree
@@ -549,7 +549,7 @@ SemaCXX/warn-unsafe-buffer-usage-fixits-pointer-arg-to-func-ptr-call.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-pointer-deref.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-pre-increment.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-unevaluated-context.cpp	not-yet	stmt.pre
-SemaCXX/warn-unsafe-buffer-usage-fold-conditional.cpp	not-yet	expr.cond
+SemaCXX/warn-unsafe-buffer-usage-fold-conditional.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-function-attr.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-in-container-annotated.cpp	not-yet	dcl.attr.grammar
 SemaCXX/warn-unsafe-buffer-usage-in-container-annotated.cpp#2	not-yet	dcl.attr.grammar
@@ -597,7 +597,7 @@ SemaCXX/warn-unsequenced-coro.cpp	agree
 SemaCXX/warn-unsequenced-paren-list-init.cpp	agree
 SemaCXX/warn-unused-parameters-coroutine.cpp	agree
 SemaCXX/warn-unused-private-field.cpp	not-yet	class.spaceship
-SemaCXX/warn-zero-nullptr-cxx20.cpp	not-yet	expr.cond
+SemaCXX/warn-zero-nullptr-cxx20.cpp	agree
 SemaCXX/wasm-refs-and-tables.cpp	not-parsed
 SemaCXX/zero-length-arrays.cpp	not-yet	ext:gnu_zero_length_array
 SemaTemplate/GH161657.cpp	agree
@@ -819,8 +819,8 @@ src/test/cxx/sema/gram/expr.const-float-infinity.cpp	agree
 src/test/cxx/sema/gram/expr.const-fold-cyclic-initializer.cpp	agree
 src/test/cxx/sema/gram/expr.const-fold-local-const-float.cpp	agree
 src/test/cxx/sema/gram/expr.const-folding-const-float.cpp	agree
-src/test/cxx/sema/gram/expr.const-gnu-conditional-once.cpp	not-yet	expr.pre
-src/test/cxx/sema/gram/expr.const-gnu-conditional-weak.cpp	not-yet	expr.pre
+src/test/cxx/sema/gram/expr.const-gnu-conditional-once.cpp	agree
+src/test/cxx/sema/gram/expr.const-gnu-conditional-weak.cpp	agree
 src/test/cxx/sema/gram/expr.const-immediate-non-constant-class.cpp	agree
 src/test/cxx/sema/gram/expr.const-immediate-nontrivial-ctor.cpp	agree
 src/test/cxx/sema/gram/expr.const-immediate-object-pointer.cpp	agree

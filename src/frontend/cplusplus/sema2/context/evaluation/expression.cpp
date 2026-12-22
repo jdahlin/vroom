@@ -184,6 +184,12 @@ Evaluated Evaluator::conversion(Expression e)
         Evaluated operand = prvalue(e.operand());
         if (!operand)
             return operand;
+        /* [impl.clang]: what __builtin_constant_p folds keeps an address
+           as a number, which the model does not */
+        if (operand.value != 0 && reads_floating)
+            return unsupported(e.where(), "expr.const",
+                               "an address as a number in a "
+                               "__builtin_constant_p operand");
         if (operand.value != 0)
             return violated(Violation::None, e);
         return value(0);
@@ -301,6 +307,9 @@ Evaluated Evaluator::probe(Expression e)
        a write of one answers 0, and has no effect) */
     uint32_t mark = memory.top();
     Restore<uint32_t> isolated(probe_floor, mark);
+    /* [impl.clang]: the operand is folded, an address converted to an
+       integer kept */
+    Restore<bool> folds(reads_floating, true);
     Evaluated probed = prvalue(operand);
     memory.truncate(mark);
     if (!probed && failure.status == EvaluationStatus::Unsupported)
