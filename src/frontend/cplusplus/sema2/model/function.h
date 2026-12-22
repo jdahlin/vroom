@@ -72,6 +72,23 @@ struct ExceptionSpecification {
     Optional<ExpressionIndex> expression;
 };
 
+/* [ext:gnu_attributes] enable_if(condition, "message"): what a call's
+   arguments shall satisfy for the function to be viable */
+struct EnableIf {
+    ExpressionIndex condition;
+    Optional<Name> message;
+    /* the first one written with an equivalent condition: two functions that
+       differ in theirs are overloads */
+    EnableIfIndex same;
+    /* (of a first one: the first one before it of another condition) */
+    Optional<EnableIfIndex> other;
+    /* the scope of the parameters it names (none: written before them) */
+    Optional<ScopeIndex> parameters;
+    /* a template's, substituted when a call needs it */
+    bool dependent = false;
+    Optional<EnableIfIndex> next;
+};
+
 /* [dcl.fct]/3: where a function's parameters are, in the storage's list of
    parameters, and whether the parameter-declaration-clause ends in an
    ellipsis */
@@ -87,6 +104,8 @@ struct FunctionParameters {
     bool noexcept_written = false;
     /* its constant-expression, when it could not be evaluated there */
     Optional<ExceptionSpecificationIndex> exception;
+    /* the first of its enable_if attributes */
+    Optional<EnableIfIndex> conditions;
     /* [basic.scope.param]/1: the declarator's function parameter scope */
     Optional<ScopeIndex> scope;
     /* [dcl.fct]/1: the cv-qualifier-seq of a non-static member function,
@@ -105,6 +124,7 @@ struct FunctionParameters {
         non_throwing = other.non_throwing;
         noexcept_written = other.noexcept_written;
         exception = other.exception;
+        conditions = other.conditions;
         object_cv = other.object_cv;
         object_ref = other.object_ref;
         scope = other.scope;
@@ -210,7 +230,8 @@ class ParameterList
        parameter-type-list": the two lists are the same, and the implicit
        object parameters of the same cv-qualifiers and ref-qualifier */
     friend bool operator==(ParameterList a, ParameterList b);
-    /* the parameter-type-lists alone are ([over.load]/2.2, /2.3) */
+    /* the parameter-type-lists alone are ([over.load]/2.2, /2.3; with
+       clang's enable_if conditions, which make overloads too) */
     [[nodiscard]] bool same_types(ParameterList b) const;
     /* [dcl.fct]/1: the cv-qualifier-seq, ref-qualifier, ellipsis and
        exception specification beside them */
@@ -225,6 +246,8 @@ class ParameterList
     {
         return list.object_qualifiers();
     }
+    /* [ext:gnu_attributes]: the enable_if conditions are equivalent */
+    [[nodiscard]] bool same_conditions(ParameterList b) const;
     /* [basic.scope.param]/1: the function parameter scope of the
        declarator (none of a type's parameters, or a builtin's) */
     [[nodiscard]] Optional<Scope> declarator_scope() const;

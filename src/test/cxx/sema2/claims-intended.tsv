@@ -12,3 +12,6 @@ src/test/cxx/run/static-members.cpp:5:16	object table: ::vcc_claim::array_of<int
 src/test/cxx/sema/gram/dcl.meaning.cpp:25:12	object ua: ::vcc_claim::array_of<int, (10)>	[basic.types]/6
 # The union's alignment is its member's own 32; the old analysis takes the lower one of the typedef-name the member is declared with first (clang's record layout: 32).
 src/test/cxx/run/ext.gnu.typedef-lower-alignment.cpp:5:9	size 32 dsize 32 align 32; field	0	wide; field	0	narrow	[class.mem]/26
+# A cast is a target ([over.over]/1) that no function whose enable_if may be false matches: the template is chosen; clang's own test asserts so (A == AExplicit).
+work/testsuites/llvm/clang/test/SemaCXX/enable_if.cpp:356:32 foo	work/testsuites/llvm/clang/test/SemaCXX/enable_if.cpp:336:28	[over.over]/1
+work/testsuites/llvm/clang/test/SemaCXX/enable_if.cpp:361:33 foo	work/testsuites/llvm/clang/test/SemaCXX/enable_if.cpp:336:28	[over.over]/1

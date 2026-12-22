@@ -1146,10 +1146,26 @@ bool operator==(ParameterList a, ParameterList b)
            a.list.object_ref == b.list.object_ref && a.same_types(b);
 }
 
+bool ParameterList::same_conditions(ParameterList b) const
+{
+    Optional<EnableIfIndex> mine = list.conditions;
+    Optional<EnableIfIndex> other = b.list.conditions;
+    while (mine && other) {
+        const EnableIf &one = home->enable_ifs[*mine];
+        const EnableIf &two = home->enable_ifs[*other];
+        if (!(one.same == two.same))
+            return false;
+        mine = one.next;
+        other = two.next;
+    }
+    return !mine && !other;
+}
+
 bool ParameterList::same_types(ParameterList b) const
 {
     const ParameterList &a = *this;
-    if (a.list.count != b.list.count || a.list.variadic != b.list.variadic)
+    if (a.list.count != b.list.count || a.list.variadic != b.list.variadic ||
+        !a.same_conditions(b))
         return false;
     ParameterList::Iterator other = b.begin();
     for (Parameter parameter : a) {
@@ -1216,6 +1232,15 @@ bool Declaration::asks(SymbolRequest request) const
     if (auto from = instantiated_from())
         asked = asked || from->symbol_attributes().asks(request);
     return asked;
+}
+
+Optional<Name> Declaration::unavailable_message() const
+{
+    Optional<Name> message = symbol_attributes().unavailable_message;
+    auto from = instantiated_from();
+    if (!message && from)
+        message = from->symbol_attributes().unavailable_message;
+    return message;
 }
 
 bool Function::is_noreturn() const

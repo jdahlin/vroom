@@ -106,6 +106,23 @@ Equivalence TemplateRules::equivalent(Expression a, Expression b)
             return Equivalence::Different;
         return both(types, both(equivalent(a.left(), b.left()),
                                 equivalent(a.right(), b.right())));
+    case ExpressionKind::Conditional:
+    case ExpressionKind::Indirection:
+    case ExpressionKind::AddressOf:
+    case ExpressionKind::Comma:
+        return both(types, equivalent_operands(a, b));
+    case ExpressionKind::Call: {
+        if (!(a.called() == b.called()) ||
+            a.arguments().size() != b.arguments().size())
+            return Equivalence::Different;
+        Equivalence result = types;
+        auto other = b.arguments().begin();
+        for (Expression argument : a.arguments()) {
+            result = both(result, equivalent(argument, *other));
+            ++other;
+        }
+        return result;
+    }
     case ExpressionKind::This:
         return types;
     /* /5: "Two lambda-expressions are never considered equivalent." */
@@ -336,7 +353,9 @@ Equivalence TemplateRules::equivalent(const FunctionSignature &a,
 {
     if (a.parameters.size() != b.parameters.size() ||
         a.parameters.variadic() != b.parameters.variadic() ||
-        !(a.parameters.object_qualifiers() == b.parameters.object_qualifiers()))
+        !(a.parameters.object_qualifiers() ==
+          b.parameters.object_qualifiers()) ||
+        !a.parameters.same_conditions(b.parameters))
         return Equivalence::Different;
     Equivalence result = equivalent(a.returns, b.returns);
     result = both(result, equivalent(a.constraints, b.constraints));

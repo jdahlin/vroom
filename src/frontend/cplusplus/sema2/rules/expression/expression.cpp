@@ -1,6 +1,7 @@
 /*
  * expression.cpp: [expr.pre] the expressions by their form.
  */
+#include "../overload/enable-if.h"
 #include "../declaration/coroutine-definition.h"
 #include "constant-expression.h"
 #include "expressions.h"
@@ -402,6 +403,10 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                                "a name of a non-static member function "
                                "outside a call");
     if (Checked checked = not_deleted(identifier, *function); !checked)
+        return checked.failure();
+    if (Checked checked = EnableIfRules(context).addressable(
+            context.location(identifier), *function);
+        !checked)
         return checked.failure();
     /* [except.spec]/13.1: "in an expression, the function is the unique
        lookup result": its type has the exception specification */

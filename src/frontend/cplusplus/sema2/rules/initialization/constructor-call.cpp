@@ -2,6 +2,7 @@
  * constructor-call.cpp: [dcl.init]/17.6.2 and [over.match.ctor]: an object
  * of class type initialized by a constructor.
  */
+#include "../overload/enable-if.h"
 #include "../overload/user-conversion.h"
 #include "../template/templates.h"
 #include "../expression/constant-expression.h"
@@ -478,6 +479,15 @@ InitializationRules::one_argument_constructor(Class c, Expression argument,
             return sequence.failure();
         if (sequence->form == ConversionSequence::Form::Bad)
             continue;
+        EnableIfRules conditions(context);
+        if (EnableIfRules::has_conditions(*candidate)) {
+            auto failed =
+                conditions.unsatisfied(argument.where(), *candidate, arguments);
+            if (!failed)
+                return failed.failure();
+            if (*failed)
+                continue;
+        }
         int order = -1;
         if (chosen.best) {
             order = ranking.compare(*sequence, chosen.sequence);
@@ -492,6 +502,8 @@ InitializationRules::one_argument_constructor(Class c, Expression argument,
                 order = 1;
             else if (order == 0 && other)
                 order = -1;
+            if (order == 0)
+                order = conditions.order(*chosen.best, *candidate);
         }
         if (order < 0) {
             chosen = {.best = *candidate, .sequence = *sequence};

@@ -294,7 +294,10 @@ constexpr auto rules = std::to_array<AttributeRule>({
     request("no_instrument_function", SymbolRequest::NoInstrument),
     request("uninitialized", SymbolRequest::Uninitialized),
     request("exclude_from_explicit_instantiation", SymbolRequest::Excluded),
+    request("unavailable", SymbolRequest::Unavailable),
     rule("tls_model", AttributeMeaning::TlsModel, vendor, anything, "",
+         "ext:gnu_attributes", true),
+    rule("enable_if", AttributeMeaning::EnableIf, vendor, function, "functions",
          "ext:gnu_attributes", true),
     rule("no_specializations", AttributeMeaning::NoSpecializations, vendor,
          anything, "", "temp.expl.spec", true),
@@ -530,6 +533,12 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
     switch (r.meaning) {
     case AttributeMeaning::Request:
         effects.symbol.requests |= static_cast<uint16_t>(r.request);
+        if (r.request == SymbolRequest::Unavailable && a.arguments) {
+            auto message = string_argument(context, a);
+            if (!message)
+                return message.failure();
+            effects.symbol.unavailable_message = *message;
+        }
         return done;
     case AttributeMeaning::Imported:
         effects.symbol.requests |=
@@ -537,6 +546,9 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
         return done;
     case AttributeMeaning::TlsModel:
         return thread_model(context, a, effects);
+    case AttributeMeaning::EnableIf:
+        effects.add_condition(a.arguments);
+        return done;
     case AttributeMeaning::NoSpecializations:
         effects.symbol.no_specializations = true;
         if (!a.arguments)
@@ -780,6 +792,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Request:
     case AttributeMeaning::TlsModel:
     case AttributeMeaning::NoSpecializations:
+    case AttributeMeaning::EnableIf:
     case AttributeMeaning::Constructor:
     case AttributeMeaning::Destructor:
     case AttributeMeaning::Section:

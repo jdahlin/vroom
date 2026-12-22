@@ -109,6 +109,7 @@ using EnumerationRecordIndex = Index<struct EnumerationRecordTag>;
 using EnumeratorRecordIndex = Index<struct EnumeratorRecordTag>;
 using SymbolAttributesIndex = Index<struct SymbolAttributesTag>;
 using ExceptionSpecificationIndex = Index<struct ExceptionSpecificationTag>;
+using EnableIfIndex = Index<struct EnableIfTag>;
 using TypeTraitIndex = Index<struct TypeTraitTag>;
 using TemplateRecordIndex = Index<struct TemplateRecordTag>;
 using SpecializationIndex = Index<struct SpecializationTag>;

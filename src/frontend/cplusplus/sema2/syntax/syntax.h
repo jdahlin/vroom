@@ -1244,6 +1244,25 @@ template <typename Out> void expression_list_items(SyntaxElement list, Out *out)
     });
 }
 
+/* the elements between an attribute's argument parentheses, without the
+   commas ({}: no arguments) */
+template <typename Out>
+void attribute_argument_items(SyntaxElement arguments, Out *out)
+{
+    if (!arguments)
+        return;
+    uint32_t open = 0;
+    if (arguments.is(SyntaxKind::GnuAttribute))
+        open = 1;
+    for (uint32_t i = open + 1; i + 1 < arguments.size(); i++) {
+        SyntaxElement e = arguments[i];
+        if (InitializerList::accepts(e.kind()))
+            expression_list_items(e, out);
+        else if (!e.is(PreprocessingOpOrPunc::Comma))
+            out->append(e);
+    }
+}
+
 /*
  * [dcl.init]/1:
  *

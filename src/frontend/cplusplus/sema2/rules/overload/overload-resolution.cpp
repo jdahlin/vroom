@@ -7,6 +7,7 @@
 #include "../class/access.h"
 #include "../class/special-members.h"
 #include "best-choice.h"
+#include "enable-if.h"
 #include "../declaration/declarations.h"
 #include "../template/templates.h"
 #include <ranges>
@@ -313,10 +314,14 @@ Failed OverloadResolution::none_viable(
     Failed failed = *operator_failed;
     uint32_t row = 0;
     for (Candidate c : candidates) {
-        if (!viable_by_count(c.function))
+        if (!viable_by_count(c.function)) {
             count_note(c.function);
-        else if (!sequences.empty())
+        } else if (c.disabled) {
+            disabled_note(c);
+            row++;
+        } else if (!sequences.empty()) {
             conversion_note(c, sequences, row++);
+        }
     }
     return failed;
 }
@@ -328,7 +333,7 @@ bool OverloadResolution::has_sequences(
     for (uint32_t i = 0; i < width; i++)
         if (sequences[f * width + i].form == ConversionSequence::Form::Bad)
             return false;
-    return true;
+    return !conditional || !viable(f).disabled;
 }
 
 /* /2.7: "F1 is a constructor for a class D, F2 is a constructor for a base
@@ -418,7 +423,9 @@ bool OverloadResolution::better(
        not" */
     if (first.rewritten != second.rewritten)
         return second.rewritten;
-    return second.reversed && !first.reversed;
+    if (first.reversed != second.reversed)
+        return second.reversed;
+    return EnableIfRules(context).order(first.function, second.function) > 0;
 }
 
 /* the same function, or two of the same parameter types, the object
@@ -483,6 +490,11 @@ void OverloadResolution::warn_ambiguous_reversed(
             arguments[0].type(), arguments[1].type(), which);
         return;
     }
+}
+
+void OverloadResolution::disabled_note(const Candidate &c)
+{
+    context.note(c.function.where(), "candidate disabled: {}", *c.disabled);
 }
 
 /* clang's "candidate function", of a template's specialization with its
@@ -572,7 +584,8 @@ Failed OverloadResolution::deleted_chosen(
     for (Candidate c : candidates) {
         if (!viable_by_count(c.function))
             continue;
-        bool converts = sequences.empty() || has_sequences(sequences, row);
+        bool converts =
+            !c.disabled && (sequences.empty() || has_sequences(sequences, row));
         if (!(c.function == chosen) && converts)
             context.note(c.function.where(), "candidate function");
         row++;
@@ -581,7 +594,9 @@ Failed OverloadResolution::deleted_chosen(
     for (Candidate c : candidates) {
         if (!viable_by_count(c.function))
             continue;
-        if (!sequences.empty() && !has_sequences(sequences, row))
+        if (c.disabled)
+            disabled_note(c);
+        else if (!sequences.empty() && !has_sequences(sequences, row))
             conversion_note(c, sequences, row);
         row++;
     }
@@ -626,6 +641,34 @@ Checked OverloadResolution::rank(ScratchFrame<ConversionSequence> &sequences)
             continue;
         if (Checked appended = append_sequences(c, sequences); !appended)
             return appended;
+        conditional = conditional || EnableIfRules::has_conditions(c.function);
+    }
+    if (conditional)
+        return check_conditions(sequences);
+    return done;
+}
+
+Checked OverloadResolution::check_conditions(
+    const ScratchFrame<ConversionSequence> &sequences)
+{
+    uint32_t row = 0;
+    for (uint32_t i = 0; i < candidates.size(); i++) {
+        Candidate c = candidates[i];
+        if (!viable_by_count(c.function))
+            continue;
+        if (!has_sequences(sequences, row++) ||
+            !EnableIfRules::has_conditions(c.function))
+            continue;
+        ScratchFrame<Expression> given(context.scratch);
+        for (uint32_t k = object_operand(c.function); k < arguments.size(); k++)
+            given.append(arguments[operand_of(c, k)]);
+        auto failed = EnableIfRules(context).unsatisfied(at, c.function, given);
+        if (!failed)
+            return failed.failure();
+        if (*failed) {
+            c.disabled = *(*failed)->message;
+            candidates.set(i, c);
+        }
     }
     return done;
 }
@@ -659,6 +702,8 @@ OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
     if (!found || !*found)
         return found;
     Function chosen = **found;
+    if (Checked usable = available(context, at, chosen); !usable)
+        return usable.failure();
     /* [impl.sema2]: what a defaulted member is was refused */
     if (chosen.is_refused())
         return context.refused_quietly();
@@ -678,11 +723,28 @@ OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
        are destroyed */
     if (!context.unevaluated) {
         AccessRules access(context);
-        if (auto c = chosen.return_type().as_class())
+        /* [basic.def.odr]/12.9: "A class type T must be complete if ... a
+           function with a return type or argument type of type T is
+           defined ... or called" */
+        if (auto c = chosen.return_type().as_class()) {
+            if (Checked made = TemplateRules(context).complete(*c); !made)
+                return made.failure();
+            if (!c->is_defined()) {
+                Failed failed = context.ill_formed(
+                    at, "expr.call",
+                    "calling '{}' with incomplete return type '{}'",
+                    chosen.name(), chosen.return_type());
+                context.note(chosen.where(), "'{}' declared here",
+                             chosen.name());
+                /* (used all the same: its definition's errors follow) */
+                (void)TemplateRules(context).function_named(chosen);
+                return failed;
+            }
             if (Checked checked = access.destructor_accessible(
                     at, *c, AccessRules::Destroyed::Temporary);
                 !checked)
                 return checked.failure();
+        }
         for (Parameter parameter : chosen.parameters())
             if (auto c = parameter.type.as_class())
                 if (Checked checked = access.destructor_accessible(
@@ -830,8 +892,10 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
        and reports why none is viable) */
     /* (an operator's are always ranked: a member's implied object is one
        of the operands) */
+    /* ([ext:gnu_attributes]: nor one that may be disabled) */
     if (viable_count == 1 && !operator_form &&
-        (!object || candidates.size() == 1)) {
+        (!object || candidates.size() == 1) &&
+        !EnableIfRules::has_conditions(viable(0).function)) {
         Function only = viable(0).function;
         if (object && ranking.implicit_object(*object, only).form ==
                           ConversionSequence::Form::Bad)

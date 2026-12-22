@@ -54,6 +54,11 @@ Checked TemplateRules::exception_needed(Function used)
     return made;
 }
 
+Checked TemplateRules::instantiate_conditions(Function used)
+{
+    return instantiate_definition(used, Needed::Conditions);
+}
+
 /* a template argument of `used` is a class only declared so far (not a
    template's specialization), or a pointer to one */
 static bool names_incomplete(Function used)
@@ -393,6 +398,8 @@ Checked TemplateRules::instantiate_needed(Substitution &substitution,
 {
     if (needed == Needed::Definition)
         return instantiate_body(substitution, used, pattern);
+    if (needed == Needed::Conditions)
+        return substituted_conditions(substitution, used, pattern);
     return instantiate_exception(substitution, used, pattern);
 }
 
@@ -457,6 +464,54 @@ Checked TemplateRules::instantiate_exception(Substitution &substitution,
     }
     }
     context.set_exception_specification(at, made);
+    return done;
+}
+
+Checked TemplateRules::substituted_conditions(Substitution &substitution,
+                                              Function used, Function pattern)
+{
+    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    EnteredScope template_scope(context, pattern.scope());
+    FunctionScope scope(context, used.return_type(), used.parameters(), used,
+                        pattern.parameters());
+    ExpressionRules expressions(context);
+    OwnedArray<EnableIf> made;
+    for (auto at = pattern.declared_parameters().conditions; at;
+         at = context.enable_if(*at).next) {
+        EnableIf asked = context.enable_if(*at);
+        if (asked.dependent) {
+            if (asked.parameters) {
+                bind_parameters(substitution,
+                                context.scope_at(*asked.parameters));
+                asked.parameters = context.scope().index();
+            }
+            Expression written = context.expression(asked.condition);
+            auto value = substitution.expression(written);
+            if (!value)
+                return value.failure();
+            auto converted =
+                expressions.contextually_converted(written.where(), *value);
+            if (!converted)
+                return converted.failure();
+            if (!*converted)
+                return expressions.not_contextually_bool(written.where(),
+                                                         *value);
+            asked.condition = (*converted)->index();
+            asked.dependent = (*converted)->is_type_dependent() ||
+                              (*converted)->is_value_dependent();
+            if (asked.dependent)
+                return context.not_yet(written.where(), "ext:gnu_attributes",
+                                       "an enable_if condition still "
+                                       "dependent");
+        }
+        made.append(asked);
+    }
+    Optional<EnableIfIndex> next;
+    for (uint32_t i = made.size(); i-- > 0;) {
+        made[i].next = next;
+        next = context.enable_if(made[i], false);
+    }
+    context.set_conditions(used, *next);
     return done;
 }
 

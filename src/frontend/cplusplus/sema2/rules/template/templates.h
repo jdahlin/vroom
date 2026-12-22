@@ -153,6 +153,9 @@ class TemplateRules
     /* [except.spec]/13, [temp.inst]/15: the exception specification of
        `used` is needed: a specialization's is instantiated, once */
     Checked exception_needed(Function used);
+    /* [ext:gnu_attributes]: the enable_if conditions of `used`, a
+       specialization or a member of one, from its pattern's */
+    Checked instantiate_conditions(Function used);
     /* [temp.spec]/4, [temp.inst]/2: the specialization of the class
        template `of` for `arguments`, its definition instantiated */
     Analysed<Class>
@@ -306,7 +309,11 @@ class TemplateRules
        and of the anonymous unions in it */
     Checked instantiate_initializers(Substitution &substitution, Class members);
     /* what of a specialization is needed, from its pattern */
-    enum class Needed : uint8_t { Definition, ExceptionSpecification };
+    enum class Needed : uint8_t {
+        Definition,
+        ExceptionSpecification,
+        Conditions
+    };
     Checked instantiate_definition(Function used, Needed needed);
     Checked instantiate_definition(Variable used, Variable pattern);
     Checked instantiation_state(Instantiation state) const;
@@ -314,6 +321,8 @@ class TemplateRules
                                Function pattern, Needed needed);
     Checked instantiate_exception(Substitution &substitution, Function used,
                                   Function pattern);
+    Checked substituted_conditions(Substitution &substitution, Function used,
+                                   Function pattern);
     void bind_parameters(Substitution &substitution, Scope pattern);
     /* [temp.inst]/3, [temp.friend] */
     Checked instantiate_friends(Substitution &substitution, Class pattern,

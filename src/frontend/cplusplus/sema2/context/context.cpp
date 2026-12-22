@@ -1711,6 +1711,23 @@ void Context::set_exception_specification(ExceptionSpecificationIndex at,
     storage.exception_specifications[at] = known;
 }
 
+EnableIfIndex Context::enable_if(EnableIf made, bool first_of_its_kind)
+{
+    if (first_of_its_kind) {
+        made.same = storage.enable_ifs.next();
+        made.other = storage.last_condition;
+        storage.last_condition = made.same;
+    }
+    return storage.enable_ifs.append(made);
+}
+
+void Context::set_conditions(Function function, EnableIfIndex first)
+{
+    Storage::FunctionRecord &record = get_record(function);
+    record.parameters.conditions = first;
+    record.definition_parameters.conditions = first;
+}
+
 void Context::set_symbol_attributes(Declaration entity,
                                     const SymbolAttributes &asked)
 {

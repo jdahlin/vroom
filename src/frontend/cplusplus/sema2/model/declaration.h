@@ -126,11 +126,14 @@ enum class SymbolRequest : uint16_t {
     NoInstrument = 1024,
     /* uninitialized: a local variable -ftrivial-auto-var-init leaves alone */
     Uninitialized = 2048,
+    /* unavailable: a use of it is ill-formed */
+    Unavailable = 4096,
 };
 /* those only a function takes */
 inline constexpr uint16_t function_requests = static_cast<uint16_t>(
     ~(static_cast<unsigned>(SymbolRequest::Retain) |
       static_cast<unsigned>(SymbolRequest::Excluded) |
+      static_cast<unsigned>(SymbolRequest::Unavailable) |
       static_cast<unsigned>(SymbolRequest::Uninitialized)));
 
 /* [ext:gnu_attributes], [ext:gnu_asm_labels]: what a function's or
@@ -166,6 +169,8 @@ struct SymbolAttributes {
        function template */
     bool no_specializations = false;
     Optional<Name> no_specializations_message;
+    /* unavailable("message") */
+    Optional<Name> unavailable_message;
     SymbolVisibility visibility = SymbolVisibility::Unsaid;
     /* [dcl.align], aligned(N): the strictest alignment asked for in bytes
        (0: none; also a class's or data member's), and whether alignas
@@ -224,6 +229,8 @@ struct SymbolAttributes {
         no_specializations = no_specializations || other.no_specializations;
         if (other.no_specializations_message)
             no_specializations_message = other.no_specializations_message;
+        if (other.unavailable_message)
+            unavailable_message = other.unavailable_message;
         if (other.visibility != SymbolVisibility::Unsaid)
             visibility = other.visibility;
         alignas_ = alignas_ || other.alignas_;
@@ -296,6 +303,8 @@ class Declaration : public Handle<DeclarationIndex>
     SymbolAttributes symbol_attributes() const;
     /* ... of it or of what it is instantiated from */
     bool asks(SymbolRequest request) const;
+    /* unavailable("message") of it or of what it is instantiated from */
+    Optional<Name> unavailable_message() const;
     /* ... `added` to it (context/function.cpp) */
     void add_symbol_attributes(Context &context,
                                const SymbolAttributes &added) const;

@@ -19,6 +19,9 @@ struct Candidate {
     Function function;
     bool rewritten = false;
     bool reversed = false;
+    /* [ext:gnu_attributes]: the message of the enable_if condition that
+       makes it not viable */
+    Optional<Name> disabled;
 };
 
 class OverloadResolution
@@ -122,6 +125,9 @@ class OverloadResolution
     built_in_is_better(Function best,
                        const ScratchFrame<ConversionSequence> &sequences);
     bool viable_by_count(Function f) const;
+    /* [ext:gnu_attributes]: the enable_if conditions of the candidates that
+       have a sequence for each argument */
+    Checked check_conditions(const ScratchFrame<ConversionSequence> &sequences);
     /* clang's word for a candidate in its notes */
     const char *candidate_kind() const
     {
@@ -151,6 +157,8 @@ class OverloadResolution
        `sequences` is better than that of row `f2` */
     int inherited_order(Function f1, Function f2) const;
     void candidate_note(Function f);
+    /* clang: "candidate disabled: MESSAGE" */
+    [[gnu::cold]] void disabled_note(const Candidate &c);
     bool better(const ScratchFrame<ConversionSequence> &sequences, uint32_t f1,
                 uint32_t f2);
     /* [over.match.viable]/3: row `f` has an implicit conversion sequence
@@ -194,6 +202,8 @@ class OverloadResolution
     Optional<Location> closing;
     const ScratchFrame<SyntaxElement> *written_arguments = {};
     bool operator_form = false;
+    /* a viable candidate has enable_if conditions */
+    bool conditional = false;
     Optional<std::array<Type, 2>> built_in_types;
     Optional<Candidate> selected;
     /* every candidate considered (the viable ones are chosen from them

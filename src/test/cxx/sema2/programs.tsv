@@ -1032,12 +1032,12 @@ empty-member-value-init	compiles
 empty-pack-base-initializer	not-yet	dcl.decl
 empty-subobjects	compiles
 empty-value-init-overlap	compiles
-enable-if-conditions	not-yet	dcl.attr.grammar
-enable-if-constructor	not-yet	dcl.attr.grammar
-enable-if-preferred	not-yet	dcl.attr.grammar
-enable-if-templates	not-yet	dcl.attr.grammar
+enable-if-conditions	compiles
+enable-if-constructor	compiles
+enable-if-preferred	not-yet	abi:mangle.abi-tag
+enable-if-templates	not-yet	abi:mangle.abi-tag
 enable-if-value	not-yet	abi:expressions
-enable_if_default_and_overload_arguments	not-yet	dcl.attr.grammar
+enable_if_default_and_overload_arguments	compiles
 enum-bool-initializers	compiles
 enum-bool-member	compiles
 enum-functional-cast	compiles
@@ -1237,8 +1237,8 @@ ext.clang-builtin-invoke-reference-wrapper	not-yet	lex.name
 ext.clang-builtin-invoke-smart-pointer	not-yet	lex.name
 ext.clang-class-nullable	compiles
 ext.clang-cpp-relocatable-defaulted	not-yet	ext:clang_type_traits
-ext.clang-enable-if-parameters	not-yet	dcl.attr.grammar
-ext.clang-enable-if-template-parameter	not-yet	dcl.attr.grammar
+ext.clang-enable-if-parameters	compiles
+ext.clang-enable-if-template-parameter	compiles
 ext.clang-ext-vector-swizzle-several-elements	compiles
 ext.clang-internal-linkage	not-yet	dcl.attr.grammar
 ext.clang-pack-dynamic-class	not-yet	cpp.pragma
@@ -1256,8 +1256,8 @@ ext.flexible-array-of-class	not-yet	ext:gnu_zero_length_array
 ext.gnu-attribute-uninitialized	compiles
 ext.gnu-computed-goto-with-live-destructors	compiles
 ext.gnu-constant-p-temporaries	compiles
-ext.gnu-enable-if-constructor	not-yet	dcl.attr.grammar
-ext.gnu-enable-if-parameter-and-weak-member	not-yet	dcl.attr.grammar
+ext.gnu-enable-if-constructor	compiles
+ext.gnu-enable-if-parameter-and-weak-member	compiles
 ext.gnu-extension-in-parentheses	compiles
 ext.gnu-float128-arithmetic	not-yet	expr.arith.conv
 ext.gnu-float128-type-traits	compiles
@@ -1406,7 +1406,7 @@ gnu-complex-types	not-yet	ext:gnu_complex
 gnu-conditional-omitted	not-yet	expr.pre
 gnu-constructor-destructor	compiles
 gnu-diagnose-if-typedef-aligned	not-yet	dcl.attr.grammar
-gnu-enable-if-preferred	not-yet	dcl.attr.grammar
+gnu-enable-if-preferred	not-yet	ext:gnu_attributes
 gnu-extension-keyword	compiles
 gnu-fallthrough	compiles
 gnu-inline-attribute	compiles
@@ -2374,6 +2374,7 @@ sema2-dependent-template-ids	compiles
 sema2-designator-order	compiles
 sema2-destructors	compiles
 sema2-empty-subobjects	compiles
+sema2-enable-if	compiles
 sema2-enumeration-ranking	compiles
 sema2-enumerations	compiles
 sema2-excluded-from-explicit-instantiation	compiles

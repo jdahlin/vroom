@@ -4,6 +4,7 @@
  * sema2's overload sets.
  */
 #include "overloaded-address.h"
+#include "enable-if.h"
 #include "../../context/expression-nodes.h"
 #include "../template/templates.h"
 #include "../../context/specializations.h"
@@ -61,6 +62,9 @@ Analysed<Expression> OverloadedAddress::named(Expression set, Function f)
                                            "specialization");
     /* [temp.inst]/4: used, so defined (an ill-formed definition is
        reported once; the name is not, [impl.clang]) */
+    if (Checked checked = EnableIfRules(context).addressable(set.where(), f);
+        !checked)
+        return checked.failure();
     bool first = f.instantiation() == Instantiation::NotBegun;
     if (Checked defined = TemplateRules(context).define(f); !defined) {
         if (defined.failure().why != Failure::Diagnosed)
@@ -96,7 +100,20 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
         auto f = set.overload(i).as_function();
         if (!f || !compatible(context.type_of(*f), wanted->type()))
             continue;
-        ambiguous = static_cast<bool>(found);
+        if (EnableIfRules::has_conditions(*f)) {
+            auto enabled = EnableIfRules(context).always_enabled(*f);
+            if (!enabled)
+                return enabled.failure();
+            if (!*enabled)
+                continue;
+        }
+        /* ([impl.clang]: of two, the one its conditions make better) */
+        int order = -1;
+        if (found)
+            order = EnableIfRules(context).order(*found, *f);
+        if (order > 0)
+            continue;
+        ambiguous = order == 0;
         found = f;
     }
     if (ambiguous)
@@ -120,6 +137,10 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
             *t, wanted, {specified.data(), specified.size()});
         if (!made)
             return made.failure();
+        if (*made && EnableIfRules::has_conditions(**made))
+            return context.not_yet(set.where(), "over.over",
+                                   "the address of a specialization with "
+                                   "enable_if conditions");
         if (*made && compatible(context.type_of(**made), wanted->type()))
             selected.append(**made);
     }

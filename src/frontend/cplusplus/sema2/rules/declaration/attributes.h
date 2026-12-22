@@ -8,6 +8,9 @@
 #include "../../context/context.h"
 #include "../../syntax/syntax.h"
 
+#include <algorithm>
+#include <array>
+
 namespace cplusplus::sema2
 {
 
@@ -68,6 +71,8 @@ enum class AttributeMeaning : uint8_t {
     /* ... with no more to it than its bit (AttributeRule::request) */
     Request,
     TlsModel,
+    /* clang's enable_if, of a function */
+    EnableIf,
     /* clang's no_specializations, of a template */
     NoSpecializations,
     /* Windows' dllexport and dllimport */
@@ -96,10 +101,22 @@ struct AttributeEffects {
         bool extended = false;
     };
     VectorSize vector;
+    /* each enable_if's arguments, in order */
+    static constexpr uint32_t most_conditions = 4;
+    std::array<SyntaxElement, most_conditions> conditions{};
+    uint32_t condition_count = 0;
     /* the last attribute written that has an effect, for refusing it on an
        entity that takes none */
     SyntaxElement at;
 
+    /* (one more than there is room for is counted, for refusing it) */
+    void add_condition(SyntaxElement arguments)
+    {
+        if (condition_count < most_conditions)
+            conditions[condition_count] = arguments;
+        if (condition_count <= most_conditions)
+            condition_count++;
+    }
     void merge(const AttributeEffects &other)
     {
         symbol.merge(other.symbol);
@@ -107,6 +124,8 @@ struct AttributeEffects {
             mode = other.mode;
         if (other.vector.at)
             vector = other.vector;
+        for (uint32_t i = 0; i < other.condition_count; i++)
+            add_condition(other.conditions[std::min(i, most_conditions - 1)]);
         if (other.at)
             at = other.at;
     }

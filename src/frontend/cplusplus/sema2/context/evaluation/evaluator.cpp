@@ -222,6 +222,51 @@ EvaluationResult Evaluator::evaluate_result(Expression call)
     });
 }
 
+/* (as clang: an argument without a value is an error only where the
+   condition reads it) */
+EvaluationResult
+Evaluator::condition(Expression condition, Optional<Scope> scope,
+                     ParameterList parameters,
+                     CheckedSpan<const Optional<Expression>> arguments)
+{
+    Optional<EvaluationResult> refused;
+    EvaluationResult result = outermost([&]() -> Evaluated {
+        ScratchFrame<DeclarationIndex> variables(context.scratch);
+        if (scope)
+            for (Declaration d : *scope)
+                if (d.as_variable())
+                    variables.append(d.index());
+        uint32_t i = 0;
+        uint32_t named = 0;
+        for (Parameter parameter : parameters) {
+            Optional<DeclarationIndex> variable;
+            if (parameter.name && named < variables.size())
+                variable = variables[named++];
+            Optional<Expression> argument;
+            if (i < arguments.size())
+                argument = arguments[i];
+            i++;
+            if (!argument || !variable)
+                continue;
+            uint32_t mark = memory.top();
+            Evaluated made = make(argument->where(), parameter.type);
+            if (made && initialize(made.address(), parameter.type, *argument)) {
+                seal(made.address(), parameter.type);
+                memory.name(mark, *variable);
+                continue;
+            }
+            memory.truncate(mark);
+            if (failure.status == EvaluationStatus::Unsupported)
+                refused = failure;
+            failure = {};
+        }
+        return prvalue(condition);
+    });
+    if (result.status == EvaluationStatus::NotConstant && refused)
+        return *refused;
+    return result;
+}
+
 /* [expr.const]/2: "A variable or temporary object o is
    constant-initialized if ... the full-expression of its initialization is
    a constant expression when interpreted as a constant-expression, except

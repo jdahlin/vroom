@@ -114,6 +114,12 @@ class Mangler
     void qualifier_levels(Scope region, uint8_t levels);
     void expr_primary(Type of, uint64_t value);
     void expression(Expression e);
+    /* [impl.clang]: clang's enable_if */
+    void enable_if_qualifier(Function f);
+    static bool is_condition_primary(Expression e);
+    void condition(Expression converted);
+    void sizeof_value(Expression e, Type type);
+    void parameter(Variable of);
     /* [abi:mangle.name] */
     /* (`dependent`: the template's dependent simple-template-id, of a
        function template's signature) */
@@ -172,6 +178,8 @@ class Mangler
     OwnedArray<Candidate> candidates;
     /* same_encoding's: no <substitution> is written */
     bool in_full = false;
+    /* the function whose enable_if is written */
+    Optional<Function> condition_of;
 };
 
 } // namespace cplusplus::sema2

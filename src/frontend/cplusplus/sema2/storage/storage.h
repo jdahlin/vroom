@@ -992,6 +992,8 @@ struct Storage {
     Table<SymbolAttributesIndex, SymbolAttributes> symbol_attributes;
     Table<ExceptionSpecificationIndex, ExceptionSpecification>
         exception_specifications;
+    Table<EnableIfIndex, EnableIf> enable_ifs;
+    Optional<EnableIfIndex> last_condition;
     Table<ExpressionIndex, ExpressionRecord> expressions;
     Table<StatementIndex, StatementRecord> statements;
     List<StatementIndex> statement_lists;

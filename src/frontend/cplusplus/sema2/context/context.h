@@ -213,6 +213,10 @@ class Context : public Diagnostics
         return {storage, index};
     }
     /* the expression at `index` (a variable length array's bound) */
+    Scope scope_at(ScopeIndex index) const
+    {
+        return {storage, index};
+    }
     Expression expression(ExpressionIndex index) const
     {
         return {storage, index};
@@ -451,6 +455,20 @@ class Context : public Diagnostics
     exception_specification(const ExceptionSpecification &known);
     void set_exception_specification(ExceptionSpecificationIndex at,
                                      const ExceptionSpecification &known);
+    /* [ext:gnu_attributes]: an enable_if, in no list yet (its `same`: of
+       none earlier, itself) */
+    EnableIfIndex enable_if(EnableIf made, bool first_of_its_kind);
+    const EnableIf &enable_if(EnableIfIndex at) const
+    {
+        return storage.enable_ifs[at];
+    }
+    /* the last of those that are the first of their condition (`other`:
+       the one before) */
+    Optional<EnableIfIndex> last_condition() const
+    {
+        return storage.last_condition;
+    }
+    void set_conditions(Function function, EnableIfIndex first);
     ParameterList parameter_list(FunctionParameters list) const
     {
         return {storage, list};
