@@ -24,4 +24,4 @@ work/testsuites/llvm/clang/test/SemaCXX/enable_if.cpp:362 foo	work/testsuites/ll
 src/test/cxx/run/gnu-library-builtin-noexcept.cpp:8:12 __builtin_fabs	src/test/cxx/run/gnu-library-builtin-noexcept.cpp:8:12	[basic.link]/8
 work/testsuites/llvm/clang/test/SemaCXX/self-comparison.cpp:28:23 x	work/testsuites/llvm/clang/test/SemaCXX/self-comparison.cpp:27:31	[dcl.link]/7
 # A union with a default member initializer naming a later member: the old analysis lays it out without `value`.
-src/test/cxx/run/nested-default-member-initializer-later-member.cpp:14 outer::middle::deep	size 4 dsize 4 align 4; field	0		[class.mem]/6
+src/test/cxx/run/sema2-nested-default-member-initializer.cpp:9 outer::middle::deep	size 4 dsize 4 align 4; field	0		[class.mem]/6
