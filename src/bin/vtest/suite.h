@@ -64,7 +64,8 @@ enum class Opt {
     Durations,
     MaxFail,
     Failed,
-    ByStd
+    ByStd,
+    Inventory
 };
 const common::CmdlibOption *option_table();
 
@@ -309,6 +310,8 @@ struct Options {
         false; /* --by-std: cxx-sema's verdicts per -std, as a table */
     bool observations =
         false; /* --observations: sema2-claims lists by file what one analysis alone says */
+    const char *inventory =
+        nullptr; /* --inventory DIR: sema2's and sema2-programs' refusals (sema2-inventory.h) */
     const char *junit = nullptr;
     const char *record =
         nullptr; /* --record DIR: the run archive, DIR/run.jsonl (run-record.h) */

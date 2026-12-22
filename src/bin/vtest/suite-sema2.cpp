@@ -20,6 +20,7 @@
 #include "check.h"
 #include "collector.h"
 #include "sema2-corpus.h"
+#include "sema2-inventory.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -56,8 +57,7 @@ struct Run {
         syntax; /* ... of those its parser reports: an error of ours there is right */
     Outcome outcome = Outcome::NotYet;
     char *detail = nullptr; /* not-yet: the subclause; wrong: the lines */
-    Array<char *>
-        refusals; /* the subclause of every refusal in the test's file (sema2 goes on with the next declaration) */
+    InventoryUnit unit;     /* every refusal, a header's too */
 };
 
 struct Sema2Suite {
@@ -148,16 +148,6 @@ char *defines_of(const char *options)
     return out;
 }
 
-/* the subclause at the end of a refusal: "... yet [LABEL]" */
-char *refused_subclause(const char *message)
-{
-    const char *open = strrchr(message, '[');
-    const char *close = strrchr(message, ']');
-    if (!open || !close || close < open)
-        return text_dup("?");
-    return text_format("%.*s", static_cast<int>(close - open - 1), open + 1);
-}
-
 /* the language and the RUN line's options of a run */
 Array<char *> run_options(const Run &r)
 {
@@ -201,7 +191,11 @@ void run_one(Run &r)
     char *directory = run_directory(r);
     int status =
         compile_capture(directory, args.v, args.n, &diagnostics, nullptr);
-    if (status != 0 && status != 1) {
+    r.unit.name = r.name;
+    r.unit.program = r.name;
+    refusals_read(diagnostics, directory, suite.root, &r.unit.refusals);
+    r.unit.status = unit_status(status, diagnostics, r.unit.refusals.n != 0);
+    if (r.unit.status == UnitStatus::Internal) {
         r.outcome = Outcome::Crash;
         r.detail = text_format("status %d", status);
         return;
@@ -211,30 +205,9 @@ void run_one(Run &r)
        declarations that start in it */
     const char *name = strrchr(r.path, '/') + 1;
     size_t name_length = strlen(name);
-    bool refused = false;
-    for (const char *line = diagnostics; line && *line;) {
-        const char *end = strchr(line, '\n');
-        if (!end)
-            end = line + strlen(line);
-        char *text = text_format("%.*s", static_cast<int>(end - line), line);
-        if (const char *refusal = strstr(text, "-fsema2 does not analyse")) {
-            char *subclause = refused_subclause(refusal);
-            if (!refused)
-                r.detail = subclause;
-            refused = true;
-            /* NAME:LINE: or .../NAME:LINE: at the start */
-            const char *at = strstr(text, name);
-            if (at && at[name_length] == ':' && (at == text || at[-1] == '/') &&
-                at < refusal)
-                r.refusals.add() = subclause;
-        }
-        free(text);
-        line = end;
-        if (*line)
-            line++;
-    }
-    if (refused) {
+    if (r.unit.refusals.n) {
         r.outcome = Outcome::NotYet;
+        r.detail = r.unit.refusals.v[0].subclause;
         return;
     }
     /* sema2 did not run: the parser's or the preprocessor's errors */
@@ -389,9 +362,17 @@ void summary_print()
         if (r.outcome != Outcome::NotYet)
             continue;
         tally_of(&first, &first_counts, r.detail)++;
-        for (int k = 0; k < r.refusals.n; k++)
-            tally_of(&every, &every_counts, r.refusals.v[k])++;
-        refusals += r.refusals.n;
+        const char *name = strrchr(r.path, '/') + 1;
+        for (const Refusal &refusal : r.unit.refusals) {
+            const char *slash = strrchr(refusal.file, '/');
+            const char *base = refusal.file;
+            if (slash)
+                base = slash + 1;
+            if (strcmp(base, name))
+                continue;
+            tally_of(&every, &every_counts, refusal.subclause)++;
+            refusals++;
+        }
     }
     printf("sema2: %d C++20 runs (clang/test/CXX, SemaCXX, SemaTemplate, "
            "src/test/cxx/sema): %d agree, %d not yet, %d not parsed, %d wrong, "
@@ -405,6 +386,7 @@ void summary_print()
 /* the oracle's C++20 runs; false when clang's tests are not here */
 bool runs_load(const Host &h)
 {
+    suite.root = text_dup(h.source_root);
     suite.tests =
         text_format("%s/work/testsuites/llvm/clang/test", h.source_root);
     struct stat st = {};
@@ -487,6 +469,15 @@ int run_sema2(const Host &h, const Options &o)
     /* (a selection's other runs have no outcome to count) */
     if (!o.filters.n)
         summary_print();
+    if (o.inventory) {
+        Array<const InventoryUnit *> units;
+        for (const Run &r : suite.runs)
+            units.add() = &r.unit;
+        bool partial =
+            o.filters.n || o.nodes.n || o.markers || o.failed_only || o.replay;
+        if (inventory_write(o.inventory, "sema2", units, partial))
+            return 1;
+    }
     if (!o.bless)
         return status;
     if (o.filters.n) {
