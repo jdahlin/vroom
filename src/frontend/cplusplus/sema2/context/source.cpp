@@ -464,6 +464,13 @@ bool SourceReader::is_x86_64() const
     return tokens.files.behavior.x86_64;
 }
 
+/* (of the targets, the one whose long is narrower than a pointer) */
+bool SourceReader::is_windows() const
+{
+    return tokens.files.behavior.long_width <
+           tokens.files.behavior.pointer_width;
+}
+
 bool SourceReader::exceptions() const
 {
     return tokens.files.behavior.exceptions;

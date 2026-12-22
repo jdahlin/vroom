@@ -48,13 +48,25 @@ Optional<ClassKey> class_key(SyntaxElement keyword)
    appertains to the class", and so does GNU's after the class-specifier
    ([ext:gnu_attributes]): of what they ask, its alignment */
 Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
-                                           AttributeEffects &effects)
+                                           AttributeEffects &effects,
+                                           Optional<Template> pattern_of)
 {
+    uint8_t limit = context.alignment_limit(written);
+    if (limit == SourceReader::other_layout_pragma)
+        return context.not_yet(written, "cpp.pragma",
+                               "a class in a region of a layout pragma other "
+                               "than #pragma pack");
+    effects.symbol.alignment_limit = limit;
     if (Checked checked =
             attributes(context, written.class_head().attribute_specifier_seq(),
                        AttributeSubject::Class, effects);
         !checked)
         return checked;
+    if (pattern_of)
+        if (Checked checked =
+                template_attributes(written, *pattern_of, true, effects);
+            !checked)
+            return checked;
     if (!(effects.symbol.without_alignment() == SymbolAttributes()))
         return no_effects(context, effects);
     SyntaxElement among = class_among;
@@ -78,6 +90,60 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
         return context.not_yet(written, "dcl.align",
                                "a second dependent alignment");
     effects.symbol.merge(aligned);
+    return done;
+}
+
+/* [ext:gnu_attributes]: what the attributes of a class template's
+   declaration ask of the template, taken from `effects`; of one that is no
+   definition its alignment too, which the definition's must be
+   ([dcl.align]/6: "every defining declaration of that entity shall specify
+   an equivalent alignment") */
+Checked DeclarationRules::template_attributes(SyntaxElement at, Template of,
+                                              bool definition,
+                                              AttributeEffects &effects)
+{
+    SymbolAttributes before = of.symbol_attributes();
+    SymbolAttributes asked;
+    asked.alignas_ = before.alignas_;
+    asked.alignment = before.alignment;
+    asked.dependent_alignment = before.dependent_alignment;
+    if (definition && before.alignas_) {
+        if (!effects.symbol.alignas_)
+            return context.ill_formed(
+                at, "dcl.align",
+                "'alignas' must be specified on definition if it is "
+                "specified on any declaration");
+        Optional<Expression> first, second;
+        if (auto e = before.dependent_alignment)
+            first = context.expression(*e);
+        if (auto e = effects.symbol.dependent_alignment)
+            second = context.expression(*e);
+        Equivalence same = TemplateRules(context).equivalent(first, second);
+        if (same == Equivalence::Unknown)
+            return context.not_yet(at, "dcl.align",
+                                   "comparing these dependent alignments");
+        if (same == Equivalence::Different ||
+            before.alignment != effects.symbol.alignment)
+            return context.ill_formed(at, "dcl.align",
+                                      "redeclaration has different alignment "
+                                      "requirement");
+    }
+    if (!definition && effects.symbol.alignas_ && !before.alignas_) {
+        asked.alignas_ = true;
+        asked.alignment = effects.symbol.alignment;
+        asked.dependent_alignment = effects.symbol.dependent_alignment;
+        effects.symbol.alignas_ = false;
+        effects.symbol.alignment = 0;
+        effects.symbol.dependent_alignment = none_value;
+    }
+    asked.no_specializations = effects.symbol.no_specializations;
+    asked.no_specializations_message =
+        effects.symbol.no_specializations_message;
+    /* ([impl.clang]: the last declaration's, not all of them) */
+    if (!(asked == of.symbol_attributes()))
+        context.set_symbol_attributes(of, asked);
+    effects.symbol.no_specializations = false;
+    effects.symbol.no_specializations_message = none_value;
     return done;
 }
 
@@ -117,15 +183,10 @@ Analysed<Class>
 DeclarationRules::class_specifier(syntax::ClassSpecifier written,
                                   Optional<Template> pattern_of)
 {
-    uint8_t limit = context.alignment_limit(written);
-    if (limit == SourceReader::other_layout_pragma)
-        return context.not_yet(written, "cpp.pragma",
-                               "a class in a region of a layout pragma other "
-                               "than #pragma pack");
     syntax::ClassHead head = written.class_head();
     AttributeEffects effects;
-    effects.symbol.alignment_limit = limit;
-    if (Checked checked = class_attributes(written, effects); !checked)
+    if (Checked checked = class_attributes(written, effects, pattern_of);
+        !checked)
         return checked.failure();
     auto key = class_key(syntax::class_key(head));
     if (!key) {

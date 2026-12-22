@@ -1166,6 +1166,7 @@ void DeclarationRules::class_template(
                                     "this class template's head");
                     return;
                 }
+                Restore<SyntaxElement> among(class_among, specifiers);
                 (void)partial_class_specialization(s, *id, parameters,
                                                    constraints);
                 return;
@@ -1185,8 +1186,19 @@ void DeclarationRules::class_template(
                                 "this elaborated-type-specifier");
                 return;
             }
-            (void)template_named(s.identifier(), DeclarationKind::Class,
-                                 parameters, constraints, false);
+            AttributeEffects effects;
+            if (!attributes(context, s.attribute_specifier_seq(),
+                            AttributeSubject::Class, effects))
+                return;
+            auto declared =
+                template_named(s.identifier(), DeclarationKind::Class,
+                               parameters, constraints, false);
+            if (!declared)
+                return;
+            if (!template_attributes(s, *declared, false, effects))
+                return;
+            if (!(effects.symbol == SymbolAttributes()))
+                (void)no_effects(context, effects);
         },
     });
 }

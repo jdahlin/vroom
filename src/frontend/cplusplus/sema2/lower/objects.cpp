@@ -201,6 +201,7 @@ Value Lowering::block_slot(uint64_t size, uint32_t alignment,
 {
     uint64_t at = (block_bytes + alignment - 1) / alignment * alignment;
     block_bytes = at + size;
+    stack_object = true;
     return b.slot(size, alignment, static_cast<int64_t>(at));
 }
 

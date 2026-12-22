@@ -104,6 +104,8 @@ Checked DeclarationRules::explicit_class_specialization(
     if (!of || of->templated() != DeclarationKind::Class)
         return context.ill_formed(name_written, "temp.names",
                                   "'{}' is not a class template", name);
+    if (Checked checked = may_specialize(id, *of); !checked)
+        return checked;
     /* /3: "in any scope in which the corresponding primary template may
        be defined": a namespace enclosing its template's ([namespace.memdef]
        /2), checked before anything is published */
@@ -138,6 +140,11 @@ Checked DeclarationRules::explicit_class_specialization(
         if (context.is_dependent(argument))
             return context.not_yet(id, "temp.spec.partial",
                                    "a partial specialization");
+    AttributeEffects effects;
+    if (written)
+        if (Checked checked = class_attributes(*written, effects, none_value);
+            !checked)
+            return checked;
     Specializations published(context);
     if (auto earlier = published.find(*of, arguments.span())) {
         Class made = *earlier->declaration().as_class();
@@ -163,6 +170,7 @@ Checked DeclarationRules::explicit_class_specialization(
         if (!written)
             return done;
         made.defined_with(context, *key);
+        made.add_symbol_attributes(context, effects.symbol);
         auto defined = class_body(*written, made);
         if (!defined)
             return defined.failure();
@@ -175,6 +183,7 @@ Checked DeclarationRules::explicit_class_specialization(
     published.explicitly(made, Explicitly::Specialized);
     if (!written)
         return done;
+    made.add_symbol_attributes(context, effects.symbol);
     auto defined = class_body(*written, made);
     if (!defined)
         return defined.failure();
@@ -270,6 +279,23 @@ Analysed<Scope> DeclarationRules::specialized_in(SyntaxElement declarator)
     return nominated;
 }
 
+/* [impl.clang] no_specializations (-Winvalid-specialization, an error by
+   default): of a class template or, on its pattern, a function template */
+Checked DeclarationRules::may_specialize(SyntaxElement at, Template of)
+{
+    SymbolAttributes asked = of.symbol_attributes();
+    if (auto pattern = of.pattern())
+        asked.merge(pattern->symbol_attributes());
+    if (!asked.no_specializations)
+        return done;
+    if (asked.no_specializations_message)
+        return context.ill_formed(at, "temp.expl.spec",
+                                  "'{}' cannot be specialized: {}", of.name(),
+                                  *asked.no_specializations_message);
+    return context.ill_formed(at, "temp.expl.spec",
+                              "'{}' cannot be specialized", of.name());
+}
+
 /* the specialization of a function template, or of a member function of a
    class template ([temp.expl.spec]/1), `meaning` declares, now explicit */
 Analysed<Function>
@@ -312,6 +338,10 @@ DeclarationRules::specialized_function(const DeclaratorMeaning &meaning,
                                   "no function template matches function "
                                   "template specialization '{}'",
                                   name);
+    if (auto specialization = chosen->specialization())
+        if (Checked checked = may_specialize(id, specialization->of());
+            !checked)
+            return checked.failure();
     /* /7: declared before its first use that would instantiate it, and
        before an explicit instantiation of it (clang: "explicit
        specialization of 'f<int>' after instantiation") */

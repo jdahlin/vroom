@@ -87,6 +87,43 @@ enum class MemberAccess : uint8_t {
 /* [ext:gnu_attributes]: a symbol's ELF visibility */
 enum class SymbolVisibility : uint8_t { Unsaid, Default, Hidden, Protected };
 
+/* [ext:gnu_attributes] tls_model: how a thread_local variable's address is
+   computed, each stronger than the one before */
+enum class ThreadModel : uint8_t {
+    Unsaid,
+    GlobalDynamic,
+    LocalDynamic,
+    InitialExec,
+    LocalExec,
+};
+
+/* [ext:gnu_attributes]: what an attribute without a value asks of the code
+   generator, or of the calls of a function: bits of
+   SymbolAttributes::requests */
+enum class SymbolRequest : uint16_t {
+    /* no call of it is inlined (noinline, noipa) */
+    Noinline = 1,
+    /* ... and no call in it is made a jump: what vcc has of "no
+       optimization" for one function */
+    Optnone = 2,
+    /* a call of it may return again, as setjmp's */
+    ReturnsTwice = 4,
+    /* a call of it is never a jump; no call in it is */
+    NotTailCalled = 8,
+    DisableTailCalls = 16,
+    /* no canary under -fstack-protector */
+    NoStackProtector = 32,
+    /* error, warning: a diagnostic of each call that is left */
+    CallDiagnosed = 64,
+    /* --gc-sections keeps it (a function or variable) */
+    Retain = 128,
+    /* Windows: defined in a DLL */
+    Imported = 256,
+};
+/* those only a function takes */
+inline constexpr uint16_t function_requests =
+    static_cast<uint16_t>(~static_cast<unsigned>(SymbolRequest::Retain));
+
 /* [ext:gnu_attributes], [ext:gnu_asm_labels]: what a function's or
    variable's declarations ask of its symbol beyond the standard */
 struct SymbolAttributes {
@@ -113,6 +150,13 @@ struct SymbolAttributes {
     bool overloadable = false;
     /* a call of it throws nothing (its type does not say so) */
     bool nothrow = false;
+    uint16_t requests = 0;
+    /* tls_model("NAME"): of a thread_local variable */
+    ThreadModel tls_model = ThreadModel::Unsaid;
+    /* no_specializations, no_specializations("message"): of a class or
+       function template */
+    bool no_specializations = false;
+    Optional<Name> no_specializations_message;
     SymbolVisibility visibility = SymbolVisibility::Unsaid;
     /* [dcl.align], aligned(N): the strictest alignment asked for in bytes
        (0: none; also a class's or data member's), and whether alignas
@@ -133,6 +177,10 @@ struct SymbolAttributes {
        typedef-name its type was written as */
     uint32_t alias_alignment = 0;
 
+    bool asks(SymbolRequest request) const
+    {
+        return requests & static_cast<uint16_t>(request);
+    }
     /* the attributes of another declaration of the entity added */
     void merge(const SymbolAttributes &other)
     {
@@ -152,6 +200,12 @@ struct SymbolAttributes {
         always_inline = always_inline || other.always_inline;
         overloadable = overloadable || other.overloadable;
         nothrow = nothrow || other.nothrow;
+        requests |= other.requests;
+        if (other.tls_model != ThreadModel::Unsaid)
+            tls_model = other.tls_model;
+        no_specializations = no_specializations || other.no_specializations;
+        if (other.no_specializations_message)
+            no_specializations_message = other.no_specializations_message;
         if (other.visibility != SymbolVisibility::Unsaid)
             visibility = other.visibility;
         alignas_ = alignas_ || other.alignas_;

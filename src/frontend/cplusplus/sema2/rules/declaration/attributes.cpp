@@ -85,6 +85,16 @@ constexpr AttributeRule names_lock(const char *identifier)
                 "dcl.attr.grammar");
 }
 
+/* GNU's attribute that asks `asked` of a function (Retain: of a variable
+   too) */
+constexpr AttributeRule request(const char *identifier, SymbolRequest asked)
+{
+    AttributeRule r = rule(identifier, AttributeMeaning::Request, vendor,
+                           anything, "", "ext:gnu_attributes", true);
+    r.request = asked;
+    return r;
+}
+
 constexpr auto rules = std::to_array<AttributeRule>({
     /* [dcl.attr.depend]/1, [dcl.attr.deprecated]/1, [dcl.attr.unused]/1,
        [dcl.attr.nodiscard]/1, [dcl.attr.noreturn]/1: each a diagnostic or
@@ -133,79 +143,106 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "ext:gnu_attributes"),
     rule("abi_tag", AttributeMeaning::AbiTag, vendor, anything, "",
          "abi:mangle.abi-tag"),
-    /* GCC's: diagnostics and promises about a function's parameters, its
-       result or its calls that sema2 does not use: unused, deprecated,
-       nonnull, returns_nonnull, alloc_size, alloc_align, malloc, pure,
-       const, warn_unused_result, format, sentinel, access, nonstring,
-       error and warning (a call's diagnostic); inlining and placement
-       hints: noinline, cold, hot, leaf, artificial,
-       externally_visible, nodebug, noipa, noclone, no_instrument_function
-       and the sanitizers' */
+    /*
+     * What changes nothing sema2 or the code generator does, by reason.
+     *
+     * Asks for a warning (-Wunused, -Wformat, -Wnonnull, ...: sema2 has none
+     * of them), or promises what the caller or the optimizer may assume and
+     * vcc does not: a promise not used is no error.
+     */
     hint("unused"),
     hint("nonnull"),
     hint("returns_nonnull"),
     hint("alloc_size"),
     hint("alloc_align"),
     hint("malloc"),
+    hint("malloc_span"),
     hint("pure"),
     hint("const"),
+    hint("leaf"),
     hint("warn_unused_result"),
     hint("format"),
     hint("format_arg"),
+    hint("modular_format"),
     hint("sentinel"),
     hint("access"),
     hint("nonstring"),
-    hint("error"),
-    hint("warning"),
-    hint("noinline"),
+    hint("noderef"),
+    hint("flag_enum"),
+    hint("enum_extensibility"),
+    hint("lifetimebound"),
+    hint("unsafe_buffer_usage"),
+    hint("require_explicit_initialization"),
+    hint("reinitializes"),
+    hint("may_alias"),
+    hint("noescape"),
+    hint("assume_aligned"),
+    hint("restrict"),
+    hint("noalias"),
+    hint("allocator"),
+    hint("callback"),
+    /* How a function is optimized, not what it does: for size (minsize),
+       with its callees inlined (flatten, as far as the inliner's limits
+       go), rarely or often called (cold, hot: vcc has one text section),
+       for the widest vector it uses, on an alignment.  What vcc never does
+       to any function: clone, merge or reorder it, merge its calls. */
+    hint("minsize"),
+    hint("flatten"),
     hint("cold"),
     hint("hot"),
-    hint("leaf"),
-    hint("artificial"),
-    hint("externally_visible"),
-    hint("nodebug"),
-    hint("noipa"),
+    hint("min_vector_width"),
+    hint("code_align"),
     hint("noclone"),
-    hint("no_instrument_function"),
+    hint("no_icf"),
+    hint("no_reorder"),
+    hint("nomerge"),
+    hint("externally_visible"),
+    /* vtable pointers stored though novtable says nobody reads them */
+    hint("novtable"),
+    /* Out of an instrumentation or hardening the driver refuses or vcc
+       does not have (-fsanitize, -fsplit-stack, coverage, CFI, LTO's);
+       no_instrument_function and uninitialized likewise: -fsema2 refuses
+       -finstrument-functions and -ftrivial-auto-var-init */
     hint("no_sanitize"),
     hint("no_sanitize_address"),
     hint("no_sanitize_undefined"),
-    hint("no_stack_protector"),
+    hint("no_sanitize_memory"),
+    hint("no_sanitize_thread"),
+    hint("no_split_stack"),
+    hint("no_profile_instrument_function"),
+    hint("no_instrument_function"),
+    hint("uninitialized"),
+    hint("speculative_load_hardening"),
+    hint("no_speculative_load_hardening"),
+    hint("cfi_canonical_jump_table"),
+    hint("lto_visibility_public"),
+    /* For a debugger (sema2 writes no debug information), Swift's or
+       Objective-C's importer and the static analyzer */
+    hint("nodebug"),
+    hint("artificial"),
+    hint("preferred_name"),
+    hint("preferred_type"),
+    hint("swift_attr"),
+    hint("cf_returns_retained"),
+    hint("cf_consumed"),
+    hint("analyzer_noreturn"),
     /* (a C union's: clang ignores it in C++, "'transparent_union'
        attribute ignored") */
     hint("transparent_union"),
-    /* x86-32's calling conventions: ignored on a target without them,
-       "calling convention is not supported for this target"; Windows'
-       dllimport and dllexport on another target likewise */
+    /* x86-32's calling conventions, which none of vcc's targets has: "calling
+       convention is not supported for this target" (ms_abi, sysv_abi,
+       vectorcall, preserve_most, ... count there, and have no row) */
     hint("fastcall"),
     hint("stdcall"),
     hint("thiscall"),
     hint("cdecl"),
     hint("pascal"),
     hint("regparm"),
-    hint("dllimport"),
-    hint("dllexport"),
-    /* clang's: diagnostics, hardening and LTO hints, a string for tools
-       (annotate), flag_enum (-Wassign-enum), optnone (no optimization:
-       the same results) and the thread-safety analysis's
-       (-Wthread-safety) */
-    hint("flag_enum"),
-    hint("preferred_name"),
-    hint("no_specializations"),
-    hint("lifetimebound"),
+    /* (a warning or error by the deployment target of Apple's systems) */
     hint("availability"),
-    hint("nomerge"),
-    hint("not_tail_called"),
-    hint("lto_visibility_public"),
-    hint("no_speculative_load_hardening"),
-    hint("speculative_load_hardening"),
-    hint("optnone"),
-    hint("unsafe_buffer_usage"),
-    hint("require_explicit_initialization"),
-    /* (its arguments are constant expressions, not analysed) */
-    rule("annotate", AttributeMeaning::NotAnalysed, vendor, anything, "",
-         "ext:gnu_attributes"),
+    /* -Wthread-safety and -Wconsumed */
     hint("capability"),
+    hint("reentrant_capability"),
     hint("lockable"),
     hint("scoped_lockable"),
     names_lock("acquire_capability"),
@@ -226,54 +263,6 @@ constexpr auto rules = std::to_array<AttributeRule>({
     names_lock("assert_shared_capability"),
     names_lock("return_capability"),
     hint("no_thread_safety_analysis"),
-    /* GCC's and clang's more: the alias analysis vcc does not do
-       (may_alias), promises about a pointer (noescape, assume_aligned,
-       restrict, noalias, allocator), hints to an optimizer or a linker
-       (flatten, minsize, noclone's kin, retain, tls_model, callback,
-       min_vector_width), instrumentation vcc does not add, a tail call only
-       a backtrace sees, and tools' and debuggers' annotations */
-    hint("may_alias"),
-    hint("noescape"),
-    hint("assume_aligned"),
-    hint("restrict"),
-    hint("noalias"),
-    hint("allocator"),
-    hint("flatten"),
-    hint("minsize"),
-    hint("no_icf"),
-    hint("no_reorder"),
-    hint("no_split_stack"),
-    hint("retain"),
-    hint("tls_model"),
-    hint("callback"),
-    hint("min_vector_width"),
-    hint("returns_twice"),
-    hint("no_profile_instrument_function"),
-    hint("no_sanitize_memory"),
-    hint("no_sanitize_thread"),
-    hint("disable_tail_calls"),
-    hint("cfi_canonical_jump_table"),
-    hint("analyzer_noreturn"),
-    hint("swift_attr"),
-    hint("preferred_type"),
-    hint("uninitialized"),
-    hint("enum_extensibility"),
-    hint("novtable"),
-    hint("reinitializes"),
-    hint("malloc_span"),
-    hint("noderef"),
-    hint("modular_format"),
-    hint("cf_returns_retained"),
-    hint("cf_consumed"),
-    hint("reentrant_capability"),
-    hint("consumable"),
-    hint("callable_when"),
-    hint("set_typestate"),
-    hint("test_typestate"),
-    hint("param_typestate"),
-    hint("return_typestate"),
-    hint("consumable_auto_cast_state"),
-    hint("consumable_set_state_on_read"),
     hint("guarded_var"),
     hint("pt_guarded_var"),
     hint("exclusive_lock_function"),
@@ -286,7 +275,36 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("lock_returned"),
     hint("assert_exclusive_lock"),
     hint("assert_shared_lock"),
-    hint("code_align"),
+    hint("consumable"),
+    hint("callable_when"),
+    hint("set_typestate"),
+    hint("test_typestate"),
+    hint("param_typestate"),
+    hint("return_typestate"),
+    hint("consumable_auto_cast_state"),
+    hint("consumable_set_state_on_read"),
+    /* (its arguments are constant expressions, not analysed) */
+    rule("annotate", AttributeMeaning::NotAnalysed, vendor, anything, "",
+         "ext:gnu_attributes"),
+    /* What the code generator or a call's rules do */
+    request("noinline", SymbolRequest::Noinline),
+    request("noipa", SymbolRequest::Noinline),
+    request("optnone", SymbolRequest::Optnone),
+    request("returns_twice", SymbolRequest::ReturnsTwice),
+    request("not_tail_called", SymbolRequest::NotTailCalled),
+    request("disable_tail_calls", SymbolRequest::DisableTailCalls),
+    request("no_stack_protector", SymbolRequest::NoStackProtector),
+    request("error", SymbolRequest::CallDiagnosed),
+    request("warning", SymbolRequest::CallDiagnosed),
+    request("retain", SymbolRequest::Retain),
+    rule("tls_model", AttributeMeaning::TlsModel, vendor, anything, "",
+         "ext:gnu_attributes", true),
+    rule("no_specializations", AttributeMeaning::NoSpecializations, vendor,
+         anything, "", "temp.expl.spec", true),
+    rule("dllexport", AttributeMeaning::Exported, vendor, anything, "",
+         "ext:microsoft_declspec", true),
+    rule("dllimport", AttributeMeaning::Imported, vendor, anything, "",
+         "ext:microsoft_declspec", true),
     /* GCC's of a symbol, and mode, of the type declared */
     rule("weak", AttributeMeaning::Weak, vendor,
          function | subject_bit(AttributeSubject::Variable),
@@ -474,12 +492,60 @@ Optional<const char *> not_aligned(AttributeSubject subject)
     }
 }
 
+/* [ext:gnu_attributes] tls_model("local-exec") */
+Checked thread_model(Context &context, const syntax::SyntaxAttribute &a,
+                     AttributeEffects &effects)
+{
+    if (auto name = string_argument(context, a); !name)
+        return name.failure();
+    struct Named {
+        const char *name;
+        ThreadModel model;
+    };
+    static constexpr auto models = std::to_array<Named>({
+        {.name = "\"global-dynamic\"", .model = ThreadModel::GlobalDynamic},
+        {.name = "\"local-dynamic\"", .model = ThreadModel::LocalDynamic},
+        {.name = "\"initial-exec\"", .model = ThreadModel::InitialExec},
+        {.name = "\"local-exec\"", .model = ThreadModel::LocalExec},
+    });
+    SyntaxElement written = syntax::attribute_only_argument(a.arguments);
+    ThreadModel asked = ThreadModel::Unsaid;
+    for (Named model : models)
+        if (context.spells(written, model.name))
+            asked = model.model;
+    if (asked == ThreadModel::Unsaid)
+        return context.ill_formed(
+            written, "ext:gnu_attributes",
+            "tls_model must be \"global-dynamic\", \"local-dynamic\", "
+            "\"initial-exec\" or \"local-exec\"");
+    effects.symbol.tls_model = asked;
+    return done;
+}
+
 /* an attribute with an effect, taken by the declaration */
 Checked effect(Context &context, const syntax::SyntaxAttribute &a,
-               AttributeMeaning meaning, AttributeEffects &effects)
+               const AttributeRule &r, AttributeEffects &effects)
 {
     effects.at = a.name;
-    switch (meaning) {
+    switch (r.meaning) {
+    case AttributeMeaning::Request:
+        effects.symbol.requests |= static_cast<uint16_t>(r.request);
+        return done;
+    case AttributeMeaning::Imported:
+        effects.symbol.requests |=
+            static_cast<uint16_t>(SymbolRequest::Imported);
+        return done;
+    case AttributeMeaning::TlsModel:
+        return thread_model(context, a, effects);
+    case AttributeMeaning::NoSpecializations:
+        effects.symbol.no_specializations = true;
+        if (!a.arguments)
+            return done;
+        if (auto message = string_argument(context, a))
+            effects.symbol.no_specializations_message = *message;
+        else
+            return message.failure();
+        return done;
     case AttributeMeaning::Weak:
         effects.symbol.weak = true;
         return done;
@@ -500,7 +566,7 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
         return done;
     case AttributeMeaning::Constructor:
     case AttributeMeaning::Destructor:
-        return at_start_or_exit(context, a, meaning, effects);
+        return at_start_or_exit(context, a, r.meaning, effects);
     case AttributeMeaning::Section: {
         auto name = string_argument(context, a);
         if (!name)
@@ -678,8 +744,22 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         return misplaced(context, a, r, named.text(), subject);
     case AttributeMeaning::Visibility:
         return visibility(context, a, subject, effects);
+    /* "'dllimport' attribute is not supported on this target": Windows' */
+    case AttributeMeaning::Exported:
+        if (!context.is_windows())
+            return done;
+        break;
+    case AttributeMeaning::Imported:
+        if (!context.is_windows())
+            return done;
+        if (effects)
+            return effect(context, a, r, *effects);
+        break;
     case AttributeMeaning::Weak:
     case AttributeMeaning::Used:
+    case AttributeMeaning::Request:
+    case AttributeMeaning::TlsModel:
+    case AttributeMeaning::NoSpecializations:
     case AttributeMeaning::Constructor:
     case AttributeMeaning::Destructor:
     case AttributeMeaning::Section:
@@ -693,7 +773,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Mode:
     case AttributeMeaning::Vector:
         if (effects)
-            return effect(context, a, r.meaning, *effects);
+            return effect(context, a, r, *effects);
         /* (it changes nothing where a function is not declared) */
         if (r.meaning == AttributeMeaning::AlwaysInline)
             return done;

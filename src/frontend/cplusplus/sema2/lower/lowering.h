@@ -766,6 +766,9 @@ class Lowering
     /* [except.spec]/5: an exception leaving the function calls
        std::terminate */
     bool function_terminates = false;
+    /* an array or class object among its variables, which -fstack-protector
+       guards */
+    bool stack_object = false;
     /* [except.terminate]/1.1, /1.5: what is lowered runs while an exception
        is handled: one it throws calls std::terminate */
     bool cleaning_up = false;

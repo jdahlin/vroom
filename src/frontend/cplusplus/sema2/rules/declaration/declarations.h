@@ -753,7 +753,11 @@ class DeclarationRules
                                              DeclSpecifiers &specifiers);
     void declared_explicit(Function declared, const DeclSpecifiers &specifiers);
     [[nodiscard]] Checked class_attributes(syntax::ClassSpecifier written,
-                                           AttributeEffects &effects);
+                                           AttributeEffects &effects,
+                                           Optional<Template> pattern_of);
+    Checked template_attributes(SyntaxElement at, Template of, bool definition,
+                                AttributeEffects &effects);
+    Checked may_specialize(SyntaxElement at, Template of);
     Analysed<Type> elaborated_class(syntax::ElaboratedClassSpecifier written,
                                     bool declaration_alone);
     Analysed<Optional<Type>>

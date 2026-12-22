@@ -50,6 +50,7 @@ void Lowering::begin_function(bool terminates)
     terminate_block = none_value;
     terminate_pad = none_value;
     function_terminates = terminates;
+    stack_object = false;
     cleaning_up = false;
     unwinding_depth = none_value;
     subobjects_from = 0;

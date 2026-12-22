@@ -61,6 +61,14 @@ enum class AttributeMeaning : uint8_t {
     Nothrow,
     Overloadable,
     AlwaysInline,
+    /* ... with no more to it than its bit (AttributeRule::request) */
+    Request,
+    TlsModel,
+    /* clang's no_specializations, of a template */
+    NoSpecializations,
+    /* Windows' dllexport and dllimport */
+    Exported,
+    Imported,
     Mode,
     /* GNU's vector_size and clang's ext_vector_type, of a type */
     Vector,
@@ -120,18 +128,20 @@ struct AttributeEffects {
                                      AttributeEffects &effects);
 
 struct AttributeRule {
-    const char *identifier;
-    AttributeMeaning meaning;
+    const char *identifier = "";
+    AttributeMeaning meaning = AttributeMeaning::NotAnalysed;
     /* the namespaces it is in: bits of SourceReader::AttributeNamespace */
-    uint8_t scopes;
+    uint8_t scopes = 0;
     /* what it may appertain to: bits of AttributeSubject (all: no rule) */
-    uint16_t subjects;
+    uint16_t subjects = 0;
     /* clang's words for those, in "only applies to ..." */
-    const char *applies_to;
+    const char *applies_to = "";
     /* [impl.clang] on another entity: ignored with a warning
        (-Wignored-attributes), not an error */
-    bool elsewhere_ignored;
-    const char *subclause;
+    bool elsewhere_ignored = false;
+    const char *subclause = "";
+    /* a Request's */
+    SymbolRequest request = {};
 };
 
 /* the rule of an attribute ({}: one sema2 has no row for) */

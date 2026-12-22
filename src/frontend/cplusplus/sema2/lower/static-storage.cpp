@@ -106,8 +106,8 @@ void Lowering::variable(Variable v)
         v.is_constexpr() || (v.constant_state() == ConstantState::Constant &&
                              trivially_destructible(v.type()));
     ObjectLinkage linkage = object_linkage(v);
-    if (constant && !v.symbol_attributes().used &&
-        linkage == ObjectLinkage::Vague)
+    bool used = asked_of(v).used;
+    if (constant && !used && linkage == ObjectLinkage::Vague)
         return;
     /* [dcl.pre]/11: an extern declaration defines nothing (its symbol is
        made when it is read) */
@@ -115,7 +115,7 @@ void Lowering::variable(Variable v)
         return;
     /* (one of this unit alone gets its object where it is used, unless
        making it runs code) */
-    if (has_local_symbol(v) && constant_object(v))
+    if (!used && has_local_symbol(v) && constant_object(v))
         return;
     namespace_object(v);
 }
@@ -197,6 +197,7 @@ bool Lowering::end_generated(Symbol symbol, vir::Function &built, Location at,
     }
     codegen::gen::NamedBlocks named;
     b.take_named_blocks(named);
+    named.stack_object = stack_object;
     back_end.function_body(symbol, built, named);
     return true;
 }

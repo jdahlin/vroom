@@ -376,6 +376,47 @@ void BackEnd::target_features(Symbol function, const char *features,
                                   length);
 }
 
+void BackEnd::requests(Symbol symbol, const SymbolAttributes &asked)
+{
+    struct Row {
+        SymbolRequest request;
+        uint32_t flag;
+    };
+    static constexpr auto rows = std::to_array<Row>({
+        {.request = SymbolRequest::Optnone, .flag = CcAttributeFlagOptnone},
+        {.request = SymbolRequest::ReturnsTwice,
+         .flag = CcAttributeFlagTailReturnsTwice},
+        {.request = SymbolRequest::NotTailCalled,
+         .flag = CcAttributeFlagTailNotCalled},
+        {.request = SymbolRequest::DisableTailCalls,
+         .flag = CcAttributeFlagTailDisable},
+        {.request = SymbolRequest::Retain, .flag = CcAttributeFlagRetain},
+    });
+    uint32_t flags = 0;
+    for (const Row &row : rows)
+        if (asked.asks(row.request))
+            flags |= row.flag;
+    if (flags)
+        cc::ast_builder_symbol_attribute_flags_add(&unit, symbol.reference(),
+                                                   flags);
+    /* ([impl.clang]: optnone is not inlined either) */
+    if (asked.asks(SymbolRequest::Noinline) ||
+        asked.asks(SymbolRequest::Optnone))
+        cc::ast_builder_symbol_flags_add(&unit, symbol.reference(),
+                                         cc::AstSymbolFlagNoinline);
+}
+
+void BackEnd::thread_model(Symbol object, ThreadModel model)
+{
+    /* (numbered as the back end's CcTls*) */
+    static_assert(static_cast<int>(ThreadModel::GlobalDynamic) ==
+                      cc::CcTlsGlobalDynamic &&
+                  static_cast<int>(ThreadModel::LocalExec) ==
+                      cc::CcTlsLocalExec);
+    cc::ast_builder_symbol_tls_model(&unit, object.reference(),
+                                     static_cast<int>(model));
+}
+
 void BackEnd::run_at(Symbol function, bool first, bool last, uint32_t priority)
 {
     if (first)
@@ -453,14 +494,18 @@ Symbol BackEnd::object(const char *name, size_t length, uint64_t size,
 codegen::gen::Value
 BackEnd::thread_address(Symbol object, codegen::gen::FunctionBuilder &b) const
 {
-    /* (the default model for the output, or -ftls-model= if stronger; of
+    /* (the default model for the output, or its tls_model, else
+       -ftls-model=, if stronger; of
        FunctionBuilder::thread_address: 0 local-exec, 1 initial-exec, 2
        general dynamic) */
     const cc::Options *options = cc::ast_builder_options(&unit);
     int model = cc::CcTlsLocalExec;
     if (options->pic == 2)
         model = cc::CcTlsGlobalDynamic;
-    model = std::max(options->tlsmodel, model);
+    int asked = cc::ast_builder_symbol_tls_model(&unit, object.reference());
+    if (!asked)
+        asked = options->tlsmodel;
+    model = std::max(asked, model);
     int numbered = 2;
     if (model == cc::CcTlsLocalExec)
         numbered = 0;

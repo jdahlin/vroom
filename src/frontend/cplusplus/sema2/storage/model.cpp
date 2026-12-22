@@ -1203,6 +1203,8 @@ SymbolAttributes Declaration::symbol_attributes() const
         asked = home->variables[detail.variable_record()].symbol;
     else if (kind() == DeclarationKind::Class)
         asked = home->classes[detail.class_record()].attributes;
+    else if (kind() == DeclarationKind::Template)
+        asked = home->templates[detail.template_record()].attributes;
     if (!asked)
         return {};
     return home->symbol_attributes[*asked];

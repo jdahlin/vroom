@@ -323,6 +323,9 @@ void Lowering::finish_body(Location at, Symbol symbol, vir::Function &built,
     }
     codegen::gen::NamedBlocks named;
     b.take_named_blocks(named);
+    named.stack_object = stack_object;
+    named.unprotected =
+        lowered && asked_of(*lowered).asks(SymbolRequest::NoStackProtector);
     back_end.function_body(symbol, built, named);
 }
 
@@ -1464,6 +1467,13 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
                       passed[passed.size() - 1], right, b);
     if (e.kind() == ExpressionKind::MemberCall)
         object_pointer = expression(e.object_pointer(), b);
+    /* (clang reports the calls left after optimization) */
+    if (named && asked_of(*named).asks(SymbolRequest::CallDiagnosed)) {
+        refuse(e.where(), "ext:gnu_attributes",
+               "a call of a function declared with 'error' or 'warning' "
+               "attribute");
+        return b.integer(vir::Type::Ptr, 0);
+    }
     Value callee;
     if (named && named->is_virtual() &&
         e.kind() == ExpressionKind::MemberCall && !e.is_qualified_call())
@@ -1619,6 +1629,14 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
             back_end.align(made, asked.alignment);
     if (asked.used && entity.is_defined())
         back_end.keep(made);
+    back_end.requests(made, asked);
+    auto variable = entity.as_variable();
+    if (asked.asks(SymbolRequest::Retain) && variable &&
+        variable->is_thread_local())
+        refuse(entity.where(), "ext:gnu_attributes",
+               "a thread_local variable the linker retains");
+    if (asked.tls_model != ThreadModel::Unsaid)
+        back_end.thread_model(made, asked.tls_model);
     if (asked.visibility == SymbolVisibility::Hidden)
         back_end.visibility(made, "hidden");
     if (asked.visibility == SymbolVisibility::Protected)

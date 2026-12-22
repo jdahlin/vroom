@@ -348,7 +348,7 @@ class-template-argument	not-yet	temp.arg.nontype
 class-template-declaration-hide-from-abi	not-yet	ext:gnu_attributes
 class-template-forward-forms	not-yet	dcl.type.elab
 class-template-head-attribute	not-yet	dcl.attr.grammar
-class-template-hidden-declaration	compiles
+class-template-hidden-declaration	not-yet	ext:gnu_attributes
 class-template-member-default-argument	compiles
 class-template-redeclared-dependent-parameter	not-yet	temp.friend
 class-templates	compiles
@@ -1198,7 +1198,7 @@ expr.prim.lambda.closure-generic-parameter-pack	not-yet	dcl.decl
 expr.prim.lambda.closure-in-namespace-variable-list-initializer	compiles
 expr.prim.lambda.closure-member-template-instantiated-from-initializer	compiles
 expr.prim.lambda.closure-per-specialization-from-one-declaration	compiles
-expr.prim.lambda.static-attributes	not-yet	expr.prim.lambda
+expr.prim.lambda.static-attributes	not-yet	ext:gnu_attributes
 expr.prim.paren-qualified-callee	compiles
 expr.prim.this-noexcept-member	compiles
 expr.prim.this-trailing-return-member-call	not-yet	temp.inst
@@ -2448,6 +2448,7 @@ sema2-review	compiles
 sema2-scalar-initializers	compiles
 sema2-scope-exits	compiles
 sema2-signature-expressions	compiles
+sema2-specialization-alignment	compiles
 sema2-statement-expressions	compiles
 sema2-statement-forms	compiles
 sema2-static-cast-reference-conversion	compiles
@@ -2519,7 +2520,7 @@ specified-parameter-conversions	not-yet	temp.dep.constexpr
 specified-parameter-dependent-default	not-yet	expr.const
 specified-parameter-nontype-default	not-yet	temp.dep.constexpr
 statement-expression-class	compiles
-statement-inlining-attribute	compiles
+statement-inlining-attribute	not-yet	ext:gnu_attributes
 statement-msvc-inline	not-yet	dcl.attr.grammar
 static-aggregate-dynamic	compiles
 static-and-nonstatic-overload	compiles

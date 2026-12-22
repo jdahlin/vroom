@@ -203,6 +203,7 @@ class SourceReader
     /* [impl.clang]: what the target's __builtin_va_list is */
     VaListForm va_list_form() const;
     bool is_x86_64() const;
+    bool is_windows() const;
     /* [ext:gnu_float128]: the target's __float128 (x86-64's) */
     bool has_float128() const;
     /* [ext:gnu_vector_size]: a vector larger than 16 bytes is aligned to

@@ -148,6 +148,20 @@ static void sym_section_comdat(cc::Context *c, common::Tbuf *b, uint32_t s,
     common::vtext_string_append(b, ",comdat\n");
 }
 
+/* the flag R put first in the flags of the .section directive written from
+   `directive` on, which end the first `,"` after the name */
+static void section_retain(common::Tbuf *b, size_t directive)
+{
+    size_t at = directive;
+    while (at + 1 < b->n && !(b->p[at] == ',' && b->p[at + 1] == '"'))
+        at++;
+    if (at + 1 >= b->n)
+        return;
+    common::vtext_char_append(b, 0);
+    memmove(b->p + at + 3, b->p + at + 2, b->n - at - 3);
+    b->p[at + 2] = 'R';
+}
+
 VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
                                         uint32_t s, bool fn, const char *defsec,
                                         uint32_t align)
@@ -157,6 +171,11 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
     const Attrs *a = codegen_symbol_attributes(c, s);
     bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
     size_t h = codegen_item_open(e, CodegenItemText);
+    /* [ext:gnu_attributes] retain: a section of its own that --gc-sections
+       keeps, as clang */
+    bool retained = !CODEGEN_IS_WIN64(c) && !CODEGEN_IS_DARWIN(c) &&
+                    (a->flags & CcAttributeFlagRetain);
+    size_t directive = b->n;
 
     if (CODEGEN_IS_WIN64(c)) {
         sym_header_coff(e, b, s, fn, defsec);
@@ -182,7 +201,8 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
             selected = "\",\"aw\",@progbits\n";
         }
         common::vtext_string_append(b, selected);
-    } else if (!CODEGEN_IS_DARWIN(c) && (c->o->sections & (fn ? 1 : 2))) {
+    } else if (!CODEGEN_IS_DARWIN(c) &&
+               (retained || (c->o->sections & (fn ? 1 : 2)))) {
         /* -ffunction-sections / -fdata-sections: .text.NAME etc., as clang */
         static const struct {
             const char *def, *base, *rest;
@@ -228,6 +248,8 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
     } else {
         common::vtext_string_append(b, defsec);
     }
+    if (retained)
+        section_retain(b, directive);
     if (h != SIZE_MAX && !(fn && CODEGEN_IS_X64(c) && c->o->pfe_m) &&
         !CODEGEN_IS_WIN64(
             c)) { /* (COFF: text for codegen_clock_seconds, WIN5) */

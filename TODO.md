@@ -296,6 +296,10 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - Code-shape checks (`vtest asm-contracts`) were written for the direct
   emitter and are off; they need VIR expectations.
 - Atomic vector types are not supported by the front end.
+- C++, the old analysis: `c ? a : b` of vectors with a condition whose lanes
+  are not 0 or -1 selects by some of their bits; clang and `-fsema2` test each
+  lane against 0.  Validate: `src/test/cxx/run/sema2-vector-operators.cpp` with
+  `c` of lanes 1 and 2.
 - arm64: no outline atomics (`-moutline-atomics`, clang's Linux default).
 - Darwin: variadic vector arguments.
 - Assembler: `.loc` rows in a subsection > 0 out of address order,

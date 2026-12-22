@@ -1701,6 +1701,9 @@ void Context::set_symbol_attributes(Declaration entity,
     else if (entity.kind() == DeclarationKind::Class)
         storage.classes[detail.class_record()].attributes =
             storage.symbol_attributes.append(asked);
+    else if (entity.kind() == DeclarationKind::Template)
+        storage.templates[detail.template_record()].attributes =
+            storage.symbol_attributes.append(asked);
     if (entity.kind() == DeclarationKind::TypeAlias && asked.alias_alignment)
         realigned.append({.type = entity.as_type_alias()->stored(),
                           .alignment = asked.alias_alignment});

@@ -125,6 +125,8 @@ Checked DeclarationRules::partial_class_specialization(
     if (!of || of->templated() != DeclarationKind::Class)
         return context.ill_formed(name_written, "temp.names",
                                   "'{}' is not a class template", name);
+    if (Checked checked = may_specialize(id, *of); !checked)
+        return checked;
     auto key = class_key(syntax::class_key(written.class_head()));
     if (!key)
         return context.not_yet(written, "class.pre", "this class-head");
@@ -254,6 +256,10 @@ Checked DeclarationRules::partial_class_specialization(
     Class pattern = context.declare_hidden_class(
         context.scope(), context.location(id), name, *key);
     partial.set_pattern(context, pattern);
+    AttributeEffects effects;
+    if (Checked checked = class_attributes(written, effects, partial); !checked)
+        return checked;
+    pattern.add_symbol_attributes(context, effects.symbol);
     auto defined = class_body(written, pattern);
     if (!defined)
         return defined.failure();

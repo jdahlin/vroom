@@ -851,6 +851,8 @@ struct Storage {
            requires-clause's after the template-parameter-list, a function
            declaration's trailing one */
         Optional<ExpressionIndex> requires_clause, trailing_requires_clause;
+        /* [ext:gnu_attributes]: a class template's, of the template itself */
+        Optional<SymbolAttributesIndex> attributes;
     };
     /* [temp.spec]/4: a specialization: of `of`, for `arguments`, the
        declaration made */

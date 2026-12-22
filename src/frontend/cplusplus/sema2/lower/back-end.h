@@ -16,6 +16,8 @@
 #include "frontend/cplusplus/optional.h"
 #include "frontend/cplusplus/owned.h"
 
+#include "../model/declaration.h"
+
 namespace cc
 {
 struct Context;
@@ -184,6 +186,11 @@ class BackEnd
     void visibility(Symbol symbol, const char *name);
     void section(Symbol symbol, const char *name, size_t length);
     void target_features(Symbol function, const char *features, size_t length);
+    /* its calls inlined nowhere; a call of it returns again; its calls, or
+       those in it, are never jumps; --gc-sections keeps it (the
+       SymbolRequest of each) */
+    void requests(Symbol symbol, const SymbolAttributes &asked);
+    void thread_model(Symbol object, ThreadModel model);
     void run_at(Symbol function, bool first, bool last, uint32_t priority);
     /* a variable of `size` bytes and `alignment` defined in another
        translation unit */

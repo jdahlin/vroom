@@ -356,8 +356,13 @@ Checked DeclarationRules::variable_effects(Variable variable,
 {
     const SymbolAttributes &asked = effects.symbol;
     if (asked.before_main || asked.after_main || asked.target ||
-        asked.gnu_inline || asked.nothrow)
+        asked.gnu_inline || asked.nothrow || asked.no_specializations ||
+        (asked.requests & function_requests))
         return no_effects(context, effects);
+    if (asked.tls_model != ThreadModel::Unsaid && !variable.is_thread_local())
+        return context.ill_formed(effects.at, "ext:gnu_attributes",
+                                  "'tls_model' attribute only applies to "
+                                  "thread-local variables");
     /* (an automatic variable has no symbol; register's asm label names a
        machine register) */
     if (variable.storage_duration() != StorageDuration::Static &&
@@ -453,7 +458,11 @@ Checked DeclarationRules::noreturn_declared(const DeclaratorMeaning &meaning,
     /* [dcl.attr.noreturn]/1: "The first declaration of a function shall
        specify the noreturn attribute if any declaration of that function
        specifies the noreturn attribute." */
-    function.add_symbol_attributes(context, meaning.effects.symbol);
+    SymbolAttributes asked = meaning.effects.symbol;
+    /* ([impl.clang]: the first declaration's alone) */
+    if (!first)
+        asked.no_specializations = false;
+    function.add_symbol_attributes(context, asked);
     if (has_nonnull(context, leading) ||
         has_nonnull(context, meaning.attributes))
         function.mark_nonnull(context);
