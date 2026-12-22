@@ -456,7 +456,7 @@ bool by_value(const CaseValues &x, const CaseValues &y)
 } // namespace
 
 /* clang's order and places: of single values equal ones, each with the one
-   before it; then each range [ext:gnu_case_ranges] that holds a single
+   before it; then each GNU case range that holds a single
    value or meets the range before it, at the range */
 Checked StatementRules::distinct_values(const ScratchFrame<Statement> &labels,
                                         Type type)
