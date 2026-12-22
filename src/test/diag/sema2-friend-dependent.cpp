@@ -38,8 +38,21 @@ template <class T> class Locked
 int Opener::open(void *p) { return static_cast<Locked<Opener> *>(p)->key; }
 int Opener::force(void *p) { return static_cast<Locked<Opener> *>(p)->key; }
 
+template <class A, class B> concept Same = __is_same(A, B);
+template <class T> struct Picky {
+    int v = 1;
+    template <class U>
+        requires Same<T, U>
+    friend int only(Picky, U) { return 1; }
+};
+struct Twice {
+    friend void same() {}
+    friend void same() {}
+};
+
 void use()
 {
+    only(Picky<int>(), 'c');
     Room<Guest> r;
     greet(r);
     void (*named)(Room<Guest>) = greet;

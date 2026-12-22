@@ -163,7 +163,7 @@ CXX/module/module.unit/p7/t5.cpp	not-parsed
 CXX/module/module.unit/p7/t7.cpp	not-parsed
 CXX/over/over.built/ast-20.cpp	agree
 CXX/over/over.built/spaceship.cpp	agree
-CXX/over/over.load/p2-0x.cpp	not-yet	temp.friend
+CXX/over/over.load/p2-0x.cpp	agree
 CXX/over/over.match/over.match.best/over.best.ics/p6.cpp	not-yet	over.oper
 CXX/over/over.match/over.match.best/p1-2a.cpp	agree
 CXX/over/over.match/over.match.best/p2.cpp	agree

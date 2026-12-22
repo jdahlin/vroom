@@ -1319,12 +1319,23 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             return context.ill_formed(pattern.where(), "temp.inst",
                                       "a friend's type invalid with the "
                                       "template's arguments");
-        if (!function->trailing_requires_clause() &&
-            context.hidden_friend(function->scope(), function->name(),
-                                  context.parameter_list(*parameters)))
+        /* [temp.friend]/9: a constrained one is its class's alone */
+        Optional<Function> earlier;
+        if (!function->trailing_requires_clause())
+            earlier =
+                context.hidden_friend(function->scope(), function->name(),
+                                      context.parameter_list(*parameters));
+        if (earlier && !function->is_defined() &&
+            earlier->declared_return_type() == *returns) {
+            context.befriend(made, *earlier);
+            continue;
+        }
+        /* (clang diagnoses a redefinition with a note of the class's
+           instantiation, which is not kept) */
+        if (earlier)
             return context.not_yet(pattern.where(), "temp.friend",
                                    "a friend function two specializations "
-                                   "declare");
+                                   "define or declare differently");
         Function declared = context.declare_hidden_function(
             function->scope(), function->where(), function->name(), *returns,
             *parameters, function->constexpr_kind());

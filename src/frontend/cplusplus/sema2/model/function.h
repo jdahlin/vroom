@@ -451,6 +451,7 @@ class Function : public Declaration
     void mark_constructor_specialization(Context &context);
     /* [temp.friend]/2: a friend function template definition's pattern */
     void mark_befriended_pattern(Context &context);
+    bool is_befriended_pattern() const;
     /* [temp.inst]/1: a friend definition made with `made`'s arguments */
     void mark_friend_of_instance(Context &context, Class made);
     Optional<Class> friend_of_instance() const;

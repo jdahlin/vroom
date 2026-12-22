@@ -1940,8 +1940,13 @@ Analysed<Template> DeclarationRules::function_template_named(
                                    "a function template whose signature has "
                                    "this dependent expression, redeclared or "
                                    "overloaded");
-        if (equivalence == Equivalence::Different)
+        if (equivalence == Equivalence::Different) {
+            if (Checked checked =
+                    template_overloads_by_object(id, *t, meaning, parameters);
+                !checked)
+                return checked.failure();
             continue;
+        }
         /* [namespace.udecl]/14: equivalent to one a using-declaration
            introduced */
         if (it.entry().is_using() && around.kind() == ScopeKind::Class) {
@@ -2021,6 +2026,32 @@ Analysed<Template> DeclarationRules::function_template_named(
     context.redeclare_template(*earlier, parameters, definition);
     context.access_as = *earlier;
     return *earlier;
+}
+
+/* [over.load]/2.3: ... and member function templates of one template head
+   and parameter-type-list all have a ref-qualifier or none has */
+Checked DeclarationRules::template_overloads_by_object(
+    SyntaxElement id, Template earlier, const DeclaratorMeaning &meaning,
+    const ScratchFrame<TemplateParameter> &parameters)
+{
+    auto pattern = earlier.pattern();
+    if (!pattern)
+        return done;
+    Function function = *pattern->as_function();
+    ParameterList here = context.parameter_list(meaning.parameters);
+    ParameterList there = function.parameters();
+    if ((here.object_qualifiers().ref == RefQualifier::None) ==
+            (there.object_qualifiers().ref == RefQualifier::None) ||
+        here.size() != there.size() ||
+        same_template_head(earlier, parameters) != Equivalence::Same)
+        return done;
+    auto other = there.begin();
+    for (Parameter parameter : here) {
+        if (parameter.type != (*other).type)
+            return done;
+        ++other;
+    }
+    return overloads_by_object(id, function, here, false);
 }
 
 /* [dcl.fct.default]/4: a function template is given its default arguments

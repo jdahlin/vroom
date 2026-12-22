@@ -110,6 +110,50 @@ int tools::crack(Sealed<int> &s)
     return s.secret;
 }
 
+/* qualified friend class templates */
+namespace lib
+{
+inline namespace v1
+{
+template <class T> struct Peek;
+}
+} // namespace lib
+template <class T> class Cellar
+{
+    int secret = 19;
+    template <class U> friend struct ::lib::Peek;
+};
+template <class T> struct lib::v1::Peek {
+    static int at(Cellar<int> &c)
+    {
+        return c.secret;
+    }
+};
+
+/* [temp.friend]/9: a friend template an enclosing template's parameter
+   constrains is each specialization's own, and leaves the namespace's */
+template <class A, class B> concept Same = __is_same(A, B);
+struct Tag {
+    int v;
+};
+template <class L, class R> int twin(const L &a, const R &b)
+{
+    return a.v + b.v;
+}
+template <class T> struct Pair {
+    int v = 1;
+    template <Same<T> U> friend int twin(const Pair &a, const Pair<U> &b)
+    {
+        return a.v + b.v + static_cast<int>(sizeof(T));
+    }
+};
+
+/* a friend that each specialization declares alike */
+template <class T> struct Many {
+    friend void shared();
+};
+void shared() {}
+
 int main()
 {
     Keeps<User> k;
@@ -123,6 +167,16 @@ int main()
     int sum = User::read(k) + Reader<int>::read(v) + Reader<int *>::read(v) +
               Opener::open(&l) + o.peek(&l) + Other<char>::get(&h) +
               unwrap(b) + weigh(b) + tools::crack(s);
+    Cellar<int> c;
+    Pair<int> wide;
+    Pair<char> narrow;
+    Many<int> one;
+    Many<char> two;
+    Tag x{20}, y{21};
+    sum += lib::Peek<void>::at(c) + twin(wide, wide) + twin(narrow, narrow) +
+           twin(x, y);
     (void)unused;
-    return sum != 3 + 5 + 6 + 7 + 8 + 11 + 13 + 14 + 17;
+    (void)one;
+    (void)two;
+    return sum != 3 + 5 + 6 + 7 + 8 + 11 + 13 + 14 + 17 + 19 + 6 + 3 + 41;
 }

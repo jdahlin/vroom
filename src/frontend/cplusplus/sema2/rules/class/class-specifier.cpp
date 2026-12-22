@@ -1620,7 +1620,20 @@ void DeclarationRules::member_function_definition(
             return;
         Function(*befriended)
             .add_symbol_attributes(context, meaning->effects.symbol);
-        if (befriended->is_defined()) {
+        bool defined = befriended->is_defined();
+        /* (the class's own bodies wait until it is complete; a template's
+           are one definition each only where it is instantiated, as clang
+           has it) */
+        bool pattern = context.scope().owner()->as_class()->is_pattern();
+        if (pattern && Declaration(*befriended).is_hidden())
+            Function(*befriended).mark_befriended_pattern(context);
+        for (MemberFunctionBody body : *bodies)
+            defined = defined ||
+                      (!pattern && body.function.name() == befriended->name() &&
+                       body.function.scope() == befriended->scope() &&
+                       body.function.parameters() == befriended->parameters() &&
+                       !befriended->trailing_requires_clause());
+        if (defined) {
             context.ill_formed(meaning->id, "basic.def.odr",
                                "redefinition of a function");
             return;

@@ -4,4 +4,6 @@ sema2-friend-dependent.cpp:27:36: error: 'key' is a private member of 'Safe' [cl
 sema2-friend-dependent.cpp:23:9: note: implicitly declared private here
 sema2-friend-dependent.cpp:39:71: error: 'key' is a private member of 'Locked' [class.access]
 sema2-friend-dependent.cpp:35:9: note: implicitly declared private here
-sema2-friend-dependent.cpp:45:34: error: use of undeclared identifier 'greet' [basic.lookup.unqual]
+sema2-friend-dependent.cpp:50:17: error: redefinition of a function [basic.def.odr]
+sema2-friend-dependent.cpp:55:5: error: no matching function for call to 'only' [over.match.viable]
+sema2-friend-dependent.cpp:58:34: error: use of undeclared identifier 'greet' [basic.lookup.unqual]

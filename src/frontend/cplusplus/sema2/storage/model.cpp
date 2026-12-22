@@ -1243,6 +1243,11 @@ Optional<Statement> Function::body() const
     return handle<Statement>(*home, record().body);
 }
 
+bool Function::is_befriended_pattern() const
+{
+    return record().befriended_pattern;
+}
+
 Optional<Class> Function::member_of() const
 {
     /* [temp.mem]/1: a member function template's pattern is in its

@@ -1099,6 +1099,9 @@ class DeclarationRules
                                        ConstexprSpecifier constexpr_,
                                        bool static_,
                                        VirtualSpecifiers virtuals = {});
+    Checked template_overloads_by_object(
+        SyntaxElement id, Template earlier, const DeclaratorMeaning &meaning,
+        const ScratchFrame<TemplateParameter> &parameters);
     Checked overloads_by_object(SyntaxElement id, Function earlier,
                                 ParameterList parameters, bool static_);
     /* [class.virtual]: whether the member function `f` is virtual, the
@@ -1129,6 +1132,14 @@ class DeclarationRules
     friend_class_template(syntax::DeclSpecifierSeq specifiers,
                           const ScratchFrame<TemplateParameter> &parameters,
                           const TemplateConstraints &constraints);
+    void qualified_friend_class_template(
+        Class befriending, syntax::ElaboratedClassSpecifier written,
+        const ScratchFrame<TemplateParameter> &parameters,
+        const TemplateConstraints &constraints);
+    void
+    befriend_class_template(Class befriending, Template found, SyntaxElement id,
+                            const ScratchFrame<TemplateParameter> &parameters,
+                            const TemplateConstraints &constraints);
     Optional<MemberFunctionBody>
     friend_function_template(const DeclaratorMeaning &meaning,
                              Optional<Scope> region,

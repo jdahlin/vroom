@@ -1309,7 +1309,7 @@ friend-base-injected-class-name	compiles
 friend-beside-using-templates	compiles
 friend-block-using-swap	compiles
 friend-class-template-deferred	compiles
-friend-class-template-inline-namespace	not-yet	temp.friend
+friend-class-template-inline-namespace	compiles
 friend-class-template	compiles
 friend-constexpr-specialization	compiles
 friend-default-argument-specialization	not-yet	temp.over.link
@@ -1326,7 +1326,7 @@ friend-in-class-specialization	compiles
 friend-in-extern-c-class	compiles
 friend-member-function	compiles
 friend-member-parameter-access	compiles
-friend-member-template-of-specialization	not-yet	temp.friend
+friend-member-template-of-specialization	compiles
 friend-operator-declared	compiles
 friend-qualified-class-names	compiles
 friend-qualified-definition	compiles
@@ -1341,7 +1341,7 @@ friend-specialization	not-yet	temp.friend
 friend-template-body-access	compiles
 friend-template-default-argument	compiles
 friend-template-defined-outside	compiles
-friend-template-overload-set	not-yet	temp.friend
+friend-template-overload-set	compiles
 friend-template-redeclared-after-definition	compiles
 friend-template-specialization-member	compiles
 friends	compiles
@@ -2882,8 +2882,8 @@ temp.explicit.constructors-and-guards	compiles
 temp.explicit.extern-after-use	compiles
 temp.explicit.member-templates	compiles
 temp.explicit.variable-template	compiles
-temp.friend-constraint-class-scope	not-yet	temp.friend
-temp.friend-global-qualified-template	not-yet	temp.friend
+temp.friend-constraint-class-scope	compiles
+temp.friend-global-qualified-template	compiles
 temp.friend-member-class-template-declared-in-enclosing-class	compiles
 temp.friend-specialization-access	compiles
 temp.friend-templates-of-class-templates	compiles
