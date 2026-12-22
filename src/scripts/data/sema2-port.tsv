@@ -3458,45 +3458,45 @@ sema/template/partial-specialization.cpp:SemanticAnalysis::substitute_specializa
 sema/template/partial-specialization.cpp:SemanticAnalysis::type_could_match	27	template-deduction	unclassified
 sema/template/partial-specialization.cpp:SemanticAnalysis::variable_partial_specialization	201	template-deduction	unclassified
 sema/template/partial-specialization.cpp:declared_extern	12	template-deduction	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::apply_instantiation_visibility	8	templates	unclassified
+sema/template/specializations.cpp:SemanticAnalysis::apply_instantiation_visibility	8	templates	replaced	rules/template/template-declaration.cpp	Explicitly marked on each member by explicitly_instantiated_class; add_visibility
 sema/template/specializations.cpp:SemanticAnalysis::class_explicit_instantiation	113	templates	replaced	rules/template/template-declaration.cpp	explicit_instantiation, may_instantiate, explicitly_instantiated_class
-sema/template/specializations.cpp:SemanticAnalysis::class_explicitly_instantiated	31	templates	replaced	rules/template/template-declaration.cpp	Explicitly marked on each member by explicitly_instantiated_class
-sema/template/specializations.cpp:SemanticAnalysis::declarator_apart	76	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::declarator_id_under_pointers	19	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::declared_static	11	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::declared_template_matches	133	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::declared_unknown_bound	21	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::deduce_declared_template	14	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::deduce_declared_template_among	56	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::defined_by_class_pattern	17	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::explicit_instantiation	180	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::explicit_instantiation_target	32	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::explicit_specialization	614	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiate_class	176	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiated	41	templates	replaced	rules/template/template-declaration.cpp	Explicitly marked on each member by explicitly_instantiated_class
-sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiated_data_members	18	templates	replaced	rules/template/template-declaration.cpp	Explicitly marked on each member by explicitly_instantiated_class
-sema/template/specializations.cpp:SemanticAnalysis::extraneous_template_headers	29	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::find_instantiation	26	templates	unclassified
+sema/template/specializations.cpp:SemanticAnalysis::class_explicitly_instantiated	31	templates	replaced	rules/template/template-declaration.cpp	Explicitly marked on each member by explicitly_instantiated_class; add_visibility
+sema/template/specializations.cpp:SemanticAnalysis::declarator_apart	76	templates	replaced	rules/template/explicit-specialization.cpp rules/template/variable-template.cpp rules/template/template-arguments.cpp	the declarator is analysed once; template-id, linkage, pack and array bound read from the model
+sema/template/specializations.cpp:SemanticAnalysis::declarator_id_under_pointers	19	templates	replaced	rules/template/explicit-specialization.cpp rules/template/variable-template.cpp rules/template/template-arguments.cpp	the declarator is analysed once; template-id, linkage, pack and array bound read from the model
+sema/template/specializations.cpp:SemanticAnalysis::declared_static	11	templates	replaced	rules/template/explicit-specialization.cpp rules/template/variable-template.cpp rules/template/template-arguments.cpp	the declarator is analysed once; template-id, linkage, pack and array bound read from the model
+sema/template/specializations.cpp:SemanticAnalysis::declared_template_matches	133	templates	replaced	rules/template/explicit-specialization.cpp	named_specialization, specialized_member: deduced from the declaration, partial ordering, most constrained; diagnostics compared by probes
+sema/template/specializations.cpp:SemanticAnalysis::declared_unknown_bound	21	templates	replaced	rules/template/explicit-specialization.cpp rules/template/variable-template.cpp rules/template/template-arguments.cpp	the declarator is analysed once; template-id, linkage, pack and array bound read from the model
+sema/template/specializations.cpp:SemanticAnalysis::deduce_declared_template	14	templates	replaced	rules/template/explicit-specialization.cpp	named_specialization, specialized_member: deduced from the declaration, partial ordering, most constrained; diagnostics compared by probes
+sema/template/specializations.cpp:SemanticAnalysis::deduce_declared_template_among	56	templates	replaced	rules/template/explicit-specialization.cpp	named_specialization, specialized_member: deduced from the declaration, partial ordering, most constrained; diagnostics compared by probes
+sema/template/specializations.cpp:SemanticAnalysis::defined_by_class_pattern	17	templates	missing	rules/template/explicit-specialization.cpp	serve member templates of member class templates and class-scope specializations in templates, both refused
+sema/template/specializations.cpp:SemanticAnalysis::explicit_instantiation	180	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
+sema/template/specializations.cpp:SemanticAnalysis::explicit_instantiation_target	32	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
+sema/template/specializations.cpp:SemanticAnalysis::explicit_specialization	614	templates	partial	rules/template/explicit-specialization.cpp	written in a class template: refused (rules/class/class-specifier.cpp), needs the specialization kept with the template and substituted when a specialization's member template is specialized; a member template of a member class template for an implicit instantiation, and a member variable template's partial specialization for one: refused (member-definition.cpp)
+sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiate_class	176	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
+sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiated	41	templates	replaced	rules/template/template-declaration.cpp	Explicitly marked on each member by explicitly_instantiated_class; add_visibility
+sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiated_data_members	18	templates	replaced	rules/template/template-declaration.cpp	Explicitly marked on each member by explicitly_instantiated_class; add_visibility
+sema/template/specializations.cpp:SemanticAnalysis::extraneous_template_headers	29	templates	replaced	rules/template/explicit-specialization.cpp	template_headers, specialized_in_scope; probed
+sema/template/specializations.cpp:SemanticAnalysis::find_instantiation	26	templates	replaced	context/specializations.h	Specializations::find/add
 sema/template/specializations.cpp:SemanticAnalysis::function_explicit_instantiation	34	templates	partial	rules/template/template-declaration.cpp	refused: an attribute before the declaration (visibility among them)
-sema/template/specializations.cpp:SemanticAnalysis::gather_trailing_pack	19	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::held_specialization_name	70	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::instantiation_bucket	20	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::mark_explicit_instantiation	17	templates	replaced	context/specializations.cpp	Specializations::explicitly
-sema/template/specializations.cpp:SemanticAnalysis::member_definition_written	15	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::member_explicit_instantiation	212	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::member_variable_template_defined	22	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::missing_template_headers	50	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::most_constrained_of_type	24	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::named_specialization	598	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::overload_of_type	26	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::qualified_variable_specialization_id	68	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::record_instantiation	63	templates	replaced	context/specializations.cpp	Specializations::add and Substitution
-sema/template/specializations.cpp:SemanticAnalysis::sole_member_pattern	9	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::specialization_namespace	86	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::specialized_member_class_owner	25	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::variable_explicit_instantiation	131	templates	unclassified
+sema/template/specializations.cpp:SemanticAnalysis::gather_trailing_pack	19	templates	replaced	rules/template/explicit-specialization.cpp rules/template/variable-template.cpp rules/template/template-arguments.cpp	the declarator is analysed once; template-id, linkage, pack and array bound read from the model
+sema/template/specializations.cpp:SemanticAnalysis::held_specialization_name	70	templates	replaced	rules/template/explicit-specialization.cpp rules/template/variable-template.cpp rules/template/template-arguments.cpp	the declarator is analysed once; template-id, linkage, pack and array bound read from the model
+sema/template/specializations.cpp:SemanticAnalysis::instantiation_bucket	20	templates	replaced	context/specializations.h	Specializations::find/add
+sema/template/specializations.cpp:SemanticAnalysis::mark_explicit_instantiation	17	templates	replaced	rules/template/template-declaration.cpp	Explicitly marked on each member by explicitly_instantiated_class; add_visibility
+sema/template/specializations.cpp:SemanticAnalysis::member_definition_written	15	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
+sema/template/specializations.cpp:SemanticAnalysis::member_explicit_instantiation	212	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
+sema/template/specializations.cpp:SemanticAnalysis::member_variable_template_defined	22	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
+sema/template/specializations.cpp:SemanticAnalysis::missing_template_headers	50	templates	replaced	rules/template/explicit-specialization.cpp	template_headers, specialized_in_scope; probed
+sema/template/specializations.cpp:SemanticAnalysis::most_constrained_of_type	24	templates	replaced	rules/template/explicit-specialization.cpp	named_specialization, specialized_member: deduced from the declaration, partial ordering, most constrained; diagnostics compared by probes
+sema/template/specializations.cpp:SemanticAnalysis::named_specialization	598	templates	replaced	rules/template/explicit-specialization.cpp	named_specialization, specialized_member: deduced from the declaration, partial ordering, most constrained; diagnostics compared by probes
+sema/template/specializations.cpp:SemanticAnalysis::overload_of_type	26	templates	replaced	rules/template/explicit-specialization.cpp	named_specialization, specialized_member: deduced from the declaration, partial ordering, most constrained; diagnostics compared by probes
+sema/template/specializations.cpp:SemanticAnalysis::qualified_variable_specialization_id	68	templates	replaced	rules/template/explicit-specialization.cpp rules/template/variable-template.cpp rules/template/template-arguments.cpp	the declarator is analysed once; template-id, linkage, pack and array bound read from the model
+sema/template/specializations.cpp:SemanticAnalysis::record_instantiation	63	templates	replaced	context/specializations.h	Specializations::find/add
+sema/template/specializations.cpp:SemanticAnalysis::sole_member_pattern	9	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
+sema/template/specializations.cpp:SemanticAnalysis::specialization_namespace	86	templates	replaced	rules/template/explicit-specialization.cpp	template_headers, specialized_in_scope; probed
+sema/template/specializations.cpp:SemanticAnalysis::specialized_member_class_owner	25	templates	missing	rules/template/explicit-specialization.cpp	serve member templates of member class templates and class-scope specializations in templates, both refused
+sema/template/specializations.cpp:SemanticAnalysis::variable_explicit_instantiation	131	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
 sema/template/specializations.cpp:SemanticAnalysis::variable_specialization	107	templates	partial	rules/template/variable-template.cpp rules/template/explicit-specialization.cpp	a member variable template's in a class template is refused; its partial specialization for one specialization of the class is refused
-sema/template/specializations.cpp:SemanticAnalysis::variable_specialization_id	29	templates	unclassified
+sema/template/specializations.cpp:SemanticAnalysis::variable_specialization_id	29	templates	replaced	rules/template/explicit-specialization.cpp rules/template/variable-template.cpp rules/template/template-arguments.cpp	the declarator is analysed once; template-id, linkage, pack and array bound read from the model
 sema/template/specializations.cpp:declared_class_name	10	templates	obsolete		reads a decl-specifier's shape; typed syntax views in sema2
 sema/template/template-argument.cpp:SemanticAnalysis::address_argument	341	templates	unclassified
 sema/template/template-argument.cpp:SemanticAnalysis::address_parameter_type	5	templates	unclassified
