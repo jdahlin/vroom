@@ -2098,7 +2098,7 @@ sema/expression/binary-expression.cpp:SemanticAnalysis::cv_combined_levels	69	ex
 sema/expression/binary-expression.cpp:SemanticAnalysis::glvalue_as	24	expressions	ported	rules/expression/conditional-operator.cpp	glvalue_of_type
 sema/expression/binary-expression.cpp:SemanticAnalysis::known_bases	7	expressions	unclassified
 sema/expression/binary-expression.cpp:SemanticAnalysis::three_way_comparison	81	expressions	ported	rules/expression/three-way-comparison.cpp
-sema/expression/binary-expression.cpp:SemanticAnalysis::vector_conditional	43	expressions	partial	rules/expression/vector-operators.cpp	a ?: b of a vector condition is refused
+sema/expression/binary-expression.cpp:SemanticAnalysis::vector_conditional	43	expressions	ported	rules/expression/conditional-operator.cpp	a ?: b of a vector condition too
 sema/expression/binary-expression.cpp:unchosen_constness	10	expressions	replaced	rules/conversion/composite-types.cpp	clang's const of an array level is cv_combined's
 sema/expression/cast-expression.cpp:SemanticAnalysis::cast	38	expressions	partial	rules/expression/cast-expression.cpp	refused: a cast from a class type, to a reference to another class, of vectors and complex types, a pack expansion
 sema/expression/cast-expression.cpp:SemanticAnalysis::casts_away_constness	48	expressions	partial	rules/expression/pointer-casts.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an array below the first level decided too
@@ -2766,7 +2766,7 @@ sema/ext/gnu/builtin-registry.cpp:gnu_builtin_find	19	extensions	unclassified
 sema/ext/gnu/builtin-registry.cpp:gnu_builtin_folds	4	extensions	unclassified
 sema/ext/gnu/builtin-registry.cpp:gnu_builtin_untyped	22	extensions	unclassified
 sema/ext/gnu/compound-literal.cpp:SemanticAnalysis::gnu_compound_literal	45	extensions	unclassified
-sema/ext/gnu/conditional-omitted.cpp:SemanticAnalysis::gnu_conditional_omitted	43	extensions	partial	rules/expression/conditional-operator.cpp	a vector condition and lowering a member function pointer's are refused
+sema/ext/gnu/conditional-omitted.cpp:SemanticAnalysis::gnu_conditional_omitted	43	extensions	ported	rules/expression/conditional-operator.cpp	vector conditions and member function pointers too
 sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::check_indirect_gotos	87	extensions	ported	rules/statement/labels.cpp
 sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::gnu_computed_goto	44	extensions	ported	rules/statement/labels.cpp
 sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::gnu_label_address	26	extensions	ported	rules/statement/statement-expression.cpp
