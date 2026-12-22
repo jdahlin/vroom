@@ -172,7 +172,11 @@ current; it is where work resumes.
   - claims: most observations one side alone has are unexamined
     (`vtest sema2-claims --observations` lists them).
   - an error reported while a `Diagnostics::Trap` lives is swallowed and
-    the program accepted: two were found by probing, there is no check.
+    the program accepted: two were found and fixed, then every trap in
+    sema2 was read (2026-12-22) and none is left; there is no check, so a
+    new trap ends before its rule reports anything.
+  - manifest: the 49 rows judged in templates part 1 (`2010bc9b87`) rest
+    partly on probes, not on reading the function: judge them again.
 - **Results**: `vtest sema2` 510 agree, 0 wrong; 2,802 of 3,363 programs
   compile, 560 not yet, 1 rejected; `sema2-run -O2` all pass, `-O0` 30
   differ in symbols; `sema2-claims` 1 file differs, 22 lookup places

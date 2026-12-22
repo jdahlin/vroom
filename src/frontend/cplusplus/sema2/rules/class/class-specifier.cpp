@@ -801,11 +801,8 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
         if (!base->is_defined())
             return context.ill_formed(named_at, "class.derived",
                                       "base class has incomplete type");
-        OwnedArray<Class> earlier;
-        for (BaseClass added : derived.bases())
-            earlier.append(added.base);
-        if (Checked may = direct_base(derived, *base, earlier,
-                                      context.location(named_at));
+        if (Checked may =
+                direct_base(derived, *base, context.location(named_at));
             !may)
             return may;
         context.add_base(derived, *base, access, context.location(parts.at),
@@ -822,11 +819,8 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
 }
 
 /* [class.union]/2, [class.mi]/3, [class.pre]/5: whether the complete
-   class `base` may be a direct base of `derived`, after the bases
-   `earlier` */
-Checked DeclarationRules::direct_base(Class derived, Class base,
-                                      const OwnedArray<Class> &earlier,
-                                      Location at)
+   class `base` may be a direct base of `derived`, after those it has */
+Checked DeclarationRules::direct_base(Class derived, Class base, Location at)
 {
     /* [class.union]/2: "A union shall not have base classes.  A union
        shall not be used as a base class." */
@@ -838,8 +832,8 @@ Checked DeclarationRules::direct_base(Class derived, Class base,
                                   "unions cannot be base classes");
     /* [class.mi]/3: "A class shall not be specified as a direct base
        class of a derived class more than once" */
-    for (Class other : earlier)
-        if (Declaration(other) == Declaration(base))
+    for (BaseClass earlier : derived.bases())
+        if (Declaration(earlier.base) == Declaration(base))
             return context.ill_formed(at, "class.mi",
                                       "base class '{}' specified more than "
                                       "once as a direct base class",

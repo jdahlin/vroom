@@ -1126,8 +1126,7 @@ class DeclarationRules
                               bool definition, bool of_template);
 
   public:
-    Checked direct_base(Class derived, Class base,
-                        const OwnedArray<Class> &earlier, Location at);
+    Checked direct_base(Class derived, Class base, Location at);
 
   private:
     /* [class.dtor]/15: the destructors a destructor of `c` invokes are

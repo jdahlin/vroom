@@ -1475,17 +1475,14 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
         return aligned.failure();
     /* (the checks of a written base-clause, which a dependent base
        passed over) */
-    OwnedArray<Class> earlier;
     for (MadeBase base : bases) {
-        if (Checked may = DeclarationRules(context).direct_base(
-                made, base.base, earlier, base.where);
+        if (Checked may = DeclarationRules(context).direct_base(made, base.base,
+                                                                base.where);
             !may)
             return may;
-        earlier.append(base.base);
-    }
-    for (MadeBase base : bases)
         context.add_base(made, base.base, base.access, base.where,
                          base.virtual_);
+    }
     context.bases_complete(made);
     {
         /* [temp.inst]/3: "The implicit instantiation of a class template
