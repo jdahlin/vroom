@@ -163,9 +163,11 @@ current; it is where work resumes.
   - `rules/initialization/`: an enumeration's and a constructor argument's
     value-dependent narrowing.
 - **Next action**: the arithmetic types, "Arithmetic types" below: done are
-  static data folding and `__int128` (I1-I3); next I5-I9, then L1
-  (long double: constant evaluation first, then `lower/wide.cpp`), F1, B1,
-  C1, A1.  After the feature: builtins, builtin templates, type traits,
+  static data folding, the two-word constant and `__int128` (I1-I3, I5, I9);
+  next L1 (long double: its values are in constant evaluation; lift
+  `unmodelled_floating` for long double and `__float128` only together with
+  `lower/`), then I4, I6, I7, I8, F1, B1, C1, A1.  After the feature:
+  builtins, builtin templates, type traits,
   source location.
 - **Left beside the conditional operator**: the `__builtin_common_type`
   builtin template (traits); `__builtin_constant_p` of an address as a
@@ -464,15 +466,26 @@ Mark: [x] implemented and probed against clang; [ ] not yet.
 - [x] I3 `__int128`: narrowing checks and their messages (the
   -Wconstant-conversion warning of a value wider than 64 bits is not given)
 - [ ] I4 `__int128` under Microsoft's convention: written, not run
-- [ ] I5 an enum-base of 128 bits; a template argument of more than 64 bits
-  ([temp.arg.nontype]); a case label of more than 64 bits
+- [x] I5 an enum-base of 128 bits (enumerators, narrowing, increment,
+  switch); a template argument of more than 64 bits ([temp.arg.nontype],
+  symbols as clang's); a case label and a case range of more than 64 bits
+  (compared in turn: `Lowering::wide_dispatch`)
 - [ ] I6 bit-fields of `__int128` (lowering refuses)
 - [ ] I7 the builtins on `__int128`: overflow, bit counts, `__atomic_*`
-- [ ] I8 vectors of `__int128`; a user-defined literal operator returning it
-- [ ] I9 a failed static_assert comparing 128-bit values also reports "a
-  value of more than 64 bits" (the operands' note)
-- [ ] L1 long double, binary128: values in constant evaluation, lowering
-  (x87, binary128), the calling convention, narrowing
+- [ ] I8 vectors of `__int128` (lowering refuses); a user-defined literal
+  operator returning it (user-defined literals are not analysed at all:
+  [over.literal], not of this feature)
+- [x] I9 a failed static_assert comparing 128-bit values gives clang's
+  operands' note and no second error.  An overflow's note does not give the
+  value (clang's has more than 128 bits): "outside the range of
+  representable values of a 128-bit integer type"
+- [ ] L1 long double, binary128.  Done: the value in constant evaluation
+  (rounded to the target's format by `SourceReader`'s arithmetic), in memory,
+  in template arguments, mangling, the narrowing check, and the static data of
+  a variable initialized by a constant (a scalar one was zeros).  Not done:
+  the conversion and operator refusals (`unmodelled_floating`), lowering
+  (x87, binary128), the calling convention, builtins; a literal beyond
+  double's range is warned about as if long double were double (sema1 too)
 - [ ] F1 `_Float16`, `__bf16`
 - [ ] B1 `_BitInt(N)`
 - [ ] C1 `_Complex`, `_Imaginary` literals

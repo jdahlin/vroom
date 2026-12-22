@@ -2443,6 +2443,7 @@ sema2-local-class-template	compiles
 sema2-local-class	compiles
 sema2-local-variables	compiles
 sema2-logical-operators	compiles
+sema2-long-double-static	compiles
 sema2-lookup-hidden-bases	compiles
 sema2-lookup-one-type	compiles
 sema2-loops	compiles

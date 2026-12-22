@@ -332,7 +332,7 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
     if (linkage == ObjectLinkage::Vague)
         naming_linkage = linkage;
     if (type.as_class() || type.as_array() || type.as_vector() ||
-        is_wide(type)) {
+        has_two_words(type.representation())) {
         contents(
             symbol,
             context.constants.kept(static_cast<uint32_t>(v.constant_value())),
