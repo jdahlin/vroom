@@ -14,6 +14,7 @@
 #include "name-index.h"
 #include "type-interner.h"
 #include "table.h"
+#include "wide-constants.h"
 #include "common/fail.h"
 
 namespace cplusplus::sema2
@@ -73,6 +74,10 @@ class DeclarationDetail
     {
         return {DeclarationKind::BaseUsing, i.position()};
     }
+    static DeclarationDetail friend_declaration(DependentFriendIndex i)
+    {
+        return {DeclarationKind::Friend, i.position()};
+    }
     // NOLINTNEXTLINE(readability-identifier-naming): `template` is a keyword
     static DeclarationDetail template_(TemplateRecordIndex i)
     {
@@ -103,6 +108,11 @@ class DeclarationDetail
                kind_ == DeclarationKind::BaseUsing ||
                kind_ == DeclarationKind::TypeAlias);
         return VariableRecordIndex::at(position);
+    }
+    DependentFriendIndex dependent_friend_record() const
+    {
+        expect(kind_ == DeclarationKind::Friend);
+        return DependentFriendIndex::at(position);
     }
     NamespaceRecordIndex namespace_record() const
     {
@@ -192,6 +202,35 @@ struct FriendRecord {
     DeclarationIndex of;
     DeclarationIndex friend_;
     Optional<FriendIndex> next;
+};
+
+/* [class.bit]/2: an unnamed bit-field, which is no member: what layout
+   reads of it (model/class.h's UnnamedBitField) and the next one of the
+   class */
+struct UnnamedBitFieldRecord {
+    StoredType type;
+    /* the members declared before it precede this */
+    DeclarationIndex before;
+    uint32_t alignment = 0;
+    uint8_t width = 0;
+    bool packed = false;
+    /* of the last of a class, its first */
+    UnnamedBitFieldIndex next;
+    Optional<ExpressionIndex> dependent_width;
+    /* the bit of the class it begins at, once laid out */
+    uint32_t bit_offset = 0;
+};
+
+/* model/class.h's DependentFriend */
+struct DependentFriendRecord {
+    Optional<StoredType> type, qualifier;
+    Optional<DeclarationIndex> pattern;
+    Optional<ScopeIndex> region;
+    uint32_t written = 0;
+    Run<TemplateArgument> arguments;
+    bool written_token = false;
+    bool qualified = false;
+    bool inline_ = false;
 };
 
 /* [expr.prim.lambda]: a closure type and one of its captures
@@ -351,9 +390,12 @@ struct Storage {
             Run<ExpressionIndex> operands;
             VectorOperator op{};
         };
-        /* Conditional: the condition and the operands */
+        /* Conditional: the condition and the operands, and of GNU a ?: b
+           the operand evaluated once */
         struct Choice {
             ExpressionIndex condition, if_true, if_false;
+            ExpressionIndex common;
+            bool omitted = false;
         };
         /* Dependent: the operation, its operator and its operands */
         struct DependentOperation {
@@ -361,15 +403,10 @@ struct Storage {
             DependentForm form;
             uint8_t op;
         };
-        /* UnresolvedName: the name and the scope it was written in;
-           DependentMember: the name and the object (`arrow`: ->) */
+        /* UnresolvedName: the name and the scope it was written in */
         struct Unresolved {
             Name name;
-            union {
-                ScopeIndex scope;
-                ExpressionIndex object;
-            } in;
-            bool arrow;
+            ScopeIndex scope;
             /* UnresolvedName: its nested-name-specifier as written */
             WrittenQualifier written = {};
             /* [temp.dep.candidate]: of a dependent call's name, the
@@ -385,10 +422,18 @@ struct Storage {
             bool has_arguments;
             bool address;
         };
-        /* DependentScopeName: the name and its qualifier's type */
+        /* DependentMember: the name (a DependentName type) and the object
+           (`arrow`: ->) */
+        struct MemberName {
+            StoredType named;
+            ExpressionIndex object;
+            WrittenQualifier written;
+            bool arrow;
+        };
+        /* DependentScopeName: the name, a DependentName type;
+           VariableTemplateId: the template-id written */
         struct ScopedName {
-            Name name;
-            StoredType qualifier;
+            StoredType named;
             /* its nested-name-specifier as written (a DependentScopeName's:
                what comes before the dependent type) */
             WrittenQualifier written;
@@ -467,6 +512,7 @@ struct Storage {
             StringUnits string;
             DependentOperation dependent;
             Unresolved unresolved;
+            MemberName member_name;
             DesignatedClause designated;
             ScopedName scoped;
             Overloads overloads;
@@ -707,6 +753,10 @@ struct Storage {
         Optional<SpecializationIndex> instantiation_arguments;
         /* [class.friend]: its friends, a list through FriendRecord::next */
         Optional<FriendIndex> friends;
+        /* [class.bit]/2: the last of its unnamed bit-fields, a ring in
+           declaration order through UnnamedBitFieldRecord::next */
+        Optional<UnnamedBitFieldIndex> last_unnamed_bit_field;
+        uint32_t required_alignment = 1;
         /* [temp.inst]/2: its definition, instantiated (a specialization's) */
         Instantiation instantiation{};
         Explicitly explicitly{};
@@ -785,8 +835,13 @@ struct Storage {
            POD); its data size, dsize (its size when a POD) */
         bool pod_for_layout : 1 = false;
         bool holds_empty : 1 = false;
+        /* LaidOutClass's, of Microsoft's layout */
+        bool ends_with_empty : 1 = false;
+        bool leads_with_empty : 1 = false;
         /* a member's declaration was refused: its layout is not known */
         bool member_refused : 1 = false;
+        /* a member-declaration declared nothing, or not all it says */
+        bool member_failed : 1 = false;
         /* [over.ass]/1: it declares an operator= (or a template of one) */
         bool assignment_declared : 1 = false;
         /* [special]/1: its implicit copy and move members are declared,
@@ -849,11 +904,16 @@ struct Storage {
            whether they are signed */
         uint8_t value_bits = 0;
         bool signed_values = false;
+        /* [temp.dep.type]/9.2: a template's enum-base that depends
+           (underlying is a stand-in until an instantiation) */
+        Optional<StoredType> dependent_base;
         /* [temp.dep.type]/9.2: an enumerator's value depends on the
            template's arguments, and so does the underlying type */
         bool dependent = false;
         /* [temp.inst]/3: the template's member it is instantiated from */
         Optional<DeclarationIndex> instantiated_from;
+        /* ... and a scoped one's enumerator-list's state */
+        Instantiation instantiation{};
     };
     struct EnumeratorRecord {
         DeclarationIndex enumeration;
@@ -861,6 +921,9 @@ struct Storage {
         FundamentalType initial{};
         /* its value depends on the template's arguments */
         bool dependent = false;
+        /* its value is of two words (`value` its index among
+           wide_constants) */
+        bool wide = false;
         uint64_t value = 0;
         /* of a template's definition: its initializer */
         Optional<ExpressionIndex> initializer;
@@ -951,6 +1014,8 @@ struct Storage {
         uint16_t builtin = 0;
         /* Function::header_instruction */
         X86Operation header_instruction = X86Operation::None;
+        /* Function::library_builtin, of a declaration */
+        BuiltinId library_builtin = BuiltinId::None;
         bool inline_ : 1 = false;
         bool static_member : 1 = false;
         /* [dcl.fct.spec]/3: a constructor declared explicit */
@@ -1001,6 +1066,7 @@ struct Storage {
         bool trivial : 1 = false;
         bool ignored : 1 = false;
         bool refused : 1 = false;
+        bool atomic_copy : 1 = false;
         /* [temp.friend]/2: a friend definition's template pattern, in its
            parameters' region within the class and no member of it */
         bool befriended_pattern : 1 = false;
@@ -1095,6 +1161,8 @@ struct Storage {
     Table<BaseIndex, BaseRecord> bases;
     Table<DependentBaseIndex, DependentBaseRecord> dependent_bases;
     Table<FriendIndex, FriendRecord> friends;
+    Table<UnnamedBitFieldIndex, UnnamedBitFieldRecord> unnamed_bit_fields;
+    Table<DependentFriendIndex, DependentFriendRecord> dependent_friends;
     Table<ClosureIndex, ClosureRecord> closures;
     Table<CaptureIndex, CaptureRecord> captures;
     Table<UsingDirectiveIndex, UsingDirectiveRecord> using_directives;
@@ -1127,6 +1195,21 @@ struct Storage {
        each bucket, chained through SpecializationRecord::next */
     OwnedArray<Optional<SpecializationIndex>> specialization_keys;
     TypeInterner compound_types;
+    WideConstants wide_constants;
+    /* what a record of a constant of `type` keeps in its 64 bits, and the
+       value it stands for (wide-constants.h) */
+    uint64_t kept(StoredType type, ConstantValue value)
+    {
+        if (has_two_words(type.which))
+            return wide_constants.intern(value);
+        return value.low;
+    }
+    ConstantValue constant_of(StoredType type, uint64_t record) const
+    {
+        if (has_two_words(type.which))
+            return wide_constants[record];
+        return ConstantValue::of(record);
+    }
 };
 
 /* the handle of an optional index */

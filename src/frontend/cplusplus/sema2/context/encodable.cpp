@@ -52,6 +52,8 @@ bool encodable(const Context &context, Type type)
             return false;
         return encodable(context, array->element());
     }
+    if (auto atomic = type.as_atomic())
+        return encodable(context, atomic->value());
     if (auto vector = type.as_vector()) {
         /* ([impl.clang] mangles no vector_size of a dependent type) */
         if (vector->has_dependent_size() &&
@@ -82,12 +84,33 @@ bool encodable(const Context &context, Type type)
     return false;
 }
 
+/* a decltype-specifier and the members named of it, which are written as
+   types are ([abi:mangling-type]) */
+static bool starts_with_decltype(Type qualifier)
+{
+    Type innermost = qualifier.unqualified();
+    while (auto name = innermost.as_dependent_name())
+        innermost = name->qualifier.unqualified();
+    return innermost.as_dependent_decltype().has_value();
+}
+
 static bool encodable_operands(const Context &context, Expression e)
 {
     bool all = true;
     for (Expression operand : e.operands())
         all = all && encodable(context, operand);
     return all;
+}
+
+/* a DependentName's <base-unresolved-name>: an identifier, an operator's
+   or a conversion function's name, its template arguments */
+static bool encodable_dependent_name(const Context &context, Type named)
+{
+    auto parts = named.as_dependent_name();
+    if (!parts->qualifier.is_placeholder() &&
+        !encodable(context, parts->qualifier))
+        return false;
+    return !parts->arguments || encodable_arguments(context, *parts->arguments);
 }
 
 static bool encodable_requirement(const Context &context, Expression e)
@@ -116,14 +139,10 @@ bool encodable(const Context &context, Expression e)
     case ExpressionKind::Enumerator:
     case ExpressionKind::StringLiteral:
     case ExpressionKind::MemberAddress:
-        return true;
     case ExpressionKind::Literal:
-        /* (a long double's value is not in the model) */
-        return e.literal_category() != LiteralCategory::Floating ||
-               e.type().fundamental_type() != FundamentalType::LongDouble;
+    /* (a local variable is a requires-expression's parameter: a function's
+       own are not in scope before its body yet) */
     case ExpressionKind::Name:
-        /* (a local variable is a requires-expression's parameter: a
-           function's own are not in scope before its body yet) */
         return true;
     case ExpressionKind::Conversion:
     case ExpressionKind::LvalueToRvalue:
@@ -168,12 +187,13 @@ bool encodable(const Context &context, Expression e)
         return !specified || encodable_arguments(context, *specified);
     }
     case ExpressionKind::DependentScopeName:
-        return e.unresolved_name().is_identifier() &&
-               e.written_qualifier().levels != WrittenQualifier::Unnamed &&
-               encodable(context, e.scoped_qualifier());
+        return (e.written_qualifier().levels != WrittenQualifier::Unnamed ||
+                starts_with_decltype(e.scoped_qualifier())) &&
+               encodable(context, e.scoped_qualifier()) &&
+               encodable_dependent_name(context, e.dependent_named());
     case ExpressionKind::DependentMember:
-        return e.unresolved_name().is_identifier() &&
-               encodable(context, e.dependent_object());
+        return encodable(context, e.dependent_object()) &&
+               encodable_dependent_name(context, e.dependent_named());
     case ExpressionKind::Requires: {
         bool all = true;
         for (Parameter parameter :
@@ -204,7 +224,8 @@ bool encodable(const Context &context, Expression e)
     }
     case ExpressionKind::Dependent:
         /* (Initialize is a statement's) */
-        if (e.dependent_form() == DependentForm::Initialize)
+        if (e.dependent_form() == DependentForm::Initialize ||
+            e.dependent_form() == DependentForm::VaArg)
             return false;
         if ((e.dependent_form() == DependentForm::Cast ||
              e.dependent_form() == DependentForm::Construct) &&

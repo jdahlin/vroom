@@ -27,6 +27,11 @@ static Type element_type(Type type)
     return type;
 }
 
+static bool is_atomic_class(Type element)
+{
+    return element.as_atomic() && element.atomic_value().as_class();
+}
+
 static bool is_constructor(CopyMember kind)
 {
     return kind == CopyMember::CopyConstructor ||
@@ -125,7 +130,7 @@ bool SpecialMemberRules::is_plain(Class c)
         Type element = element_type(member->type());
         auto inner = element.as_class();
         plain = !element.as_reference() && !element.is_const() &&
-                (!inner || is_plain(*inner));
+                !is_atomic_class(element) && (!inner || is_plain(*inner));
     }
     /* (its members' classes may be completed later in a class template's
        instantiation) */
@@ -265,7 +270,12 @@ SpecialMemberRules::defaulted_copy(Class of, CopyMember kind, CvQualifiers from,
         CvQualifiers source = from;
         source.const_ = cv.const_ || (from.const_ && !member->is_mutable());
         source.volatile_ = from.volatile_ || cv.volatile_;
-        if (auto inner = element.as_class())
+        /* [impl.clang]: an _Atomic class is initialized from no _Atomic
+           object: the constructor is not deleted, its definition is
+           ill-formed */
+        if (constructor && is_atomic_class(element))
+            found.atomic_copy = true;
+        else if (auto inner = element.as_class())
             copied.append(
                 {.subobject = s, .class_ = *inner, .cv = cv, .from = source});
         else if (cv.const_ && !constructor)
@@ -288,6 +298,9 @@ SpecialMemberRules::defaulted_copy(Class of, CopyMember kind, CvQualifiers from,
         if (!one.usable || (union_ && !one.trivial) ||
             (constructor && !is_destructible(of, each.class_, base)))
             first = why;
+        found.atomic_copy =
+            found.atomic_copy || (constructor && one.trivial &&
+                                  copies_atomic_class(each.class_, kind));
         found.trivial = found.trivial && one.trivial;
         found.throwing = found.throwing || one.throwing;
         found.constexpr_ = found.constexpr_ && one.constexpr_;
@@ -304,6 +317,28 @@ SpecialMemberRules::defaulted_copy(Class of, CopyMember kind, CvQualifiers from,
     if (because)
         *because = first;
     return found;
+}
+
+/* the trivial constructor of `c` that makes an object of the kind `kind`
+   (a class with no move constructor: its copy one) has an ill-formed
+   definition */
+bool SpecialMemberRules::copies_atomic_class(Class c, CopyMember kind)
+{
+    if (is_plain(c))
+        return false;
+    declare_copies(c);
+    bool copied = false;
+    for (Declaration d : c.members()) {
+        auto f = d.as_function();
+        auto found = Optional<CopyMember>();
+        if (f)
+            found = copy_member(*f, c);
+        if (found == Optional<CopyMember>(kind) && !f->is_ignored())
+            return f->copies_atomic_class();
+        if (found == Optional<CopyMember>(CopyMember::CopyConstructor))
+            copied = f->copies_atomic_class();
+    }
+    return copied;
 }
 
 /* [class.copy.ctor]/7: the form X::X(const X&) "if each potentially
@@ -618,6 +653,8 @@ Checked SpecialMemberRules::copied_subobjects(Function f, CopyMember kind,
         Type type = member->type();
         Expression source =
             expressions.data_member_access(at, from, *member, false);
+        if (is_atomic_class(element_type(type)))
+            return atomic_member_copied(at, *member, source);
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Return,
                       .written = {},
@@ -631,6 +668,16 @@ Checked SpecialMemberRules::copied_subobjects(Function f, CopyMember kind,
                 return context.not_yet(at, "class.copy.ctor",
                                        "copying an array of a class with a "
                                        "non-trivial copy constructor");
+            /* (the elements' definition is needed, for its errors) */
+            if (inner && copies_atomic_class(*inner, kind)) {
+                ScratchFrame<Expression> one(context.scratch);
+                one.append(new (context) DeclaredValue(
+                    at, element_type(source.type()), source.category()));
+                if (auto made = initialization.construct(SyntaxElement(), at,
+                                                         *inner, one);
+                    !made)
+                    return made.failure();
+            }
             initialized.append(d);
             values.append(new (context) ArrayValue(source));
             continue;
@@ -651,6 +698,19 @@ Checked SpecialMemberRules::copied_subobjects(Function f, CopyMember kind,
         CheckedSpan<const Declaration>(initialized.data(), initialized.size()),
         CheckedSpan<const Expression>(values.data(), values.size()));
     return done;
+}
+
+/* [impl.clang]: an _Atomic class is initialized from no _Atomic object */
+Failed SpecialMemberRules::atomic_member_copied(Location at, DataMember member,
+                                                Expression source)
+{
+    const char *value = "an lvalue";
+    if (source.category() != ValueCategory::Lvalue)
+        value = "an rvalue";
+    return context.ill_formed(at, "class.copy.ctor",
+                              "cannot initialize a member subobject of type "
+                              "'{}' with {} of type '{}'",
+                              member.type(), value, source.type());
 }
 
 /* [class.copy.assign]/12: "The implicitly-defined copy/move assignment
@@ -809,10 +869,35 @@ Checked SpecialMemberRules::define_after_declaration(Function f, Location at)
 Checked SpecialMemberRules::define_defaulted(Function f)
 {
     auto of = f.object_class();
-    if (!of || f.body() || f.is_trivial() || context.unevaluated)
+    if (!of || f.body() || (f.is_trivial() && !f.copies_atomic_class()) ||
+        context.unevaluated)
         return done;
     auto kind = copy_member(f, *of);
     if (!kind)
+        return done;
+    return define_memberwise(f, *kind);
+}
+
+void SpecialMemberRules::note_first_required(Location at, Function f)
+{
+    Class c = *f.object_class();
+    const char *how = "defaulted";
+    if (f.is_implicit())
+        how = "implicit";
+    context.note(at, "in {} {} for '{}' first required here", how,
+                 spelled(*copy_member(f, c)), Declaration(c));
+}
+
+/* (a call of a trivial assignment copies the bytes; a pointer to it needs
+   the function) */
+Checked SpecialMemberRules::define_addressed(Function f)
+{
+    auto of = f.object_class();
+    if (!of || f.body() || !f.is_defaulted() || !f.is_trivial() ||
+        context.unevaluated)
+        return done;
+    auto kind = copy_member(f, *of);
+    if (!kind || is_constructor(*kind))
         return done;
     return define_memberwise(f, *kind);
 }

@@ -1069,6 +1069,9 @@ int suite_main(int argc, char **argv)
         case Opt::Why:
             o.why = true;
             break;
+        case Opt::Observations:
+            o.observations = true;
+            break;
         case Opt::Bless:
             o.bless = true;
             break;

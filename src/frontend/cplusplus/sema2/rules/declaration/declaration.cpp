@@ -87,7 +87,10 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
         [&](UsingDeclaration d) { (void)using_declaration(d); },
         [&](TemplateDeclaration d) { template_declaration(d); },
         [&](ExplicitInstantiation d) { (void)explicit_instantiation(d); },
-        [&](ExplicitSpecialization d) { (void)explicit_specialization(d); },
+        [&](ExplicitSpecialization d) {
+            Optional<MemberFunctionBody> none;
+            (void)explicit_specialization(d, none);
+        },
         [&](DeductionGuide d) {
             ScratchFrame<TemplateParameter> none(context.scratch);
             deduction_guide(d, none, {});

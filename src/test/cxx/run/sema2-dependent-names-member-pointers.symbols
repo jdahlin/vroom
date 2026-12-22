@@ -1,0 +1,8 @@
+_Z11by_operatorI2OpEiv weak comdat
+_Z6valuesI2OpEiv weak comdat
+_Z9convertedI9AddressedEiT_ weak comdat
+_ZN9AddressedcviEv weak comdat
+_ZN9AddressedcvlEv weak comdat
+_ZNK2Op3getEv weak comdat
+_ZNK2OpplEi weak comdat
+main global

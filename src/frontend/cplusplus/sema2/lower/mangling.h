@@ -116,10 +116,12 @@ class Mangler
     /* (`count`: those written, the rest default arguments) */
     void written_args(Specialization written, uint32_t from = 0,
                       uint32_t count = UINT32_MAX);
+    /* a DependentName's <unqualified-name> and its <template-args> */
+    void dependent_unqualified(const Type::DependentNameParts &parts);
     void template_arg(TemplateArgument argument, bool exact = false);
     /* (mangling-value.cpp) */
-    void value_argument(Type of, uint64_t value, bool exact);
-    void scalar_value(Type of, uint64_t value, bool exact);
+    void value_argument(Type of, ConstantValue held, bool exact);
+    void scalar_value(Type of, ConstantValue held, bool exact);
     void object_value(Type of, Specialization values, uint32_t first);
     void parameter_object_symbol(Variable object);
     struct Referent {
@@ -151,12 +153,16 @@ class Mangler
     uint16_t signature_depth = 0;
     /* [impl.clang]: a type-constraint: <name> [<template-args>] */
     void concept_name(Expression constraint);
-    void expr_primary(Type of, uint64_t value);
+    void expr_primary(Type of, ConstantValue held);
+    void expr_primary(Type of, uint64_t value)
+    {
+        expr_primary(of, ConstantValue::of(value));
+    }
     /* [abi:expressions] (mangling-expression.cpp) */
     void expression(Expression e);
     void operands(Expression e);
     void literal(Expression e);
-    void floating(Type of, uint64_t value);
+    void floating(Type of, ConstantValue value);
     void entity_reference(Declaration named);
     bool requirement_parameter(Variable variable);
     void function_parameter(Variable variable);
@@ -165,6 +171,11 @@ class Mangler
     void written_scope(Scope region, WrittenQualifier written);
     void qualifier_levels(Scope region, uint8_t levels);
     void member_access(Expression object, Name name, bool arrow);
+    void member_object(Expression object, bool arrow);
+    /* a DependentMember: [sr <qualifier> E] <base-unresolved-name> */
+    void dependent_member_access(Expression member);
+    /* a DependentName's <base-unresolved-name> [<template-args>] */
+    void dependent_base_name(Type named);
     void dependent(Expression e);
     void fold(Expression e);
     void written_cast(WrittenCast written, Type to);
@@ -228,6 +239,8 @@ class Mangler
     /* [abi:mangling-compression]: a type written before, as its
        <substitution>; false when it is not a candidate yet */
     bool substitution(Type written);
+    void dependent_member(const Type::DependentNameParts &parts);
+    bool template_prefix(Type named);
     /* whether two types of dependent expressions are one, written apart */
     bool same_encoding(Type a, Type b);
     void write_in_full(Type written, common::Buffer *to);
@@ -257,6 +270,8 @@ class Mangler
         bool leveled = false;
         /* a template template-parameter's name */
         Optional<TemplateParameterPosition> parameter;
+        /* a dependent <template-prefix>, `type` its member's name */
+        bool prefix = false;
     };
     OwnedArray<Candidate> candidates;
     /* same_encoding's: no <substitution> is written */

@@ -39,6 +39,23 @@ const char *category_spelling(ComparisonCategory category)
     VBUG("a comparison category of no name");
 }
 
+/* a function, or a pointer to one: <=> orders objects */
+bool is_function_operand(Type type)
+{
+    if (auto pointer = type.as_pointer())
+        return pointer->pointee().as_function_type().has_value();
+    return type.as_function_type().has_value();
+}
+
+bool mixes_enumeration(Type enumeration, Type other)
+{
+    if (!enumeration.is_enumeration())
+        return false;
+    return other.is_floating_point() ||
+           (other.is_enumeration() &&
+            !(other.unqualified() == enumeration.unqualified()));
+}
+
 bool is_bool(Type type)
 {
     return !type.as_array() &&
@@ -134,7 +151,8 @@ Analysed<int64_t> ComparisonCategoryRules::represented(Location at, Class c,
             ConstantExpressionRules::Report::Nothing);
         if (!evaluated)
             return evaluated.failure();
-        bits = *evaluated;
+        if (*evaluated)
+            bits = (**evaluated).low;
     }
     if (!bits)
         return context.not_yet(at, "expr.spaceship",
@@ -154,6 +172,15 @@ Analysed<Expression> ExpressionRules::three_way(Location at, Expression left,
        the program is ill-formed." */
     if (is_bool(left.type()) != is_bool(right.type()))
         return invalid_operands(at, left, right);
+    /* /7: "the usual arithmetic conversions ... enumeration or a pointer";
+       no function has an order */
+    if (is_function_operand(left.type()) || is_function_operand(right.type()))
+        return invalid_operands(at, left, right);
+    /* [impl.clang]: nor has an enumeration one with a floating-point value
+       or with another enumeration's */
+    if (mixes_enumeration(left.type(), right.type()) ||
+        mixes_enumeration(right.type(), left.type()))
+        return invalid_operands(at, left, right);
     /* the operands converted as < converts them, whose rules are <=>'s
        but for the narrowing and the result (/4: "the usual arithmetic
        conversions are applied to the operands"; /5, /6: an enumeration's
@@ -169,23 +196,36 @@ Analysed<Expression> ExpressionRules::three_way(Location at, Expression left,
     Type operand = l.type().unqualified();
     /* /4: "If a narrowing conversion ([dcl.init.list]) is required, other
        than from an integral type to a floating-point type, the program is
-       ill-formed": after the promotions, of a signed type to an unsigned
-       one, unless a constant keeps its value */
-    if (operand.is_integral() && !context.is_signed(operand.representation()))
+       ill-formed": after the promotions, of one signedness to the other,
+       unless a constant keeps its value (/5: two operands of one
+       enumeration are converted to its underlying type) */
+    bool one_enumeration =
+        left.type().is_enumeration() &&
+        left.type().unqualified() == right.type().unqualified();
+    if (operand.is_integral() && !one_enumeration)
         for (Expression from : {left, right}) {
             Type source = from.type().unqualified();
             if (!source.is_arithmetic() && !source.is_enumeration())
                 continue;
             FundamentalType given = source.representation();
-            if (!context.is_signed(given) ||
-                context.layout(source)->size <
-                    context.layout(Type::fundamental(FundamentalType::Int))
-                        ->size)
+            bool given_signed = context.is_signed(given);
+            bool taken_signed = context.is_signed(operand.representation());
+            uint64_t size = context.layout(source)->size;
+            if (given_signed == taken_signed ||
+                size < context.layout(Type::fundamental(FundamentalType::Int))
+                           ->size ||
+                (!given_signed && size < context.layout(operand)->size))
                 continue;
             auto constant = ConstantExpressionRules(context).evaluate(
                 from, ConstantExpressionRules::Report::Nothing);
-            if (constant && *constant && static_cast<int64_t>(**constant) >= 0)
-                continue;
+            if (constant && *constant) {
+                /* (a constant the conversion does not change) */
+                FundamentalType taken = operand.representation();
+                ConstantValue made =
+                    context.converted_value(**constant, given, taken).value;
+                if (context.same_number(**constant, given, made, taken))
+                    continue;
+            }
             return context.ill_formed(from.where(), "expr.spaceship",
                                       "argument to 'operator<=>' cannot be "
                                       "narrowed from type '{}' to '{}'",

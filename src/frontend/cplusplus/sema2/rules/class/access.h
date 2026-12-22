@@ -30,6 +30,8 @@ class DeferredAccessCheck
     void collected();
     /* ... not checked at all ([temp.spec]/6) */
     void waived();
+    /* no use was deferred */
+    bool empty() const;
 
   private:
     Context &context;

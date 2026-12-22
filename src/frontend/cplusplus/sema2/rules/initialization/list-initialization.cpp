@@ -48,10 +48,10 @@ Analysed<uint32_t> InitializationRules::designator_index(SyntaxElement written)
         return context.ill_formed(written, "dcl.init.aggr",
                                   "expression is not an integral constant "
                                   "expression");
-    if (**known > UINT32_MAX)
+    if ((**known).bits() > UINT32_MAX)
         return context.not_yet(written, "dcl.init.aggr",
                                "an array designator this large");
-    return static_cast<uint32_t>(**known);
+    return static_cast<uint32_t>((**known).low);
 }
 
 Analysed<Expression>
@@ -184,6 +184,11 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
         if (!deduced->as_deduced_class())
             return list_initialize(*deduced, list, copy);
     }
+    /* [impl.clang]: an _Atomic object takes no braced-init-list */
+    if (destination.as_atomic() && !destination.is_dependent())
+        return context.ill_formed(list.where(), "ext:clang_atomic",
+                                  "illegal initializer type '{}'",
+                                  destination.unqualified());
     /* [temp.inst]/2: an object of the class is initialized */
     if (Checked made = complete(destination); !made)
         return made.failure();
@@ -408,6 +413,32 @@ InitializationRules::initializer_list_object(Class c, Type element,
     return new (context) AggregateInitialization(at, c, listed);
 }
 
+/* [temp.res]/8, [temp.dep.constexpr]: whether /7's answer for `source`
+   waits for the template arguments, which decide its value.  (A floating
+   value to an integer type narrows whatever it is.) */
+bool InitializationRules::narrowing_waits(Type destination, Expression source)
+{
+    Type from = source.type().unqualified();
+    Type to = destination.unqualified();
+    return source.is_value_dependent() && from.is_arithmetic() &&
+           to.is_arithmetic() && from != to &&
+           !(from.is_floating_point() && to.is_integral());
+}
+
+/* the list-initialization of `destination` from `value` alone, made in each
+   specialization */
+Analysed<Expression> InitializationRules::initialize_later(Type destination,
+                                                           Expression value)
+{
+    ScratchFrame<Expression> alone(context.scratch);
+    alone.append(value);
+    Expression list = new (context) BracedListNode(value.where(), alone);
+    return ExpressionRules(context).made_dependent(
+        value.where(), DependentForm::Initialize,
+        static_cast<uint8_t>(entity.kind),
+        CheckedSpan<const Expression>(&list, 1), destination);
+}
+
 /* /3.9: an object from a list's single element, narrowing checked */
 Analysed<Expression> InitializationRules::list_element(Type destination,
                                                        Expression value)
@@ -420,6 +451,8 @@ Analysed<Expression> InitializationRules::list_element(Type destination,
         auto converted = pointer_value(value);
         if (!converted)
             return converted.failure();
+        if (narrowing_waits(destination, *converted))
+            return initialize_later(destination, value);
         auto checked = check_narrowing(destination, *converted);
         if (!checked)
             return checked.failure();

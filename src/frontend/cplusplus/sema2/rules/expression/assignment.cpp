@@ -255,13 +255,26 @@ ExpressionRules::assignment_values(Location at,
     /* [expr.ass]/6: "For += and -=, E1 shall either have arithmetic type
        or be a pointer to a possibly cv-qualified completely-defined object
        type.  In all other cases, E1 shall have arithmetic type." */
-    Expression old = new (context) AssignedValue(at, target);
+    /* [impl.clang]: an atomic pointer takes no += or -= */
+    if (target.as_atomic() && target.atomic_value().as_pointer())
+        return invalid_operands(at, left, *operand);
+    Expression old = new (context) AssignedValue(at, target.loaded_type());
     auto computed = built_in_binary(at, *compound, old, *operand);
     if (!computed)
         return computed.failure();
-    auto value = initialization.copy_initialize(target, *computed);
-    if (!value)
-        return value.failure();
+    /* [ext:clang_float16]: a compound assignment to a __bf16 computed as
+       _Float16 is converted back, which no conversion does otherwise */
+    Optional<Expression> value;
+    if (target.fundamental_type() == FundamentalType::Bfloat16 &&
+        computed->type().fundamental_type() == FundamentalType::Float16)
+        value = Expression(new (context) ConversionExpression(
+            *computed, target, ConversionKind::FloatingConversion));
+    else {
+        auto converted = initialization.copy_initialize(target, *computed);
+        if (!converted)
+            return converted.failure();
+        value = *converted;
+    }
     return new (context)
         AssignmentExpression(at, left, *operand, *value, compound);
 }
@@ -433,7 +446,7 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
         const char *what = "decrement";
         if (adds)
             what = "increment";
-        if (type.is_enumeration())
+        if (type.atomic_value().is_enumeration())
             return context.ill_formed(at, "expr.pre.incr",
                                       "cannot {} expression of enum type '{}'",
                                       what, type);
@@ -449,8 +462,14 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
         return context.ill_formed(at, "ext:gnu_vector_size",
                                   "cannot {} value of type '{}'", what, type);
     }
-    if (type.unqualified() == Type::fundamental(FundamentalType::Bool))
-        return context.not_yet(at, "expr.pre.incr", "++ or -- of a bool");
+    if (type.atomic_value() == Type::fundamental(FundamentalType::Bool)) {
+        if (adds)
+            return context.ill_formed(at, "expr.pre.incr",
+                                      "ISO C++17 does not allow incrementing "
+                                      "expression of type bool");
+        return context.ill_formed(at, "expr.pre.incr",
+                                  "cannot decrement expression of type bool");
+    }
     if (!operand.is_lvalue() || type.is_const() || type.as_array() ||
         type.as_function_type())
         return not_modifiable(at, operand);
@@ -464,7 +483,7 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
     Expression one = new (context)
         LiteralExpression(at, Type::fundamental(FundamentalType::Int), 1,
                           LiteralCategory::Integer);
-    Expression old = new (context) AssignedValue(at, target);
+    Expression old = new (context) AssignedValue(at, target.loaded_type());
     auto computed = built_in_binary(at, binary, old, one);
     if (!computed)
         return computed.failure();
@@ -472,8 +491,11 @@ Analysed<Expression> ExpressionRules::increment_values(Location at, uint8_t how,
         InitializationRules(context).copy_initialize(target, *computed);
     if (!value)
         return value.failure();
-    Expression assigned =
-        new (context) AssignmentExpression(at, operand, one, *value, binary);
+    Optional<Type> named;
+    if (target.as_atomic() && !postfix)
+        named = target.loaded_type();
+    Expression assigned = new (context)
+        AssignmentExpression(at, operand, one, *value, binary, named);
     if (!postfix)
         return assigned;
     return new (context) PostIncrementExpression(at, assigned);

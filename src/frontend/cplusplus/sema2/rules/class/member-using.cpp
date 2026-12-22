@@ -5,6 +5,7 @@
  * ([temp.inst]/3), and the base's constructors ([class.inhctor.init],
  * inheriting-constructors.cpp).
  */
+#include "../../context/specializations.h"
 #include "../basic/qualified-lookup.h"
 #include "../declaration/declarations.h"
 #include "../template/templates.h"
@@ -160,12 +161,11 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
                    .typename_ = typename_,
                    .constructors =
                        inherits_constructors(context, nested, name, base)};
-    if (named->dependent && conversion)
-        return context.not_yet(written, "namespace.udecl",
-                               "a using-declarator of a conversion function in "
-                               "a class template");
     if (named->dependent) {
         kept.qualifier = *named->dependent;
+        if (conversion)
+            kept.qualifier =
+                converting_qualifier(kept.qualifier, name, *converts_to);
         if (pack)
             kept.qualifier = context.pack_expansion(kept.qualifier);
         context.member_accessed(context.declare_base_using(at, name, kept),
@@ -175,9 +175,8 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
     kept.qualifier = Type::of_class(*base);
     kept.resolved = true;
     if (conversion && (of.is_pattern() || converts_to->is_dependent()))
-        return context.not_yet(written, "namespace.udecl",
-                               "a using-declarator of a conversion function in "
-                               "a class template");
+        kept.qualifier =
+            converting_qualifier(kept.qualifier, name, *converts_to);
     /* (a class template's own dependent bases may have it as theirs) */
     if (of.dependent_base_count() && !of.derives_from(*base))
         return context.not_yet(nested, "namespace.udecl",
@@ -200,18 +199,32 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
             !conversion)
             return context.ill_formed(at, "class.mem",
                                       "redeclaration of using declaration");
-    if (Checked introduced =
-            introduce_members(at, *base, name, typename_, access, converts_to);
-        !introduced)
-        return introduced;
+    /* (of a dependent type, introduced at instantiation alone) */
+    if (!conversion || !converts_to->is_dependent())
+        if (Checked introduced = introduce_members(at, *base, name, typename_,
+                                                   access, converts_to);
+            !introduced)
+            return introduced;
     if (of.is_pattern())
         context.member_accessed(context.declare_base_using(at, name, kept),
                                 access.access, access.written);
     return done;
 }
 
+/* a using-declarator of a conversion function kept for instantiation:
+   `qualifier`::operator `to` as a DependentName type */
+Type DeclarationRules::converting_qualifier(Type qualifier, Name name, Type to)
+{
+    std::array converted{TemplateArgument::of_type(to)};
+    TemplateArgument list =
+        Specializations(context).pack({converted.data(), converted.size()});
+    return context.dependent_name_type(qualifier, name,
+                                       context.elements(list).index());
+}
+
 Checked DeclarationRules::instantiated_using(Class made, Declaration member,
-                                             Type qualifier)
+                                             Type qualifier,
+                                             Optional<Type> converts_to)
 {
     BaseUsing using_ = *member.as_base_using();
     Location at = member.where();
@@ -219,8 +232,12 @@ Checked DeclarationRules::instantiated_using(Class made, Declaration member,
                              .written = member.access_written()};
     /* (a member class template's class template instantiated: dependent on
        the member's own parameters still) */
-    if (qualifier.is_dependent()) {
+    if (qualifier.is_dependent() ||
+        (converts_to && converts_to->is_dependent())) {
         using_.qualifier = qualifier;
+        if (converts_to)
+            using_.qualifier =
+                converting_qualifier(qualifier, member.name(), *converts_to);
         context.member_accessed(
             context.declare_base_using(at, member.name(), using_),
             access.access, access.written);
@@ -234,7 +251,7 @@ Checked DeclarationRules::instantiated_using(Class made, Declaration member,
         return checked;
     if (!using_.constructors)
         return introduce_members(at, base, member.name(), using_.typename_,
-                                 access);
+                                 access, converts_to);
     if (Checked checked = is_direct_base(context, at, made, base); !checked)
         return checked;
     using_.qualifier = Type::of_class(base);
@@ -311,7 +328,7 @@ Checked DeclarationRules::introduce_members(Location at, Class base, Name name,
                 own_template->templated() != DeclarationKind::Function)
                 continue;
             Equivalence same =
-                TemplateRules(context).equivalent(*t, *own_template);
+                TemplateRules(context).equivalent(*t, *own_template, false);
             if (same == Equivalence::Unknown)
                 return context.not_yet(at, "temp.over.link",
                                        "a using-declaration of a function "
@@ -341,7 +358,7 @@ Checked DeclarationRules::hide_equivalent_templates(Location at, Template t)
         if (!it.entry().is_using() || !other ||
             other->templated() != DeclarationKind::Function)
             continue;
-        Equivalence same = TemplateRules(context).equivalent(*other, t);
+        Equivalence same = TemplateRules(context).equivalent(*other, t, false);
         if (same == Equivalence::Unknown)
             return context.not_yet(at, "temp.over.link",
                                    "a function template whose signature has "

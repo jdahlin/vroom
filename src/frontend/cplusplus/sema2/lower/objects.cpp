@@ -21,6 +21,34 @@ using codegen::gen::Passing;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
 
+/* the member a class of one non-static data member as large as itself is
+   passed as, through nested ones; else the type */
+Type Lowering::sole_member(Type type) const
+{
+    auto c = type.as_class();
+    if (!c || !c->bases().empty())
+        return type;
+    Type only = type;
+    uint32_t members = 0;
+    for (Declaration d : c->members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        if (member->bit_width())
+            return type;
+        only = member->type();
+        members++;
+    }
+    if (members != 1)
+        return type;
+    auto inner = context.layout(only);
+    auto whole = context.layout(type);
+    if (!inner || !whole || inner->size != whole->size ||
+        inner->alignment != whole->alignment)
+        return type;
+    return sole_member(only);
+}
+
 /* [abi:calls]: the scalars an object of `type` at offset `base` is made of,
    in order of their offsets: of a class, its data members' ([abi:class-
    types] offsets), of an array, each element's; false for one holding a
@@ -29,6 +57,26 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
 {
     if (auto scalar = scalar_of(type)) {
         out.append({.offset = base, .scalar = *scalar});
+        return true;
+    }
+    WideKind kind = wide_kind(type);
+    /* [abi:calls] SysV's SSE class, AAPCS64's homogeneous aggregates */
+    if (is_half(kind)) {
+        out.append({.offset = base, .scalar = Scalar::U16, .half = true});
+        return true;
+    }
+    if (kind == WideKind::X87) {
+        out.append({.offset = base, .scalar = Scalar::I64, .x87 = true});
+        return true;
+    }
+    if (kind == WideKind::Binary128) {
+        out.append({.offset = base, .scalar = Scalar::F64, .vector = 16});
+        return true;
+    }
+    /* (two words) */
+    if (kind != WideKind::None) {
+        out.append({.offset = base, .scalar = Scalar::I64});
+        out.append({.offset = base + 8, .scalar = Scalar::I64});
         return true;
     }
     /* [abi:member-pointers]: {ptr, adj} */
@@ -42,8 +90,20 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         auto layout = context.layout(type);
         bool wide = back_end.target() == vir::Target::X8664linux && layout &&
                     (layout->size == 32 || layout->size == 64);
+        bool words = vector->element().is_int128();
+        /* (a class holding one is passed on arm64 by clang's rules for
+           i128, which are none of the AAPCS64's: not yet) */
+        if (words && back_end.target() != vir::Target::X8664linux)
+            return false;
+        /* (a larger one of __int128 puts its class in memory, as x87's long
+           double does) */
+        if (layout && words && layout->size > 16) {
+            out.append({.offset = base, .scalar = Scalar::I64, .x87 = true});
+            return true;
+        }
         if (!layout || is_bool_vector(*vector) ||
-            !scalar_of(vector->element()) ||
+            (!scalar_of(vector->element()) && !words &&
+             !is_half(wide_kind(vector->element()))) ||
             (layout->size != 16 && layout->size != 8 && !wide))
             return false;
         out.append({.offset = base,
@@ -86,6 +146,66 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
     return true;
 }
 
+/* [abi:calls] a union of at most 16 bytes holding a binary128 value: one
+   of nothing else travels as that value does (a homogeneous aggregate,
+   SSE and SSEUP); AAPCS64 passes a mixed one in general registers; false:
+   not such a union, or SysV's mixed one (not built) */
+bool Lowering::quad_union(const OwnedArray<Field> &fields, uint64_t size,
+                          Passing &out) const
+{
+    bool quads = false, others = false, overlapped = false;
+    for (uint32_t i = 0; i < fields.size(); i++) {
+        bool quad = fields[i].vector == 16 && fields[i].scalar == Scalar::F64;
+        quads = quads || quad;
+        others = others || !quad;
+        overlapped =
+            overlapped || (i > 0 && fields[i].offset == fields[i - 1].offset);
+    }
+    if (!quads || !overlapped || size > 16)
+        return false;
+    if (!others) {
+        out = wide_passing(WideKind::Binary128, false);
+        return true;
+    }
+    if (back_end.target() == vir::Target::X8664linux)
+        return false;
+    out = {.kind = Passing::Kind::Registers,
+           .pieces = 2,
+           .classes = {vir::VirClassInt, vir::VirClassInt},
+           .offsets = {0, 8},
+           .size = 16,
+           .align = 16};
+    return true;
+}
+
+/* [impl.clang] an _Atomic class, as clang passes it: in memory on x86-64,
+   as the integers of its size on arm64 */
+bool Lowering::atomic_class_passed_as(Type type, bool result, Passed &out) const
+{
+    auto layout = context.layout(type);
+    if (!layout || back_end.windows())
+        return false;
+    out.aggregate = true;
+    if (back_end.target() == vir::Target::X8664linux || layout->size > 16) {
+        out.passing = {.kind = Passing::Kind::Memory,
+                       .size = layout->size,
+                       .align = layout->alignment};
+        if (result)
+            out.passing.kind = Passing::Kind::Result;
+        return true;
+    }
+    uint8_t pieces = 1;
+    if (layout->size > 8)
+        pieces = 2;
+    out.passing = {.kind = Passing::Kind::Registers,
+                   .pieces = pieces,
+                   .classes = {vir::VirClassInt, vir::VirClassInt},
+                   .offsets = {0, 8},
+                   .size = layout->size,
+                   .align = layout->alignment};
+    return true;
+}
+
 bool Lowering::passed_as(Type type, bool result, Passed &out) const
 {
     if (auto scalar = scalar_of(type)) {
@@ -94,6 +214,11 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
     }
     if (!held_in_memory(type))
         return false;
+    if (is_wide(type)) {
+        out.aggregate = true;
+        out.passing = wide_passing(wide_kind(type), result);
+        return true;
+    }
     /* [abi:non-trivial-parameters]: a class non-trivial for the purposes of
        calls is passed by the address of the caller's temporary, returned in
        an object the caller provides (known: the analysis asked of each
@@ -102,6 +227,8 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
         out.aggregate = true;
         return vector_passed_as(*vector, result, out.passing);
     }
+    if (type.as_atomic())
+        return atomic_class_passed_as(type, result, out);
     Optional<bool> nontrivial = false;
     if (auto c = type.as_class())
         nontrivial = c->is_nontrivial_for_calls();
@@ -121,6 +248,13 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
                        .align = layout->alignment};
         if (result)
             out.passing.kind = Passing::Kind::Result;
+        return true;
+    }
+    /* [abi:calls] a class of one long double, __float128, _Float16 or __bf16
+       alone travels as it does, but not on Windows x64 */
+    if (WideKind only = wide_kind(sole_member(type));
+        !back_end.windows() && (is_extended(only) || is_half(only))) {
+        out.passing = wide_passing(only, result);
         return true;
     }
     /* [abi:calls] Windows x64: a class of 1, 2, 4 or 8 bytes in one
@@ -161,6 +295,20 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
             fields[j] = fields[j - 1];
             fields[j - 1] = moved;
         }
+    /* [abi:calls] SysV x86-64 3.2.3: a class holding x87's long double and
+       more is in memory */
+    for (const Field &field : fields)
+        if (field.x87) {
+            Passing::Kind where = Passing::Kind::Memory;
+            if (result)
+                where = Passing::Kind::Result;
+            out.passing = {.kind = where,
+                           .size = layout->size,
+                           .align = layout->alignment};
+            return true;
+        }
+    if (quad_union(fields, layout->size, out.passing))
+        return true;
     return codegen::gen::classify(
         back_end.target(), fields.data(), fields.size(), layout->size,
         layout->alignment, result, out.passing, vectors.bytes);
@@ -236,11 +384,40 @@ void Lowering::initialize_object(Expression initializer, Value at,
                                  bool extended, FunctionBuilder &b,
                                  Optional<BaseSubobject> base, bool overlapping)
 {
+    if (initializer.kind() == ExpressionKind::LvalueToRvalue &&
+        initializer.operand().type().as_atomic()) {
+        Expression from = initializer.operand();
+        AtomicAccess object = atomic_access(from.type(), address(from, b));
+        Value kept = b.slot(object.size, object.align);
+        atomic_load_into(object, kept, b);
+        uint64_t size = context.layout(initializer.type())->size;
+        uint32_t alignment = context.layout(initializer.type())->alignment;
+        b.copy(at, alignment, kept, object.align, size);
+        return;
+    }
+    /* [ext:clang_atomic]: an _Atomic object's value is its T's, its padding
+       zero */
+    if (initializer.type().as_atomic() &&
+        initializer.kind() == ExpressionKind::Conversion &&
+        initializer.conversion() == ConversionKind::ToAtomic) {
+        ObjectLayout made = *context.layout(initializer.type());
+        b.fill(at, made.alignment, 0, made.size);
+        initialize_object(initializer.operand(), at, extended, b);
+        return;
+    }
     if (points_to_member_function(initializer.type())) {
         member_function_pointer(initializer, at, b);
         return;
     }
     Type type = initializer.type();
+    /* (a call that is an assignment's operand has been made: wide_value
+       copies its result) */
+    if (is_wide(type) &&
+        (!initializer.is_call() ||
+         (assignment && assignment->operand == initializer) ||
+         (common && common->operand == initializer)) &&
+        wide_value(initializer, at, b))
+        return;
     if (type.as_vector()) {
         /* (an assignment's operands, emitted before its object) */
         Optional<Value> held;
@@ -321,7 +498,7 @@ void Lowering::initialize_object(Expression initializer, Value at,
         return;
     /* [expr.const]/13: an immediate invocation's object */
     case ExpressionKind::Constant:
-        copy_constant(static_cast<uint32_t>(initializer.constant()), at,
+        copy_constant(static_cast<uint32_t>(initializer.constant().low), at,
                       initializer.where(), b, layout.size);
         return;
     case ExpressionKind::StatementExpression:

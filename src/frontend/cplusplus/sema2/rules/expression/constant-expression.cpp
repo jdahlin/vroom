@@ -14,29 +14,30 @@ namespace cplusplus::sema2
    significand of p bits */
 static unsigned note_digits(FundamentalType type)
 {
+    /* (the value is shown as the double nearest) */
     if (type == FundamentalType::Float)
         return 2 + 24 * 59 / 196;
     return 2 + 53 * 59 / 196;
 }
 
-Analysed<Optional<uint64_t>>
+Analysed<Optional<ConstantValue>>
 ConstantExpressionRules::evaluate(Expression prvalue, Report report)
 {
     return answered(prvalue, evaluator.evaluate(prvalue), report);
 }
 
-Analysed<Optional<uint64_t>> ConstantExpressionRules::result(Expression e,
-                                                             Report report)
+Analysed<Optional<ConstantValue>> ConstantExpressionRules::result(Expression e,
+                                                                  Report report)
 {
     return answered(e, evaluator.evaluate_result(e), report);
 }
 
-Analysed<Optional<uint64_t>>
+Analysed<Optional<ConstantValue>>
 ConstantExpressionRules::answered(Expression e, const EvaluationResult &result,
                                   Report report)
 {
     if (result.status == EvaluationStatus::Value)
-        return Optional<uint64_t>(result.value);
+        return Optional<ConstantValue>(result.value);
     if (result.status == EvaluationStatus::Unsupported) {
         if (report == Report::Refusals)
             return context.not_yet(result.unsupported_at.value_or(e.where()),
@@ -47,7 +48,7 @@ ConstantExpressionRules::answered(Expression e, const EvaluationResult &result,
     failure = result;
     if (report == Report::Notes)
         note(result, none_value);
-    return Optional<uint64_t>();
+    return Optional<ConstantValue>();
 }
 
 bool ConstantExpressionRules::probe(Expression operand)
@@ -55,7 +56,15 @@ bool ConstantExpressionRules::probe(Expression operand)
     failed = none_value;
     EvaluationResult result = evaluator.probe_operand(operand);
     refused = refused || result.status == EvaluationStatus::Unsupported;
-    return result.status == EvaluationStatus::Value;
+    if (result.status != EvaluationStatus::Value)
+        return false;
+    /* (a pointer is constant to it when null or a string literal's
+       start) */
+    if (!operand.type().as_pointer() || result.value == ConstantValue{})
+        return true;
+    ConstantAddress address = ConstantAddress::from_value(result.value.low);
+    return address.base() == ConstantAddress::Base::StringLiteral &&
+           address.offset() == 0;
 }
 
 void ConstantExpressionRules::explain(Expression prvalue,
@@ -108,13 +117,12 @@ void ConstantExpressionRules::note_calls()
             if (n)
                 text.append(", ");
             Type type = (*parameter).type;
-            uint64_t value = evaluator.traced_value(traced.first + n);
+            ConstantValue value = evaluator.traced_value(traced.first + n);
             if (type.fundamental_type() != FundamentalType::Bool)
-                context.format(text, "{}",
-                               ModelInteger{.value = value,
-                                            .is_signed = context.is_signed(
-                                                type.representation())});
-            else if (value)
+                context.format(
+                    text, "{}",
+                    context.shown_integer(value, type.representation()));
+            else if (value.low)
                 text.append("true");
             else
                 text.append("false");
@@ -184,13 +192,12 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
     }
     case Violation::EnumerationRange: {
         Type type = result.at->type();
-        bool from_signed =
-            context.is_signed(result.at->operand().type().representation());
         bool range_signed = type.as_enumeration()->has_signed_values();
         note_at(result,
                 "integer value {} is outside the valid range of values "
                 "[{}, {}] for the enumeration type '{}'",
-                ModelInteger{.value = result.operand, .is_signed = from_signed},
+                context.shown_integer(
+                    result.value, result.at->operand().type().representation()),
                 ModelInteger{.value = result.low, .is_signed = range_signed},
                 ModelInteger{.value = result.high, .is_signed = range_signed},
                 type);
@@ -241,7 +248,7 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
         note_at(result,
                 "cannot refer to element {} of array of {} element{} in "
                 "a constant expression",
-                ModelInteger{.value = result.operand, .is_signed = true},
+                ModelInteger{.value = result.value.low, .is_signed = true},
                 ModelInteger{.value = result.high, .is_signed = false}, plural);
         return;
     }
@@ -270,7 +277,7 @@ void ConstantExpressionRules::note_fault(const EvaluationResult &result,
                                          Optional<Type> declared)
 {
     Expression operation = *result.at;
-    switch (result.operation.fault) {
+    switch (result.fault) {
     case OperationFault::DivisionByZero:
         note_at(result, "division by zero");
         return;
@@ -278,16 +285,16 @@ void ConstantExpressionRules::note_fault(const EvaluationResult &result,
         note_at(result,
                 "value {} is outside the range of representable values "
                 "of type '{}'",
-                result.operation.exact, operation.type());
+                result.exact, operation.type());
         return;
     case OperationFault::ShiftCountNegative:
         note_at(result, "negative shift count {}",
-                ModelInteger{.value = result.operand, .is_signed = true});
+                ModelInteger{.value = result.value.low, .is_signed = true});
         return;
     case OperationFault::ShiftCountTooLarge: {
         Type left = operation.left().type();
         note_at(result, "shift count {} >= width of type '{}' ({} bits)",
-                common::Int128{result.operand}, left,
+                common::Int128{result.value.low}, left,
                 common::Int128{context.width(left.representation())});
         return;
     }
@@ -302,7 +309,8 @@ void ConstantExpressionRules::note_fault(const EvaluationResult &result,
         note_at(result,
                 "value {} is outside the range of representable values "
                 "of type '{}'",
-                FloatingValue{.value = std::bit_cast<double>(result.operand),
+                FloatingValue{.value = common::softfloat_to_double(
+                                  context.binary128_of(result.value, from)),
                               .digits = note_digits(from)},
                 shown);
         return;

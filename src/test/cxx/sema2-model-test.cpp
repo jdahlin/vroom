@@ -540,7 +540,7 @@ struct OneLiteral {
 };
 void literal_value_whole(OneLiteral &one)
 {
-    VCHECK(Expression(one.storage, one.literal).value() == 0x0123456789abcdefULL);
+    VCHECK(Expression(one.storage, one.literal).value().low == 0x0123456789abcdefULL);
 }
 /* a literal's payload read as a call's */
 void literal_read_as_call(OneLiteral &one)
@@ -586,7 +586,7 @@ struct Operands {
         assignment = storage.expressions.append(record);
         record = zeroed<Storage::ExpressionRecord>();
         record.kind = ExpressionKind::DependentMember;
-        record.payload.unresolved.in.object = leaves[3];
+        record.payload.member_name.object = leaves[3];
         member = storage.expressions.append(record);
     }
     /* `e`'s operands are `expected`, in order */

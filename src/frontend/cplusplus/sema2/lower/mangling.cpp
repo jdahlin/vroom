@@ -605,8 +605,8 @@ void Mangler::template_arg(TemplateArgument argument, bool exact)
         type(context.bound_type(argument.type));
         return;
     case TemplateArgumentKind::Value:
-        value_argument(context.bound_type(argument.type), argument.value(),
-                       exact);
+        value_argument(context.bound_type(argument.type),
+                       context.value_of(argument), exact);
         return;
     /* [abi:mangle.template-arg]: "<template-arg> ::= X <expression>
        E", of a template parameter its <template-param> */
@@ -625,6 +625,21 @@ void Mangler::template_arg(TemplateArgument argument, bool exact)
     case TemplateArgumentKind::Template:
         template_name(context.named_template(argument));
         return;
+    /* [impl.clang]: an <unresolved-name>, sr <type> <source-name> */
+    case TemplateArgumentKind::DependentTemplate: {
+        Type member = context.bound_type(argument.type);
+        if (template_prefix(member))
+            return;
+        auto named = member.as_dependent_name();
+        unresolved_scope(named->qualifier, {});
+        source_name(named->name);
+        /* (and a candidate, as a <template-prefix> of it is) */
+        candidates.append({.is_type = true,
+                           .type = argument.type,
+                           .leveled = in_constraint,
+                           .prefix = true});
+        return;
+    }
     /* [abi:mangle.template-arg]: "<template-arg> ::= J <template-arg>*
        E", an argument pack */
     case TemplateArgumentKind::Pack:
@@ -824,6 +839,54 @@ void Mangler::non_type_parameter_type(const TemplateParameter &parameter)
     type(context.bound_type(parameter.type));
 }
 
+/* the qualifier and name of a member of a dependent type, and the
+   arguments of its template-id; of one with arguments, the
+   <template-prefix> before them is a substitution candidate of its own */
+void Mangler::dependent_member(const Type::DependentNameParts &parts)
+{
+    if (!parts.arguments) {
+        nested_prefix(parts.qualifier);
+        source_name(parts.name);
+        return;
+    }
+    Type named = context.dependent_name_type(parts.qualifier, parts.name, {});
+    if (!template_prefix(named)) {
+        nested_prefix(parts.qualifier);
+        source_name(parts.name);
+        candidates.append({.is_type = true,
+                           .type = named.stored(),
+                           .leveled = in_constraint,
+                           .prefix = true});
+    }
+    written_args(context.specialization(*parts.arguments), 0, UINT32_MAX);
+}
+
+/* ... `named` written before as a <template-prefix> */
+bool Mangler::template_prefix(Type named)
+{
+    if (in_full)
+        return false;
+    Restore<bool> by_index(context.equivalent_by_index, !in_constraint);
+    size_t number = 0;
+    for (const Candidate &candidate : candidates) {
+        if (candidate.prefix &&
+            equivalent(context, context.bound_type(candidate.type), named) ==
+                Equivalence::Same) {
+            writer.substitution(number);
+            return true;
+        }
+        number++;
+    }
+    return false;
+}
+
+void Mangler::dependent_unqualified(const Type::DependentNameParts &parts)
+{
+    source_name(parts.name);
+    if (parts.arguments)
+        written_args(context.specialization(*parts.arguments), 0, UINT32_MAX);
+}
+
 void Mangler::written_args(Specialization written, uint32_t from,
                            uint32_t count)
 {
@@ -925,11 +988,22 @@ void Mangler::concept_name(Expression constraint)
 }
 
 /* [abi:mangling.literal]: "<expr-primary> ::= L <type> <value number> E" */
-void Mangler::expr_primary(Type of, uint64_t value)
+void Mangler::expr_primary(Type of, ConstantValue held)
 {
     writer.write(itanium::Terminal::LExprPrimary);
     type(of);
     FundamentalType representation = of.representation();
+    if (has_two_words(representation)) {
+        common::Int128 number = context.integer_of(held, representation);
+        bool negative = context.is_signed(representation) && number < 0;
+        auto magnitude = static_cast<common::UInt128>(number);
+        if (negative)
+            magnitude = 0 - magnitude;
+        writer.value_number(negative, magnitude);
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    }
+    uint64_t value = held.low;
     unsigned width = context.width(representation);
     if (context.is_signed(representation) && width < 64 &&
         (value >> (width - 1) & 1) != 0)
@@ -1268,7 +1342,7 @@ bool Mangler::substitution(Type written)
     Restore<bool> by_index(context.equivalent_by_index, !in_constraint);
     size_t number = 0;
     for (const Candidate &candidate : candidates) {
-        if (candidate.is_type &&
+        if (candidate.is_type && !candidate.prefix &&
             (!levels || candidate.leveled == in_constraint) &&
             (candidate.type == written.stored() ||
              (dependent &&
@@ -1283,7 +1357,7 @@ bool Mangler::substitution(Type written)
         return false;
     number = 0;
     for (const Candidate &candidate : candidates) {
-        if (candidate.is_type) {
+        if (candidate.is_type && !candidate.prefix) {
             Type earlier = context.bound_type(candidate.type);
             if (may_name_expression(earlier) &&
                 same_encoding(earlier, written)) {
@@ -1571,8 +1645,7 @@ void Mangler::nested_prefix(Type qualifier)
     if (auto inner = qualifier.as_dependent_name()) {
         if (substitution(qualifier))
             return;
-        nested_prefix(inner->qualifier);
-        source_name(inner->name);
+        dependent_member(*inner);
         candidates.append({.is_type = true,
                            .type = qualifier.stored(),
                            .leveled = in_constraint});
@@ -1741,6 +1814,14 @@ void Mangler::type(Type written)
         return;
     }
     if (written.form() == TypeForm::Fundamental && !qualified) {
+        /* [impl.clang]: arm64's __bf16 is AAPCS64's vendor type, which is
+           no substitution */
+        if (written.fundamental_type() == FundamentalType::Bfloat16 &&
+            !context.is_x86_64()) {
+            writer.write(itanium::Terminal::UVendorType);
+            writer.source_name("__bf16", 6);
+            return;
+        }
         writer.write(builtin(written.fundamental_type()));
         return;
     }
@@ -1817,6 +1898,14 @@ void Mangler::compound_type(Type written)
         type(complex->part());
         return;
     }
+    /* [abi:mangling-type]'s vendor extended type qualifier, as clang
+       mangles _Atomic(T) ([ext:clang_atomic]) */
+    if (auto atomic = written.as_atomic()) {
+        writer.write(itanium::Terminal::UVendorQualifier);
+        writer.source_name("_Atomic", strlen("_Atomic"));
+        type(atomic->value());
+        return;
+    }
     /* [abi:mangling-type], [impl.clang]: a vector is Dv, its number of
        elements (or an expression between underscores), _ and the element
        type; either kind of vector the same */
@@ -1878,9 +1967,21 @@ void Mangler::compound_type(Type written)
        dependent template-id's class, its <template-prefix> and
        <template-args>): typename T::type is NT_4typeE */
     if (auto dependent = written.as_dependent_name()) {
+        switch (dependent->keyword) {
+        case ElaboratedKeyword::None:
+            break;
+        case ElaboratedKeyword::Class:
+            writer.write(itanium::Terminal::TsElaboratedClass);
+            break;
+        case ElaboratedKeyword::Union:
+            writer.write(itanium::Terminal::TuElaboratedUnion);
+            break;
+        case ElaboratedKeyword::Enum:
+            writer.write(itanium::Terminal::TeElaboratedEnum);
+            break;
+        }
         writer.write(itanium::Terminal::NNestedName);
-        nested_prefix(dependent->qualifier);
-        source_name(dependent->name);
+        dependent_member(*dependent);
         writer.write(itanium::Terminal::EEnd);
         return;
     }
@@ -1931,7 +2032,12 @@ void Mangler::function_type(FunctionType function)
        of the implicit object parameter's", and the ref-qualifier last */
     FunctionQualifiers of = function.qualifiers();
     cv_qualifiers(of.cv);
-    if (of.non_throwing)
+    if (of.dependent_noexcept) {
+        /* <exception-spec> ::= DO <expression> E */
+        writer.write(itanium::Terminal::DOComputedNoexcept);
+        expression(context.expression(function.dependent_exception()));
+        writer.write(itanium::Terminal::EEnd);
+    } else if (of.non_throwing)
         writer.write(itanium::Terminal::DoNonThrowing);
     writer.write(itanium::Terminal::FFunctionType);
     Restore<uint32_t> nested(prototypes, prototypes + 1);

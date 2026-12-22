@@ -173,65 +173,21 @@ void Lowering::contents(Symbol symbol, ConstantView kept, Location at)
                                                            relocations.size()));
 }
 
-/* [expr.reinterpret.cast]/5: the pointer an integer constant makes, a
-   number with no object */
-Optional<uint64_t> Lowering::numbered_address(Expression e)
+/* the addresses among `made`'s bytes as relocations; none: one has no
+   symbol (refused) */
+bool Lowering::relocate(const StaticBytes &made,
+                        OwnedArray<cc::RawRelocation> &relocations)
 {
-    while (e.kind() == ExpressionKind::Conversion &&
-           (e.conversion() == ConversionKind::Qualification ||
-            e.conversion() == ConversionKind::Identity ||
-            e.conversion() == ConversionKind::Pointer ||
-            e.conversion() == ConversionKind::PointerFromVoid ||
-            e.conversion() == ConversionKind::PointerToVoid))
-        e = e.operand();
-    if (e.kind() != ExpressionKind::Conversion ||
-        e.conversion() != ConversionKind::IntegralToPointer)
-        return none_value;
-    auto number = constant(e.operand());
-    if (!number)
-        return none_value;
-    return context
-        .converted_value(static_cast<uint64_t>(*number),
-                         e.operand().type().representation(),
-                         FundamentalType::UnsignedLongLongInt)
-        .value;
-}
-
-/* [impl.clang]: a constant address converted to an integer as wide
-   ([expr.reinterpret.cast]/4) is data, a relocation, though no constant
-   expression */
-bool Lowering::address_number(Variable v, Expression e, const OwnedBuffer &name,
-                              ObjectLinkage linkage)
-{
-    while (e.kind() == ExpressionKind::Conversion &&
-           (e.conversion() == ConversionKind::Integral ||
-            e.conversion() == ConversionKind::Identity) &&
-           context.layout(e.type())->size == 8)
-        e = e.operand();
-    if (e.kind() != ExpressionKind::Conversion ||
-        e.conversion() != ConversionKind::PointerToIntegral ||
-        context.layout(e.type())->size != 8 ||
-        context.layout(v.type())->size != 8)
-        return false;
-    EvaluationResult result = initialization.evaluate(e.operand());
-    if (result.status != EvaluationStatus::Value)
-        return false;
-    ConstantAddress address = ConstantAddress::from_value(result.value);
-    if (address.is_null() || address.base() == ConstantAddress::Base::Object)
-        return false;
-    auto target = designated_symbol(address, e.where());
-    if (!target)
-        return false;
-    cc::RawRelocation relocation{.offset = 0,
-                                 .reference = target->reference(),
-                                 .addend = address.offset(),
-                                 .size = 8,
-                                 .image_relative = false};
-    std::array<uint8_t, 8> bytes{};
-    symbols[v.index()] =
-        back_end.object(name.data(), name.size(), 8, 8, false, linkage);
-    back_end.contents(*symbols[v.index()], bytes.data(), bytes.size(),
-                      CheckedSpan<const cc::RawRelocation>(&relocation, 1));
+    for (const StaticBytes::Address &address : made.addresses) {
+        auto target = designated_symbol(address.at, address.where);
+        if (!target)
+            return false;
+        relocations.append({.offset = address.offset,
+                            .reference = target->reference(),
+                            .addend = address.at.offset(),
+                            .size = 8,
+                            .image_relative = false});
+    }
     return true;
 }
 
@@ -267,11 +223,17 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
             return StaticInitialization::Constant;
         }
     auto initializer = v.initializer();
+    /* (a pointer that is a number) */
+    StaticBytes folded;
     if (initializer && scalar && *scalar == Scalar::Ptr && !type.as_reference())
-        if (auto number = numbered_address(*initializer)) {
+        if (conditions.static_data(*initializer, type, folded) &&
+            folded.addresses.empty()) {
+            uint64_t number = 0;
+            memcpy(&number, folded.bytes.data(), folded.bytes.size());
             symbols[v.index()] = back_end.defined_object(
-                name.data(), name.size(), *scalar,
-                static_cast<int64_t>(*number), type.is_const(), linkage);
+                name.data(), name.size(), *scalar, static_cast<int64_t>(number),
+                type.is_const(), linkage);
+            objects_named(*initializer);
             return StaticInitialization::Constant;
         }
     /* [dcl.init]/7: (an array of) a class whose default constructor is
@@ -299,19 +261,32 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
                                 "lowering this constexpr variable's object");
                 return StaticInitialization::Refused;
             }
-            if (scalar && *scalar != Scalar::Ptr) {
-                /* [impl.clang]: data, too, when it is constant to an
-                   evaluation that is not manifestly one ([meta.const.eval]) */
-                if (auto known = decided(*initializer)) {
+            /* [impl.clang]: data, too, when it folds */
+            if (!type.as_reference() &&
+                conditions.static_data(*initializer, type, folded)) {
+                OwnedArray<cc::RawRelocation> relocations;
+                if (!relocate(folded, relocations))
+                    return StaticInitialization::Refused;
+                objects_named(*initializer);
+                if (scalar && *scalar != Scalar::Ptr && relocations.empty()) {
+                    uint64_t bits = 0;
+                    memcpy(&bits, folded.bytes.data(), folded.bytes.size());
+                    int64_t known = held_value(type, bits);
                     symbols[v.index()] = back_end.defined_object(
-                        name.data(), name.size(), *scalar, *known,
+                        name.data(), name.size(), *scalar, known,
                         type.is_const(), linkage);
                     if (type.is_const() && !type.is_volatile())
-                        late_constants.append({.of = v, .value = *known});
+                        late_constants.append({.of = v, .value = known});
                     return StaticInitialization::Constant;
                 }
-                if (address_number(v, *initializer, name, linkage))
-                    return StaticInitialization::Constant;
+                symbols[v.index()] =
+                    back_end.object(name.data(), name.size(), layout.size,
+                                    layout.alignment, false, linkage);
+                back_end.contents(*symbols[v.index()], folded.bytes.data(),
+                                  folded.bytes.size(),
+                                  CheckedSpan<const cc::RawRelocation>(
+                                      relocations.data(), relocations.size()));
+                return StaticInitialization::Constant;
             }
             symbols[v.index()] =
                 back_end.object(name.data(), name.size(), layout.size,
@@ -320,7 +295,8 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
             return StaticInitialization::Dynamic;
         }
     }
-    if (scalar && *scalar != Scalar::Ptr) {
+    if (scalar && *scalar != Scalar::Ptr &&
+        !(initializer && has_two_words(type.atomic_value().representation()))) {
         int64_t value = zero_value(type);
         if (initializer)
             value = held_value(type, v.constant_value());
@@ -337,6 +313,15 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
     symbols[v.index()] = symbol;
     if (!initializer) {
         zero_contents(symbol, type);
+        return StaticInitialization::Constant;
+    }
+    /* (a _Float16 or __bf16 is no scalar of VIR's: its two bytes) */
+    if (is_half(wide_kind(type))) {
+        std::array<uint8_t, 2> bytes{};
+        uint16_t bits = context.half_storage(
+            v.constant_value(), type.atomic_value().representation());
+        memcpy(bytes.data(), &bits, sizeof bits);
+        back_end.contents(symbol, bytes.data(), bytes.size(), {});
         return StaticInitialization::Constant;
     }
     if (type.as_member_pointer()) {
@@ -356,8 +341,8 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
     Restore<ObjectLinkage> linked(naming_linkage, ObjectLinkage::Internal);
     if (linkage == ObjectLinkage::Vague)
         naming_linkage = linkage;
-    if (type.as_class() || type.as_array() || type.as_vector() ||
-        is_wide(type)) {
+    if (type.atomic_value().as_class() || type.as_array() || type.as_vector() ||
+        has_two_words(type.atomic_value().representation())) {
         contents(
             symbol,
             context.constants.kept(static_cast<uint32_t>(v.constant_value())),

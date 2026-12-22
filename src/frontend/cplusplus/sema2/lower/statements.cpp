@@ -279,8 +279,8 @@ void Lowering::decided_switch(Statement s, uint64_t known, uint32_t mark,
 {
     using codegen::gen::Label;
     struct Match {
-        uint64_t known;
-        bool is_signed;
+        uint64_t known = 0;
+        bool is_signed = false;
         Optional<Statement> matched, fallback;
         bool within(uint64_t first, uint64_t last) const
         {
@@ -295,7 +295,8 @@ void Lowering::decided_switch(Statement s, uint64_t known, uint32_t mark,
             if (label.is_default())
                 fallback = label;
             auto first = label.case_value();
-            if (first && within(*first, label.case_last().value_or(*first)))
+            if (first &&
+                within(first->low, label.case_last().value_or(*first).low))
                 matched = label;
         }
     };
@@ -328,6 +329,46 @@ void Lowering::decided_switch(Statement s, uint64_t known, uint32_t mark,
     end_scope(mark, b);
 }
 
+/* [stmt.switch]/5 of a __int128: a machine switch has no operand of that
+   width, so each label's range is compared in turn */
+void Lowering::wide_dispatch(Value value, Type type,
+                             codegen::gen::Label fallback, FunctionBuilder &b)
+{
+    using codegen::gen::Compare;
+    using codegen::gen::Label;
+    Value bound = temporary(type, b);
+    for (uint32_t i = case_base; i < case_labels.size(); i++) {
+        auto begins = case_labels[i].label.case_value();
+        if (!begins)
+            continue;
+        ConstantValue ends = case_labels[i].label.case_last().value_or(*begins);
+        Label next = b.label();
+        Compare first = Compare::Eq;
+        /* (a range is above its first and then not above its last) */
+        if (!(ends == *begins))
+            first = Compare::Ge;
+        store_wide(
+            bound, b.integer(vir::Type::I64, static_cast<int64_t>(begins->low)),
+            b.integer(vir::Type::I64, static_cast<int64_t>(begins->high)),
+            false, b);
+        Value matched = wide_compare(first, value, bound, type, b);
+        if (first == Compare::Ge) {
+            Label above = b.label();
+            b.branch_if(matched, above, next);
+            b.place(above);
+            store_wide(
+                bound,
+                b.integer(vir::Type::I64, static_cast<int64_t>(ends.low)),
+                b.integer(vir::Type::I64, static_cast<int64_t>(ends.high)),
+                false, b);
+            matched = wide_compare(Compare::Le, value, bound, type, b);
+        }
+        b.branch_if(matched, case_labels[i].at, next);
+        b.place(next);
+    }
+    b.branch(fallback);
+}
+
 /* [stmt.switch]/5: the condition evaluated, then a jump to the matching
    case label, else to the default label, else past the statement */
 void Lowering::switch_statement(Statement s, FunctionBuilder &b)
@@ -338,6 +379,12 @@ void Lowering::switch_statement(Statement s, FunctionBuilder &b)
         statement(*init, b);
     Expression condition = *s.loop_condition();
     Optional<Scalar> scalar = scalar_of(condition.type());
+    bool wide = is_wide(condition.type());
+    if (wide) {
+        scalar = Scalar::U64;
+        if (context.is_signed(condition.type().representation()))
+            scalar = Scalar::I64;
+    }
     if (!scalar) {
         refuse(condition.where(), "stmt.switch", "a condition of this type");
         return;
@@ -346,7 +393,8 @@ void Lowering::switch_statement(Statement s, FunctionBuilder &b)
        statements only another label leads to made */
     Restore<bool> outer_decided(case_decided, false);
     Restore<Optional<Statement>> outer_taken(case_taken, none_value);
-    if (auto known = decided(condition)) {
+    /* (a __int128's labels may differ in the word a known value lacks) */
+    if (auto known = decided(condition); known && !wide) {
         case_decided = true;
         decided_switch(s, static_cast<uint64_t>(*known), mark, b);
         return;
@@ -360,7 +408,7 @@ void Lowering::switch_statement(Statement s, FunctionBuilder &b)
     if (bytes == 8)
         selector_scalar = Scalar::I64;
     Value selector = value;
-    if (*scalar != selector_scalar)
+    if (!wide && *scalar != selector_scalar)
         selector = b.convert(value, *scalar, selector_scalar);
     uint64_t mask = ~uint64_t{0};
     if (bytes < 8)
@@ -384,32 +432,38 @@ void Lowering::switch_statement(Statement s, FunctionBuilder &b)
     };
     Collect collect{.labels = case_labels, .b = b, .fallback = &fallback};
     each_case(s.body(), collect);
-    OwnedArray<SwitchArm> arms;
-    for (uint32_t i = case_base; i < case_labels.size(); i++) {
-        auto first = case_labels[i].label.case_value();
-        if (!first)
-            continue;
-        uint64_t last = case_labels[i].label.case_last().value_or(*first);
-        Label target = case_labels[i].at;
-        bool is_empty = last < *first;
-        if (is_signed)
-            is_empty =
-                static_cast<int64_t>(last) < static_cast<int64_t>(*first);
-        if (is_empty)
-            continue;
-        /* (an arm's values are unsigned: a range over zero is two) */
-        uint64_t low = *first & mask;
-        uint64_t high = last & mask;
-        if (low > high) {
-            arms.append({.lo = low, .hi = mask, .target = target});
-            low = 0;
+    if (wide) {
+        wide_dispatch(value, condition.type(), fallback, b);
+    } else {
+        OwnedArray<SwitchArm> arms;
+        for (uint32_t i = case_base; i < case_labels.size(); i++) {
+            auto begins = case_labels[i].label.case_value();
+            if (!begins)
+                continue;
+            uint64_t first = begins->low;
+            uint64_t last =
+                case_labels[i].label.case_last().value_or(*begins).low;
+            Label target = case_labels[i].at;
+            bool is_empty = last < first;
+            if (is_signed)
+                is_empty =
+                    static_cast<int64_t>(last) < static_cast<int64_t>(first);
+            if (is_empty)
+                continue;
+            /* (an arm's values are unsigned: a range over zero is two) */
+            uint64_t low = first & mask;
+            uint64_t high = last & mask;
+            if (low > high) {
+                arms.append({.lo = low, .hi = mask, .target = target});
+                low = 0;
+            }
+            arms.append({.lo = low, .hi = high, .target = target});
         }
-        arms.append({.lo = low, .hi = high, .target = target});
+        std::sort(
+            arms.begin(), arms.end(),
+            [](const SwitchArm &x, const SwitchArm &y) { return x.lo < y.lo; });
+        b.switch_on(selector, fallback, arms.begin(), arms.size());
     }
-    std::sort(
-        arms.begin(), arms.end(),
-        [](const SwitchArm &x, const SwitchArm &y) { return x.lo < y.lo; });
-    b.switch_on(selector, fallback, arms.begin(), arms.size());
     /* (continue is the enclosing loop's: jump_out passes this one over) */
     jump_targets.append({.break_to = exit,
                          .continue_to = exit,

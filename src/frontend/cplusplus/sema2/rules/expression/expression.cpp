@@ -76,7 +76,11 @@ Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
         },
         [&](SimpleTemplateId e) -> Result { return template_id(e); },
         [&](OperatorTemplateId e) -> Result {
-            return context.not_yet(e, "temp.names", "a template-id");
+            SyntaxElement id = syntax::unqualified_name(e).name;
+            auto found = NameLookup(context).unqualified(context.name(id), id);
+            if (!found)
+                return found.failure();
+            return overload_set(e, *found, SyntaxElement(e), none_value);
         },
         [&](LambdaExpression e) -> Result {
             return LambdaRules(context).expression(e);
@@ -181,7 +185,7 @@ Analysed<Expression> ExpressionRules::variable_template_id(
     if (auto first = found.first())
         of = first->as_template();
     if (!of || of->templated() != DeclarationKind::Variable)
-        return overload_set(written, found, written);
+        return overload_set(written, found, SyntaxElement(written), none_value);
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (SyntaxElement list = written.template_id().arguments())
         template_argument_items(list, &items);
@@ -302,13 +306,16 @@ Expression ExpressionRules::dependent_base_member(SyntaxElement id)
     Name name = context.name(id);
     if (this_object())
         if (auto object = this_expression(at))
-            return new (context) DependentMemberNode(at, *object, name, true);
+            return new (context) DependentMemberNode(
+                at, *object,
+                context.dependent_name_type(Type::placeholder(), name), true);
     Optional<Class> of;
     for (Optional<Scope> s = context.scope(); s && !of; s = s->enclosing())
         if (auto owner = s->owner())
             of = owner->as_class();
-    return new (context) DependentScopeNameNode(id, Type::of_class(*of), name,
-                                                WrittenQualifier());
+    return new (context) DependentScopeNameNode(
+        id, context.dependent_name_type(Type::of_class(*of), name),
+        WrittenQualifier());
 }
 
 /* [expr.prim.id.unqual]/2, [expr.prim.id.qual]/2: the entity a lookup
@@ -410,36 +417,44 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
         return overload_set(identifier, found, none_value);
     if (function->object_class())
         return non_static_named(identifier);
-    if (Checked checked = not_deleted(context.location(identifier), *function);
-        !checked)
+    return function_value(context.location(identifier), *function);
+}
+
+/* [expr.prim.id.unqual]/2: the function `function`, the only declaration
+   of its name found */
+Analysed<Expression> ExpressionRules::function_value(Location at,
+                                                     Function function)
+{
+    if (function.object_class())
+        return context.ill_formed(at, "expr.prim.id",
+                                  "reference to non-static member function "
+                                  "must be called");
+    if (Checked checked = not_deleted(at, function); !checked)
         return checked.failure();
-    auto satisfied = TemplateRules(context).satisfies(
-        *function, context.location(identifier));
+    auto satisfied = TemplateRules(context).satisfies(function, at);
     if (!satisfied)
         return satisfied.failure();
     if (!*satisfied)
-        return unsatisfied(context.location(identifier), *function);
-    if (Checked checked = EnableIfRules(context).addressable(
-            context.location(identifier), *function);
+        return unsatisfied(at, function);
+    if (Checked checked = EnableIfRules(context).addressable(at, function);
         !checked)
         return checked.failure();
     /* [except.spec]/13.1: "in an expression, the function is the unique
        lookup result": its type has the exception specification */
-    if (Checked known = TemplateRules(context).exception_needed(*function);
+    if (Checked known = TemplateRules(context).exception_needed(function);
         !known)
         return known.failure();
-    if (function->parameters().exception_state() != ExceptionState::Known)
-        return exception_unknown(context.location(identifier), *function);
-    if (Checked deduced = DeclarationRules(context).return_deduced(
-            context.location(identifier), *function);
+    if (function.parameters().exception_state() != ExceptionState::Known)
+        return exception_unknown(at, function);
+    if (Checked deduced =
+            DeclarationRules(context).return_deduced(at, function);
         !deduced)
         return deduced.failure();
     /* [temp.inst]/4: named where its definition is needed */
-    if (Checked defined =
-            TemplateRules(context).use(*function, context.location(identifier));
+    if (Checked defined = TemplateRules(context).use(function, at);
         !defined && defined.failure().why != Failure::Diagnosed)
         return defined.failure();
-    return new (context) FunctionName(identifier, *function);
+    return new (context) FunctionName(at, function);
 }
 
 /* [expr.prim.id]/2: "An id-expression that denotes a non-static data member
@@ -473,12 +488,12 @@ Failed ExpressionRules::unsatisfied(Location at, Function f)
    determined based on the target type required in the context (if any)" */
 Analysed<Expression>
 ExpressionRules::overload_set(SyntaxElement at, LookupResult found,
-                              Optional<SimpleTemplateId> written,
+                              Optional<SyntaxElement> written,
                               Optional<Location> address_of_member)
 {
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (written)
-        if (SyntaxElement list = written->template_id().arguments())
+        if (SyntaxElement list = syntax::unqualified_name(*written).arguments)
             template_argument_items(list, &items);
     ScratchFrame<TemplateArgument> given(context.scratch);
     ExplicitEnds ends{};
@@ -537,8 +552,14 @@ ExpressionRules::overload_set(SyntaxElement at, LookupResult found,
 bool ExpressionRules::is_unknown_specialization(QualifiedRegion region) const
 {
     if (region.kind() != QualifiedRegion::Kind::Class ||
-        !region.members().is_templated() ||
-        Type::of_class(*region.owner()->as_class()).is_complete())
+        !region.members().is_templated())
+        return false;
+    /* /6: the current instantiation's member its dependent bases may
+       have */
+    Class c = *region.owner()->as_class();
+    if (c.is_pattern() && c.dependent_base_count())
+        return true;
+    if (Type::of_class(c).is_complete())
         return false;
     for (Optional<Scope> at = context.scope(); at; at = at->enclosing())
         if (*at == region.members())
@@ -559,48 +580,75 @@ bool ExpressionRules::is_unknown_specialization(QualifiedRegion region) const
  */
 Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
 {
-    SyntaxElement identifier = written.identifier();
-    /* [temp.names]/1: N::v<A>, a variable template of a namespace */
     SyntaxElement unqualified = written.unqualified_id();
-    if (!identifier && unqualified && names_function(unqualified))
+    if (!unqualified)
+        unqualified = written.identifier();
+    if (!unqualified)
+        unqualified = syntax::template_of_qualified_id(written);
+    if (!unqualified)
+        return context.not_yet(written, "expr.prim.id.qual",
+                               "a qualified-id of other than an identifier");
+    syntax::UnqualifiedName parts = syntax::unqualified_name(unqualified);
+    auto named = qualifier(context, written.nested_name_specifier());
+    if (!named)
+        return named.failure();
+    /* [temp.dep.expr]/3: of a dependent qualifier, what it names is known
+       at instantiation */
+    if (named->dependent) {
+        auto member = DeclarationRules(context).written_member_name(
+            *named->dependent, parts);
+        if (!member)
+            return member.failure();
+        return new (context)
+            DependentScopeNameNode(parts.name, *member, named->written);
+    }
+    /* [temp.names]/1: N::v<A>, a variable template of a namespace */
+    SyntaxElement identifier = written.identifier();
+    if (!identifier && !parts.template_id && names_function(unqualified))
         identifier = unqualified;
-    if (!identifier && unqualified &&
+    /* [temp.names]/1: N::operator+<T> */
+    if (!identifier && parts.template_id && !unqualified.is_token() &&
+        unqualified.kind() == SyntaxKind::TemplateId) {
+        auto found = QualifiedNameRules(context).lookup(
+            *named->region, context.name(parts.name), parts.name);
+        if (!found)
+            return found.failure();
+        if (found->empty())
+            return not_found_in(context, parts.name, *named->region, "member");
+        return overload_set(unqualified, *found, unqualified, none_value);
+    }
+    if (!identifier && !unqualified.is_token() &&
         unqualified.kind() == SyntaxKind::SimpleTemplateId) {
         SimpleTemplateId id(unqualified);
         SyntaxElement template_name = id.template_id().name();
-        auto named = qualifier(context, written.nested_name_specifier());
-        if (!named)
-            return named.failure();
-        if (named->dependent)
-            return context.not_yet(written, "temp.dep.expr",
-                                   "a template-id of a dependent qualifier");
         auto found = QualifiedNameRules(context).lookup(
             *named->region, context.name(template_name), template_name);
         if (!found)
             return found.failure();
+        /* [temp.dep.type]/6: a member of an unknown specialization */
+        if (found->empty() && is_unknown_specialization(*named->region)) {
+            auto member = DeclarationRules(context).written_member_name(
+                Type::of_class(*named->region->owner()->as_class()), parts);
+            if (!member)
+                return member.failure();
+            return new (context)
+                DependentScopeNameNode(parts.name, *member, named->written);
+        }
         if (found->empty())
             return not_found_in(context, template_name, *named->region,
                                 "member");
         ScratchFrame<SyntaxElement> names(context.scratch);
-        syntax::NestedNameParts parts = syntax::nested_name_components(
+        syntax::NestedNameParts levels = syntax::nested_name_components(
             SyntaxRef(written.nested_name_specifier()), &names);
         return variable_template_id(
             id, *found,
             {.levels = static_cast<uint8_t>(names.size()),
-             .global = parts.global});
+             .global = levels.global});
     }
     if (!identifier)
         return context.not_yet(written, "expr.prim.id.qual",
                                "a qualified-id of other than an identifier");
-    auto named = qualifier(context, written.nested_name_specifier());
-    if (!named)
-        return named.failure();
     Name name = context.name(identifier);
-    /* [temp.dep.expr]/3: of a dependent qualifier, what it names is known
-       at instantiation */
-    if (named->dependent)
-        return new (context) DependentScopeNameNode(
-            identifier, *named->dependent, name, named->written);
     Optional<QualifiedRegion> region = named->region;
     auto found = QualifiedNameRules(context).lookup(*region, name, identifier);
     if (!found)
@@ -609,7 +657,9 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
        so far: "a member of an unknown specialization" */
     if (found->empty() && is_unknown_specialization(*region))
         return new (context) DependentScopeNameNode(
-            identifier, Type::of_class(*region->owner()->as_class()), name,
+            identifier,
+            context.dependent_name_type(
+                Type::of_class(*region->owner()->as_class()), name),
             named->written);
     if (found->empty())
         return not_found_in(context, identifier, *region, "member");
@@ -622,14 +672,15 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     if (region->kind() == QualifiedRegion::Kind::Class &&
         !found->first()->as_enumerator() && !found->first()->as_variable() &&
         !found->first()->as_function() && !found->first()->as_template() &&
-        (!found->first()->as_data_member() || context.unevaluated))
+        !found->first()->as_data_member())
         return context.not_yet(written, "expr.prim.id.qual",
                                "a qualified-id naming a member of a class");
     /* [expr.ref]/7: the implicit (*this) is converted to the naming class,
        of which the member's class may be one base of several */
     auto data_member = found->first()->as_data_member();
-    if (data_member && !context.unevaluated && !found->base_using() &&
-        implies_object(*data_member)) {
+    /* [expr.prim.id]/2.3: in an unevaluated operand, of no object */
+    if (data_member && !found->base_using() &&
+        (context.unevaluated || implies_object(*data_member))) {
         Location place = context.location(identifier);
         auto object = implicit_object(place, *data_member);
         if (!object)
@@ -665,13 +716,19 @@ ExpressionRules::made_dependent(Location at, DependentForm form, uint8_t op,
 
 /* the punctuator of a unary operator */
 /* [temp.dep.expr]/3: a variable's name; of an array of unknown bound whose
-   initializer is dependent, its type is the instantiation's */
+   initializer is dependent, or a static data member of the current
+   instantiation's, its type is the instantiation's */
 Expression ExpressionRules::variable_name(Expression name, Variable variable)
 {
     auto array = variable.type().as_array();
+    if (!array || array->has_bound())
+        return name;
     auto initializer = variable.initializer();
-    if (!array || array->has_bound() || !initializer ||
-        initializer->kind() != ExpressionKind::Dependent)
+    Optional<Class> member_of;
+    if (auto owner = variable.scope().owner())
+        member_of = owner->as_class();
+    if ((!initializer || initializer->kind() != ExpressionKind::Dependent) &&
+        !(member_of && member_of->is_pattern()))
         return name;
     return context.rebuilt(name, {}, context.dependent_type(), variable);
 }
@@ -792,7 +849,7 @@ ExpressionRules::built_in_address_or_indirection(Location at, bool star,
                                    "has another alignment");
         /* [class.bit]/3: "The address-of operator & shall not be applied
            to a bit-field" */
-        if (auto field = designated_bit_field(operand))
+        if (designates_bit_field(operand))
             return context.ill_formed(at, "class.bit",
                                       "address of bit-field requested");
         if (designates_lane(operand))
@@ -909,8 +966,6 @@ ExpressionRules::unary_values(Location at, UnaryOperator op, Expression operand)
        unscoped enumeration type"; /10: "The operand of ~ shall have
        integral or unscoped enumeration type" */
     if (type.is_floating_point() && op != UnaryOperator::Complement) {
-        if (auto unmodelled = unmodelled_floating(type.fundamental_type()))
-            return context.not_yet(at, "expr.unary.op", unmodelled->operation);
         return new (context) UnaryExpression(at, op, operand_value, type);
     }
     if (!type.is_integral())

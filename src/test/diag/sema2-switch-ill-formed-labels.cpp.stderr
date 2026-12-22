@@ -1,0 +1,14 @@
+sema2-switch-ill-formed-labels.cpp:8:10: error: case value evaluates to 1099511627776, which cannot be narrowed to type 'int' [stmt.switch]
+sema2-switch-ill-formed-labels.cpp:12:10: error: duplicate case value '3' [stmt.switch]
+sema2-switch-ill-formed-labels.cpp:10:10: note: previous case defined here
+sema2-switch-ill-formed-labels.cpp:14:10: error: duplicate case value '7' [stmt.switch]
+sema2-switch-ill-formed-labels.cpp:16:10: note: previous case defined here
+sema2-switch-ill-formed-labels.cpp:25:10: error: duplicate case value '8' [stmt.switch]
+sema2-switch-ill-formed-labels.cpp:24:10: note: previous case defined here
+sema2-switch-ill-formed-labels.cpp:26:10: error: duplicate case value '9' [stmt.switch]
+sema2-switch-ill-formed-labels.cpp:25:10: note: previous case defined here
+sema2-switch-ill-formed-labels.cpp:33:42: warning: incremented enumerator value 340282366920938463463374607431768211456 is not representable in the largest integer type [-Wenum-too-large]
+sema2-switch-ill-formed-labels.cpp:33:6: warning: enumeration values exceed range of largest integer [-Wenum-too-large]
+sema2-switch-ill-formed-labels.cpp:38:14: warning: implicit conversion from 'const long' to 'int' changes value from 4294967296 to 0 [-Wconstant-conversion]
+sema2-switch-ill-formed-labels.cpp:40:35: warning: implicit conversion from 'const long' to 'const int' changes value from 4294967296 to 0 [-Wconstant-conversion]
+sema2-switch-ill-formed-labels.cpp:44:27: warning: implicit conversion from 'const long' to 'const int' changes value from 4294967296 to 0 [-Wconstant-conversion]

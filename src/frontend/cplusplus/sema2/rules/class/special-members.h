@@ -132,6 +132,9 @@ class SpecialMemberRules
     /* [class.copy.ctor]/14, [class.copy.assign]/12: the implicit
        definition of `f`, a defaulted copy or move member that is used */
     Checked define_defaulted(Function f);
+    Checked define_addressed(Function f);
+    /* clang's note at the use `at` of `f`, whose definition is ill-formed */
+    [[gnu::cold]] void note_first_required(Location at, Function f);
     static bool is_copy_member(Function f);
     /* [class.inhctor.init]: the constructors `c`, just completed, inherits
        through its using-declarations declared (those of a constructor
@@ -188,6 +191,9 @@ class SpecialMemberRules
                                        CvQualifiers from,
                                        Optional<DeletedBecause> *because = {});
     void declare_copy(Class of, CopyMember kind, bool deleted);
+    bool copies_atomic_class(Class c, CopyMember kind);
+    [[gnu::cold]] Failed atomic_member_copied(Location at, DataMember member,
+                                              Expression source);
     /* /8: "the implicitly-declared copy constructor ... X::X(const X&)
        if ...": every subobject's class has one that takes a const */
     bool copies_from_const(Class of, CopyMember kind);

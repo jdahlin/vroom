@@ -123,8 +123,491 @@ functions or overloaded operators, structured bindings and implicit move
 (M2), braced-init-list ranges, variable length arrays outside a local's own
 type, `clang::musttail`, `clang::code_align`, register variables.
 
+## Checkpoint
+
+The rest of the port goes one package after another in one worktree
+(branch `sema2/port-rest`, started at `8012183c62`, 2026-12-22), in this
+order: verification, templates, names, expressions and conversions, constant
+evaluation, builtins and extensions, declarations and initialization, classes
+and overloads, statements with lambdas, exceptions, coroutines and recovery,
+ABI and lowering, a sweep of the whole inventory.  sema1's source decides
+what to implement, not the list of failing programs.  This section is kept
+current; it is where work resumes.
+
+- **Package**: the feature "dependent names" is done (checklist below).
+  Work goes by whole language features, not by comparing sema1 file by file.
+  Before it, templates part 1 of 3 (declaring, specializing, instantiating)
+  was compared with sema1.
+- **Groups done**: verification.  Templates groups 1-3 (member declarations
+  at class instantiation, members defined outside their templates, function
+  and variable template declarations); explicit specialization and
+  instantiation; compared with the manifest's rows judged:
+  `sema/instantiation.cpp`, `sema/template/specializations.cpp`,
+  `sema/template/member-definition.cpp`.  The other files of
+  `sema/template/` are not compared.
+- **Known missing in templates** (each refuses):
+  - `rules/class/class-specifier.cpp`: an explicit specialization written in
+    a class template.  It needs the specialization kept with the template and
+    looked for when the member template of a specialization is specialized.
+  - a member enumeration (any enumeration with a qualified enum-head-name)
+    defined outside its class (`rules/declaration/enum-specifier.cpp`).
+  - a constrained member function template specialized for one
+    specialization of its class: refused because clang rejects it, though
+    [temp.expl.spec] seems to allow it.
+  - friends: `friend void A<T>::f();` with a head of its own
+    (`dependent_member_friend`), a friend member of a dependent class, an
+    access in a class template one of whose specializations is a friend
+    (`rules/class/access.cpp`), a constrained friend template that is only
+    declared, or that two declarations declare, a friend function two
+    specializations define or declare differently.
+  - `rules/initialization/`: an enumeration's and a constructor argument's
+    value-dependent narrowing.
+- **Next action**: `_BitInt` (B1 of "Arithmetic types" below), then
+  `_Complex` (C1); long double, `__float128`, `_Float16`/`__bf16`,
+  `__int128` and atomics (A1) are done.  After the feature: builtins,
+  builtin templates, type traits, source location.
+- **Windows** (2026-12-22): Microsoft's bit-field layout is in
+  (`context/microsoft-layout.cpp`, classes without virtual bases; unnamed
+  bit-fields on both ABIs); `cxx-run --msvc-root -k sema2` has no failure at
+  -O0..3.  A test that needs a feature the target lacks is a program of its
+  own that says why ("Refused for the Microsoft ABI target" below).
+- **Instantiation depth**: `instantiation-depth-1000` passes with a few
+  kilobytes of an 8 MB thread stack to spare; what grows a frame of
+  `instantiate_class` or `instantiate_member` turns it into a refusal.
+- **Left beside the conditional operator**: the `__builtin_common_type`
+  builtin template (traits); `__builtin_constant_p` of an address as a
+  number (builtins); `static_assert((&f) < (&f))` of functions after a
+  declaration on its line is kept as tokens (parser).  No -W warning of
+  comparisons or conditionals is given, as sema1 gives none.
+- **Left in dependent names** (each refuses):
+  - another feature: a friend member template of a dependent class
+    (friends); a local enumeration of dependent values (local entities); a
+    pack expansion in a mem-initializer (variadics); a concept-id or a
+    variable template-id invalid in a constraint (its parameter mapping), a
+    constrained alias template and a dependent type-constraint
+    (constraints); a constrained generic lambda in a template (lambdas).
+  - of this feature, not done: the address of a conversion function beside
+    conversion function templates ([over.over]); a template named without
+    arguments in a class with dependent bases (-fms-compatibility); an
+    invalid requirement in a class template's member ([expr.prim.req]); a
+    lambda default template argument naming a local class object; a member
+    template beside a using-declaration's of the same parameters and another
+    template-head length; a member enumeration of a dependent enum-base
+    declared, then defined, in its class; a member enumeration defined with
+    C linkage; the type of a dependent expression substituted for `auto`
+    (`dcl.spec.auto.postponed-hidden-friend-multi`); a redeclaration whose
+    return type is a dependent expression ([temp.over.link]); a signature
+    with some dependent expressions ([abi:expressions], four programs).
+- **Wrong symbols** (compile, `sema2-run -O0`, seven `abi.mangle-*`-like
+  programs): an alias template written in a signature's expression is
+  expanded; a qualifier's template-id that substitution made a class loses
+  the levels and `E` it was written with (`sr5checkIilE`, clang
+  `sr5checkIilEE`).
+- **Open dependencies**:
+  - parser: `T::T z = x;` as a statement is kept as tokens (ill-formed).
+  - codegen: an explicit instantiation's constructors and destructors are
+    not in clang's C5/D5 comdat groups.
+  - declarations: a qualified enum-head-name is refused outside an explicit
+    specialization; `operator new` with a dependent first parameter is
+    accepted; a second declaration of an aligned typedef-name is refused
+    (`typedef-aligned-class-name`, the one file `sema2-claims` still fails).
+  - names: an `extern "C"` variable declared in two namespaces is two
+    entities, [dcl.link]/7 says one (functions and a second definition
+    likely too).
+  - builtins: lowering refuses `__cpuid`/`__cpuidex` with two or three
+    operands and `xgetbv`.
+  - claims: most observations one side alone has are unexamined
+    (`vtest sema2-claims --observations` lists them).
+  - an error reported while a `Diagnostics::Trap` lives is swallowed and
+    the program accepted: two were found and fixed, then every trap in
+    sema2 was read (2026-12-22) and none is left; there is no check, so a
+    new trap ends before its rule reports anything.
+- **Results**: `vtest sema2` 552 agree, 0 wrong; 3,093 of 3,406 programs
+  compile, 312 not yet, 1 rejected; `sema2-run -O2` all pass (also with
+  VIR's verifiers), `-O0` 39 differ in symbols (the same 39);
+  `sema2-claims` 1 file differs; `diag` and `cxx-run` pass at -O0 and -O2;
+  `--check all`, spec-refs, spec-anchors and g++-14 clean.
+  `-fsyntax-only` against `baee9510ac`: instructions at most +0.23%, peak
+  memory the same.
+- **Baseline** (`8012183c62`): `vtest sema2` 503 agree, 0 wrong; 2,790 of
+  3,356 programs compile, 2 rejected; `sema2-run -O2` all pass, `-O0` 30
+  differ in symbols; `sema2-claims` 5 files differ; the manifest 16.2% of
+  sema1's lines judged done, 94,130 unclassified.
+
+## Conditional operator and composite types
+
+One composite pointer type ([expr.type]/3) for every user: conditional,
+relational, equality, three-way, pointers to members
+(`rules/conversion/composite-types.cpp`).  The cv-combined type and
+reference-compatibility of similar types ([conv.qual], [dcl.init.ref]/4)
+live there too and replace the copies in the casts and reference binding.
+[expr.cond] is `rules/expression/conditional-operator.cpp`.  It decides once:
+both operands of the node are already of the result's type and value
+category (copy-initialized, bound, converted), so constant evaluation and
+lowering only choose one.  GNU `a ?: b` is the same node with a `common`
+operand, evaluated once, which the condition and the second operand are
+made of (as an assignment's right operand is shared); a substitution keeps
+it shared.  [impl.clang], where clang differs from n4861, is followed: a
+cv-qualified difference of glvalue bit-fields gives a prvalue (/3 is not
+applied), a sequence of /4 is formed to no array or function type, an array
+level whose bound differs adds `const` in a composite type, and an
+assignment to a conditional of bit-fields is a constant expression's alone
+(clang has no code for it, and its error is the lowering's).
+
+### Checklist
+
+Mark: [x] implemented and probed, valid and invalid, against clang;
+[ ] not yet; [-] another feature (named).
+
+Composite types ([expr.type]/3-4, [conv.qual])
+- [x] C1 null pointer constants and std::nullptr_t: with pointers, members,
+  each other
+- [x] C2 cv void* with object and void pointers; no void* with a function
+  pointer
+- [x] C3 noexcept function pointer with function pointer; member function
+  pointers of related classes
+- [x] C4 base and derived class pointers (ambiguous, inaccessible, unrelated)
+- [x] C5 cv-combined multi-level pointers; not similar is ill-formed
+- [x] C6 arrays of known and unknown bound at any level
+- [x] C7 pointers to members: same and derived classes, data, function,
+  cv and multi-level member types
+
+Operators that use them
+- [x] U1 `==` `!=` of pointers, pointers to members, nullptr_t
+- [x] U2 `<` `>` `<=` `>=`: pointers, function pointers (accepted; clang warns, neither sema does), no null
+  pointer constant, no member pointer
+- [x] U3 `<=>` of pointers and arrays, enumerations, bool, narrowing; no
+  function, member or null pointers
+- [x] U4 class operands: built-in candidates of comparisons with composite
+  pointer types
+
+[expr.cond]
+- [x] E1 /1 condition contextually converted to bool (class, nullptr,
+  errors)
+- [x] E2 /2 void and throw operands (class, bit-field and lvalue others)
+- [x] E3 /3, /5 bit-fields: result bit-field, promotion, `&`, sizeof,
+  reference binding, assignment (constant evaluation; code has clang's
+  error)
+- [x] E4 /4 conversion sequences between class operands: related classes,
+  cv, lvalue, xvalue, prvalue targets, conversion functions, constructors,
+  ambiguity, both directions
+- [x] E5 /4 [dcl.init.ref] glvalues differing in qualification (arrays,
+  noexcept, multi-level pointers)
+- [x] E6 /5 glvalue results (scalar, class, array, function), value category
+- [x] E7 /6 built-in candidates for class operands: arithmetic, pointer,
+  member pointer, scoped enumeration; ambiguity
+- [x] E8 /7 arrays, functions, lvalue-to-rvalue, usual arithmetic
+  conversions, enumerations, pointers, members, nullptr_t; errors
+- [x] E9 class prvalue results: copy or move of a glvalue operand, elision
+  of prvalues, deleted and inaccessible constructors
+- [x] E10 overloaded and braced operands
+- [x] E11 GNU `a ?: b`: scalar, pointer, class, lvalue, vector condition,
+  member function pointer, evaluated once
+- [x] E12 vector conditions and vector operands
+
+Dependence, evaluation, lowering
+- [x] D1 type- and value-dependent operands; instantiation
+- [x] D2 constant evaluation: every form, only the chosen operand
+- [x] D3 temporaries only in the branch taken, their destructors, lifetime
+  extension by a reference
+- [x] D4 narrowing and constant conversions through a conditional
+- [x] D5 lowering at -O0 and -O2: values, glvalues, class objects, member
+  pointers, bit-fields
+- [x] D6 mangling `qu` in signatures; `-fsema2` diagnostics of sema1
+
+## Dependent names
+
+One representation for a name written where lookup waits for the
+instantiation: a `DependentName` type, its qualifier (the placeholder type
+when none is written: a member of a dependent object), its name, and its
+template argument list (a list of no template, `Specializations::pack`;
+none: no `<...>`; a conversion-function-id's list is the type converted to).
+Types, `DependentScopeName` and `DependentMember` expressions and dependent
+template template-arguments hold it, and one substitution resolves it: the
+qualifier and arguments substituted, the name looked up in the class, the
+arguments then matched against what it found.
+
+### Checklist
+
+Mark: [x] implemented and tested, [ ] not yet, [-] another feature (named).
+
+Qualifiers ([expr.prim.id.qual], [basic.lookup.qual])
+- [x] Q1 nested-name-specifier of a simple-template-id, dependent or not, after a
+  dependent one (`A<T>::B<U>::`, `T::template X<U>::`), `template` ignored
+- [x] Q2 decltype-specifier as qualifier, dependent and not; /1: class or
+  enumeration; chains after it
+- [x] Q3 declarator-id and class-head-name qualifiers naming a template's
+  member (out-of-class definitions), `template` not allowed there
+  ([temp.names]/4)
+- [x] Q4 [basic.lookup.qual]/1: only types, namespaces, templates of types
+  before `::`; errors for others
+
+Types ([temp.res], [dcl.type.simple], [dcl.type.elab])
+- [x] T1 `typename Q::name`, `typename Q::template X<args>` and chains
+- [x] T2 [temp.res]/4-5: the implicit-typename contexts (class-or-decltype,
+  elaborated, nested qualifiers, namespace- and member-declaration
+  decl-specifiers, parameters, trailing return, type-parameter default,
+  new-type-id, defining-type-id, the four named casts); /6 elsewhere it is no type
+- [x] T3 `typename` of a non-dependent name: its type, access, errors
+  (a non-type found, template without arguments)
+- [x] T4 elaborated-type-specifier of a dependent qualified name, class-key
+  and `enum`; with simple-template-id; agreement of the key at instantiation
+  (/2: typedef-name is ill-formed, /3)
+- [x] T5 functional cast `typename Q::name(…)` and `{…}`
+- [x] T6 [temp.dep.type]/1-3: the current instantiation by injected name,
+  `A<params>`, equivalent arguments, nested class through it, partial
+  specialization; /7: a member it lacks and no dependent base is ill-formed
+- [x] T7 /6: members of an unknown specialization through the current
+  instantiation with a dependent base
+- [x] T8 template-argument of pointer/reference parameter naming a member of
+  the current instantiation is dependent ([temp.dep.temp]/3)
+
+Expressions ([temp.dep.expr], [temp.names], [expr.ref])
+- [x] E1 `T::name` value: static data member, enumerator, static member
+  function (address and value), non-static member unevaluated (`sizeof`,
+  `decltype`), `&T::m` pointer to member (data, function), `&T::f` overloaded
+  with a target
+- [x] E2 `T::name(…)`: static and non-static (implicit object) member
+  functions, static member objects called, types as functional casts
+  (ill-formed without typename)
+- [x] E3 `T::template f<args>` value, address, call; variable templates;
+  member templates
+- [x] E4 `T::operator@`, `T::operator@<args>`, `T::operator T`, `&T::operator@`
+- [x] E5 `x.template f<args>(…)`, `p->template f<args>(…)`, not called
+  (`&`-less uses of variable templates)
+- [x] E6 `x.Q::name`, `x.template Q<args>::name`, object dependent or not,
+  qualifier dependent or not
+- [x] E7 `x.operator@(…)`, `x.operator T()`, `x.template operator T<U>`
+- [x] E8 destructors: `p->~T()`, `x.T::~T()`, `x.Q::~Q`, `T::U::~U`,
+  `~X<args>`; pseudo-destructor of a scalar
+- [x] E9 `.`/`->` on the current instantiation: found members, unknown
+  specialization (dependent base), `this->template f<args>()`
+- [x] E10 [temp.dep.expr]/2: `this` in a template's member is type-dependent
+  (`int x = *this;`)
+- [x] E11 [temp.dep.expr]/3: template-ids dependent in unqualified calls,
+  member template-id with type-dependent arguments
+- [x] E12 value-dependence of qualified ids ([temp.dep.constexpr]): array
+  bounds, non-type arguments, case labels, static_assert, enumerator values,
+  `sizeof`, `noexcept`
+
+Template names ([temp.arg.template])
+- [x] N1 template template-argument `Q::template X` or `Q::X`, dependent
+- [x] N2 as a default template argument of a template template-parameter
+  (`= T::template Base`)
+
+Declarations and other places
+- [x] D1 base-specifier of a dependent qualified name / template-id /
+  decltype
+- [x] D2 mem-initializer naming a dependent base by qualified name, alias,
+  template-id, decltype
+- [x] D3 using-declaration of a dependent qualified name, `typename` form,
+  constructors (`using T::T;`), operators, conversion functions, packs
+- [x] D4 friend declarations of dependent qualified names (class and function)
+  (`template<class U> friend class A<T>::B;`, a friend member template of a
+  dependent class, is refused: friends; clang turns access control off)
+- [x] D5 member using of an enumerator, `using enum` of a dependent name
+- [x] D6 the same names in requires-expressions, decltype, noexcept, default
+  arguments, default member initializers, lambdas
+
+Lookup ([temp.res]/9, [temp.dep.candidate], [temp.nondep])
+- [x] L1 non-dependent names bound at the definition: names declared later are
+  not found
+- [x] L2 dependent calls: definition context plus ADL at instantiation
+- [x] L3 [temp.dep]/4: dependent bases are not examined by unqualified lookup
+- [x] L4 [temp.local]: injected-class-name as template-name; hiding of
+  template-parameter names by base members (/9)
+
+Mangling ([abi:mangle.name], unresolved-name)
+- [x] M1 dependent types with template-ids, decltype qualifiers
+- [ ] M3 alias templates in a signature's expressions, a substituted
+  qualifier's written levels (Wrong symbols above)
+- [x] M2 dependent expressions: scoped names with arguments, member access,
+  operators, conversions, destructors
+
+## Arithmetic types
+
+The feature: long double, `_Float16`, `__bf16`, `__float128`, `__int128`,
+`_BitInt(N)`, `_Complex`, `_Atomic(T)` and the atomic builtins on them.
+
+Design.  One type holds a constant of any scalar type, `ConstantValue`
+(`model/constant-value.h`), two words: of an integral or enumeration type
+its mathematical value in 128 bits (extended as the type's signedness
+says), of `float` and `double` the bits of a double in the low word, of
+long double and `__float128` binary128 bits (`common/softfloat.h`, which
+holds every x87 value exactly), of a pointer or a glvalue its
+ConstantAddress.  It is what evaluation returns and what the model's
+accessors answer.  Inside an evaluation a value is one word in a register
+and, of a two-word type (`Type::has_two_words`: `__int128`, long double,
+`__float128`; `_BitInt` of 65 to 128 bits later), its other half in
+`high_half`.  The arithmetic of every type is one (`SourceReader`'s
+`converted_value`, `binary_value`, `unary_value` over
+`common/constant-arithmetic.h`), in the target's format of each type.
+
+Records keep 64 bits and do not grow.  Of a two-word type they are the
+index of the value among the translation unit's wide constants
+(`storage/wide-constants.h`, interned, so equal values have equal indexes
+and template-argument equivalence stays a comparison of the bits).  The
+record's type says which it is (a literal, a constant node, a template
+argument, a case label by its switch's condition); an enumerator's record
+says so itself, its enumeration's underlying type not being known before
+the closing brace.  A variable of a two-word type keeps its constant as a
+memory object, as a class does, and so does a `_BitInt` of more than 128
+bits.  In lowering a value wider than a register is an object and an
+expression's value its address (`held_in_memory`); `lower/wide.cpp` passes
+it as sema1's `vir-build/wide.cpp` does.  What clang writes into static data
+is constant evaluation's (`EvaluationPurpose::StaticData`); lowering writes
+the bytes and relocations of its answer.
+
+### Checklist
+
+Mark: [x] implemented and probed against clang; [ ] not yet.
+
+- [x] S1 static data folded by the one evaluator (`static-data.cpp`)
+- [x] I1 `__int128`: operators, conversions, compound assignment, `++`,
+  `--`, comparisons, conditions, `switch`
+- [x] I2 `__int128`: calling convention (x86-64 and arm64 Linux), variadic,
+  `va_arg`, aggregates, arrays, exceptions, static data
+- [x] I3 `__int128`: narrowing checks, their messages and
+  -Wconstant-conversion
+- [x] I4 `__int128` under Microsoft's convention (clang-cl's and vcc's
+  objects mixed, run under Wine; `long double`, `_Float16`, `__bf16` and
+  classes of one too).  Refused there: vectors of `__int128`, which clang
+  splits into 64-bit registers.  sema2 has no Microsoft mangling yet, so the
+  mixes are `extern "C"`
+- [x] I5 an enum-base of 128 bits (enumerators, narrowing, increment,
+  switch); a template argument of more than 64 bits ([temp.arg.nontype],
+  symbols as clang's); a case label and a case range of more than 64 bits
+  (compared in turn: `Lowering::wide_dispatch`)
+- [x] I6 bit-fields of `__int128` (every width, straddling words, volatile,
+  constant evaluation, packed layouts)
+- [x] I7 the builtins on `__int128`: the overflow checks with operands and
+  result of any mix of types, the bit counts, swaps, stdbit functions,
+  rotations and alignments (`__atomic_*` and `__sync_*`: "Atomics")
+- [x] I8 vectors of `__int128`: operators, comparisons, lists, splats,
+  conversions, shuffles, constant evaluation, passing.  Refused: the
+  elementwise and reducing builtins of them; on arm64 a class holding one
+  (clang passes it as `i128`s, by none of the AAPCS64's rules).  A literal
+  operator takes no `__int128` parameter in clang; literal operators are not
+  analysed at all ([over.literal], not of this feature)
+- [x] I9 a failed static_assert comparing 128-bit values gives clang's
+  operands' note and no second error.  An overflow's note does not give the
+  value (clang's has more than 128 bits): "outside the range of
+  representable values of a 128-bit integer type"
+- [x] L1 long double (x87, binary128, double by target) and `__float128`:
+  literals, operators, conversions, narrowing, overloading, constant
+  evaluation and static data, lowering (`lower/wide.cpp`,
+  `lower/extended-floating.cpp`), calling convention (x86-64 and arm64
+  Linux), `va_arg`, classes, unions, exceptions, templates and mangling,
+  the builtins sema1 folds or lowers, `__builtin_bit_cast`.  Refused, as
+  sema1 refuses them: x87 long double on MinGW; a System V union of
+  `__float128` with an integer passed by value; vectors of long double or
+  `__float128` (the vector feature); `__builtin_*f128`.
+- [x] F1 `_Float16`, `__bf16` (x86-64 and arm64 Linux; probed against
+  clang++-23 by output bits, symbols, errors and caller/callee mixes):
+  - [x] literals (`f16`, rounded once), conversions to and from every
+    arithmetic type (no `_Float16`/`__bf16` conversion, ambiguities,
+    narrowing and messages)
+  - [x] arithmetic with clang's excess precision (x86-64 both, arm64
+    `__bf16`; none with AVX-512 FP16), compound forms, `++`/`--`,
+    comparisons, NaN payloads
+  - [x] constant evaluation and static data; classes, unions, arrays,
+    `new`, member pointers, exceptions, `va_arg`, templates and template
+    arguments, built-in candidates of a class converting to one
+  - [x] calling convention (SSE; arm64 h registers and homogeneous
+    aggregates), mangling (`DF16_`, `DF16b`, arm64's `u6__bf16`) and the
+    type_info of `__bf16`, a unit's own
+  - [x] `_Atomic`, the atomic builtins and fetch operations
+  - [x] the NaN, infinity, classification and comparison builtins
+  - [x] vectors: initialization, operators (excess precision), comparisons,
+    subscripts, shuffles, `__builtin_convertvector`, calls
+  - [ ] refused: `__builtin_fabsf16`, `__builtin_copysignf16` (they return
+    `__fp16`, a type vcc lacks; sema1 has neither); the elementwise and
+    reducing vector builtins of them; on arm64 a vector of 4 bytes
+  - [x] Windows x64's passing of them (I4)
+- [ ] B1 `_BitInt(N)`
+- [ ] C1 `_Complex`, `_Imaginary` literals
+- [x] A1 `_Atomic(T)` and the atomic builtins: "Atomics (A1)" below
+
+## Atomics (A1)
+
+`_Atomic(T)` and the atomic builtins ([ext:clang_atomic], [ext:gnu_library_builtins]).
+
+Design.
+- Type: `CompoundKind::Atomic`, its element the value type T (cv-unqualified,
+  non-array, non-reference, non-atomic, trivially copyable); the atomic
+  type's own cv-qualifiers are the compound's.  `Context::layout` gives it
+  clang's layout: T's size rounded up to a power of two and aligned to it up
+  to 16 bytes, T's own layout beyond.  It is no scalar, arithmetic, class or
+  fundamental type, as in clang's traits.
+- The implicit load is one place: the `LvalueToRvalue` of a glvalue of a
+  non-class atomic type has the value type, so every operator that converts
+  its operands reads atomically without knowing.  The implicit store is a
+  `ToAtomic` conversion (prvalue T to prvalue `_Atomic(T)`) that
+  initialization applies; overload resolution ranks as for T.  A prvalue of
+  atomic type converts to nothing (clang).  Deduction, `auto` and `decltype`
+  keep the atomic type.
+- A prefix `++`/`--` is an lvalue of the value type (clang); assignment and
+  compound assignment are lvalues of the atomic type.  The value read from
+  one of these is what it stored, not a second load.
+- Lowering: an atomic value is its T's (the same scalar or object).  One
+  read-modify-write (`lower/atomic-operations.cpp`) serves compound
+  assignment, `++`, `--` and the builtins: VIR's instruction where there is
+  one (add, exchange), else a compare-exchange loop; libatomic for a size
+  other than 1, 2, 4 and 8 or an object aligned less than its size.
+- Constant evaluation reads an atomic object as its T and refuses (as clang)
+  to write one; of the builtins only the lock-free queries are constant.
+- A class with a member of an atomic class (or an array of one) has copy
+  and move constructors that are not deleted and count as trivial (the
+  traits, overload resolution); their definition, which a use needs, is
+  ill-formed (`Function::Defaulted::atomic_copy`).
+- An atomic class is clang's: it takes no braced-init-list, is read only
+  through the builtins, its members have no access, and a by-value parameter
+  takes a prvalue of the atomic type alone.
+
+### Checklist
+
+Probed against clang++-23 (output at -O0 and -O2, errors and warnings,
+symbols; calls between clang's and vcc's objects on x86-64 and arm64).
+
+- [x] the type: both spellings, layout, every refused value type with
+  clang's message, cv, typedefs, pointers, references, members, arrays,
+  template arguments, deduction, partial specialization, substitution,
+  printing, `U7_Atomic`
+- [x] values: initialization (static and constant too), load, assignment,
+  compound assignment, `++`, `--`, conversions, overloading, conditions,
+  conditional, comma, comparisons, captures, parameters and results,
+  `sizeof`, `alignof`, the type traits, constant evaluation
+- [x] `__c11_atomic_*`, `__atomic_*`, `__sync_*` (the sized forms too) and
+  the lock-free queries, on 1 to 8 bytes by instructions, else libatomic
+- [x] tests: `cxx/run/atomic-operations`, `atomic-mangling`,
+  `atomic/cxx_wide` (threads), `asm-shape/*-sema2-atomics`,
+  `diag/sema2-atomic-ill-formed`
+
+Differences and refusals that are left:
+
+- An object of 16 bytes aligned to them is reached through libatomic's
+  `__atomic_*_16` where clang calls them (builtins, and `+=`, `-=`, `&=`,
+  `|=`, `^=`, `++`, `--` of an integer), else through the generic ones, on
+  arm64 too (clang's inline `ldaxp`/`stlxp` there).  `++` of an atomic
+  `__float128` calls the generic compare-exchange (clang: `_16`).
+- Every operation is sequentially consistent, whatever order is asked, as
+  sema1's (clang weakens them; on arm64 it is `ldr` for a relaxed load).
+- A template argument that `_Atomic(T)` does not take gives the general
+  substitution error, not clang's message.
+- Refused, of other features: `_Atomic` written after `&` (the parser keeps
+  it as tokens; ill-formed); an atomic class through an ellipsis, and as a
+  parameter or result on Windows (not run there); `_Atomic(_BitInt)` (B1),
+  `_Atomic(_Complex)` (C1).
+- libstdc++'s `<atomic>` is not analysed yet for other features' reasons:
+  type traits of expressions, several traits, a dependent signature
+  expression (`<type_traits>`).
+
 ## Intentional differences from clang
 
+- A member access's template-parameter qualifier in a signature
+  (`decltype(t.T::m)`): vcc writes `srT_`, the ABI's <unresolved-type>;
+  clang writes the parameter's spelling (`sr1TE`), so that two declarations
+  that differ in it mangle differently.
 - A vector `a && a` or `a || a` is a mask, -1 in each true element, constant
   or not.  Clang folds an initializer of a `const` vector to 1 and computes
   -1 for the same expression at run time.
@@ -138,7 +621,8 @@ default.
   its objects only link with each other (the `sema2-*` programs of
   `cxx/run` run there for that reason).
 - For the same target a class with virtual bases has the Itanium layout, not
-  vbptr and vtordisp (sema1 too, TODO.md).
+  vbptr and vtordisp (sema1 too, TODO.md); a bit-field in such a class is
+  refused.
 
 - A call that is a constant expression is folded where clang keeps it at `-O0`
   (`sema2-packed-bit-fields`): the function it calls is then not emitted.
@@ -146,16 +630,16 @@ default.
   of closures, member aliases and constraints; `vtest sema2-run -O 0`
   lists them.
 
-Two programs are rejected.  `address_of_temporary` takes the address of an
+One program is rejected: `address_of_temporary` takes the address of an
 rvalue, an error clang lets a flag turn into a warning.
-`nested-default-member-initializer-later-member` is valid, and refusing it a
-bug: a nested class's default member initializers are analysed at the end of
-that class, not of the outermost one ([class.mem]/6).
 
 Refused for the Microsoft ABI target, where sema1 has them: pointers to
-members (values, locals, calls) and classes with a destructor passed by
-value.  The programs of `cxx/run` that need them say
-`cxx-run-requires: os!=windows`; drop that when they are done.
+members (values, locals, calls; their sizes are laid out), classes with a
+destructor or `_Atomic` passed or returned by value, exceptions, dynamic thread_local
+variables, `__float128` and some vector and `__int128` passing.  Bit-fields
+of MinGW's Microsoft layout are refused too.  The programs of `cxx/run`
+that need one of these say `cxx-run-requires: os!=windows`; drop that when
+it is done.
 
 What the back ends read from C's types and symbols, not from the VIR, is a
 trap: sema2 gives them none.  Found so: variadic, the 32-bit result, arm64's

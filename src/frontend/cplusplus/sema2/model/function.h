@@ -237,10 +237,12 @@ class ParameterList
        exception specification beside them */
     [[nodiscard]] FunctionQualifiers qualifiers() const
     {
-        return FunctionQualifiers{.cv = list.object_cv,
-                                  .ref = list.object_ref,
-                                  .variadic = list.variadic,
-                                  .non_throwing = non_throwing()};
+        return FunctionQualifiers{
+            .cv = list.object_cv,
+            .ref = list.object_ref,
+            .variadic = list.variadic,
+            .non_throwing = exception_state() != ExceptionState::Dependent &&
+                            non_throwing()};
     }
     [[nodiscard]] FunctionQualifiers object_qualifiers() const
     {
@@ -343,6 +345,7 @@ class Function : public Declaration
     bool is_trivial() const;
     bool is_ignored() const;
     bool is_refused() const;
+    bool copies_atomic_class() const;
     /* [basic.start.main]/1: the function is the program's main function */
     bool is_main() const;
     /* the compiler-declared builtin it is, or None */
@@ -352,6 +355,12 @@ class Function : public Declaration
     /* [impl.clang]: the instruction a function of the x86 headers is, which
        they declare and nothing defines (None: another function) */
     X86Operation header_instruction() const;
+    void mark_header_instruction(Context &context, X86Operation operation);
+    /* [ext:gnu_library_builtins]: the builtin of a C library function a
+       call of this one is: a builtin spelling of it, or the program's
+       declaration of it that it does not define (None: another function) */
+    BuiltinId library_builtin() const;
+    void mark_library_builtin(Context &context, BuiltinId id);
     /* [class.mfct]: the class it is a member of, for a member function */
     Optional<Class> member_of() const;
     /* [class.mfct.non-static]/4: the cv-qualifier-seq a non-static member
@@ -450,6 +459,7 @@ class Function : public Declaration
     void mark_constructor_specialization(Context &context);
     /* [temp.friend]/2: a friend function template definition's pattern */
     void mark_befriended_pattern(Context &context);
+    bool is_befriended_pattern() const;
     /* [temp.inst]/1: a friend definition made with `made`'s arguments */
     void mark_friend_of_instance(Context &context, Class made);
     Optional<Class> friend_of_instance() const;
@@ -489,6 +499,9 @@ class Function : public Declaration
         bool constexpr_ = true;
         bool ignored = false;
         bool refused = false;
+        /* a trivial copy or move constructor whose definition is
+           ill-formed: a subobject is of an _Atomic class */
+        bool atomic_copy = false;
     };
     void settle_defaulted(Context &context, const Defaulted &found);
 

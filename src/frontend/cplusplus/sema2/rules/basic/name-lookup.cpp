@@ -108,6 +108,8 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
             auto found = in_scope(*region, name, at);
             if (!found)
                 return found.failure();
+            if (horizon && region->kind() == ScopeKind::Namespace)
+                found = found->declared_before(*horizon);
             if (!found->empty())
                 return found;
             if (outermost && *outermost == *region)
@@ -258,6 +260,8 @@ bool NameLookup::same_entity(Declaration a, Declaration b)
 
 void NameLookup::add(Declaration introduction, ScratchFrame<Declaration> &found)
 {
+    if (horizon && !introduction.index().precedes(*horizon))
+        return;
     Declaration target = LookupEntry(introduction).target();
     for (Declaration earlier : found)
         if (same_entity(LookupEntry(earlier).target(), target))

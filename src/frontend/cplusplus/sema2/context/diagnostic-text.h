@@ -47,12 +47,17 @@ class DiagnosticText
        (none when it is '\0') */
     void append_integer(common::Int128 value, char separator)
     {
-        std::array<char, 56> digits{};
-        size_t at = digits.size();
         bool negative = value < 0;
         auto magnitude = static_cast<common::UInt128>(value);
         if (negative)
             magnitude = ~magnitude + 1;
+        append_magnitude(magnitude, negative, separator);
+    }
+    void append_magnitude(common::UInt128 magnitude, bool negative,
+                          char separator)
+    {
+        std::array<char, 56> digits{};
+        size_t at = digits.size();
         unsigned count = 0;
         do {
             if (separator != '\0' && count != 0 && count % 3 == 0)

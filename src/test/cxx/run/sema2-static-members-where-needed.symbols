@@ -1,0 +1,8 @@
+_ZGVN6HolderIlE7countedE weak
+_ZL11initialized local
+_ZL5countv local
+_ZN6HolderIiE1fEv weak comdat
+_ZN6HolderIlE7countedE weak comdat
+_ZNK7OrderedIiE3getEv weak comdat
+__cxx_global_var_init local comdat
+main global

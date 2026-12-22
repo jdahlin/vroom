@@ -64,6 +64,11 @@ DeferredAccessCheck::~DeferredAccessCheck()
     context.access_from = from;
 }
 
+bool DeferredAccessCheck::empty() const
+{
+    return context.deferred_access.size() == first;
+}
+
 void AccessRules::check_deferred(uint32_t first)
 {
     OwnedArray<Context::DeferredAccess> kept;
@@ -90,7 +95,14 @@ AccessRules::Site AccessRules::here() const
               .instance = none_value,
               .function = context.enclosing_function(),
               .template_ = context.access_as};
+    /* ([class.friend]/7: a friend a class template's specialization
+       defines is in that class's lexical scope) */
+    Optional<Class> defined_by;
     if (site.function)
+        defined_by = site.function->friend_of_instance();
+    if (defined_by)
+        site.instance = defined_by->members();
+    else if (site.function)
         site.instance = site.function->scope();
     else if (auto class_ = context.enclosing_initializer_class())
         site.instance = class_->members();

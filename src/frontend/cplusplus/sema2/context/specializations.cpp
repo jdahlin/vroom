@@ -187,6 +187,15 @@ void Specializations::instantiation(Variable v, Instantiation state)
         .instantiation = state;
 }
 
+void Specializations::instantiation(Enumeration e, Instantiation state)
+{
+    Storage &storage = context.storage;
+    storage
+        .enumerations[storage.declarations[e.index()]
+                          .detail.enumeration_record()]
+        .instantiation = state;
+}
+
 void Specializations::instantiation(DataMember member, Instantiation state)
 {
     Storage &storage = context.storage;

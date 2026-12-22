@@ -36,3 +36,20 @@ using enum T;
 enum class Half { h1, h2 = 1.5, h3 };
 int h1 = 0;
 int h3 = h1;
+
+/* [enum.udecl]/1: a template's own enumeration is a dependent type */
+template <class T> struct NamesItsOwn {
+    enum class Own { own_a };
+    using enum Own;
+};
+template <class T> void names_its_local()
+{
+    enum class Local { local_a };
+    using enum Local;
+}
+
+/* an enumerator's value that only the instantiation finds invalid */
+template <class T> struct DependentBase {
+    enum E : T { too_large = 300 };
+};
+DependentBase<unsigned char> dependent_base;

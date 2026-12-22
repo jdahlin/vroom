@@ -77,10 +77,10 @@ abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::type_of_cast	8	abi-
 abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::type_of_written_operand	84	abi-itanium	unclassified
 abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::type_operand_of_cast	12	abi-itanium	unclassified
 abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::type_operand_of_written	19	abi-itanium	unclassified
-abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::unresolved_name_as_written	78	abi-itanium	unclassified
-abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::unresolved_name_of_written	128	abi-itanium	unclassified
-abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::unresolved_qualifier_form	34	abi-itanium	unclassified
-abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::unresolved_qualifier_level	23	abi-itanium	unclassified
+abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::unresolved_name_as_written	78	abi-itanium	replaced	lower/mangling-expression.cpp	unresolved names are written from the DependentName type and its WrittenQualifier, not from syntax
+abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::unresolved_name_of_written	128	abi-itanium	replaced	lower/mangling-expression.cpp	unresolved names are written from the DependentName type and its WrittenQualifier, not from syntax
+abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::unresolved_qualifier_form	34	abi-itanium	replaced	lower/mangling-expression.cpp	unresolved names are written from the DependentName type and its WrittenQualifier, not from syntax
+abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::unresolved_qualifier_level	23	abi-itanium	replaced	lower/mangling-expression.cpp	unresolved names are written from the DependentName type and its WrittenQualifier, not from syntax
 abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::value_expansion	50	abi-itanium	unclassified
 abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::vendor_type_trait_of_written	36	abi-itanium	unclassified
 abi/itanium/mangling/expressions-written.cpp:ItaniumMangler::written_argument_is_primary	17	abi-itanium	unclassified
@@ -222,10 +222,10 @@ abi/itanium/mangling/types.cpp:ItaniumMangler::cv_qualifiers	15	abi-itanium	uncl
 abi/itanium/mangling/types.cpp:ItaniumMangler::function_type	17	abi-itanium	unclassified
 abi/itanium/mangling/types.cpp:ItaniumMangler::make_integer_seq_of_written	38	abi-itanium	unclassified
 abi/itanium/mangling/types.cpp:ItaniumMangler::matrix_type	25	abi-itanium	unclassified
-abi/itanium/mangling/types.cpp:ItaniumMangler::nested_name_of_dependent_member	11	abi-itanium	unclassified
+abi/itanium/mangling/types.cpp:ItaniumMangler::nested_name_of_dependent_member	11	abi-itanium	replaced	lower/mangling.cpp	a dependent type is a DependentName: nested_prefix, dependent_unqualified
 abi/itanium/mangling/types.cpp:ItaniumMangler::placeholder_type	25	abi-itanium	unclassified
 abi/itanium/mangling/types.cpp:ItaniumMangler::pointer_to_member_type	38	abi-itanium	unclassified
-abi/itanium/mangling/types.cpp:ItaniumMangler::prefix_of_dependent_member	65	abi-itanium	unclassified
+abi/itanium/mangling/types.cpp:ItaniumMangler::prefix_of_dependent_member	65	abi-itanium	replaced	lower/mangling.cpp	a dependent type is a DependentName: nested_prefix, dependent_unqualified
 abi/itanium/mangling/types.cpp:ItaniumMangler::ref_qualifier	7	abi-itanium	unclassified
 abi/itanium/mangling/types.cpp:ItaniumMangler::result_type	6	abi-itanium	unclassified
 abi/itanium/mangling/types.cpp:ItaniumMangler::type	94	abi-itanium	unclassified
@@ -233,8 +233,8 @@ abi/itanium/mangling/types.cpp:ItaniumMangler::type_alternative	77	abi-itanium	u
 abi/itanium/mangling/types.cpp:ItaniumMangler::type_kind_description	21	abi-itanium	unclassified
 abi/itanium/mangling/types.cpp:ItaniumMangler::type_of_written	34	abi-itanium	unclassified
 abi/itanium/mangling/types.cpp:ItaniumMangler::type_transformation	14	abi-itanium	unclassified
-abi/itanium/mangling/types.cpp:ItaniumMangler::typename_head_of_written	29	abi-itanium	unclassified
-abi/itanium/mangling/types.cpp:ItaniumMangler::typename_of_written	86	abi-itanium	unclassified
+abi/itanium/mangling/types.cpp:ItaniumMangler::typename_head_of_written	29	abi-itanium	replaced	lower/mangling.cpp	a dependent type is a DependentName: nested_prefix, dependent_unqualified
+abi/itanium/mangling/types.cpp:ItaniumMangler::typename_of_written	86	abi-itanium	replaced	lower/mangling.cpp	a dependent type is a DependentName: nested_prefix, dependent_unqualified
 abi/itanium/mangling/types.cpp:ItaniumMangler::va_list_type	12	abi-itanium	unclassified
 abi/itanium/mangling/types.cpp:ItaniumMangler::vector_type	10	abi-itanium	unclassified
 abi/microsoft/layout.cpp:align_checked	8	abi-microsoft	missing		sema2 lowers for the Itanium ABI alone so far
@@ -1041,21 +1041,21 @@ include:sema/declared.h:sema::Declaring::declare_type	5	model	unclassified
 include:sema/declared.h:sema::Declaring::define	4	model	unclassified
 include:sema/declared.h:sema::Declaring::record	4	model	unclassified
 include:sema/declared.h:sema::Node::entity	4	model	unclassified
-include:sema/dependent.h:SemanticAnalysis::as_dependent_member	2	model	unclassified
+include:sema/dependent.h:SemanticAnalysis::as_dependent_member	2	model	replaced	model/type.h	one representation: the DependentName type
 include:sema/dependent.h:SemanticAnalysis::as_dependent_value	2	model	unclassified
 include:sema/dependent.h:SemanticAnalysis::as_dependent_written	2	model	unclassified
 include:sema/dependent.h:SemanticAnalysis::as_type_transformation	2	model	unclassified
-include:sema/dependent.h:SemanticAnalysis::dependent_member_of	2	model	unclassified
+include:sema/dependent.h:SemanticAnalysis::dependent_member_of	2	model	replaced	model/type.h	one representation: the DependentName type
 include:sema/dependent.h:SemanticAnalysis::dependent_value_of	2	model	unclassified
 include:sema/dependent.h:SemanticAnalysis::dependent_written_of	2	model	unclassified
 include:sema/dependent.h:SemanticAnalysis::new_dependent_value	6	model	unclassified
 include:sema/dependent.h:SemanticAnalysis::new_dependent_written	6	model	unclassified
 include:sema/dependent.h:SemanticAnalysis::type_transformation_of	2	model	unclassified
-include:sema/dependent.h:sema::DependentMember::DependentMember	1	model	unclassified
+include:sema/dependent.h:sema::DependentMember::DependentMember	1	model	replaced	model/type.h	one representation: the DependentName type
 include:sema/dependent.h:sema::DependentValue::DependentValue	1	model	unclassified
 include:sema/dependent.h:sema::DependentWritten::DependentWritten	1	model	unclassified
 include:sema/dependent.h:sema::TypeTransformation::TypeTransformation	1	model	unclassified
-include:sema/dependent.h:sema::operator==(DependentMember, DependentMember)	4	model	unclassified
+include:sema/dependent.h:sema::operator==(DependentMember, DependentMember)	4	model	replaced	model/type.h	one representation: the DependentName type
 include:sema/dependent.h:sema::operator==(DependentValue, DependentValue)	4	model	unclassified
 include:sema/dependent.h:sema::operator==(DependentWritten, DependentWritten)	4	model	unclassified
 include:sema/dependent.h:sema::operator==(TypeTransformation, TypeTransformation)	4	model	unclassified
@@ -1801,7 +1801,7 @@ sema/declaration/enum-specifier.cpp:EnumHeadMeaning::scoped	4	declarations-looku
 sema/declaration/enum-specifier.cpp:SemanticAnalysis::check_enumeration_redeclaration	21	declarations-lookup	unclassified
 sema/declaration/enum-specifier.cpp:SemanticAnalysis::declare_enumeration	68	declarations-lookup	unclassified
 sema/declaration/enum-specifier.cpp:SemanticAnalysis::defer_enumerator_list	20	declarations-lookup	unclassified
-sema/declaration/enum-specifier.cpp:SemanticAnalysis::elaborated_enum_specifier	88	declarations-lookup	unclassified
+sema/declaration/enum-specifier.cpp:SemanticAnalysis::elaborated_enum_specifier	88	declarations-lookup	partial	rules/declaration/enum-specifier.cpp	refused: a simple-template-id
 sema/declaration/enum-specifier.cpp:SemanticAnalysis::enum_base	47	declarations-lookup	unclassified
 sema/declaration/enum-specifier.cpp:SemanticAnalysis::enum_declaration_scope	15	declarations-lookup	unclassified
 sema/declaration/enum-specifier.cpp:SemanticAnalysis::enum_head	36	declarations-lookup	unclassified
@@ -2086,20 +2086,20 @@ sema/expression/binary-expression.cpp:SemanticAnalysis::binary_of	17	expressions
 sema/expression/binary-expression.cpp:SemanticAnalysis::builtin_binary	204	expressions	unclassified
 sema/expression/binary-expression.cpp:SemanticAnalysis::class_operand	4	expressions	unclassified
 sema/expression/binary-expression.cpp:SemanticAnalysis::comma	69	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::comparison	86	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::composite_multilevel	35	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::composite_pointer_type	165	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::conditional	59	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::conditional_class_operands	48	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::conditional_conversion	134	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::conditional_operands	214	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::conditional_void_operand	50	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::cv_combined_levels	69	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::glvalue_as	24	expressions	unclassified
+sema/expression/binary-expression.cpp:SemanticAnalysis::comparison	86	expressions	ported	rules/expression/binary-operators.cpp	pointer_comparison, built_in_binary
+sema/expression/binary-expression.cpp:SemanticAnalysis::composite_multilevel	35	expressions	ported	rules/conversion/composite-types.cpp	composite_pointer_type, cv_combined
+sema/expression/binary-expression.cpp:SemanticAnalysis::composite_pointer_type	165	expressions	ported	rules/conversion/composite-types.cpp	composite_pointer_type, cv_combined
+sema/expression/binary-expression.cpp:SemanticAnalysis::conditional	59	expressions	ported	rules/expression/conditional-operator.cpp	conditional_operation, conditional_values
+sema/expression/binary-expression.cpp:SemanticAnalysis::conditional_class_operands	48	expressions	ported	rules/expression/conditional-operator.cpp
+sema/expression/binary-expression.cpp:SemanticAnalysis::conditional_conversion	134	expressions	ported	rules/expression/conditional-operator.cpp
+sema/expression/binary-expression.cpp:SemanticAnalysis::conditional_operands	214	expressions	ported	rules/expression/conditional-operator.cpp
+sema/expression/binary-expression.cpp:SemanticAnalysis::conditional_void_operand	50	expressions	ported	rules/expression/conditional-operator.cpp
+sema/expression/binary-expression.cpp:SemanticAnalysis::cv_combined_levels	69	expressions	ported	rules/conversion/composite-types.cpp	cv_combined
+sema/expression/binary-expression.cpp:SemanticAnalysis::glvalue_as	24	expressions	ported	rules/expression/conditional-operator.cpp	glvalue_of_type
 sema/expression/binary-expression.cpp:SemanticAnalysis::known_bases	7	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::three_way_comparison	81	expressions	unclassified
-sema/expression/binary-expression.cpp:SemanticAnalysis::vector_conditional	43	expressions	unclassified
-sema/expression/binary-expression.cpp:unchosen_constness	10	expressions	unclassified
+sema/expression/binary-expression.cpp:SemanticAnalysis::three_way_comparison	81	expressions	ported	rules/expression/three-way-comparison.cpp
+sema/expression/binary-expression.cpp:SemanticAnalysis::vector_conditional	43	expressions	ported	rules/expression/conditional-operator.cpp	a ?: b of a vector condition too
+sema/expression/binary-expression.cpp:unchosen_constness	10	expressions	replaced	rules/conversion/composite-types.cpp	clang's const of an array level is cv_combined's
 sema/expression/cast-expression.cpp:SemanticAnalysis::cast	38	expressions	partial	rules/expression/cast-expression.cpp	refused: a cast from a class type, to a reference to another class, of vectors and complex types, a pack expansion
 sema/expression/cast-expression.cpp:SemanticAnalysis::casts_away_constness	48	expressions	partial	rules/expression/pointer-casts.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. an array below the first level decided too
 sema/expression/cast-expression.cpp:SemanticAnalysis::class_pointer_cast	114	expressions	partial	rules/expression/pointer-casts.cpp	refused: an ambiguous base, a class being instantiated
@@ -2168,8 +2168,8 @@ sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_discarded	36	
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_effects	13	constant-evaluation	ported	context/evaluation/evaluator.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_initialization	380	constant-evaluation	ported	context/evaluation/class-object.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_invocation	418	constant-evaluation	ported	context/evaluation/call.cpp
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_long_double_binary	28	constant-evaluation	missing		values of long double are refused [lex.fcon]
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_long_double_conversion	104	constant-evaluation	missing		values of long double are refused [lex.fcon]
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_long_double_binary	28	constant-evaluation	partial	context/arithmetic.cpp	the value and its arithmetic are there; the rules still refuse most long double conversions and operators
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_long_double_conversion	104	constant-evaluation	partial	context/arithmetic.cpp	the value and its arithmetic are there; the rules still refuse most long double conversions and operators
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_memory_copy	73	constant-evaluation	ported	context/evaluation/builtin.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_node	2040	constant-evaluation	partial	context/evaluation/expression.cpp	no long double, allocation, lambdas, throw or <=>
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_object	1474	constant-evaluation	partial	context/evaluation/class-object.cpp	no virtual bases, new or lambdas
@@ -2191,7 +2191,7 @@ sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_cast	1
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_lanes	43	constant-evaluation	partial	context/evaluation/vector.cpp	written anew and tested; not compared with the old line by line
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_splat	23	constant-evaluation	partial	context/evaluation/vector.cpp	written anew and tested; not compared with the old line by line
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_vector_unary	44	constant-evaluation	partial	context/evaluation/vector.cpp	written anew and tested; not compared with the old line by line
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_wide_binary	37	constant-evaluation	ported	context/evaluation/wide.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluate_wide_binary	37	constant-evaluation	ported	context/arithmetic.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluated_class	10	constant-evaluation	missing		new-expressions are not analysed yet [expr.new]; the hook is ConstantMemory (memory.h)
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluated_meaning	6	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::evaluated_type	21	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
@@ -2215,8 +2215,8 @@ sema/expression/constant-evaluation.cpp:SemanticAnalysis::immediate_function_add
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::initialized_static_object	11	constant-evaluation	replaced	lower/constants.cpp	static data is made of the kept bytes; no tree of constants
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::initializer_member	5	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::integer_constant	10	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::keep_long_double_value	13	constant-evaluation	missing		values of long double are refused [lex.fcon]
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::keep_wide_value	19	constant-evaluation	ported	context/evaluation/wide.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::keep_long_double_value	13	constant-evaluation	partial	context/arithmetic.cpp	the value and its arithmetic are there; the rules still refuse most long double conversions and operators
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::keep_wide_value	19	constant-evaluation	ported	context/arithmetic.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::kept_of	7	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::leave_scope	34	constant-evaluation	ported	context/evaluation/statement.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::locate_element_array	24	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
@@ -2269,8 +2269,8 @@ sema/expression/constant-evaluation.cpp:SemanticAnalysis::value_tree	172	constan
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::vector_value	14	constant-evaluation	partial	context/evaluation/vector.cpp	written anew and tested; not compared with the old line by line
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::virtual_target	51	constant-evaluation	ported	context/evaluation/call.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::weak_address	14	constant-evaluation	ported	context/evaluation/object.cpp
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::wide_integer_constant	16	constant-evaluation	ported	context/evaluation/wide.cpp
-sema/expression/constant-evaluation.cpp:SemanticAnalysis::wide_variable_value	7	constant-evaluation	ported	context/evaluation/wide.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::wide_integer_constant	16	constant-evaluation	ported	context/arithmetic.cpp
+sema/expression/constant-evaluation.cpp:SemanticAnalysis::wide_variable_value	7	constant-evaluation	ported	context/arithmetic.cpp
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::without_address_casts	27	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::zero_data	19	constant-evaluation	ported	context/evaluation/class-object.cpp
 sema/expression/constant-evaluation.cpp:append_object	6	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
@@ -2278,10 +2278,10 @@ sema/expression/constant-evaluation.cpp:inactive_slots	12	constant-evaluation	re
 sema/expression/constant-evaluation.cpp:is_object_value	5	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
 sema/expression/constant-evaluation.cpp:is_value	6	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
 sema/expression/constant-evaluation.cpp:kept_elements	9	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
-sema/expression/constant-evaluation.cpp:long_double_bits_of	6	constant-evaluation	missing		values of long double are refused [lex.fcon]
-sema/expression/constant-evaluation.cpp:long_double_decode	45	constant-evaluation	missing		values of long double are refused [lex.fcon]
-sema/expression/constant-evaluation.cpp:long_double_encode	43	constant-evaluation	missing		values of long double are refused [lex.fcon]
-sema/expression/constant-evaluation.cpp:long_double_value	12	constant-evaluation	missing		values of long double are refused [lex.fcon]
+sema/expression/constant-evaluation.cpp:long_double_bits_of	6	constant-evaluation	partial	context/arithmetic.cpp	the value and its arithmetic are there; the rules still refuse most long double conversions and operators
+sema/expression/constant-evaluation.cpp:long_double_decode	45	constant-evaluation	partial	context/arithmetic.cpp	the value and its arithmetic are there; the rules still refuse most long double conversions and operators
+sema/expression/constant-evaluation.cpp:long_double_encode	43	constant-evaluation	partial	context/arithmetic.cpp	the value and its arithmetic are there; the rules still refuse most long double conversions and operators
+sema/expression/constant-evaluation.cpp:long_double_value	12	constant-evaluation	partial	context/arithmetic.cpp	the value and its arithmetic are there; the rules still refuse most long double conversions and operators
 sema/expression/constant-evaluation.cpp:opaque_access	12	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
 sema/expression/constant-evaluation.cpp:part_entity	6	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
 sema/expression/constant-evaluation.cpp:part_field	7	constant-evaluation	replaced	context/evaluation/subobject.cpp	an object is its bytes (memory.cpp), a place an address with an offset: no slots
@@ -2291,8 +2291,8 @@ sema/expression/constant-evaluation.cpp:restore	12	constant-evaluation	ported	co
 sema/expression/constant-evaluation.cpp:undefined_value	7	constant-evaluation	ported	context/evaluation/evaluator.cpp
 sema/expression/constant-evaluation.cpp:unusable_object_read	5	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
 sema/expression/constant-evaluation.cpp:usable_referent	9	constant-evaluation	ported	context/evaluation/object.cpp
-sema/expression/constant-evaluation.cpp:wide_integer	4	constant-evaluation	ported	context/evaluation/wide.cpp
-sema/expression/constant-evaluation.cpp:wide_long_double	5	constant-evaluation	missing		values of long double are refused [lex.fcon]
+sema/expression/constant-evaluation.cpp:wide_integer	4	constant-evaluation	ported	context/arithmetic.cpp
+sema/expression/constant-evaluation.cpp:wide_long_double	5	constant-evaluation	ported	context/arithmetic.cpp	every long double format
 sema/expression/constant-expression.cpp:SemanticAnalysis::bool_constant_expression	14	constant-evaluation	ported	rules/expression/constant-expression.cpp	converted_constant is InitializationRules'
 sema/expression/constant-expression.cpp:SemanticAnalysis::constant_expression	33	constant-evaluation	ported	rules/expression/constant-expression.cpp	converted_constant is InitializationRules'
 sema/expression/constant-expression.cpp:SemanticAnalysis::converted_constant_expression(SyntaxRef, ExpressionMeaning &, FundamentalType, bool &)	18	constant-evaluation	ported	rules/expression/constant-expression.cpp	converted_constant is InitializationRules'
@@ -2310,7 +2310,7 @@ sema/expression/constant-expression.cpp:floating_value	4	constant-evaluation	por
 sema/expression/constant-expression.cpp:floating_value_bits	8	constant-evaluation	ported	context/source.cpp
 sema/expression/constant-expression.cpp:fundamental_type_is_floating	9	constant-evaluation	ported	context/source.cpp
 sema/expression/constant-expression.cpp:fundamental_type_is_integral	32	constant-evaluation	ported	context/source.cpp
-sema/expression/constant-expression.cpp:half_rounded	14	constant-evaluation	missing		Float16 and bfloat16 values are refused
+sema/expression/constant-expression.cpp:half_rounded	14	constant-evaluation	ported	context/arithmetic.cpp	rounded in the format
 sema/expression/constant-expression.cpp:integer_holds	13	constant-evaluation	ported	context/source.cpp
 sema/expression/constant-expression.cpp:integer_kept_exactly	10	constant-evaluation	ported	context/source.cpp
 sema/expression/constant-expression.cpp:integer_value	7	constant-evaluation	ported	context/source.cpp
@@ -2338,7 +2338,7 @@ sema/expression/folding.cpp:float_operation_of	13	constant-evaluation	ported	con
 sema/expression/folding.cpp:floating_operation_rounded	47	constant-evaluation	missing		a pragma's rounding mode is refused
 sema/expression/folding.cpp:fold_binary	79	constant-evaluation	ported	context/source.cpp	Context's arithmetic: binary_value, unary_value, converted_value
 sema/expression/folding.cpp:fold_integer	36	constant-evaluation	ported	context/source.cpp	Context's arithmetic: binary_value, unary_value, converted_value
-sema/expression/folding.cpp:fold_long_double_binary	38	constant-evaluation	missing		values of long double are refused [lex.fcon]
+sema/expression/folding.cpp:fold_long_double_binary	38	constant-evaluation	partial	context/arithmetic.cpp	the value and its arithmetic are there; the rules still refuse most long double conversions and operators
 sema/expression/folding.cpp:fold_unary	35	constant-evaluation	ported	context/source.cpp	Context's arithmetic: binary_value, unary_value, converted_value
 sema/expression/folding.cpp:folds_as_floating	4	constant-evaluation	ported	context/source.cpp	Context's arithmetic: binary_value, unary_value, converted_value
 sema/expression/folding.cpp:integer_operation_of	38	constant-evaluation	ported	context/source.cpp	Context's arithmetic: binary_value, unary_value, converted_value
@@ -2351,8 +2351,8 @@ sema/expression/id-expression.cpp:SemanticAnalysis::member_template_specializati
 sema/expression/id-expression.cpp:SemanticAnalysis::named_entity	326	expressions	unclassified
 sema/expression/id-expression.cpp:SemanticAnalysis::nonstatic_overload_set_alone	23	expressions	unclassified
 sema/expression/id-expression.cpp:SemanticAnalysis::qualified_conversion_function	36	expressions	partial	rules/expression/member-access.cpp	E.B::operator T is refused
-sema/expression/id-expression.cpp:SemanticAnalysis::qualified_id	243	expressions	unclassified
-sema/expression/id-expression.cpp:SemanticAnalysis::qualified_template_id	81	expressions	unclassified
+sema/expression/id-expression.cpp:SemanticAnalysis::qualified_id	243	expressions	ported	rules/expression/expression.cpp	ExpressionRules::qualified_id
+sema/expression/id-expression.cpp:SemanticAnalysis::qualified_template_id	81	expressions	ported	rules/expression/expression.cpp	ExpressionRules::qualified_id, variable_template_id
 sema/expression/id-expression.cpp:SemanticAnalysis::using_naming_class	7	expressions	unclassified
 sema/expression/id-expression.cpp:seh_builtin_spelled	7	expressions	unclassified
 sema/expression/id-expression.cpp:spelled_as	4	expressions	unclassified
@@ -2401,7 +2401,7 @@ sema/expression/member-access.cpp:SemanticAnalysis::lexically_enclosed_in	8	expr
 sema/expression/member-access.cpp:SemanticAnalysis::member_access	275	expressions	unclassified
 sema/expression/member-access.cpp:SemanticAnalysis::member_object	77	expressions	unclassified
 sema/expression/member-access.cpp:SemanticAnalysis::member_reference	351	expressions	unclassified
-sema/expression/member-access.cpp:SemanticAnalysis::member_template_id	17	expressions	unclassified
+sema/expression/member-access.cpp:SemanticAnalysis::member_template_id	17	expressions	ported	rules/expression/member-access.cpp	member_lookup, member_template_set
 sema/expression/member-access.cpp:SemanticAnalysis::overload_set_called	6	expressions	unclassified
 sema/expression/member-access.cpp:SemanticAnalysis::property_accessor	13	expressions	unclassified
 sema/expression/member-access.cpp:SemanticAnalysis::property_use	149	expressions	unclassified
@@ -2515,7 +2515,7 @@ sema/expression/throw-expression.cpp:SemanticAnalysis::throw_expression	90	excep
 sema/expression/unary-expression.cpp:SemanticAnalysis::address_of_bit_field	7	expressions	unclassified
 sema/expression/unary-expression.cpp:SemanticAnalysis::address_of_glvalue	10	expressions	unclassified
 sema/expression/unary-expression.cpp:SemanticAnalysis::alignment_of_type	45	expressions	unclassified
-sema/expression/unary-expression.cpp:SemanticAnalysis::atomic_layout	11	expressions	unclassified
+sema/expression/unary-expression.cpp:SemanticAnalysis::atomic_layout	11	expressions	ported	context/context.cpp	the layout of the Atomic compound
 sema/expression/unary-expression.cpp:SemanticAnalysis::defaulted_member_throws	22	expressions	unclassified
 sema/expression/unary-expression.cpp:SemanticAnalysis::has_variable_bound	33	expressions	unclassified
 sema/expression/unary-expression.cpp:SemanticAnalysis::increment	20	expressions	unclassified
@@ -2541,14 +2541,14 @@ sema/expression/unary-expression.cpp:power_of_two_at_least	7	expressions	unclass
 sema/ext/clang/assignable-traits.cpp:SemanticAnalysis::clang_assignable_trait	69	type-traits	partial	rules/expression/type-relations.cpp	refused: a declared assignment operator
 sema/ext/clang/assignable-traits.cpp:SemanticAnalysis::clang_reference_temporary_trait	110	type-traits	missing		refused [ext:clang_type_traits]
 sema/ext/clang/assignable-traits.cpp:SemanticAnalysis::operation_triviality	50	type-traits	partial	rules/expression/type-relations.cpp	refused: a declared assignment operator
-sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_class_value_type	13	extensions	missing		_Atomic is refused [ext.clang]
-sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_value_check	20	extensions	missing		_Atomic is refused [ext.clang]
-sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_value_type	19	extensions	missing		_Atomic is refused [ext.clang]
-sema/ext/clang/atomic.cpp:SemanticAnalysis::clang_atomic_type	16	extensions	missing		_Atomic is refused [ext.clang]
+sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_class_value_type	13	extensions	ported	rules/declaration/atomic-type.cpp	every value type clang takes; the layout in context/context.cpp; _BitInt is B1
+sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_value_check	20	extensions	ported	rules/declaration/atomic-type.cpp	every value type clang takes; the layout in context/context.cpp; _BitInt is B1
+sema/ext/clang/atomic.cpp:SemanticAnalysis::atomic_value_type	19	extensions	ported	rules/declaration/atomic-type.cpp	every value type clang takes; the layout in context/context.cpp; _BitInt is B1
+sema/ext/clang/atomic.cpp:SemanticAnalysis::clang_atomic_type	16	extensions	ported	rules/declaration/atomic-type.cpp	every value type clang takes; the layout in context/context.cpp; _BitInt is B1
 sema/ext/clang/bit-cast.cpp:SemanticAnalysis::clang_bit_cast	71	extensions	missing		Float16 values are refused
 sema/ext/clang/bit-cast.cpp:bit_cast_kept	53	extensions	missing		Float16 values are refused
-sema/ext/clang/bit-cast.cpp:half_kept	15	extensions	missing		Float16 values are refused
-sema/ext/clang/bit-cast.cpp:half_storage_bits	22	extensions	missing		Float16 values are refused
+sema/ext/clang/bit-cast.cpp:half_kept	15	extensions	replaced	context/arithmetic.cpp	a half value is kept in binary128, which the format conversions read and write
+sema/ext/clang/bit-cast.cpp:half_storage_bits	22	extensions	replaced	context/arithmetic.cpp	a half value is kept in binary128, which the format conversions read and write
 sema/ext/clang/bit-int.cpp:SemanticAnalysis::bit_int_layout	12	extensions	missing		_BitInt is refused [ext.clang]
 sema/ext/clang/bit-int.cpp:SemanticAnalysis::clang_bit_int_type	43	extensions	missing		_BitInt is refused [ext.clang]
 sema/ext/clang/builtin-invoke.cpp:SemanticAnalysis::builtin_invoke	148	extensions	missing		__builtin_invoke is refused [lex.name]
@@ -2752,7 +2752,7 @@ sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_classify_type_builtin	4
 sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_floating_classification	191	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, long double, copysign, fmin, fmax
 sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_integer_builtin	45	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, long double, copysign, fmin, fmax
 sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_object_size_builtin	125	extensions	partial	context/evaluation/builtin.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
-sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_overflow_builtin	64	extensions	partial	context/evaluation/builtin.cpp	refused: 128-bit operands, long double, copysign, fmin, fmax
+sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_overflow_builtin	64	extensions	ported	context/evaluation/builtin.cpp	__int128 too
 sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::evaluate_string_builtin	196	extensions	partial	context/evaluation/builtin.cpp	strlen, strcmp, memcmp; refused: memchr, strchr and the wide ones
 sema/ext/gnu/builtin-fold.cpp:SemanticAnalysis::reads_a_value	36	extensions	unclassified
 sema/ext/gnu/builtin-fold.cpp:classify_floating_bits	13	extensions	unclassified
@@ -2766,12 +2766,12 @@ sema/ext/gnu/builtin-registry.cpp:gnu_builtin_find	19	extensions	unclassified
 sema/ext/gnu/builtin-registry.cpp:gnu_builtin_folds	4	extensions	unclassified
 sema/ext/gnu/builtin-registry.cpp:gnu_builtin_untyped	22	extensions	unclassified
 sema/ext/gnu/compound-literal.cpp:SemanticAnalysis::gnu_compound_literal	45	extensions	unclassified
-sema/ext/gnu/conditional-omitted.cpp:SemanticAnalysis::gnu_conditional_omitted	43	extensions	unclassified
+sema/ext/gnu/conditional-omitted.cpp:SemanticAnalysis::gnu_conditional_omitted	43	extensions	ported	rules/expression/conditional-operator.cpp	vector conditions and member function pointers too
 sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::check_indirect_gotos	87	extensions	ported	rules/statement/labels.cpp
 sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::gnu_computed_goto	44	extensions	ported	rules/statement/labels.cpp
 sema/ext/gnu/labels-as-values.cpp:SemanticAnalysis::gnu_label_address	26	extensions	ported	rules/statement/statement-expression.cpp
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::align_result	65	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::atomic_builtin_result	236	extensions	partial	rules/expression/atomic-builtins.cpp	refused: floating-point objects, _Atomic
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::atomic_builtin_result	236	extensions	ported	rules/expression/atomic-builtins.cpp	atomics; va_list, overflow and the rest of the dispatch are their own rows
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::bit_count_arguments	49	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::bit_count_builtin	10	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::bswapg_result	48	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
@@ -2802,7 +2802,7 @@ sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::library_builtin	55	extension
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::library_function_builtin	70	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::library_type	105	extensions	unclassified
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::nontemporal_access	31	extensions	missing		a builtin of the implementation refused [lex.name]
-sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::overflow_builtin_result	66	extensions	partial	rules/expression/builtin-signatures.cpp	refused: classes not trivially copyable, __int128 forms
+sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::overflow_builtin_result	66	extensions	ported	rules/expression/builtin-signatures.cpp	__int128 too
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::query_builtin_result	55	extensions	partial	rules/expression/builtin-signatures.cpp	refused: classes not trivially copyable, __int128 forms
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::stdc_bits_result	68	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
 sema/ext/gnu/library-builtins.cpp:SemanticAnalysis::va_list_builtin_result	69	extensions	partial	rules/expression/builtin-signatures.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides.
@@ -2840,65 +2840,65 @@ sema/ext/vcc/lambda-escape.cpp:SemanticAnalysis::keeps_reference_closure	13	lamb
 sema/ext/vcc/lambda-escape.cpp:SemanticAnalysis::lambda_escapes	4	lambdas	missing		vcc's warning
 sema/ext/vcc/lambda-escape.cpp:SemanticAnalysis::report_lambda_escapes	39	lambdas	missing		vcc's warning
 sema/ext/vcc/lambda-escape.cpp:is_pointer_or_reference	6	lambdas	missing		vcc's warning
-sema/instantiation.cpp:SemanticAnalysis::argument_being_defined	19	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::bind_specialization_parameters	12	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::bound_signature	9	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::charge_requester	21	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::choose_pattern	21	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::complete_for_trait	29	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::complete_instantiation	82	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::complete_member_class	39	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::complete_static_member_array	31	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::declare_specialization	82	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::declare_variable_specialization	71	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::defer_or_define_member	82	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::define_class_instantiation	105	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::define_class_outside	14	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::define_deferred_member_class	64	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::define_member_enumeration	66	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::define_waiting_members	37	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::definition_parameter_count	35	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::deleting_destructor_needs	15	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::dependent_parameter_type	25	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::early_instantiation_changed	23	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::emitted_functions_needed	55	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::enter_instantiation	87	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::enumerator_value	15	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::explicit_instantiation_record	8	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::explicit_instantiation_takes_verdict	13	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::explicit_instantiation_verdict	21	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::implicitly_instantiated_class	8	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::instantiate	373	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::instantiate_class	206	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::instantiate_definition	232	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::instantiate_pending	155	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::instantiate_so_far	11	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::instantiations_specializing	25	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::instantiations_too_deep	4	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::lambda_error_in_enclosing	20	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::leave_instantiation	44	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::member_definition_lookup_id	26	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::member_definition_name	12	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::member_definition_wanted	98	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::need_specialization_definition	34	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::note_inert_candidates	25	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::note_search	17	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::parameter_type_constraint	17	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::quiet_definition_failed	35	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::rematch_class_pattern	30	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::require_complete(Optional<sema::Declared>)	19	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::require_complete(QualifiedType)	7	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::specialization_address	16	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::specialization_dependent_template_name	11	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::specialization_dependent_value	8	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::specialization_matching_in_progress	18	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::specialization_template_name	19	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::specialization_value	27	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::specializes_with_member_class	29	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::static_member_destructor_needed	14	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::use_ill_formed	16	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::want_definition	11	templates	unclassified
-sema/instantiation.cpp:clause_parameters	23	templates	unclassified
+sema/instantiation.cpp:SemanticAnalysis::argument_being_defined	19	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::bind_specialization_parameters	12	templates	replaced	rules/template/substitution.cpp rules/template/instantiation.cpp	a specialization is declared by substituting the template's declaration
+sema/instantiation.cpp:SemanticAnalysis::bound_signature	9	templates	out-of-scope		early instantiation of a prefix header (-fcxx-prefix), not part of sema2
+sema/instantiation.cpp:SemanticAnalysis::charge_requester	21	templates	obsolete		verdicts per analysed declaration for sema1's harness and quiet bodies; sema2 reports the error where it finds it
+sema/instantiation.cpp:SemanticAnalysis::choose_pattern	21	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::complete_for_trait	29	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::complete_instantiation	82	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::complete_member_class	39	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::complete_static_member_array	31	templates	ported	rules/template/instantiation.cpp rules/expression/expression.cpp rules/template/substitution.cpp	bound from the out-of-class definition; cxx/run/template-incomplete-member
+sema/instantiation.cpp:SemanticAnalysis::declare_specialization	82	templates	replaced	rules/template/substitution.cpp rules/template/instantiation.cpp	a specialization is declared by substituting the template's declaration
+sema/instantiation.cpp:SemanticAnalysis::declare_variable_specialization	71	templates	replaced	rules/template/variable-template.cpp rules/template/explicit-specialization.cpp	symbols of explicit and implicit variable specializations compared with clang
+sema/instantiation.cpp:SemanticAnalysis::defer_or_define_member	82	templates	replaced	rules/template/instantiation.cpp	use, define_used, define_constructed_members, define(Variable): instantiated at an odr-use or for a vtable; static member destructor and virtual destructor deallocation probed
+sema/instantiation.cpp:SemanticAnalysis::define_class_instantiation	105	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::define_class_outside	14	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::define_deferred_member_class	64	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::define_member_enumeration	66	templates	replaced	rules/template/instantiation.cpp	define(Enumeration): where needed; an explicit specialization is its own declaration
+sema/instantiation.cpp:SemanticAnalysis::define_waiting_members	37	templates	replaced	rules/template/instantiation.cpp	use, define_used, define_constructed_members, define(Variable): instantiated at an odr-use or for a vtable; static member destructor and virtual destructor deallocation probed
+sema/instantiation.cpp:SemanticAnalysis::definition_parameter_count	35	templates	obsolete		match an out-of-class definition to a member by its tokens; sema2 links the definition to the member's declaration
+sema/instantiation.cpp:SemanticAnalysis::deleting_destructor_needs	15	templates	replaced	rules/template/instantiation.cpp	use, define_used, define_constructed_members, define(Variable): instantiated at an odr-use or for a vtable; static member destructor and virtual destructor deallocation probed
+sema/instantiation.cpp:SemanticAnalysis::dependent_parameter_type	25	templates	replaced	lower/mangling.cpp lower/mangling-value.cpp model/instantiation.h	queries of sema1's tables for its mangler and evaluator; sema2's model holds the arguments
+sema/instantiation.cpp:SemanticAnalysis::early_instantiation_changed	23	templates	out-of-scope		early instantiation of a prefix header (-fcxx-prefix), not part of sema2
+sema/instantiation.cpp:SemanticAnalysis::emitted_functions_needed	55	templates	replaced	rules/template/instantiation.cpp	use, define_used, define_constructed_members, define(Variable): instantiated at an odr-use or for a vtable; static member destructor and virtual destructor deallocation probed
+sema/instantiation.cpp:SemanticAnalysis::enter_instantiation	87	templates	replaced	rules/template/substitution.cpp	no global analysis state to save: Substitution, Diagnostics::Reported, ImmediateAccess, LinkageSpecified
+sema/instantiation.cpp:SemanticAnalysis::enumerator_value	15	templates	replaced	lower/mangling.cpp lower/mangling-value.cpp model/instantiation.h	queries of sema1's tables for its mangler and evaluator; sema2's model holds the arguments
+sema/instantiation.cpp:SemanticAnalysis::explicit_instantiation_record	8	templates	obsolete		verdicts per analysed declaration for sema1's harness and quiet bodies; sema2 reports the error where it finds it
+sema/instantiation.cpp:SemanticAnalysis::explicit_instantiation_takes_verdict	13	templates	obsolete		verdicts per analysed declaration for sema1's harness and quiet bodies; sema2 reports the error where it finds it
+sema/instantiation.cpp:SemanticAnalysis::explicit_instantiation_verdict	21	templates	obsolete		verdicts per analysed declaration for sema1's harness and quiet bodies; sema2 reports the error where it finds it
+sema/instantiation.cpp:SemanticAnalysis::implicitly_instantiated_class	8	templates	replaced	rules/template/instantiation.cpp	define(Enumeration): where needed; an explicit specialization is its own declaration
+sema/instantiation.cpp:SemanticAnalysis::instantiate	373	templates	replaced	rules/template/argument-deduction.cpp rules/template/substitution.cpp rules/template/instantiation.cpp	declaration by substitution, body by use/define, default arguments by function_default_argument; compared case by case
+sema/instantiation.cpp:SemanticAnalysis::instantiate_class	206	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::instantiate_definition	232	templates	replaced	rules/template/instantiation.cpp	instantiate_definition, substituted_body: access, depth limit, C linkage, deleted and late-defined templates compared
+sema/instantiation.cpp:SemanticAnalysis::instantiate_pending	155	templates	replaced	rules/template/instantiation.cpp	use, define_used, define_constructed_members, define(Variable): instantiated at an odr-use or for a vtable; static member destructor and virtual destructor deallocation probed
+sema/instantiation.cpp:SemanticAnalysis::instantiate_so_far	11	templates	out-of-scope		early instantiation of a prefix header (-fcxx-prefix), not part of sema2
+sema/instantiation.cpp:SemanticAnalysis::instantiations_specializing	25	templates	replaced	lower/mangling.cpp lower/mangling-value.cpp model/instantiation.h	queries of sema1's tables for its mangler and evaluator; sema2's model holds the arguments
+sema/instantiation.cpp:SemanticAnalysis::instantiations_too_deep	4	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::lambda_error_in_enclosing	20	templates	obsolete		verdicts per analysed declaration for sema1's harness and quiet bodies; sema2 reports the error where it finds it
+sema/instantiation.cpp:SemanticAnalysis::leave_instantiation	44	templates	replaced	rules/template/substitution.cpp	no global analysis state to save: Substitution, Diagnostics::Reported, ImmediateAccess, LinkageSpecified
+sema/instantiation.cpp:SemanticAnalysis::member_definition_lookup_id	26	templates	obsolete		match an out-of-class definition to a member by its tokens; sema2 links the definition to the member's declaration
+sema/instantiation.cpp:SemanticAnalysis::member_definition_name	12	templates	obsolete		match an out-of-class definition to a member by its tokens; sema2 links the definition to the member's declaration
+sema/instantiation.cpp:SemanticAnalysis::member_definition_wanted	98	templates	replaced	rules/template/instantiation.cpp	use, define_used, define_constructed_members, define(Variable): instantiated at an odr-use or for a vtable; static member destructor and virtual destructor deallocation probed
+sema/instantiation.cpp:SemanticAnalysis::need_specialization_definition	34	templates	replaced	rules/template/instantiation.cpp	use, define: odr-uses are kept and defined at the end of the unit; constexpr at once
+sema/instantiation.cpp:SemanticAnalysis::note_inert_candidates	25	templates	replaced	rules/template/instantiation.cpp	use, define_used, define_constructed_members, define(Variable): instantiated at an odr-use or for a vtable; static member destructor and virtual destructor deallocation probed
+sema/instantiation.cpp:SemanticAnalysis::note_search	17	templates	out-of-scope		early instantiation of a prefix header (-fcxx-prefix), not part of sema2
+sema/instantiation.cpp:SemanticAnalysis::parameter_type_constraint	17	templates	replaced	lower/mangling.cpp lower/mangling-value.cpp model/instantiation.h	queries of sema1's tables for its mangler and evaluator; sema2's model holds the arguments
+sema/instantiation.cpp:SemanticAnalysis::quiet_definition_failed	35	templates	obsolete		verdicts per analysed declaration for sema1's harness and quiet bodies; sema2 reports the error where it finds it
+sema/instantiation.cpp:SemanticAnalysis::rematch_class_pattern	30	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::require_complete(Optional<sema::Declared>)	19	templates	replaced	rules/template/instantiation.cpp	TemplateRules::complete
+sema/instantiation.cpp:SemanticAnalysis::require_complete(QualifiedType)	7	templates	replaced	rules/template/instantiation.cpp	TemplateRules::complete
+sema/instantiation.cpp:SemanticAnalysis::specialization_address	16	templates	replaced	lower/mangling.cpp lower/mangling-value.cpp model/instantiation.h	queries of sema1's tables for its mangler and evaluator; sema2's model holds the arguments
+sema/instantiation.cpp:SemanticAnalysis::specialization_dependent_template_name	11	templates	replaced	lower/mangling.cpp lower/mangling-value.cpp model/instantiation.h	queries of sema1's tables for its mangler and evaluator; sema2's model holds the arguments
+sema/instantiation.cpp:SemanticAnalysis::specialization_dependent_value	8	templates	replaced	lower/mangling.cpp lower/mangling-value.cpp model/instantiation.h	queries of sema1's tables for its mangler and evaluator; sema2's model holds the arguments
+sema/instantiation.cpp:SemanticAnalysis::specialization_matching_in_progress	18	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::specialization_template_name	19	templates	replaced	lower/mangling.cpp lower/mangling-value.cpp model/instantiation.h	queries of sema1's tables for its mangler and evaluator; sema2's model holds the arguments
+sema/instantiation.cpp:SemanticAnalysis::specialization_value	27	templates	replaced	lower/mangling.cpp lower/mangling-value.cpp model/instantiation.h	queries of sema1's tables for its mangler and evaluator; sema2's model holds the arguments
+sema/instantiation.cpp:SemanticAnalysis::specializes_with_member_class	29	templates	replaced	rules/template/instantiation.cpp	complete, instantiate_class: completed only where a complete type is needed, its pattern chosen then; Defining marks recursion; member classes by instantiation_pattern
+sema/instantiation.cpp:SemanticAnalysis::static_member_destructor_needed	14	templates	replaced	rules/template/instantiation.cpp	use, define_used, define_constructed_members, define(Variable): instantiated at an odr-use or for a vtable; static member destructor and virtual destructor deallocation probed
+sema/instantiation.cpp:SemanticAnalysis::use_ill_formed	16	templates	obsolete		verdicts per analysed declaration for sema1's harness and quiet bodies; sema2 reports the error where it finds it
+sema/instantiation.cpp:SemanticAnalysis::want_definition	11	templates	replaced	rules/template/instantiation.cpp	use, define: odr-uses are kept and defined at the end of the unit; constexpr at once
+sema/instantiation.cpp:clause_parameters	23	templates	obsolete		tokens of a declarator, sema1 only
 sema/intro/diagnostics.cpp:DiagnosticConsumer::discard_since	12	diagnostics	unclassified
 sema/intro/diagnostics.cpp:DiagnosticConsumer::issue	5	diagnostics	unclassified
 sema/intro/diagnostics.cpp:DiagnosticConsumer::issue_as	25	diagnostics	unclassified
@@ -3168,7 +3168,7 @@ sema/template/argument-deduction.cpp:deduction_may_succeed	127	template-deductio
 sema/template/class-template.cpp:SemanticAnalysis::class_head_abi_tag	29	templates	unclassified
 sema/template/class-template.cpp:SemanticAnalysis::class_template_declaration	182	templates	unclassified
 sema/template/class-template.cpp:SemanticAnalysis::class_template_definition	289	templates	unclassified
-sema/template/class-template.cpp:SemanticAnalysis::redeclared_template_defaults	42	templates	unclassified
+sema/template/class-template.cpp:SemanticAnalysis::redeclared_template_defaults	42	templates	replaced	rules/template/template-declaration.cpp	one_default_each, Context::redeclare_template
 sema/template/class-template.cpp:SemanticAnalysis::template_abi_tag	10	templates	unclassified
 sema/template/class-template.cpp:SemanticAnalysis::template_member_elaborated_classes	92	templates	unclassified
 sema/template/class-template.cpp:first_dynamic_specification	13	templates	unclassified
@@ -3227,7 +3227,7 @@ sema/template/declared-templates.cpp:SemanticAnalysis::bound_template_template_o
 sema/template/declared-templates.cpp:SemanticAnalysis::class_template_of	15	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::declare_template_parameters	295	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::deduces_parameter_from	112	templates	unclassified
-sema/template/declared-templates.cpp:SemanticAnalysis::default_missing_after_one	14	templates	unclassified
+sema/template/declared-templates.cpp:SemanticAnalysis::default_missing_after_one	14	templates	replaced	rules/template/template-declaration.cpp	defaults_in_order
 sema/template/declared-templates.cpp:SemanticAnalysis::dependent_arguments	17	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::dependent_pack_element	45	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::dependent_specialization	25	templates	unclassified
@@ -3243,7 +3243,7 @@ sema/template/declared-templates.cpp:SemanticAnalysis::hold_template_name	9	temp
 sema/template/declared-templates.cpp:SemanticAnalysis::inline_set_functions	56	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::is_template_template_parameter	9	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::member_templates_of	12	templates	unclassified
-sema/template/declared-templates.cpp:SemanticAnalysis::merge_template_defaults	35	templates	unclassified
+sema/template/declared-templates.cpp:SemanticAnalysis::merge_template_defaults	35	templates	replaced	rules/template/template-declaration.cpp	defaults_in_order, template_named
 sema/template/declared-templates.cpp:SemanticAnalysis::names_identifier	11	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::new_template	28	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::nonstatic_member_templates_alone	16	templates	unclassified
@@ -3253,7 +3253,7 @@ sema/template/declared-templates.cpp:SemanticAnalysis::pack_only_expanded	49	tem
 sema/template/declared-templates.cpp:SemanticAnalysis::pack_pattern_deduces	31	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::parameter_position_named	21	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::same_dependent_parameter_type	35	templates	unclassified
-sema/template/declared-templates.cpp:SemanticAnalysis::same_template_parameters	55	templates	unclassified
+sema/template/declared-templates.cpp:SemanticAnalysis::same_template_parameters	55	templates	replaced	rules/template/template-declaration.cpp	same_template_head, TemplateRules::equivalent
 sema/template/declared-templates.cpp:SemanticAnalysis::sole_decl_specifier	17	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::structured_pack_pattern	8	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::template_declaration	178	templates	unclassified
@@ -3273,7 +3273,7 @@ sema/template/declared-templates.cpp:SemanticAnalysis::validate_template_paramet
 sema/template/declared-templates.cpp:default_argument_start	6	templates	unclassified
 sema/template/declared-templates.cpp:made_of_template_parameter	79	templates	unclassified
 sema/template/declared-templates.cpp:out_of_class_class_member	44	templates	unclassified
-sema/template/declared-templates.cpp:out_of_class_member_enum	25	templates	unclassified
+sema/template/declared-templates.cpp:out_of_class_member_enum	25	templates	missing		a qualified enum-head-name is refused outside an explicit specialization
 sema/template/declared-templates.cpp:qualifier_form	13	templates	unclassified
 sema/template/deduction-guide.cpp:SemanticAnalysis::bind_guide_member_types	38	template-deduction	unclassified
 sema/template/deduction-guide.cpp:SemanticAnalysis::deduction_guide(DeductionGuide)	15	template-deduction	unclassified
@@ -3287,7 +3287,7 @@ sema/template/deduction-guide.cpp:SemanticAnalysis::implicit_guide_type	42	templ
 sema/template/deduction-guide.cpp:SemanticAnalysis::plain_deduction_guide	40	template-deduction	unclassified
 sema/template/deduction-guide.cpp:guide_parts_of	16	template-deduction	unclassified
 sema/template/definition-check.cpp:SemanticAnalysis::ambiguous_injected_base	65	templates	unclassified
-sema/template/definition-check.cpp:SemanticAnalysis::atomic_function_qualifiers	24	templates	unclassified
+sema/template/definition-check.cpp:SemanticAnalysis::atomic_function_qualifiers	24	templates	ported	rules/declaration/declarator.cpp	the declarator refuses it
 sema/template/definition-check.cpp:SemanticAnalysis::class_template_definition_checks	179	templates	unclassified
 sema/template/definition-check.cpp:SemanticAnalysis::definition_checks	25	templates	unclassified
 sema/template/definition-check.cpp:SemanticAnalysis::dependent_allocation_size	50	templates	unclassified
@@ -3305,31 +3305,31 @@ sema/template/definition-check.cpp:SemanticAnalysis::undeclared_mem_initializer_
 sema/template/definition-check.cpp:SemanticAnalysis::undeclared_operands	54	templates	unclassified
 sema/template/definition-check.cpp:SemanticAnalysis::unparsed_template_checks	33	templates	unclassified
 sema/template/definition-check.cpp:SemanticAnalysis::value_parameter_names	23	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::alias_specialization	14	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::declares	42	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::either	10	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::find	17	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::head_name	17	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::is_scope_operator_before	5	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::names_enclosing_class	9	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::nested	7	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::of	55	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::of_entity	9	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::of_specialization	19	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::qualified_specifier	12	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::qualified_template_id	44	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::resolved	35	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::template_id	35	templates	unclassified
-sema/template/dependent-using-enum.cpp:SemanticAnalysis::dependent_using_enum	108	templates	unclassified
-sema/template/dependent-using-enum.cpp:name_position	8	templates	unclassified
-sema/template/friend-template.cpp:SemanticAnalysis::befriend_member	79	templates	unclassified
-sema/template/friend-template.cpp:SemanticAnalysis::constraint_names_enclosing_parameter	87	templates	unclassified
-sema/template/friend-template.cpp:SemanticAnalysis::dependent_member_friend	138	templates	unclassified
-sema/template/friend-template.cpp:SemanticAnalysis::friend_class_template	112	templates	unclassified
-sema/template/friend-template.cpp:SemanticAnalysis::friend_function_template	189	templates	unclassified
-sema/template/friend-template.cpp:SemanticAnalysis::friend_member_template	22	templates	unclassified
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::alias_specialization	14	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::declares	42	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::either	10	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::find	17	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::head_name	17	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::is_scope_operator_before	5	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::names_enclosing_class	9	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::nested	7	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::of	55	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::of_entity	9	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::of_specialization	19	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::qualified_specifier	12	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::qualified_template_id	44	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::resolved	35	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::template_id	35	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:SemanticAnalysis::dependent_using_enum	108	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/dependent-using-enum.cpp:name_position	8	templates	partial	rules/declaration/enum-specifier.cpp	a dependent qualifier is ill-formed; a using-enum-declaration in a class template is refused
+sema/template/friend-template.cpp:SemanticAnalysis::befriend_member	79	templates	missing		a friend member of a class template (friend void B<T>::f();) is refused
+sema/template/friend-template.cpp:SemanticAnalysis::constraint_names_enclosing_parameter	87	templates	partial	rules/template/friend-template.cpp	dependence through a member of the templated class is not told
+sema/template/friend-template.cpp:SemanticAnalysis::dependent_member_friend	138	templates	missing		friend void A<T>::f(); in a template head of its own is refused
+sema/template/friend-template.cpp:SemanticAnalysis::friend_class_template	112	templates	partial	rules/template/friend-template.cpp	a friend member class template of a dependent class is refused
+sema/template/friend-template.cpp:SemanticAnalysis::friend_function_template	189	templates	partial	rules/template/friend-template.cpp	a friend member of a class named by a qualified-id in a class template, and a constrained declaration, are refused
+sema/template/friend-template.cpp:SemanticAnalysis::friend_member_template	22	templates	missing		a friend member class template by a qualified name is refused
 sema/template/friend-template.cpp:SemanticAnalysis::member_friends_of	13	templates	unclassified
-sema/template/friend-template.cpp:SemanticAnalysis::qualified_friend_class_template	62	templates	unclassified
+sema/template/friend-template.cpp:SemanticAnalysis::qualified_friend_class_template	62	templates	ported	rules/template/friend-template.cpp
 sema/template/friend-template.cpp:SemanticAnalysis::redeclared_member_function	53	templates	unclassified
 sema/template/friend-template.cpp:SemanticAnalysis::redeclares_member_class	11	templates	unclassified
 sema/template/friend-template.cpp:last_component	14	templates	unclassified
@@ -3341,47 +3341,47 @@ sema/template/function-template.cpp:SemanticAnalysis::hold_template_defaults	16	
 sema/template/function-template.cpp:SemanticAnalysis::template_parameters_renamed	92	templates	unclassified
 sema/template/function-template.cpp:SemanticAnalysis::writes_lambda	27	templates	unclassified
 sema/template/function-template.cpp:conversion_has_placeholder	13	templates	unclassified
-sema/template/member-definition.cpp:Qualification::Qualification	17	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::bind_renamed_parameters	14	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::define_member_class_template_of	108	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::define_member_of_member_class	105	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::define_member_template	53	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::define_member_template_of	245	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::define_plain_member_template	10	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::define_template_member	355	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::defined_special_member	18	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::dependent_name_without_typename	29	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::ignore_partial_specializations	9	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_class_definition	17	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_class_function_unjudged	44	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_class_holder	21	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_class_of_member_template	23	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_definition_of_template	673	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_definition_owner	10	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_definition_qualifier	14	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_definition_unsupported	21	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_enum_head_match	37	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_name_pair	32	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_template_specialized	11	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_writes_name	23	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::nested_member_class	15	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_constructor_template_id	23	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_destructor_mismatch	20	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_member	15	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_member_class_function	13	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_nested	53	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_partial_member	14	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_variable_member	80	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::parameter_names_after_declarator	23	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::parameters_renamed	13	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::plain_class_nominated	34	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::record_renamed_parameters	31	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::record_template_member	53	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::recorded_as	7	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::renames_parameters	9	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::written_enum_head	29	templates	unclassified
-sema/template/member-definition.cpp:keyword_fundamental	87	templates	unclassified
-sema/template/member-definition.cpp:token_is_ellipsis	6	templates	unclassified
+sema/template/member-definition.cpp:Qualification::Qualification	17	templates	obsolete		token-level helper
+sema/template/member-definition.cpp:SemanticAnalysis::bind_renamed_parameters	14	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::define_member_class_template_of	108	templates	replaced	rules/template/template-declaration.cpp rules/declaration/function-definition.cpp rules/template/partial-specialization.cpp	function_template_named, template_named: mismatch, default arguments, exception specification, redefinition, a member class template specialized for one specialization
+sema/template/member-definition.cpp:SemanticAnalysis::define_member_of_member_class	105	templates	replaced	rules/template/instantiation.cpp rules/template/substitution.cpp	the pattern's members are defined where written and instantiated with their class's; explicit specializations win by Explicitly::Specialized; probed with nested member templates
+sema/template/member-definition.cpp:SemanticAnalysis::define_member_template	53	templates	replaced	rules/template/instantiation.cpp rules/template/substitution.cpp	the pattern's members are defined where written and instantiated with their class's; explicit specializations win by Explicitly::Specialized; probed with nested member templates
+sema/template/member-definition.cpp:SemanticAnalysis::define_member_template_of	245	templates	replaced	rules/template/template-declaration.cpp rules/declaration/function-definition.cpp rules/template/partial-specialization.cpp	function_template_named, template_named: mismatch, default arguments, exception specification, redefinition, a member class template specialized for one specialization
+sema/template/member-definition.cpp:SemanticAnalysis::define_plain_member_template	10	templates	replaced	rules/template/template-declaration.cpp rules/declaration/function-definition.cpp rules/template/partial-specialization.cpp	function_template_named, template_named: mismatch, default arguments, exception specification, redefinition, a member class template specialized for one specialization
+sema/template/member-definition.cpp:SemanticAnalysis::define_template_member	355	templates	replaced	rules/template/instantiation.cpp rules/template/substitution.cpp	the pattern's members are defined where written and instantiated with their class's; explicit specializations win by Explicitly::Specialized; probed with nested member templates
+sema/template/member-definition.cpp:SemanticAnalysis::defined_special_member	18	templates	replaced	rules/template/instantiation.cpp rules/template/substitution.cpp	the pattern's members are defined where written and instantiated with their class's; explicit specializations win by Explicitly::Specialized; probed with nested member templates
+sema/template/member-definition.cpp:SemanticAnalysis::dependent_name_without_typename	29	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::ignore_partial_specializations	9	templates	replaced	rules/template/template-declaration.cpp rules/declaration/function-definition.cpp rules/template/partial-specialization.cpp	function_template_named, template_named: mismatch, default arguments, exception specification, redefinition, a member class template specialized for one specialization
+sema/template/member-definition.cpp:SemanticAnalysis::member_class_definition	17	templates	replaced	rules/template/instantiation.cpp rules/template/substitution.cpp	the pattern's members are defined where written and instantiated with their class's; explicit specializations win by Explicitly::Specialized; probed with nested member templates
+sema/template/member-definition.cpp:SemanticAnalysis::member_class_function_unjudged	44	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::member_class_holder	21	templates	replaced	rules/template/member-definition.cpp rules/declaration/declarator.cpp	member_region, declarator_qualifier
+sema/template/member-definition.cpp:SemanticAnalysis::member_class_of_member_template	23	templates	replaced	rules/template/member-definition.cpp rules/declaration/declarator.cpp	member_region, declarator_qualifier
+sema/template/member-definition.cpp:SemanticAnalysis::member_definition_of_template	673	templates	partial	rules/template/member-definition.cpp rules/template/template-declaration.cpp	member_region, own_head, defined_class, head_scope, static_member_definition; cases probed. Missing: member enumeration defined outside its class
+sema/template/member-definition.cpp:SemanticAnalysis::member_definition_owner	10	templates	replaced	rules/template/instantiation.cpp rules/template/substitution.cpp	the pattern's members are defined where written and instantiated with their class's; explicit specializations win by Explicitly::Specialized; probed with nested member templates
+sema/template/member-definition.cpp:SemanticAnalysis::member_definition_qualifier	14	templates	replaced	rules/template/member-definition.cpp rules/declaration/declarator.cpp	member_region, declarator_qualifier
+sema/template/member-definition.cpp:SemanticAnalysis::member_definition_unsupported	21	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::member_enum_head_match	37	templates	missing		a qualified enum-head-name is refused outside an explicit specialization
+sema/template/member-definition.cpp:SemanticAnalysis::member_name_pair	32	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::member_template_specialized	11	templates	replaced	rules/template/template-declaration.cpp rules/declaration/function-definition.cpp rules/template/partial-specialization.cpp	function_template_named, template_named: mismatch, default arguments, exception specification, redefinition, a member class template specialized for one specialization
+sema/template/member-definition.cpp:SemanticAnalysis::member_writes_name	23	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::nested_member_class	15	templates	replaced	rules/template/instantiation.cpp rules/template/substitution.cpp	the pattern's members are defined where written and instantiated with their class's; explicit specializations win by Explicitly::Specialized; probed with nested member templates
+sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_constructor_template_id	23	templates	replaced	rules/declaration/declarator.cpp rules/declaration/function-definition.cpp	ported diagnostics, tested
+sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_destructor_mismatch	20	templates	replaced	rules/declaration/declarator.cpp rules/declaration/function-definition.cpp	ported diagnostics, tested
+sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_member	15	templates	replaced	rules/template/member-definition.cpp rules/declaration/declarator.cpp	member_region, declarator_qualifier
+sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_member_class_function	13	templates	replaced	rules/template/member-definition.cpp rules/declaration/declarator.cpp	member_region, declarator_qualifier
+sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_nested	53	templates	replaced	rules/template/member-definition.cpp rules/declaration/declarator.cpp	member_region, declarator_qualifier
+sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_partial_member	14	templates	replaced	rules/template/member-definition.cpp rules/declaration/declarator.cpp	member_region, declarator_qualifier
+sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_variable_member	80	templates	replaced	rules/template/member-definition.cpp	members defined outside their templates declared through the ordinary rules
+sema/template/member-definition.cpp:SemanticAnalysis::parameter_names_after_declarator	23	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::parameters_renamed	13	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::plain_class_nominated	34	templates	replaced	rules/template/member-definition.cpp rules/declaration/declarator.cpp	member_region, declarator_qualifier
+sema/template/member-definition.cpp:SemanticAnalysis::record_renamed_parameters	31	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::record_template_member	53	templates	replaced	rules/template/template-declaration.cpp rules/declaration/function-definition.cpp rules/template/partial-specialization.cpp	function_template_named, template_named: mismatch, default arguments, exception specification, redefinition, a member class template specialized for one specialization
+sema/template/member-definition.cpp:SemanticAnalysis::recorded_as	7	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::renames_parameters	9	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::written_enum_head	29	templates	missing		a qualified enum-head-name is refused outside an explicit specialization
+sema/template/member-definition.cpp:keyword_fundamental	87	templates	missing	rules/declaration/enum-specifier.cpp	serves the member enum head comparison: a qualified enum-head-name is refused outside an explicit specialization
+sema/template/member-definition.cpp:token_is_ellipsis	6	templates	obsolete		token-level helper
 sema/template/member-template.cpp:SemanticAnalysis::allocation_template_form	42	templates	unclassified
 sema/template/member-template.cpp:SemanticAnalysis::bound_member_call	67	templates	unclassified
 sema/template/member-template.cpp:SemanticAnalysis::constructor_template_candidates	112	templates	unclassified
@@ -3407,7 +3407,7 @@ sema/template/partial-ordering.cpp:SemanticAnalysis::constraint_qualifier	23	tem
 sema/template/partial-ordering.cpp:SemanticAnalysis::constraint_subsumption_order	13	template-deduction	ported	rules/template/constraint-order.cpp
 sema/template/partial-ordering.cpp:SemanticAnalysis::conversion_template_order	55	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::deduced_to_same_position	13	template-deduction	unclassified
-sema/template/partial-ordering.cpp:SemanticAnalysis::dependent_member_type	6	template-deduction	unclassified
+sema/template/partial-ordering.cpp:SemanticAnalysis::dependent_member_type	6	template-deduction	replaced	model/type.h	the DependentName type
 sema/template/partial-ordering.cpp:SemanticAnalysis::fold_atom	35	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::fold_subsumes	18	template-deduction	out-of-scope		C++26 fold expanded constraints
 sema/template/partial-ordering.cpp:SemanticAnalysis::function_template_atoms	30	template-deduction	unclassified
@@ -3416,9 +3416,9 @@ sema/template/partial-ordering.cpp:SemanticAnalysis::function_type_at_least_as_s
 sema/template/partial-ordering.cpp:SemanticAnalysis::literal_arguments	40	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::may_name_template	34	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::member_constraint_order	23	template-deduction	unclassified
-sema/template/partial-ordering.cpp:SemanticAnalysis::member_of_unknown_specialization	8	template-deduction	unclassified
+sema/template/partial-ordering.cpp:SemanticAnalysis::member_of_unknown_specialization	8	template-deduction	replaced	rules/expression/expression.cpp	is_unknown_specialization, dependent_base_count in member_lookup
 sema/template/partial-ordering.cpp:SemanticAnalysis::more_constrained_specialization	7	template-deduction	unclassified
-sema/template/partial-ordering.cpp:SemanticAnalysis::names_unknown_specialization	23	template-deduction	unclassified
+sema/template/partial-ordering.cpp:SemanticAnalysis::names_unknown_specialization	23	template-deduction	replaced	rules/expression/expression.cpp	is_unknown_specialization, dependent_base_count in member_lookup
 sema/template/partial-ordering.cpp:SemanticAnalysis::non_deduced	12	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::only_literals	20	template-deduction	unclassified
 sema/template/partial-ordering.cpp:SemanticAnalysis::orderable	129	template-deduction	unclassified
@@ -3458,46 +3458,46 @@ sema/template/partial-specialization.cpp:SemanticAnalysis::substitute_specializa
 sema/template/partial-specialization.cpp:SemanticAnalysis::type_could_match	27	template-deduction	unclassified
 sema/template/partial-specialization.cpp:SemanticAnalysis::variable_partial_specialization	201	template-deduction	unclassified
 sema/template/partial-specialization.cpp:declared_extern	12	template-deduction	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::apply_instantiation_visibility	8	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::class_explicit_instantiation	113	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::class_explicitly_instantiated	31	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::declarator_apart	76	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::declarator_id_under_pointers	19	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::declared_static	11	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::declared_template_matches	133	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::declared_unknown_bound	21	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::deduce_declared_template	14	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::deduce_declared_template_among	56	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::defined_by_class_pattern	17	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::explicit_instantiation	180	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::explicit_instantiation_target	32	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::explicit_specialization	614	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiate_class	176	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiated	41	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiated_data_members	18	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::extraneous_template_headers	29	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::find_instantiation	26	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::function_explicit_instantiation	34	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::gather_trailing_pack	19	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::held_specialization_name	70	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::instantiation_bucket	20	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::mark_explicit_instantiation	17	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::member_definition_written	15	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::member_explicit_instantiation	212	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::member_variable_template_defined	22	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::missing_template_headers	50	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::most_constrained_of_type	24	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::named_specialization	598	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::overload_of_type	26	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::qualified_variable_specialization_id	68	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::record_instantiation	63	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::sole_member_pattern	9	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::specialization_namespace	86	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::specialized_member_class_owner	25	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::variable_explicit_instantiation	131	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::variable_specialization	107	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::variable_specialization_id	29	templates	unclassified
-sema/template/specializations.cpp:declared_class_name	10	templates	unclassified
+sema/template/specializations.cpp:SemanticAnalysis::apply_instantiation_visibility	8	templates	replaced	rules/template/template-declaration.cpp	Explicitly marked on each member by explicitly_instantiated_class; add_visibility
+sema/template/specializations.cpp:SemanticAnalysis::class_explicit_instantiation	113	templates	replaced	rules/template/template-declaration.cpp	explicit_instantiation, may_instantiate, explicitly_instantiated_class
+sema/template/specializations.cpp:SemanticAnalysis::class_explicitly_instantiated	31	templates	replaced	rules/template/template-declaration.cpp	Explicitly marked on each member by explicitly_instantiated_class; add_visibility
+sema/template/specializations.cpp:SemanticAnalysis::declarator_apart	76	templates	replaced	rules/template/explicit-specialization.cpp rules/template/variable-template.cpp rules/template/template-arguments.cpp	the declarator is analysed once; template-id, linkage, pack and array bound read from the model
+sema/template/specializations.cpp:SemanticAnalysis::declarator_id_under_pointers	19	templates	replaced	rules/template/explicit-specialization.cpp rules/template/variable-template.cpp rules/template/template-arguments.cpp	the declarator is analysed once; template-id, linkage, pack and array bound read from the model
+sema/template/specializations.cpp:SemanticAnalysis::declared_static	11	templates	replaced	rules/template/explicit-specialization.cpp rules/template/variable-template.cpp rules/template/template-arguments.cpp	the declarator is analysed once; template-id, linkage, pack and array bound read from the model
+sema/template/specializations.cpp:SemanticAnalysis::declared_template_matches	133	templates	replaced	rules/template/explicit-specialization.cpp	named_specialization, specialized_member: deduced from the declaration, partial ordering, most constrained; diagnostics compared by probes
+sema/template/specializations.cpp:SemanticAnalysis::declared_unknown_bound	21	templates	replaced	rules/template/explicit-specialization.cpp rules/template/variable-template.cpp rules/template/template-arguments.cpp	the declarator is analysed once; template-id, linkage, pack and array bound read from the model
+sema/template/specializations.cpp:SemanticAnalysis::deduce_declared_template	14	templates	replaced	rules/template/explicit-specialization.cpp	named_specialization, specialized_member: deduced from the declaration, partial ordering, most constrained; diagnostics compared by probes
+sema/template/specializations.cpp:SemanticAnalysis::deduce_declared_template_among	56	templates	replaced	rules/template/explicit-specialization.cpp	named_specialization, specialized_member: deduced from the declaration, partial ordering, most constrained; diagnostics compared by probes
+sema/template/specializations.cpp:SemanticAnalysis::defined_by_class_pattern	17	templates	missing	rules/template/explicit-specialization.cpp	serve member templates of member class templates and class-scope specializations in templates, both refused
+sema/template/specializations.cpp:SemanticAnalysis::explicit_instantiation	180	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
+sema/template/specializations.cpp:SemanticAnalysis::explicit_instantiation_target	32	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
+sema/template/specializations.cpp:SemanticAnalysis::explicit_specialization	614	templates	partial	rules/template/explicit-specialization.cpp	written in a class template: refused (rules/class/class-specifier.cpp), needs the specialization kept with the template
+sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiate_class	176	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
+sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiated	41	templates	replaced	rules/template/template-declaration.cpp	Explicitly marked on each member by explicitly_instantiated_class; add_visibility
+sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiated_data_members	18	templates	replaced	rules/template/template-declaration.cpp	Explicitly marked on each member by explicitly_instantiated_class; add_visibility
+sema/template/specializations.cpp:SemanticAnalysis::extraneous_template_headers	29	templates	replaced	rules/template/explicit-specialization.cpp	template_headers, specialized_in_scope; probed
+sema/template/specializations.cpp:SemanticAnalysis::find_instantiation	26	templates	replaced	context/specializations.h	Specializations::find/add
+sema/template/specializations.cpp:SemanticAnalysis::function_explicit_instantiation	34	templates	partial	rules/template/template-declaration.cpp	refused: an attribute before the declaration (visibility among them)
+sema/template/specializations.cpp:SemanticAnalysis::gather_trailing_pack	19	templates	replaced	rules/template/explicit-specialization.cpp rules/template/variable-template.cpp rules/template/template-arguments.cpp	the declarator is analysed once; template-id, linkage, pack and array bound read from the model
+sema/template/specializations.cpp:SemanticAnalysis::held_specialization_name	70	templates	replaced	rules/template/explicit-specialization.cpp rules/template/variable-template.cpp rules/template/template-arguments.cpp	the declarator is analysed once; template-id, linkage, pack and array bound read from the model
+sema/template/specializations.cpp:SemanticAnalysis::instantiation_bucket	20	templates	replaced	context/specializations.h	Specializations::find/add
+sema/template/specializations.cpp:SemanticAnalysis::mark_explicit_instantiation	17	templates	replaced	rules/template/template-declaration.cpp	Explicitly marked on each member by explicitly_instantiated_class; add_visibility
+sema/template/specializations.cpp:SemanticAnalysis::member_definition_written	15	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
+sema/template/specializations.cpp:SemanticAnalysis::member_explicit_instantiation	212	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
+sema/template/specializations.cpp:SemanticAnalysis::member_variable_template_defined	22	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
+sema/template/specializations.cpp:SemanticAnalysis::missing_template_headers	50	templates	replaced	rules/template/explicit-specialization.cpp	template_headers, specialized_in_scope; probed
+sema/template/specializations.cpp:SemanticAnalysis::most_constrained_of_type	24	templates	replaced	rules/template/explicit-specialization.cpp	named_specialization, specialized_member: deduced from the declaration, partial ordering, most constrained; diagnostics compared by probes
+sema/template/specializations.cpp:SemanticAnalysis::named_specialization	598	templates	replaced	rules/template/explicit-specialization.cpp	named_specialization, specialized_member: deduced from the declaration, partial ordering, most constrained; diagnostics compared by probes
+sema/template/specializations.cpp:SemanticAnalysis::overload_of_type	26	templates	replaced	rules/template/explicit-specialization.cpp	named_specialization, specialized_member: deduced from the declaration, partial ordering, most constrained; diagnostics compared by probes
+sema/template/specializations.cpp:SemanticAnalysis::qualified_variable_specialization_id	68	templates	replaced	rules/template/explicit-specialization.cpp rules/template/variable-template.cpp rules/template/template-arguments.cpp	the declarator is analysed once; template-id, linkage, pack and array bound read from the model
+sema/template/specializations.cpp:SemanticAnalysis::record_instantiation	63	templates	replaced	context/specializations.h	Specializations::find/add
+sema/template/specializations.cpp:SemanticAnalysis::sole_member_pattern	9	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
+sema/template/specializations.cpp:SemanticAnalysis::specialization_namespace	86	templates	replaced	rules/template/explicit-specialization.cpp	template_headers, specialized_in_scope; probed
+sema/template/specializations.cpp:SemanticAnalysis::specialized_member_class_owner	25	templates	missing	rules/template/explicit-specialization.cpp	serve member templates of member class templates and class-scope specializations in templates, both refused
+sema/template/specializations.cpp:SemanticAnalysis::variable_explicit_instantiation	131	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
+sema/template/specializations.cpp:SemanticAnalysis::variable_specialization	107	templates	partial	rules/template/variable-template.cpp rules/template/explicit-specialization.cpp	a member variable template's in a class template is refused; its partial specialization for one specialization of the class is refused
+sema/template/specializations.cpp:SemanticAnalysis::variable_specialization_id	29	templates	replaced	rules/template/explicit-specialization.cpp rules/template/variable-template.cpp rules/template/template-arguments.cpp	the declarator is analysed once; template-id, linkage, pack and array bound read from the model
+sema/template/specializations.cpp:declared_class_name	10	templates	obsolete		reads a decl-specifier's shape; typed syntax views in sema2
 sema/template/template-argument.cpp:SemanticAnalysis::address_argument	341	templates	unclassified
 sema/template/template-argument.cpp:SemanticAnalysis::address_parameter_type	5	templates	unclassified
 sema/template/template-argument.cpp:SemanticAnalysis::argument_scope	65	templates	unclassified
@@ -3541,8 +3541,8 @@ sema/template/typename-specifier.cpp:SemanticAnalysis::dependent_type	25	templat
 sema/template/typename-specifier.cpp:SemanticAnalysis::missing_member	24	templates	unclassified
 sema/template/typename-specifier.cpp:SemanticAnalysis::typename_type	81	templates	unclassified
 sema/template/variable-template.cpp:SemanticAnalysis::declared_type_text_matches	59	templates	unclassified
-sema/template/variable-template.cpp:SemanticAnalysis::define_variable_instantiation	46	templates	unclassified
-sema/template/variable-template.cpp:SemanticAnalysis::instantiate_variable	78	templates	unclassified
+sema/template/variable-template.cpp:SemanticAnalysis::define_variable_instantiation	46	templates	replaced	rules/template/variable-template.cpp	variable_specialization, initialize_instance
+sema/template/variable-template.cpp:SemanticAnalysis::instantiate_variable	78	templates	replaced	rules/template/variable-template.cpp	variable_specialization
 sema/template/variable-template.cpp:SemanticAnalysis::variable_template_definition	315	templates	unclassified
 sema/template/variable-template.cpp:SemanticAnalysis::variable_template_id	52	templates	unclassified
 sema/template/variable-template.cpp:SemanticAnalysis::variable_template_id_of	18	templates	unclassified
@@ -3574,7 +3574,7 @@ sema/types.cpp:Types::array_of	9	model	unclassified
 sema/types.cpp:Types::array_of_parameter_bound	12	model	unclassified
 sema/types.cpp:Types::array_of_unknown_bound_of	7	model	unclassified
 sema/types.cpp:Types::array_of_variable_bound	11	model	unclassified
-sema/types.cpp:Types::atomic_of	7	model	unclassified
+sema/types.cpp:Types::atomic_of	7	model	ported	context/context.cpp	Context::atomic_of
 sema/types.cpp:Types::bit_int	12	model	unclassified
 sema/types.cpp:Types::block_pointer_to	7	model	unclassified
 sema/types.cpp:Types::complex_of	7	model	unclassified
@@ -3602,20 +3602,20 @@ vir-build/assignment.cpp:codegen::virbuild::Emitter::complex_binary	98	lowering	
 vir-build/assignment.cpp:codegen::virbuild::Emitter::complex_initialize	96	lowering	unclassified
 vir-build/assignment.cpp:codegen::virbuild::Emitter::complex_wide_initialize	58	lowering	unclassified
 vir-build/assignment.cpp:codegen::virbuild::Emitter::increment	61	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_assignment	52	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_bits(SemanticIndex, QualifiedType, uint32_t)	24	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_bits(Value, Scalar)	10	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_builtin	261	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_extremum	41	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_held	10	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_increment	28	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_operand	13	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_update	26	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_value	11	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::sync_builtin	186	lowering	unclassified
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_assignment	52	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_bits(SemanticIndex, QualifiedType, uint32_t)	24	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_bits(Value, Scalar)	10	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_builtin	261	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_extremum	41	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_held	10	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_increment	28	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_operand	13	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_update	26	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::atomic_value	11	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
+vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::sync_builtin	186	lowering	ported	lower/atomic-operations.cpp	libatomic sizes too
 vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::va_argument	29	lowering	unclassified
 vir-build/atomic-builtins.cpp:codegen::virbuild::Emitter::va_list_address	19	lowering	unclassified
-vir-build/atomic-builtins.cpp:codegen::virbuild::atomic_place	10	lowering	unclassified
+vir-build/atomic-builtins.cpp:codegen::virbuild::atomic_place	10	lowering	ported	lower/atomic-operations.cpp	one read-modify-write; libatomic sizes too
 vir-build/builtin.cpp:codegen::virbuild::Emitter::builtin	953	lowering	unclassified
 vir-build/builtin.cpp:codegen::virbuild::Emitter::inline_call	248	lowering	unclassified
 vir-build/builtin.cpp:codegen::virbuild::Emitter::inline_return	50	lowering	unclassified
@@ -3666,8 +3666,8 @@ vir-build/cleanup.cpp:codegen::virbuild::has_filter	5	lowering	replaced	lower/ex
 vir-build/codegen.h:codegen::SymbolIndex::operator bool	4	lowering	unclassified
 vir-build/conversions.cpp:codegen::virbuild::Emitter::arithmetic	30	lowering	unclassified
 vir-build/conversions.cpp:codegen::virbuild::Emitter::binary	76	lowering	unclassified
-vir-build/conversions.cpp:codegen::virbuild::Emitter::conditional	54	lowering	unclassified
-vir-build/conversions.cpp:codegen::virbuild::Emitter::conditional_read	39	lowering	unclassified
+vir-build/conversions.cpp:codegen::virbuild::Emitter::conditional	54	lowering	ported	lower/lowering.cpp	Lowering::conditional
+vir-build/conversions.cpp:codegen::virbuild::Emitter::conditional_read	39	lowering	ported	lower/lowering.cpp	Lowering::conditional
 vir-build/conversions.cpp:codegen::virbuild::Emitter::conversion	271	lowering	unclassified
 vir-build/conversions.cpp:codegen::virbuild::Emitter::dynamic_cast_pointer	45	lowering	ported	lower/type-information.cpp
 vir-build/conversions.cpp:codegen::virbuild::Emitter::dynamic_cast_reference	39	lowering	ported	lower/type-information.cpp
@@ -3768,7 +3768,7 @@ vir-build/function-internal.h:codegen::virbuild::Name::operator==	4	lowering	unc
 vir-build/function-internal.h:codegen::virbuild::Name::starts_with	5	lowering	unclassified
 vir-build/function-internal.h:codegen::virbuild::align_at	6	lowering	unclassified
 vir-build/function-internal.h:codegen::virbuild::asm_lanes	17	lowering	unclassified
-vir-build/function-internal.h:codegen::virbuild::atomic_scalar	11	lowering	unclassified
+vir-build/function-internal.h:codegen::virbuild::atomic_scalar	11	lowering	ported	lower/atomic-values.cpp	atomic_bits
 vir-build/function-internal.h:codegen::virbuild::ceiling	13	lowering	unclassified
 vir-build/function-internal.h:codegen::virbuild::comparison_of	25	lowering	unclassified
 vir-build/function-internal.h:codegen::virbuild::compound_operator	38	lowering	unclassified
@@ -3796,7 +3796,7 @@ vir-build/integer-builtins.cpp:codegen::virbuild::Emitter::overflow_builtin	148	
 vir-build/integer-builtins.cpp:codegen::virbuild::Emitter::population	4	lowering	unclassified
 vir-build/layout.cpp:codegen::virbuild::Emitter::align_of	7	lowering	unclassified
 vir-build/layout.cpp:codegen::virbuild::Emitter::argument_of	185	lowering	unclassified
-vir-build/layout.cpp:codegen::virbuild::Emitter::atomic_of	5	lowering	unclassified
+vir-build/layout.cpp:codegen::virbuild::Emitter::atomic_of	5	lowering	ported	lower/lowering.cpp	scalar_of looks through Atomic
 vir-build/layout.cpp:codegen::virbuild::Emitter::bool_vector	8	lowering	unclassified
 vir-build/layout.cpp:codegen::virbuild::Emitter::complex	13	lowering	unclassified
 vir-build/layout.cpp:codegen::virbuild::Emitter::constexpr_member_read	13	lowering	unclassified
@@ -3815,15 +3815,15 @@ vir-build/layout.cpp:codegen::virbuild::Emitter::null_member_pointers	47	lowerin
 vir-build/layout.cpp:codegen::virbuild::Emitter::piece_of	9	lowering	unclassified
 vir-build/layout.cpp:codegen::virbuild::Emitter::referee_of	9	lowering	unclassified
 vir-build/layout.cpp:codegen::virbuild::Emitter::scalar_of	93	lowering	unclassified
-vir-build/layout.cpp:codegen::virbuild::Emitter::sole_member	23	lowering	unclassified
+vir-build/layout.cpp:codegen::virbuild::Emitter::sole_member	23	lowering	ported	lower/objects.cpp	Lowering::sole_member
 vir-build/layout.cpp:codegen::virbuild::Emitter::va_list_record	7	lowering	unclassified
 vir-build/layout.cpp:codegen::virbuild::Emitter::vector	9	lowering	unclassified
 vir-build/layout.cpp:codegen::virbuild::Emitter::volatile_copy	32	lowering	unclassified
-vir-build/layout.cpp:codegen::virbuild::Emitter::volatile_wide	7	lowering	unclassified
+vir-build/layout.cpp:codegen::virbuild::Emitter::volatile_wide	7	lowering	ported	lower/wide.cpp	a wide value is always an object; its words are accessed volatile (wide_word, store_wide)
 vir-build/layout.cpp:codegen::virbuild::Emitter::whole_vector	14	lowering	unclassified
-vir-build/layout.cpp:codegen::virbuild::Emitter::wide	5	lowering	unclassified
-vir-build/layout.cpp:codegen::virbuild::Emitter::wide_kind	48	lowering	unclassified
-vir-build/layout.cpp:codegen::virbuild::Emitter::wide_passing	10	lowering	unclassified
+vir-build/layout.cpp:codegen::virbuild::Emitter::wide	5	lowering	ported	lower/lowering.h	Lowering::is_wide
+vir-build/layout.cpp:codegen::virbuild::Emitter::wide_kind	48	lowering	ported	lower/wide.cpp	Lowering::wide_kind
+vir-build/layout.cpp:codegen::virbuild::Emitter::wide_passing	10	lowering	ported	lower/wide.cpp	Lowering::wide_passing
 vir-build/layout.cpp:codegen::virbuild::unqualified	4	lowering	unclassified
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::clear_padding	29	lowering	unclassified
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::coroutine_builtin	45	lowering	ported	lower/coroutine-builtins.cpp
@@ -3837,10 +3837,10 @@ vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::object_bound_size	16	low
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::object_remaining	60	lowering	unclassified
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::pointer_bound	76	lowering	unclassified
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::scaled_offset	11	lowering	unclassified
-vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::signaling_test	64	lowering	unclassified
+vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::signaling_test	64	lowering	ported	lower/extended-floating.cpp	Lowering::float_builtin
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::small_constant	77	lowering	unclassified
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::target_builtin	106	lowering	unclassified
-vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::wide_class_test	72	lowering	unclassified
+vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::wide_class_test	72	lowering	ported	lower/extended-floating.cpp	Lowering::float_class
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::wide_count	60	lowering	unclassified
 vir-build/new-delete.cpp:codegen::virbuild::Emitter::array_size	27	lowering	unclassified
 vir-build/new-delete.cpp:codegen::virbuild::Emitter::delete_array	84	lowering	unclassified
@@ -3893,28 +3893,28 @@ vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_side	24	lowering	partia
 vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_unary	34	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
 vir-build/vectors.cpp:codegen::virbuild::lane_mnemonic	37	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
 vir-build/wide.cpp:codegen::virbuild::Emitter::half_to_float	16	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::nan_literal	12	lowering	unclassified
+vir-build/wide.cpp:codegen::virbuild::Emitter::nan_literal	12	lowering	ported	lower/extended-floating.cpp	Lowering::wide_nan
 vir-build/wide.cpp:codegen::virbuild::Emitter::round_half	18	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::runtime_call	44	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::shift_count	16	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::store_quad	13	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::store_words	8	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::three_way	63	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_apply	107	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_compare	38	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_compound	85	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_constant	53	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_convert	52	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_converted	13	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_from_scalar	83	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_increment	30	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_initialize	159	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_operand	4	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_shift	31	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_to_scalar	88	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_truth	20	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::word_at	6	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::x87_power_of_two	10	lowering	unclassified
+vir-build/wide.cpp:codegen::virbuild::Emitter::runtime_call	44	lowering	ported	lower/wide.cpp	Lowering::helper_call, wide_call, wide_result
+vir-build/wide.cpp:codegen::virbuild::Emitter::shift_count	16	lowering	ported	lower/wide.cpp	Lowering::wide_shift
+vir-build/wide.cpp:codegen::virbuild::Emitter::store_quad	13	lowering	ported	lower/extended-floating.cpp	Lowering::store_wide_constant
+vir-build/wide.cpp:codegen::virbuild::Emitter::store_words	8	lowering	ported	lower/wide.cpp	Lowering::store_wide
+vir-build/wide.cpp:codegen::virbuild::Emitter::three_way	63	lowering	ported	lower/lowering.cpp	Lowering::three_way
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_apply	107	lowering	ported	lower/wide.cpp	Lowering::wide_binary, float_binary; _Float16 is F1
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_compare	38	lowering	ported	lower/wide.cpp	Lowering::wide_compare, float_compare
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_compound	85	lowering	ported	lower/wide.cpp	Lowering::assign_wide
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_constant	53	lowering	ported	lower/extended-floating.cpp	Lowering::store_wide_constant
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_convert	52	lowering	ported	lower/wide.cpp	Lowering::wide_convert, float_convert
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_converted	13	lowering	ported	lower/wide.cpp	Lowering::wide_value
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_from_scalar	83	lowering	ported	lower/wide.cpp	Lowering::wide_from_scalar, float_from_scalar
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_increment	30	lowering	ported	lower/wide.cpp	Lowering::assign_wide
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_initialize	159	lowering	ported	lower/wide.cpp	Lowering::wide_value
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_operand	4	lowering	ported	lower/wide.cpp	Lowering::wide_address
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_shift	31	lowering	ported	lower/wide.cpp	Lowering::wide_shift
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_to_scalar	88	lowering	ported	lower/wide.cpp	Lowering::wide_to_scalar, float_to_scalar
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_truth	20	lowering	ported	lower/extended-floating.cpp	Lowering::float_truth
+vir-build/wide.cpp:codegen::virbuild::Emitter::word_at	6	lowering	ported	lower/wide.cpp	Lowering::wide_word
+vir-build/wide.cpp:codegen::virbuild::Emitter::x87_power_of_two	10	lowering	ported	lower/extended-floating.cpp	Lowering::x87_power_of_two
 vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::blend_bytes	29	lowering	replaced	lower/x86-builtins.cpp	X86Builtins, over sema2's own table of signatures; shapes sema2-x86-vector-builtins
 vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::operator_call	66	lowering	replaced	lower/x86-builtins.cpp	X86Builtins, over sema2's own table of signatures; shapes sema2-x86-vector-builtins
 vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::shuffled	23	lowering	replaced	lower/x86-builtins.cpp	X86Builtins, over sema2's own table of signatures; shapes sema2-x86-vector-builtins

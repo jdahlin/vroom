@@ -4,6 +4,7 @@
  * temporaries whose lifetime a reference extends ([class.temporary]/6).
  * Ported from vir-build's initialize.cpp and cleanup.cpp.
  */
+#include "../context/evaluation/subobject.h"
 #include "lowering.h"
 #include "../model/class.h"
 #include "../context/restore.h"
@@ -37,11 +38,15 @@ bool Lowering::trivially_destructible(Type type)
         return false;
     if (!c->bases().empty() || !declared->body()->statements().empty())
         return false;
-    for (Declaration d : c->members())
-        if (auto member = d.as_data_member();
-            member && !trivially_destructible(member->type()))
-            return false;
-    return true;
+    bool trivial = true;
+    for (Declaration d : c->members()) {
+        auto member = d.as_data_member();
+        if (member && !trivially_destructible(member->type())) {
+            trivial = false;
+            break;
+        }
+    }
+    return trivial;
 }
 
 /* the initializer leaves nothing but zero bytes: elements it repeats are
@@ -50,19 +55,18 @@ bool Lowering::is_zero_initializer(Expression e) const
 {
     /* [abi:data-member-pointers]: a null pointer to data member is no zero */
     OwnedArray<uint64_t> nulls;
-    if (e.type().as_member_pointer() ||
-        e.kind() == ExpressionKind::ValueInitialize)
+    if (e.type().as_member_pointer())
         null_data_members(e.type(), 0, nulls);
     if (!nulls.empty())
         return false;
     switch (e.kind()) {
     case ExpressionKind::Literal:
-        return e.value() == 0;
+        return e.value() == ConstantValue{};
     case ExpressionKind::Conversion:
         return e.conversion() == ConversionKind::NullPointer &&
                e.operand().kind() == ExpressionKind::Literal;
     case ExpressionKind::ValueInitialize:
-        return trivially_default_constructible(e.type());
+        return zero_initializes(e.type());
     case ExpressionKind::Aggregate:
         for (Expression element : e.arguments())
             if (!is_zero_initializer(element))
@@ -207,19 +211,38 @@ Value Lowering::extended_address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Comma:
         discarded(e.left(), b);
         return extended_address(e.right(), b);
-    case ExpressionKind::Conditional: {
-        uint32_t mark = live.size();
-        Value value = address(e, b);
-        if (live.size() != mark)
-            refuse(e.where(), "class.temporary",
-                   "lowering the lifetime extension of a conditional's "
-                   "temporary");
-        return value;
-    }
+    case ExpressionKind::Conditional:
+        if (e.is_lvalue())
+            break;
+        return extended_conditional(e, b);
     default:
         break;
     }
     return address(e, b);
+}
+
+/* ... of an xvalue conditional, the temporary of the operand taken: each
+   arm's address, its temporaries flagged */
+Value Lowering::extended_conditional(Expression e, FunctionBuilder &b)
+{
+    Restore<Optional<CommonState>> restore(common, common);
+    share_common(e, b);
+    if (auto chosen = chosen_operand(e))
+        return extended_address(*chosen, b);
+    codegen::gen::Place result{
+        .address = b.slot(scalar_bytes(Scalar::Ptr), scalar_bytes(Scalar::Ptr)),
+        .scalar = Scalar::Ptr,
+        .align = scalar_bytes(Scalar::Ptr)};
+    ConditionalPaths paths = begin_conditional(e, b);
+    for (bool first : {true, false}) {
+        Expression arm = conditional_arm(e, paths, first, b);
+        if (arm.type().is_void())
+            discarded(arm, b);
+        else
+            b.store(result, extended_address(arm, b));
+        end_conditional_arm(paths, first, b);
+    }
+    return b.load(result);
 }
 
 /* [conv.rval]/1: the temporary object a prvalue initializes; its address.
@@ -491,10 +514,31 @@ void Lowering::initialize_member(DataMember member, Expression initializer,
                                  Value at, bool extended, FunctionBuilder &b)
 {
     if (!member.bit_width()) {
+        /* (a packed __int128's or long double's value, or an array's of
+           them, is made apart and copied in) */
+        Type element = member.type();
+        while (auto array = element.as_array())
+            element = array->element();
+        if (is_wide(element)) {
+            ObjectLayout layout = *context.layout(member.type());
+            uint32_t align = alignment_in(member, layout.alignment);
+            if (align < layout.alignment) {
+                Value held = temporary(member.type(), b);
+                initialize(member.type(), initializer, held, false, b,
+                           layout.alignment, false);
+                b.copy(at, align, held, layout.alignment, layout.size);
+                return;
+            }
+        }
         if (held_in_memory(member.type()) || member.type().as_array())
             aligned_object(member);
         initialize(member.type(), initializer, at, extended, b,
                    alignment_in(member, 16), member.is_overlapping());
+        return;
+    }
+    if (is_wide(member.type())) {
+        store_wide_bit_field(member, at, wide_address(initializer, b),
+                             member.type().is_volatile(), b);
         return;
     }
     store_bit_field(member, at, expression(initializer, b),

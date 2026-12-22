@@ -433,7 +433,7 @@ Checked ClassDeduction::constructor_guide(Template of, Type written,
     for (TemplateParameter parameter : of.parameters())
         parameters.append(parameter);
     OwnedArray<TemplateArgument> named;
-    uint16_t depth = static_cast<uint16_t>(of.depth() + 1);
+    auto depth = static_cast<uint16_t>(of.depth() + 1);
     if (own)
         for (TemplateParameter parameter : own->parameters()) {
             if (Checked made =
@@ -592,10 +592,10 @@ TemplateRules::guide_holds(Template guide,
         Optional<uint32_t> default_of = own->obligation_default(i);
         if (default_of && given[first + *default_of])
             continue;
-        auto valid = substitution.type(own->obligation(i));
+        auto valid = substitution.obligation_valid(own->obligation(i));
         if (!valid)
             return valid.failure();
-        holds = valid->has_value();
+        holds = *valid;
     }
     if (substitution.names_member)
         return context.not_yet(from.where(), "over.match.class.deduct",

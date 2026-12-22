@@ -12,8 +12,8 @@ abi.class-types-primary-virtual-base-member	compiles
 abi.class-types-primary-virtual-base	compiles
 abi.expressions-requires-namespace-template-member	compiles
 abi.mangle-alias-in-expression	compiles
-abi.mangle-alias-of-expanded-alias	not-yet	temp.inst
-abi.mangle-alias-qualifier	not-yet	temp.names
+abi.mangle-alias-of-expanded-alias	compiles
+abi.mangle-alias-qualifier	compiles
 abi.mangle-braced-conversion	compiles
 abi.mangle-constrained-member-template	compiles
 abi.mangle-constrained-pack	compiles
@@ -25,7 +25,7 @@ abi.mangle-constraint-member-alias-template	compiles
 abi.mangle-constraint-member-alias	compiles
 abi.mangle-constraint-partial-member-alias	compiles
 abi.mangle-dependent-braced-template-id	compiles
-abi.mangle-dependent-member-template-values	not-yet	temp.names
+abi.mangle-dependent-member-template-values	compiles
 abi.mangle-expansion-in-call	compiles
 abi.mangle-fold-in-constraint	compiles
 abi.mangle-guard-inline-variable	compiles
@@ -39,7 +39,7 @@ abi.mangle-make-integer-seq-braced	not-yet	lex.name
 abi.mangle-member-of-decltype-alias	compiles
 abi.mangle-member-of-type-transformation	compiles
 abi.mangle-member-template-call	compiles
-abi.mangle-member-template-of-specialization	not-yet	temp.names
+abi.mangle-member-template-of-specialization	compiles
 abi.mangle-nested-namespace-callee	compiles
 abi.mangle-nullptr-in-decltype	compiles
 abi.mangle-outer-parameter-constraint	not-yet	ext:clang_type_traits
@@ -91,7 +91,7 @@ aggregate-value-init-default-init	compiles
 aggregate-vector-member	compiles
 aggregate-with-movable-member	compiles
 alias-attributes	compiles
-alias-concept-argument-member-definition	not-yet	temp.names
+alias-concept-argument-member-definition	compiles
 alias-declaration-vector-size	compiles
 alias-declared-after-template-in-inner-namespace	compiles
 alias-defines-class	compiles
@@ -161,21 +161,24 @@ assign.implicit-copy-over-conversion	compiles
 assignable-trait-no-viable	compiles
 assignment-as-object	compiles
 assignment-declared-beats-implicit	compiles
-atomic-argument-overloads	not-yet	dcl.type.simple
+atomic-argument-overloads	compiles
 atomic-builtins	compiles
+atomic-class-by-value	compiles
 atomic-constraint-evaluated	compiles
-atomic-double	not-yet	ext.clang
+atomic-double	compiles
 atomic-flag	compiles
 atomic-generic-scoped-enum	compiles
+atomic-mangling	compiles
 atomic-min-max	compiles
 atomic-minmax-narrow	compiles
-atomic-objects	not-yet	dcl.type.simple
-atomic-of-uninstantiated-specialization	not-yet	ext.clang
-atomic-pointer-arithmetic	not-yet	ext.clang
-atomic-reference-arguments	not-yet	ext.clang
+atomic-objects	compiles
+atomic-of-uninstantiated-specialization	compiles
+atomic-operations	compiles
+atomic-pointer-arithmetic	compiles
+atomic-reference-arguments	compiles
 atomic-signal-fence	compiles
-atomic-type-layout	not-yet	ext.clang
-atomics.types.operations-scoped-enum	not-yet	ext.clang
+atomic-type-layout	compiles
+atomics.types.operations-scoped-enum	compiles
 attr-assume	compiles
 attribute-clang-scoped-member	compiles
 attribute-lifetimebound-declarator	compiles
@@ -190,11 +193,11 @@ auto-initializer-list-classes	compiles
 auto-member-beside-template	compiles
 auto-nontype-template-parameter	compiles
 auto-nttp-dependent-argument	compiles
-auto-nttp-qualified-dependent-argument	not-yet	basic.lookup.qual
+auto-nttp-qualified-dependent-argument	compiles
 auto-reference-to-variable-length-array	not-yet	expr.sizeof
 auto-return-operator-template	compiles
 auto-return-operator	compiles
-auto-return-overloads	not-yet	conv.double
+auto-return-overloads	compiles
 auto-return-redeclaration	compiles
 auto-return-template	compiles
 auto-return	compiles
@@ -216,7 +219,7 @@ basic.lookup.argdep-overloads-beside-template	compiles
 basic.lookup.argdep.sfinae-not-found	compiles
 basic.lookup.classref-qualifier-found-in-object-class	not-yet	class.qual
 basic.lookup.elab-mem-initializer	compiles
-basic.lookup.qual.enumeration-through-alias	not-yet	temp.names
+basic.lookup.qual.enumeration-through-alias	compiles
 basic.scope.enum-member-enumerator-in-member-body	compiles
 basic.scope.hiding-by-using-enumerator	compiles
 basic.scope.hiding-class-then-function-template	not-yet	basic.scope.hiding
@@ -235,7 +238,7 @@ basic.start.dynamic.const-class-global	compiles
 basic.start.static-constexpr-before-dynamic	compiles
 basic.start.static-constructor-constant	compiles
 basic.start.static-data-seen-first	compiles
-basic.start.static-evaluated-as-constant	not-yet	expr.cond
+basic.start.static-evaluated-as-constant	compiles
 basic.start.static-large-zero-array	compiles
 basic.start.static-reference-bound-to-reference	compiles
 basic.start.static-second-base-vptr	compiles
@@ -246,13 +249,13 @@ basic.stc.thread-constant-initialization	compiles
 basic.stc.thread-wrapper-exports	compiles
 basic.stc.thread.destructor	compiles
 basic.types-literal-class-deep-bases	compiles
-bfloat16-constants	not-yet	expr.const
-bfloat16-vector-constant	not-yet	ext:gnu_vector_size
-bit-cast-class	not-yet	basic.stc.auto
+bfloat16-constants	compiles
+bfloat16-vector-constant	compiles
+bit-cast-class	compiles
 bit-field-narrowing	compiles
 bit-fields-enum-union	compiles
-bit-fields	not-yet	class.bit
-bit.cast-constant-class-array-wide	not-yet	expr.const
+bit-fields	compiles
+bit.cast-constant-class-array-wide	compiles
 bit.cast-enumeration	compiles
 block-extern-array-bound	compiles
 block-extern-late-namespace-declaration	compiles
@@ -269,7 +272,7 @@ braced-argument-implicit-copy	compiles
 braced-argument-pack-expansion	compiles
 braced-assignment-implicit-operator	compiles
 braced-assignment-overloads	compiles
-braced-initializer-values	not-yet	expr.cond
+braced-initializer-values	compiles
 braced-reference-argument	compiles
 braced-scalar-constructor-argument	compiles
 builtin-addressof	compiles
@@ -280,7 +283,7 @@ builtin-assume-constant	compiles
 builtin-atomics-and-lists	compiles
 builtin-bit-cast	compiles
 builtin-bits-and-classes	compiles
-builtin-body-calls	not-yet	expr.unary.op
+builtin-body-calls	compiles
 builtin-c23-va-start-result-address	not-yet	lex.name
 builtin-char-memchr-result	compiles
 builtin-common-type	not-yet	lex.name
@@ -298,7 +301,7 @@ builtin-operator-new	not-yet	lex.name
 builtin-setjmp-longjmp	compiles
 builtin-source-location-type	not-yet	ext:clang_source_location
 builtin-source-location-values	not-yet	ext:clang_source_location
-builtin-stdc-bit-counts	not-yet	expr.call
+builtin-stdc-bit-counts	compiles
 builtin-stdc-bits-runtime	compiles
 builtin-template-conversion	not-yet	lex.name
 builtin-three-way-comparison	compiles
@@ -306,7 +309,7 @@ builtin-three-way-values	compiles
 builtin-unary-conversion	compiles
 by-address	compiles
 c-style-cast-to-virtual-base	compiles
-c11-atomic-pointer	not-yet	dcl.ptr
+c11-atomic-pointer	compiles
 c11-keywords	compiles
 c11-thread-local	compiles
 call-address-of-overload-set	compiles
@@ -350,7 +353,7 @@ class-template-forward-forms	compiles
 class-template-head-attribute	compiles
 class-template-hidden-declaration	compiles
 class-template-member-default-argument	compiles
-class-template-redeclared-dependent-parameter	not-yet	temp.friend
+class-template-redeclared-dependent-parameter	not-yet	abi:mangle.abi-tag
 class-templates	compiles
 class-trivial-member-init	compiles
 class-type-visibility-default	compiles
@@ -360,7 +363,7 @@ class.abstract-pure-destructor	compiles
 class.abstract.pure-after-instantiation	compiles
 class.access-declarator-id-private-nested	compiles
 class.access-definition-class-key	compiles
-class.access-each-use	not-yet	temp.names
+class.access-each-use	compiles
 class.access-member-template	compiles
 class.access-overload-after-private	compiles
 class.access.member-class-template-static-definition	compiles
@@ -403,12 +406,12 @@ class.compare.default-private-member	compiles
 class.compare.default-template-spaceship-declares-equality	compiles
 class.compare.default.friend-equality-declared-later	compiles
 class.compare.default.friend-three-way-equality	compiles
-class.compare.secondary-defaulted	not-yet	expr.cond
+class.compare.secondary-defaulted	compiles
 class.conv.ctor-explicit-defaulted-default	compiles
 class.conv.fct-after-template	compiles
 class.conv.fct-member-with-attributes	compiles
-class.conv.fct-named-in-member-function	not-yet	class.conv.fct
-class.conv.fct-qualified-base-conversion	not-yet	expr.prim.id.qual
+class.conv.fct-named-in-member-function	compiles
+class.conv.fct-qualified-base-conversion	compiles
 class.conv.fct-template-hides-base-template	not-yet	temp.variadic
 class.conv.fct-virtual	compiles
 class.copy.assign-converting-constructor-beside-move	compiles
@@ -420,7 +423,7 @@ class.copy.assign-deleted-by-move-assignment	compiles
 class.copy.assign-hides-base	compiles
 class.copy.assign-implicit-beats-template	compiles
 class.copy.assign-member-by-value-operator	not-yet	class.copy.assign
-class.copy.assign-named-trivial	not-yet	class.qual
+class.copy.assign-named-trivial	compiles
 class.copy.assign-nonconst-member-operator-unevaluated	compiles
 class.copy.assign-prvalue-left-operand	compiles
 class.copy.assign-template-members-braced	compiles
@@ -456,7 +459,7 @@ class.copy.ctor.deleted-nonconst-ref	compiles
 class.copy.ctor.union-defaulted-move	compiles
 class.copy.ctor.unused-implicit-deferred	compiles
 class.copy.elision-base-conversion	compiles
-class.copy.elision-conditional-result	not-yet	expr.cond
+class.copy.elision-conditional-result	compiles
 class.copy.elision-implicit-move-converts-to-non-class	compiles
 class.copy.elision-member-prvalue-in-place	compiles
 class.copy.elision-retarget-declared-temporary	compiles
@@ -469,10 +472,10 @@ class.default.ctor-implicit-with-base	compiles
 class.default.ctor-none-beside-defaulted-move	compiles
 class.default.ctor-trivial-beside-template	compiles
 class.default.ctor.union-default-arg	compiles
-class.derived-decltype-base	not-yet	class.derived
+class.derived-decltype-base	compiles
 class.derived-qualified-argument-base	compiles
 class.derived.base-naming-derived-class	compiles
-class.derived.template-base-pack	not-yet	temp.names
+class.derived.template-base-pack	compiles
 class.dtor-deleted-virtual-deleted-delete	compiles
 class.dtor-prospective-constrained	compiles
 class.dtor-prospective-declared-after-constrained	compiles
@@ -482,22 +485,22 @@ class.dtor-thunk-complete-variant	compiles
 class.dtor-union-variant-members	compiles
 class.dtor-virtual-defaulted-not-trivial	not-yet	ext:clang_type_traits
 class.dtor.virtual-declared-placement-delete	compiles
-class.eq-no-subobjects	not-yet	class.bit
+class.eq-no-subobjects	compiles
 class.friend-aggregate-private-copy-constructor	compiles
 class.friend-class-named-through-using-directive	compiles
 class.friend-declared-after-template	compiles
 class.friend-default-argument-constrained	compiles
 class.friend-template-friend-defined-per-signature	compiles
 class.friend.elaborated-return	compiles
-class.friend.hidden-friend-enclosing-access	not-yet	temp.names
+class.friend.hidden-friend-enclosing-access	compiles
 class.friend.internal-parameter-type	compiles
-class.friend.later-class-from-base	not-yet	temp.friend
+class.friend.later-class-from-base	compiles
 class.inhctor.default-args	compiles
 class.inhctor.init-deleted-unused	compiles
 class.inhctor.init-template-constructor	compiles
 class.inhctor.init-through-classes	compiles
 class.inhctor.init-virtual-base	not-yet	class.inhctor.init
-class.local-decltype-member	not-yet	basic.lookup.qual
+class.local-decltype-member	compiles
 class.mem-flexible-array-only-size-zero	not-yet	ext:gnu_zero_length_array
 class.mem-friend-default-argument	compiles
 class.mem-nested-auto-member-before-outer-body	compiles
@@ -535,9 +538,9 @@ class.static.data-const-member-from-c-block-enumerator	compiles
 class.static.data-constexpr-array	compiles
 class.static.data.inline	compiles
 class.static.mfct.mixed-overload	compiles
-class.temporary-assignment-operand	not-yet	expr.cond
+class.temporary-assignment-operand	compiles
 class.temporary-discarded-comma-destroyed	compiles
-class.temporary-discarded	not-yet	expr.cond
+class.temporary-discarded	compiles
 class.temporary-extended-through-base-subobject	compiles
 class.temporary-namespace-aggregate-argument	compiles
 class.temporary-namespace-argument	compiles
@@ -567,13 +570,13 @@ compound-assignment-class-left	compiles
 compound-assignment-sfinae	not-yet	over.match.oper
 concepts	compiles
 conditional-bit-field-read	compiles
-conditional-class-operands	not-yet	expr.cond
+conditional-class-operands	compiles
 conditional-condition-substitution-failure	compiles
 conditional-constant-condition	compiles
-conditional-pointer-lvalues-qualification	not-yet	expr.cond
+conditional-pointer-lvalues-qualification	compiles
 conditional-static-const-lvalue	compiles
 conditional-void-operands	compiles
-conditional-xvalue-operands	not-yet	expr.cond
+conditional-xvalue-operands	compiles
 const-array-dynamic-initialization	compiles
 const-default-constructor-template	compiles
 const-member-move-deleted	compiles
@@ -581,7 +584,7 @@ const-type-functional-cast	compiles
 constant-bit-cast-padding	compiles
 constant-data-addresses-and-union	compiles
 constant-data-nullptr-boolvector-empty	not-yet	dcl.init.aggr
-constant-evaluation-appends-nodes	not-yet	temp.dep.expr
+constant-evaluation-appends-nodes	compiles
 constant-float-control-pop	compiles
 constant-float-control-push-operands	compiles
 constant-goto-after-lambda	compiles
@@ -591,9 +594,9 @@ constant-initialization-class	compiles
 constant-member-function-pointer-to-derived	compiles
 constant-member-of-member-pointer	compiles
 constant-member-pointer-through-base	not-yet	expr.const
-constant-multilevel-qualification	not-yet	expr.type
+constant-multilevel-qualification	compiles
 constant-object-size-unknown	compiles
-constant-object-unnamed-bit-field	not-yet	class.bit
+constant-object-unnamed-bit-field	compiles
 constant-p-null-pointer-cast	compiles
 constant-pointer-compare-members	compiles
 consteval-functions	compiles
@@ -611,7 +614,7 @@ constexpr-array-references	compiles
 constexpr-array-self-reference	compiles
 constexpr-bases	compiles
 constexpr-bit-cast-vector	compiles
-constexpr-builtin-constant-p-speculative	not-yet	expr.cond
+constexpr-builtin-constant-p-speculative	not-yet	expr.const
 constexpr-call-in-namespace-while-class-defined	compiles
 constexpr-call-on-runtime-empty-object	compiles
 constexpr-captured-object-address	compiles
@@ -640,7 +643,7 @@ constexpr-empty-union	compiles
 constexpr-evaluation-order	compiles
 constexpr-flexible-array-member	not-yet	ext:gnu_zero_length_array
 constexpr-float-pragma	not-yet	expr.const
-constexpr-float128-literal	not-yet	lex.fcon
+constexpr-float128-literal	compiles
 constexpr-floating-builtins	compiles
 constexpr-function-pointer-drops-noexcept	compiles
 constexpr-functions	compiles
@@ -650,9 +653,9 @@ constexpr-implicit-destructor-anonymous-struct	compiles
 constexpr-implicit-members	compiles
 constexpr-inherited-member-on-runtime-object	compiles
 constexpr-local-static-initializer	compiles
-constexpr-long-double-wide-arith	not-yet	conv.double
-constexpr-long-double-wide-literal	not-yet	lex.fcon
-constexpr-long-double	not-yet	expr.arith.conv
+constexpr-long-double-wide-arith	not-yet	expr.const
+constexpr-long-double-wide-literal	compiles
+constexpr-long-double	compiles
 constexpr-member-address-compare-in-array	compiles
 constexpr-member-pointer-base-of-global	compiles
 constexpr-member-pointer-classes	not-yet	expr.const
@@ -662,7 +665,7 @@ constexpr-members	compiles
 constexpr-memmove-builtin	compiles
 constexpr-new-delete	not-yet	expr.const
 constexpr-nullptr-t-value	compiles
-constexpr-pointers	not-yet	expr.cond
+constexpr-pointers	compiles
 constexpr-postponed-implicit-ctor	compiles
 constexpr-postponed-member-body	compiles
 constexpr-reference-call	compiles
@@ -694,14 +697,14 @@ constexpr-virtual	compiles
 constexpr-void-cast-class-prvalue	compiles
 constexpr-void-cast	compiles
 constexpr-weak-address	compiles
-constexpr-zero-init	not-yet	class.bit
+constexpr-zero-init	compiles
 constinit-address-constants	compiles
-constinit-atomic-member	not-yet	ext.clang
+constinit-atomic-member	compiles
 constinit-pointer-into-own-array	compiles
 constinit-static-member-definition	compiles
 constinit-temporary-member-reference	compiles
 constinit-thread-local	compiles
-constinit-void-pointer-member	not-yet	ext.clang
+constinit-void-pointer-member	compiles
 constrained-auto	not-yet	dcl.spec.auto
 constrained-constructor-template-declared	compiles
 constrained-constructor-template	compiles
@@ -720,7 +723,7 @@ constrained-overload-order	compiles
 constrained-pack	compiles
 constrained-parameter-defaulted-concept	compiles
 constrained-partial-after-instantiation	compiles
-constrained-partial-enum-definition	not-yet	dcl.enum
+constrained-partial-enum-definition	compiles
 constrained-partial-specialization-member	compiles
 constrained-partial-specialization	compiles
 constrained-placeholder	not-yet	dcl.type.auto.deduct
@@ -760,7 +763,7 @@ conversion-functions	compiles
 conversion-template-aggregate-prvalue	compiles
 conversion-template-deduction	compiles
 conversion-template-default-argument	compiles
-conversion-template-no-surrogate-call	not-yet	class.conv.fct
+conversion-template-no-surrogate-call	compiles
 conversion-template-pointer-qualification	compiles
 conversion_template_namespace_scope	compiles
 converted-reference-temporary	compiles
@@ -771,7 +774,7 @@ copy-constructor-nested-list	compiles
 copy-through-conversion-to-ref	compiles
 copy-versus-conversion	compiles
 cpp.pragma-diagnostic-parser-group	compiles
-cpp.pragma-pack-bit-field	not-yet	class.bit
+cpp.pragma-pack-bit-field	compiles
 crtp-default-member-initializer	compiles
 crtp-member-class-required-complete	compiles
 crtp-member-requires-clause	compiles
@@ -838,8 +841,8 @@ dcl.fct.default.nested-name-member-shadow	compiles
 dcl.fct.default.qualified-member-shadow	compiles
 dcl.fct.spec-explicit-condition	compiles
 dcl.fct.unnamed-template-id-pack	compiles
-dcl.init-aggregate-prvalue-elements	not-yet	expr.cond
-dcl.init-atomic-class-member	not-yet	ext.clang
+dcl.init-aggregate-prvalue-elements	compiles
+dcl.init-atomic-class-member	compiles
 dcl.init-braced-list-moved-into-aggregate	compiles
 dcl.init-constexpr-local-default	compiles
 dcl.init-functional-cast-to-own-base-ignores-conversion-function	compiles
@@ -896,8 +899,8 @@ dcl.spec.auto-unevaluated-in-class	compiles
 dcl.spec.auto.address-of-member-template	compiles
 dcl.spec.auto.alias-trailing	not-yet	dcl.spec.auto
 dcl.spec.auto.crtp-member-call	compiles
-dcl.spec.auto.postponed-hidden-friend-multi	not-yet	temp.names
-dcl.spec.auto.postponed-hidden-friend	not-yet	temp.names
+dcl.spec.auto.postponed-hidden-friend-multi	not-yet	temp.inst
+dcl.spec.auto.postponed-hidden-friend	compiles
 dcl.spec.auto.redeclared-template	compiles
 dcl.spec.auto.undeduced-use-member	compiles
 dcl.stmt-labelled-declaration-c-lowering	compiles
@@ -914,7 +917,7 @@ dcl.type.decltype-mangle-doctest-comparison	compiles
 dcl.type.decltype-mangle-implicit-this-member	compiles
 dcl.type.decltype-mangle-resolved-specialization-call	compiles
 dcl.type.decltype-mangle-void-cast-comma-braced	compiles
-dcl.type.decltype.atomic-member	not-yet	ext.clang
+dcl.type.decltype.atomic-member	compiles
 dcl.type.elab.simple-template-id	compiles
 dcl.type.simple-qualified-cv-alias	compiles
 dcl.typedef-alias-of-member-of-argument	compiles
@@ -930,9 +933,9 @@ declspec-property-get-put	not-yet	dcl.attr.grammar
 declspec-property-implicit-this	not-yet	dcl.attr.grammar
 decltype-alias-member-type	compiles
 decltype-alias-non-dependent	compiles
-decltype-member-pointer-parameter	not-yet	basic.lookup.qual
-decltype-member-specification	not-yet	conv.double
-decltype-nested-name	not-yet	basic.lookup.qual
+decltype-member-pointer-parameter	compiles
+decltype-member-specification	compiles
+decltype-nested-name	compiles
 decltype-of-captured-variable	compiles
 decltype-specifier	compiles
 decltype-static-member-through-object	compiles
@@ -951,12 +954,12 @@ deduction-guide-attributes	not-yet	ext:clang_deduction_guide_attributes
 deduction-guide-non-template	not-yet	over.match.class.deduct
 deduction-guide-pack-before-own-pack	compiles
 deduction-guide	compiles
-deduction-pack-before-last-parameter	not-yet	dcl.name
+deduction-pack-before-last-parameter	compiles
 deduction-pointer-argument-template-id-parameter	compiles
 default-args-merge-names	compiles
 default-argument-class-template-constructor	compiles
 default-argument-partial-specialization	compiles
-default-argument-renamed-member-template	not-yet	temp.expl.spec
+default-argument-renamed-member-template	compiles
 default-arguments	compiles
 default-constructor-template-member	compiles
 default-constructor-with-default-arguments	compiles
@@ -1003,10 +1006,10 @@ deleted-default-constructor-in-friend	compiles
 deleted-special-members	compiles
 dependent-allocation-size-body	compiles
 dependent-call-declared-after-template	compiles
-dependent-decltype	not-yet	dcl.type.simple
+dependent-decltype	compiles
 dependent-pointer-to-member	compiles
 dependent-sizeof-bound	compiles
-dependent_template_nns	not-yet	basic.lookup.qual
+dependent_template_nns	compiles
 depr.static.constexpr-template-redeclaration	compiles
 derived-nested-local	compiles
 derived	compiles
@@ -1019,7 +1022,7 @@ detection-dependent-member	compiles
 diagnose-if	not-yet	dcl.attr.grammar
 directive-rows[std=c++20,value=20]	compiles
 discarded-specialization-emitted	compiles
-dtor-base-qualified	not-yet	basic.lookup.qual
+dtor-base-qualified	compiles
 elaborated-enum-hides-nontype	compiles
 elaborated-qualified-enum	compiles
 elaborated-specifier-in-member-declaration	compiles
@@ -1050,8 +1053,8 @@ enum-parameter-integral-argument-deduction	compiles
 enum-references	compiles
 enum-scoped-initializers	compiles
 enum.udecl-access-through-base	compiles
-enum.udecl-alias-template	not-yet	temp.names
-enum.udecl-class-scope	not-yet	enum.udecl
+enum.udecl-alias-template	compiles
+enum.udecl-class-scope	compiles
 enum.udecl-specialization-operands	compiles
 enum.udecl-through-const-alias	compiles
 enum.udecl-unscoped	compiles
@@ -1088,7 +1091,7 @@ explicit-constructors	compiles
 explicit-conversion-reference-copy	compiles
 explicit-defaulted-copy-constructor	compiles
 explicit-deleted-constructor	compiles
-explicit-destructor-calls	not-yet	expr.prim.id.dtor
+explicit-destructor-calls	compiles
 explicit-inline-constructor	not-yet	abi:mangle.abi-tag
 explicit-instantiation-enclosing-namespace	compiles
 explicit-instantiation-internal-linkage-structors	compiles
@@ -1100,7 +1103,7 @@ explicit-instantiation-omits-noexcept	compiles
 explicit-instantiation-virtual	compiles
 explicit-list-init	compiles
 explicit-operator-call-on-pointers	compiles
-explicit-operator-template	not-yet	temp.names
+explicit-operator-template	compiles
 explicit-spec-member-function	compiles
 explicit-specialization-always-inline	compiles
 explicit-specialization-constructor-template	compiles
@@ -1121,22 +1124,22 @@ expr.ass-constant-operand-order	compiles
 expr.ass-empty-member-through-reference	compiles
 expr.ass-overloaded-right-operand-first	compiles
 expr.ass-pointer-by-conversion-function	compiles
-expr.call-ellipsis-class-argument-unevaluated	not-yet	basic.lookup.qual
+expr.call-ellipsis-class-argument-unevaluated	not-yet	expr.call
 expr.call-ellipsis-class	not-yet	expr.call
 expr.call-narrowed-result	compiles
 expr.comma-class-prvalue	compiles
 expr.comma-unevaluated-temporary	compiles
 expr.compound-temporaries-of-inlined-arguments	compiles
-expr.cond-array-and-pointer-lvalue	not-yet	expr.cond
-expr.cond-class-conversion-and-string-literal	not-yet	expr.cond
-expr.cond-class-operands-built-in-arithmetic-candidate	not-yet	expr.cond
-expr.cond-class-prvalue-mem-initializer	not-yet	expr.cond
+expr.cond-array-and-pointer-lvalue	compiles
+expr.cond-class-conversion-and-string-literal	compiles
+expr.cond-class-operands-built-in-arithmetic-candidate	compiles
+expr.cond-class-prvalue-mem-initializer	compiles
 expr.cond-constant-operands-condition-symbols	compiles
-expr.cond-converting-constructor-template	not-yet	expr.cond
-expr.cond-noexcept-function-lvalues	not-yet	expr.cond
+expr.cond-converting-constructor-template	compiles
+expr.cond-noexcept-function-lvalues	compiles
 expr.const-addr-specialization-lambda	compiles
 expr.const-address-offset-const-variable	compiles
-expr.const-atomic-member-initializer	not-yet	ext.clang
+expr.const-atomic-member-initializer	compiles
 expr.const-call-through-pointer	compiles
 expr.const-const-enumeration	compiles
 expr.const-consteval-tuple-with-empty-bases	compiles
@@ -1160,16 +1163,16 @@ expr.const-preincrement-through-pointer	compiles
 expr.const-range-for-capture	compiles
 expr.const-reference-result-of-call	compiles
 expr.const-reference-to-extern-member	compiles
-expr.const-static-member-address	not-yet	ext.clang
+expr.const-static-member-address	compiles
 expr.const-static-member-initializer-calls-member-function-template	compiles
-expr.const-string-array-object	not-yet	ext.clang
+expr.const-string-array-object	compiles
 expr.const-string-builtin-opaque-array	compiles
 expr.const-subobject-address-through-call	compiles
 expr.const-union-assigned-in-callee	compiles
 expr.const.cast-void-to-member-pointer-pointer	compiles
 expr.const.class-prvalue-ref-binding	compiles
-expr.const.postponed-hidden-friend-multi	not-yet	temp.names
-expr.const.postponed-hidden-friend	not-yet	temp.names
+expr.const.postponed-hidden-friend-multi	compiles
+expr.const.postponed-hidden-friend	compiles
 expr.const.scalar-prvalue-ref-in-fn	compiles
 expr.delete-class-operand	not-yet	class.conv.fct
 expr.delete-global-virtual-destructor	compiles
@@ -1181,7 +1184,7 @@ expr.mptr.oper-effects-in-both	compiles
 expr.mptr.oper-representation	compiles
 expr.new-array-list	not-yet	dcl.init.aggr
 expr.new-array-value-initialized	compiles
-expr.new-class-template-deduction	not-yet	dcl.init.list
+expr.new-class-template-deduction	compiles
 expr.new-placement-and-rtti	compiles
 expr.prim.fold-class-operands	compiles
 expr.prim.fold-comma-class	compiles
@@ -1213,8 +1216,8 @@ expr.static.cast-array-xvalue-to-const-ref	compiles
 expr.static.cast-overload-to-template	compiles
 expr.static.cast-reference-to-temporary	not-yet	expr.static.cast
 expr.static.cast-uninstantiated-derived	compiles
-expr.type-composite-function-pointer	not-yet	expr.type
-expr.type-composite-pointer-multilevel	not-yet	expr.type
+expr.type-composite-function-pointer	compiles
+expr.type-composite-pointer-multilevel	compiles
 expr.type.composite-pointer-concept	compiles
 expr.type.conv-aggregate-braced	compiles
 expr.type.conv-array	compiles
@@ -1234,8 +1237,8 @@ ext-vector-overload	compiles
 ext-vector-type-standard-attribute	compiles
 ext-vector-type	compiles
 ext-vector-zero-convert	compiles
-ext.clang-atomic-class-unevaluated	not-yet	ext.clang
-ext.clang-atomic-class	not-yet	ext.clang
+ext.clang-atomic-class-unevaluated	compiles
+ext.clang-atomic-class	compiles
 ext.clang-builtin-invoke-reference-wrapper	not-yet	lex.name
 ext.clang-builtin-invoke-smart-pointer	not-yet	lex.name
 ext.clang-class-nullable	compiles
@@ -1251,8 +1254,8 @@ ext.clang-trivially-equality-comparable-captureless-lambda-member	not-yet	ext:cl
 ext.clang-trivially-equality-comparable-class	not-yet	ext:clang_type_traits
 ext.clang-using-declarator-attributes	compiles
 ext.clang.coroutine-handle-builtins	compiles
-ext.clang.half-types	not-yet	conv.double
-ext.clang.intrinsic-headers	not-yet	conv.double
+ext.clang.half-types	compiles
+ext.clang.intrinsic-headers	not-yet	ext:gnu_complex
 ext.clang.relocatable-constructor-template	not-yet	ext:clang_type_traits
 ext.clang.source-location-object	not-yet	ext:clang_source_location
 ext.flexible-array-of-class	not-yet	ext:gnu_zero_length_array
@@ -1262,7 +1265,7 @@ ext.gnu-constant-p-temporaries	compiles
 ext.gnu-enable-if-constructor	compiles
 ext.gnu-enable-if-parameter-and-weak-member	compiles
 ext.gnu-extension-in-parentheses	compiles
-ext.gnu-float128-arithmetic	not-yet	expr.arith.conv
+ext.gnu-float128-arithmetic	compiles
 ext.gnu-float128-type-traits	compiles
 ext.gnu-inline-overloadable-address	not-yet	dcl.attr.grammar
 ext.gnu-offsetof-base	compiles
@@ -1271,7 +1274,7 @@ ext.gnu-vector-lax-integer-conversion-overload	not-yet	ext:gnu_attributes
 ext.gnu.builtin-va-list-signature	not-yet	lex.name
 ext.gnu.builtin-vprintf-chk	not-yet	lex.name
 ext.gnu.cleanup-order	not-yet	dcl.attr.grammar
-ext.gnu.conditional-omitted-values	not-yet	expr.pre
+ext.gnu.conditional-omitted-values	compiles
 ext.gnu.definition-hint-attributes	compiles
 ext.gnu.fortify-attributes	not-yet	dcl.attr.grammar
 ext.gnu.no-sanitize-spellings	compiles
@@ -1290,35 +1293,35 @@ extern-template-after-use	compiles
 extern-template-attribute-qualified	compiles
 extern-template-before-renamed-definition	compiles
 extern-template-member-specialization	not-yet	dcl.spec.auto
-extern-template-members	not-yet	temp.explicit
+extern-template-members	compiles
 extern-template-virtual	compiles
 extract-return-addr	compiles
 file-scope-asm	compiles
 float-conversion-quiets-snan	not-yet	expr.const
-float128-literal-and-cast	not-yet	lex.fcon
-float16-constant-folding	not-yet	conv.double
+float128-literal-and-cast	compiles
+float16-constant-folding	compiles
 fold-lookahead-template-arguments	compiles
 fold-many-temporaries	not-yet	lex.name
 folded-array-bound	compiles
 for-range-attribute	compiles
 forced-include-names	compiles
-forward-template-hides-used-class	not-yet	temp.friend
+forward-template-hides-used-class	compiles
 fp-pragma-list-initialization	compiles
 friend-aggregate-private-constructor	compiles
 friend-base-injected-class-name	compiles
 friend-beside-using-templates	compiles
 friend-block-using-swap	compiles
-friend-class-template-deferred	not-yet	temp.friend
-friend-class-template-inline-namespace	not-yet	temp.friend
+friend-class-template-deferred	compiles
+friend-class-template-inline-namespace	compiles
 friend-class-template	compiles
-friend-constexpr-specialization	not-yet	temp.friend
-friend-default-argument-specialization	not-yet	temp.friend
+friend-constexpr-specialization	compiles
+friend-default-argument-specialization	not-yet	temp.over.link
 friend-definition-local-type	compiles
 friend-definitions	compiles
 friend-function-private-types	compiles
 friend-function-template-declared	compiles
 friend-function-template-defined	compiles
-friend-function-template-id	not-yet	temp.friend
+friend-function-template-id	compiles
 friend-function-template-injected-name	compiles
 friend-function-template-redeclared	compiles
 friend-gnu-attributes	not-yet	ext:gnu_attributes
@@ -1326,7 +1329,7 @@ friend-in-class-specialization	compiles
 friend-in-extern-c-class	compiles
 friend-member-function	compiles
 friend-member-parameter-access	compiles
-friend-member-template-of-specialization	not-yet	temp.friend
+friend-member-template-of-specialization	compiles
 friend-operator-declared	compiles
 friend-qualified-class-names	compiles
 friend-qualified-definition	compiles
@@ -1336,12 +1339,12 @@ friend-qualified-operator	compiles
 friend-qualified-specialization	compiles
 friend-qualified-template	compiles
 friend-return-template-id	compiles
-friend-specialization-only-named	not-yet	temp.friend
+friend-specialization-only-named	compiles
 friend-specialization	not-yet	temp.friend
 friend-template-body-access	compiles
 friend-template-default-argument	compiles
 friend-template-defined-outside	compiles
-friend-template-overload-set	not-yet	temp.friend
+friend-template-overload-set	compiles
 friend-template-redeclared-after-definition	compiles
 friend-template-specialization-member	compiles
 friends	compiles
@@ -1378,7 +1381,7 @@ global-init	compiles
 gnu-attr-qualified-namespace-fn	compiles
 gnu-attr-retain-optnone	compiles
 gnu-attribute-sequence	compiles
-gnu-attributes	not-yet	abi:calls
+gnu-attributes	compiles
 gnu-builtin-addc	compiles
 gnu-builtin-assume-aligned	compiles
 gnu-builtin-assume-separate-storage	compiles
@@ -1406,7 +1409,7 @@ gnu-cleanup	not-yet	dcl.attr.grammar
 gnu-code-align	compiles
 gnu-complex-arithmetic	not-yet	expr.unary
 gnu-complex-types	not-yet	ext:gnu_complex
-gnu-conditional-omitted	not-yet	expr.pre
+gnu-conditional-omitted	compiles
 gnu-constructor-destructor	compiles
 gnu-diagnose-if-typedef-aligned	not-yet	dcl.attr.grammar
 gnu-enable-if-preferred	compiles
@@ -1426,8 +1429,8 @@ gnu-statement-expression-constant	compiles
 gnu-symbol-attributes	compiles
 gnu-typeof	compiles
 gnu-va-arg-class	compiles
-gnu-va-arg	not-yet	ext:gnu_va_arg
-gnu-vector-casts	not-yet	basic.stc.auto
+gnu-va-arg	compiles
+gnu-vector-casts	not-yet	conv
 gnu-vector-conditional	compiles
 gnu-vector-init	compiles
 gnu-vector-operators	compiles
@@ -1446,7 +1449,7 @@ has-trivial-constructor-pair-like	not-yet	ext:clang_type_traits
 hidden-class-forward-declaration	not-yet	dcl.type.elab
 hiding-and-elaborated	compiles
 hold-names-template-declarator	compiles
-horizon-first-template	not-yet	temp.dep.candidate
+horizon-first-template	compiles
 if-constexpr	compiles
 implicit-assign-member-template	compiles
 implicit-assignment-base-with-templates	compiles
@@ -1489,10 +1492,10 @@ inlined-noexcept-in-try	compiles
 instantiated-member-unused-ill-formed	compiles
 instantiation-depth-1000	compiles
 int128-constant-arithmetic	compiles
-int128-constant-array-initializer	not-yet	basic.stc.auto
-int128-overflow	not-yet	expr.call
-int128-switch	not-yet	stmt.switch
-int128	not-yet	abi:calls
+int128-constant-array-initializer	compiles
+int128-overflow	compiles
+int128-switch	compiles
+int128	compiles
 internal-const-pointer-folded	compiles
 internal-linkage-templates	compiles
 intro.object-empty-base-this-in-static-constexpr	compiles
@@ -1506,7 +1509,7 @@ is-trivial-template-ctor	compiles
 is-trivially-copyable-special-members	compiles
 isfpclass	compiles
 kept-tokens-declarations	not-yet	expr.prim.id.unqual
-labels-as-values	not-yet	expr.cond
+labels-as-values	compiles
 lambda-bound-to-reference	compiles
 lambda-c-variadic-immediate-call	compiles
 lambda-capture-alias-template	compiles
@@ -1575,26 +1578,26 @@ llvm-2003-05-14-array-init	compiles
 llvm-2003-06-08-BaseType	compiles
 llvm-2003-09-29-NonPODsByValue	compiles
 llvm-global_type	compiles
-local-class-decltype-member	not-yet	basic.lookup.qual
+local-class-decltype-member	compiles
 local-class-members	compiles
 local-class-virtual	compiles
 local-classes	compiles
 local-declaration-base-member-type	compiles
 local-static-thread-local	compiles
 local-statics	compiles
-lock-free-builtins	not-yet	expr.const
+lock-free-builtins	compiles
 logical-condition-temporaries	compiles
 logical-operator-through-conversion	compiles
-long-double-libm	not-yet	conv.double
-long-double-literal-narrowing	not-yet	conv.double
-lookup-past-horizon-goes-outward	not-yet	temp.dep.candidate
+long-double-libm	compiles
+long-double-literal-narrowing	compiles
+lookup-past-horizon-goes-outward	compiles
 loop-bound-reload-fold	compiles
 make-integer-seq-dependent-length-expression	not-yet	lex.name
 make-integer-seq	not-yet	lex.name
 make-signedness	not-yet	dcl.pre
 mangle-alias-decltype-bindings	compiles
 mangle-alias-expansion	compiles
-mangle-alias-ladder	not-yet	temp.names
+mangle-alias-ladder	compiles
 mangle-alias-only-dependent-type	compiles
 mangle-alias-template-callee-other-namespace	not-yet	ext:clang_type_traits
 mangle-array-decay-template-argument	compiles
@@ -1609,7 +1612,7 @@ mangle-decltype-sizeof-alignof	not-yet	ext:gnu_alignof_expression
 mangle-decltype-template-parameter-member-call	compiles
 mangle-decltype-unary-qualified-call	compiles
 mangle-decltype-unnamed-namespace-variable	compiles
-mangle-dependent-alias-and-member-template-call	not-yet	temp.dep.expr
+mangle-dependent-alias-and-member-template-call	compiles
 mangle-dependent-argument-operators	compiles
 mangle-dependent-array-bound	compiles
 mangle-dependent-braced-type	compiles
@@ -1622,7 +1625,7 @@ mangle-inline-namespace-string	compiles
 mangle-literal-for-dependent-parameter	compiles
 mangle-local-type-lambda-parameter	compiles
 mangle-member-class-value-argument	compiles
-mangle-member-template-call-of-parameter	not-yet	temp.dep.expr
+mangle-member-template-call-of-parameter	compiles
 mangle-member-template-dependent-member	compiles
 mangle-member-template-own-value-param	compiles
 mangle-namespace-qualified-member	compiles
@@ -1639,22 +1642,22 @@ mangle-requires-decltype-of-calls-in-requirement	compiles
 mangle-requires-enclosing-parameters	compiles
 mangle-requires-member-alias-of-class-template-parameter	compiles
 mangle-requires-member-call	compiles
-mangle-requires-nested-template-member-value	not-yet	basic.lookup.qual
+mangle-requires-nested-template-member-value	compiles
 mangle-sizeof-pack	compiles
 mangle-std-abbreviations	compiles
 mangle-template-template-expansion	compiles
 mangle-this-and-assignment	compiles
 mangle-type-constraint-arguments	compiles
 mangle-type-productions	compiles
-mangle-typename-member-template	not-yet	temp.names
+mangle-typename-member-template	compiles
 mangle-unnamed-member-class	compiles
 mangle-unresolved-specialization-call	compiles
-math-builtins	not-yet	expr.unary.op
+math-builtins	compiles
 mem-init-braced-argument	compiles
 mem-initializer-base-alias	compiles
 mem-initializer-template-base	compiles
 member-access-instantiates	compiles
-member-alias-template	not-yet	temp.names
+member-alias-template	compiles
 member-alignas	compiles
 member-auto-friend-noexcept-constrained	compiles
 member-class-complete-in-instantiation	compiles
@@ -1681,7 +1684,7 @@ member-init-implicit-copy	compiles
 member-init-prvalue-nontrivial	compiles
 member-init-prvalue-trivial-class	compiles
 member-less-than-chain	compiles
-member-less-than	not-yet	temp.names
+member-less-than	compiles
 member-named-as-parameter	compiles
 member-of-member-class-template	compiles
 member-operator-function-id	compiles
@@ -1700,7 +1703,7 @@ member-requires-after-crtp-complete	compiles
 member-specialization-declared-before-template-definition	compiles
 member-template-address-unqualified	compiles
 member-template-const-function-pointer-return	compiles
-member-template-constrained-definition	not-yet	temp.names
+member-template-constrained-definition	compiles
 member-template-ctor-nested-eager	compiles
 member-template-default-argument	compiles
 member-template-definition-other-spelling	compiles
@@ -1714,13 +1717,13 @@ member-template-pack-named-only	compiles
 member-template-pack	compiles
 member-template-reinitializes	not-yet	temp.mem
 member-template-renamed-outer-parameters	compiles
-member-template-specializations-in-class	not-yet	temp.expl.spec
+member-template-specializations-in-class	compiles
 member-template-trailing-decltype	compiles
 member-template-trailing-requires	compiles
 member-variable-partial-pointer	compiles
 member-variable-template-braced	compiles
-member-variable-template-explicit-instantiation	not-yet	dcl.meaning
-member-variable-template-partial-declared	not-yet	dcl.meaning
+member-variable-template-explicit-instantiation	compiles
+member-variable-template-partial-declared	compiles
 member-variable-template-partial	compiles
 member_pointer_on_aggregate_temporary	compiles
 member_template_call_on_temporary_destructor	compiles
@@ -1732,7 +1735,7 @@ meta.rel-is-convertible-defaulted-move-only	compiles
 meta.trans.cv-remove-const-of-const-array	compiles
 meta.unary-trait-does-not-instantiate	compiles
 meta.unary.prop-aggregate-rest	compiles
-meta.unary.prop-constructible-only-by-template	not-yet	temp.dep.expr
+meta.unary.prop-constructible-only-by-template	compiles
 meta.unary.prop-nothrow-convertible-in-alias	compiles
 meta.unary.prop-trivially-assignable-through-constructor	compiles
 meta.unary.prop-trivially-constructible-move-default	compiles
@@ -1803,7 +1806,7 @@ nested-class-member-template	compiles
 nested-class-members-before-declaration	compiles
 nested-class-members	compiles
 nested-class-of-own-type	compiles
-nested-default-member-initializer-later-member	rejects	test/cxx/run/nested-default-member-initializer-later-member.cpp:7:23: error: use of undeclared identifier 'invalid' [basic.lookup.unqual]
+nested-default-member-initializer-later-member	compiles
 nested-name-lookup-ignores-variables	compiles
 nested-name-of-waiting-specialization	compiles
 new-aggregate-parenthesized-list	compiles
@@ -1813,7 +1816,7 @@ new-auto-initializer	compiles
 new-delete-arrays	compiles
 new-delete	compiles
 new-destructor-use	compiles
-new-from-prvalue-call	not-yet	expr.cond
+new-from-prvalue-call	compiles
 new-multidimensional-scalar-array	compiles
 new-multidimensional-trivial-class-array	compiles
 new-parenthesized-array-type	not-yet	ext:clang_vla
@@ -1834,7 +1837,7 @@ noexcept-new-expression	compiles
 noexcept-operator	compiles
 noexcept-overloaded-pointers	compiles
 noexcept-parameter-scope	compiles
-noexcept-return-after-calls-landing-pad	not-yet	expr.type
+noexcept-return-after-calls-landing-pad	compiles
 noexcept-specifier-not-in-substitution	compiles
 noexcept-specifier-states	compiles
 noexcept-specifier	compiles
@@ -1843,9 +1846,9 @@ non-deduced-pack-pattern-member-alias	compiles
 non-type-packs	compiles
 noncopyable-base	compiles
 nontype-dependent-parameter-type	compiles
-nontype-member-pointer-overload	not-yet	temp.names
+nontype-member-pointer-overload	compiles
 nontype-member-pointer-template	compiles
-nontype-pack-abstract-declarator	not-yet	dcl.name
+nontype-pack-abstract-declarator	compiles
 noreturn-call-last-with-landing-pad	compiles
 noreturn-member-definition	compiles
 noreturn-unreachable-code	compiles
@@ -1863,7 +1866,7 @@ offsetof-runtime-subscript	compiles
 old-adl-calls	compiles
 old-adl-friend-after-conversion	compiles
 old-aggregate-array-members	compiles
-old-aggregate-class-arrays	not-yet	expr.cond
+old-aggregate-class-arrays	not-yet	class.copy.ctor
 old-alias-pack-partial	not-yet	class.base.init
 old-alignas-layout	compiles
 old-anonymous-members	compiles
@@ -1876,32 +1879,32 @@ old-bases	compiles
 old-bitfield-const-ref	compiles
 old-braced-args	compiles
 old-braced-template-arguments	compiles
-old-builtin-bit-count	not-yet	expr.call
-old-builtin-bit-generic	not-yet	expr.call
+old-builtin-bit-count	compiles
+old-builtin-bit-generic	compiles
 old-builtin-common-type	not-yet	lex.name
-old-builtins-table	not-yet	expr.arith.conv
+old-builtins-table	compiles
 old-builtins	not-yet	lex.name
 old-builtins2	not-yet	ext:clang_source_location
 old-cast-to-reference	compiles
 old-casts-returns	compiles
 old-class-pack-params	compiles
-old-class-scalar-operand	not-yet	ext.clang
+old-class-scalar-operand	compiles
 old-class-templates	compiles
 old-class-values	compiles
 old-comma-class-operand	compiles
 old-condition-declaration-loop	compiles
 old-conditional-class-argument	compiles
-old-conditional-class-convert	not-yet	expr.cond
-old-conditional-string-literals	not-yet	expr.cond
+old-conditional-class-convert	compiles
+old-conditional-string-literals	compiles
 old-conditional-temporaries	compiles
 old-conditions	compiles
-old-const-linkage	not-yet	expr.cond
+old-const-linkage	compiles
 old-const-member-default	compiles
 old-const-members	compiles
 old-const-overloads	compiles
 old-const-this-members	compiles
 old-constexpr-case-array-nsdmi	compiles
-old-constexpr-ctor-globals	not-yet	expr.cond
+old-constexpr-ctor-globals	compiles
 old-constexpr-objects	compiles
 old-control	compiles
 old-conversion-function-arithmetic	compiles
@@ -1918,7 +1921,7 @@ old-dependent-member-params	compiles
 old-empty-base-assign	compiles
 old-empty-inline-variable	compiles
 old-empty-member-copy	compiles
-old-empty-pack-constexpr	not-yet	dcl.name
+old-empty-pack-constexpr	compiles
 old-enable-if-overloads	compiles
 old-enum-class-no-conversion	compiles
 old-enumerator-prvalue	compiles
@@ -1931,15 +1934,15 @@ old-function-pointers	compiles
 old-function-reference	compiles
 old-function-templates	compiles
 old-globals	compiles
-old-gnu-conditional-omitted	not-yet	expr.pre
+old-gnu-conditional-omitted	compiles
 old-goto-labels	compiles
 old-ilist-ctor-not-viable	compiles
-old-implicit-assignment-parts	not-yet	expr.cond
+old-implicit-assignment-parts	compiles
 old-implicit-assignment-requires	compiles
 old-implicit-virtual-dtor	compiles
 old-inherited-defaults	compiles
 old-initializer-list-local	compiles
-old-initializer-lists	not-yet	expr.call
+old-initializer-lists	compiles
 old-inline-ns-overloads	compiles
 old-inline-static-members	compiles
 old-instantiate-at-end	compiles
@@ -1949,7 +1952,7 @@ old-lambdas	compiles
 old-literals-auto-arrays	compiles
 old-local-unnamed-template-arg	compiles
 old-long-brace-list	compiles
-old-long-double	not-yet	conv.double
+old-long-double	compiles
 old-mangle-array-bound	compiles
 old-member-access-in-lambda	compiles
 old-member-of-local-in-const-member	compiles
@@ -1958,7 +1961,7 @@ old-member-templates	compiles
 old-members	compiles
 old-multiple-polymorphic-bases	compiles
 old-namespace-vars	compiles
-old-nested-destructors	not-yet	conv.double
+old-nested-destructors	compiles
 old-nested-lists	compiles
 old-nothrow-traits	compiles
 old-null-casts	compiles
@@ -1989,7 +1992,7 @@ old-refs-structs	compiles
 old-requires-invalid-deref	compiles
 old-requires-params	compiles
 old-reversed-equality	compiles
-old-reversed-packs	not-yet	expr.cond
+old-reversed-packs	compiles
 old-rewritten-ne	compiles
 old-scalars	compiles
 old-spaceship-pack-candidate	compiles
@@ -2012,7 +2015,7 @@ old-this-out-of-class-colortype	compiles
 old-this-out-of-class	compiles
 old-tn-dependent-values	compiles
 old-tn-member-templates	compiles
-old-ttp-patterns-vdtor	not-yet	basic.lookup.qual
+old-ttp-patterns-vdtor	compiles
 old-typedef-unnamed-linkage	compiles
 old-union-converting-assign	compiles
 old-using-operator	not-yet	over.literal
@@ -2055,7 +2058,7 @@ over-ref-no-instantiation	compiles
 over-unary-address-conversion-class	compiles
 over.ass-virtual	compiles
 over.best.ics-ambiguous-trait	compiles
-over.best.ics-float128-to-double-overload	not-yet	conv.double
+over.best.ics-float128-to-double-overload	compiles
 over.best.ics-member-pointer-to-pointer	compiles
 over.best.ics.ambiguous-base-candidate	compiles
 over.built-class-several-scoped-enumerations	compiles
@@ -2072,7 +2075,7 @@ over.call.object-forwarding-operator-beats-surrogate	compiles
 over.call.object-surrogate-call-function	compiles
 over.ics-explicit-conversion-template	compiles
 over.ics.list-braced-lvalue-prefers-const-reference	compiles
-over.ics.list-element-rank	not-yet	temp.res
+over.ics.list-element-rank	compiles
 over.ics.list-initializer-list-no-brace-elision	compiles
 over.ics.list-narrowing-reference-candidate	compiles
 over.ics.list-new-argument	compiles
@@ -2095,9 +2098,9 @@ over.match.best-exact-constructor	not-yet	temp.constr.atomic
 over.match.best-fortify-wrapper	not-yet	dcl.attr.grammar
 over.match.best-inherited-constructor	compiles
 over.match.best-sibling-specialization-constructor-over-conversion	compiles
-over.match.best-user-conversion-second-sequence	not-yet	basic.lookup.qual
+over.match.best-user-conversion-second-sequence	compiles
 over.match.best.builtin-enum-comparison	compiles
-over.match.best.implicit-move-beside-template	not-yet	temp.inst
+over.match.best.implicit-move-beside-template	compiles
 over.match.class-deduct-guide-lvalue-not-viable	compiles
 over.match.class.deduct-aggregate-elements	compiles
 over.match.class.deduct-braced-and-abbreviated	compiles
@@ -2114,7 +2117,7 @@ over.match.class.deduct-lambda-declaration	compiles
 over.match.class.deduct-member-typedef-parameter	compiles
 over.match.class.deduct-user-defined-conversion	compiles
 over.match.class.deduct.overload-lambdas	compiles
-over.match.copy-conversion-after-declaration	not-yet	temp.dep.candidate
+over.match.copy-conversion-after-declaration	compiles
 over.match.copy-conversion-function-beside-unrelated-constructor-templates	compiles
 over.match.copy-conversion-to-derived-reference	compiles
 over.match.copy-ref-qualified-conversion	compiles
@@ -2153,7 +2156,7 @@ over.over-global-qualified-allocation-function	compiles
 over.over-list-constructor-template	compiles
 over.over-member-template-id-by-argument-type	compiles
 over.over-member-template-of-specialization	compiles
-over.over-member-template-through-alias-qualifier	not-yet	temp.dep.expr
+over.over-member-template-through-alias-qualifier	compiles
 over.over-noexcept-template	compiles
 over.over-overload-set-constructor-argument	compiles
 over.over-overload-set-to-enum-reference	compiles
@@ -2177,27 +2180,27 @@ overload-set-member-pointer	compiles
 overload-using-bases-lambda-ctad	not-yet	class.base.init
 overloadable-extern-c	compiles
 overloaded-member-defined-when-used	compiles
-overloaded-template-pack-args	not-yet	temp.inst
+overloaded-template-pack-args	compiles
 overloaded-visitor	compiles
 overloading	compiles
 override-adds-noexcept	compiles
 pack-before-parameters	compiles
 pack-element-mismatch-and-base	compiles
-pack-expansion-pattern-sfinae	not-yet	temp.inst
+pack-expansion-pattern-sfinae	compiles
 pack-in-function-parameter-type	compiles
 pack-initializes-scalar	compiles
-pack-not-last	not-yet	dcl.name
+pack-not-last	compiles
 pack-one-or-no-initializer	compiles
 pack-return-types	compiles
 packed-bases	compiles
 packed-bit-fields	compiles
 packed-non-pod-layout	compiles
-parameter-decltype-qualified-type	not-yet	basic.lookup.qual
+parameter-decltype-qualified-type	compiles
 parameter-pack-expansion-not-last	compiles
 parameter-pack-in-parentheses	compiles
 paren-string-init	compiles
 parenthesized-aggregate-init	compiles
-parenthesized-overload-set-call	not-yet	temp.dep
+parenthesized-overload-set-call	compiles
 parenthesized-overloaded-member-call	compiles
 parenthesized-qualified-callee	compiles
 parenthesized-special-members	compiles
@@ -2214,7 +2217,7 @@ partial-spec-function-pack-member	compiles
 partial-spec-out-of-class-pack	compiles
 partial-specialization-after-other-use	compiles
 partial-specialization-equivalent-expressions	compiles
-partial-specialization-noexcept-parameter-mismatch	not-yet	except.spec
+partial-specialization-noexcept-parameter-mismatch	compiles
 partial-specialization-outofline-ctor	compiles
 partial-specialization-pack-position	compiles
 partial-specialization-parameter-of-another-type	compiles
@@ -2245,11 +2248,11 @@ primary-virtual-base-with-virtual-bases	compiles
 private-base-using-member	compiles
 private-trivial-default-constructor	compiles
 protected-base-destructor	compiles
-protected-base-overload-pending-iterator	not-yet	temp.friend
-qualified-call-default-argument-call	not-yet	temp.names
+protected-base-overload-pending-iterator	compiles
+qualified-call-default-argument-call	compiles
 qualified-call-several-namespaces	compiles
-qualified-global-builtin	not-yet	conv.double
-qualified-member-template-call	not-yet	temp.dep.expr
+qualified-global-builtin	compiles
+qualified-member-template-call	compiles
 qualified-member-template-dependent-base	compiles
 qualified-names	not-yet	dcl.meaning
 qualified-nonstatic-only-set-in-sfinae	compiles
@@ -2281,7 +2284,7 @@ requires-clause-attribute	compiles
 requires-clause-parameters-member	compiles
 requires-expression-parameters	compiles
 requires-incomplete-nested-name	compiles
-requires-missing-member-template	not-yet	temp.names
+requires-missing-member-template	compiles
 requires-type-requirement	compiles
 restrict-pointers	compiles
 restrict-reference	compiles
@@ -2301,7 +2304,7 @@ scalar-reference-from-class-with-conversion	compiles
 scoped-enum-alias	compiles
 scoped-enum-argument-integral-parameter	compiles
 secondary-vtables	compiles
-sema-handle-regressions	not-yet	expr.prim.id.qual
+sema-handle-regressions	compiles
 sema2-abbreviated-templates	compiles
 sema2-access-paths	compiles
 sema2-adl-enumerations	compiles
@@ -2309,14 +2312,17 @@ sema2-anonymous-initializers	compiles
 sema2-anonymous-member-pointers	compiles
 sema2-anonymous-unions	compiles
 sema2-assignment	compiles
+sema2-atomic-expected-kept	compiles
 sema2-attributes	compiles
 sema2-auto-template-arguments	compiles
 sema2-auto-template-parameters	compiles
 sema2-auto-var-init	compiles
 sema2-auto	compiles
+sema2-base-class-tail-padding	compiles
 sema2-base-classes	compiles
 sema2-base-conversions	compiles
 sema2-binary-operators	compiles
+sema2-bit-field-layouts	compiles
 sema2-bit-fields	compiles
 sema2-boolean-conversions	compiles
 sema2-boolean-pointer	compiles
@@ -2326,6 +2332,7 @@ sema2-builtins-core	compiles
 sema2-builtins-memory	compiles
 sema2-calls	compiles
 sema2-captured-packs	compiles
+sema2-cast-notation-private-member	compiles
 sema2-casts	compiles
 sema2-class-assignment-order	compiles
 sema2-class-large-arguments	compiles
@@ -2339,6 +2346,13 @@ sema2-class-templates	compiles
 sema2-comma-temporary	compiles
 sema2-completion-on-demand	compiles
 sema2-concepts	compiles
+sema2-conditional-forms-throw	compiles
+sema2-conditional-forms	compiles
+sema2-conditional-mangling	compiles
+sema2-conditional-omitted-destroyed	compiles
+sema2-conditional-omitted-forms	compiles
+sema2-conditional-omitted-member-functions	compiles
+sema2-conditional-omitted	compiles
 sema2-const-constants	compiles
 sema2-const-scalar-read-only	compiles
 sema2-constant-chain	compiles
@@ -2381,17 +2395,28 @@ sema2-dependent-array-bound	compiles
 sema2-dependent-call-lookup	compiles
 sema2-dependent-call	compiles
 sema2-dependent-default	compiles
+sema2-dependent-names-declarations	compiles
+sema2-dependent-names-expressions	compiles
+sema2-dependent-names-mangling	compiles
+sema2-dependent-names-member-pointers	compiles
+sema2-dependent-names-members	compiles
+sema2-dependent-names-types	compiles
 sema2-dependent-sizeof	compiles
 sema2-dependent-template-id-key	compiles
 sema2-dependent-template-ids	compiles
 sema2-designator-order	compiles
 sema2-destructors	compiles
+sema2-empty-pack-substitution	compiles
+sema2-empty-subobject-data-size	compiles
 sema2-empty-subobjects	compiles
 sema2-enable-if	compiles
 sema2-enumeration-ranking	compiles
 sema2-enumerations	compiles
 sema2-excluded-from-explicit-instantiation	compiles
+sema2-explicit-instantiation-members	compiles
 sema2-explicit-instantiation	compiles
+sema2-explicit-specialization-members	compiles
+sema2-explicit-specialization-qualified	compiles
 sema2-explicit-specialization-state	compiles
 sema2-explicit-specialization	compiles
 sema2-explicit-template-arguments	compiles
@@ -2401,14 +2426,23 @@ sema2-extern-template	compiles
 sema2-float128	compiles
 sema2-floating	compiles
 sema2-folded-conditions	compiles
+sema2-folded-statics	compiles
 sema2-forwarded-value	compiles
+sema2-friend-dependent	compiles
 sema2-friend-instance	compiles
 sema2-friend-template	compiles
 sema2-friends	compiles
 sema2-function-template-overloads	compiles
 sema2-function-templates	compiles
 sema2-function-type-specialization	compiles
+sema2-half-atomics	compiles
+sema2-half-builtins	compiles
+sema2-half-excess	compiles
+sema2-half-fetch	compiles
 sema2-half-floats	compiles
+sema2-half-objects	compiles
+sema2-half-vectors	compiles
+sema2-half	compiles
 sema2-if-constexpr	compiles
 sema2-if	compiles
 sema2-immediate	compiles
@@ -2416,6 +2450,13 @@ sema2-indirect-calls	compiles
 sema2-inline-assembly	compiles
 sema2-inline	compiles
 sema2-instrument-functions	compiles
+sema2-int128-bit-fields	compiles
+sema2-int128-bit-functions	compiles
+sema2-int128-constants	compiles
+sema2-int128-kept-halves	compiles
+sema2-int128-overflow	compiles
+sema2-int128-packed	compiles
+sema2-int128-vectors	compiles
 sema2-int128	compiles
 sema2-integer-widths	compiles
 sema2-integral-conversions	compiles
@@ -2425,6 +2466,8 @@ sema2-local-class-template	compiles
 sema2-local-class	compiles
 sema2-local-variables	compiles
 sema2-logical-operators	compiles
+sema2-long-double-static	compiles
+sema2-long-double	compiles
 sema2-lookup-hidden-bases	compiles
 sema2-lookup-one-type	compiles
 sema2-loops	compiles
@@ -2441,6 +2484,7 @@ sema2-member-class-templates	compiles
 sema2-member-functions	compiles
 sema2-member-operator-lookup	compiles
 sema2-member-out-of-class	compiles
+sema2-member-partial-specialization	compiles
 sema2-member-template-declaration	compiles
 sema2-member-template-overload	compiles
 sema2-member-template-requires	compiles
@@ -2449,6 +2493,9 @@ sema2-member-templates	compiles
 sema2-names	compiles
 sema2-namespace-scope	compiles
 sema2-namespace-symbols	compiles
+sema2-narrowing-dependent	compiles
+sema2-nested-default-member-initializer-in-template	compiles
+sema2-nested-default-member-initializer	compiles
 sema2-noexcept	compiles
 sema2-nullptr	compiles
 sema2-overlapping-members	compiles
@@ -2481,6 +2528,7 @@ sema2-statement-expressions	compiles
 sema2-statement-forms	compiles
 sema2-static-cast-reference-conversion	compiles
 sema2-static-local-main	compiles
+sema2-static-members-where-needed	compiles
 sema2-static-members	compiles
 sema2-storage	compiles
 sema2-string-literals	compiles
@@ -2517,6 +2565,8 @@ sema2-vla	compiles
 sema2-void-function	compiles
 sema2-void-t-function	compiles
 sema2-void-t	compiles
+sema2-wide-assigned-once	compiles
+sema2-x86-header-signature	compiles
 sema2-x86-vector-builtins	compiles
 setjmp-in-try	compiles
 setjmp-invoke-dtor	compiles
@@ -2527,14 +2577,14 @@ sfinae-increment-and-call	compiles
 sfinae-unrelated-class-pointer	compiles
 shared-integer-builtins	compiles
 shufflevector-pack	compiles
-sibling-calls-references	not-yet	expr.cond
+sibling-calls-references	compiles
 sibling-calls	compiles
-sizeof-contexts	not-yet	expr.prim.id.qual
+sizeof-contexts	not-yet	ext:gnu_complex
 sizeof-default-argument	compiles
-sizeof-expressions	not-yet	expr.prim.id.qual
+sizeof-expressions	compiles
 sizeof-extensions	not-yet	ext:gnu_alignof_expression
 sizeof-flexible-array	not-yet	ext:gnu_zero_length_array
-sizeof-templates	not-yet	expr.prim.id.qual
+sizeof-templates	compiles
 sizeof-types	compiles
 slot-mixed-width-fields	compiles
 source-location-allocation-function	not-yet	ext:clang_source_location
@@ -2592,7 +2642,7 @@ static-member-explicit-specialization	compiles
 static-member-inline-definition	compiles
 static-member-no-init	compiles
 static-member-of-template-defined-outside	compiles
-static-member-specialization-before-definition	not-yet	expr
+static-member-specialization-before-definition	compiles
 static-member-template-destructor	compiles
 static-members	compiles
 static-nullptr-t-member	compiles
@@ -2635,7 +2685,7 @@ structor-internal-linkage-no-alias	compiles
 structured-bindings-inline	compiles
 structured-bindings-static	compiles
 structured-bindings-tuple	compiles
-structured-bindings	not-yet	class.bit
+structured-bindings	not-yet	dcl.struct.bind
 subscript-braced-list	not-yet	expr.sub
 subscript-class-index-member	compiles
 subscript-enum-index-conversion-function	compiles
@@ -2670,15 +2720,15 @@ temp-mem-constructor-explicit-dependent	compiles
 temp-mem-constructor-not-copy	compiles
 temp-mem-conversion-template-base	compiles
 temp-mem-conversion-template-declared	compiles
-temp-mem-conversion-template-explicit-call	not-yet	class.conv.fct
+temp-mem-conversion-template-explicit-call	compiles
 temp-mem-conversion-template-ordering	compiles
-temp-mem-conversion-template-out-of-class	not-yet	temp.expl.spec
+temp-mem-conversion-template-out-of-class	compiles
 temp-mem-decltype-return-mangling	compiles
 temp-mem-default-arguments	compiles
 temp-mem-default-template-argument	compiles
-temp-mem-explicit-arguments	not-yet	temp.names
+temp-mem-explicit-arguments	compiles
 temp-mem-friend-of-member-template	compiles
-temp-mem-generic-lambda	not-yet	expr.ref
+temp-mem-generic-lambda	compiles
 temp-mem-member-alias-template	compiles
 temp-mem-member-class-in-class	compiles
 temp-mem-member-class-of-class-template	compiles
@@ -2694,8 +2744,8 @@ temp-mem-qualified-member-access	compiles
 temp-mem-qualified-this-call	compiles
 temp-mem-sibling-explicit-specialization	compiles
 temp-mem-sibling-overload	compiles
-temp-mem-specialization-member-class	not-yet	temp.expl.spec
-temp-mem-specialization-member-of-class-template	not-yet	temp.expl.spec
+temp-mem-specialization-member-class	compiles
+temp-mem-specialization-member-of-class-template	compiles
 temp-mem-specialization-member-of-class	compiles
 temp-mem-static-call-contexts	compiles
 temp-mem-static-call-operator	compiles
@@ -2704,10 +2754,10 @@ temp-mem-static-inherited	compiles
 temp-mem-static-nonstatic-overload	compiles
 temp-mem-static-nonstatic-ranking	compiles
 temp-mem-static-via-class	compiles
-temp-mem-static-via-object	not-yet	temp.names
+temp-mem-static-via-object	compiles
 temp-mem-string-compare	compiles
 temp-mem-using-declaration	compiles
-temp-mem-variable-template-constexpr	not-yet	temp.arg.explicit
+temp-mem-variable-template-constexpr	compiles
 temp-mem-variable-template-of-class-template	compiles
 temp-mem-variable-template-out-of-class	compiles
 temp-member-template-return-names-template	compiles
@@ -2719,15 +2769,15 @@ temp-names-dependent-template-id-type-name	compiles
 temp-names-function-template-id-address	compiles
 temp-names-less-than	compiles
 temp-names-literal-operator-template	not-yet	over.literal
-temp-names-member-template-call	not-yet	temp.names
+temp-names-member-template-call	compiles
 temp-names-nested-name-template-id	compiles
 temp-names-nontype-argument-expression	compiles
-temp-names-operator-template-id	not-yet	expr.ref
+temp-names-operator-template-id	compiles
 temp-names-shift-closing	compiles
-temp-names-template-disambiguator	not-yet	temp.dep.expr
+temp-names-template-disambiguator	compiles
 temp-names-template-template-argument	compiles
 temp-names-typename-requirement-space-gt	compiles
-temp-names-typename-template-id	not-yet	basic.lookup.qual
+temp-names-typename-template-id	compiles
 temp-names-var-template-in-var-template	compiles
 temp-names-variable-template-id	compiles
 temp.alias-dependent-qualifier-with-template-template-argument	compiles
@@ -2735,22 +2785,22 @@ temp.alias-mangle-member-alias-folded	compiles
 temp.alias-mangle-member-alias-of-concrete-specialization	compiles
 temp.alias-mangle-non-dependent-in-value	compiles
 temp.alias-mangle-sizeof-pack-and	compiles
-temp.alias-mangle-sizeof-pack-folded	not-yet	temp.names
+temp.alias-mangle-sizeof-pack-folded	compiles
 temp.alias-mangle-sizeof-pack-in-value	compiles
 temp.alias-mangle-sizeof-pack-parameter-type	compiles
 temp.alias-non-type-pack-of-template-parameter	compiles
 temp.alias-opaque-target-member-template	compiles
 temp.alias-template-all-defaults-without-arguments	not-yet	over.match.class.deduct
-temp.alias-value-parameter-in-call	not-yet	temp.dep.expr
-temp.alias.value-parameter-mangling	not-yet	expr.arith.conv
+temp.alias-value-parameter-in-call	compiles
+temp.alias.value-parameter-mangling	compiles
 temp.arg.default-sfinae	compiles
 temp.arg.explicit-in-function-type-argument	compiles
-temp.arg.explicit-member-template-id-uncalled	not-yet	temp.arg.explicit
+temp.arg.explicit-member-template-id-uncalled	compiles
 temp.arg.explicit-pack-not-last	compiles
 temp.arg.explicit-templates-of-two-namespaces	compiles
 temp.arg.explicit.first-pack	compiles
-temp.arg.nontype-address-converted	not-yet	conv.qual
-temp.arg.nontype-argument-of-dependent-member-pointer-type	not-yet	basic.lookup.qual
+temp.arg.nontype-address-converted	compiles
+temp.arg.nontype-argument-of-dependent-member-pointer-type	compiles
 temp.arg.nontype-cast-null	compiles
 temp.arg.nontype-class-and-address	compiles
 temp.arg.nontype-constexpr-member-pointer-variable-argument	compiles
@@ -2760,7 +2810,7 @@ temp.arg.nontype-local-static-address	not-yet	temp.arg.nontype
 temp.arg.nontype-user-defined-conversion	compiles
 temp.arg.template-defaulted-extra-parameters	compiles
 temp.arg.template-member-alias-template-of-specialization	compiles
-temp.arg.template-member-class-template	not-yet	temp.arg.template
+temp.arg.template-member-class-template	compiles
 temp.arg.template-type-id-function-template	compiles
 temp.class-declaration-message-attribute	compiles
 temp.class.order-non-type-pack-elements	compiles
@@ -2768,12 +2818,12 @@ temp.class.order-trailing-packs	compiles
 temp.class.order.function-parameter-pack	compiles
 temp.class.spec-constraint-judged-early	compiles
 temp.class.spec-integral-parameter-of-another-type	compiles
-temp.class.spec-member-variable-template	not-yet	dcl.meaning
+temp.class.spec-member-variable-template	compiles
 temp.class.spec-nested-argument	compiles
 temp.class.spec-nested-template-id-argument	compiles
 temp.class.spec.match-defaulted-enumerator-argument	compiles
 temp.class.spec.match-partial-declared-after-alias	compiles
-temp.class.spec.mfunc-explicit-member	not-yet	temp.expl.spec
+temp.class.spec.mfunc-explicit-member	compiles
 temp.class.spec.qualified-namespace	compiles
 temp.constr.mangled-alias-grows-entities	compiles
 temp.constr.order-abbreviated	compiles
@@ -2781,7 +2831,7 @@ temp.deduct-abstract-parameter	compiles
 temp.deduct-abstract-return-type	compiles
 temp.deduct-body-outside-immediate-context	compiles
 temp.deduct-builtin-invoke-of-enumeration-substitution-failure	not-yet	lex.name
-temp.deduct-conversion-template-constraints	not-yet	basic.lookup.qual
+temp.deduct-conversion-template-constraints	compiles
 temp.deduct-missing-member-of-nested-name	compiles
 temp.deduct-pack-and-function-pack	compiles
 temp.deduct-single-template-sfinae	compiles
@@ -2789,7 +2839,7 @@ temp.deduct-template-template-specialization	compiles
 temp.deduct-two-packs	compiles
 temp.deduct.call-explicit-braced	compiles
 temp.deduct.call-function-against-template-id	compiles
-temp.deduct.call-function-pointer-arity	not-yet	temp.dep.expr
+temp.deduct.call-function-pointer-arity	compiles
 temp.deduct.call-incomplete-class	compiles
 temp.deduct.call-member-pointer-mismatch	compiles
 temp.deduct.call-member-template-braced	compiles
@@ -2801,10 +2851,10 @@ temp.deduct.call-uninstantiated-argument	compiles
 temp.deduct.call.qualification-conversion	compiles
 temp.deduct.conv-class-argument-from-nested-name	compiles
 temp.deduct.conv-class-result-to-pointer	compiles
-temp.deduct.decl-argument-kind-mismatch	not-yet	dcl.meaning
+temp.deduct.decl-argument-kind-mismatch	compiles
 temp.deduct.decl-default-deduced-from-return	not-yet	abi:calls
 temp.deduct.decl-explicit-specialization-sfinae	compiles
-temp.deduct.decl-overloaded-partial-explicit	not-yet	temp.names
+temp.deduct.decl-overloaded-partial-explicit	not-yet	expr.prim.lambda.capture
 temp.deduct.decl-overloaded-templates	compiles
 temp.deduct.expression-arguments	compiles
 temp.deduct.funcaddr-explicit-pack	compiles
@@ -2817,7 +2867,7 @@ temp.deduct.partial-pack-expansion	compiles
 temp.deduct.partial-pointer-non-deduced	compiles
 temp.deduct.partial.unused-template-template-parameter	compiles
 temp.deduct.recursive-placeholder-return	compiles
-temp.deduct.requires-missing-member-template	not-yet	temp.dep.expr
+temp.deduct.requires-missing-member-template	compiles
 temp.deduct.type-auto-pointer-parameter	compiles
 temp.deduct.type-pack-from-two-parameters	compiles
 temp.dep-member-alias-of-alias-template	compiles
@@ -2836,32 +2886,32 @@ temp.expl.spec-constexpr-member-inline	compiles
 temp.expl.spec-constructor	compiles
 temp.expl.spec-deleted-function-template	compiles
 temp.expl.spec-member-by-alias	compiles
-temp.expl.spec-member-class-after-instantiation	not-yet	temp.expl.spec
+temp.expl.spec-member-class-after-instantiation	compiles
 temp.expl.spec-member-definition-other-qualifiers	compiles
-temp.expl.spec-member-enumeration	not-yet	dcl.enum
+temp.expl.spec-member-enumeration	compiles
 temp.expl.spec-member-function-before-generic-definition	compiles
 temp.expl.spec-member-of-member-class	not-yet	dcl.spec.auto
-temp.expl.spec-member-operator-template	not-yet	dcl.meaning
+temp.expl.spec-member-operator-template	compiles
 temp.expl.spec-member-operator	compiles
 temp.expl.spec-member-trailing-return	compiles
-temp.expl.spec-member-variable-partial	not-yet	temp.expl.spec
-temp.expl.spec-members-of-each-kind	not-yet	temp.expl.spec
+temp.expl.spec-member-variable-partial	compiles
+temp.expl.spec-members-of-each-kind	compiles
 temp.expl.spec-members-out-of-class	compiles
 temp.expl.spec-namespace-qualified-function	compiles
 temp.expl.spec-placeholder-return	compiles
 temp.expl.spec-virtual-member-ill-formed-primary	compiles
 temp.expl.spec.const-member	compiles
-temp.expl.spec.deleted-member	not-yet	temp.expl.spec
+temp.expl.spec.deleted-member	compiles
 temp.explicit-after-specialization	compiles
 temp.explicit-class-static-members	compiles
-temp.explicit-conversion-template	not-yet	temp.expl.spec
+temp.explicit-conversion-template	compiles
 temp.explicit-extern-class-members-wait-for-complete-type	compiles
 temp.explicit-extern-inline-member-emitted	compiles
-temp.explicit-extern-member-class-specialization	not-yet	temp.expl.spec
+temp.explicit-extern-member-class-specialization	compiles
 temp.explicit-extern-member-class-template	compiles
 temp.explicit-extern-static-member	compiles
 temp.explicit-extern-vtables	compiles
-temp.explicit-member-operator-template	not-yet	expr.ref
+temp.explicit-member-operator-template	compiles
 temp.explicit-member-template-before-definition	compiles
 temp.explicit-member-template	compiles
 temp.explicit-namespace-specialization	compiles
@@ -2869,14 +2919,14 @@ temp.explicit-operator-member	compiles
 temp.explicit-qualified-definition	compiles
 temp.explicit.constructors-and-guards	compiles
 temp.explicit.extern-after-use	compiles
-temp.explicit.member-templates	not-yet	temp.explicit
+temp.explicit.member-templates	compiles
 temp.explicit.variable-template	compiles
-temp.friend-constraint-class-scope	not-yet	temp.friend
-temp.friend-global-qualified-template	not-yet	temp.friend
+temp.friend-constraint-class-scope	compiles
+temp.friend-global-qualified-template	compiles
 temp.friend-member-class-template-declared-in-enclosing-class	compiles
 temp.friend-specialization-access	compiles
 temp.friend-templates-of-class-templates	compiles
-temp.friend-then-defaults	not-yet	temp.dep.candidate
+temp.friend-then-defaults	compiles
 temp.friend.namespace-qualified-template	compiles
 temp.func.order-array-reference	compiles
 temp.func.order-auto-parameter	compiles
@@ -2921,7 +2971,7 @@ temp.inst-unused-friend-body	compiles
 temp.inst-unused-return-type-never-instantiated	compiles
 temp.inst.array-is-first-use	compiles
 temp.inst.crtp-member-class-data	compiles
-temp.inst.friend-simple-template-id	not-yet	temp.expl.spec
+temp.inst.friend-simple-template-id	compiles
 temp.inst.member-class-of-crtp-base	compiles
 temp.inst.member-classes-and-enumerations	compiles
 temp.inst.nested-member-class-argument	compiles
@@ -2932,7 +2982,7 @@ temp.mem-definition-renames-parameter-after-use	compiles
 temp.mem-definition-renames-parameter-before-use	compiles
 temp.mem-of-nested-class	compiles
 temp.mem-specialization-of-current-member-template	compiles
-temp.mem.enum.out-of-class	not-yet	dcl.enum
+temp.mem.enum.out-of-class	compiles
 temp.mem.func-bitint-in-body	not-yet	ext.clang
 temp.mem.func-unnamed-class-parameter	compiles
 temp.mem.func.nested-class-template	compiles
@@ -2943,7 +2993,7 @@ temp.names-adl-only-function-template-with-explicit-arguments	compiles
 temp.names-less-than-in-argument	compiles
 temp.names-member-of-partial-specialization	compiles
 temp.names-member-template-of-partial-specialization	compiles
-temp.names-operator-template-id-call	not-yet	temp.names
+temp.names-operator-template-id-call	compiles
 temp.names.non-dependent-base-typedef	compiles
 temp.over-explicit-arguments-with-adl-templates	compiles
 temp.over.link-alias-of-derived-type	compiles
@@ -2957,7 +3007,7 @@ temp.over.link.partial-constraint-parameter-position	compiles
 temp.over.link.sfinae-return	compiles
 temp.param-function-type-substituted	compiles
 temp.param.ctad-nttp	compiles
-temp.param.declarator-forms-dependent	not-yet	dcl.name
+temp.param.declarator-forms-dependent	compiles
 temp.param.declarator-forms	compiles
 temp.param.qualified-type-constraint	compiles
 temp.param.redeclaration-defaults	compiles
@@ -2967,8 +3017,8 @@ temp.res-forward-member-class	compiles
 temp.res-no-implicit-typename-in-member-body	compiles
 temp.res-typedef-typename-members	compiles
 temp.res.undeclared-call-statement	compiles
-temp.spec.partial-in-enclosing-namespace	not-yet	temp.friend
-temp.spec.partial-member-variable-defined-outside	not-yet	dcl.meaning
+temp.spec.partial-in-enclosing-namespace	compiles
+temp.spec.partial-member-variable-defined-outside	compiles
 temp.static-array-member-definition	compiles
 temp.static-member-class-variable	compiles
 temp.static-pointer-declarator	compiles
@@ -2982,7 +3032,7 @@ temp.variadic-expansion-in-initializer-list	compiles
 temp.variadic-inner-expansion-of-a-call-pattern	compiles
 temp.variadic-lambda-pack-shadows-outer-pack	compiles
 temp.variadic-nontype-param-pack-expansion	not-yet	temp.param
-temp.variadic-pack-in-member-template-explicit-arguments	not-yet	temp.names
+temp.variadic-pack-in-member-template-explicit-arguments	compiles
 temp.variadic-parenthesized-initializer	compiles
 temp.variadic-several-function-packs	compiles
 temp.variadic-sizeof-unnamed-reference-pack	compiles
@@ -2999,18 +3049,20 @@ template-argument-local-static-specialization	not-yet	temp.arg.nontype
 template-argument-member-pointer-qualification	compiles
 template-argument-name-in-member-class	compiles
 template-argument-parenthesized-address	compiles
-template-argument-qualified-alias-template	not-yet	temp.dep.candidate
+template-argument-qualified-alias-template	compiles
 template-argument-static-member	compiles
 template-base-qualified-operator	compiles
 template-constructor-initializers	compiles
 template-declared-after-instantiation	compiles
 template-deduction-derived-pointer	compiles
 template-dependent-names	compiles
-template-explicit-attributes	not-yet	temp.explicit
+template-explicit-attributes	compiles
 template-explicit	compiles
 template-function-attribute-list	not-yet	ext:gnu_attributes
 template-id-bases	compiles
+template-incomplete-member	compiles
 template-incomplete-unused-members	compiles
+template-member-outside	compiles
 template-member-overload-lazy	compiles
 template-members-out-of-class	compiles
 template-names	compiles
@@ -3020,21 +3072,22 @@ template-parameter-dependent-array-bound	compiles
 template-parameters	compiles
 template-redeclared-without-defaults	compiles
 template-sfinae	compiles
+template-specialization-in-class	compiles
 template-specializations	compiles
 template-static-member-attribute	compiles
 template-template-alias-argument	compiles
-template-template-argument-qualified	not-yet	temp.arg.template
+template-template-argument-qualified	compiles
 template-template-argument-relaxed	compiles
 template-template-default-two-templates	compiles
 template-template-param-default	compiles
 template-template-parameter-order	compiles
 template-template-parameter-pack	compiles
 template-template-parameters	compiles
-template-template-qualified-member	not-yet	temp.arg.template
+template-template-qualified-member	compiles
 template-template-shift-close	compiles
 template-template-variadic-pack-deduction	compiles
 temporaries-anywhere	compiles
-temporaries-conditional	not-yet	expr.cond
+temporaries-conditional	compiles
 temporary-member-lifetime	compiles
 thread-local-address-stack-argument	compiles
 thread-safety-attributes	compiles
@@ -3067,11 +3120,11 @@ typedef-aligned	not-yet	ext:gnu_attributes
 typedef-of-specialization-with-argument	compiles
 typeid-constant	not-yet	expr.const
 typeid-polymorphic-glvalue	compiles
-typename-functional-cast-condition	not-yet	temp.res
+typename-functional-cast-condition	compiles
 typename-member-of-enum	compiles
-typename-specifier-functional-cast	not-yet	temp.res
+typename-specifier-functional-cast	compiles
 typename-template-id	compiles
-typename-template-member	not-yet	temp.names
+typename-template-member	compiles
 unaligned-qualifier	not-yet	dcl.type.simple
 unary-deref-conversion-member	compiles
 underlying-type	compiles
@@ -3089,11 +3142,11 @@ unsafe-buffer-usage-attribute	compiles
 unused-member-instantiates-ill-formed	compiles
 unused-member-needs	compiles
 user-defined-literals	not-yet	over.literal
-user-sqrt-not-folded	not-yet	conv.double
+user-sqrt-not-folded	compiles
 using-access-friend-of-intervening-base	compiles
 using-access-through-derived	compiles
 using-access	compiles
-using-base-member-template-hidden	not-yet	dcl.type.simple
+using-base-member-template-hidden	compiles
 using-conversion-function	compiles
 using-declaration-after-template-and-directive	compiles
 using-declaration-class-template	compiles
@@ -3106,12 +3159,12 @@ using-dependent-base-member-template	compiles
 using-directive-after-template	compiles
 using-directive-function-address	compiles
 using-enum-access-of-the-declaration	not-yet	namespace.udecl
-using-enum-alias-template-access	not-yet	temp.names
+using-enum-alias-template-access	compiles
 using-enum-in-class	compiles
-using-enum-in-template-not-dependent	not-yet	temp.names
+using-enum-in-template-not-dependent	compiles
 using-enum-mixed-using-declarations	not-yet	namespace.udecl
 using-enum-protected-enumerators	compiles
-using-enum-qualified-names-in-template	not-yet	temp.names
+using-enum-qualified-names-in-template	compiles
 using-enumerator-public-reexport-at-namespace	compiles
 using-function-beside-template	compiles
 using-hider-forward-declared-class-defined	compiles
@@ -3123,7 +3176,7 @@ using-member-two-bases	not-yet	conv.qual
 using-namespace-chain-closing	compiles
 using-overload-diamond	compiles
 using-overloads	compiles
-using-private-base-member-call	not-yet	temp.names
+using-private-base-member-call	compiles
 using-template-overload	compiles
 using-templates-inline-namespace	compiles
 using-then-c-linkage-overload	compiles
@@ -3154,13 +3207,13 @@ variable-template-closure-in-nested-instantiation	compiles
 variable-template-function-object-call	compiles
 variable-template-packs	compiles
 variable-template-partial	compiles
-variable-template-qualified-partial	not-yet	dcl.meaning
+variable-template-qualified-partial	compiles
 variable-template-specialization-auto	not-yet	expr.sizeof
 variable-template-specializations	compiles
 variable-template-type-constraint-pack	compiles
 variable-template-type-constraint-requires	compiles
 variable-template-type-constraint	compiles
-variable-template-without-arguments-in-disjunction	not-yet	temp.dep.expr
+variable-template-without-arguments-in-disjunction	compiles
 variable-templates	compiles
 variadic-functor-call	compiles
 variadic-sizeof-pack-in-declarator	compiles
@@ -3179,7 +3232,7 @@ vector-logical-scalar-operand	compiles
 vector-mixed-kinds	compiles
 vector-size-specifier	compiles
 vector-type-overload	compiles
-vir-direct-aggregate-calls	not-yet	class.bit
+vir-direct-aggregate-calls	compiles
 vir-direct-always-inline-asm	compiles
 vir-direct-always-inline-recursive	compiles
 vir-direct-always-inline-trivial-abi	compiles
@@ -3189,24 +3242,24 @@ vir-direct-array-temporary	compiles
 vir-direct-asm-reference-operand	compiles
 vir-direct-asm-temporary-operand	compiles
 vir-direct-asm	compiles
-vir-direct-assigned-value	not-yet	expr.ass
+vir-direct-assigned-value	compiles
 vir-direct-assignment-order	compiles
 vir-direct-atomic-bits	compiles
-vir-direct-atomic-bool	not-yet	ext.clang
-vir-direct-atomic-complex	not-yet	dcl.type.simple
+vir-direct-atomic-bool	compiles
+vir-direct-atomic-complex	not-yet	ext:gnu_complex
 vir-direct-attributed-calls	not-yet	dcl.attr.grammar
 vir-direct-auto-var-init	compiles
 vir-direct-avx-class	compiles
 vir-direct-avx-values	compiles
 vir-direct-bit-counts	compiles
-vir-direct-bit-field-lists	not-yet	class.bit
+vir-direct-bit-field-lists	compiles
 vir-direct-bit-field-odd-bytes	compiles
 vir-direct-bit-fields	compiles
 vir-direct-blendvb	compiles
 vir-direct-builtin-conversions	compiles
-vir-direct-builtin-leftovers	not-yet	expr.unary.op
-vir-direct-builtin-values	not-yet	ext.clang
-vir-direct-builtins	not-yet	ext.clang
+vir-direct-builtin-leftovers	not-yet	lex.name
+vir-direct-builtin-values	not-yet	expr.const
+vir-direct-builtins	compiles
 vir-direct-by-callee-argument-throws	compiles
 vir-direct-clear-padding	not-yet	expr.call
 vir-direct-const-statics	compiles
@@ -3228,28 +3281,28 @@ vir-direct-elementwise-sqrt	compiles
 vir-direct-empty-classes	compiles
 vir-direct-extended-subobjects	compiles
 vir-direct-fallbacks-assign	compiles
-vir-direct-fallbacks-types	not-yet	dcl.type.simple
+vir-direct-fallbacks-types	compiles
 vir-direct-fallbacks	not-yet	dcl.attr.grammar
 vir-direct-ffs-expect-probability	compiles
 vir-direct-ffs-zero	compiles
-vir-direct-float-builtins	not-yet	conv.double
+vir-direct-float-builtins	compiles
 vir-direct-folded-condition-effects	compiles
-vir-direct-frame-builtins	not-yet	ext.clang
+vir-direct-frame-builtins	compiles
 vir-direct-function-pointers	compiles
 vir-direct-global-init	not-yet	dcl.attr.grammar
 vir-direct-goto-static	compiles
 vir-direct-goto-volatile-bit-field	compiles
 vir-direct-goto	compiles
-vir-direct-half-class	not-yet	conv.double
-vir-direct-half-store	not-yet	dcl.init.list
-vir-direct-half-union	not-yet	conv.double
+vir-direct-half-class	compiles
+vir-direct-half-store	compiles
+vir-direct-half-union	compiles
 vir-direct-handlers	compiles
 vir-direct-initializer-conditional	compiles
 vir-direct-inlined-labels	compiles
 vir-direct-instrument	compiles
-vir-direct-ldexp-builtins	not-yet	conv.double
+vir-direct-ldexp-builtins	compiles
 vir-direct-library-calls	compiles
-vir-direct-long-double-unsigned	not-yet	conv.double
+vir-direct-long-double-unsigned	compiles
 vir-direct-many-slots	compiles
 vir-direct-member-function-adjust	compiles
 vir-direct-member-function-conditional	compiles
@@ -3290,7 +3343,7 @@ vir-direct-switch	compiles
 vir-direct-sync-bitwise	compiles
 vir-direct-thread-local-init	compiles
 vir-direct-thread-local	compiles
-vir-direct-three-way	not-yet	conv.double
+vir-direct-three-way	compiles
 vir-direct-throwing-subobject-destructor	compiles
 vir-direct-throwing-virtual-base-destructor	compiles
 vir-direct-thunks	compiles
@@ -3299,7 +3352,7 @@ vir-direct-union-lists	compiles
 vir-direct-union-this	compiles
 vir-direct-unnamed-trivial-abi-parameter	compiles
 vir-direct-unsigned-to-float	compiles
-vir-direct-varargs	not-yet	conv.double
+vir-direct-varargs	compiles
 vir-direct-variadic-definition	compiles
 vir-direct-variadic-strings	not-yet	expr.prim
 vir-direct-vector-minmax	not-yet	lex.name
@@ -3310,22 +3363,22 @@ vir-direct-virtual-base-pointer	compiles
 vir-direct-virtual-calls	compiles
 vir-direct-vla	not-yet	ext:gnu_attributes
 vir-direct-void-comma	compiles
-vir-direct-volatile-wide-assign	not-yet	expr.arith.conv
-vir-direct-wide-arithmetic	not-yet	expr.arith.conv
-vir-direct-wide	not-yet	conv.double
+vir-direct-volatile-wide-assign	compiles
+vir-direct-wide-arithmetic	compiles
+vir-direct-wide	compiles
 vir-direct-worklist-deep-chain	compiles
 vir-direct-wrapv	compiles
-vir-direct-x86-builtins	not-yet	conv.double
+vir-direct-x86-builtins	not-yet	ext:gnu_complex
 vir-direct-x86-header-calls	compiles
-vir-direct-x86-operators	not-yet	conv.double
-vir-direct-x87-class-argument	not-yet	expr.unary.op
+vir-direct-x86-operators	not-yet	ext:gnu_complex
+vir-direct-x87-class-argument	compiles
 virtual-base-address-of-variable	compiles
 virtual-base-conversions	compiles
 virtual-base-copy-assignable	compiles
 virtual-bases-shapes	compiles
 virtual-bases	compiles
 virtual-call-effects	compiles
-virtual-covariant-adjusted	not-yet	expr.cond
+virtual-covariant-adjusted	not-yet	expr.const
 virtual-covariant-empty-base	compiles
 virtual-covariant-return	compiles
 virtual-dataless-bases	compiles
@@ -3337,7 +3390,7 @@ virtual-implicit-callee	compiles
 virtual-operator	compiles
 virtual-override-less-cv-qualified-return	compiles
 virtual-thunks	compiles
-visibility-explicit-instantiation	not-yet	temp.explicit
+visibility-explicit-instantiation	compiles
 vla-parameter	not-yet	ext:clang_vla
 vla-type-ids	not-yet	ext:clang_vla
 void-t-detection	compiles
@@ -3347,7 +3400,7 @@ x86-builtin-constexpr-immediate	compiles
 x86-builtin-pause-rdtsc	compiles
 x86-const-array-written-at-startup	compiles
 x86-fences	compiles
-x86-header-calls	not-yet	conv.double
+x86-header-calls	not-yet	ext:gnu_complex
 x86-invoke-clobbers-memory	compiles
 x86-sse2-intrinsics	compiles
 x86-sse2-ops	compiles

@@ -9,15 +9,11 @@
 #include "../initialization/initialization.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/specializations.h"
+#include "port/stack-guard.h"
 #include "templates.h"
 
 namespace cplusplus::sema2
 {
-
-static bool is_template_id(SyntaxElement id)
-{
-    return !id.is_token() && id.kind() == SyntaxKind::SimpleTemplateId;
-}
 
 /* the type `meaning` declares, complete where its definition needs it
    ([basic.def]/5) and const of a constexpr one ([dcl.constexpr]/10) */
@@ -58,8 +54,8 @@ Checked DeclarationRules::variable_template(
     bool member = static_member_declaration;
     bool static_ = specifiers.storage.kind == StorageClass::Static;
     SyntaxElement name_written = meaning.id;
-    if (is_template_id(meaning.id))
-        name_written = SimpleTemplateId(meaning.id).template_id().name();
+    if (syntax::is_template_id(meaning.id))
+        name_written = syntax::unqualified_name(meaning.id).name;
     Name name = context.name(name_written);
     if (member && !static_)
         return context.ill_formed(meaning.id, "temp.pre",
@@ -103,8 +99,13 @@ Checked DeclarationRules::variable_template(
                 meaning.id, type, specifiers.constexpr_, initializer);
             !checked)
             return checked;
+    if (defines && !initializer && !member)
+        if (Checked checked =
+                const_initialized(meaning.id, type, specifiers.constexpr_.kind);
+            !checked)
+            return checked;
     Analysed<Template> declared = Failed{Failure::Diagnosed};
-    if (is_template_id(meaning.id)) {
+    if (syntax::is_template_id(meaning.id)) {
         SimpleTemplateId id(meaning.id);
         auto of = specialized_template(id, DeclarationKind::Variable);
         if (!of)
@@ -117,7 +118,8 @@ Checked DeclarationRules::variable_template(
     if (!declared)
         return declared.failure();
     Optional<Variable> pattern;
-    if (auto earlier = declared->pattern()) {
+    if (auto earlier = declared->pattern();
+        earlier && !(defines && respecializes(*declared))) {
         pattern = earlier->as_variable();
         Equivalence same =
             TemplateRules(context).equivalent(pattern->type(), type);
@@ -177,11 +179,7 @@ Checked DeclarationRules::specialized_in_scope(Template of, SyntaxElement name)
     const char *kind = "class";
     if (of.templated() == DeclarationKind::Variable)
         kind = "variable";
-    bool enclosed = false;
-    for (Optional<Scope> region = of.scope(); region && !enclosed;
-         region = region->enclosing())
-        enclosed = *region == context.scope();
-    if (enclosed)
+    if (context.scope().encloses(of.scope()))
         return done;
     if (!of.scope().enclosing())
         return context.ill_formed(name, "temp.expl.spec",
@@ -201,18 +199,22 @@ Checked DeclarationRules::explicit_variable_specialization(
     SyntaxElement initializer)
 {
     Restore<bool> none(instantiating, false);
-    if (!is_template_id(meaning.id))
+    if (!syntax::is_template_id(meaning.id))
         return context.not_yet(meaning.id, "temp.expl.spec",
                                "this explicit-specialization");
     SimpleTemplateId id(meaning.id);
     auto of = specialized_template(id, DeclarationKind::Variable);
     if (!of)
         return of.failure();
+    if (Checked counted = template_headers(of->scope(), true, id); !counted)
+        return counted;
     if (Checked checked = specialized_in_scope(*of, id.template_id().name());
         !checked)
         return checked;
-    /* [dcl.stc]/1: none ([impl.clang] warns of one and ignores it) */
-    if (specifiers.storage.kind != StorageClass::None)
+    /* [dcl.stc]/1: none ([impl.clang] warns of one, and an extern one is
+       a declaration that the specialization's definition follows) */
+    if (specifiers.storage.kind != StorageClass::None &&
+        specifiers.storage.kind != StorageClass::Extern)
         return context.not_yet(specifiers.storage.at, "dcl.stc",
                                "an explicit specialization with a storage "
                                "class");
@@ -245,7 +247,9 @@ Checked DeclarationRules::explicit_variable(
     /* [temp.expl.spec]/15: of a static data member template, a definition
        when it is initialized */
     auto owner = of.scope().owner();
-    bool defines = initializer || !(owner && owner->as_class());
+    bool defines =
+        initializer || (!(owner && owner->as_class()) &&
+                        specifiers.storage.kind != StorageClass::Extern);
     Type type = meaning.type;
     if (Checked checked = template_variable_type(
             meaning, specifiers, static_cast<bool>(initializer), defines, type);
@@ -323,10 +327,7 @@ Checked DeclarationRules::explicitly_instantiated_variable(
     if (!made)
         return made.failure();
     /* /4: its declared type is the specialization's (clang's message) */
-    Type own = made->type();
-    if (made->is_constexpr() && !own.as_array())
-        own = own.unqualified().qualified(meaning.type.qualifiers());
-    if (!(own == meaning.type))
+    if (!(made->type() == meaning.type))
         return context.ill_formed(meaning.id, "temp.explicit",
                                   "type '{}' of explicit instantiation of '{}' "
                                   "does not match expected type '{}'",
@@ -337,9 +338,19 @@ Checked DeclarationRules::explicitly_instantiated_variable(
     Explicitly wanted = Explicitly::InstantiatedElsewhere;
     if (definition)
         wanted = Explicitly::Instantiated;
-    if (made->explicitly() == Explicitly::Specialized ||
-        made->explicitly() == Explicitly::Instantiated)
+    if (made->explicitly() == Explicitly::Specialized)
         return done;
+    if (Checked may = may_instantiate(id, *made, made->explicitly(),
+                                      qualified_declarator, definition);
+        !may)
+        return may;
+    /* /14: "An explicit instantiation declaration shall not name a
+       specialization of a template with internal linkage." */
+    if (!definition && made->has_internal_linkage())
+        return context.ill_formed(id, "temp.explicit",
+                                  "explicit instantiation declaration of "
+                                  "'{}', which has internal linkage",
+                                  Declaration(*made));
     Specializations(context).explicitly(*made, wanted);
     if (definition && !made->is_defined())
         return context.ill_formed(id, "temp.explicit",
@@ -385,6 +396,17 @@ Analysed<Variable> TemplateRules::variable_specialization(
                                "a variable template declared without its "
                                "type");
     Variable pattern = *declared->as_variable();
+    /* (its initializer may name the next specialization) */
+    if (port::stack_guard_low())
+        return context.not_yet(at, "temp.inst",
+                               "an instantiation nested deeper than the "
+                               "stack allows");
+    if (context.instantiation_depth >= instantiation_limit)
+        return context.ill_formed(at, "temp.inst",
+                                  "recursive template instantiation "
+                                  "exceeded maximum depth of 1024");
+    Restore<uint32_t> deeper(context.instantiation_depth,
+                             context.instantiation_depth + 1);
     Substitution substitution(context, pattern.where(), from.depth(), kept);
     (void)enclose(of, substitution);
     Type type = pattern.type();

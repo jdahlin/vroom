@@ -833,8 +833,12 @@ OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
     if (SpecialMemberRules::is_copy_member(chosen) && chosen.is_defaulted())
         if (Checked defined =
                 SpecialMemberRules(context).define_defaulted(chosen);
-            !defined)
+            !defined) {
+            /* (the error is at the member: where it is needed said) */
+            if (chosen.copies_atomic_class())
+                SpecialMemberRules(context).note_first_required(at, chosen);
             return defined.failure();
+        }
     if (chosen.inherited_from())
         if (Checked defined =
                 SpecialMemberRules(context).define_inherited(chosen);

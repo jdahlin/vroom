@@ -204,9 +204,10 @@ Analysed<Type> vector_type(Context &context, AttributeEffects::VectorSize asked,
 /* [impl.clang]: an integer or floating-point type; of vector_size not
    bool, of ext_vector_type an unscoped enumeration too */
 bool is_lane_type(Type type, bool extended);
-/* ... how many lanes `size` asks for: bytes, or lanes of an extended one */
+/* ... how many lanes the constant `written` asks for: bytes, or lanes of
+   an extended one */
 Analysed<uint32_t> vector_lanes(Context &context, Location at, Type element,
-                                uint64_t size, bool extended);
+                                Expression written, bool extended);
 /* `seq` has a vector_size or an ext_vector_type */
 bool has_vector_size(Context &context, SyntaxElement seq);
 

@@ -73,7 +73,7 @@ bool Mangler::is_condition_primary(Expression e)
 
 void Mangler::sizeof_value(Expression e, Type type)
 {
-    uint64_t value = e.value();
+    uint64_t value = e.value().low;
     if (type.representation() == FundamentalType::Bool)
         value = static_cast<uint64_t>(value != 0);
     expr_primary(type, value);

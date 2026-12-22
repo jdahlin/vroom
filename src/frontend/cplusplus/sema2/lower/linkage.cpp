@@ -57,6 +57,7 @@ bool LocalNames::local_argument(Specialization of, uint32_t i)
     TemplateArgument argument = of.argument(i);
     switch (argument.kind) {
     case TemplateArgumentKind::Type:
+    case TemplateArgumentKind::DependentTemplate:
         return local_type(of.argument_type(i));
     case TemplateArgumentKind::Value: {
         Type type = of.argument_type(i);
@@ -64,7 +65,7 @@ bool LocalNames::local_argument(Specialization of, uint32_t i)
             return local_type(type);
         if (!type.as_pointer() && !type.as_reference())
             return false;
-        ConstantAddress address = ConstantAddress::from_value(argument.value());
+        ConstantAddress address = ConstantAddress::from_value(argument.kept());
         if (address.base() != ConstantAddress::Base::Variable &&
             address.base() != ConstantAddress::Base::Function)
             return false;

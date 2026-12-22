@@ -29,7 +29,8 @@ reviewing rules, model changes and measurements.
   policy), `function.cpp` (a declared function's properties and
   definition), `class.cpp` (what a layout records of a class, its bases
   and its members), `class-layout.h` (the placement of one class's
-  subobjects);
+  subobjects, by the Itanium ABI in `class-layout.cpp` and by Microsoft's
+  in `microsoft-layout.cpp`);
   `encodable.h`, the dependent expressions the mangler encodes, which
   the analysis checks a signature against.
 - `storage/`: the model's records; no rule names it, and it names nothing

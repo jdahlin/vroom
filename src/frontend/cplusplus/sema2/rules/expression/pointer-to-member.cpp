@@ -1,11 +1,11 @@
 /*
  * pointer-to-member.cpp: pointers to members: &C::m ([expr.unary.op]/3,
- * /4), the operators .* and ->* ([expr.mptr.oper]), and the operations
- * that bring two of them to their composite pointer type ([expr.type]/3)
- * or cast one ([expr.static.cast]/12, [expr.reinterpret.cast]/10).  Ported
+ * /4), the operators .* and ->* ([expr.mptr.oper]), and the operations that
+ * cast one ([expr.static.cast]/12, [expr.reinterpret.cast]/10).  Ported
  * from sema/expression/pointer-to-member-operator.cpp and
  * pointer-to-member-conversions.cpp.
  */
+#include "../class/special-members.h"
 #include "../overload/enable-if.h"
 #include "expressions.h"
 #include "constant-expression.h"
@@ -32,13 +32,15 @@ ExpressionRules::address_of_member(UnaryOperation written)
     QualifiedId id(operand);
     SyntaxElement identifier = id.identifier();
     SyntaxElement unqualified = id.unqualified_id();
-    Optional<SimpleTemplateId> template_id;
-    if (!identifier && unqualified && !unqualified.is_token() &&
-        unqualified.kind() == SyntaxKind::SimpleTemplateId) {
-        template_id = SimpleTemplateId(unqualified);
-        identifier = template_id->template_id().name();
+    Optional<SyntaxElement> template_id;
+    if (!identifier && unqualified && syntax::is_template_id(unqualified)) {
+        template_id = unqualified;
+        identifier = syntax::unqualified_name(unqualified).name;
     }
-    if (!identifier && unqualified && names_function(unqualified))
+    ConversionFunctionId conversion =
+        syntax::conversion_declarator_id(unqualified);
+    if (!identifier && unqualified &&
+        (names_function(unqualified) || conversion))
         identifier = unqualified;
     if (!identifier)
         return Optional<Expression>();
@@ -49,8 +51,22 @@ ExpressionRules::address_of_member(UnaryOperation written)
         named->region->kind() != QualifiedRegion::Kind::Class)
         return Optional<Expression>();
     Class c = *named->region->owner()->as_class();
-    auto found = QualifiedNameRules(context).lookup(
-        *named->region, context.name(identifier), identifier);
+    Analysed<LookupResult> found = LookupResult();
+    if (conversion) {
+        auto type = DeclarationRules(context).conversion_type(conversion);
+        if (!type)
+            return type.failure();
+        /* [over.over]: beside a template that converts to it too, the
+           target chooses */
+        if (has_conversion_template(c))
+            return context.not_yet(identifier, "over.over",
+                                   "the address of a conversion function "
+                                   "beside conversion function templates");
+        found = conversion_lookup(context.location(identifier), c, *type);
+    } else {
+        found = QualifiedNameRules(context).lookup(
+            *named->region, context.name(identifier), identifier);
+    }
     if (!found)
         return found.failure();
     Location at = context.location(written);
@@ -67,6 +83,15 @@ ExpressionRules::address_of_member(UnaryOperation written)
     if (!set)
         return set.failure();
     return Optional<Expression>(*set);
+}
+
+bool ExpressionRules::has_conversion_template(Class c)
+{
+    bool found = false;
+    for (Declaration d :
+         context.lookup_in(c.members(), Name::conversion_function()))
+        found = found || d.as_template();
+    return found;
 }
 
 /* &C::m of what the lookup `found` in C; none when it is no non-static
@@ -156,10 +181,14 @@ Expression ExpressionRules::pointer_to(Location at, Declaration member)
 {
     Class c = member.scope().owner()->as_class()->enclosing_named();
     Optional<Type> type;
-    if (auto data = member.as_data_member())
+    if (auto data = member.as_data_member()) {
         type = data->type();
-    else
+    } else {
         type = context.type_of(*member.as_function());
+        /* (of a trivial assignment, which fails at nothing) */
+        (void)SpecialMemberRules(context).define_addressed(
+            *member.as_function());
+    }
     return new (context) MemberAddress(
         at, member, context.member_pointer_to(Type::of_class(c), *type));
 }
@@ -339,109 +368,6 @@ Failed ExpressionRules::incompatible_object(Location at, const char *spelling,
                               spelling, what, object);
 }
 
-/*
- * [expr.type]/3: the composite pointer type of two operands one of which
- * is a pointer to member: the other's when it is a null pointer constant;
- * else a pointer to member of the more derived of the two classes, of the
- * cv-combined member type, or of the potentially-throwing function type.
- * None when there is none; `left` and `right` converted to it.
- */
-Analysed<Optional<Type>>
-ExpressionRules::composite_member_pointer(Location at, Expression &left,
-                                          Expression &right)
-{
-    Type x = left.type().unqualified();
-    Type y = right.type().unqualified();
-    Optional<Type> composite;
-    auto a = x.as_member_pointer();
-    auto b = y.as_member_pointer();
-    if (a && right.is_null_pointer_constant()) {
-        composite = x;
-    } else if (b && left.is_null_pointer_constant()) {
-        composite = y;
-    } else if (a && b) {
-        Optional<Type> class_ = common_class(a->class_type(), b->class_type());
-        if (!class_)
-            return Optional<Type>();
-        Type u = a->member_type();
-        Type v = b->member_type();
-        auto f = u.as_function_type();
-        auto g = v.as_function_type();
-        if (u == v) {
-            composite = context.member_pointer_to(*class_, u);
-        } else if (f && g) {
-            /* one of them noexcept, the other the same but for that */
-            if (f->is_noexcept() &&
-                context.pointer_to_throwing(*f) == context.pointer_to(v))
-                composite = context.member_pointer_to(*class_, v);
-            else if (g->is_noexcept() &&
-                     context.pointer_to_throwing(*g) == context.pointer_to(u))
-                composite = context.member_pointer_to(*class_, u);
-        } else if (!f && !g) {
-            if (u.as_array() || v.as_array())
-                return context.not_yet(at, "expr.type",
-                                       "a composite pointer type of members "
-                                       "of array type");
-            Type p =
-                context.member_pointer_to(*class_, u.qualified(v.qualifiers()));
-            if (u.unqualified() == v.unqualified())
-                composite = p;
-            else if (u.as_pointer() && v.as_pointer())
-                return context.not_yet(at, "expr.type",
-                                       "a composite pointer type of members "
-                                       "of distinct pointer types");
-        }
-    }
-    if (!composite)
-        return composite;
-    InitializationRules initialization(
-        context, {.kind = InitializedEntity::Kind::Variable, .place = at});
-    auto l = initialization.copy_initialize(*composite, left);
-    if (!l)
-        return l.failure();
-    auto r = initialization.copy_initialize(*composite, right);
-    if (!r)
-        return r.failure();
-    left = *l;
-    right = *r;
-    return composite;
-}
-
-/* the more derived of two reference-related classes ([dcl.init.ref]/4) */
-Optional<Type> ExpressionRules::common_class(Type a, Type b)
-{
-    if (a == b)
-        return a;
-    auto c = a.as_class();
-    auto d = b.as_class();
-    if (!c || !d)
-        return none_value;
-    if (d->derives_from(*c))
-        return b;
-    if (c->derives_from(*d))
-        return a;
-    return none_value;
-}
-
-/* [expr.eq]/4: == and != of pointers to members brought to their composite
-   pointer type; no other binary operator takes one ([expr.rel]/2) */
-Analysed<Expression>
-ExpressionRules::member_pointer_comparison(Location at, BinaryOperator op,
-                                           Expression left, Expression right)
-{
-    if (op != BinaryOperator::Equal && op != BinaryOperator::NotEqual)
-        return invalid_operands(at, left, right);
-    Expression a = left;
-    Expression b = right;
-    auto composite = composite_member_pointer(at, a, b);
-    if (!composite)
-        return composite.failure();
-    if (!*composite)
-        return invalid_operands(at, left, right);
-    return new (context) BinaryExpression(
-        at, op, a, b, Type::fundamental(FundamentalType::Bool));
-}
-
 /* whether a cast from `from` to `to` keeps the member's cv-qualifiers
    ([expr.static.cast]/12's cv2, [expr.reinterpret.cast]/2) */
 static bool keeps_qualifiers(MemberPointerType from, MemberPointerType to)
@@ -468,6 +394,8 @@ Analysed<Expression> ExpressionRules::member_pointer_cast(Location at,
         context, {.kind = InitializedEntity::Kind::Variable, .place = at});
     auto from = value.type().unqualified().as_member_pointer();
     bool by_static = kinds != WrittenCast::Reinterpret;
+    /* [expr.cast]/4: a static_cast alone asks for the base's access */
+    bool accessible = kinds == WrittenCast::Static;
     if (from && from->type() == result)
         return new (context) ConversionExpression(
             at, value, result, ConversionKind::Identity, kinds);
@@ -482,6 +410,17 @@ Analysed<Expression> ExpressionRules::member_pointer_cast(Location at,
             value, value.type(), result);
         if (!classified)
             return classified.failure();
+        if (*classified &&
+            (*classified)->operation == ConversionKind::MemberOfBase &&
+            !accessible) {
+            if (Checked checked = initialization.member_base_conversion(
+                    at, *from->class_type().as_class(),
+                    *to.class_type().as_class(), false);
+                !checked)
+                return checked.failure();
+            return new (context) ConversionExpression(
+                at, value, result, ConversionKind::MemberOfBase, kinds);
+        }
         if (*classified) {
             auto converted = initialization.copy_initialize(result, value);
             if (!converted)
@@ -506,8 +445,8 @@ Analysed<Expression> ExpressionRules::member_pointer_cast(Location at,
           !from->member_type().as_array() && !to.member_type().as_array() &&
           from->member_type().unqualified() ==
               to.member_type().unqualified()))) {
-        if (Checked checked =
-                initialization.member_base_conversion(at, *derived, *base);
+        if (Checked checked = initialization.member_base_conversion(
+                at, *derived, *base, accessible);
             !checked)
             return checked.failure();
         return new (context) ConversionExpression(

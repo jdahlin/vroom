@@ -45,6 +45,12 @@ class ConstantAddress
     {
         return {Base::Object, serial};
     }
+    /* [impl.clang] a pointer to no object that is a number, by the index
+       the evaluation keeps it at (Null's, but not null) */
+    static ConstantAddress of_number(uint32_t index)
+    {
+        return {Base::Null, index + 1};
+    }
     static ConstantAddress of_temporary(uint32_t block)
     {
         return {Base::Temporary, block};

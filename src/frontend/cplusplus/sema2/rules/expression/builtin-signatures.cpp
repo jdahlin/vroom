@@ -11,13 +11,6 @@
 namespace cplusplus::sema2
 {
 
-static bool is_int128(Type type)
-{
-    return type.is_integral() &&
-           (type.representation() == FundamentalType::Int128 ||
-            type.representation() == FundamentalType::UnsignedInt128);
-}
-
 static bool is_bool(Type type)
 {
     return type.is_integral() &&
@@ -63,8 +56,6 @@ Analysed<Type> BuiltinSignatures::integer(uint32_t i, bool is_unsigned)
         return wrong(i, "an integer");
     if (is_unsigned && context.is_signed(type.representation()))
         return wrong(i, "an unsigned integer");
-    if (is_int128(type))
-        return not_yet("this builtin of an __int128");
     return type;
 }
 
@@ -88,7 +79,11 @@ Analysed<uint64_t> BuiltinSignatures::constant(uint32_t i)
         return folded.failure();
     if (!*folded)
         return wrong(i, "a constant integer");
-    return **folded;
+    common::Int128 number =
+        context.integer_of(**folded, value.type().representation());
+    if (number > UINT64_MAX || number < INT64_MIN)
+        return wrong(i, "an integer of at most 64 bits");
+    return static_cast<uint64_t>(number);
 }
 
 /* GCC's "Integer Overflow Builtins": the operands two integers of any
@@ -111,7 +106,7 @@ Analysed<Type> BuiltinSignatures::overflow()
         enumeration = !e->is_scoped();
     if (!(result->is_integral() || enumeration) || result->is_const())
         return wrong(2, wanted);
-    if (is_int128(*result) || is_bool(*result))
+    if (is_bool(*result))
         return not_yet("an overflow builtin into this type");
     parameters.append(context.pointer_to(*result));
     return Type::fundamental(FundamentalType::Bool);
@@ -203,9 +198,10 @@ Analysed<Type> BuiltinSignatures::classification()
    to their common floating-point type */
 Analysed<Type> BuiltinSignatures::comparison()
 {
-    static constexpr std::array ranks = {FundamentalType::LongDouble,
-                                         FundamentalType::Double,
-                                         FundamentalType::Float};
+    static constexpr std::array ranks = {
+        FundamentalType::Float128, FundamentalType::LongDouble,
+        FundamentalType::Double,   FundamentalType::Float,
+        FundamentalType::Float16,  FundamentalType::Bfloat16};
     Type left = passed(0);
     Type right = passed(1);
     for (uint32_t i = 0; i < 2; i++)
@@ -237,14 +233,10 @@ Analysed<Type> BuiltinSignatures::alignment()
     } else {
         if (!of.is_integral() || is_bool(of))
             return wrong(0, "an integer or a pointer to an object");
-        if (is_int128(of))
-            return not_yet("this builtin of an __int128");
     }
     Type alignment = passed(1);
     if (!alignment.is_integral() || is_bool(alignment))
         return wrong(1, "an integer");
-    if (is_int128(alignment))
-        return not_yet("an alignment of type __int128");
     Expression written = arguments[1];
     if (!written.is_prvalue())
         written = new (context) LvalueToRvalue{written};
@@ -254,17 +246,18 @@ Analysed<Type> BuiltinSignatures::alignment()
     if (!value)
         return value.failure();
     if (*value) {
-        uint64_t bits = **value;
+        FundamentalType which = alignment.representation();
+        common::Int128 number = context.integer_of(**value, which);
+        auto bits = static_cast<common::UInt128>(number);
         uint64_t width = context.layout(of)->size * 8;
-        if (bits == 0 || (context.is_signed(alignment.representation()) &&
-                          static_cast<int64_t>(bits) < 1))
+        if (bits == 0 || (context.is_signed(which) && number < 1))
             return context.ill_formed(place, "expr.call",
                                       "requested alignment must be 1 or "
                                       "greater");
-        if (bits > uint64_t{1} << (width - 1))
+        if (bits > common::UInt128{1} << (width - 1))
             return context.ill_formed(place, "expr.call",
                                       "requested alignment is too big");
-        if (!std::has_single_bit(bits))
+        if (bits & (bits - 1))
             return context.ill_formed(place, "expr.call",
                                       "requested alignment is not a power of "
                                       "2");

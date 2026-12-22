@@ -78,6 +78,11 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
             return nominated.failure();
         target = *nominated;
         context.access_from = target;
+        /* (a specialization's own is counted once its function is chosen) */
+        if (!head && specialization_heads == 0)
+            if (Checked counted = template_headers(target, false, qualified_id);
+                !counted)
+                return counted.failure();
     }
     EnteredScope entered(context, target);
     Restore<bool> qualified(qualified_declarator,
@@ -109,6 +114,12 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
                                 AttributeSubject::Function);
     if (!meaning)
         return meaning.failure();
+    /* [class.dtor]/1: a destructor's class-name is its class's */
+    if (!names_typeless(*meaning) && qualified_id &&
+        syntax::destructor_declarator_id(qualified_id))
+        return context.ill_formed(meaning->id, "class.dtor",
+                                  "expected the class name after '~' to "
+                                  "name a destructor");
     if (!names_typeless(*meaning))
         return context.not_yet(written, "class.ctor",
                                "a function definition without "
@@ -130,13 +141,20 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
     /* [temp.mem]/1: "A template can be declared within a class or class
        template; such a template is called a member template", defined
        outside it with a head of its own */
-    if (head)
+    if (head) {
+        bool templated = false, plain = false;
         for (Declaration d :
-             context.lookup_in(context.scope(), declared_name(meaning->id)))
-            if (d.as_template())
-                return context.not_yet(meaning->id, "temp.mem",
-                                       "a member template defined outside its "
-                                       "class");
+             context.lookup_in(context.scope(), declared_name(meaning->id))) {
+            templated = templated || d.as_template();
+            plain = plain || d.as_function();
+        }
+        if (templated && !plain)
+            return context.ill_formed(meaning->id, "temp.mem",
+                                      "too few template parameter lists in "
+                                      "the definition of the member template "
+                                      "'{}'",
+                                      declared_name(meaning->id));
+    }
 
     /* the function, perhaps declared before */
     Optional<Declaration> last = context.scope().last();
@@ -164,6 +182,13 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
     if (function->is_defined())
         return context.ill_formed(meaning->id, "basic.def.odr",
                                   "redefinition of '{}'", function->name());
+    /* [ext:gnu_library_builtins]: a builtin of clang's headers is not the
+       program's to define (they define some of them static) */
+    if (function->header_instruction() != X86Operation::None &&
+        !function->declared_internal())
+        return context.ill_formed(meaning->id, "ext:gnu_library_builtins",
+                                  "definition of builtin function '{}'",
+                                  function->name());
     /* [basic.start.main]/3: "A program that defines main as deleted or that
        declares main to be inline, static, or constexpr is ill-formed." */
     if (written.function_body().deleted() && function->is_main())

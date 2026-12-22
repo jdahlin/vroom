@@ -50,7 +50,8 @@ bool points_to_member_function(Type type)
 
 bool Lowering::held_in_memory(Type type) const
 {
-    return type.as_class() || type.as_vector() ||
+    type = type.atomic_value();
+    return type.as_class() || type.as_vector() || is_wide(type) ||
            (points_to_member_function(type) && !back_end.windows());
 }
 
@@ -109,7 +110,7 @@ Optional<uint64_t> Lowering::member_value(Expression e)
     EvaluationResult result = folding.evaluate(e);
     if (result.status != EvaluationStatus::Value)
         return none_value;
-    return result.value;
+    return result.value.low;
 }
 
 /* the prvalue `e` of pointer to member function type stored at `at` */
@@ -119,6 +120,11 @@ void Lowering::member_function_pointer(Expression e, Value at,
     /* (an assignment's right operand, emitted before its object) */
     if (assignment && assignment->operand == e) {
         b.copy(at, 8, assignment->right, 8, 16);
+        return;
+    }
+    /* [ext:gnu_conditional_omitted]: the common operand, lowered */
+    if (common && common->operand == e) {
+        b.copy(at, 8, common->value, 8, 16);
         return;
     }
     if (auto known = member_value(e)) {
@@ -172,6 +178,8 @@ void Lowering::member_function_pointer(Expression e, Value at,
         member_function_pointer(e.right(), at, b);
         return;
     case ExpressionKind::Conditional: {
+        Restore<Optional<CommonState>> restore(common, common);
+        share_common(e, b);
         ConditionalPaths paths = begin_conditional(e, b);
         for (bool first : {true, false}) {
             member_function_pointer(conditional_arm(e, paths, first, b), at, b);

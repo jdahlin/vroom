@@ -433,6 +433,21 @@ Value BuiltinCode::classification(BuiltinId id, BuiltinOperand of,
     return made;
 }
 
+/* [impl.clang]: the magnitude of `x`, the sign of `sign` */
+Value BuiltinCode::copy_sign(BuiltinOperand x, BuiltinOperand sign)
+{
+    FloatingFormat format = floating_format(x.scalar);
+    auto number = [&](uint64_t v) {
+        return b.integer(format.type, static_cast<int64_t>(v));
+    };
+    Value magnitude = op(Binary::And, b.bitcast(x.value, format.type),
+                         number(format.sign - 1));
+    Value taken = op(Binary::And, b.bitcast(sign.value, format.type),
+                     number(format.sign));
+    return b.bitcast(op(Binary::Or, magnitude, taken),
+                     codegen::gen::scalar_type(x.scalar));
+}
+
 /* __builtin_fpclassify's answers, for a NaN, an infinity, a normal and a
    subnormal number and zero */
 Value BuiltinCode::classify(const ScratchFrame<Value> &answers,
@@ -524,8 +539,9 @@ static bool object_bits(const Context &context, Type type, uint64_t base,
         uint64_t size = layout->size;
         /* (x87's: ten bytes of its sixteen) */
         if (type.is_floating_point() &&
-            type.fundamental_type() == FundamentalType::LongDouble)
-            return false;
+            context.float_format(type.representation()) ==
+                common::FloatFormat::X87Extended)
+            size = 10;
         for (uint64_t i = 0; i < size; i++)
             bits[base + i] = 0xff;
         return true;
@@ -617,79 +633,25 @@ Value Lowering::nan(Expression e, Value text, FunctionBuilder &b)
                   type, true);
 }
 
-/* [impl.clang]: a call of an atomic builtin whose operands are evaluated */
-Value Lowering::atomic_call(Expression e, const ScratchFrame<Value> &arguments,
-                            BuiltinCode &code, FunctionBuilder &b)
+/* [impl.clang]: __atomic_always_lock_free, __atomic_is_lock_free and
+   __c11_atomic_is_lock_free: the value the evaluator has of them, else
+   libatomic's */
+Value Lowering::lock_free_query(Expression e, FunctionBuilder &b)
 {
-    BuiltinId id = e.called().builtin();
-    Value none = b.integer(vir::Type::I32, 0);
-    BuiltinCode::Atomic object = {.at = arguments[0]};
-    if (id == BuiltinId::AtomicTestAndSet || id == BuiltinId::AtomicClear) {
-        object.size = 1;
-        object.held = Scalar::U8;
-        if (id == BuiltinId::AtomicClear) {
-            code.atomic_store(object, none);
-            return none;
-        }
-        Value old = code.atomic_exchange(object, b.integer(vir::Type::I32, 1));
-        return b.compare(codegen::gen::Compare::Ne, old, none, false);
-    }
-    Type held = (*e.arguments().begin()).type().as_pointer()->pointee();
-    auto layout = context.layout(held);
-    auto scalar = scalar_of(held);
-    /* (clang calls libatomic for another size and for an object less aligned
-       than its size) */
-    if (!layout || !std::has_single_bit(layout->size) || layout->size > 8 ||
-        layout->alignment < layout->size) {
-        refuse(e.where(), "expr.call",
-               "an atomic builtin of an object libatomic operates on");
-        return none;
-    }
-    object.size = static_cast<uint32_t>(layout->size);
-    object.held = scalar.value_or(Scalar::U64);
-    if (object.held == Scalar::F32 || object.held == Scalar::F64)
-        object.held = Scalar::U64;
-    switch (id) {
-    case BuiltinId::AtomicLoad:
-    case BuiltinId::AtomicStore:
-        code.atomic_move(id, object, arguments[1], none);
-        return none;
-    case BuiltinId::AtomicExchange:
-        code.atomic_move(id, object, arguments[1], arguments[2]);
-        return none;
-    case BuiltinId::AtomicLoadN:
-        return code.atomic_load(object);
-    case BuiltinId::AtomicStoreN:
-        code.atomic_store(object, arguments[1]);
-        return none;
-    case BuiltinId::AtomicExchangeN:
-    case BuiltinId::SyncSwap:
-    case BuiltinId::SyncLockTestAndSet:
-        return code.atomic_exchange(object, arguments[1]);
-    case BuiltinId::AtomicCompareExchange:
-        return code.atomic_compare_exchange_at(
-            object, arguments[1], code.loaded_bits(object, arguments[2]));
-    case BuiltinId::AtomicCompareExchangeN:
-        return code.atomic_compare_exchange_at(
-            object, arguments[1], code.atomic_bits(object, arguments[2]));
-    case BuiltinId::SyncValCompareAndSwap:
-    case BuiltinId::SyncBoolCompareAndSwap: {
-        Value same;
-        Value old = code.atomic_compare_exchange(object, arguments[1],
-                                                 arguments[2], same);
-        if (id == BuiltinId::SyncBoolCompareAndSwap)
-            return same;
-        return old;
-    }
-    case BuiltinId::SyncLockRelease: {
-        BuiltinCode::Atomic bits = object;
-        bits.held = Scalar::U64;
-        code.atomic_store(bits, b.integer(vir::Type::I64, 0));
-        return none;
-    }
-    default:
-        return code.atomic_operation(id, object, arguments[1]);
-    }
+    if (auto known = constant(e))
+        return b.integer(vir::Type::I32, *known);
+    ScratchFrame<Value> given(context.scratch);
+    for (Expression argument : e.arguments())
+        given.append(expression(argument, b));
+    if (e.called().builtin() == BuiltinId::AlwaysLockFree)
+        return b.integer(vir::Type::I32, 0);
+    /* (C11's is of the size alone: a typically aligned object) */
+    Value object = b.integer(vir::Type::Ptr, 0);
+    if (given.size() > 1)
+        object = given[1];
+    std::array passed = {b.to_piece(given[0], Scalar::I64), object};
+    return runtime_call("__atomic_is_lock_free", {passed.data(), passed.size()},
+                        Scalar::Bool, false, b);
 }
 
 /* [ext:gnu_va_arg]: the next argument of the list, read (an object of
@@ -767,6 +729,8 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
         return variadic_argument(e, b, into);
     if (id == BuiltinId::X86)
         return X86Builtins(*this, b).call(e, into);
+    if (e.called().builtin_descriptor()->atomic && id != BuiltinId::ThreadFence)
+        return atomic_call(e, b, into);
     Value none = b.integer(vir::Type::I32, 0);
     /* (no operand of these is evaluated) */
     if (id == BuiltinId::Assume)
@@ -786,6 +750,18 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
             size = 0;
         return b.integer(vir::Type::I64, size);
     }
+    /* (what is not known to be lock-free libatomic says) */
+    if (id == BuiltinId::AlwaysLockFree || id == BuiltinId::IsLockFree)
+        return lock_free_query(e, b);
+    if (computes_in_two_words(e))
+        return two_word_builtin(e, b, into);
+    if (id == BuiltinId::Powi)
+        return power_of_integer(e, b, into);
+    if (auto made = float_builtin(e, b, into))
+        return *made;
+    if ((id == BuiltinId::QuietNan || id == BuiltinId::SignalingNan) &&
+        is_extended(wide_kind(e.type())))
+        return wide_nan(e, expression(*e.arguments().begin(), b), b, into);
     Scalar to = Scalar::I32;
     ScratchFrame<Value> values(context.scratch);
     std::array<BuiltinOperand, 8> operands;
@@ -925,7 +901,11 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
         return nan(e, values[0], b);
     case BuiltinId::Fabs:
     case BuiltinId::Fabsf:
+    /* (a long double that is a double) */
+    case BuiltinId::Fabsl:
         return b.absolute(values[0]);
+    case BuiltinId::CopySign:
+        return code.copy_sign(operands[0], operands[1]);
     case BuiltinId::ReturnAddress:
     case BuiltinId::FrameAddress: {
         auto level = constant(*e.arguments().begin());
@@ -980,8 +960,6 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
         b.fence();
         return none;
     default:
-        if (e.called().builtin_descriptor()->atomic)
-            return atomic_call(e, values, code, b);
         break;
     }
     refuse(e.where(), "expr.call", "lowering this builtin");

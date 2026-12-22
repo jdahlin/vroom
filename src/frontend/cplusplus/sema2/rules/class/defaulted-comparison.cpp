@@ -201,7 +201,13 @@ Checked ComparisonRules::declared(Function function, Class of,
     Optional<Type> first;
     for (Parameter parameter : parameters) {
         Type type = parameter.type.unqualified();
-        if (!(type == reference) && (member || !(type == object)))
+        bool fits = type == reference || (!member && type == object);
+        /* a specialization may make it the class's: not judged here */
+        if (!fits && type.is_dependent())
+            return context.not_yet(where, "class.compare.default",
+                                   "a defaulted comparison whose parameter "
+                                   "type depends on a template parameter");
+        if (!fits)
             return context.ill_formed(
                 where, "class.compare.default",
                 "invalid parameter type for defaulted {}; found '{}', "
@@ -814,7 +820,8 @@ ComparisonRules::synthesized(Expression x, Expression y, Class returns)
         if (!unordered)
             return unordered.failure();
         Expression last = new (context)
-            ConditionalChoice(at, **greater, *otherwise, *unordered);
+            ConditionalChoice(at, **greater, *otherwise, *unordered,
+                              otherwise->type(), otherwise->category());
         otherwise = last;
     }
     auto if_less = categories.value(at, returns, "less");
@@ -827,10 +834,11 @@ ComparisonRules::synthesized(Expression x, Expression y, Class returns)
     auto if_equal = categories.value(at, returns, equal_name);
     if (!if_equal)
         return if_equal.failure();
-    Expression ordered =
-        new (context) ConditionalChoice(at, **less, *if_less, *otherwise);
+    Expression ordered = new (context) ConditionalChoice(
+        at, **less, *if_less, *otherwise, if_less->type(), if_less->category());
     Expression all =
-        new (context) ConditionalChoice(at, **equal, *if_equal, ordered);
+        new (context) ConditionalChoice(at, **equal, *if_equal, ordered,
+                                        if_equal->type(), if_equal->category());
     auto made = InitializationRules(context).copy_initialize(
         Type::of_class(returns), all);
     if (!made)

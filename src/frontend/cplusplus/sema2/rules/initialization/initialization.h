@@ -45,6 +45,9 @@ struct InitializedEntity {
     /* [dcl.init.list]/3.7: a constructor's argument from a list's
        element, whose narrowing is the list's error */
     bool from_list = false;
+    /* [impl.clang]: a constexpr variable of namespace scope, whose
+       initializer's changed value clang does not warn of */
+    bool constant_context = false;
 };
 
 /* [dcl.init.aggr]: the clauses of a BracedList given to an aggregate's
@@ -91,6 +94,7 @@ class InitializationRules
     }
     /* where a diagnostic of the entity is: of one no declaration names (an
        operand, a parameter bound), the initializer */
+    Failed unbound_reference(Type t1, Expression initializer, bool related);
     Location entity_place(Expression initializer) const
     {
         if (entity.written)
@@ -127,16 +131,20 @@ class InitializationRules
     Checked check_constinit(Location at, Variable variable,
                             Expression initializer);
     /* [expr.const]/11: its value, when it is a constant expression */
-    Analysed<Optional<uint64_t>> constant_value(Expression prvalue);
+    Analysed<Optional<ConstantValue>> constant_value(Expression prvalue);
     /* [expr.const]/10: `value` as a converted constant expression of type
        `destination` (none: not a constant expression, the caller says
        so); a narrowing integral conversion or a floating-integral one is
        ill-formed, `what` names the value in the message ("non-type
        template argument") */
-    Analysed<Optional<uint64_t>>
+    Analysed<Optional<ConstantValue>>
     converted_constant(Type destination, Expression value, const char *what);
     Analysed<Expression> copy_initialize(Type destination,
                                          Expression initializer);
+    /* [ext:clang_atomic] */
+    Analysed<Expression> atomic_initialize(Type destination,
+                                           Expression initializer);
+    Analysed<Expression> made_atomic(Type atomic, Analysed<Expression> value);
     /* [dcl.init.ref]/5: a reference of type `reference` bound to
        `initializer`: the glvalue it refers to */
     Analysed<Expression> bind_to_base(ReferenceType reference,
@@ -190,11 +198,14 @@ class InitializationRules
        or a function as a pointer */
     Analysed<Expression> pointer_value(Expression e);
     /* [conv.ptr]/3: `base` an unambiguous and accessible base class of
-       `derived`, for the conversion at `at` */
-    Checked base_conversion(Location at, Class derived, Class base);
+       `derived`, for the conversion at `at` ([expr.cast]/4: a cast in the
+       cast notation asks for no access) */
+    Checked base_conversion(Location at, Class derived, Class base,
+                            bool accessible = true);
     /* ... of a pointer to member of `from` to one of `to`, either the
        base */
-    Checked member_base_conversion(Location at, Class from, Class to);
+    Checked member_base_conversion(Location at, Class from, Class to,
+                                   bool accessible = true);
     /* [expr.const]: the notes that say why `prvalue`, the initializer of
        a variable of type `declared`, found not to be a constant
        expression, is not one */
@@ -286,7 +297,6 @@ class InitializationRules
     Analysed<Expression> string_initialize(Type destination,
                                            Expression literal);
     Analysed<Expression> aggregate_element(Type type, ListCursor &cursor);
-    Analysed<bool> keeps_wide_value(Expression source, Type to);
     Checked overridden(Expression earlier, Expression clause);
     Checked reordered(Name before, Name member, Expression earlier,
                       Expression clause);
@@ -348,6 +358,8 @@ class InitializationRules
        after); refused only where whether `source` is a constant
        expression decides and is not known */
     Checked check_narrowing(Type destination, Expression source);
+    static bool narrowing_waits(Type destination, Expression source);
+    Analysed<Expression> initialize_later(Type destination, Expression value);
     Checked narrowing_failed(Failed failed);
     /* [dcl.init]/16, clang: "excess elements in scalar initializer", at
        what is initialized */
@@ -382,7 +394,7 @@ class InitializationRules
     warn_literal_conversion(Type destination, Expression converted);
     /* the walk of check_full_expression: the value of `e` when it is
        known */
-    Optional<uint64_t> warn_operations(Expression e);
+    Optional<ConstantValue> warn_operations(Expression e);
     [[gnu::cold, gnu::noinline]] void
     warn_fault(Expression binary, const OperationValue &value, bool known_left);
     Context &context;

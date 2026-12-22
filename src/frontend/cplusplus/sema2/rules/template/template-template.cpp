@@ -29,7 +29,7 @@ static Failed no_class_template(Context &context, SyntaxElement written)
 /* [temp.arg.template]/1: "A template-argument for a template
    template-parameter shall be the name of a class template or an alias
    template, expressed as id-expression." */
-Analysed<Template>
+Analysed<TemplateArgument>
 DeclarationRules::template_template_argument(SyntaxElement written)
 {
     SyntaxElement name = syntax::id_expression_in(written);
@@ -54,10 +54,15 @@ DeclarationRules::template_template_argument(SyntaxElement written)
         auto region = qualifier(context, NestedNameSpecifier(nested));
         if (!region)
             return region.failure();
+        /* [temp.dep]: what it names is known at instantiation;
+           [temp.names]/4: only with template does it name a template */
+        if (region->dependent &&
+            !syntax::template_keyword_before(name, identifier))
+            return no_class_template(context, written);
         if (region->dependent)
-            return context.not_yet(written, "temp.arg.template",
-                                   "a template template-argument of a "
-                                   "dependent nested-name-specifier");
+            return TemplateArgument::of_dependent_template(
+                context.dependent_name_type(*region->dependent,
+                                            context.name(identifier)));
         auto looked_up = QualifiedNameRules(context).lookup(
             *region->region, context.name(identifier), identifier);
         if (!looked_up)
@@ -73,7 +78,7 @@ DeclarationRules::template_template_argument(SyntaxElement written)
         (of->templated() != DeclarationKind::Class &&
          of->templated() != DeclarationKind::TypeAlias))
         return no_class_template(context, written);
-    return *of;
+    return TemplateArgument::of_template(of->index());
 }
 
 /* [temp.arg.template]/3: "A template-argument matches a template

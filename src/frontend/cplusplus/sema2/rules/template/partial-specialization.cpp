@@ -50,6 +50,11 @@ static void deducible(const Context &context, Type type, uint16_t depth,
     }
     if (auto function = type.as_function_type()) {
         deducible(context, function->return_type(), depth, used);
+        if (function->qualifiers().dependent_noexcept) {
+            Expression of = context.expression(function->dependent_exception());
+            if (of.kind() == ExpressionKind::TemplateParameterValue)
+                deducible(of.template_parameter(), depth, used);
+        }
         for (Type parameter : function->parameter_types())
             deducible(context, parameter, depth, used);
         return;
@@ -120,6 +125,9 @@ static void deducible(const Context &context, const TemplateArgument &argument,
         deducible(context, e.type(), depth, used);
         return;
     }
+    /* [temp.deduct.type]/5: non-deduced */
+    case TemplateArgumentKind::DependentTemplate:
+        return;
     case TemplateArgumentKind::Template:
         if (auto position =
                 context.named_template(argument).parameter_position())
@@ -479,6 +487,10 @@ TemplateRules::partial_matches(Template of, Template partial,
     /* [temp.class.spec.match]/3: a parameter left undeduced matches
        nothing (ill-formed when no list could deduce it: not checked) */
     for (uint32_t i = 0; i < partial.parameter_count(); i++) {
+        auto declared = pack_declaration_valid(
+            partial, i, arguments_of(deduced), partial.where());
+        if (!declared || !*declared)
+            return declared;
         if (partial.parameter(i).pack && !found[i].found) {
             /* (none written for it: it expanded nothing) */
             deduced.append(Specializations(context).pack({}));
@@ -522,7 +534,7 @@ TemplateRules::partial_matches(Template of, Template partial,
     if (ordering)
         return true;
     for (uint32_t i = 0; i < partial.obligation_count(); i++) {
-        auto valid = substitution.type(partial.obligation(i));
+        auto valid = substitution.obligation_valid(partial.obligation(i));
         if (!valid)
             return valid.failure();
         if (!*valid)
@@ -575,6 +587,48 @@ struct PartialOrder {
     }
 };
 
+static bool same_arguments(const Context &context, Template a, Template b)
+{
+    Specialization x =
+        context.specialization(*a.partial_of()->as_dependent_specialization());
+    Specialization y =
+        context.specialization(*b.partial_of()->as_dependent_specialization());
+    if (x.argument_count() != y.argument_count())
+        return false;
+    for (uint32_t i = 0; i < x.argument_count(); i++)
+        if (!(x.argument(i) == y.argument(i)))
+            return false;
+    return true;
+}
+
+/* [temp.class.spec.mfunc]/2: those of the member template as declared
+   in the class template, and those declared for this specialization of it,
+   each in place of one of the former of its arguments; "If the primary
+   member template is explicitly specialized for a given (implicit)
+   specialization of the enclosing class template, the partial
+   specializations of the member template are ignored for this
+   specialization" */
+void TemplateRules::partial_specializations(Template of,
+                                            ScratchFrame<Template> &found)
+{
+    Template from = origin(of);
+    if (!(from == of))
+        for (Optional<Template> partial = of.first_partial(); partial;
+             partial = partial->next_partial())
+            found.append(*partial);
+    if (!(from == of) && of.pattern() && !(of.pattern() == from.pattern()))
+        return;
+    uint32_t own = found.size();
+    for (Optional<Template> partial = from.first_partial(); partial;
+         partial = partial->next_partial()) {
+        bool replaced = false;
+        for (uint32_t i = 0; i < own; i++)
+            replaced = replaced || same_arguments(context, found[i], *partial);
+        if (!replaced)
+            found.append(*partial);
+    }
+}
+
 /*
  * [temp.class.spec.match]/1: which template `of`'s specialization for
  * `arguments` is instantiated from: the one matching partial
@@ -591,10 +645,11 @@ Analysed<Optional<Template>> TemplateRules::instantiated_from(
     OwnedArray<TemplateArgument> all;
     OwnedArray<uint32_t> counts;
     Optional<Failed> failed;
-    for (Optional<Template> partial = origin(of).first_partial(); partial;
-         partial = partial->next_partial()) {
+    ScratchFrame<Template> candidates(context.scratch);
+    partial_specializations(of, candidates);
+    for (Template partial : candidates) {
         OwnedArray<TemplateArgument> mine;
-        auto matches = partial_matches(of, *partial, arguments, mine);
+        auto matches = partial_matches(of, partial, arguments, mine);
         /* (ill-formed: the others are still looked at, as clang does) */
         if (!matches && matches.failure().why == Failure::Diagnosed) {
             failed = matches.failure();
@@ -604,7 +659,7 @@ Analysed<Optional<Template>> TemplateRules::instantiated_from(
             return matches.failure();
         if (!*matches)
             continue;
-        matched.append(*partial);
+        matched.append(partial);
         counts.append(mine.size());
         for (TemplateArgument argument : mine)
             all.append(argument);

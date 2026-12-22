@@ -1,0 +1,1 @@
+sema2-explicit-instantiation-undefined-member.cpp:8:22: error: explicit instantiation of the undefined static data member 'A::m' [temp.explicit]

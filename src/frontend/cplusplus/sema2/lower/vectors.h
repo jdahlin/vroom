@@ -38,6 +38,9 @@ class VectorLowering
        it */
     void copy(Value to, uint32_t to_align, Value from, uint32_t from_align,
               uint64_t size);
+    /* a compound assignment's operand `e` of half lanes that keeps excess
+       precision: the slot of its float lanes; none: no such operand */
+    Optional<Value> excess_lanes(Expression e);
 
   private:
     friend class X86Builtins;
@@ -51,6 +54,10 @@ class VectorLowering
         uint64_t size = 0;
         /* packed bits: the lanes are its bytes */
         bool packed = false;
+        /* _Float16 or __bf16 lanes, held as their bits */
+        WideKind half = WideKind::None;
+        /* [ext:gnu_int128] lanes of __int128, each an object of two words */
+        WideKind words = WideKind::None;
     };
     using Binary = codegen::gen::Binary;
     using Compare = codegen::gen::Compare;
@@ -59,6 +66,12 @@ class VectorLowering
     Optional<Vector> vector(Type type, Value at);
     Optional<Vector> operand(Expression e);
     bool refuse(Expression e, const char *what);
+    Value lane_value(Expression lane, const Vector &out);
+    Value float_lanes(Expression e, const Vector &shape);
+    Value float_lane(Value slot, uint32_t i);
+    bool half_binary(Expression e, const Vector &out);
+    bool half_convert_lanes(const Vector &out, const Vector &from,
+                            Expression e);
     vir::Type whole_register(uint64_t bytes) const;
     vir::Type integer_register(uint64_t bytes) const;
     Value load(const Vector &x, uint64_t i);
@@ -68,14 +81,22 @@ class VectorLowering
     Value mask(Value truth, Scalar to);
     Value choose(Value first_wins, Value x, Value y);
 
+    Value lane_at(const Vector &x, uint64_t i);
+    void copy_lane(const Vector &out, uint64_t i, Value from);
+    /* every bit of lane i of `out` as the i64 0 or -1 */
+    void fill_lane(const Vector &out, uint64_t i, Value truth);
+    bool words_unary(Expression e, const Vector &out, const Vector &x);
+    bool words_binary(Expression e, const Vector &out, const Vector &x,
+                      const Vector &y);
+    bool words_convert(const Vector &out, const Vector &from, Expression e);
     bool list(Expression e, const Vector &out);
     bool splat(Expression e, const Vector &out);
     bool convert(const Vector &out, const Vector &from, Expression e);
     bool unary(Expression e, const Vector &out);
     bool binary(Expression e, const Vector &out);
-    bool one_instruction(BinaryOperator op, const Vector &out, const Vector &x,
-                         const Vector &y);
-    bool registers(BinaryOperator op, const Vector &out, const Vector &x,
+    bool one_instruction(BinaryOperator which, const Vector &out,
+                         const Vector &x, const Vector &y);
+    bool registers(BinaryOperator which, const Vector &out, const Vector &x,
                    const Vector &y);
     void instruction(const Vector &out, vir::Type type, uint32_t code,
                      const Vector &x, const Vector &y);
@@ -86,7 +107,7 @@ class VectorLowering
                  const OwnedArray<int64_t> &lanes);
     bool shuffle_instruction(const Vector &out, const Operands &from,
                              const OwnedArray<int64_t> &lanes);
-    bool elementwise_instruction(VectorOperator op, const Vector &out,
+    bool elementwise_instruction(VectorOperator which, const Vector &out,
                                  const Operands &from);
     /* one lane of an elementwise builtin; none, refused, of one there is no
        code for */

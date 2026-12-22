@@ -48,6 +48,27 @@ struct LaidOutClass {
     /* nvsize(C), nvalign(C): without its virtual bases */
     uint64_t nonvirtual_size = 0;
     uint32_t nonvirtual_alignment = 0;
+    /* [abi:class-types], Microsoft's: the alignment its declarations (and
+       its subobjects') require, which #pragma pack does not lower, and
+       whether the subobjects at its ends take no bytes */
+    uint32_t required_alignment = 1;
+    bool ends_with_empty = false;
+    bool leads_with_empty = false;
+};
+
+/* [class.bit]/2: an unnamed bit-field: no member, only what layout reads.
+   `before`: the class's members declared before it have lower indexes */
+struct UnnamedBitField {
+    Type type;
+    DeclarationIndex before;
+    /* [ext:gnu_attributes] aligned(N) and packed on it */
+    uint32_t alignment = 0;
+    uint8_t width = 0;
+    bool packed = false;
+    /* of a pattern's, a width that depends on a template parameter */
+    Optional<ExpressionIndex> dependent_width;
+    /* the bit of its class it begins at, once laid out */
+    uint32_t bit_offset = 0;
 };
 
 /* [class.dtor]/16: what a virtual destructor calls to free the object.  No
@@ -153,11 +174,28 @@ class Class : public Declaration
     /* the friend at `cursor` (first_friend() to begin with), which moves to
        the next */
     Optional<Declaration> next_friend(Optional<FriendIndex> &cursor) const;
+    /* its unnamed bit-fields: a cursor, and the one at it, which moves to
+       the next */
+    /* what Microsoft's layout of it established (LaidOutClass) */
+    uint32_t required_alignment() const;
+    bool ends_with_empty() const;
+    bool leads_with_empty() const;
+    Optional<UnnamedBitFieldIndex> first_unnamed_bit_field() const;
+    UnnamedBitField
+    next_unnamed_bit_field(Optional<UnnamedBitFieldIndex> &cursor) const;
+    /* an unnamed bit-field of a width in it, not its bases */
+    bool has_unnamed_bits() const;
+    /* layout: the unnamed bit-field at `at` begins at `bit` */
+    void place_unnamed_bit_field(Context &context, UnnamedBitFieldIndex at,
+                                 uint64_t bit) const;
     /* [class.pre]/1: the class-key of its first declaration */
     ClassKey key() const;
     /* whether a member-declaration failed: a name not found in the class may
        be its (no second error then) */
     bool has_lost_members() const;
+    /* ... or declared not all it says: what was computed of the class may
+       differ from the program's */
+    bool has_failed_member() const;
     /* [class.access]: the accesses its non-static data members have, as
        MemberAccess bits */
     uint8_t data_member_access() const;
@@ -371,6 +409,10 @@ struct BaseClass {
     void place(Context &context, uint64_t at) const;
 };
 
+/* the virtual bases of `c` in the order its complete object constructor
+   initializes them ([class.base.init]/13.1) */
+void construction_order(Class c, OwnedArray<Class> &out);
+
 /* [class.mem]/3: a non-static data member */
 /* [dcl.pre]/6: a static_assert kept in a class template: its condition and
    its declaration's syntax node */
@@ -389,6 +431,26 @@ struct BaseUsing {
     bool constructors = false;
     /* the base was known: what it introduces is in the scope already */
     bool resolved = false;
+};
+
+/* [temp.friend], [temp.inst]/3: a class template's friend declaration that
+   names what its arguments decide, made again in each specialization */
+struct DependentFriend {
+    /* `friend T;`: the class it designates, if a class, is a friend */
+    Optional<Type> type;
+    /* else a function: a declaration of no scope with the friend's name,
+       type and parameters as written */
+    Optional<Function> pattern;
+    /* named by a qualified-id: the dependent class, or else `region` */
+    Optional<Type> qualifier;
+    Optional<Scope> region;
+    bool qualified = false;
+    /* the declarator-id's name: its token or node */
+    uint32_t written = 0;
+    bool written_token = false;
+    /* a template-id's explicit arguments, read by friend_argument */
+    uint32_t arguments = 0;
+    bool inline_ = false;
 };
 
 class DataMember : public Declaration
@@ -430,6 +492,8 @@ class DataMember : public Declaration
     bool has_variant_initializer() const;
     /* [class.mem]/10: its default member initializer, once analysed */
     Optional<Expression> default_initializer() const;
+    /* [class.mem]/10: one is written, analysed or not */
+    bool has_default_initializer() const;
     /* [temp.inst]/3: of a specialization's member, whether it is still its
        template's (Used), made when an initialization first uses it
        (TemplateRules::member_initializer) */
@@ -457,6 +521,9 @@ class DataMember : public Declaration
    access of one, or an assignment to one ([expr.ass]/1: "The result in all
    cases is a bit-field if the left operand is a bit-field") */
 Optional<DataMember> designated_bit_field(Expression lvalue);
+/* [expr.cond]/5: the glvalue is a bit-field: of a conditional, when either
+   operand is, which has no one field */
+bool designates_bit_field(Expression glvalue);
 /* ... a data member declared with a typedef-name of another alignment than
    its type's (SymbolAttributes::alias_alignment) */
 bool designates_realigned(Expression lvalue);

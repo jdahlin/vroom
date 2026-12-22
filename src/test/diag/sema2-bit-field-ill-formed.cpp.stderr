@@ -1,0 +1,6 @@
+sema2-bit-field-ill-formed.cpp:4:20: error: anonymous bit-field has non-integral type 'float' [class.bit]
+sema2-bit-field-ill-formed.cpp:5:18: error: anonymous bit-field has negative width (-1) [class.bit]
+sema2-bit-field-ill-formed.cpp:6:18: error: anonymous bit-field cannot have a default member initializer [class.bit]
+sema2-bit-field-ill-formed.cpp:7:25: error: anonymous bit-field has negative width (-2) [class.bit]
+sema2-bit-field-ill-formed.cpp:9:27: error: anonymous bit-field has non-integral type 'float' [class.bit]
+sema2-bit-field-ill-formed.cpp:11:33: error: named bit-field 'f' has zero width [class.bit]

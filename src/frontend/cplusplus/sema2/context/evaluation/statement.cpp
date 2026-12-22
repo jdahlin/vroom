@@ -124,16 +124,6 @@ Evaluator::Flow Evaluator::iteration(Statement s)
     return leave(mark, flow);
 }
 
-/* [ext.gnu]: low <= value <= high, of a type `is_signed` */
-static bool in_range(uint64_t value, uint64_t low, uint64_t high,
-                     bool is_signed)
-{
-    if (is_signed)
-        return static_cast<int64_t>(low) <= static_cast<int64_t>(value) &&
-               static_cast<int64_t>(value) <= static_cast<int64_t>(high);
-    return low <= value && value <= high;
-}
-
 /* [stmt.switch]/5: "control is passed to the statement following the
    matched case label" */
 Evaluator::Flow Evaluator::switched(Statement s)
@@ -147,11 +137,10 @@ Evaluator::Flow Evaluator::switched(Statement s)
         if (!condition) {
             flow = failed();
         } else {
-            /* (a case label's value is of 64 bits) */
-            bool whole = fits(condition.value, s.loop_condition()->type());
-            bool is_signed = true;
-            if (Type type = s.loop_condition()->type(); type.is_integral())
-                is_signed = context.is_signed(type.representation());
+            FundamentalType type = s.loop_condition()->type().representation();
+            common::Int128 known = context.integer_of(
+                held(condition, s.loop_condition()->type()), type);
+            bool is_signed = context.is_signed(type);
             Optional<Statement> matched;
             Optional<Statement> otherwise;
             auto visit = [&](Statement label) {
@@ -159,9 +148,14 @@ Evaluator::Flow Evaluator::switched(Statement s)
                     otherwise = label;
                     return;
                 }
-                uint64_t low = *label.case_value();
-                uint64_t high = label.case_last().value_or(low);
-                if (whole && in_range(condition.value, low, high, is_signed))
+                ConstantValue low = *label.case_value();
+                ConstantValue high = label.case_last().value_or(low);
+                if (common::integer_compare(
+                        common::Comparison::LessEqual, is_signed,
+                        context.integer_of(low, type), known) &&
+                    common::integer_compare(common::Comparison::LessEqual,
+                                            is_signed, known,
+                                            context.integer_of(high, type)))
                     matched = label;
             };
             each_case(s.body(), visit);
@@ -245,7 +239,7 @@ Evaluator::Flow Evaluator::returned(Statement s)
         result = prvalue(*operand);
     if (!result || !end_full_expression(mark, *operand))
         return failed();
-    return {.value = result.value, .jump = Jump::Return};
+    return {.value = result.constant(), .jump = Jump::Return};
 }
 
 Evaluator::Flow Evaluator::execute(Statement s)
@@ -386,9 +380,7 @@ Evaluated Evaluator::statement_expression(Expression e, ConstantAddress into)
                 flow = failed();
         }
     }
-    uint64_t high = high_half;
     flow = leave(mark, flow);
-    high_half = high;
     if (flow.jump == Jump::Failed)
         return {};
     if (flow.jump != Jump::None)

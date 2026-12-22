@@ -5,9 +5,11 @@
  * claims about what it did analyse (sema2/context/claims.cpp) need no complete translation unit.
  *
  * Each file is compiled twice (-fcxx-dump=declaration-claims,lookup-claims,layout-claims, with and without -fsema2)
- * and the rows are joined by their source place.  A place one analysis alone has a row for says nothing.  A place both
- * have rows for must have one in common: a template's instantiations claim the same place more than once.  A name the
- * old analysis resolved to a declaration sema2 refused (it has no such place in its declared-places) is counted apart.
+ * and the rows are joined by their source place.  What one analysis says at a place (an observation) is compared as a
+ * set: a template's instantiations claim the same place more than once.  Equal sets agree; sets with nothing in common
+ * differ; sets that share some are "partial", never agreement.  An observation one side has and the other not is
+ * counted in both directions, a place one side alone has rows for among them; --observations lists them by file.  A name the old
+ * analysis resolved to a declaration sema2 refused (it has no such place in its declared-places) is counted apart.
  *
  * A difference fails.  Where the old analysis is the one that is wrong, src/test/cxx/sema2/claims-intended.tsv says so
  * (PLACE, sema2's row, the clause it follows).
@@ -36,22 +38,34 @@ bool claim_less(const Claim &a, const Claim &b)
     return strcmp(a.place, b.place) < 0;
 }
 
+bool observation_less(const Claim &a, const Claim &b)
+{
+    int places = strcmp(a.place, b.place);
+    return places < 0 || (places == 0 && strcmp(a.says, b.says) < 0);
+}
+
 enum class Part : uint8_t { None, Declarations, Lookups, Layouts, Places };
 constexpr int part_count = 5;
 
+/* places by their verdict, and observations only one analysis has */
 struct Tally {
-    std::array<long, part_count> agree = {}, differ = {}, alone = {},
-                                 refused = {};
+    std::array<long, part_count> agree = {}, differ = {}, partial = {},
+                                 refused = {}, sema1_places = {},
+                                 sema2_places = {}, sema1_only = {},
+                                 sema2_only = {};
 };
 
 struct SourceFile {
     const CorpusFile *file = nullptr;
     Tally tally;
+    /* --observations: the observations only one analysis has, at places both do */
+    Array<char> missing;
 };
 
 struct Claims {
     Corpus corpus;
     Array<SourceFile> files;
+    bool list_observations = false;
     char *intended = nullptr;
     /* the checkout and its slash, which intended's places leave out */
     char *root = nullptr;
@@ -71,10 +85,57 @@ int fields_of(char *line, std::array<char *, 8> &fields)
     return n;
 }
 
+int hex_value(char c)
+{
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'f')
+        return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F')
+        return c - 'A' + 10;
+    return -1;
+}
+
+/* [lex.charset]: a universal-character-name and its character are one name,
+   which the old analysis writes as spelled: each as UTF-8, in place */
+void characters_decoded(char *text)
+{
+    char *to = text;
+    for (const char *from = text; *from;) {
+        int digits = 0;
+        if (from[0] == '\\' && from[1] == 'u')
+            digits = 4;
+        if (from[0] == '\\' && from[1] == 'U')
+            digits = 8;
+        uint32_t c = 0;
+        int read = 0;
+        while (read < digits && hex_value(from[2 + read]) >= 0)
+            c = c * 16 + static_cast<uint32_t>(hex_value(from[2 + read++]));
+        if (!digits || read != digits || c < 0x80 || c > 0x10ffff) {
+            *to++ = *from++;
+            continue;
+        }
+        int more = 1;
+        if (c >= 0x800)
+            more = 2;
+        if (c >= 0x10000)
+            more = 3;
+        constexpr std::array<uint32_t, 4> lead = {0, 0xc0, 0xe0, 0xf0};
+        *to++ = static_cast<char>(lead[static_cast<size_t>(more)] |
+                                  (c >> (6 * more)));
+        while (more--)
+            *to++ = static_cast<char>(0x80 | ((c >> (6 * more)) & 0x3f));
+        from += 2 + digits;
+    }
+    *to = 0;
+}
+
 /* the rows of a dump as claims, a class's subobjects joined to its record */
 void claims_read(char *text, std::array<Array<Claim>, part_count> &out)
 {
     Part part = Part::None;
+    if (text)
+        characters_decoded(text);
     for (char *line = text; line && *line;) {
         char *next = strchr(line, '\n');
         if (next)
@@ -115,7 +176,11 @@ void claims_read(char *text, std::array<Array<Claim>, part_count> &out)
             rows.add() = {.place = text_format("%s:%s %s", f[0], f[1], f[2]),
                           .says = text_dup(f[4])};
         } else if (part == Part::Layouts && n >= 6) {
-            rows.add() = {.place = text_dup(f[1]),
+            /* (the old analysis places a class at its class-key, sema2 at
+               its name: the line and the name) */
+            if (char *column = strrchr(f[1], ':'))
+                *column = 0;
+            rows.add() = {.place = text_format("%s %s", f[1], f[2]),
                           .says = text_format("size %s dsize %s align %s", f[3],
                                               f[4], f[5])};
         } else if (part == Part::Places) {
@@ -124,7 +189,7 @@ void claims_read(char *text, std::array<Array<Claim>, part_count> &out)
         line = next;
     }
     for (Array<Claim> &rows : out)
-        std::sort(rows.begin(), rows.end(), claim_less);
+        std::sort(rows.begin(), rows.end(), observation_less);
 }
 
 void claims_free(std::array<Array<Claim>, part_count> &all)
@@ -145,16 +210,6 @@ int run_end(const Array<Claim> &rows, int i)
     while (end < rows.n && !strcmp(rows[end].place, rows[i].place))
         end++;
     return end;
-}
-
-bool runs_meet(const Array<Claim> &a, int a0, int a1, const Array<Claim> &b,
-               int b0, int b1)
-{
-    for (int i = a0; i < a1; i++)
-        for (int j = b0; j < b1; j++)
-            if (!strcmp(a[i].says, b[j].says))
-                return true;
-    return false;
 }
 
 bool is_intended(const Claim &c)
@@ -186,26 +241,146 @@ bool any_declared(const Array<Claim> &lookups, int a0, int a1,
     return false;
 }
 
+/* whether `rows` has a row of this place */
+bool has_place(const Array<Claim> &rows, const char *place)
+{
+    const Claim wanted = {.place = const_cast<char *>(place), .says = nullptr};
+    return std::binary_search(rows.begin(), rows.end(), wanted, claim_less);
+}
+
+/* the two analyses place a qualified name at different columns: a lookup's
+   row whose place the other side has none at is joined by line and name */
+void join_by_line(Array<Claim> &a, Array<Claim> &b)
+{
+    std::array<Array<Claim> *, 2> sides = {&a, &b};
+    std::array<Array<int>, 2> unmatched;
+    for (size_t side = 0; side < 2; side++)
+        for (int i = 0; i < sides[side]->n; i++)
+            if (!has_place(*sides[1 - side], (*sides[side])[i].place))
+                unmatched[side].add() = i;
+    for (size_t side = 0; side < 2; side++) {
+        for (int i : unmatched[side]) {
+            char *place = (*sides[side])[i].place;
+            char *name = strrchr(place, ' ');
+            if (!name)
+                continue;
+            char *column = name;
+            while (column > place && column[-1] >= '0' && column[-1] <= '9')
+                column--;
+            if (column > place && column[-1] == ':')
+                memmove(column - 1, name, strlen(name) + 1);
+        }
+        std::sort(sides[side]->begin(), sides[side]->end(), observation_less);
+        free(unmatched[side].v);
+    }
+}
+
+/* what one analysis says at the place of rows i..end, each once, against the
+   other's */
+struct Observations {
+    int shared = 0, sema1_only = 0, sema2_only = 0;
+};
+
+void append(Array<char> &text, const char *more)
+{
+    for (; *more; more++)
+        text.add() = *more;
+}
+
+/* the first row after i (before `end`) that says something else */
+int next_says(const Array<Claim> &rows, int i, int end)
+{
+    int n = i + 1;
+    while (n < end && !strcmp(rows[n].says, rows[i].says))
+        n++;
+    return n;
+}
+
+Observations observed(const Array<Claim> &a, int a0, int a1,
+                      const Array<Claim> &b, int b0, int b1,
+                      Array<char> *missing)
+{
+    Observations found;
+    int i = a0, j = b0;
+    while (i < a1 || j < b1) {
+        int order = 0;
+        if (i == a1)
+            order = 1;
+        else if (j == b1)
+            order = -1;
+        else
+            order = strcmp(a[i].says, b[j].says);
+        if (order == 0)
+            found.shared++;
+        else if (order < 0)
+            found.sema1_only++;
+        else
+            found.sema2_only++;
+        if (order && missing) {
+            const Claim *one = nullptr;
+            const char *side = "sema1 only";
+            if (order < 0) {
+                one = &a[i];
+            } else {
+                one = &b[j];
+                side = "sema2 only";
+            }
+            for (const char *part :
+                 {side, ": ", static_cast<const char *>(one->place), " = ",
+                  static_cast<const char *>(one->says), "\n"})
+                append(*missing, part);
+        }
+        if (order <= 0)
+            i = next_says(a, i, a1);
+        if (order >= 0)
+            j = next_says(b, j, b1);
+    }
+    return found;
+}
+
 /* the rows of a part joined by place: *why gets the first few differences */
 void compare(const Array<Claim> &old_rows, const Array<Claim> &new_rows,
-             const Array<Claim> &places, int part, Tally &tally, char **why)
+             const Array<Claim> &places, int part, SourceFile &file, char **why)
 {
     const auto p = static_cast<size_t>(part);
-    int i = 0;
-    for (int j = 0; j < new_rows.n;) {
-        int j_end = run_end(new_rows, j);
-        while (i < old_rows.n &&
-               strcmp(old_rows[i].place, new_rows[j].place) < 0)
-            i++;
-        if (i == old_rows.n || strcmp(old_rows[i].place, new_rows[j].place)) {
-            tally.alone[p]++;
-            j = j_end;
-            continue;
-        }
-        int i_end = run_end(old_rows, i);
-        if (runs_meet(old_rows, i, i_end, new_rows, j, j_end) ||
-            is_intended(new_rows[j])) {
+    Tally &tally = file.tally;
+    Array<char> *missing = nullptr;
+    if (claims.list_observations)
+        missing = &file.missing;
+    int i = 0, j = 0;
+    while (i < old_rows.n || j < new_rows.n) {
+        int order = 0;
+        if (i == old_rows.n)
+            order = 1;
+        else if (j == new_rows.n)
+            order = -1;
+        else
+            order = strcmp(old_rows[i].place, new_rows[j].place);
+        int i_end = i, j_end = j;
+        if (order <= 0)
+            i_end = run_end(old_rows, i);
+        if (order >= 0)
+            j_end = run_end(new_rows, j);
+        Observations found =
+            observed(old_rows, i, i_end, new_rows, j, j_end, missing);
+        tally.sema1_only[p] += found.sema1_only;
+        tally.sema2_only[p] += found.sema2_only;
+        bool intended = false;
+        for (int k = j; k < j_end; k++)
+            intended = intended || is_intended(new_rows[k]);
+        if (order < 0) {
+            tally.sema1_places[p]++;
+        } else if (order > 0) {
+            tally.sema2_places[p]++;
+        } else if (intended || (!found.sema1_only && !found.sema2_only)) {
             tally.agree[p]++;
+        } else if (found.shared) {
+            tally.partial[p]++;
+            if (missing)
+                for (const char *text :
+                     {"partial: ", static_cast<const char *>(new_rows[j].place),
+                      "\n"})
+                    append(*missing, text);
         } else if (part == static_cast<int>(Part::Lookups) &&
                    !any_declared(old_rows, i, i_end, places)) {
             tally.refused[p]++;
@@ -220,6 +395,7 @@ void compare(const Array<Claim> &old_rows, const Array<Claim> &new_rows,
                 *why = more;
             }
         }
+        i = i_end;
         j = j_end;
     }
 }
@@ -250,11 +426,12 @@ char *judge_file(void *, const Instance &instance)
         free(out);
         free(args.v);
     }
+    join_by_line(rows[0][static_cast<size_t>(Part::Lookups)],
+                 rows[1][static_cast<size_t>(Part::Lookups)]);
     for (int part = 1; part < static_cast<int>(Part::Places); part++)
         compare(rows[0][static_cast<size_t>(part)],
                 rows[1][static_cast<size_t>(part)],
-                rows[1][static_cast<size_t>(Part::Places)], part, s.tally,
-                &why);
+                rows[1][static_cast<size_t>(Part::Places)], part, s, &why);
     claims_free(rows[0]);
     claims_free(rows[1]);
     return why;
@@ -266,6 +443,7 @@ int run_sema2_claims(const Host &h, const Options &o)
         text_format("%s/src/test/cxx/sema2/claims-intended.tsv", h.source_root);
     size_t length = 0;
     claims.root = text_format("%s/", h.source_root);
+    claims.list_observations = o.observations;
     claims.intended =
         text_format("\n%s", text_or_empty(file_text(path, &length)));
     free(path);
@@ -286,16 +464,28 @@ int run_sema2_claims(const Host &h, const Options &o)
         for (size_t p = 1; p < part_count; p++) {
             all.agree[p] += s.tally.agree[p];
             all.differ[p] += s.tally.differ[p];
-            all.alone[p] += s.tally.alone[p];
+            all.partial[p] += s.tally.partial[p];
             all.refused[p] += s.tally.refused[p];
+            all.sema1_places[p] += s.tally.sema1_places[p];
+            all.sema2_places[p] += s.tally.sema2_places[p];
+            all.sema1_only[p] += s.tally.sema1_only[p];
+            all.sema2_only[p] += s.tally.sema2_only[p];
         }
     constexpr std::array<const char *, part_count> names = {
         "", "declarations", "lookups", "layouts", ""};
-    for (size_t p = 1; p < part_count - 1; p++)
-        printf("sema2-claims: %-12s %7ld agree, %4ld differ, %4ld for want "
-               "of a refused declaration, %6ld sema2's alone\n",
-               names[p], all.agree[p], all.differ[p], all.refused[p],
-               all.alone[p]);
+    for (size_t p = 1; p < part_count - 1; p++) {
+        printf("sema2-claims: %-12s places %7ld agree, %4ld differ, %5ld "
+               "partial, %4ld for want of a refused declaration, %6ld "
+               "sema1's alone, %6ld sema2's alone\n",
+               names[p], all.agree[p], all.differ[p], all.partial[p],
+               all.refused[p], all.sema1_places[p], all.sema2_places[p]);
+        printf("sema2-claims: %-12s observations %6ld sema1's alone, %6ld "
+               "sema2's alone\n",
+               names[p], all.sema1_only[p], all.sema2_only[p]);
+    }
+    for (const SourceFile &s : claims.files)
+        if (s.missing.n)
+            printf("%s\n%.*s", s.file->name, s.missing.n, s.missing.v);
     return status;
 }
 

@@ -16,20 +16,12 @@ namespace cplusplus::sema2
    width share theirs (/1.6) */
 unsigned integer_rank(FundamentalType type);
 
-/* the floating-point types whose values the model has no form of yet
-   (long double: x87's; [ext:clang_float16] _Float16 and __bf16: VIR has
-   no 16-bit scalar): what a refusal of a conversion of one, or of an
-   operator on one, says; none for another type */
-struct UnmodelledFloating {
-    const char *conversion;
-    const char *operation;
-};
-Optional<UnmodelledFloating> unmodelled_floating(FundamentalType type);
+/* [ext:clang_float16] _Float16 or __bf16 */
+bool is_half(FundamentalType type);
 
 /* [conv.qual]/3: whether a prvalue of the pointer type `from` converts to
    the pointer type `to` by a qualification conversion (or is the same
-   type); none through an array level, which the model does not compare
-   yet */
+   type); none through an array level of a variable or dependent bound */
 Optional<bool> qualification_convertible(Type from, Type to);
 
 /* [over.ics.scs]/3: "Each conversion in Table 17 also has an associated
@@ -54,6 +46,7 @@ constexpr ConversionRank conversion_rank(ConversionKind kind)
     case ConversionKind::FunctionToPointer:
     case ConversionKind::Qualification:
     case ConversionKind::FunctionPointer:
+    case ConversionKind::ToAtomic:
         return ConversionRank::ExactMatch;
     case ConversionKind::IntegralPromotion:
     case ConversionKind::FloatingPromotion:
@@ -100,6 +93,9 @@ struct StandardConversion {
     /* [impl.clang] a vector_size vector and an ext_vector_type of the same
        lanes, better than another conversion of vectors */
     bool compatible_vectors = false;
+    /* [impl.clang] to _Atomic(T): `operation` is the conversion to T, then
+       the value is made atomic */
+    bool to_atomic = false;
 };
 
 class ConversionRules

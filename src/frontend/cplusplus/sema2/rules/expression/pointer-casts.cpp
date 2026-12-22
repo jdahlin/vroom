@@ -14,6 +14,7 @@
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
 #include "../conversion/standard-conversions.h"
+#include "../conversion/composite-types.h"
 #include "../initialization/initialization.h"
 #include "../overload/implicit-conversion-sequence.h"
 #include "../overload/user-conversion.h"
@@ -64,42 +65,6 @@ static bool keeps(CvQualifiers from, CvQualifiers to)
     return (!from.const_ || to.const_) && (!from.volatile_ || to.volatile_);
 }
 
-/* one level of [conv.qual]/1's cv-decomposition removed: the type a pointer
-   points to, or an array's element; none of another type */
-static Optional<Type> next_level(Type type)
-{
-    if (auto pointer = type.as_pointer())
-        return pointer->pointee();
-    if (auto array = type.as_array())
-        return array->element();
-    return none_value;
-}
-
-/* [conv.qual]/2: "Two types T1 and T2 are similar if they have
-   cv-decompositions with the same n such that corresponding P_i components
-   are the same ... and the types denoted by U are the same" */
-static bool similar(Type a, Type b)
-{
-    for (;;) {
-        auto pa = a.as_array();
-        auto pb = b.as_array();
-        /* (an array's cv-qualifiers are its elements',
-           [basic.type.qualifier]/3) */
-        if (!pa && !pb && a.unqualified() == b.unqualified())
-            return true;
-        if (pa.has_value() != pb.has_value() ||
-            (pa && (pa->has_bound() != pb->has_bound() ||
-                    (pa->has_bound() && pa->bound() != pb->bound()))))
-            return false;
-        auto next_a = next_level(a);
-        auto next_b = next_level(b);
-        if (!next_a || !next_b)
-            return false;
-        a = *next_a;
-        b = *next_b;
-    }
-}
-
 /* [expr.const.cast]/7: whether a cast from the pointer type `from` to the
    pointer type `to`, of types that need not be similar, casts away
    constness: a level where the source has a cv-qualifier the target lacks,
@@ -136,20 +101,28 @@ Failed ExpressionRules::casts_away(Location at, WrittenCast kinds, Type from,
                               cast_spelling(kinds), from, to);
 }
 
-/* [expr.static.cast]/2, /11, [expr.cast]/4: the cast from a base class to
-   the class `derived`, whose bases have it as one unambiguous non-virtual
-   class; accessible unless the cast notation asks ("the conversion is valid
-   even if the base class is inaccessible") */
+/* [expr.static.cast]/2, /11: "If B is a virtual base class of D or a base
+   class of a virtual base class of D ... the program is ill-formed."; and
+   one unambiguous base class, accessible unless the cast notation asks
+   ([expr.cast]/4: "the conversion is valid even if the base class is
+   inaccessible") */
 Checked ExpressionRules::downcast(Location at, WrittenCast kinds, Class base,
                                   Class derived)
 {
-    if (derived.find_base(base).count > 1) {
+    Class::BaseSubobjects found = derived.find_base(base);
+    if (found.count > 1) {
         Failed failed =
             context.ill_formed(at, "expr.static.cast",
                                "ambiguous cast from base '{}' to derived '{}'",
                                Declaration(base), Declaration(derived));
         return failed;
     }
+    if (found.virtual_base)
+        return context.ill_formed(
+            at, "expr.static.cast",
+            "cannot cast '{}' to '{}' via virtual base '{}'", Declaration(base),
+            Declaration(derived),
+            context.declaration(*found.virtual_base).name());
     if (kinds == WrittenCast::Static)
         return AccessRules(context).base_accessible(at, derived, base, true);
     return done;
@@ -208,7 +181,7 @@ Analysed<Expression> ExpressionRules::pointer_cast(Location at, Type to,
     bool by_static = cast_by_static(kinds);
     bool by_const = cast_by_const(kinds);
     bool kept = keeps(pointee.qualifiers(), target.qualifiers());
-    bool alike = similar(from, result);
+    bool alike = similar_types(from, result);
     /* [expr.static.cast]/4: the implicit conversions (of similar types
        through an array, by const_cast's rule below) */
     if (by_static && !(pointee.as_array() && target.as_array())) {
@@ -407,16 +380,22 @@ Analysed<Expression> ExpressionRules::reference_cast(Location at,
     if (designates_lane(operand))
         return context.not_yet(at, "ext:gnu_vector_size",
                                "a cast of a vector's lane to a reference");
-    if (designated_bit_field(operand)) {
-        if (same && to.is_lvalue() && !referred.qualifiers().const_)
-            return context.ill_formed(
-                at, "class.bit",
-                "non-const reference cannot bind to bit-field '{}'",
-                designated_bit_field(operand)->name());
+    if (designates_bit_field(operand)) {
+        if (same && to.is_lvalue() && !referred.qualifiers().const_) {
+            /* (of a conditional's two fields there is no one to name) */
+            if (auto field = designated_bit_field(operand))
+                return context.ill_formed(
+                    at, "class.bit",
+                    "non-const reference cannot bind to bit-field '{}'",
+                    field->name());
+            return context.ill_formed(at, "class.bit",
+                                      "non-const reference cannot bind to "
+                                      "bit-field");
+        }
         return context.not_yet(at, "expr.static.cast",
                                "a cast of a bit-field to a reference");
     }
-    bool alike = same || similar(from, referred);
+    bool alike = same || similar_types(from, referred);
     if (alike) {
         /* [impl.clang]: an xvalue to a non-const lvalue reference is the
            reinterpret_cast's alone */

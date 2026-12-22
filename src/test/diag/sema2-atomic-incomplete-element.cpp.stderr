@@ -1,0 +1,2 @@
+sema2-atomic-incomplete-element.cpp:5:42: error: incomplete type 'S' where a complete type is required [expr.call]
+sema2-atomic-incomplete-element.cpp:6:45: error: incomplete type 'void' where a complete type is required [expr.call]

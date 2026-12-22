@@ -535,7 +535,7 @@ Checked DeclarationRules::constraint_of_placeholder(SyntaxElement written,
     auto held = InitializationRules(context).constant_value(*constraint);
     if (!held)
         return held.failure();
-    if (!*held || **held == 0)
+    if (!*held || **held == ConstantValue{})
         return context.ill_formed(written, "dcl.type.auto.deduct",
                                   "deduced type '{}' does not satisfy its "
                                   "type-constraint",

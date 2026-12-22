@@ -18,7 +18,7 @@
 namespace cplusplus::sema2
 {
 
-static void add_once(OwnedArray<Type> &types, Type t)
+template <class List> static void add_once(List &types, Type t)
 {
     for (Type have : types)
         if (have == t)
@@ -49,7 +49,7 @@ static bool is_ordering(PreprocessingOpOrPunc op)
 /* what a binary operator's candidates are formed by: the arithmetic
    operator a compound assignment applies */
 struct Applied {
-    PreprocessingOpOrPunc op;
+    PreprocessingOpOrPunc op = PreprocessingOpOrPunc::Plus;
     bool assigns = true;
 };
 
@@ -128,7 +128,11 @@ void BuiltInCandidates::add_types(Expression value, Operand &types)
     }
     Type type = value.type().unqualified();
     bool object = type.is_arithmetic() || type.as_pointer();
-    if (type.is_floating_point())
+    /* [impl.clang]: _Float16 and __bf16 are no candidate's types; an operand
+       of one takes the promoted types */
+    if (is_half(type.fundamental_type()))
+        types.any_arithmetic = true;
+    else if (type.is_floating_point())
         add_once(types.arithmetic, type);
     else if (auto enumeration = type.as_enumeration();
              enumeration && !enumeration->is_scoped())
@@ -187,9 +191,8 @@ Checked BuiltInCandidates::types_of(Expression operand, Operand &types)
     return done;
 }
 
-/* /12-/18's promoted arithmetic types; not long double, whose conversions
-   are not analysed yet: it is as good as the others where these are, which
-   are ambiguous without it */
+/* /12-/18's promoted arithmetic types ([ext:gnu_float128]'s __float128
+   where the target has it) */
 void BuiltInCandidates::add_promoted(Operand &types)
 {
     if (!types.any_arithmetic)
@@ -199,8 +202,11 @@ void BuiltInCandidates::add_promoted(Operand &types)
           FundamentalType::LongLongInt, FundamentalType::UnsignedInt,
           FundamentalType::UnsignedLongInt,
           FundamentalType::UnsignedLongLongInt, FundamentalType::Float,
-          FundamentalType::Double})
+          FundamentalType::Double, FundamentalType::LongDouble})
         add_once(types.arithmetic, Type::fundamental(type));
+    if (context.has_float128())
+        add_once(types.arithmetic,
+                 Type::fundamental(FundamentalType::Float128));
 }
 
 /* /3-/10: the candidates of a prefix operator */
@@ -230,7 +236,7 @@ void BuiltInCandidates::unary(const Operand &operand)
    that the qualifiers in use allow: two pointers convert to the type that
    has the qualifiers of both */
 void BuiltInCandidates::pointer_types(const Operand &l, const Operand &r,
-                                      OwnedArray<Type> &types)
+                                      ScratchFrame<Type> &types)
 {
     for (Type t : l.pointers)
         add_once(types, t);
@@ -265,7 +271,7 @@ void BuiltInCandidates::pointer_types(const Operand &l, const Operand &r,
    type */
 void BuiltInCandidates::same_type(const Operand &l, const Operand &r)
 {
-    OwnedArray<Type> types;
+    ScratchFrame<Type> types(context.scratch);
     pointer_types(l, r, types);
     if (is_equality(op)) {
         for (Type t : l.member_pointers)
@@ -301,7 +307,7 @@ void BuiltInCandidates::pointer_arithmetic(const Operand &l, const Operand &r,
                 add(difference, p);
     if (!minus)
         return;
-    OwnedArray<Type> types;
+    ScratchFrame<Type> types(context.scratch);
     pointer_types(l, r, types);
     for (Type p : types)
         if (to_object(p))
@@ -319,6 +325,28 @@ void BuiltInCandidates::member_access(const Operand &l, const Operand &r)
             if (c && of && (*c == *of || c->find_base(*of).count == 1))
                 add(p, member);
         }
+}
+
+/* /25: "For every pair of promoted arithmetic types L and R ... LR
+   operator?:(bool, L, R)"; /26: "For every type T, where T is a pointer,
+   pointer-to-member, or scoped enumeration type ... T operator?:(bool, T,
+   T)" */
+void BuiltInCandidates::conditional(const Operand &l, const Operand &r)
+{
+    for (Type first : l.arithmetic)
+        for (Type second : r.arithmetic)
+            add(first, second);
+    ScratchFrame<Type> types(context.scratch);
+    pointer_types(l, r, types);
+    for (const Operand *operand : {&l, &r}) {
+        for (Type t : operand->member_pointers)
+            add_once(types, t);
+        for (Type t : operand->enumerations)
+            if (t.is_scoped_enumeration())
+                add_once(types, t);
+    }
+    for (Type t : types)
+        add(t, t);
 }
 
 /* /11-/18, /18-/24: the candidates of a binary operator */
@@ -339,6 +367,10 @@ void BuiltInCandidates::binary(const Operand &l, const Operand &r)
         applied.op == PreprocessingOpOrPunc::BarBar) {
         Type boolean = Type::fundamental(FundamentalType::Bool);
         add(boolean, boolean);
+        return;
+    }
+    if (op == PreprocessingOpOrPunc::Question) {
+        conditional(l, r);
         return;
     }
     bool subscript = applied.op == PreprocessingOpOrPunc::LeftBracket;
@@ -410,7 +442,8 @@ Analysed<BuiltInCandidates::Chosen> BuiltInCandidates::best()
     if (right)
         if (Checked known = types_of(*right, r); !known)
             return known.failure();
-    if (!l.arithmetic.empty() || !r.arithmetic.empty()) {
+    if (!l.arithmetic.empty() || !r.arithmetic.empty() || l.any_arithmetic ||
+        r.any_arithmetic) {
         add_promoted(l);
         add_promoted(r);
     }

@@ -40,12 +40,19 @@ static Checked define_function(Context &context, Function function)
     return TemplateRules(context).define(function);
 }
 
+/* Context::define_initializer */
+static Checked define_initializer(Context &context, Variable variable)
+{
+    return TemplateRules(context).define(variable);
+}
+
 Analysis::Analysis(const SyntaxTree &tree, TokenStream &tokens,
                    const Parser &parser, DiagnosticConsumer &diagnostics,
                    int errfd, bool statistics)
     : state(tree, tokens, parser, errfd, statistics)
 {
     (*state).context.define_function = define_function;
+    (*state).context.define_initializer = define_initializer;
     (*state).context.severities_from(diagnostics);
 }
 

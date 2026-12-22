@@ -1,0 +1,3 @@
+sema2-nested-initializer-needed.cpp:7:13: error: default member initializer for 'a' needed within definition of enclosing class 'outer' outside of member functions [class.mem]
+sema2-nested-initializer-needed.cpp:15:13: error: default member initializer for 'c' needed within definition of enclosing class 'outer' outside of member functions [class.mem]
+sema2-nested-initializer-needed.cpp:11:13: error: default member initializer for 'b' needed within definition of enclosing class 'outer' outside of member functions [class.mem]

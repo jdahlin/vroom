@@ -10,6 +10,7 @@
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
 #include "../conversion/standard-conversions.h"
+#include "../conversion/composite-types.h"
 #include "../expression/expressions.h"
 #include "../../context/restore.h"
 #include "../overload/user-conversion.h"
@@ -148,6 +149,32 @@ InitializationRules::direct_initialize(Type destination, Location at,
 /* (/17.5: a temporary bound to a reference element is not lifetime
    extended, and a narrowing conversion is no error, unlike a braced
    list's) */
+/* [impl.clang]: the prvalue `value` of T as one of `atomic`, _Atomic(T) */
+Analysed<Expression>
+InitializationRules::made_atomic(Type atomic, Analysed<Expression> value)
+{
+    if (!value)
+        return value;
+    return Expression(new (context) ConversionExpression(
+        *value, atomic.unqualified(), ConversionKind::ToAtomic));
+}
+
+/* [impl.clang]: an _Atomic(T) object initialized from an expression: from
+   a prvalue of its type as it is, else from the value T is initialized
+   with; an _Atomic class object is not copied */
+Analysed<Expression>
+InitializationRules::atomic_initialize(Type destination, Expression initializer)
+{
+    Type of = initializer.type();
+    if (initializer.is_prvalue() &&
+        of.unqualified() == destination.unqualified())
+        return initializer;
+    Type value = destination.atomic_value();
+    if (value.as_class() && of.as_atomic())
+        return no_conversion(destination, initializer);
+    return made_atomic(destination, copy_initialize(value, initializer));
+}
+
 Analysed<Expression>
 InitializationRules::parenthesized_array(Type type, Location at,
                                          const ScratchFrame<Expression> &values)
@@ -213,7 +240,7 @@ Analysed<Expression> InitializationRules::parenthesized_aggregate(
             value = copy_initialize(type, values[i]);
         } else if (auto member = elements[i].as_data_member();
                    type.as_class() &&
-                   !(member && member->default_initializer())) {
+                   !(member && member->has_default_initializer())) {
             value = value_initialize(type, at);
         } else {
             value = omitted_element(elements[i], at);
@@ -308,6 +335,8 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
         return new (context) ArrayInitialization(at, destination, elements);
     }
     Type type = destination.unqualified();
+    if (auto atomic = type.as_atomic())
+        return made_atomic(type, value_initialize(atomic->value(), at));
     /* [ext:gnu_vector_size]: 0 in every lane */
     if (type.as_vector())
         return new (context) ValueInitialized(at, type);
@@ -344,59 +373,6 @@ Failed InitializationRules::excess_elements(Location at)
         at = context.location(entity.written);
     return context.ill_formed(at, "dcl.init",
                               "excess elements in scalar initializer");
-}
-
-namespace
-{
-
-/* a 64-bit constant of the model as the mathematical value of `type`'s:
-   sign-extended for a signed type */
-common::Int128 integer_value(const Context &context, uint64_t value,
-                             FundamentalType type)
-{
-    if (context.is_signed(type))
-        return static_cast<int64_t>(value);
-    return value;
-}
-
-} // namespace
-
-/* [dcl.init.list]/7.4 of [ext:gnu_int128] a 128-bit type: `source` is a
-   constant whose value `to` holds: converted and back it is the same, of
-   the same sign */
-Analysed<bool> InitializationRules::keeps_wide_value(Expression source, Type to)
-{
-    Type from = source.type().unqualified();
-    Type truth = Type::fundamental(FundamentalType::Bool);
-    Expression converted = new (context)
-        ConversionExpression(source, to, ConversionKind::Integral);
-    Expression back = new (context)
-        ConversionExpression(converted, from, ConversionKind::Integral);
-    Expression same = new (context) BinaryExpression(
-        source.where(), BinaryOperator::Equal, source, back, truth);
-    auto equal =
-        constants.evaluate(same, ConstantExpressionRules::Report::Nothing);
-    if (!equal)
-        return equal.failure();
-    bool from_signed = context.is_signed(from.fundamental_type());
-    if (!*equal || !**equal ||
-        from_signed == context.is_signed(to.fundamental_type()))
-        return equal->value_or(0) != 0;
-    Expression kept = converted;
-    if (from_signed)
-        kept = source;
-    Expression zero = new (context) ConversionExpression(
-        new (context) LiteralExpression(source.where(),
-                                        Type::fundamental(FundamentalType::Int),
-                                        0, LiteralCategory::Integer),
-        kept.type().unqualified(), ConversionKind::Integral);
-    Expression negative = new (context) BinaryExpression(
-        source.where(), BinaryOperator::Less, kept, zero, truth);
-    auto below =
-        constants.evaluate(negative, ConstantExpressionRules::Report::Nothing);
-    if (!below)
-        return below.failure();
-    return !below->value_or(1);
 }
 
 /*
@@ -465,10 +441,16 @@ Checked InitializationRules::check_narrowing(Type destination,
     }
     bool may_narrow = false;
     if (from_type.is_floating_point()) {
+        /* [impl.clang]: __float128 to double or float is judged as long
+           double's */
         may_narrow =
-            (f == FundamentalType::LongDouble &&
-             t != FundamentalType::LongDouble) ||
-            (f == FundamentalType::Double && t == FundamentalType::Float);
+            ((f == FundamentalType::LongDouble ||
+              f == FundamentalType::Float128) &&
+             (t == FundamentalType::Float || t == FundamentalType::Double)) ||
+            (f == FundamentalType::Float128 &&
+             t == FundamentalType::LongDouble) ||
+            (f == FundamentalType::Double && t == FundamentalType::Float) ||
+            (is_half(t) && !is_half(f));
     } else if (to_type.is_floating_point()) {
         may_narrow = true;
     } else {
@@ -494,20 +476,6 @@ Checked InitializationRules::check_narrowing(Type destination,
     }
     if (!may_narrow)
         return done;
-    if (from_type.is_integral() && to_type.is_integral() &&
-        (context.width(f) > 64 || context.width(t) > 64)) {
-        auto kept = keeps_wide_value(source, to_type);
-        if (!kept)
-            return kept.failure();
-        if (*kept)
-            return done;
-    }
-    /* (long double's values are not in the model, nor does a message print
-       an integer wider than 64 bits) */
-    if (unmodelled_floating(f) || unmodelled_floating(t) ||
-        context.width(f) > 64 || context.width(t) > 64)
-        return context.not_yet(at, "dcl.init.list",
-                               "a narrowing check of this type");
     constants.forget_refusals();
     auto value =
         constants.evaluate(source, ConstantExpressionRules::Report::Nothing);
@@ -528,29 +496,32 @@ Checked InitializationRules::check_narrowing(Type destination,
         context.note(at, "insert an explicit cast to silence this {}", "issue");
         return narrowing_failed(failed);
     }
-    uint64_t v = **value;
+    ConstantValue v = **value;
     OperationValue converted = context.converted_value(v, f, t);
     bool narrows = false;
     if (from_type.is_floating_point()) {
         /* within the range: a finite value stays finite */
-        auto before = std::bit_cast<double>(v);
-        auto after = std::bit_cast<double>(converted.value);
-        narrows = isfinite(before) && !isfinite(after);
+        narrows = !common::softfloat_is_infinity(context.binary128_of(v, f)) &&
+                  common::softfloat_is_infinity(
+                      context.binary128_of(converted.value, t));
     } else if (to_type.is_floating_point()) {
         OperationValue back = context.converted_value(converted.value, t, f);
-        narrows = back.fault != OperationFault::None || back.value != v;
+        narrows = back.fault != OperationFault::None || !(back.value == v);
     } else {
-        narrows = integer_value(context, v, f) !=
-                  integer_value(context, converted.value, t);
+        narrows = !context.same_number(v, f, converted.value, t);
     }
     if (!narrows)
         return done;
     Failed failed{Failure::Diagnosed};
     narrowed = true;
     if (from_type.is_floating_point()) {
-        std::array<char, 40> printed{};
-        snprintf(printed.data(), printed.size(), "%e",
-                 std::bit_cast<double>(v));
+        /* (clang prints the double nearest) */
+        double shown = common::softfloat_to_double(context.binary128_of(v, f));
+        std::array<char, 40> printed{"INF"};
+        if (isfinite(shown))
+            snprintf(printed.data(), printed.size(), "%e", shown);
+        else if (shown < 0)
+            snprintf(printed.data(), printed.size(), "-INF");
         failed = context.ill_formed(at, "dcl.init.list",
                                     "constant expression evaluates to {} which "
                                     "cannot be narrowed to type '{}'",
@@ -561,8 +532,7 @@ Checked InitializationRules::check_narrowing(Type destination,
             at, "dcl.init.list",
             "constant expression evaluates to {} which cannot be narrowed "
             "to type '{}'",
-            ModelInteger{.value = v, .is_signed = context.is_signed(f)},
-            to_type);
+            context.shown_integer(v, f), to_type);
     }
     context.note(at, "insert an explicit cast to silence this {}", "issue");
     return narrowing_failed(failed);
@@ -603,7 +573,9 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
 
     /* [temp.dep.expr]: the destination or the source decided at
        instantiation */
-    if (destination.is_dependent() || initializer.is_type_dependent()) {
+    if (destination.is_dependent() || initializer.is_type_dependent() ||
+        ExpressionRules(context).converts_at_instantiation(initializer.type(),
+                                                           destination)) {
         /* (the entity's kind kept: a return's diagnostics differ) */
         return ExpressionRules(context).made_dependent(
             initializer.where(), DependentForm::Initialize,
@@ -614,6 +586,8 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
        [dcl.init.ref]" */
     if (auto reference = destination.as_reference())
         return bind_reference(*reference, initializer);
+    if (destination.as_atomic())
+        return atomic_initialize(destination, initializer);
     /* 17.9: "Otherwise, the initial value of the object being initialized
        is the (possibly converted) value of the initializer expression.  A
        standard conversion sequence ([conv]) will be used, if necessary, to
@@ -683,6 +657,11 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
         return initializer;
     if (auto c = initializer.type().as_class())
         return class_copy(*c, initializer);
+    /* (only these two are read through; asked here, the common conversion
+       costs one call less) */
+    ExpressionKind kind = initializer.kind();
+    if (kind == ExpressionKind::Conditional || kind == ExpressionKind::Comma)
+        return prvalue(initializer);
     return new (context) LvalueToRvalue{initializer};
 }
 
@@ -982,7 +961,10 @@ void InitializationRules::warn_changed_value(Type destination,
                                              Expression initializer,
                                              Expression converted)
 {
-    if (converted.kind() != ExpressionKind::Conversion)
+    /* (a conversion written in the initializer, a cast, warns of
+       nothing) */
+    if (converted == initializer ||
+        converted.kind() != ExpressionKind::Conversion)
         return;
     if (converted.operand().type().is_floating_point() &&
         (converted.conversion() == ConversionKind::FloatingIntegral ||
@@ -1004,24 +986,27 @@ void InitializationRules::warn_changed_value(Type destination,
         if (!known || !*known)
             return;
         FundamentalType from = converted.operand().type().representation();
-        bool from_signed = context.is_signed(from);
-        common::Int128 before = **known;
-        if (from_signed)
-            before = static_cast<int64_t>(**known);
+        FundamentalType wide = FundamentalType::UnsignedInt128;
+        if (context.is_signed(from))
+            wide = FundamentalType::Int128;
         OperationValue value = context.converted_value(
             **known, from, converted.type().representation());
-        auto after =
-            static_cast<common::Int128>(std::bit_cast<double>(value.value));
-        if (before == after)
+        OperationValue after = context.converted_value(
+            value.value, converted.type().representation(), wide);
+        if (after.fault != OperationFault::None ||
+            context.same_number(**known, from, after.value, wide))
             return;
-        context.warning(
-            converted.operand().where(), "implicit-const-int-float-conversion",
-            "implicit conversion from '{}' to '{}' changes value "
-            "from {} to {}",
-            initializer.type(), destination.unqualified(), before, after);
+        context.warning(converted.operand().where(),
+                        "implicit-const-int-float-conversion",
+                        "implicit conversion from '{}' to '{}' changes value "
+                        "from {} to {}",
+                        initializer.type(), destination.unqualified(),
+                        context.shown_integer(**known, from),
+                        context.shown_integer(after.value, wide));
         return;
     }
-    if (converted.conversion() != ConversionKind::Integral)
+    if (converted.conversion() != ConversionKind::Integral ||
+        entity.constant_context)
         return;
     auto known = constants.evaluate(converted.operand(),
                                     ConstantExpressionRules::Report::Nothing);
@@ -1031,26 +1016,22 @@ void InitializationRules::warn_changed_value(Type destination,
     FundamentalType to = converted.type().representation();
     if (context.width(to) >= context.width(from))
         return;
-    uint64_t before = **known;
-    uint64_t after = context.integral_value(before, to);
-    bool from_signed = context.is_signed(from);
+    ConstantValue before = **known;
+    ConstantValue after = context.converted_value(before, from, to).value;
     bool to_signed = context.is_signed(to);
-    /* (the 64 bits hold each value sign- or zero-extended, and the
-       narrower type's are within the wider's: the same bits are the same
-       value) */
-    if (before == after)
+    if (context.same_number(before, from, after, to))
         return;
     /* (clang takes 0xff and 0377 for the bits of a narrower type) */
     if (converted.operand().kind() == ExpressionKind::Literal && to_signed &&
         context.writes_bits(converted.operand().where()) &&
-        !(before >> context.width(to)))
+        !(before.bits() >> context.width(to)))
         return;
     context.warning(initializer.where(), "constant-conversion",
                     "implicit conversion from '{}' to '{}' changes value "
                     "from {} to {}",
                     initializer.type(), destination,
-                    ModelInteger{.value = before, .is_signed = from_signed},
-                    ModelInteger{.value = after, .is_signed = to_signed});
+                    context.shown_integer(before, from),
+                    context.shown_integer(after, to));
 }
 
 /* [impl.clang] clang's -Wliteral-conversion: of a floating-point literal
@@ -1083,10 +1064,12 @@ void InitializationRules::warn_literal_conversion(Type destination,
                         source.type(), destination);
         return;
     }
-    auto before = std::bit_cast<double>(**known);
-    auto after = static_cast<double>(static_cast<int64_t>(value.value));
+    double before =
+        common::softfloat_to_double(context.binary128_of(**known, from));
+    common::Int128 made = context.integer_of(value.value, to);
+    auto after = static_cast<double>(made);
     if (!context.is_signed(to))
-        after = static_cast<double>(value.value);
+        after = static_cast<double>(static_cast<common::UInt128>(made));
     if (before == after)
         return;
     const char *pattern =
@@ -1094,16 +1077,15 @@ void InitializationRules::warn_literal_conversion(Type destination,
     FloatingValue shown{.value = before, .digits = warning_digits(from)};
     if (to == FundamentalType::Bool) {
         const char *truth = "true";
-        if (value.value == 0)
+        if (value.value == ConstantValue{})
             truth = "false";
         context.warning(source.where(), "literal-conversion", pattern,
                         source.type(), destination.unqualified(), shown, truth);
         return;
     }
-    context.warning(
-        source.where(), "literal-conversion", pattern, source.type(),
-        destination.unqualified(), shown,
-        ModelInteger{.value = value.value, .is_signed = context.is_signed(to)});
+    context.warning(source.where(), "literal-conversion", pattern,
+                    source.type(), destination.unqualified(), shown,
+                    context.shown_integer(value.value, to));
 }
 
 /* [conv.lval]/1: the prvalue of `e` (a class type's is a copy,
@@ -1114,6 +1096,35 @@ Analysed<Expression> InitializationRules::prvalue(Expression e)
         return e;
     if (auto c = e.type().as_class())
         return class_copy(*c, e);
+    /* [basic.def.odr]/5: the conversion applied to a conditional is its
+       operands', so that one that names a constant does not odr-use it,
+       and a bit-field is read as the operand chosen is */
+    ExpressionKind kind = e.kind();
+    if (kind == ExpressionKind::Conditional) {
+        std::array arms = {e.if_true(), e.if_false()};
+        for (Expression &arm : arms) {
+            if (arm.kind() == ExpressionKind::Throw)
+                continue;
+            auto read = prvalue(arm);
+            if (!read)
+                return read.failure();
+            arm = *read;
+        }
+        return Expression(new (context) ConditionalChoice(
+            e.where(), e.condition(), arms[0], arms[1],
+            context.unqualified(e.type().loaded_type()), ValueCategory::Prvalue,
+            e.common_operand()));
+    }
+    /* (a comma's right operand may be such a conditional: the read is
+       through both) */
+    if (kind == ExpressionKind::Comma && designates_bit_field(e) &&
+        !designated_bit_field(e)) {
+        auto right = prvalue(e.right());
+        if (!right)
+            return right;
+        return Expression(new (context)
+                              CommaResult(e.where(), e.left(), *right));
+    }
     return new (context) LvalueToRvalue{e};
 }
 
@@ -1141,11 +1152,16 @@ Analysed<Expression> InitializationRules::pointer_value(Expression e)
    reference's binding: of the conversion a program necessitates, not of
    one overload resolution only ranks */
 Checked InitializationRules::base_conversion(Location at, Class derived,
-                                             Class base)
+                                             Class base, bool accessible)
 {
     if (derived.find_base(base).count > 1)
-        return context.not_yet(at, "conv.ptr",
-                               "a conversion to an ambiguous base class");
+        return context.ill_formed(at, "conv.ptr",
+                                  "ambiguous conversion from derived class "
+                                  "'{}' to base class '{}'",
+                                  Type::of_class(derived),
+                                  Type::of_class(base));
+    if (!accessible)
+        return done;
     return AccessRules(context).base_accessible(at, derived, base);
 }
 
@@ -1153,7 +1169,7 @@ Checked InitializationRules::base_conversion(Location at, Class derived,
    members of the two classes, which no virtual base class allows (clang's
    words) */
 Checked InitializationRules::member_base_conversion(Location at, Class from,
-                                                    Class to)
+                                                    Class to, bool accessible)
 {
     Class derived = to;
     Class base = from;
@@ -1168,7 +1184,7 @@ Checked InitializationRules::member_base_conversion(Location at, Class from,
             "member of class '{}' via virtual base '{}' is not allowed",
             Type::of_class(from), Type::of_class(to),
             context.declaration(*shared).name());
-    return base_conversion(at, derived, base);
+    return base_conversion(at, derived, base, accessible);
 }
 
 /* the same of a pointer `value` converted to `destination` */
@@ -1195,6 +1211,8 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
     Type destination = pointer.type().unqualified();
     Expression written = initializer;
     Type source = initializer.type();
+    if (source.as_atomic() && !initializer.is_prvalue())
+        source = source.loaded_type();
     /* [conv.ptr]/1: "A null pointer constant can be converted to a pointer
        type; the result is the null pointer value of that type" */
     bool nullptr_type =
@@ -1279,15 +1297,47 @@ InitializationRules::member_pointer_conversion(Type declared,
     return new (context) ConversionExpression(*value, destination, kind);
 }
 
-/* [conv.qual]/3: "array of N T" and "array of unknown bound of T" of one
-   element type but for cv: a reference to the second binds to the first */
-bool similar_arrays(Context &context, Type t1, Type t2)
+/* 5.2's error, as clang words it: of an lvalue of a related type the
+   qualifiers it would drop */
+Failed InitializationRules::unbound_reference(Type t1, Expression initializer,
+                                              bool related)
 {
-    auto to = t1.as_array();
-    auto from = t2.as_array();
-    return to && from && !to->has_bound() && !to->is_variable() &&
-           context.unqualified(to->element()) ==
-               context.unqualified(from->element());
+    Location at = entity_place(initializer);
+    Type t2 = initializer.type();
+    bool lvalue = initializer.category() == ValueCategory::Lvalue;
+    CvQualifiers cv1 = t1.qualifiers();
+    CvQualifiers cv2 = t2.qualifiers();
+    if (lvalue && related) {
+        bool const_ = cv2.const_ && !cv1.const_;
+        bool volatile_ = cv2.volatile_ && !cv1.volatile_;
+        const char *dropped = "";
+        if (const_ && volatile_)
+            dropped = "'const volatile' qualifiers";
+        else if (const_)
+            dropped = "'const' qualifier";
+        else if (volatile_)
+            dropped = "'volatile' qualifier";
+        if (*dropped)
+            return context.ill_formed(at, "dcl.init.ref",
+                                      "binding reference of type '{}' to "
+                                      "value of type '{}' drops {}",
+                                      t1, t2, dropped);
+        return context.ill_formed(at, "dcl.init.ref",
+                                  "binding reference of type '{}' to value "
+                                  "of type '{}' not permitted due to "
+                                  "incompatible qualifiers",
+                                  t1, t2);
+    }
+    const char *kind = "non-const";
+    if (cv1.volatile_)
+        kind = "volatile";
+    const char *bound = "temporary of type";
+    if (lvalue)
+        bound = "value of unrelated type";
+    return context.ill_formed(at, "dcl.init.ref",
+                              "{} lvalue reference to type '{}' cannot bind "
+                              "to a {} '{}'",
+                              kind, t1, bound, t2);
 }
 
 /* [dcl.init.ref]/5: "A reference to type 'cv1 T1' is initialized by an
@@ -1311,17 +1361,17 @@ InitializationRules::bind_reference(ReferenceType reference,
     /* [dcl.init.ref]/4: "'cv1 T1' is reference-related to 'cv2 T2' if T1
        is similar to T2, or T1 is a base class of T2"; "reference-compatible
        ... if a prvalue of type 'pointer to cv2 T2' can be converted to the
-       type 'pointer to cv1 T1' via a standard conversion sequence"
-       (similar types of the model: the same type but for cv) */
-    bool related = similar_arrays(context, t1, t2) ||
-                   context.unqualified(t1) == context.unqualified(t2);
+       type 'pointer to cv1 T1' via a standard conversion sequence" */
+    bool related = similar_types(t1, t2);
     bool to_base = !related && derived_to_base(t2, t1);
     related = related || to_base;
-    bool compatible = related && (!cv2.const_ || cv1.const_) &&
-                      (!cv2.volatile_ || cv1.volatile_);
     /* (a function that does not throw is one that may) */
-    if (!related && t1.as_function_type() && t2.as_function_type())
-        compatible = OverloadedAddress(context).compatible(t2, t1);
+    bool compatible = false;
+    if (to_base)
+        compatible =
+            (!cv2.const_ || cv1.const_) && (!cv2.volatile_ || cv1.volatile_);
+    else
+        compatible = reference_compatible(context, t1, t2);
     if (to_base && compatible)
         return bind_to_base(reference, initializer);
     if (!initializer.is_prvalue() && designates_realigned(initializer))
@@ -1330,15 +1380,20 @@ InitializationRules::bind_reference(ReferenceType reference,
                                "another alignment");
     /* [class.bit]/3: "A non-const reference shall not bind to a
        bit-field"; a const one is bound to a temporary (5.4.2) */
-    if (!initializer.is_prvalue())
-        if (auto field = designated_bit_field(initializer)) {
-            if (reference.is_lvalue() && (!cv1.const_ || cv1.volatile_))
+    if (designates_bit_field(initializer)) {
+        if (reference.is_lvalue() && (!cv1.const_ || cv1.volatile_)) {
+            /* (a conditional's operands may be two) */
+            if (auto field = designated_bit_field(initializer))
                 return context.ill_formed(initializer.where(), "class.bit",
                                           "non-const reference cannot bind "
                                           "to bit-field '{}'",
                                           field->name());
-            return temporary_bound(t1, initializer, !reference.is_lvalue());
+            return context.ill_formed(initializer.where(), "class.bit",
+                                      "non-const reference cannot bind to "
+                                      "bit-field");
         }
+        return temporary_bound(t1, initializer, !reference.is_lvalue());
+    }
     if (!initializer.is_prvalue() && designates_lane(initializer)) {
         if (reference.is_lvalue() && (!cv1.const_ || cv1.volatile_))
             return context.ill_formed(initializer.where(),
@@ -1376,10 +1431,7 @@ InitializationRules::bind_reference(ReferenceType reference,
        that is not const-qualified or is volatile-qualified, the program is
        ill-formed" */
     if (reference.is_lvalue() && (!cv1.const_ || cv1.volatile_))
-        return context.ill_formed(initializer.where(), "dcl.init.ref",
-                                  "an lvalue reference to a type not const, "
-                                  "or volatile, bound to a temporary or to "
-                                  "a less qualified type");
+        return unbound_reference(t1, initializer, related);
     /* 5.3.1: an initializer that "is an rvalue (but not a bit-field) or
        function lvalue and "cv1 T1" is reference-compatible with "cv2 T2""
        (of class type here: a scalar's temporary is not lowered yet); "If
@@ -1468,10 +1520,7 @@ Analysed<Expression> InitializationRules::bind_to_base(ReferenceType reference,
     if (reference.is_lvalue() && !lvalue &&
         (!reference.referred().qualifiers().const_ ||
          reference.referred().qualifiers().volatile_))
-        return context.ill_formed(initializer.where(), "dcl.init.ref",
-                                  "an lvalue reference to a type not const, "
-                                  "or volatile, bound to a temporary or to "
-                                  "a less qualified type");
+        return unbound_reference(reference.referred(), initializer, true);
     if (!reference.is_lvalue() && lvalue)
         return context.ill_formed(initializer.where(), "dcl.init.ref",
                                   "an rvalue reference bound to an lvalue");
@@ -1545,7 +1594,7 @@ Analysed<bool> InitializationRules::is_constant(Expression prvalue)
     return value->has_value();
 }
 
-Analysed<Optional<uint64_t>>
+Analysed<Optional<ConstantValue>>
 InitializationRules::constant_value(Expression prvalue)
 {
     return constants.evaluate(prvalue,
@@ -1558,7 +1607,7 @@ InitializationRules::constant_value(Expression prvalue)
    contains only ... integral conversions ([conv.integral]) other than
    narrowing conversions ([dcl.init.list])" (no floating-integral
    conversion among them) */
-Analysed<Optional<uint64_t>>
+Analysed<Optional<ConstantValue>>
 InitializationRules::converted_constant(Type destination, Expression value,
                                         const char *what)
 {
@@ -1579,9 +1628,7 @@ InitializationRules::converted_constant(Type destination, Expression value,
                                   from, to);
     /* (narrowing judged on the value before it is converted, so the
        conversion's own change-of-value warning is not given too) */
-    if (from.is_integral() && to.is_integral() &&
-        context.width(from.fundamental_type()) <= 64 &&
-        context.width(to.fundamental_type()) <= 64) {
+    if (from.is_integral() && to.is_integral()) {
         FundamentalType f = from.fundamental_type();
         FundamentalType t = to.fundamental_type();
         auto own = copy_initialize(from, value);
@@ -1591,19 +1638,15 @@ InitializationRules::converted_constant(Type destination, Expression value,
         if (!before)
             return before.failure();
         if (!*before)
-            return Optional<uint64_t>();
+            return Optional<ConstantValue>();
         OperationValue after = context.converted_value(**before, f, t);
         /* (clang: "non-type template argument evaluates to 256, which
            cannot be narrowed to type 'unsigned char'") */
-        if (integer_value(context, **before, f) !=
-            integer_value(context, after.value, t))
+        if (!context.same_number(**before, f, after.value, t))
             return context.ill_formed(
                 value.where(), "expr.const",
                 "{} evaluates to {}, which cannot be narrowed to type '{}'",
-                what,
-                ModelInteger{.value = **before,
-                             .is_signed = context.is_signed(f)},
-                to);
+                what, context.shown_integer(**before, f), to);
     }
     auto converted = copy_initialize(destination, value);
     if (!converted)
@@ -1678,7 +1721,7 @@ void InitializationRules::check_full_expression(Expression full)
    walk is linear in the expression (a variable's initializer is
    evaluate's, whose operations were checked with their own
    full-expression) */
-Optional<uint64_t> InitializationRules::warn_operations(Expression e)
+Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
 {
     /* (a vector is no one value) */
     if (e.type().as_vector()) {
@@ -1815,7 +1858,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
             return none_value;
         /* (a division's or a shift's fault is its right operand's alone:
            the left one's value stands in when it is not known) */
-        uint64_t known = 0;
+        ConstantValue known;
         if (left)
             known = *left;
         OperationValue value = context.binary_value(
@@ -1880,9 +1923,8 @@ void InitializationRules::warn_fault(Expression binary,
             (binary.binary_operator() == BinaryOperator::Divide ||
              binary.binary_operator() == BinaryOperator::Remainder))
             return;
-        common::Int128 wrapped = value.value;
-        if (context.is_signed(binary.type().representation()))
-            wrapped = static_cast<int64_t>(value.value);
+        common::Int128 wrapped =
+            context.integer_of(value.value, binary.type().representation());
         context.warning(binary.where(), "integer-overflow",
                         "overflow in expression; result is {} with type '{}'",
                         GroupedInteger{.value = wrapped}, binary.type());

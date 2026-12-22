@@ -45,39 +45,32 @@ Evaluated Evaluator::read(Expression glvalue)
    range of the enumeration values ([dcl.enum]), and otherwise, the
    behavior is undefined" (/8: the values of a hypothetical integer type
    of M bits) */
-Evaluated Evaluator::within_enumeration(Expression conversion, uint64_t operand,
-                                        uint64_t converted)
+Evaluated Evaluator::within_enumeration(Expression conversion,
+                                        ConstantValue operand,
+                                        ConstantValue converted)
 {
     auto e = conversion.type().as_enumeration();
     if (!e || e->has_fixed_underlying_type())
-        return value(converted);
+        return valued(converted);
     Type from = conversion.operand().type();
     if (from.is_floating_point())
-        return value(converted);
-    bool from_signed = context.is_signed(from.representation());
+        return valued(converted);
     unsigned m = e->value_bits();
     /* (M of 65 bits is refused before: the shifts below need M <= 64) */
     VCHECK(m <= 64);
-    bool negative = from_signed && static_cast<int64_t>(operand) < 0;
-    uint64_t low = 0, high = UINT64_MAX;
+    common::Int128 number = context.integer_of(operand, from.representation());
+    common::Int128 one = 1;
+    common::Int128 low = 0, high = (one << m) - 1;
     if (e->has_signed_values()) {
-        high = (uint64_t{1} << (m - 1)) - 1;
-        low = ~high;
-    } else if (m < 64) {
-        high = (uint64_t{1} << m) - 1;
+        high = (one << (m - 1)) - 1;
+        low = -high - 1;
     }
-    bool within = false;
-    if (negative)
-        within = e->has_signed_values() &&
-                 static_cast<int64_t>(operand) >= static_cast<int64_t>(low);
-    else
-        within = operand <= high;
-    if (within)
-        return value(converted);
+    if (number >= low && number <= high)
+        return valued(converted);
     (void)violated(Violation::EnumerationRange, conversion);
-    failure.operand = operand;
-    failure.low = low;
-    failure.high = high;
+    failure.value = operand;
+    failure.low = static_cast<uint64_t>(low);
+    failure.high = static_cast<uint64_t>(high);
     return {};
 }
 
@@ -94,6 +87,9 @@ Evaluated Evaluator::conversion(Expression e)
         e.operand().type().as_member_pointer())
         return violated(Violation::ReinterpretCast, e);
     switch (e.conversion()) {
+    /* [ext:clang_atomic]: the same value */
+    case ConversionKind::ToAtomic:
+        return prvalue(e.operand());
     /* [conv.array]/1: "a pointer to the first element of the array";
        [conv.func]/1 */
     case ConversionKind::ArrayToPointer:
@@ -141,8 +137,6 @@ Evaluated Evaluator::conversion(Expression e)
             return value(static_cast<uint64_t>(operand.value != 0));
         if (from == to && !e.type().is_enumeration())
             return operand;
-        if (is_wide(e.type()) || is_wide(e.operand().type()))
-            return wide_conversion(e, operand);
         /* [dcl.enum]/8: values of a negative one and one of 2^63 or more
            need M of 65 bits, which no 64-bit value models ([impl.clang]'s
            range wraps there): refused */
@@ -153,11 +147,11 @@ Evaluated Evaluator::conversion(Expression e)
             return unsupported(e.where(), "dcl.enum",
                                "a cast to an enumeration whose values need "
                                "more than 64 bits");
-        OperationValue converted =
-            context.converted_value(operand.value, from, to);
+        ConstantValue given = held(operand, e.operand().type());
+        OperationValue converted = context.converted_value(given, from, to);
         if (!folding() && converted.fault == OperationFault::None)
-            return within_enumeration(e, operand.value, converted.value);
-        return operated(e, converted, operand.value);
+            return within_enumeration(e, given, converted.value);
+        return operated(e, converted, given);
     }
     /* /5.14: "a conversion from type cv void* to a pointer-to-object
        type" */
@@ -184,6 +178,21 @@ Evaluated Evaluator::conversion(Expression e)
         Evaluated operand = prvalue(e.operand());
         if (!operand)
             return operand;
+        /* [impl.clang]: static data keeps a pointer that is a number */
+        if (numbers() && e.conversion() == ConversionKind::IntegralToPointer)
+            return value(number_address(operand.value));
+        if (numbers()) {
+            if (auto number = number_of(operand.address()))
+                return value(
+                    context.integral_value(*number, e.type().representation()));
+            return violated(Violation::None, e);
+        }
+        /* [impl.clang]: what __builtin_constant_p folds keeps an address
+           as a number, which the model does not */
+        if (operand.value != 0 && reads_floating)
+            return unsupported(e.where(), "expr.const",
+                               "an address as a number in a "
+                               "__builtin_constant_p operand");
         if (operand.value != 0)
             return violated(Violation::None, e);
         return value(0);
@@ -218,11 +227,10 @@ Evaluated Evaluator::conversion(Expression e)
    [intro] through [cpp]" is not a core constant expression */
 /* [expr.spaceship]: -1, 0 or 1, or the unordered value, by <, > and ==
    of the operands' values */
-Evaluated Evaluator::three_way(Expression e, Evaluated left, Evaluated right)
+Evaluated Evaluator::three_way(Expression e, ConstantValue left,
+                               ConstantValue right)
 {
     Type type = e.left().type();
-    if (is_wide(type))
-        return unsupported(e, "the constant evaluation of <=> of this type");
     struct Outcome {
         BinaryOperator op;
         int64_t value;
@@ -233,16 +241,15 @@ Evaluated Evaluator::three_way(Expression e, Evaluated left, Evaluated right)
         Evaluated holds = value(uint64_t{0});
         if (type.representation() == FundamentalType::None ||
             type.fundamental_type() == FundamentalType::StdNullptrT)
-            holds = pointer_comparison(
-                e, o.op, ConstantAddress::from_value(left.value),
-                ConstantAddress::from_value(right.value));
+            holds = pointer_comparison(e, o.op,
+                                       ConstantAddress::from_value(left.low),
+                                       ConstantAddress::from_value(right.low));
         else
-            holds =
-                operated(e,
-                         context.binary_value(
-                             o.op, left.value, type.representation(),
-                             right.value, e.right().type().representation()),
-                         right.value);
+            holds = operated(
+                e,
+                context.binary_value(o.op, left, type.representation(), right,
+                                     e.right().type().representation()),
+                right);
         if (!holds)
             return holds;
         if (holds.value)
@@ -255,22 +262,18 @@ Evaluated Evaluator::binary(Expression e)
 {
     Expression l = e.left();
     Expression r = e.right();
+    Type left_type = l.type();
+    Type right_type = r.type();
     Evaluated left = prvalue(l);
     if (!left)
         return left;
-    uint64_t left_high = high_half;
+    ConstantValue x = held(left, left_type);
     Evaluated right = prvalue(r);
     if (!right)
         return right;
-    Type left_type = l.type();
-    Type right_type = r.type();
+    ConstantValue y = held(right, right_type);
     if (e.binary_operator() == BinaryOperator::ThreeWay)
-        return three_way(e, left, right);
-    if (is_wide(left_type) || is_wide(right_type)) {
-        common::Int128 second = whole(right, right_type);
-        high_half = left_high;
-        return wide_binary(e, whole(left, left_type), second);
-    }
+        return three_way(e, x, y);
     if (left_type.as_member_pointer() && right_type.as_member_pointer())
         return member_pointers_equal(e, left.value, right.value);
     if (left_type.representation() == FundamentalType::None ||
@@ -278,11 +281,10 @@ Evaluated Evaluator::binary(Expression e)
         left_type.fundamental_type() == FundamentalType::StdNullptrT)
         return pointer_binary(e, left.value, right.value);
     return operated(e,
-                    context.binary_value(e.binary_operator(), left.value,
-                                         left_type.representation(),
-                                         right.value,
+                    context.binary_value(e.binary_operator(), x,
+                                         left_type.representation(), y,
                                          right_type.representation()),
-                    right.value);
+                    y);
 }
 
 /* [impl.clang]: __builtin_constant_p inside a constexpr function's
@@ -296,11 +298,14 @@ Evaluated Evaluator::probe(Expression e)
     Expression operand = e.operand();
     if (folding() || !depth || operand.type().as_class() ||
         operand.kind() == ExpressionKind::StringLiteral)
-        return value(e.value());
+        return valued(e.value());
     /* (the objects there are now may not be written: a probe that reaches
        a write of one answers 0, and has no effect) */
     uint32_t mark = memory.top();
     Restore<uint32_t> isolated(probe_floor, mark);
+    /* [impl.clang]: the operand is folded, an address converted to an
+       integer kept */
+    Restore<bool> folds(reads_floating, true);
     Evaluated probed = prvalue(operand);
     memory.truncate(mark);
     if (!probed && failure.status == EvaluationStatus::Unsupported)
@@ -331,6 +336,9 @@ Evaluated Evaluator::discard(Expression e)
             return discard(e.right());
         }
         if (e.kind() == ExpressionKind::Conditional) {
+            Restore<Optional<Common>> restore(common, common);
+            if (Evaluated shared = share_common(e); !shared)
+                return shared;
             Evaluated condition = prvalue(e.condition());
             if (!condition)
                 return condition;
@@ -366,10 +374,10 @@ Evaluated Evaluator::node(Expression e)
 {
     /* (the right operand of the assignment being evaluated, evaluated
        before its object) */
-    if (assigning && assigning->operand == e) {
-        high_half = assigning->right_high;
-        return value(assigning->right);
-    }
+    if (common && common->operand == e)
+        return common->made;
+    if (assigning && assigning->operand == e)
+        return valued(assigning->right);
     if (e.type().as_vector())
         return vector_value(e);
     switch (e.kind()) {
@@ -380,10 +388,7 @@ Evaluated Evaluator::node(Expression e)
         return read(e.operand());
     }
     case ExpressionKind::Literal:
-        if (e.type().fundamental_type() == FundamentalType::LongDouble)
-            return unsupported(e.where(), "lex.fcon",
-                               "the value of a long double");
-        return narrow(e.value(), e.type());
+        return valued(e.value());
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
     /* [temp.dep.constexpr]/2 */
@@ -392,7 +397,7 @@ Evaluated Evaluator::node(Expression e)
         if (e.is_value_dependent())
             return unsupported(e.where(), "temp.dep.constexpr",
                                "a value-dependent constant expression");
-        return value(e.value());
+        return valued(e.value());
     case ExpressionKind::BitCast: {
         if (e.type().as_class())
             return discard(e);
@@ -404,7 +409,7 @@ Evaluated Evaluator::node(Expression e)
     case ExpressionKind::Constant:
         if (e.type().as_class())
             return discard(e);
-        return narrow(e.constant(), e.type());
+        return valued(e.constant());
     case ExpressionKind::Binary:
         return binary(e);
     case ExpressionKind::Conversion:
@@ -417,12 +422,11 @@ Evaluated Evaluator::node(Expression e)
            to bool before) */
         if (e.type().as_pointer())
             return operand;
-        if (is_wide(e.type()))
-            return wide_unary(e, whole(operand, e.type()));
         return operated(e,
-                        context.unary_value(e.unary_operator(), operand.value,
+                        context.unary_value(e.unary_operator(),
+                                            held(operand, e.type()),
                                             e.type().representation()),
-                        0);
+                        {});
     }
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
@@ -469,7 +473,7 @@ Evaluated Evaluator::node(Expression e)
                 return violated(Violation::None, e);
             return value(static_cast<uint64_t>(!dynamic_initializer));
         }
-        return value(e.value());
+        return valued(e.value());
     case ExpressionKind::ConstantProbe:
         return probe(e);
     /* /5.1: "this ([expr.prim.this]), except in a constexpr function
@@ -507,6 +511,9 @@ Evaluated Evaluator::node(Expression e)
     case ExpressionKind::Conditional: {
         if (e.type().is_void() || e.type().as_class())
             return discard(e);
+        Restore<Optional<Common>> restore(common, common);
+        if (Evaluated shared = share_common(e); !shared)
+            return shared;
         Evaluated condition = prvalue(e.condition());
         if (!condition)
             return condition;
@@ -531,18 +538,16 @@ Evaluated Evaluator::node(Expression e)
         return prvalue(e.right());
     }
     case ExpressionKind::PostIncrement: {
-        uint64_t before = 0;
+        ConstantValue before;
         if (Evaluated object = assign(e.operand(), before); !object)
             return object;
-        return value(before);
+        return valued(before);
     }
     /* [expr.ass]/6: E1's value in E1 op= E2 (a trait's declval operand is
        never evaluated) */
     case ExpressionKind::Assigned:
-        if (assigning) {
-            high_half = assigning->before_high;
-            return value(assigning->before);
-        }
+        if (assigning)
+            return valued(assigning->before);
         break;
     /* (an object: discard() and initialize() make it) */
     case ExpressionKind::Construct:

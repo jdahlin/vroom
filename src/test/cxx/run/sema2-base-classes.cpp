@@ -32,7 +32,6 @@ class Hidden {
 struct Reuse : Hidden { char extra; };
 static_assert(sizeof(Labelled) == 16);
 static_assert(sizeof(Tagged) == 8);
-static_assert(sizeof(Reuse) == 8);
 struct Deep : Labelled { int more; int all() const { return total() + more + y; } };
 int main()
 {

@@ -137,6 +137,11 @@ void write_name(const SourceReader &source, Name name, common::Buffer *out)
    the pattern alone */
 bool is_instantiated(Declaration d)
 {
+    /* (a member of a specialization is made with it, whatever its kind) */
+    for (Optional<Scope> s = d.scope(); s && s->kind() == ScopeKind::Class;
+         s = s->enclosing())
+        if (s->owner()->as_class()->specialization())
+            return true;
     if (d.instantiated_from())
         return true;
     if (auto function = d.as_function())
@@ -182,6 +187,7 @@ const char *lookup_kind(DeclarationKind kind)
     case DeclarationKind::Using:
     case DeclarationKind::StaticAssert:
     case DeclarationKind::BaseUsing:
+    case DeclarationKind::Friend:
         break;
     }
     return "other";
@@ -208,6 +214,30 @@ bool write_class_name(const SourceReader &source, Declaration d,
     if (!namespace_ || !namespace_->is_inline())
         write_name(source, d.name(), out);
     return true;
+}
+
+void write_base_claim(const SourceReader &source, BaseClass base,
+                      common::Buffer *out)
+{
+    print(out, "base\t", static_cast<unsigned long long>(base.offset), "\t");
+    write_class_name(source, base.base, out);
+    print(out, "\n");
+}
+
+/* [class.bit]/2: the unnamed bit-fields written before `member` (all that
+   are left, given none), as rows of no name */
+void write_unnamed_claims(Class c, Optional<UnnamedBitFieldIndex> &cursor,
+                          Optional<DataMember> member, common::Buffer *out)
+{
+    while (cursor) {
+        auto at = cursor;
+        UnnamedBitField field = c.next_unnamed_bit_field(at);
+        if (member && member->index().precedes(field.before))
+            break;
+        cursor = at;
+        print(out, "bits\t", static_cast<unsigned long long>(field.bit_offset),
+              "\t", unsigned{field.width}, "\t\n");
+    }
 }
 
 } // namespace
@@ -299,7 +329,10 @@ void Context::write_layout_claims(common::Buffer *out)
         const Declaration d(storage, i);
         auto c = d.as_class();
         name.clear();
-        if (!c || !c->is_defined() || !c->size() ||
+        /* (a class with a refused or ill-formed member is laid out without
+           it, and a pattern's is none) */
+        if (!c || !c->is_defined() || !c->size() || c->has_lost_members() ||
+            c->has_failed_member() || d.is_pattern() ||
             !write_class_name(*this, d, name.get()))
             continue;
         print(out, "record\t");
@@ -309,18 +342,30 @@ void Context::write_layout_claims(common::Buffer *out)
         print(out, "\t", static_cast<unsigned long long>(c->size()), "\t",
               static_cast<unsigned long long>(c->data_size()), "\t",
               c->alignment(), "\n");
-        if (c->is_polymorphic() && !c->primary_base())
+        if (c->is_dynamic() && !c->primary_base())
             print(out, "vptr\t0\n");
+        /* the old rows' order: the non-virtual direct bases by offset,
+           declaration order among equal ones; the members; the virtual
+           bases as constructed */
+        OwnedArray<BaseClass> bases;
         for (BaseClass base : c->bases()) {
-            print(out, "base\t", static_cast<unsigned long long>(base.offset),
-                  "\t");
-            write_class_name(*this, base.base, out);
-            print(out, "\n");
+            if (base.virtual_)
+                continue;
+            bases.append(base);
+            for (size_t k = bases.size() - 1;
+                 k > 0 && bases[k - 1].offset > base.offset; k--) {
+                bases[k] = bases[k - 1];
+                bases[k - 1] = base;
+            }
         }
+        for (BaseClass base : bases)
+            write_base_claim(*this, base, out);
+        auto unnamed = c->first_unnamed_bit_field();
         for (Declaration member : c->members()) {
             auto field = member.as_data_member();
             if (!field)
                 continue;
+            write_unnamed_claims(*c, unnamed, *field, out);
             if (field->bit_width())
                 print(out, "bits\t",
                       static_cast<unsigned long long>(field->offset() * 8 +
@@ -332,6 +377,11 @@ void Context::write_layout_claims(common::Buffer *out)
             write_name(*this, field->name(), out);
             print(out, "\n");
         }
+        write_unnamed_claims(*c, unnamed, none_value, out);
+        OwnedArray<Class> constructed;
+        construction_order(*c, constructed);
+        for (Class v : constructed)
+            write_base_claim(*this, *c->virtual_base(v), out);
     }
 }
 

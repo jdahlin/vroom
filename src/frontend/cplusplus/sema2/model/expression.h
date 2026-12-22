@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "constant-value.h"
 #include "handle.h"
 #include "location.h"
 #include "type-trait.h"
@@ -304,6 +305,8 @@ enum class DependentForm : uint8_t {
     Expansion,     /* [temp.variadic]/5: operands[0]..., in a list */
     Fold,          /* [expr.prim.fold]: operands[0] the pattern, operands[1] a
                     binary fold's other operand; `op` a FoldOperator */
+    VaArg,         /* [ext:gnu_va_arg]: __builtin_va_arg(operands[0], T), T
+                      the expression's type */
 };
 
 /* [expr.prim.fold]/1: a fold-operator, the operation of `form` and `op`,
@@ -499,6 +502,8 @@ enum class ConversionKind : uint8_t {
                            a vector: the same bytes */
     VectorSplat,        /* [ext:clang_ext_vector_type]: a prvalue of the
                            element type in every lane of a vector */
+    ToAtomic,           /* [ext:clang_atomic]: a prvalue of T as one of
+                           _Atomic(T), the same value */
 };
 
 /* [dcl.init.aggr]/3.1: what a designator names: a member, or
@@ -580,10 +585,10 @@ class Expression : public Handle<ExpressionIndex>
     /* where it was written */
     Location where() const;
     /* [expr.prim.literal]: an integer literal's value */
-    uint64_t value() const;
+    ConstantValue value() const;
     /* a Constant's value: a scalar's, a ConstantAddress of a pointer or a
        glvalue, of a class the block that keeps its object */
-    uint64_t constant() const;
+    ConstantValue constant() const;
     /* [expr.prim.paren]: how many parentheses it is written in */
     uint32_t parentheses() const;
     /* a TypeTrait's keyword (TypeTraitKeyword's spelling) and the types
@@ -678,8 +683,12 @@ class Expression : public Handle<ExpressionIndex>
        operands */
     DependentForm dependent_form() const;
     uint8_t dependent_operator() const;
-    /* an UnresolvedName's or DependentMember's name, an UnresolvedName's
-       scope it was written in, a DependentMember's object and -> */
+    /* a DependentMember's or DependentScopeName's name as written, a
+       DependentName type */
+    Type dependent_named() const;
+    /* an UnresolvedName's, DependentMember's or DependentScopeName's name,
+       an UnresolvedName's scope it was written in, a DependentMember's
+       object and -> */
     Name unresolved_name() const;
     Scope unresolved_scope() const;
     /* [temp.dep.candidate]: the first declaration made after its
@@ -727,6 +736,8 @@ class Expression : public Handle<ExpressionIndex>
     bool is_logical_and() const;
     /* a Conditional's condition and its two operands */
     Expression condition() const;
+    /* [ext:gnu_conditional_omitted] the operand of a ?: b, evaluated once */
+    Optional<Expression> common_operand() const;
     Expression if_true() const;
     Expression if_false() const;
     /* an Assignment's object (an lvalue), the value it is given (of a

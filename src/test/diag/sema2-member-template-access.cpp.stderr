@@ -1,0 +1,10 @@
+sema2-member-template-access.cpp:9:17: error: 'plain' is a private member of 'Access' [class.access]
+sema2-member-template-access.cpp:5:16: note: implicitly declared private here
+sema2-member-template-access.cpp:10:17: error: 'priv' is a private member of 'Access' [class.access]
+sema2-member-template-access.cpp:6:35: note: implicitly declared private here
+sema2-member-template-access.cpp:11:17: error: 'priv' is a private member of 'Access' [class.access]
+sema2-member-template-access.cpp:6:35: note: implicitly declared private here
+sema2-member-template-access.cpp:12:38: error: 'object' is a private member of 'Access' [class.access]
+sema2-member-template-access.cpp:7:28: note: implicitly declared private here
+sema2-member-template-access.cpp:15:24: error: a destructor shall not be a member template [temp.mem]
+sema2-member-template-access.cpp:19:28: error: static and non-static member functions with the same parameter types cannot be overloaded [over.load]

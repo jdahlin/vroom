@@ -156,7 +156,8 @@ EnableIfRules::first_false(Function f,
         if (result.status == EvaluationStatus::Unsupported)
             return context.not_yet(result.unsupported_at.value_or(e.where()),
                                    result.subclause, result.what);
-        if (result.status == EvaluationStatus::NotConstant || !result.value)
+        if (result.status == EvaluationStatus::NotConstant ||
+            result.value == ConstantValue{})
             return Optional<EnableIf>(asked);
     }
     return Optional<EnableIf>();

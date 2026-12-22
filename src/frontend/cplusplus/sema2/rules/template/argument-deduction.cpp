@@ -17,6 +17,7 @@
 #include "../class/access.h"
 #include <string.h>
 #include "../../context/specializations.h"
+#include "../../context/unexpanded.h"
 
 namespace cplusplus::sema2
 {
@@ -32,6 +33,7 @@ static bool of_kind(const TemplateArgument &argument,
     case TemplateArgumentKind::Expression:
         return kind == TemplateParameterKind::NonType;
     case TemplateArgumentKind::Template:
+    case TemplateArgumentKind::DependentTemplate:
         return kind == TemplateParameterKind::Template;
     case TemplateArgumentKind::Pack:
         break;
@@ -289,6 +291,11 @@ TemplateRules::deduced_specialization(Template of,
     for (uint32_t k = 0; k < deduced.size(); k++) {
         Deduced d = deduced[k];
         TemplateParameter parameter = of.parameter(k);
+        auto declared = pack_declaration_valid(of, k, found.span(), of.where());
+        if (!declared)
+            return declared.failure();
+        if (!*declared)
+            return Optional<Function>();
         if (d.found && parameter.kind == TemplateParameterKind::NonType &&
             !parameter.pack && context.value_type(parameter).is_dependent()) {
             /* [temp.deduct.type]/17: of the parameter's type, with the
@@ -380,6 +387,46 @@ TemplateRules::deduced_specialization(Template of,
     return *made;
 }
 
+/* a non-type parameter's type, or those of a template
+   template-parameter's parameters (an expansion of packs has as many
+   types as they have elements: none to check) */
+Analysed<bool> TemplateRules::pack_declaration_valid(
+    Template of, uint32_t i, CheckedSpan<const TemplateArgument> earlier,
+    Location at)
+{
+    TemplateParameter parameter = of.parameter(i);
+    if (!parameter.pack)
+        return true;
+    if (parameter.kind == TemplateParameterKind::NonType) {
+        Type type = context.bound_type(parameter.type);
+        if (!type.is_dependent() || has_unexpanded_pack(context, type))
+            return true;
+        auto made = parameter_type(of, i, earlier, at);
+        if (!made)
+            return made.failure();
+        return made->has_value();
+    }
+    if (parameter.kind != TemplateParameterKind::Template)
+        return true;
+    Template inner = context.parameter_template(parameter);
+    for (uint32_t j = 0; j < inner.parameter_count(); j++) {
+        TemplateParameter of_inner = inner.parameter(j);
+        if (of_inner.kind != TemplateParameterKind::NonType)
+            continue;
+        Type type = context.bound_type(of_inner.type);
+        if (!type.is_dependent() || has_unexpanded_pack(context, type))
+            continue;
+        Substitution substitution(context, at, of.depth(), earlier);
+        (void)enclose(of, substitution);
+        auto made = substitution.type(type);
+        if (!made)
+            return made.failure();
+        if (!*made)
+            return false;
+    }
+    return true;
+}
+
 /* [temp.deduct]/8: the alias arguments the signature leaves out, with the
    arguments in place; a default template argument's when it is used */
 Analysed<bool>
@@ -407,7 +454,7 @@ TemplateRules::obligations_hold(Template of,
             context, of.where(), of.depth(),
             CheckedSpan<const TemplateArgument>(copied.data(), copied.size()));
         (void)enclose(of, substitution);
-        auto valid = substitution.type(from.obligation(i));
+        auto valid = substitution.obligation_valid(from.obligation(i));
         if (!valid)
             return valid.failure();
         if (!*valid)
@@ -576,9 +623,9 @@ bool TemplateRules::deduce_from_list(Type parameter, Expression list,
         if (array->has_dependent_bound()) {
             if (!list.argument_count() ||
                 !deduce_value(context.expression(array->dependent_bound()),
-                              TemplateArgument::of_value(
+                              context.value_argument(
                                   Type::fundamental(context.size_type()),
-                                  list.argument_count()),
+                                  ConstantValue::of(list.argument_count())),
                               true, deduced))
                 return false;
         }
@@ -781,17 +828,18 @@ bool TemplateRules::deduce_value(Expression parameter, TemplateArgument found,
             return false;
         if (!own.is_integral() || found.kind != TemplateArgumentKind::Value)
             return false;
+        ConstantValue deduced_value = context.value_of(found);
         OperationValue converted = context.converted_value(
-            found.value(), given.fundamental_type(), own.fundamental_type());
+            deduced_value, given.fundamental_type(), own.fundamental_type());
         /* ([impl.clang]: a partial specialization's parameter of another
            integral type takes the value it can represent) */
         if (!array_bound &&
             !(context
                   .converted_value(converted.value, own.fundamental_type(),
                                    given.fundamental_type())
-                  .value == found.value()))
+                  .value == deduced_value))
             return false;
-        value = TemplateArgument::of_value(own, converted.value);
+        value = context.value_argument(own, converted.value);
     }
     return deduce_parameter(parameter.template_parameter(), value, deduced);
 }
@@ -820,8 +868,9 @@ TemplateRules::agrees_with_specified(Expression p, TemplateArgument a,
     FundamentalType to = context.bound_type(a.type).representation();
     if (from == FundamentalType::None || to == FundamentalType::None)
         return none_value;
-    return context.converted_value(given.argument.value(), from, to).value ==
-           a.value();
+    ConstantValue specified = context.value_of(given.argument);
+    return context.converted_value(specified, from, to).value ==
+           context.value_of(a);
 }
 
 /* [temp.deduct.type]/8, TT<T> and TT<i>: one template argument P of a
@@ -850,6 +899,9 @@ bool TemplateRules::deduce_argument(TemplateArgument p, TemplateArgument a,
             return *same_value;
         return deduce_value(context.expression(*p.dependent), a, false,
                             deduced);
+    /* [temp.deduct.type]/5: a nested-name-specifier's is not deduced */
+    case TemplateArgumentKind::DependentTemplate:
+        return true;
     case TemplateArgumentKind::Template: {
         if (a.kind != TemplateArgumentKind::Template)
             return false;
@@ -1041,14 +1093,18 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         /* [temp.deduct.type]/8: T[i], i a non-type parameter */
         if (!array->has_dependent_bound() || !a->has_bound())
             return true;
-        TemplateArgument found = TemplateArgument::of_value(
-            Type::fundamental(context.size_type()), a->bound());
+        TemplateArgument found =
+            context.value_argument(Type::fundamental(context.size_type()),
+                                   ConstantValue::of(a->bound()));
         if (a->has_dependent_bound())
             found = TemplateArgument::of_expression(
                 Type::fundamental(context.size_type()), a->dependent_bound());
         return deduce_value(context.expression(array->dependent_bound()), found,
                             true, deduced);
     }
+    /* [impl.clang]: _Atomic(T) is a non-deduced context */
+    if (bare_parameter.as_atomic() && bare_parameter.is_dependent())
+        return true;
     /* [ext:clang_ext_vector_type]: T and N; [ext:gnu_vector_size]: T, whose
        vector's bytes substitution checks */
     if (auto vector = bare_parameter.as_vector()) {
@@ -1061,8 +1117,9 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
             return vector->lanes() == a->lanes();
         if (!vector->is_extended())
             return true;
-        TemplateArgument found = TemplateArgument::of_value(
-            Type::fundamental(context.size_type()), a->lanes());
+        TemplateArgument found =
+            context.value_argument(Type::fundamental(context.size_type()),
+                                   ConstantValue::of(a->lanes()));
         return deduce_value(context.expression(vector->dependent_size()), found,
                             true, deduced);
     }
@@ -1075,6 +1132,26 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
             return false;
         FunctionQualifiers expected = function->qualifiers();
         FunctionQualifiers actual = a->qualifiers();
+        /* [temp.deduct.type]/8: noexcept(N) deduces N */
+        if (expected.dependent_noexcept) {
+            Expression condition =
+                context.expression(function->dependent_exception());
+            if (!actual.dependent_noexcept &&
+                condition.kind() == ExpressionKind::TemplateParameterValue) {
+                TemplateArgument found = context.value_argument(
+                    Type::fundamental(FundamentalType::Bool),
+                    ConstantValue::of(actual.non_throwing));
+                /* (a noexcept argument converts to an N specified
+                   false, [temp.deduct.call]/4.2) */
+                if (!deduce_value(condition, found, true, deduced) &&
+                    (ordering || !actual.non_throwing))
+                    return false;
+            }
+            expected.dependent_noexcept = false;
+            actual.dependent_noexcept = false;
+            expected.non_throwing = false;
+            actual.non_throwing = false;
+        }
         if (!ordering && !expected.non_throwing)
             actual.non_throwing = false;
         if (!(expected == actual))
@@ -1372,6 +1449,10 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     Function made = context.declare_hidden_function(
         of.scope(), pattern.where(), pattern.name(), *returns, *parameters,
         declared.constexpr_kind);
+    /* [class.access]/1: a member template's specialization has its access */
+    if (of.scope().kind() == ScopeKind::Class)
+        context.member_accessed(made, Declaration(of).member_access(),
+                                Declaration(of).access_written());
     if (pattern.name().is_operator() && !pattern.object_class() &&
         !pattern.is_static_member())
         if (Checked allowed = operator_specialization(made); !allowed) {

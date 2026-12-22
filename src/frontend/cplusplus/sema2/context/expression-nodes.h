@@ -128,37 +128,32 @@ struct CommaResult : ExpressionNode {
 struct PostIncrementExpression : ExpressionNode {
     template <class At>
     PostIncrementExpression(At at, Expression assignment)
-        : ExpressionNode(at, assignment.type().unqualified(),
+        : ExpressionNode(at, assignment.type().loaded_type(),
                          ValueCategory::Prvalue, ExpressionKind::PostIncrement,
                          {.unary = {.glvalue = assignment.index()}})
     {
     }
 };
 
-/* [expr.cond]: `condition` ? `if_true` : `if_false`, the operands already
-   of the result's type and value category */
+/* [expr.cond]: `condition` ? `if_true` : `if_false`, of the type `result`
+   and `category`, which the operands are already (but for a
+   throw-expression, [expr.cond]/2.1, and the cv-qualifiers of class
+   prvalues).  [ext:gnu_conditional_omitted]: `common`, evaluated first and
+   once, which the condition and `if_true` are made of */
 struct ConditionalChoice : ExpressionNode {
     template <class At>
     ConditionalChoice(At at, Expression condition, Expression if_true,
-                      Expression if_false)
-        : ExpressionNode(at, if_true.type(), if_true.category(),
-                         ExpressionKind::Conditional,
+                      Expression if_false, Type result, ValueCategory category,
+                      Optional<Expression> common = {})
+        : ExpressionNode(at, result, category, ExpressionKind::Conditional,
                          {.choice = {.condition = condition.index(),
                                      .if_true = if_true.index(),
                                      .if_false = if_false.index()}})
     {
-    }
-    /* [expr.cond]/2.1: of a throw-expression and `other`, whose type and
-       category the result has */
-    template <class At>
-    ConditionalChoice(At at, Expression condition, Expression if_true,
-                      Expression if_false, Expression other)
-        : ExpressionNode(at, other.type(), other.category(),
-                         ExpressionKind::Conditional,
-                         {.choice = {.condition = condition.index(),
-                                     .if_true = if_true.index(),
-                                     .if_false = if_false.index()}})
-    {
+        if (common) {
+            record.payload.choice.common = common->index();
+            record.payload.choice.omitted = true;
+        }
     }
 };
 
@@ -199,13 +194,21 @@ struct Indirection : ExpressionNode {
 /* [lex.literal]: a literal's value, a prvalue of `result` */
 struct LiteralExpression : ExpressionNode {
     template <class At>
-    LiteralExpression(At at, Type result, uint64_t value,
+    LiteralExpression(At at, Type result, ConstantValue value,
                       LiteralCategory category)
         : ExpressionNode(
               at, result, ValueCategory::Prvalue, ExpressionKind::Literal,
-              {.literal = {.low = static_cast<uint32_t>(value),
-                           .high = static_cast<uint32_t>(value >> 32),
-                           .category = category}})
+              {.literal = {.low = 0, .high = 0, .category = category}})
+    {
+        uint64_t kept = made_in().kept_constant(result, value);
+        record.payload.literal.low = static_cast<uint32_t>(kept);
+        record.payload.literal.high = static_cast<uint32_t>(kept >> 32);
+    }
+    /* ... of a value that is not negative */
+    template <class At>
+    LiteralExpression(At at, Type result, uint64_t value,
+                      LiteralCategory category)
+        : LiteralExpression(at, result, ConstantValue::of(value), category)
     {
     }
 };
@@ -285,23 +288,33 @@ struct OffsetOfNode : ExpressionNode {
 
 /* [expr.const]/13: the value the immediate invocation `call` came to */
 struct ConstantResult : ExpressionNode {
-    ConstantResult(Expression call, uint64_t value)
+    ConstantResult(Expression call, ConstantValue value)
         : ExpressionNode(
               call.where(), call.type(), call.category(),
               ExpressionKind::Constant,
-              {.evaluated = {.invocation = call.index(),
-                             .low = static_cast<uint32_t>(value),
-                             .high = static_cast<uint32_t>(value >> 32)}})
+              {.evaluated = {.invocation = call.index(), .low = 0, .high = 0}})
     {
+        hold(call.type(), value);
     }
     /* [temp.param]/8: a non-type template-parameter's argument, `value`
        the address of (a subobject of) what `named` names */
     ConstantResult(Expression named, Type type, ValueCategory category,
-                   uint64_t value)
-        : ConstantResult(named, value)
+                   ConstantValue value)
+        : ConstantResult(named, ConstantValue{})
     {
         typed(type);
         record.category = category;
+        hold(type, value);
+    }
+
+    /* (a glvalue's is its address) */
+    void hold(Type type, ConstantValue value)
+    {
+        uint64_t kept = value.low;
+        if (record.category == ValueCategory::Prvalue)
+            kept = made_in().kept_constant(type, value);
+        record.payload.evaluated.low = static_cast<uint32_t>(kept);
+        record.payload.evaluated.high = static_cast<uint32_t>(kept >> 32);
     }
 };
 
@@ -423,9 +436,12 @@ struct GlvalueCast : ExpressionNode {
 struct AssignmentExpression : ExpressionNode {
     template <class At>
     AssignmentExpression(At at, Expression object, Expression operand,
-                         Expression value, Optional<BinaryOperator> compound)
+                         Expression value, Optional<BinaryOperator> compound,
+                         Optional<Type> named = none_value)
+        /* (`named`: the lvalue's type where it is not the object's: ++a of
+           an atomic a is of the value's) */
         : ExpressionNode(
-              at, object.type(), ValueCategory::Lvalue,
+              at, named.value_or(object.type()), ValueCategory::Lvalue,
               ExpressionKind::Assignment,
               {.assignment = {.object = object.index(),
                               .value = value.index(),
@@ -890,8 +906,7 @@ struct UnresolvedNameNode : ExpressionNode {
         : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
                          ExpressionKind::UnresolvedName,
                          {.unresolved = {.name = name,
-                                         .in = {.scope = scope.index()},
-                                         .arrow = false,
+                                         .scope = scope.index(),
                                          .written = written,
                                          .before = before}})
     {
@@ -934,32 +949,33 @@ struct OverloadSetNode : ExpressionNode {
     }
 };
 
-/* [temp.dep.expr]/5: `object`.name or `object`->name, `object`
-   type-dependent */
+/* [temp.dep.expr]/5: `object`.name or `object`->name, the name a
+   DependentName type, its qualifier written one (`object` type-dependent,
+   or the qualifier dependent) */
 struct DependentMemberNode : ExpressionNode {
     template <class At>
-    DependentMemberNode(At at, Expression object, Name name, bool arrow)
+    DependentMemberNode(At at, Expression object, Type named, bool arrow,
+                        WrittenQualifier written = {})
         : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
                          ExpressionKind::DependentMember,
-                         {.unresolved = {.name = name,
-                                         .in = {.object = object.index()},
-                                         .arrow = arrow}})
+                         {.member_name = {.named = named.stored(),
+                                          .object = object.index(),
+                                          .written = written,
+                                          .arrow = arrow}})
     {
         typed(made_in().dependent_type());
     }
 };
 
 /* [temp.dep.expr]/3: Q::name, Q a dependent type: what it names is known
-   at instantiation */
+   at instantiation (`named` a DependentName type) */
 struct DependentScopeNameNode : ExpressionNode {
     template <class At>
-    DependentScopeNameNode(At at, Type qualifier, Name name,
-                           WrittenQualifier written)
-        : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
-                         ExpressionKind::DependentScopeName,
-                         {.scoped = {.name = name,
-                                     .qualifier = qualifier.stored(),
-                                     .written = written}})
+    DependentScopeNameNode(At at, Type named, WrittenQualifier written)
+        : ExpressionNode(
+              at, Type::placeholder(), ValueCategory::Lvalue,
+              ExpressionKind::DependentScopeName,
+              {.scoped = {.named = named.stored(), .written = written}})
     {
         typed(made_in().dependent_type());
     }
@@ -973,10 +989,9 @@ struct VariableTemplateIdNode : ExpressionNode {
     template <class At>
     VariableTemplateIdNode(At at, Type type, Type written,
                            ValueCategory category, WrittenQualifier qualifier)
-        : ExpressionNode(at, type, category, ExpressionKind::VariableTemplateId,
-                         {.scoped = {.name = Name(0),
-                                     .qualifier = written.stored(),
-                                     .written = qualifier}})
+        : ExpressionNode(
+              at, type, category, ExpressionKind::VariableTemplateId,
+              {.scoped = {.named = written.stored(), .written = qualifier}})
     {
     }
 };

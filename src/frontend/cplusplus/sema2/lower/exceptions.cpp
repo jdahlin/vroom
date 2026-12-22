@@ -478,7 +478,8 @@ void Lowering::throw_expression(Expression e, FunctionBuilder &b)
     auto layout = context.layout(type);
     auto scalar = scalar_of(type);
     auto c = type.as_class();
-    if (!layout || (!scalar && !c)) {
+    bool object_value = c || is_wide(type);
+    if (!layout || (!scalar && !object_value)) {
         refuse(e.where(), "except.throw", "an exception of this type");
         return;
     }
@@ -492,7 +493,7 @@ void Lowering::throw_expression(Expression e, FunctionBuilder &b)
                        .kind = LiveObject::Kind::Exception,
                        .unwinding_only = true};
     live.append(storage);
-    if (c)
+    if (object_value)
         initialize_object(*operand, object, false, b);
     else
         b.store({.address = object,

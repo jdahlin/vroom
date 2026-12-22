@@ -14,6 +14,12 @@
 namespace cplusplus::sema2
 {
 
+struct AtomicOperation;
+
+/* (atomic-values.cpp) the unsigned integer of `size` bytes an instruction
+   operates on */
+codegen::gen::Scalar atomic_bits(uint32_t size);
+
 class BuiltinCode;
 /* a pointer to member function's type: an object of two words */
 bool points_to_member_function(Type type);
@@ -26,6 +32,41 @@ inline int64_t zero_value(Type type)
     return 0;
 }
 class Mangler;
+/* a type's value VIR has no scalar of, held as an object of 16 bytes, or
+   (_Float16 and __bf16) of 2 */
+enum class WideKind : uint8_t {
+    None,
+    Signed128,
+    Unsigned128,
+    X87,
+    Binary128,
+    Half,
+    Bfloat,
+};
+inline bool is_int128(WideKind kind)
+{
+    return kind == WideKind::Signed128 || kind == WideKind::Unsigned128;
+}
+/* ... a floating-point one (extended-floating.cpp) */
+inline bool is_extended(WideKind kind)
+{
+    return kind == WideKind::X87 || kind == WideKind::Binary128;
+}
+/* ... _Float16 or __bf16 (half-values.cpp) */
+inline bool is_half(WideKind kind)
+{
+    return kind == WideKind::Half || kind == WideKind::Bfloat;
+}
+/* the size, and the alignment, of the object */
+/* whether `e` is an operator whose operands' excess precision it keeps */
+bool excess_operation(Expression e);
+
+inline uint32_t wide_bytes(WideKind kind)
+{
+    if (is_half(kind))
+        return 2;
+    return 16;
+}
 /* the bytes of an object held in `s` */
 inline uint32_t scalar_bytes(codegen::gen::Scalar s)
 {
@@ -133,6 +174,12 @@ class Lowering
        instruction, emitted here */
     Optional<codegen::gen::Value>
     header_instruction(Expression e, codegen::gen::FunctionBuilder &b);
+    /* an integer builtin with an operand or result of __int128, and its
+       lowering (wide-builtins.cpp) */
+    bool computes_in_two_words(Expression e);
+    codegen::gen::Value two_word_builtin(Expression e,
+                                         codegen::gen::FunctionBuilder &b,
+                                         Optional<codegen::gen::Value> into);
     /* [impl.clang] trivial_abi: a parameter of class `type` with a
        destructor, passed by its bytes: the function called destroys it */
     bool destroyed_by_callee(Type type) const;
@@ -141,6 +188,7 @@ class Lowering
     void pass_argument(Expression argument, Type type, const Passed &p,
                        OwnedArray<codegen::gen::Value> &arguments,
                        codegen::gen::FunctionBuilder &b);
+    bool atomic_class_passed_as(Type type, bool result, Passed &out) const;
     bool passed_as(Type type, bool result, Passed &out) const;
     /* [abi:calls]: how a function is called, the same for its definition
        and each call of it: its result, the object pointer of a member
@@ -236,7 +284,148 @@ class Lowering
                             Optional<Function> constructor,
                             codegen::gen::FunctionBuilder &b);
     bool constant_object(Variable v);
-    Optional<uint64_t> numbered_address(Expression e);
+    /* (constants.cpp) */
+    /* (wide.cpp: the values held as 16-byte objects) */
+    WideKind wide_kind(Type type) const;
+    Type sole_member(Type type) const;
+    bool quad_union(const OwnedArray<codegen::gen::Field> &fields,
+                    uint64_t size, codegen::gen::Passing &out) const;
+    bool is_wide(Type type) const
+    {
+        return wide_kind(type) != WideKind::None;
+    }
+    /* an argument of a run-time helper: the object of `kind` at `value`,
+       or the scalar */
+    struct WideOperand {
+        WideKind kind = WideKind::None;
+        codegen::gen::Value value;
+        codegen::gen::Scalar scalar = codegen::gen::Scalar::I64;
+    };
+    codegen::gen::Passing wide_passing(WideKind kind, bool result) const;
+    codegen::gen::Value wide_word(codegen::gen::Value at, uint32_t i,
+                                  bool is_volatile,
+                                  codegen::gen::FunctionBuilder &b);
+    void store_wide(codegen::gen::Value at, codegen::gen::Value low,
+                    codegen::gen::Value high, bool is_volatile,
+                    codegen::gen::FunctionBuilder &b);
+    void store_wide_constant(codegen::gen::Value at, ConstantValue value,
+                             Type type, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value wide_address(Expression e,
+                                     codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value helper_call(codegen::gen::Value callee,
+                                    CheckedSpan<const WideOperand> given,
+                                    codegen::gen::Signature &call_shape,
+                                    Optional<codegen::gen::Scalar> scalar,
+                                    Optional<WideKind> result,
+                                    Optional<codegen::gen::Value> out,
+                                    codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value wide_call(codegen::gen::Runtime helper,
+                                  CheckedSpan<const WideOperand> given,
+                                  codegen::gen::Scalar scalar,
+                                  codegen::gen::FunctionBuilder &b);
+    void wide_result(codegen::gen::Runtime helper,
+                     CheckedSpan<const WideOperand> given,
+                     codegen::gen::Value out, WideKind kind,
+                     codegen::gen::FunctionBuilder &b);
+    void wide_from_scalar(codegen::gen::Value value, codegen::gen::Scalar from,
+                          codegen::gen::Value at, WideKind to,
+                          codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value wide_to_scalar(codegen::gen::Value from, WideKind kind,
+                                       codegen::gen::Scalar to,
+                                       codegen::gen::FunctionBuilder &b);
+    void wide_convert(codegen::gen::Value out, WideKind to,
+                      codegen::gen::Value x, WideKind from,
+                      codegen::gen::FunctionBuilder &b);
+    void wide_operation(Expression at, BinaryOperator op, bool is_signed,
+                        codegen::gen::Value out, codegen::gen::Value x,
+                        codegen::gen::Value y, WideKind kind,
+                        codegen::gen::FunctionBuilder &b);
+    void wide_shift(codegen::gen::Value out, bool left, bool is_signed,
+                    codegen::gen::Value x, codegen::gen::Value count,
+                    codegen::gen::FunctionBuilder &b);
+    void wide_binary(Expression e, codegen::gen::Value out,
+                     codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value wide_compare(codegen::gen::Compare c,
+                                     codegen::gen::Value x,
+                                     codegen::gen::Value y, Type operands,
+                                     codegen::gen::FunctionBuilder &b);
+    bool wide_value(Expression e, codegen::gen::Value at,
+                    codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value assign_wide(Expression e,
+                                    codegen::gen::FunctionBuilder &b);
+    /* (extended-floating.cpp: x87's long double and binary128) */
+    codegen::gen::Value x87_power_of_two(uint32_t bits,
+                                         codegen::gen::FunctionBuilder &b);
+    void float_from_scalar(codegen::gen::Value value, codegen::gen::Scalar from,
+                           codegen::gen::Value at, WideKind to,
+                           codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value float_to_scalar(codegen::gen::Value from, WideKind kind,
+                                        codegen::gen::Scalar to,
+                                        codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value float_truth(codegen::gen::Value x, WideKind kind,
+                                    codegen::gen::FunctionBuilder &b);
+    void float_convert(codegen::gen::Value out, WideKind to,
+                       codegen::gen::Value x, WideKind from,
+                       codegen::gen::FunctionBuilder &b);
+    void float_arithmetic(BinaryOperator op, WideKind kind,
+                          codegen::gen::Value out, codegen::gen::Value x,
+                          codegen::gen::Value y,
+                          codegen::gen::FunctionBuilder &b);
+    void float_binary(Expression e, codegen::gen::Value out,
+                      codegen::gen::FunctionBuilder &b);
+    void float_negate(codegen::gen::Value out, codegen::gen::Value x,
+                      WideKind kind, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value float_class(codegen::gen::Value x, WideKind kind,
+                                    codegen::gen::FunctionBuilder &b);
+    void float_copy_sign(codegen::gen::Value out, codegen::gen::Value x,
+                         Optional<codegen::gen::Value> sign, WideKind kind,
+                         codegen::gen::FunctionBuilder &b);
+    Optional<codegen::gen::Value>
+    float_builtin(Expression e, codegen::gen::FunctionBuilder &b,
+                  Optional<codegen::gen::Value> into);
+    codegen::gen::Value power_of_integer(Expression e,
+                                         codegen::gen::FunctionBuilder &b,
+                                         Optional<codegen::gen::Value> into);
+    codegen::gen::Value wide_nan(Expression e, codegen::gen::Value text,
+                                 codegen::gen::FunctionBuilder &b,
+                                 Optional<codegen::gen::Value> into);
+    /* (half-values.cpp) */
+    bool excess_precision(WideKind kind);
+    bool keeps_excess(Expression e);
+    codegen::gen::Value half_bits(codegen::gen::Value at, bool is_volatile,
+                                  codegen::gen::FunctionBuilder &b);
+    void store_half_bits(codegen::gen::Value at, codegen::gen::Value bits,
+                         bool is_volatile, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value half_to_float(codegen::gen::Value at, WideKind kind,
+                                      codegen::gen::Scalar to,
+                                      codegen::gen::FunctionBuilder &b);
+    void half_from_float(codegen::gen::Value out, WideKind kind,
+                         codegen::gen::Value value, codegen::gen::Scalar from,
+                         codegen::gen::FunctionBuilder &b);
+    void half_from_integer(codegen::gen::Value out, WideKind kind,
+                           codegen::gen::Value value, codegen::gen::Scalar from,
+                           codegen::gen::FunctionBuilder &b);
+    void half_convert(codegen::gen::Value out, WideKind to,
+                      codegen::gen::Value x, WideKind from,
+                      codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value half_operand(Expression e,
+                                     codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value half_arithmetic(Expression e,
+                                        codegen::gen::FunctionBuilder &b);
+    void half_negate(Expression e, codegen::gen::Value out,
+                     codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value half_compare(codegen::gen::Compare c,
+                                     codegen::gen::Value x,
+                                     codegen::gen::Value y, WideKind kind,
+                                     codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value half_truth(codegen::gen::Value x,
+                                   codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value float_compare(codegen::gen::Compare c,
+                                      codegen::gen::Value x,
+                                      codegen::gen::Value y, WideKind kind,
+                                      codegen::gen::FunctionBuilder &b);
+    bool relocate(const StaticBytes &made,
+                  OwnedArray<cc::RawRelocation> &relocations);
     void initialize_base(Class base, codegen::gen::Value at,
                          const BaseSubobject &subobject,
                          Optional<Function> constructor,
@@ -302,6 +491,8 @@ class Lowering
     Optional<int64_t> modelled_value(Expression e,
                                      const EvaluationResult &result);
     int64_t held_value(Type type, uint64_t value);
+    uint64_t word_of(Type type, ConstantValue value) const;
+    bool in_one_word(Type type, const EvaluationResult &result) const;
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value three_way(Expression e,
                                   codegen::gen::FunctionBuilder &b);
@@ -320,8 +511,6 @@ class Lowering
         int64_t value = 0;
     };
     OwnedArray<LateConstant> late_constants;
-    bool address_number(Variable v, Expression e, const OwnedBuffer &name,
-                        ObjectLinkage linkage);
     codegen::gen::Value no_value(Type type, codegen::gen::FunctionBuilder &b);
     Optional<int64_t> decided(Expression condition);
     codegen::gen::Value tested(Expression condition,
@@ -340,6 +529,61 @@ class Lowering
     codegen::gen::Value conditional(Expression e, Chosen what,
                                     codegen::gen::FunctionBuilder &b);
     Optional<Expression> chosen_operand(Expression e);
+
+  public:
+    /* (atomic-values.cpp) an atomic object: its bytes, and whether an
+       instruction operates on them */
+    struct AtomicAccess {
+        codegen::gen::Value address;
+        uint64_t size = 4;
+        uint32_t align = 4;
+        bool lock_free = true;
+        bool is_volatile = false;
+        /* [impl.clang]: a builtin's, which calls libatomic's functions of
+           the object's size; a written access calls the generic ones */
+        bool sized = false;
+    };
+
+  private:
+    Optional<codegen::gen::Value>
+    atomic_wide_delta(Expression e, codegen::gen::Value right,
+                      const AtomicAccess &object,
+                      codegen::gen::FunctionBuilder &b);
+    AtomicAccess atomic_access(Type atomic, codegen::gen::Value address) const;
+    codegen::gen::Value atomic_slot(const AtomicAccess &object,
+                                    codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value atomic_sixteen(const char *name,
+                                       CheckedSpan<const WideOperand> given,
+                                       Optional<codegen::gen::Value> out,
+                                       Optional<codegen::gen::Scalar> result,
+                                       codegen::gen::FunctionBuilder &b);
+    static WideOperand sixteen_bytes(codegen::gen::Value at);
+    static WideOperand memory_order(codegen::gen::FunctionBuilder &b);
+    void atomic_combined_floating(const AtomicOperation &operation,
+                                  WideKind kind, codegen::gen::Value old,
+                                  codegen::gen::Value operand,
+                                  codegen::gen::Value made,
+                                  codegen::gen::FunctionBuilder &b);
+    void atomic_load_into(const AtomicAccess &object, codegen::gen::Value to,
+                          codegen::gen::FunctionBuilder &b);
+    void atomic_store_from(const AtomicAccess &object, codegen::gen::Value from,
+                           codegen::gen::FunctionBuilder &b);
+    /* whether the object held `expected`'s bytes and now holds `desired`'s;
+       what it held is left in `expected` */
+    codegen::gen::Value atomic_compare_exchange_from(
+        const AtomicAccess &object, codegen::gen::Value expected,
+        codegen::gen::Value desired, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value atomic_read(Type atomic, codegen::gen::Value address,
+                                    codegen::gen::Scalar scalar,
+                                    codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value read_atomic(Expression glvalue,
+                                    codegen::gen::Scalar scalar,
+                                    codegen::gen::FunctionBuilder &b);
+    Optional<codegen::gen::Value>
+    atomic_delta(Expression e, codegen::gen::Value right,
+                 const AtomicAccess &object, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value atomic_assign(Expression e, codegen::gen::Value &stored,
+                                      codegen::gen::FunctionBuilder &b);
     void discarded_conditional(Expression e, codegen::gen::FunctionBuilder &b);
     /* the two paths of a conditional, for its operands in turn */
     struct ConditionalPaths {
@@ -365,6 +609,14 @@ class Lowering
     codegen::gen::Value
     packed_bit_field_value(DataMember field, codegen::gen::Value at,
                            bool is_volatile, codegen::gen::FunctionBuilder &b);
+    /* a bit-field of an __int128: its value in the object at `out`, and
+       the object at `from` stored in it */
+    void load_wide_bit_field(DataMember field, codegen::gen::Value at,
+                             bool is_volatile, codegen::gen::Value out,
+                             codegen::gen::FunctionBuilder &b);
+    void store_wide_bit_field(DataMember field, codegen::gen::Value at,
+                              codegen::gen::Value from, bool is_volatile,
+                              codegen::gen::FunctionBuilder &b);
     void store_packed_bit_field(DataMember field, codegen::gen::Value at,
                                 codegen::gen::Value value, bool is_volatile,
                                 codegen::gen::FunctionBuilder &b);
@@ -393,13 +645,51 @@ class Lowering
     codegen::gen::Value builtin_call(Expression e,
                                      codegen::gen::FunctionBuilder &b,
                                      Optional<codegen::gen::Value> into);
+    codegen::gen::Value lock_free_query(Expression e,
+                                        codegen::gen::FunctionBuilder &b);
     codegen::gen::Value variadic_argument(Expression e,
                                           codegen::gen::FunctionBuilder &b,
                                           Optional<codegen::gen::Value> into);
-    codegen::gen::Value
-    atomic_call(Expression e,
-                const ScratchFrame<codegen::gen::Value> &arguments,
-                BuiltinCode &code, codegen::gen::FunctionBuilder &b);
+    /* (atomic-operations.cpp) */
+    codegen::gen::Value atomic_call(Expression e,
+                                    codegen::gen::FunctionBuilder &b,
+                                    Optional<codegen::gen::Value> into);
+    codegen::gen::Value atomic_combined(const AtomicOperation &operation,
+                                        codegen::gen::Value old,
+                                        codegen::gen::Value operand,
+                                        codegen::gen::Scalar held,
+                                        codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value atomic_fetch(const AtomicOperation &operation,
+                                     const AtomicAccess &access, Type value,
+                                     codegen::gen::Value operand,
+                                     codegen::gen::Scalar passed,
+                                     Optional<codegen::gen::Value> into,
+                                     codegen::gen::FunctionBuilder &b);
+    void atomic_combined_wide(const AtomicOperation &operation,
+                              codegen::gen::Value old,
+                              codegen::gen::Value operand,
+                              codegen::gen::Value made, bool is_signed,
+                              codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value atomic_fetch_wide(const AtomicOperation &operation,
+                                          const AtomicAccess &access,
+                                          Type value,
+                                          codegen::gen::Value operand,
+                                          Optional<codegen::gen::Value> into,
+                                          codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value atomic_operand_slot(const AtomicAccess &access,
+                                            Expression argument,
+                                            codegen::gen::Value given,
+                                            codegen::gen::FunctionBuilder &b);
+    void atomic_exchange_from(const AtomicAccess &access,
+                              codegen::gen::Value from, codegen::gen::Value to,
+                              codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value atomic_exchange_expected(
+        const AtomicAccess &access, Type value, codegen::gen::Value expected,
+        codegen::gen::Value desired, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value atomic_result(Type value, codegen::gen::Value from,
+                                      uint32_t align,
+                                      Optional<codegen::gen::Value> into,
+                                      codegen::gen::FunctionBuilder &b);
     codegen::gen::Value nan(Expression e, codegen::gen::Value text,
                             codegen::gen::FunctionBuilder &b);
     bool clear_padding(Type type, codegen::gen::Value at,
@@ -506,8 +796,26 @@ class Lowering
         Expression operand;
         codegen::gen::Value right;
         Optional<codegen::gen::Value> old_left;
+        /* (of a _Float16 or __bf16 compound assignment, the operand kept
+           in float, half_operand; a vector's, the slot of its lanes) */
+        Optional<codegen::gen::Value> right_float = none_value;
     };
     Optional<AssignmentState> assignment;
+    /* [ext:gnu_conditional_omitted] the operand of the a ?: b being
+       lowered: its value, or the address of the object it designates */
+    struct CommonState {
+        Expression operand;
+        codegen::gen::Value value;
+    };
+    Optional<CommonState> common;
+    /* the common operand of `conditional`, if it has one, lowered for the
+       condition and the second operand to use; the caller restores
+       `common` */
+    void share_common(Expression conditional, codegen::gen::FunctionBuilder &b);
+    Optional<codegen::gen::Value>
+    library_copy(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value extended_conditional(Expression e,
+                                             codegen::gen::FunctionBuilder &b);
     /* the value the last compound assignment lowered read (E++'s) */
     Optional<codegen::gen::Value> last_old_left;
     /* the function being lowered may use popcnt */
@@ -664,6 +972,9 @@ class Lowering
     bool case_decided = false;
     Optional<Statement> case_taken;
     codegen::gen::Label case_entry;
+    void wide_dispatch(codegen::gen::Value value, Type type,
+                       codegen::gen::Label fallback,
+                       codegen::gen::FunctionBuilder &b);
     void decided_switch(Statement s, uint64_t known, uint32_t mark,
                         codegen::gen::FunctionBuilder &b);
     /* the live objects where the innermost switch jumps */
@@ -1003,9 +1314,5 @@ class Lowering
     /* a refusal in the function being lowered */
     bool failed = false;
 };
-
-/* the virtual bases of `c` in the order its complete object constructor
-   initializes them ([class.base.init]/13.1) */
-void construction_order(Class c, OwnedArray<Class> &out);
 
 } // namespace cplusplus::sema2

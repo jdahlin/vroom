@@ -283,6 +283,11 @@ Equivalence equivalent(const Context &context, Type a, Type b)
         auto fb = b.as_function_type();
         if (!fb || !(fa->qualifiers() == fb->qualifiers()))
             return Equivalence::Different;
+        if (fa->qualifiers().dependent_noexcept &&
+            equivalent(context, context.expression(fa->dependent_exception()),
+                       context.expression(fb->dependent_exception())) !=
+                Equivalence::Same)
+            return Equivalence::Different;
         Equivalence result =
             equivalent(context, fa->return_type(), fb->return_type());
         auto pb = fb->parameter_types().begin();
@@ -297,6 +302,12 @@ Equivalence equivalent(const Context &context, Type a, Type b)
             return Equivalence::Different;
         return result;
     }
+    if (auto aa = a.as_atomic()) {
+        auto ab = b.as_atomic();
+        if (!ab)
+            return Equivalence::Different;
+        return equivalent(context, aa->value(), ab->value());
+    }
     if (auto va = a.as_vector()) {
         auto vb = b.as_vector();
         if (!vb || va->is_extended() != vb->is_extended() ||
@@ -310,17 +321,25 @@ Equivalence equivalent(const Context &context, Type a, Type b)
         return both(sizes, equivalent(context, va->element(), vb->element()));
     }
     /* (b of a form a is not) */
-    if (b.as_vector() || b.as_pointer() || b.as_member_pointer() ||
-        b.as_reference() || b.as_array() || b.as_function_type() ||
-        a.as_template_parameter() || b.as_template_parameter())
+    if (b.as_atomic() || b.as_vector() || b.as_pointer() ||
+        b.as_member_pointer() || b.as_reference() || b.as_array() ||
+        b.as_function_type() || a.as_template_parameter() ||
+        b.as_template_parameter())
         return Equivalence::Different;
     /* [temp.dep.type]: typename Q::name, Q and the name */
     auto na = a.as_dependent_name();
     auto nb = b.as_dependent_name();
     if (na && nb) {
-        if (!(na->name == nb->name))
+        if (!(na->name == nb->name) || na->keyword != nb->keyword ||
+            na->arguments.has_value() != nb->arguments.has_value())
             return Equivalence::Different;
-        return equivalent(context, na->qualifier, nb->qualifier);
+        Equivalence result = equivalent(context, na->qualifier, nb->qualifier);
+        if (na->arguments)
+            result = both(result,
+                          equivalent_arguments(
+                              context, context.specialization(*na->arguments),
+                              context.specialization(*nb->arguments)));
+        return result;
     }
     /* [ext:clang_type_traits]: the same transformation of one type */
     auto ta = a.as_transformation();
@@ -361,7 +380,8 @@ Equivalence equivalent(const Context &context, TemplateArgument a,
 {
     if (a.kind != b.kind || a.expansion != b.expansion)
         return Equivalence::Different;
-    if (a.kind == TemplateArgumentKind::Type)
+    if (a.kind == TemplateArgumentKind::Type ||
+        a.kind == TemplateArgumentKind::DependentTemplate)
         return equivalent(context, context.bound_type(a.type),
                           context.bound_type(b.type));
     if (a.kind == TemplateArgumentKind::Value)

@@ -87,7 +87,7 @@ Analysed<Expression> ExpressionRules::throw_value(Location at,
             trait_value(at, TypeTraitKind::IsAbstract, {asked.data(), 1});
         if (!abstract)
             return abstract.failure();
-        if (abstract->value() != 0)
+        if (abstract->value() != ConstantValue{})
             return context.ill_formed(at, "class.abstract",
                                       "cannot throw an object of abstract "
                                       "type '{}'",

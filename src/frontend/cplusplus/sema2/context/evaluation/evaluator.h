@@ -28,6 +28,22 @@ enum class EvaluationPurpose : uint8_t {
     /* the initial value of an object of static storage duration: as
        Language, and also what clang computes though /5 forbids it */
     StaticObject,
+    /* [impl.clang]: what clang writes into an object of static storage
+       duration that no constant expression initializes: as a condition of
+       the code's, and numbers as pointers and addresses as integers */
+    StaticData,
+};
+
+/* the bytes [impl.clang]'s fold made of an initializer, zeros where
+   nothing was given, and the addresses among them */
+struct StaticBytes {
+    OwnedArray<uint8_t> bytes;
+    struct Address {
+        uint32_t offset = 0;
+        ConstantAddress at;
+        Location where;
+    };
+    OwnedArray<Address> addresses;
 };
 
 enum class EvaluationStatus : uint8_t {
@@ -70,9 +86,10 @@ enum class Violation : uint8_t {
 struct EvaluationResult {
     EvaluationStatus status = EvaluationStatus::Value;
     Violation violation = Violation::None;
-    /* a Value's bits, of the expression's type; a ConstantAddress of a
-       pointer or a glvalue */
-    uint64_t value = 0;
+    /* a Value's, of the expression's type (a ConstantAddress of a
+       pointer or a glvalue); else an Operation's right or only operand,
+       or an EnumerationRange's */
+    ConstantValue value;
     /* the violation's expression; where its note is when that is not the
        expression's own place */
     Optional<Expression> at;
@@ -80,10 +97,11 @@ struct EvaluationResult {
     Optional<DataMember> member, active;
     Optional<Variable> variable;
     Optional<Function> function;
-    /* an Operation's fault and its right or only operand's value; an
-       EnumerationRange's operand */
-    OperationValue operation{};
-    uint64_t operand = 0;
+    /* an Operation's fault, and an Overflow's mathematical value (not an
+       OperationValue: every evaluation's rules hold two of these results,
+       on the stack of each level of an instantiation) */
+    OperationFault fault{};
+    common::Int128 exact = 0;
     /* an EnumerationRange's values */
     uint64_t low = 0, high = 0;
     /* an Unsupported's place and rule, a Stated violation's note */
@@ -104,8 +122,10 @@ inline Type innermost_element(Type type)
 
 /* a value, or none: why is the evaluator's `failure` (in two registers:
    every node evaluated returns one) */
+/* `high`: the second word of a type of two (model/constant-value.h) */
 struct [[nodiscard]] Evaluated {
     uint64_t value = 0;
+    uint64_t high = 0;
     bool known = false;
     explicit operator bool() const
     {
@@ -114,6 +134,10 @@ struct [[nodiscard]] Evaluated {
     ConstantAddress address() const
     {
         return ConstantAddress::from_value(value);
+    }
+    ConstantValue constant() const
+    {
+        return {.low = value, .high = high};
     }
 };
 
@@ -135,6 +159,9 @@ class Evaluator
     /* [impl.clang]: does __builtin_constant_p's operand have a value, the
        const floating variables read too */
     EvaluationResult probe_operand(Expression prvalue);
+    /* [impl.clang]: `init` as the object of `type`, when every part folds
+       (StaticData); false: code is to initialize it */
+    bool static_data(Expression init, Type type, StaticBytes &made);
     /* [dcl.constexpr]/6: the one evaluation of a function without
        parameters, at its definition */
     EvaluationResult definition(Function f, Statement body);
@@ -171,7 +198,7 @@ class Evaluator
     {
         return {trace.data(), trace.size()};
     }
-    uint64_t traced_value(uint32_t i) const
+    ConstantValue traced_value(uint32_t i) const
     {
         return trace_values[i];
     }
@@ -206,12 +233,10 @@ class Evaluator
        value, evaluated first, and its object, which Assigned reads */
     struct Assignment {
         Expression operand;
-        uint64_t right;
+        ConstantValue right;
         Expression object;
         ConstantAddress place;
-        uint64_t before = 0;
-        /* (of a 128-bit type: their high halves) */
-        uint64_t right_high = 0, before_high = 0;
+        ConstantValue before;
     };
     /* the variable whose initializer is evaluated: the object that is to
        be it */
@@ -223,7 +248,7 @@ class Evaluator
        result, or without a value (`failure`) */
     enum class Jump : uint8_t { None, Break, Continue, Return, Failed };
     struct Flow {
-        uint64_t value = 0;
+        ConstantValue value;
         Jump jump = Jump::None;
     };
 
@@ -253,7 +278,7 @@ class Evaluator
     }
     /* an operation's value, or its fault at `at` */
     Evaluated operated(Expression at, const OperationValue &result,
-                       uint64_t operand);
+                       ConstantValue operand);
     Evaluated out_of_steps();
     /* a read of an object without a value, by `at` */
     [[gnu::cold]] Evaluated uninitialized(Expression at, ConstantAddress from);
@@ -267,7 +292,8 @@ class Evaluator
         failure.place = place;
         return {};
     }
-    template <class Run> EvaluationResult outermost(Run run);
+    /* (`two_words`: the result is a value of a type of two words) */
+    template <class Run> EvaluationResult outermost(bool two_words, Run run);
 
     /* ---- values (expression.cpp) ---- */
     Evaluated prvalue(Expression e);
@@ -283,22 +309,24 @@ class Evaluator
     }
     Evaluated read(Expression glvalue);
     Evaluated conversion(Expression e);
-    Evaluated within_enumeration(Expression conversion, uint64_t operand,
-                                 uint64_t converted);
+    Evaluated within_enumeration(Expression conversion, ConstantValue operand,
+                                 ConstantValue converted);
     Evaluated binary(Expression e);
-    Evaluated three_way(Expression e, Evaluated left, Evaluated right);
+    Evaluated three_way(Expression e, ConstantValue left, ConstantValue right);
     Evaluated probe(Expression e);
     Evaluated discard(Expression e);
-    /* ---- 128-bit integers (wide.cpp) ---- */
-    Evaluated wide(common::Int128 whole);
-    Evaluated narrow(uint64_t bits, Type type);
-    common::Int128 whole(Evaluated evaluated, Type type) const;
-    bool fits(uint64_t value, Type type) const;
-    Evaluated wide_conversion(Expression e, Evaluated operand);
-    Evaluated wide_binary(Expression e, common::Int128 left,
-                          common::Int128 right);
-    Evaluated wide_unary(Expression e, common::Int128 operand);
-    [[gnu::cold]] Evaluated wide_overflow(Expression e);
+    /* ---- values of two words (model/constant-value.h) ---- */
+    static Evaluated valued(ConstantValue v)
+    {
+        return {.value = v.low, .high = v.high, .known = true};
+    }
+    /* the value of `type`: no high word where the type has one alone */
+    static ConstantValue held(Evaluated evaluated, Type type)
+    {
+        if (has_two_words(type.representation()))
+            return evaluated.constant();
+        return ConstantValue::of(evaluated.value);
+    }
     /* ---- pointers (pointer.cpp) ---- */
     Evaluated pointer_binary(Expression e, uint64_t left, uint64_t right);
     Evaluated member_pointers_equal(Expression comparison, uint64_t left,
@@ -348,7 +376,8 @@ class Evaluator
     Evaluated load_bytes(Expression at, const ConstantView &from,
                          ConstantAddress place, Type type,
                          Optional<DataMember> bit_field);
-    bool store(Expression at, ConstantAddress to, Type type, uint64_t stored,
+    bool store(Expression at, ConstantAddress to, Type type,
+               ConstantValue stored,
                Optional<DataMember> bit_field = none_value);
     /* `to` may be modified (/5.16), by `at` */
     bool modifiable(Expression at, ConstantAddress to);
@@ -357,7 +386,11 @@ class Evaluator
     bool no_source(Expression e);
     bool castable(Expression at, Type type, bool from);
     /* (`before`: the object's value until then) */
-    Evaluated assign(Expression e, uint64_t &before);
+    Evaluated assign(Expression e, ConstantValue &before);
+    /* ... of a target that may be one of two bit-fields: the object chosen,
+       and `field` its bit-field, none when it is none */
+    Evaluated locate_field(Expression glvalue, bool reads,
+                           Optional<DataMember> &field);
     Evaluated assign_class(Expression e, Class c);
     /* a variable of constant value, its bits */
     Evaluated variable_value(Expression name, Variable variable);
@@ -407,7 +440,7 @@ class Evaluator
     Evaluated lane(Expression at, ConstantAddress vector, VectorType type,
                    uint32_t i);
     bool store_lane(Expression at, ConstantAddress vector, VectorType type,
-                    uint32_t i, uint64_t stored);
+                    uint32_t i, ConstantValue stored);
     Evaluated vector_value(Expression e);
     bool vector_lanes(ConstantAddress place, VectorType type, Expression e,
                       bool &made);
@@ -446,11 +479,16 @@ class Evaluator
     Optional<Extent> value_extent(ConstantAddress at, Type root, Type pointee);
     Optional<Extent> pointer_extent(Expression pointer);
     Evaluated object_size(Expression call);
+    /* __atomic_always_lock_free, __atomic_is_lock_free,
+       __c11_atomic_is_lock_free */
+    Evaluated lock_free_query(Expression call, BuiltinId id);
     Evaluated unknown_size(Expression call, Expression pointer, uint64_t kind);
     /* (builtin-arithmetic.cpp) */
-    Optional<uint64_t>
+    Optional<common::UInt128>
     arithmetic_builtin(Expression call, BuiltinId id,
-                       CheckedSpan<const uint64_t> operands) const;
+                       CheckedSpan<const common::UInt128> operands,
+                       CheckedSpan<const common::UInt128> floats) const;
+    Evaluated signed_magnitude(Expression call, BuiltinId id);
     /* a call of `f` for the object `object`, with the arguments of
        `call` when it has them; `bound`: the parameters made already */
     Evaluated invoke(Expression call, Function f, ConstantAddress object,
@@ -484,6 +522,30 @@ class Evaluator
         return {.jump = Jump::Failed};
     }
 
+    bool fold_part(Expression e, Type type, uint64_t offset, StaticBytes &made);
+    bool fold_value(Expression e, Type type, uint64_t offset,
+                    StaticBytes &made);
+    EvaluationResult fold_leaf(Expression e);
+    /* [impl.clang]: a pointer may be a number (StaticData) */
+    bool numbers() const
+    {
+        return purpose == EvaluationPurpose::StaticData;
+    }
+    ConstantAddress number_address(uint64_t number)
+    {
+        if (!number)
+            return {};
+        return ConstantAddress::of_number(memory.number_index(number));
+    }
+    /* the number a pointer to no object is */
+    Optional<uint64_t> number_of(ConstantAddress at) const
+    {
+        if (at.is_null())
+            return uint64_t{0};
+        if (at.base() != Base::Null)
+            return none_value;
+        return memory.number_at(at.number() - 1);
+    }
     bool folding() const
     {
         return purpose == EvaluationPurpose::Folding;
@@ -504,9 +566,7 @@ class Evaluator
     uint32_t temporary_count = 0;
     EvaluationResult failure;
     OwnedArray<TracedCall> trace;
-    OwnedArray<uint64_t> trace_values;
-    /* the high half of the last value of a 128-bit type evaluated */
-    uint64_t high_half = 0;
+    OwnedArray<ConstantValue> trace_values;
     Frame frame;
     /* the active calls, and the calls and statements since the outermost */
     uint32_t depth = 0;
@@ -520,6 +580,19 @@ class Evaluator
        is not usable in constant expressions: evaluated when it runs */
     bool dynamic_initializer = false;
     Optional<Assignment> assigning;
+    /* the bit-field the last assignment to a conditional chose */
+    Optional<DataMember> chosen_field;
+    /* [ext:gnu_conditional_omitted] the operand of the a ?: b being
+       evaluated: its value, or the address of the object it designates */
+    struct Common {
+        Expression operand;
+        Evaluated made;
+    };
+    Optional<Common> common;
+    /* the common operand of `conditional`, if it has one, evaluated for
+       the condition and the second operand to use; the caller restores
+       `common` */
+    Evaluated share_common(Expression conditional);
     Optional<Initializing> initializing;
     /* (clang's -fconstexpr-depth and -fconstexpr-steps defaults) */
     static constexpr uint32_t depth_limit = 512;

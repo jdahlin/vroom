@@ -101,7 +101,7 @@ class SimpleTypeKeywords
    closing brace, the value kept as the model keeps one of that type (a
    signed one sign-extended) */
 struct EnumeratorValue {
-    uint64_t value = 0;
+    ConstantValue value;
     FundamentalType type = FundamentalType::Int;
     /* [temp.dep.constexpr]: not known in a template, and what an
        instantiation finds it from (none: the previous one's) */
@@ -205,6 +205,9 @@ struct MemberFunctionBody {
     Function function;
     FunctionParameters parameters;
     syntax::FunctionBody body;
+    /* [class.friend]/7: a friend defined in a class is in its lexical
+       scope, which its function's scope (the namespace) is not */
+    Optional<Scope> lexical;
 };
 
 /* [class.mem]/10: a default member initializer, analysed once its class
@@ -300,6 +303,10 @@ class DeclarationRules
     /* [temp.inst]/3: a class template's member enumeration, instantiated */
     Checked instantiated_enumeration(Substitution &substitution,
                                      Enumeration pattern);
+    /* ... and its enumerator-list's */
+    Checked member_enumeration_definition(EnumSpecifier written);
+    Checked instantiated_enumerators(Substitution &substitution,
+                                     Enumeration made, Enumeration pattern);
     /* [stmt.pre]/4: the variable a condition declares, in the current
        scope */
     Analysed<Variable> condition_variable(ConditionDeclaration written);
@@ -386,6 +393,7 @@ class DeclarationRules
                         const TemplateConstraints &constraints);
     /* [dcl.enum]/3 */
     Checked opaque_enum_declaration(OpaqueEnumDeclaration written);
+    Checked enumerator_list(EnumSpecifier written, Enumeration e);
     /* (`member`: in a member-specification, the access its
        using-declarators get, [class.access]/1, and whether an
        access-specifier wrote it) */
@@ -396,13 +404,19 @@ class DeclarationRules
     /* [namespace.udecl]: a using-declaration outside a class */
     Checked using_declaration(UsingDeclaration written);
     Checked using_directive(UsingDirective written);
+    Analysed<Enumeration>
+    enumeration_of_template_id(ElaboratedEnumSpecifier written);
+    Checked enumerators_used(Enumeration named, Location at,
+                             Optional<MemberAccessGiven> member);
     Checked namespace_alias_definition(NamespaceAliasDefinition written);
     /* ... in a member-specification */
     Checked member_using_declaration(UsingDeclaration written,
                                      MemberAccessGiven access);
     /* [temp.inst]/3: `member`, a using-declarator of the pattern, of the
        base class `base` of `made`, whose scope is current */
-    Checked instantiated_using(Class made, Declaration member, Type qualifier);
+    Checked instantiated_using(Class made, Declaration member, Type qualifier,
+                               Optional<Type> converts_to);
+    Type converting_qualifier(Type qualifier, Name name, Type to);
     /* [namespace.udecl]/14: a base's function template that `t`, just
        declared in this class, is equivalent to is hidden */
     Checked hide_equivalent_templates(Location at, Template t);
@@ -471,12 +485,26 @@ class DeclarationRules
                                   SyntaxElement at,
                                   ScratchFrame<TemplateArgument> *out,
                                   bool leading = false);
+    /* [temp.dep]: the name `written` as a member of the dependent type
+       `qualifier` (the placeholder: of a dependent object), a
+       DependentName type */
+    Analysed<Type> written_member_name(Type qualifier,
+                                       syntax::UnqualifiedName written);
+    /* [temp.arg]/1: the arguments `list` of a template-id whose template
+       is not known yet (a name of a dependent type or object), each read
+       by its written form, kept as one list
+       (Specializations::pack) */
+    Analysed<SpecializationIndex> dependent_arguments(SyntaxElement list);
+    /* [dcl.type.decltype]/1 */
+    Analysed<Type> decltype_specifier(DecltypeSpecifier written);
     /* [temp.names]/1: the class a class template's template-id names */
     Analysed<Type> template_id_type(SimpleTemplateId written);
     Analysed<Type> template_id_type(SimpleTemplateId written, Template of);
     /* [dcl.type.simple]: the type one simple-type-specifier names (of
        [expr.type.conv]) */
     Analysed<Type> simple_type_specifier(SyntaxElement written);
+    /* [ext:clang_atomic]: _Atomic(`value`), or its error at `written` */
+    Analysed<Type> atomic_type(SyntaxElement written, Type value);
     Analysed<FunctionParameters> parameter_clause(SyntaxRef written,
                                                   FunctionParameters list);
     /* [expr.prim.req.type]/1: the type a type-requirement names */
@@ -599,7 +627,11 @@ class DeclarationRules
     Analysed<Type> specified_type(SyntaxRef written, bool declarators,
                                   Optional<DeclSpecifiers &> specifiers,
                                   AttributeEffects::VectorSize &vector,
+                                  SyntaxElement &atomic,
                                   Optional<uint32_t &> alias_alignment);
+    /* [ext:clang_atomic] (atomic-type.cpp) */
+    Analysed<Type> atomic_specifier(ClangAtomicTypeSpecifier written);
+    Analysed<Type> atomic_qualified(SyntaxElement written, Type type);
     /* [dcl.type.class.deduct]/1: where the template-name of a class template
        is a placeholder for a class deduced */
     bool deduces_class = false;
@@ -674,6 +706,7 @@ class DeclarationRules
     Analysed<Type> function_type(SyntaxElement at, Type returns,
                                  FunctionParameters parameters);
     Failed exception_specification_mismatch(SyntaxElement id, Function earlier);
+    static SyntaxElement defined_type(syntax::DeclSpecifierSeq written);
     /* (`adjoining`: an ellipsis follows without a comma; whether it
        declares a pack) */
     Analysed<bool> parameter_declaration(syntax::ParameterDeclaration written,
@@ -777,8 +810,6 @@ class DeclarationRules
     Analysed<Expression> initial_value(InitializationRules &initialization,
                                        Type type, Optional<Expression> analysed,
                                        SyntaxElement initializer);
-    /* [dcl.type.decltype]/1 */
-    Analysed<Type> decltype_specifier(DecltypeSpecifier written);
     /* [ext:gnu_typeof] */
     Analysed<Type> typeof_specifier(SyntaxElement written);
     /* [dcl.type.auto.deduct]/2.2: E, a deduced variable's initializer */
@@ -928,7 +959,9 @@ class DeclarationRules
                                             bool using_enum);
     Analysed<Enumeration> enumeration_head(const syntax::EnumHeadParts &head,
                                            bool defining);
-    Analysed<FundamentalType> enum_base(SyntaxElement base, bool scoped);
+    Analysed<FundamentalType> enum_base(SyntaxElement base, bool scoped,
+                                        Optional<Type> &dependent);
+    Analysed<FundamentalType> underlying_of(Type named, Location at);
     Analysed<Type> qualified_type_name(SimpleTypeName written);
     Analysed<Type> typename_specifier(TypenameSpecifier written);
     Analysed<Type> type_named_in(NestedNameSpecifier qualifier,
@@ -953,15 +986,43 @@ class DeclarationRules
        class is complete) */
     Optional<MemberFunctionBody>
     member_template(syntax::TemplateDeclaration written);
+    void add_visibility(Declaration declared, const AttributeEffects &effects);
     Checked explicit_instantiation(ExplicitInstantiation written);
     Analysed<Class> class_body(syntax::ClassSpecifier written, Class defined);
-    Checked explicit_specialization(ExplicitSpecialization written);
+    /* (in a class, a function's definition waits for the class to be
+       complete: `body`) */
+    Checked explicit_specialization(ExplicitSpecialization written,
+                                    Optional<MemberFunctionBody> &body);
+    Checked explicit_class_specialization(
+        SyntaxElement class_keyword, Optional<syntax::ClassSpecifier> written,
+        NestedNameSpecifier qualifier, SimpleTemplateId id);
+    Checked explicit_member_class_specialization(
+        SyntaxElement class_keyword, Optional<syntax::ClassSpecifier> written,
+        NestedNameSpecifier qualifier, SyntaxElement id);
+    Analysed<LookupResult> class_specialized(NestedNameSpecifier qualifier,
+                                             Name name, SyntaxElement at);
     Checked
-    explicit_class_specialization(SyntaxElement class_keyword,
-                                  Optional<syntax::ClassSpecifier> written,
-                                  SimpleTemplateId id);
-    Checked explicit_function_specialization(FunctionDefinition written);
+    explicit_function_specialization(FunctionDefinition written,
+                                     Optional<MemberFunctionBody> &deferred);
+    Checked template_headers(Scope member_of, bool templated, SyntaxElement at);
+    Checked explicit_type_specialization(syntax::DeclSpecifierSeq specifiers,
+                                         SyntaxElement at);
+    Checked
+    explicit_enumeration_specialization(const syntax::EnumHeadParts &head,
+                                        Optional<EnumSpecifier> written);
     Checked explicit_specialization_declaration(SimpleDeclaration written);
+    /* the parts of an explicit specialization's one declarator */
+    struct SpecializationDeclarator {
+        SyntaxElement declarator, initializer, gnu;
+    };
+    Checked explicit_member_specialization_declaration(
+        syntax::MemberSimpleDeclaration written,
+        const ScratchFrame<SyntaxElement> &declarators);
+    Checked
+    specialization_declarator(syntax::DeclSpecifierSeq written_specifiers,
+                              AttributeSpecifierSeq attributes,
+                              const SpecializationDeclarator &parts,
+                              SyntaxElement written);
     Analysed<Scope> specialized_in(SyntaxElement declarator);
     Analysed<Function> specialized_function(const DeclaratorMeaning &meaning,
                                             const DeclSpecifiers &specifiers);
@@ -991,6 +1052,10 @@ class DeclarationRules
     partial_specialization(Template of, SimpleTemplateId id,
                            const ScratchFrame<TemplateParameter> &parameters,
                            const TemplateConstraints &constraints);
+    Checked const_initialized(SyntaxElement id, Type type,
+                              ConstexprKind constexpr_kind);
+    Checked may_instantiate(SyntaxElement at, Declaration named,
+                            Explicitly before, bool qualified, bool definition);
     /* variable-template.cpp: [temp.pre]/3 a variable template or static
        data member template, a partial specialization of one ([temp.class.
        spec]), an explicit specialization ([temp.expl.spec]) and an
@@ -1034,12 +1099,13 @@ class DeclarationRules
         Optional<Function> chosen;
         uint32_t matches = 0;
     };
-    Analysed<NamedSpecialization>
-    named_specialization(const DeclaratorMeaning &meaning,
-                         Optional<SpecializationDeclared> own,
-                         Optional<Scope> here);
+    Analysed<NamedSpecialization> named_specialization(
+        const DeclaratorMeaning &meaning, Optional<SpecializationDeclared> own,
+        Optional<Scope> here,
+        Optional<CheckedSpan<const TemplateArgument>> made = {});
     static bool in_namespace_of(Scope here, Declaration d);
     bool specializes_member_template() const;
+    bool respecializes(Template earlier) const;
     Checked specialized_member(const DeclaratorMeaning &meaning,
                                CheckedSpan<const Declaration> found,
                                NamedSpecialization &named);
@@ -1060,6 +1126,10 @@ class DeclarationRules
         bool definition, SyntaxElement initializer = SyntaxElement());
     void member_function_definition(syntax::FunctionDefinition written,
                                     ScratchFrame<MemberFunctionBody> *bodies);
+    Checked
+    static_overload_allowed(const DeclaratorMeaning &meaning,
+                            const ScratchFrame<TemplateParameter> &parameters,
+                            bool is_static);
     Checked function_template_alone(const DeclaratorMeaning &meaning,
                                     const TemplateConstraints &constraints);
     void constructor_declaration(syntax::MemberSimpleDeclaration written);
@@ -1068,6 +1138,9 @@ class DeclarationRules
                                        ConstexprSpecifier constexpr_,
                                        bool static_,
                                        VirtualSpecifiers virtuals = {});
+    Checked template_overloads_by_object(
+        SyntaxElement id, Template earlier, const DeclaratorMeaning &meaning,
+        const ScratchFrame<TemplateParameter> &parameters);
     Checked overloads_by_object(SyntaxElement id, Function earlier,
                                 ParameterList parameters, bool static_);
     /* [class.virtual]: whether the member function `f` is virtual, the
@@ -1088,13 +1161,24 @@ class DeclarationRules
     Analysed<Function> friend_function(const DeclaratorMeaning &meaning,
                                        Class befriending,
                                        const DeclSpecifiers &flags);
-    Analysed<Class> friend_class(syntax::ElaboratedClassSpecifier written);
+    Analysed<Type> friend_class(syntax::ElaboratedClassSpecifier written);
+    Checked
+    friend_template_defaults(const ScratchFrame<TemplateParameter> &parameters,
+                             bool definition);
     /* [temp.friend]: `template<...> friend class X;`, X a class template
        declared before */
     void
     friend_class_template(syntax::DeclSpecifierSeq specifiers,
                           const ScratchFrame<TemplateParameter> &parameters,
                           const TemplateConstraints &constraints);
+    void qualified_friend_class_template(
+        Class befriending, syntax::ElaboratedClassSpecifier written,
+        const ScratchFrame<TemplateParameter> &parameters,
+        const TemplateConstraints &constraints);
+    void
+    befriend_class_template(Class befriending, Template found, SyntaxElement id,
+                            const ScratchFrame<TemplateParameter> &parameters,
+                            const TemplateConstraints &constraints);
     Optional<MemberFunctionBody>
     friend_function_template(const DeclaratorMeaning &meaning,
                              Optional<Scope> region,
@@ -1106,6 +1190,14 @@ class DeclarationRules
                               const ScratchFrame<TemplateParameter> &parameters,
                               const TemplateConstraints &constraints,
                               bool definition, bool of_template);
+
+  public:
+    Checked direct_base(Class derived, Class base, Location at);
+    /* [temp.inst]/3 (friends.cpp) */
+    Checked instantiated_friend(Substitution &substitution, Class made,
+                                Declaration member);
+
+  private:
     /* [class.dtor]/15: the destructors a destructor of `c` invokes are
        accessible */
     Checked subobject_destructors(Class c);
@@ -1114,6 +1206,22 @@ class DeclarationRules
     Checked bit_field(const syntax::MemberDeclaratorParts &parts, Type type,
                       const DeclSpecifiers &flags,
                       const SymbolAttributes &asked);
+    Analysed<Expression>
+    bit_field_width(const syntax::MemberDeclaratorParts &parts);
+
+  public:
+    Analysed<Optional<int64_t>> width_value(Location at, Expression prvalue);
+
+  private:
+    Checked unnamed_bit_field(const syntax::MemberDeclaratorParts &parts,
+                              Type type, const DeclSpecifiers &flags,
+                              const SymbolAttributes &asked);
+
+  public:
+    Checked check_bit_field(Location at, Name name, Type type,
+                            Optional<int64_t> width);
+
+  private:
     Checked bit_field_effects(const AttributeEffects &effects);
     /* [class.union.anon] (rules/class/anonymous-unions.cpp): the unnamed
        object of `type`, the class of the class-specifier
@@ -1127,20 +1235,21 @@ class DeclarationRules
        a default member initializer */
     Checked one_variant_initializer(
         Class defined, const OwnedArray<DeferredInitializer> &initializers);
-    Checked default_member_initializer(Class of,
-                                       const DeferredInitializer &deferred);
+    Checked default_member_initializer(const DeferredInitializer &deferred);
+    void constexpr_defaulted(Class of);
     void member_declarator(SyntaxElement member, SyntaxElement requires_clause,
                            Type type, const DeclSpecifiers &flags);
     Analysed<DataMember> data_member(SyntaxElement id, Type type,
                                      bool mutable_);
     /* [temp.param] */
     /* [temp.arg]: one template-argument, for `of`'s parameter `i` */
-    Checked template_argument(Template of, uint32_t i, SyntaxElement argument,
-                              bool unknown,
+    Checked template_argument(Optional<Template> of, uint32_t i,
+                              SyntaxElement argument, bool unknown,
                               ScratchFrame<TemplateArgument> &out);
     Analysed<TemplateParameterKind> written_form(SyntaxElement argument);
     /* [temp.arg.template]/1: the template a template-argument names */
-    Analysed<Template> template_template_argument(SyntaxElement written);
+    Analysed<TemplateArgument>
+    template_template_argument(SyntaxElement written);
     Checked
     template_template_parameter(syntax::TypeParameter written,
                                 TemplateParameter parameter,
@@ -1171,8 +1280,8 @@ class DeclarationRules
     Analysed<bool> own_head(QualifiedRegion region, SyntaxElement at);
     Checked static_outside_class(const DeclSpecifiers &specifiers);
     Checked function_template_storage(const DeclSpecifiers &specifiers);
-    Checked template_linkage(Template declared, Function pattern, bool static_,
-                             bool first);
+    Checked template_redeclared(Template declared, Function pattern,
+                                const DeclSpecifiers &specifiers, bool first);
     Scope head_scope(Scope target);
     void
     qualified_class_template(syntax::ClassSpecifier written, ClassHeadName name,
@@ -1195,6 +1304,8 @@ class DeclarationRules
     template_named(SyntaxElement id, DeclarationKind templated,
                    const ScratchFrame<TemplateParameter> &parameters,
                    const TemplateConstraints &constraints, bool definition);
+    Checked template_default_arguments(const DeclaratorMeaning &meaning,
+                                       Optional<Template> earlier);
     /* [temp.over.link]/7: the function template a declaration with this
        template-head and declarator declares: an equivalent one declared
        before, or a new one, which overloads the others of the name */
@@ -1209,7 +1320,9 @@ class DeclarationRules
     Equivalence equivalent_function_template(
         Template earlier, const DeclaratorMeaning &meaning,
         const ScratchFrame<TemplateParameter> &parameters,
-        const TemplateConstraints &constraints);
+        const TemplateConstraints &constraints, bool returns = true);
+    Checked
+    parameters_distinct(const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.param]/14 */
     Checked defaults_in_order(const ScratchFrame<TemplateParameter> &parameters,
                               Optional<Template> earlier = none_value);
@@ -1234,8 +1347,18 @@ class DeclarationRules
     Analysed<Scope> declarator_qualifier(QualifiedId written,
                                          bool befriends = false);
     Failed unmatched_friend(SyntaxElement id, Name name);
+    bool defines_no_default(const DeclaratorMeaning &meaning);
     void friend_member(SyntaxElement written, SyntaxElement id, Type type,
                        const DeclSpecifiers &flags);
+    Checked friend_arguments(const DeclaratorMeaning &meaning, Scope region,
+                             bool dependent_class,
+                             OwnedArray<TemplateArgument> &given);
+    Failed unmatched(SyntaxElement id, const DeclaratorMeaning &meaning,
+                     Scope region);
+    Analysed<Optional<Function>>
+    befriend_named(Class befriending, Scope region, bool of_region,
+                   const DeclaratorMeaning &meaning, SyntaxElement id,
+                   Optional<CheckedSpan<const TemplateArgument>> given);
     /* [dcl.meaning]/1: "When the declarator-id is qualified, the
        declaration shall refer to a previously declared member of the
        class or namespace to which the qualifier refers": clang's errors
@@ -1266,6 +1389,9 @@ class DeclarationRules
     /* [temp.expl.spec]/17: the "template <>" of the explicit specialization
        being analysed (none: an explicit instantiation) */
     uint32_t specialization_heads = 0;
+    /* ... and a member template of a class template's specialization is
+       being declared by it */
+    bool specializing_member_template = false;
     /* the name a function's declarator-id declares (a constructor's,
        [class.ctor]/1) */
     Name declared_name(SyntaxElement id);
@@ -1330,6 +1456,7 @@ class DeclarationRules
                                const OwnedArray<DeferredDefault> &deferred);
     /* [dcl.fct.default]/4: a redeclaration's default arguments added to
        `function`'s */
+    bool is_memcpy(Function declared);
     Checked merge_default_arguments(Function function,
                                     FunctionParameters redeclared);
 };

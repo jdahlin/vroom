@@ -3,7 +3,6 @@
  * is.
  */
 #include "context.h"
-#include "x86-header-functions.h"
 #include "class-layout.h"
 #include "evaluation/subobject.h"
 #include "overriders.h"
@@ -142,7 +141,7 @@ void ExpressionNode::returns(Type result)
 }
 
 LvalueToRvalue::LvalueToRvalue(Expression glvalue)
-    : ExpressionNode(glvalue.where(), glvalue.type().unqualified(),
+    : ExpressionNode(glvalue.where(), glvalue.type().loaded_type(),
                      ValueCategory::Prvalue, ExpressionKind::LvalueToRvalue,
                      {.lvalue_to_rvalue = {.glvalue = glvalue.index()}})
 {
@@ -193,12 +192,22 @@ void Context::initialize_variable(Variable variable, Expression initializer)
         record.constant = ConstantState::Dependent;
 }
 
+void Context::await_member_initializer(DataMember member)
+{
+    mark_member_initialized(*member.scope().owner()->as_class());
+    Storage::DeclarationRecord &d = storage.declarations[member.index()];
+    storage.variables[d.detail.variable_record()].instantiation =
+        Instantiation::Used;
+}
+
 void Context::default_member_initializer(DataMember member,
                                          Expression initializer)
 {
     Storage::DeclarationRecord &d = storage.declarations[member.index()];
     storage.variables[d.detail.variable_record()].initializer =
         initializer.index();
+    storage.variables[d.detail.variable_record()].instantiation =
+        Instantiation::NotBegun;
     /* [class.default.ctor]/3.3, and /3.4 of each class an anonymous union
        or struct with the member is in */
     Class enclosing = *member.scope().owner()->as_class();
@@ -383,7 +392,8 @@ void Context::publish(DeclarationIndex made)
     Storage::DeclarationRecord &record = storage.declarations[made];
     /* (a using-declarator of a known base introduced what it names, one of
        constructors no name) */
-    bool named = record.detail.kind() != DeclarationKind::StaticAssert;
+    bool named = record.detail.kind() != DeclarationKind::StaticAssert &&
+                 record.detail.kind() != DeclarationKind::Friend;
     if (auto using_ = Declaration(storage, made).as_base_using())
         named = !using_->resolved && !using_->constructors;
     if (named)
@@ -604,12 +614,6 @@ Function Context::declare_function(Location at, Name name, Type returns,
                 f->parameters() == parameter_list(parameters))
                 hide_using(it.entry().introduction());
     }
-    if (c_language) {
-        size_t length = 0;
-        const char *spelled = spelling(name, &length);
-        storage.functions[record].header_instruction = x86_header_operation(
-            {spelled, length}, parameter_list(parameters).size());
-    }
     return Function(storage,
                     declare(name, at,
                             {.detail = DeclarationDetail::function(record),
@@ -709,10 +713,13 @@ Optional<Function> Context::hidden_friend(Scope target, Name name,
     for (Optional<DeclarationIndex> d = storage.scopes[target.index()].hidden;
          d; d = storage.declarations[*d].next) {
         auto function = Declaration(storage, *d).as_function();
-        /* ([temp.friend]/9: a constrained one is its class's alone) */
+        /* ([temp.friend]/9: a constrained one is its class's alone, and a
+           class template's definition declares nothing before a
+           specialization of it) */
         if (function && function->name() == name &&
             function->parameters() == parameters &&
-            !function->trailing_requires_clause())
+            !function->trailing_requires_clause() &&
+            !function->is_befriended_pattern())
             return function;
     }
     return none_value;
@@ -790,10 +797,12 @@ Context::next_hidden_friend(Name name, Optional<FriendIndex> &cursor) const
         cursor = f.next;
         const Storage::DeclarationRecord &d = storage.declarations[f.friend_];
         Declaration friend_(storage, f.friend_);
-        /* (a template with no pattern only records a friendship) */
+        /* (a template with no pattern only records a friendship, and a
+           friend specialization is its template's to find) */
         auto t = friend_.as_template();
+        auto function = friend_.as_function();
         if (d.hidden && d.name == name &&
-            (friend_.as_function() || (t && t->pattern())))
+            ((function && !function->specialization()) || (t && t->pattern())))
             return friend_;
     }
     return none_value;
@@ -852,8 +861,11 @@ Type Context::function_type(Type returns, FunctionParameters list)
     ScratchFrame<Type> types(scratch);
     for (Parameter parameter : parameter_list(list))
         types.append(parameter.type.unqualified());
+    Optional<ExpressionIndex> condition;
+    if (parameter_list(list).exception_state() == ExceptionState::Dependent)
+        condition = parameter_list(list).dependent_exception().index();
     return Type::function_of(storage, returns, types.span(),
-                             parameter_list(list).qualifiers());
+                             parameter_list(list).qualifiers(), condition);
 }
 
 Type Context::pointer_to_throwing(FunctionType function)
@@ -1304,10 +1316,19 @@ Enumeration Context::declare_enumeration(Location at, Name name, bool scoped,
 }
 
 Enumerator Context::declare_enumerator(Location at, Name name, Enumeration of,
-                                       FundamentalType initial, uint64_t value)
+                                       FundamentalType initial,
+                                       ConstantValue value)
 {
-    EnumeratorRecordIndex record = storage.enumerators.append(
-        {.enumeration = of.index(), .initial = initial, .value = value});
+    /* ([dcl.enum]/5: before the closing brace its type is `initial`) */
+    bool wide = has_two_words(initial);
+    uint64_t kept = value.low;
+    if (wide)
+        kept = storage.wide_constants.intern(value);
+    EnumeratorRecordIndex record =
+        storage.enumerators.append({.enumeration = of.index(),
+                                    .initial = initial,
+                                    .wide = wide,
+                                    .value = kept});
     DeclarationIndex made =
         declare(name, at,
                 {.detail = DeclarationDetail::enumerator(record),
@@ -1339,6 +1360,16 @@ void Context::pattern_enumerator(Enumerator declared,
         .enumerations[storage.declarations[of.index()]
                           .detail.enumeration_record()]
         .dependent = true;
+    storage.compound_types.depend_on(of.index());
+}
+
+void Context::depend_on_base(Enumeration of, Type base)
+{
+    Storage::EnumerationRecord &record =
+        storage.enumerations[storage.declarations[of.index()]
+                                 .detail.enumeration_record()];
+    record.dependent_base = base.stored();
+    record.dependent = true;
     storage.compound_types.depend_on(of.index());
 }
 
@@ -1379,7 +1410,26 @@ void Context::make_bit_field(DataMember member, uint8_t width)
 
 bool Context::lays_out_bit_fields() const
 {
-    return width(FundamentalType::LongInt) == 64;
+    return width(FundamentalType::LongInt) == 64 || microsoft_layout();
+}
+
+void Context::declare_unnamed_bit_field(Class of, const UnnamedBitField &field)
+{
+    UnnamedBitFieldRecord record{.type = field.type.stored(),
+                                 .before = storage.declarations.next(),
+                                 .alignment = field.alignment,
+                                 .width = field.width,
+                                 .packed = field.packed,
+                                 .next = storage.unnamed_bit_fields.next(),
+                                 .dependent_width = field.dependent_width};
+    auto added = storage.unnamed_bit_fields.append(record);
+    Storage::ClassRecord &c = get_record(of);
+    if (auto last = c.last_unnamed_bit_field) {
+        storage.unnamed_bit_fields[added].next =
+            storage.unnamed_bit_fields[*last].next;
+        storage.unnamed_bit_fields[*last].next = added;
+    }
+    c.last_unnamed_bit_field = added;
 }
 
 void Context::name_for_linkage(Declaration unnamed, Name name)
@@ -1470,6 +1520,45 @@ void Context::keep_static_assert(Location at, MemberAssertion assertion)
              .internal = false});
 }
 
+void Context::keep_friend(Location at, DependentFriend friend_,
+                          CheckedSpan<const TemplateArgument> arguments)
+{
+    friend_.arguments = arguments.size();
+    Run<TemplateArgument> run{.first = storage.template_arguments.next(),
+                              .count = friend_.arguments};
+    for (const TemplateArgument &argument : arguments)
+        storage.template_arguments.append(argument);
+    DependentFriendRecord record{.written = friend_.written,
+                                 .arguments = run,
+                                 .written_token = friend_.written_token,
+                                 .qualified = friend_.qualified,
+                                 .inline_ = friend_.inline_};
+    if (friend_.type)
+        record.type = friend_.type->stored();
+    if (friend_.qualifier)
+        record.qualifier = friend_.qualifier->stored();
+    if (friend_.pattern)
+        record.pattern = friend_.pattern->index();
+    if (friend_.region)
+        record.region = friend_.region->index();
+    declare(Name(0), at,
+            {.detail = DeclarationDetail::friend_declaration(
+                 storage.dependent_friends.append(record)),
+             .defined = true,
+             .internal = false});
+}
+
+Function Context::friend_pattern(Scope target, Location at, Name name,
+                                 Type returns, FunctionParameters parameters,
+                                 ConstexprKind constexpr_kind)
+{
+    FunctionRecordIndex record =
+        function_record(returns, parameters, false, constexpr_kind);
+    return {storage,
+            create(name, at, {.detail = DeclarationDetail::function(record)},
+                   target)};
+}
+
 Declaration Context::declare_base_using(Location at, Name name,
                                         BaseUsing using_)
 {
@@ -1554,7 +1643,9 @@ static bool base_at_first_member(Class s, Class of)
 
 static bool has_data_members(Class c)
 {
-    bool has = c.data_member_access() != 0;
+    /* (an unnamed bit-field is one, [class.prop]/3.6, though no member) */
+    bool has = c.data_member_access() != 0 ||
+               static_cast<bool>(c.first_unnamed_bit_field());
     for (BaseClass base : c.bases())
         has = has || has_data_members(base.base);
     return has;
@@ -1578,7 +1669,7 @@ static bool standard_layout(Class c)
                 standard = standard && inner->is_standard_layout();
     /* (the classes with non-static data members: itself and its bases) */
     uint32_t with_members = 0;
-    if (access)
+    if (access || c.first_unnamed_bit_field())
         with_members++;
     for (BaseClass base : c.bases()) {
         standard = standard && base.base.is_standard_layout();
@@ -1762,8 +1853,14 @@ void Context::define_class(Class defined)
     storage.classes[storage.declarations[defined.index()].detail.class_record()]
         .standard_layout = standard_layout(defined);
     /* (a member refused: no layout, so nothing reads a wrong one) */
-    if (!get_record(defined).member_refused)
-        ClassLayout(*this, defined).run();
+    if (!get_record(defined).member_refused) {
+        /* (virtual bases are placed as the Itanium ABI says on every
+           target) */
+        if (microsoft_layout() && !defined.has_virtual_bases())
+            MicrosoftClassLayout(*this, defined).run();
+        else
+            ClassLayout(*this, defined).run();
+    }
     if (defined.is_polymorphic())
         assign_vtable_slots(defined);
     get_record(defined).fundamental_type_info =
@@ -1944,6 +2041,43 @@ bool Context::vector_bits_convert(Type from, Type to) const
     return a && b && a->size * x->lanes() == b->size * y->lanes();
 }
 
+/* [impl.clang] Microsoft's inheritance model of a complete class without
+   virtual bases: multiple where an adjustment of `this` may be needed */
+static bool multiple_inheritance_model(Class c)
+{
+    Class at = c;
+    while (!at.bases().empty()) {
+        uint32_t count = 0;
+        Optional<Class> only;
+        for (BaseClass base : at.bases()) {
+            only = base.base;
+            count++;
+        }
+        if (count > 1 || (at.is_polymorphic() && !only->is_polymorphic()))
+            return true;
+        at = *only;
+    }
+    return false;
+}
+
+/* [impl.clang]: a pointer to data member is an int's offset; to
+   member function, a pointer, and under multiple inheritance an adjustment
+   beside it.  A class with virtual bases or not yet complete has other
+   models, not laid out yet */
+Optional<ObjectLayout>
+Context::microsoft_member_pointer_layout(MemberPointerType member) const
+{
+    auto of = member.class_type().as_class();
+    if (!of || !of->size() || of->has_virtual_bases())
+        return none_value;
+    if (!member.to_function())
+        return ObjectLayout{.size = 4, .alignment = 4};
+    ObjectLayout word = pointer_layout();
+    if (multiple_inheritance_model(*of))
+        word.size *= 2;
+    return word;
+}
+
 Optional<ObjectLayout> Context::layout(Type type) const
 {
     if (type.as_pointer() || type.as_reference())
@@ -1951,6 +2085,8 @@ Optional<ObjectLayout> Context::layout(Type type) const
     /* [abi:member-pointers]: a pointer to data member is a ptrdiff_t; to
        member function, "a pair" of a pointer or slot and an adjustment */
     if (auto member = type.as_member_pointer()) {
+        if (microsoft_layout())
+            return microsoft_member_pointer_layout(*member);
         ObjectLayout word = pointer_layout();
         if (member->to_function())
             word.size *= 2;
@@ -1966,6 +2102,21 @@ Optional<ObjectLayout> Context::layout(Type type) const
     }
     if (auto vector = type.as_vector())
         return vector_layout(*vector);
+    /* [ext:clang_atomic] [impl.clang]: T's size rounded up to a power of
+       two, at least a byte, and aligned to it, up to the 16 bytes an
+       atomic operation may be wide; a larger one is laid out as T is */
+    if (auto atomic = type.as_atomic()) {
+        auto value = layout(atomic->value());
+        if (!value)
+            return none_value;
+        if (value->size > 16)
+            return value;
+        uint64_t size = std::bit_ceil(value->size);
+        if (!value->size)
+            size = 1;
+        return ObjectLayout{.size = size,
+                            .alignment = static_cast<uint32_t>(size)};
+    }
     if (auto array = type.as_array()) {
         if (!array->has_bound() || array->is_variable())
             return none_value;

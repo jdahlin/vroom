@@ -10,6 +10,8 @@
  * an element that is itself one (the packs of a template-id written in
  * another template).
  */
+#include <array>
+
 #include "../expression/expressions.h"
 #include "templates.h"
 #include "../initialization/initialization.h"
@@ -143,14 +145,22 @@ Analysed<bool> Substitution::expand(TemplateArgument written,
     return true;
 }
 
+Substituted<Type> Substitution::substituted_type(Type pattern, bool parameter)
+{
+    if (parameter)
+        return parameter_type(pattern);
+    return type(pattern);
+}
+
 /* [dcl.fct]/21: a function parameter's type `written`, a pack's one for
    each element, adjusted (false: invalid) */
 Analysed<bool> Substitution::expand_parameter(Type written,
-                                              ScratchFrame<Type> &made)
+                                              ScratchFrame<Type> &made,
+                                              bool adjusted)
 {
     auto pattern = written.as_pack_expansion();
     if (!pattern) {
-        auto one = parameter_type(written);
+        auto one = substituted_type(written, adjusted);
         if (!one)
             return one.failure();
         if (!*one)
@@ -174,7 +184,7 @@ Analysed<bool> Substitution::expand_parameter(Type written,
         if (kept)
             here = none_value;
         Restore<Optional<uint32_t>> at(element, here);
-        auto one = parameter_type(*pattern);
+        auto one = substituted_type(*pattern, adjusted);
         if (!one)
             return one.failure();
         if (!*one)
@@ -308,9 +318,10 @@ Checked Substitution::expand(Expression written, ScratchFrame<Expression> &made)
             made.append(*one);
             continue;
         }
-        const Expression operand[] = {*one};
+        const std::array<Expression, 1> operand{*one};
         made.append(ExpressionRules(context).made_dependent(
-            written.where(), DependentForm::Expansion, 0, operand, none_value));
+            written.where(), DependentForm::Expansion, 0, {operand.data(), 1},
+            none_value));
     }
     return done;
 }
@@ -321,9 +332,9 @@ Analysed<Expression> Substitution::folded(Location at, FoldOperator operation,
 {
     ExpressionRules expressions(context);
     if (left.is_type_dependent() || right.is_type_dependent()) {
-        const Expression operands[] = {left, right};
+        const std::array<Expression, 2> operands{left, right};
         return expressions.made_dependent(at, operation.form, operation.op,
-                                          operands, none_value);
+                                          {operands.data(), 2}, none_value);
     }
     if (operation.form == DependentForm::Logical)
         return expressions.logical_values(at, operation.op != 0, left, right);

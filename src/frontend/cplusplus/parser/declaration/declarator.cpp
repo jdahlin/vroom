@@ -357,6 +357,15 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                 bool parsed = false;
                 {
                     TentativeParse attempt(*this);
+                    /* [temp.res]/5: so are those of a declarator with a
+                       qualified declarator-id */
+                    FlagSet implicit(
+                        parameters_implicit_typename,
+                        parameters_implicit_typename ||
+                            (facts.qualified_id &&
+                             template_scope == names.declaring_scope() &&
+                             tokens.files.behavior.has(
+                                 LanguageFeature::ImplicitTypename)));
                     /* a member's parameters are in its class's scope
                        ([basic.scope.class]/1), and so its body */
                     ScopeIndex outer = names.current();

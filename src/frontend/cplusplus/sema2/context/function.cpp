@@ -41,6 +41,16 @@ void Function::mark_inline(Context &context)
     record.inline_ = true;
 }
 
+void Function::mark_library_builtin(Context &context, BuiltinId id)
+{
+    mutable_record(context).library_builtin = id;
+}
+
+void Function::mark_header_instruction(Context &context, X86Operation operation)
+{
+    mutable_record(context).header_instruction = operation;
+}
+
 void Function::declare_inline(Context &context, bool inline_)
 {
     auto &record = mutable_record(context);
@@ -326,6 +336,7 @@ void Function::settle_defaulted(Context &context, const Defaulted &found)
     record.trivial = found.trivial;
     record.ignored = found.ignored;
     record.refused = found.refused;
+    record.atomic_copy = found.atomic_copy;
     /* [except.spec]/11: without a noexcept-specifier, as the functions the
        implicit one calls */
     if (!record.parameters.noexcept_written) {

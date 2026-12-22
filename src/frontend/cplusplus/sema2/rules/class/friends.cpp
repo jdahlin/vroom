@@ -6,6 +6,8 @@
 #include "../declaration/declarations.h"
 #include "../basic/name-lookup.h"
 #include "access.h"
+#include "../basic/qualified-lookup.h"
+#include "../template/templates.h"
 
 namespace cplusplus::sema2
 {
@@ -68,6 +70,9 @@ void DeclarationRules::friend_declaration(
     if (declarators.empty()) {
         if (auto friend_class = type.as_class())
             context.befriend(befriending, *friend_class);
+        /* (a specialization's friend is known only with its arguments) */
+        else if (type.is_dependent())
+            context.keep_friend(context.location(written), {.type = type}, {});
         return;
     }
     for (SyntaxElement member : declarators) {
@@ -98,6 +103,10 @@ void DeclarationRules::friend_declaration(
                                "friends can only be classes or functions");
             continue;
         }
+        if (!defines_no_default(*meaning)) {
+            context.drop_parameters(meaning->parameters);
+            continue;
+        }
         auto befriended = friend_function(*meaning, befriending, flags);
         if (befriended && flags.inline_)
             Function(*befriended).mark_inline(context);
@@ -105,6 +114,21 @@ void DeclarationRules::friend_declaration(
             Function(*befriended)
                 .add_symbol_attributes(context, meaning->effects.symbol);
     }
+}
+
+/* [dcl.fct.default]/4: "If a friend declaration specifies a default
+   argument expression, that declaration shall be a definition" (this one is
+   not) */
+bool DeclarationRules::defines_no_default(const DeclaratorMeaning &meaning)
+{
+    bool defaulted = false;
+    for (Parameter p : context.parameter_list(meaning.parameters))
+        defaulted = defaulted || p.has_default;
+    if (defaulted)
+        context.ill_formed(meaning.id, "dcl.fct.default",
+                           "friend declaration specifying a default "
+                           "argument must be a definition");
+    return !defaulted;
 }
 
 /* [dcl.meaning]/1, in clang's words (`context.scope()`: the region named) */
@@ -135,24 +159,32 @@ Failed DeclarationRules::unmatched_friend(SyntaxElement id, Name name)
 /* [class.friend]/5, [temp.friend]/1: a friend named by a qualified-id or a
    template-id: the function of the class or namespace, or the specialization
    of its function template, the declaration matches; [dcl.meaning]/1:
-   declared before */
+   declared before.  In a class template, one the template's arguments decide
+   is kept for each specialization (instantiated_friend) */
 void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
                                      Type type, const DeclSpecifiers &flags)
 {
     Class befriending = *context.scope().owner()->as_class();
+    bool in_template = befriending.is_pattern();
     DeferredAccessCheck access(context);
     Analysed<Scope> region = befriended_scope(context.scope());
     bool of_region = QualifiedId::accepts(id.kind());
-    if (of_region)
+    Optional<Type> dependent_class;
+    if (of_region && in_template) {
+        auto named =
+            qualifier(context, QualifiedId(id).nested_name_specifier(), true);
+        if (!named)
+            return;
+        dependent_class = named->dependent;
+    }
+    if (of_region && !dependent_class)
         region = declarator_qualifier(QualifiedId(id), true);
     if (!region)
         return;
-    if (auto owner = region->owner())
-        if (auto of = owner->as_class(); of && of->is_pattern()) {
-            context.not_yet(id, "temp.friend",
-                            "a friend member of a dependent class");
-            return;
-        }
+    /* (the current instantiation's members are each specialization's) */
+    if (auto owner = region->owner(); of_region && !dependent_class && owner)
+        if (auto of = owner->as_class(); of && of->is_pattern())
+            dependent_class = Type::of_class(*of);
     Restore<bool> qualified(qualified_declarator, of_region);
     Restore<bool> constructor(constructor_declarator, flags.typeless);
     SyntaxElement gnu = syntax::gnu_declarator(written);
@@ -177,77 +209,284 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
                            "friends can only be classes or functions");
         return;
     }
-    ParameterList parameters = context.parameter_list(meaning->parameters);
-    bool dependent = meaning->type.is_dependent();
-    for (Parameter p : parameters)
-        dependent = dependent || p.type.is_dependent();
-    if (dependent) {
+    if (!defines_no_default(*meaning)) {
         context.drop_parameters(meaning->parameters);
-        context.not_yet(id, "temp.friend",
-                        "a friend of dependent type named by a qualified-id "
-                        "or a template-id");
         return;
     }
-    EnteredScope in(context, *region);
-    SyntaxElement name = meaning->id;
+    ParameterList parameters = context.parameter_list(meaning->parameters);
+    /* (the injected-class-name is each specialization's too) */
+    bool dependent = static_cast<bool>(dependent_class);
+    if (in_template) {
+        dependent = dependent || meaning->type.is_instantiation_dependent();
+        for (Parameter p : parameters)
+            dependent = dependent || p.type.is_instantiation_dependent();
+    }
+    OwnedArray<TemplateArgument> given;
+    if (in_template && syntax::is_template_id(meaning->id)) {
+        if (Checked converted = friend_arguments(
+                *meaning, *region, dependent_class.has_value(), given);
+            !converted) {
+            context.drop_parameters(meaning->parameters);
+            return;
+        }
+        for (TemplateArgument argument : given)
+            dependent = dependent || context.is_dependent(argument);
+    }
+    if (dependent) {
+        /* (what the pattern names that its class may not is not checked
+           again for a specialization) */
+        if (!access.empty()) {
+            access.waived();
+            context.drop_parameters(meaning->parameters);
+            context.not_yet(id, "class.friend",
+                            "a dependent friend declaration naming an "
+                            "inaccessible member");
+            return;
+        }
+        DependentFriend kept{.pattern = context.friend_pattern(
+                                 *region, context.location(meaning->id),
+                                 declared_name(meaning->id), meaning->type,
+                                 meaning->parameters, flags.constexpr_.kind),
+                             .qualifier = dependent_class,
+                             .region = *region,
+                             .qualified = of_region,
+                             .written_token = meaning->id.is_token(),
+                             .inline_ = static_cast<bool>(flags.inline_)};
+        if (meaning->id.is_token())
+            kept.written = meaning->id.token().index();
+        else
+            kept.written = meaning->id.index().index();
+        kept.pattern->add_symbol_attributes(context, meaning->effects.symbol);
+        context.keep_friend(context.location(id), kept,
+                            {given.data(), given.size()});
+        return;
+    }
+    auto chosen = befriend_named(befriending, *region, of_region, *meaning, id,
+                                 none_value);
+    context.drop_parameters(meaning->parameters);
+    if (!chosen)
+        return;
+    if (!*chosen) {
+        (void)unmatched(id, *meaning, *region);
+        return;
+    }
+    Function befriended = **chosen;
+    if (of_region)
+        context.access_from = *region;
+    context.access_as = befriended;
+    if (flags.inline_)
+        befriended.mark_inline(context);
+    befriended.add_symbol_attributes(context, meaning->effects.symbol);
+}
+
+Failed DeclarationRules::unmatched(SyntaxElement id,
+                                   const DeclaratorMeaning &meaning,
+                                   Scope region)
+{
+    EnteredScope in(context, region);
+    SyntaxElement name = meaning.id;
+    if (syntax::is_template_id(name))
+        name = syntax::unqualified_name(name).name;
+    return unmatched_friend(id, declared_name(name));
+}
+
+/* the explicit arguments of a friend's template-id in a class template,
+   converted for the parameters of the one function template of its name */
+Checked DeclarationRules::friend_arguments(const DeclaratorMeaning &meaning,
+                                           Scope region, bool dependent_class,
+                                           OwnedArray<TemplateArgument> &given)
+{
+    syntax::UnqualifiedName id = syntax::unqualified_name(meaning.id);
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    if (id.arguments)
+        template_argument_items(id.arguments, &items);
+    if (items.empty())
+        return done;
+    Optional<Template> of;
+    uint32_t templates = 0;
+    if (!dependent_class) {
+        EnteredScope in(context, region);
+        auto found =
+            NameLookup(context).unqualified(declared_name(id.name), id.name);
+        if (!found)
+            return found.failure();
+        for (Declaration d : *found)
+            if (auto t = d.as_template();
+                t && t->templated() == DeclarationKind::Function) {
+                of = t;
+                templates++;
+            }
+    }
+    if (templates != 1)
+        return context.not_yet(meaning.id, "temp.friend",
+                               "a friend template-id with arguments of more "
+                               "than one template or of a dependent class");
+    ScratchFrame<TemplateArgument> arguments(context.scratch);
+    if (Checked converted =
+            specialized_arguments(*of, items, meaning.id, &arguments, true);
+        !converted)
+        return converted;
+    for (TemplateArgument argument : arguments) {
+        if (argument.expansion)
+            return context.not_yet(meaning.id, "temp.friend",
+                                   "a pack expansion in a friend's "
+                                   "template-id");
+        given.append(argument);
+    }
+    return done;
+}
+
+/* ... the function `meaning` names in `region` made a friend (none: it
+   names no function); `id`, the declarator-id as written, and `given`, a
+   template-id's arguments made for a specialization */
+Analysed<Optional<Function>> DeclarationRules::befriend_named(
+    Class befriending, Scope region, bool of_region,
+    const DeclaratorMeaning &meaning, SyntaxElement id,
+    Optional<CheckedSpan<const TemplateArgument>> given)
+{
+    ParameterList parameters = context.parameter_list(meaning.parameters);
+    EnteredScope in(context, region);
+    SyntaxElement name = meaning.id;
     Optional<Function> chosen;
     /* [temp.friend]/1: "if the name of the friend is a qualified-id and a
        matching non-template function is found in the specified class or
        namespace, the friend declaration refers to that function" */
-    if (meaning->id.is_token() ||
-        meaning->id.kind() != SyntaxKind::SimpleTemplateId) {
+    if (!syntax::is_template_id(name)) {
         /* [class.friend]/7: a constructor or destructor, too */
-        if (!names_typeless(*meaning)) {
-            context.drop_parameters(meaning->parameters);
-            context.not_yet(id, "class.friend",
-                            "a friend declaration without a type-specifier");
-            return;
-        }
+        if (!names_typeless(meaning))
+            return context.not_yet(id, "class.friend",
+                                   "a friend declaration without a "
+                                   "type-specifier");
         Analysed<LookupResult> found =
-            context.lookup_in(*region, declared_name(meaning->id));
+            context.lookup_in(region, declared_name(name));
         if (found->empty() && !constructor_declarator)
-            found = NameLookup(context).in_scope(
-                *region, declared_name(meaning->id), context.location(id));
+            found = NameLookup(context).in_scope(region, declared_name(name),
+                                                 context.location(id));
         if (!found)
-            return;
+            return found.failure();
         for (Declaration d : *found)
             if (auto f = d.as_function(); f && f->parameters() == parameters &&
-                                          f->return_type() == meaning->type)
+                                          f->return_type() == meaning.type)
                 chosen = f;
     }
     /* (a destructor without one has the declared one's, [except.spec]/8) */
     if (chosen &&
         (!chosen->name().is_destructor() || parameters.noexcept_written()))
         if (Checked same =
-                same_exception_specification(meaning->id, *chosen, parameters);
-            !same) {
-            context.drop_parameters(meaning->parameters);
-            return;
-        }
+                same_exception_specification(name, *chosen, parameters);
+            !same)
+            return same.failure();
     if (!chosen) {
-        auto named = named_specialization(*meaning, none_value, none_value);
-        if (!named) {
-            context.drop_parameters(meaning->parameters);
-            return;
-        }
+        auto named =
+            named_specialization(meaning, none_value, none_value, given);
+        if (!named)
+            return named.failure();
         if (named->matches == 1)
             chosen = named->chosen;
     }
-    context.drop_parameters(meaning->parameters);
-    if (!chosen) {
-        if (!name.is_token() && SimpleTemplateId::accepts(name.kind()))
-            name = SimpleTemplateId(name).template_id().name();
-        (void)unmatched_friend(id, declared_name(name));
-        return;
-    }
-    if (of_region)
-        context.access_from = *region;
-    context.access_as = *chosen;
-    context.befriend(befriending, *chosen);
-    if (flags.inline_)
-        Function(*chosen).mark_inline(context);
-    Function(*chosen).add_symbol_attributes(context, meaning->effects.symbol);
+    if (chosen)
+        context.befriend(befriending, *chosen);
+    return chosen;
 }
+
+/* [temp.inst]/3: the friend declaration `member` of a class template, with
+   the arguments of its specialization `made` */
+Checked DeclarationRules::instantiated_friend(Substitution &substitution,
+                                              Class made, Declaration member)
+{
+    DependentFriend kept = *member.as_dependent_friend();
+    Location at = member.where();
+    if (kept.type) {
+        auto type = substitution.type(*kept.type);
+        if (!type)
+            return type.failure();
+        if (!*type)
+            return context.ill_formed(at, "temp.inst",
+                                      "a friend's type invalid with the "
+                                      "template's arguments");
+        /* [class.friend]/3: "otherwise, the friend declaration is
+           ignored" */
+        if (auto friend_class = (**type).as_class())
+            context.befriend(made, *friend_class);
+        return done;
+    }
+    Scope region = *kept.region;
+    if (kept.qualifier) {
+        auto qualifier = substitution.type(*kept.qualifier);
+        if (!qualifier)
+            return qualifier.failure();
+        Optional<Class> of;
+        if (*qualifier)
+            of = (**qualifier).as_class();
+        if (!of)
+            return context.ill_formed(at, "temp.inst",
+                                      "a friend's qualifier that names no "
+                                      "class with the template's arguments");
+        if (Checked complete = TemplateRules(context).complete(*of); !complete)
+            return complete;
+        if (!of->is_defined())
+            return context.ill_formed(at, "dcl.meaning",
+                                      "incomplete type '{}' named in nested "
+                                      "name specifier",
+                                      Declaration(*of));
+        region = of->members();
+    }
+    Function pattern = *kept.pattern;
+    auto returns = substitution.type(pattern.return_type());
+    if (!returns)
+        return returns.failure();
+    auto parameters = substitution.parameters(pattern);
+    if (!parameters)
+        return parameters.failure();
+    if (!*returns || !*parameters)
+        return context.ill_formed(at, "temp.inst",
+                                  "a friend's type invalid with the "
+                                  "template's arguments");
+    ScratchFrame<TemplateArgument> given(context.scratch);
+    for (uint32_t i = 0; i < kept.arguments; i++) {
+        auto argument =
+            substitution.substituted_argument(member.friend_argument(i));
+        if (!argument)
+            return argument.failure();
+        if (!*argument)
+            return context.ill_formed(at, "temp.inst",
+                                      "a friend's template argument invalid "
+                                      "with the template's arguments");
+        given.append(**argument);
+    }
+    SyntaxElement id = SyntaxElement(SyntaxRef(NodeIndex(kept.written)));
+    if (kept.written_token)
+        id = SyntaxElement::from_token(TokenIndex(kept.written));
+    DeclaratorMeaning meaning{.id = id,
+                              .type = **returns,
+                              .function = true,
+                              .parameters = **parameters};
+    Restore<bool> qualified(qualified_declarator, kept.qualified);
+    Restore<bool> constructor(constructor_declarator,
+                              pattern.name().is_constructor() ||
+                                  pattern.name().is_destructor());
+    Optional<CheckedSpan<const TemplateArgument>> explicit_;
+    if (kept.arguments != 0)
+        explicit_ = given.span();
+    auto chosen =
+        befriend_named(made, region, kept.qualified, meaning, id, explicit_);
+    context.drop_parameters(meaning.parameters);
+    if (!chosen)
+        return chosen.failure();
+    if (!*chosen) {
+        /* [impl.clang] a member a dependent class does not have befriends
+           nothing */
+        if (kept.qualifier)
+            return done;
+        return unmatched(id, meaning, region);
+    }
+    Function befriended = **chosen;
+    if (kept.inline_)
+        befriended.mark_inline(context);
+    befriended.add_symbol_attributes(context, pattern.symbol_attributes());
+    return done;
+}
+
 /* [class.friend]/5: "When a friend declaration refers to an overloaded
    name or operator, only the function specified by the parameter types
    becomes a friend"; [namespace.memdef]/3: a function not declared before
@@ -347,7 +586,7 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
 /* [class.friend]/3: a friend elaborated-type-specifier: the class it
    names; [namespace.memdef]/3: one it would first declare is a member of
    the innermost enclosing namespace (refused) */
-Analysed<Class>
+Analysed<Type>
 DeclarationRules::friend_class(syntax::ElaboratedClassSpecifier written)
 {
     if (written.attribute_specifier_seq())
@@ -360,19 +599,23 @@ DeclarationRules::friend_class(syntax::ElaboratedClassSpecifier written)
         key = ClassKey::Union;
     /* (a qualified name or a template-id names a class declared before) */
     if (written.nested_name_specifier() || written.simple_template_id()) {
-        /* (its arguments may name the class being defined, whose
-           specialization's default arguments wait for it) */
-        for (Optional<Scope> s = context.scope(); s; s = s->enclosing())
-            if (written.simple_template_id() && s->is_template_parameters())
-                return context.not_yet(written, "temp.friend",
-                                       "a friend template-id in a template");
+        /* (a member of a dependent class is a dependent type) */
+        if (written.nested_name_specifier() && written.identifier()) {
+            auto named =
+                qualifier(context, written.nested_name_specifier(), false);
+            if (!named)
+                return named.failure();
+            if (named->dependent)
+                return type_named_in(written.nested_name_specifier(),
+                                     written.identifier(), {}, true);
+        }
         auto found = elaborated_class_found(written, key);
         if (!found)
             return found.failure();
-        if (!(*found)->as_class())
+        if (!*found)
             return context.not_yet(written, "temp.friend",
                                    "a friend class of dependent type");
-        return *(*found)->as_class();
+        return **found;
     }
     Name name = context.name(written.identifier());
     /* [namespace.memdef]/3: "the lookup to determine whether the entity
@@ -393,7 +636,7 @@ DeclarationRules::friend_class(syntax::ElaboratedClassSpecifier written)
                 return context.not_yet(written, "dcl.type.elab",
                                        "a friend whose class-key does not "
                                        "agree with the class's");
-            return *named;
+            return Type::of_class(*named);
         }
     /* [namespace.memdef]/3: first declared, a member of the namespace
        (one declared before, hidden, again) */
@@ -403,7 +646,7 @@ DeclarationRules::friend_class(syntax::ElaboratedClassSpecifier written)
         declared = context.declare_hidden_class(
             target, context.location(written.identifier()), name, key);
     context.befriend(befriending, *declared);
-    return *declared;
+    return Type::of_class(*declared);
 }
 
 } // namespace cplusplus::sema2

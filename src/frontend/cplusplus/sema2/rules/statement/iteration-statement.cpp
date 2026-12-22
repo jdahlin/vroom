@@ -414,11 +414,14 @@ StatementRules::switch_statement(SelectionStatement written,
         return promoted.failure();
     Type type = promoted->type().unqualified();
     Restore<Context::Nesting> nesting(context.nesting, switch_nesting(type));
+    uint32_t ill_formed = context.ill_formed_cases;
     auto body = substatement(parts.then);
     if (!body)
         return body.failure();
     if (Checked distinct = distinct_cases(*body, type); !distinct)
         return distinct.failure();
+    if (context.ill_formed_cases != ill_formed)
+        return Failed{Failure::Diagnosed};
     if (body->kind() == StatementKind::Compound)
         if (Checked checked = fallthrough_precedes_label(*body, true); !checked)
             return checked.failure();
@@ -432,6 +435,102 @@ StatementRules::switch_statement(SelectionStatement written,
     return after(at, outer,
                  new (context) LoopNode(StatementKind::Switch, at, before,
                                         *promoted, none_value, *body));
+}
+
+namespace
+{
+
+/* a case label's values, sorted: a signed one with its sign bit flipped,
+   compared as unsigned */
+struct CaseValues {
+    common::UInt128 key, last;
+    uint32_t order;
+};
+
+/* (of one value, in clang's order: by value, then as written) */
+bool by_value(const CaseValues &x, const CaseValues &y)
+{
+    return x.key < y.key || (x.key == y.key && x.order < y.order);
+}
+
+} // namespace
+
+/* clang's order and places: of single values equal ones, each with the one
+   before it; then each GNU case range that holds a single
+   value or meets the range before it, at the range */
+Checked StatementRules::distinct_values(const ScratchFrame<Statement> &labels,
+                                        Type type)
+{
+    bool is_signed = true;
+    if (type.is_integral())
+        is_signed = context.is_signed(type.representation());
+    common::UInt128 flip = 0;
+    if (is_signed)
+        flip = common::UInt128{1} << 127;
+    FundamentalType which = type.representation();
+    auto key = [&](ConstantValue value) {
+        return static_cast<common::UInt128>(context.integer_of(value, which)) ^
+               flip;
+    };
+    OwnedArray<CaseValues> singles, ranges;
+    for (uint32_t i = 0; i < labels.size(); i++) {
+        /* (a dependent one is compared in each instantiation) */
+        auto value = labels[i].case_value();
+        if (!value)
+            continue;
+        auto last = labels[i].case_last();
+        if (last)
+            ranges.append({.key = key(*value), .last = key(*last), .order = i});
+        else
+            singles.append(
+                {.key = key(*value), .last = key(*value), .order = i});
+    }
+    std::sort(singles.begin(), singles.end(), by_value);
+    std::sort(ranges.begin(), ranges.end(), by_value);
+    Optional<Failed> failed;
+    auto duplicate = [&](uint32_t at, uint32_t previous,
+                         common::UInt128 shared) {
+        /* (the value as the switch's type keeps it) */
+        ConstantValue value = ConstantValue::of_bits(shared ^ flip);
+        failed = context.ill_formed(labels[at].where(), "stmt.switch",
+                                    "duplicate case value '{}'",
+                                    context.shown_integer(value, which));
+        context.note(labels[previous].where(), "previous case defined here");
+    };
+    for (uint32_t i = 1; i < singles.size(); i++)
+        if (singles[i].key == singles[i - 1].key)
+            duplicate(singles[i].order, singles[i - 1].order, singles[i].key);
+    Optional<CaseValues> before;
+    uint32_t first = 0;
+    for (const CaseValues &range : ranges) {
+        if (range.key > range.last) {
+            context.warning(labels[range.order].where(), "",
+                            "empty case range specified");
+            continue;
+        }
+        while (first < singles.size() && singles[first].key < range.key)
+            first++;
+        /* (the largest single value it holds) */
+        uint32_t end = first;
+        while (end < singles.size() && singles[end].key <= range.last)
+            end++;
+        Optional<CaseValues> held;
+        if (end > first)
+            held = singles[end - 1];
+        common::UInt128 shared = 0;
+        if (held)
+            shared = held->key;
+        if (before && range.key <= before->last) {
+            held = *before;
+            shared = before->last;
+        }
+        if (held)
+            duplicate(range.order, held->order, shared);
+        before = range;
+    }
+    if (failed)
+        return *failed;
+    return done;
 }
 
 /* [stmt.switch]/2: "No two of the case constants in the same switch shall
@@ -463,54 +562,20 @@ Checked StatementRules::distinct_cases(Statement body, Type type)
                                     "multiple default labels in one switch");
         context.note(first_default->where(), "previous case defined here");
     }
-    /* (clang's order: the values sorted, in the switch type's order, a
-       duplicate's previous case the one before it among its equals; of
-       ranges, the one that reaches it) */
-    bool is_signed = true;
-    if (type.is_integral())
-        is_signed = context.is_signed(type.representation());
-    struct Keyed {
-        /* (a signed value with its sign bit flipped: sorted as unsigned) */
-        uint64_t key, last;
-        uint32_t order;
-    };
-    uint64_t flip = 0;
-    if (is_signed)
-        flip = uint64_t{1} << 63;
-    OwnedArray<Keyed> keyed;
-    for (uint32_t i = 0; i < labels.size(); i++) {
-        /* (a dependent one is compared in each instantiation) */
-        auto value = labels[i].case_value();
-        if (!value)
-            continue;
-        uint64_t low = *value ^ flip;
-        uint64_t high = labels[i].case_last().value_or(*value) ^ flip;
-        if (low <= high)
-            keyed.append({.key = low, .last = high, .order = i});
-        else
-            context.warning(labels[i].where(), "",
-                            "empty case range specified");
-    }
-    std::sort(keyed.begin(), keyed.end(), [](const Keyed &x, const Keyed &y) {
-        return x.key < y.key || (x.key == y.key && x.order < y.order);
-    });
-    for (uint32_t i = 1, reaching = 0; i < keyed.size(); i++) {
-        Keyed previous = keyed[reaching];
-        Keyed now = keyed[i];
-        if (now.last >= previous.last)
-            reaching = i;
-        if (now.key > previous.last)
-            continue;
-        Statement label = labels[now.order];
-        failed = context.ill_formed(
-            label.where(), "stmt.switch", "duplicate case value '{}'",
-            ModelInteger{.value = *label.case_value(), .is_signed = is_signed});
-        context.note(labels[previous.order].where(),
-                     "previous case defined here");
-    }
+    if (Checked values = distinct_values(labels, type); !values)
+        failed = values.failure();
     if (failed)
         return *failed;
     return done;
+}
+
+Analysed<Expression> StatementRules::case_label_value(SyntaxElement written,
+                                                      Type type)
+{
+    auto analysed = ExpressionRules(context).expression(written);
+    if (!analysed)
+        return analysed.failure();
+    return case_constant(*analysed, type, context.location(written));
 }
 
 /* [stmt.switch]/2: `written`, a case's constant-expression, as "a converted
@@ -518,11 +583,12 @@ Checked StatementRules::distinct_cases(Statement body, Type type)
    `type`: a Literal of that type; a dependent one as it is, for the
    instantiation */
 Analysed<Expression> StatementRules::case_constant(Expression written,
-                                                   Type type)
+                                                   Type type,
+                                                   Optional<Location> place)
 {
     if (type.is_dependent() || written.is_value_dependent())
         return written;
-    Location at = written.where();
+    Location at = place.value_or(written.where());
     InitializationRules initialization(context);
     if (written.type().as_class()) {
         auto called = initialization.conversion_result(type, written);
@@ -592,30 +658,36 @@ Analysed<Statement> StatementRules::labeled_statement(LabeledStatement written)
     Checked reached = jump_into_scope(context.location(written));
     Optional<Expression> value;
     Optional<Expression> last;
+    bool ill_formed = false;
     if (label.keyword == StandardKeyword::Case) {
-        auto analysed = ExpressionRules(context).expression(label.value);
-        if (!analysed)
-            return analysed.failure();
-        auto constant = case_constant(*analysed, *switch_type);
-        if (!constant)
+        auto constant = case_label_value(label.value, *switch_type);
+        if (constant)
+            value = *constant;
+        else if (constant.failure().why == Failure::Diagnosed)
+            ill_formed = true;
+        else
             return constant.failure();
-        value = *constant;
     }
     /* [ext.gnu]: every value from the first to the last */
     if (label.range) {
-        auto analysed = ExpressionRules(context).expression(label.last);
-        if (!analysed)
-            return analysed.failure();
-        auto constant = case_constant(*analysed, *switch_type);
-        if (!constant)
+        auto constant = case_label_value(label.last, *switch_type);
+        if (constant)
+            last = *constant;
+        else if (constant.failure().why == Failure::Diagnosed)
+            ill_formed = true;
+        else
             return constant.failure();
-        last = *constant;
     }
     auto labeled = statement(written.statement());
     if (!labeled)
         return labeled.failure();
     if (!reached)
         return reached.failure();
+    /* (no label of the switch's: its other labels are still compared) */
+    if (ill_formed) {
+        context.ill_formed_cases++;
+        return *labeled;
+    }
     /* (clang's place of a case: its value) */
     Location at = context.location(written);
     if (label.value)
@@ -635,36 +707,21 @@ Checked StatementRules::case_fits(Location at, Expression value,
     FundamentalType to = switch_type.representation();
     /* (a signed value fits every signed type as wide) */
     if (from == FundamentalType::None || to == FundamentalType::None ||
-        from == to || context.width(from) > 64)
+        from == to)
         return done;
     auto constant = InitializationRules(context).constant_value(value);
     if (!constant)
         return constant.failure();
     if (!*constant)
         return done;
-    uint64_t v = **constant;
-    bool negative = context.is_signed(from) && static_cast<int64_t>(v) < 0;
-    unsigned width = std::min(context.width(to), 65U);
-    bool fits = true;
-    if (negative) {
-        fits = context.is_signed(to) &&
-               (width >= 64 ||
-                static_cast<int64_t>(v) >= -(int64_t{1} << (width - 1)));
-    } else {
-        uint64_t max = ~uint64_t{0};
-        if (context.is_signed(to) && width <= 64)
-            max = (uint64_t{1} << (width - 1)) - 1;
-        else if (width < 64)
-            max = (uint64_t{1} << width) - 1;
-        fits = v <= max;
-    }
-    if (fits)
+    ConstantValue v = **constant;
+    ConstantValue made = context.converted_value(v, from, to).value;
+    if (context.same_number(v, from, made, to))
         return done;
     return context.ill_formed(
         at, "stmt.switch",
         "case value evaluates to {}, which cannot be narrowed to type '{}'",
-        ModelInteger{.value = v, .is_signed = context.is_signed(from)},
-        switch_type);
+        context.shown_integer(v, from), switch_type);
 }
 
 /* [stmt.break]/1: "The break statement shall occur only in an

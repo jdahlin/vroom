@@ -62,7 +62,7 @@ bool is_structural(Class c)
 class ObjectValues
 {
   public:
-    ObjectValues(const Context &context, const ConstantView &view,
+    ObjectValues(Context &context, const ConstantView &view,
                  ScratchFrame<TemplateArgument> &values)
         : context(context), view(view), values(values)
     {
@@ -89,7 +89,8 @@ class ObjectValues
         Optional<uint16_t> active;
         if (c.key() == ClassKey::Union) {
             active = view.active[unions++];
-            append_scalar(Type::fundamental(FundamentalType::Int), *active);
+            append_scalar(Type::fundamental(FundamentalType::Int),
+                          ConstantValue::of(*active));
         }
         for (BaseClass base : c.bases())
             append(base.base, offset + static_cast<uint32_t>(base.offset));
@@ -111,11 +112,11 @@ class ObjectValues
                 append(member->type(), at);
         }
     }
-    void append_scalar(Type type, uint64_t value)
+    void append_scalar(Type type, ConstantValue value)
     {
-        values.append(TemplateArgument::of_value(type.unqualified(), value));
+        values.append(context.value_argument(type.unqualified(), value));
     }
-    const Context &context;
+    Context &context;
     const ConstantView &view;
     ScratchFrame<TemplateArgument> &values;
     uint32_t unions = 0;
@@ -259,7 +260,7 @@ Analysed<Variable> TemplateRules::parameter_object(Type type, uint32_t block,
         if (!of.as_pointer() && !of.as_reference())
             continue;
         if (Checked checked =
-                designated(ConstantAddress::from_value(held.value()), of, at);
+                designated(ConstantAddress::from_value(held.kept()), of, at);
             !checked)
             return checked.failure();
     }
@@ -290,17 +291,20 @@ Analysed<Type> TemplateRules::placeholder_argument_type(Type type,
 {
     if (value.is_type_dependent())
         return type;
-    Diagnostics::Trap trap(context);
-    auto deduced =
-        DeclarationRules(context).deduced_type(at, none_value, type, value);
-    if (deduced) {
-        if (Checked checked = structural(deduced->completed, at); !checked)
-            return checked.failure();
-        return deduced->completed;
+    {
+        /* (the deduction's message is replaced by the one below) */
+        Diagnostics::Trap trap(context);
+        auto deduced =
+            DeclarationRules(context).deduced_type(at, none_value, type, value);
+        if (deduced) {
+            if (Checked checked = structural(deduced->completed, at); !checked)
+                return checked.failure();
+            return deduced->completed;
+        }
+        if (deduced.failure().why != Failure::Diagnosed || !trap.sprung())
+            return deduced.failure();
+        trap.answered();
     }
-    if (deduced.failure().why != Failure::Diagnosed || !trap.sprung())
-        return deduced.failure();
-    trap.answered();
     return context.ill_formed(at, "temp.arg.nontype",
                               "non-type template parameter with type '{}' has "
                               "incompatible initializer of type '{}'",
@@ -335,16 +339,13 @@ TemplateRules::non_type_argument(Type type, Expression value, Location at)
     static constexpr const char *not_constant =
         "non-type template argument is not a constant expression";
     if (to.is_integral() || to.is_enumeration()) {
-        if (is_wide(to))
-            return context.not_yet(at, "temp.arg.nontype",
-                                   "a template argument of more than 64 bits");
         auto constant = initialization.converted_constant(
             type, value, "non-type template argument");
         if (!constant)
             return constant.failure();
         if (!*constant)
             return context.ill_formed(at, "temp.arg.nontype", not_constant);
-        return TemplateArgument::of_value(to, **constant);
+        return context.value_argument(to, **constant);
     }
     if (to.as_array() || to.as_function_type() || to.is_void() ||
         (!is_scalar_value(to) && !to.as_class() && !to.as_reference()))
@@ -398,19 +399,20 @@ TemplateRules::non_type_argument(Type type, Expression value, Location at)
                 return failed;
             }
         }
-        auto object = parameter_object(to, static_cast<uint32_t>(**result),
-                                       *converted, at);
+        auto object = parameter_object(
+            to, static_cast<uint32_t>((**result).low), *converted, at);
         if (!object)
             return object.failure();
-        return TemplateArgument::of_value(
-            to, ConstantAddress::of_variable(object->index()).value());
+        return context.value_argument(
+            to, ConstantValue::of(
+                    ConstantAddress::of_variable(object->index()).value()));
     }
     if (to.as_pointer() || to.as_reference())
         if (Checked checked =
-                designated(ConstantAddress::from_value(**result), to, at);
+                designated(ConstantAddress::from_value((**result).low), to, at);
             !checked)
             return checked.failure();
-    return TemplateArgument::of_value(to, **result);
+    return context.value_argument(to, **result);
 }
 
 /* [temp.param]/8: what an id-expression naming a non-type
@@ -423,7 +425,7 @@ Expression TemplateRules::argument_expression(const TemplateArgument &argument,
     if (argument.kind == TemplateArgumentKind::Expression)
         return context.expression(*argument.dependent);
     Type type = context.bound_type(argument.type);
-    uint64_t value = argument.value();
+    ConstantValue value = context.value_of(argument);
     auto reference = type.as_reference();
     if (!reference && !type.as_pointer() && !type.as_class()) {
         LiteralCategory category = LiteralCategory::Integer;
@@ -435,7 +437,7 @@ Expression TemplateRules::argument_expression(const TemplateArgument &argument,
             category = LiteralCategory::Pointer;
         return new (context) LiteralExpression(at, type, value, category);
     }
-    ConstantAddress address = ConstantAddress::from_value(value);
+    ConstantAddress address = ConstantAddress::from_value(value.low);
     if (address.is_null()) {
         Expression null = new (context) LiteralExpression(
             at, Type::fundamental(FundamentalType::StdNullptrT), 0,

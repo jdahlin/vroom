@@ -1778,12 +1778,14 @@ uint8_t homogeneous_class(const Field *fields, uint32_t count, uint64_t size)
     if (!count)
         return 0;
     Scalar s = fields[0].scalar;
-    if (s != Scalar::F32 && s != Scalar::F64)
+    bool halves = fields[0].half;
+    if (s != Scalar::F32 && s != Scalar::F64 && !halves)
         return 0;
     uint64_t bytes = scalar_size(s);
     uint64_t members = 0;
     for (uint32_t i = 0; i < count; i++) {
-        if (fields[i].scalar != s || fields[i].offset % bytes)
+        if (fields[i].scalar != s || fields[i].half != halves ||
+            fields[i].offset % bytes)
             return 0;
         uint64_t at = fields[i].offset / bytes;
         if (at > members)
@@ -1793,7 +1795,8 @@ uint8_t homogeneous_class(const Field *fields, uint32_t count, uint64_t size)
     }
     if (members > 4 || size != members * bytes)
         return 0;
-    if (s == Scalar::F32)
+    /* (a half: the low two bytes of a register, VIR's f32 class) */
+    if (s == Scalar::F32 || halves)
         return vir::VirClassF32;
     return vir::VirClassF64;
 }

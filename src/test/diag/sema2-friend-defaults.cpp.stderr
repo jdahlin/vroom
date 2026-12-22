@@ -1,0 +1,2 @@
+sema2-friend-defaults.cpp:6:17: error: friend declaration specifying a default argument must be a definition [dcl.fct.default]
+sema2-friend-defaults.cpp:7:19: error: friend declaration specifying a default argument must be a definition [dcl.fct.default]

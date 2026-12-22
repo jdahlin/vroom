@@ -602,9 +602,18 @@ inline PtrOperator abstract_ptr_operator(PointerAbstractDeclarator d)
 {
     return {d[0]};
 }
+/* [dcl.name]/1: the ptr-operator of an abstract-pack-declarator written
+   `&...` ({}: another form) */
+inline SyntaxElement abstract_pack_operator(PtrAbstractDeclarator d)
+{
+    if (d.size() != 2 || !d[1].is(PreprocessingOpOrPunc::Ellipsis))
+        return {};
+    return d[0];
+}
 inline SyntaxElement abstract_inner(PointerAbstractDeclarator d)
 {
-    if (d.size() < 2)
+    /* (an abstract-pack-declarator's `...` is none) */
+    if (d.size() < 2 || d[1].is(PreprocessingOpOrPunc::Ellipsis))
         return {};
     return d[1];
 }
@@ -885,14 +894,23 @@ inline DestructorName destructor_name(SyntaxElement member)
     return name;
 }
 
+/* [temp.names]/1: a simple-template-id, or an operator-function-id with a
+   template-argument-list */
+inline bool is_template_id(SyntaxElement written)
+{
+    return written && !written.is_token() &&
+           (SimpleTemplateId::accepts(written.kind()) ||
+            written.kind() == SyntaxKind::TemplateId);
+}
+
 /* [temp.names]/1: a qualified declarator-id's simple-template-id ({} for
    another) */
-inline SimpleTemplateId template_declarator_id(QualifiedId id)
+inline SyntaxElement template_declarator_id(QualifiedId id)
 {
     SyntaxElement last = id.unqualified_id();
-    if (!last || last.is_token() || !SimpleTemplateId::accepts(last.kind()))
+    if (!last || last.is_token() || !is_template_id(last))
         return {};
-    return {last};
+    return last;
 }
 
 /* [dcl.decl]/4: the noptr-declarator before a trailing-return-type */
@@ -907,8 +925,7 @@ declarator_before_trailing_return(TrailingReturnDeclarator d)
 inline SyntaxElement qualified_or_template_declarator_id(SyntaxElement d)
 {
     while (d && !d.is_token()) {
-        if (QualifiedId::accepts(d.kind()) ||
-            SimpleTemplateId::accepts(d.kind()))
+        if (QualifiedId::accepts(d.kind()) || is_template_id(d))
             return d;
         if (TrailingReturnDeclarator::accepts(d.kind()))
             d = declarator_before_trailing_return(TrailingReturnDeclarator(d));
@@ -1191,7 +1208,7 @@ inline SyntaxElement template_of_qualified_id(QualifiedId written)
 {
     SyntaxElement found;
     for (SyntaxElement e : written.elements())
-        if (!e.is_token() && SimpleTemplateId::accepts(e.kind()))
+        if (is_template_id(e))
             found = e;
     return found;
 }
@@ -1607,6 +1624,37 @@ inline SyntaxElement unparsed_statements(CompoundStatement written)
             return e;
     return {};
 }
+/* [temp.res]/5: what a statement the parse kept as tokens reads as, a
+   declaration whose type is `first`::...::name without typename (none:
+   another): the tokens `first` :: name declarator-name */
+struct UntypedDeclaration {
+    SyntaxElement first, name;
+};
+inline UntypedDeclaration untyped_declaration(SyntaxElement written)
+{
+    UntypedDeclaration found;
+    if (!written.is(SyntaxKind::Unparsed))
+        return found;
+    uint32_t position = 0;
+    SyntaxElement first, last;
+    SyntaxRef kept(written);
+    for (uint32_t t = kept.first_token().index(); t < kept.end_token().index();
+         t++) {
+        SyntaxElement e = SyntaxElement::from_token(TokenIndex(t));
+        bool odd = position++ % 2 != 0;
+        if (odd && e.is(PreprocessingOpOrPunc::ColonColon))
+            continue;
+        /* (two names with no :: between them) */
+        if (odd && position > 3 && e.is_identifier())
+            return {.first = first, .name = last};
+        if (odd || !e.is_identifier())
+            break;
+        if (!first)
+            first = e;
+        last = e;
+    }
+    return found;
+}
 /* [ext:gnu_statement_expressions]: the last statement of `written` when it
    is an expression-statement with an expression */
 inline Optional<ExpressionStatement>
@@ -1635,6 +1683,40 @@ inline SimpleTemplateId qualified_template_id(SimpleTypeName written)
     return {};
 }
 
+/* [expr.prim.id]: an unqualified-id's parts: what names it (an identifier,
+   operator-function-id or conversion-function-id) and, of a template-id,
+   its template-argument-list */
+struct UnqualifiedName {
+    SyntaxElement name, arguments;
+    bool template_id = false;
+};
+inline UnqualifiedName unqualified_name(SyntaxElement written)
+{
+    if (!written || written.is_token())
+        return {.name = written};
+    if (SimpleTemplateId::accepts(written.kind())) {
+        SimpleTemplateId id(written);
+        return {.name = id.template_id().name(),
+                .arguments = id.template_id().arguments(),
+                .template_id = true};
+    }
+    if (written.kind() != SyntaxKind::TemplateId)
+        return {.name = written};
+    UnqualifiedName parts{.template_id = true};
+    bool opened = false;
+    for (SyntaxElement e : written.elements()) {
+        if (e.is(PreprocessingOpOrPunc::Less))
+            opened = true;
+        else if (e.is(PreprocessingOpOrPunc::Greater))
+            break;
+        else if (opened)
+            parts.arguments = e;
+        else if (!e.is(StandardKeyword::Template))
+            parts.name = e;
+    }
+    return parts;
+}
+
 /* [temp.mem]/1: a member template's member-declaration (none: its
    declaration is another kind, TemplateDeclaration::declaration's) */
 inline MemberSimpleDeclaration
@@ -1657,6 +1739,16 @@ inline SyntaxElement templated_declaration(TemplateDeclaration written)
     if (Declaration declaration = written.declaration())
         return declaration;
     return {};
+}
+
+/* [temp.expl.spec]/1: the declaration of an explicit-specialization, in a
+   class a member-declaration */
+inline SyntaxElement specialized_declaration(ExplicitSpecialization written)
+{
+    for (SyntaxElement child : written.elements())
+        if (!child.is_token() && MemberSimpleDeclaration::accepts(child.kind()))
+            return child;
+    return written.declaration();
 }
 
 /* [class.mem]/1: the member-declarators of a member-declaration, one that
@@ -2257,6 +2349,8 @@ struct BaseSpecifierParts {
     /* [temp.names]: a class template's simple-template-id, in place of
        the identifier */
     SimpleTemplateId template_id;
+    /* [class.derived]/1: a decltype-specifier as class-or-decltype */
+    SyntaxElement decltype_specifier;
     /* [temp.variadic]/5.2: a pack expansion's */
     SyntaxElement ellipsis;
     bool virtual_ = false, other = false;
@@ -2269,6 +2363,10 @@ inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
             parts.identifier = e;
         else
             parts.other = true;
+        return parts;
+    }
+    if (DecltypeSpecifier::accepts(e.kind())) {
+        parts.decltype_specifier = e;
         return parts;
     }
     BaseSpecifier(e).visit(Overloaded{
@@ -2304,6 +2402,7 @@ inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
                 parts.nested_name_specifier = inner.nested_name_specifier;
                 parts.identifier = inner.identifier;
                 parts.template_id = inner.template_id;
+                parts.decltype_specifier = inner.decltype_specifier;
                 parts.other = parts.other || inner.other;
             }
         },
@@ -2793,6 +2892,30 @@ elaborated_enum_parts(ElaboratedEnumSpecifier written)
             .identifier = written.identifier()};
 }
 
+/* [enum.udecl]/1, as CWG2621 amends it: the simple-template-id an
+   elaborated-enum-specifier names its enumeration by */
+inline Optional<SimpleTemplateId>
+enum_template_id(ElaboratedEnumSpecifier written)
+{
+    for (SyntaxElement e : written.elements())
+        if (!e.is_token() && e.kind() == SyntaxKind::SimpleTemplateId)
+            return SimpleTemplateId(e);
+    return none_value;
+}
+
+/* a decl-specifier-seq's enum-specifier, if it has one */
+inline Optional<EnumSpecifier> enum_specifier_of(SyntaxElement specifiers)
+{
+    if (!specifiers)
+        return none_value;
+    if (EnumSpecifier::accepts(specifiers.kind()))
+        return EnumSpecifier(specifiers);
+    for (SyntaxElement e : specifiers.elements())
+        if (!e.is_token() && EnumSpecifier::accepts(e.kind()))
+            return EnumSpecifier(e);
+    return none_value;
+}
+
 /*
  * [dcl.enum]/1:
  *
@@ -2832,9 +2955,9 @@ template <typename Out> void enumerator_definitions(SyntaxRef written, Out *out)
  *         nested-name-specifier identifier ::
  *         ...
  *
- * its identifiers and simple-template-ids in order; whether it begins with
- * the global ::, and whether it is made of them alone (no other template-id
- * or decltype-specifier)
+ * its identifiers, simple-template-ids and decltype-specifier in order (the
+ * `template` of a `template` X<T>:: is not one); whether it begins with the
+ * global ::, and whether it is made of them alone
  */
 struct NestedNameParts {
     bool global = false;
@@ -2856,10 +2979,13 @@ void nested_name_component(SyntaxElement e, NestedNameParts *parts, bool *first,
         return;
     }
     *first = false;
+    if (e.is(StandardKeyword::Template))
+        return;
     /* (a simple-template-id is a component of its own: its template-name
        and arguments) */
     if (e.is_identifier() ||
-        (!e.is_token() && e.kind() == SyntaxKind::SimpleTemplateId)) {
+        (!e.is_token() && (e.kind() == SyntaxKind::SimpleTemplateId ||
+                           DecltypeSpecifier::accepts(e.kind())))) {
         out->append(e);
         return;
     }
@@ -2873,6 +2999,30 @@ NestedNameParts nested_name_components(SyntaxRef written, Out *out)
     for (SyntaxElement e : written.elements())
         nested_name_component(e, &parts, &first, out);
     return parts;
+}
+
+/* [temp.names]/5: whether the keyword `template` is written before the
+   part `name` of a qualified-id or nested-name-specifier (`previous`: what
+   the walk saw last) */
+inline bool template_keyword_before(SyntaxElement written, SyntaxElement name,
+                                    bool *previous)
+{
+    for (SyntaxElement e : written.elements()) {
+        if (!e.is_token() && e.kind() == SyntaxKind::NestedNameSpecifier) {
+            if (template_keyword_before(e, name, previous))
+                return true;
+            continue;
+        }
+        if (SyntaxChild(e).bits == SyntaxChild(name).bits)
+            return *previous;
+        *previous = e.is(StandardKeyword::Template);
+    }
+    return false;
+}
+inline bool template_keyword_before(SyntaxElement written, SyntaxElement name)
+{
+    bool previous = false;
+    return template_keyword_before(written, name, &previous);
 }
 
 } // namespace cplusplus::sema2::syntax

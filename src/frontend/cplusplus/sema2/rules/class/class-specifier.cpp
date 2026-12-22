@@ -21,6 +21,7 @@
 #include "../basic/allocation-functions.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
+#include "../../context/specializations.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../initialization/initialization.h"
@@ -166,10 +167,21 @@ Checked DeclarationRules::close_layout(Class defined)
     if (of_class.packed && defined.is_polymorphic())
         return context.not_yet(defined.where(), "ext:gnu_attributes",
                                "a packed polymorphic class");
+    /* (laid out as the Itanium ABI says, whose bit-fields are others) */
+    bool other_layout =
+        context.microsoft_layout() && defined.has_virtual_bases();
+    if (other_layout && defined.first_unnamed_bit_field())
+        return context.not_yet(defined.where(), "class.bit",
+                               "a bit-field of Microsoft's layout in a class "
+                               "with virtual bases");
     for (Declaration d : defined.members()) {
         auto member = d.as_data_member();
         if (!member)
             continue;
+        if (other_layout && member->bit_width())
+            return context.not_yet(member->where(), "class.bit",
+                                   "a bit-field of Microsoft's layout in a "
+                                   "class with virtual bases");
         /* (a packed class gives its members the alignment 1 whatever their
            types') */
         if (member->symbol_attributes().alias_alignment && !of_class.packed)
@@ -211,6 +223,16 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written,
         id = syntax::qualified_class_head_name(
                  ClassHeadName(head.class_head_name()))
                  .class_name;
+    /* [temp.expl.spec]/16: a member class template's own definition, for
+       one specialization of the class template */
+    if (pattern_of && respecializes(*pattern_of)) {
+        Class made = context.declare_hidden_class(
+            pattern_of->scope(), context.location(id), context.name(id), *key);
+        context.enclose_members(made, context.scope());
+        pattern_of->set_pattern(context, made);
+        made.add_symbol_attributes(context, effects.symbol);
+        return class_body(written, made);
+    }
     auto defined = class_named(syntax::class_key(head), id, *key, true);
     if (!defined)
         return defined.failure();
@@ -313,6 +335,8 @@ void DeclarationRules::member_body(const MemberFunctionBody &deferred,
        region */
     if (deferred.function.scope().is_template_parameters())
         around = deferred.function.scope();
+    if (deferred.lexical)
+        around = *deferred.lexical;
     EnteredScope in(context, around);
     (void)function_body(deferred.body, deferred.function.return_type(),
                         deferred.parameters, deferred.function);
@@ -327,6 +351,17 @@ void DeclarationRules::overriders_no_laxer(Class of)
             inner && inner->is_defined() && inner->scope() == of.members())
             overriders_no_laxer(*inner);
     (void)exceptions_no_laxer(context, of);
+}
+
+/* [dcl.fct.def.default]: of the class and its member classes, whose default
+   member initializers are known by now; each a recovery point */
+void DeclarationRules::constexpr_defaulted(Class of)
+{
+    for (Declaration member : of.members())
+        if (auto inner = member.as_class();
+            inner && inner->is_defined() && inner->scope() == of.members())
+            constexpr_defaulted(*inner);
+    SpecialMemberRules(context).constexpr_defaulted(of);
 }
 
 /* [class.mem]: the class-specifier's base-clause and members, of the class
@@ -364,8 +399,8 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     OwnedArray<MemberFunctionBody> nested_bodies;
     /* [class.mem]/6: the default arguments and bodies of a nested class
        are complete-class contexts of the enclosing class too: they wait for
-       the outermost class (not in a template yet) */
-    bool nested = deferred_bodies && !Type::of_class(defined).is_dependent();
+       the outermost class */
+    bool nested = static_cast<bool>(deferred_bodies);
     {
         Optional<OwnedArray<DeferredDefault> &> outer_defaults = defaults;
         Optional<OwnedArray<MemberFunctionBody> &> outer_bodies = nested_bodies;
@@ -419,7 +454,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
         return one.failure();
     /* [class.mem]/6: a default member initializer is a complete-class context
        of the enclosing class too */
-    if (anonymous && deferred_initializers) {
+    if ((anonymous || nested) && deferred_initializers) {
         for (DeferredInitializer deferred : initializers)
             deferred_initializers->append(deferred);
         initializers.clear();
@@ -431,8 +466,9 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
         overriders_no_laxer(defined);
     }
     for (DeferredInitializer deferred : initializers)
-        (void)default_member_initializer(defined, deferred);
-    SpecialMemberRules(context).constexpr_defaulted(defined);
+        (void)default_member_initializer(deferred);
+    if (!nested)
+        constexpr_defaulted(defined);
     if (Checked compared = ComparisonRules(context, defined).define(defined);
         !compared)
         return compared.failure();
@@ -525,7 +561,8 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
        ;" alone declares the class in the current scope; otherwise the
        identifier is looked up first ([basic.lookup.elab]) and names the
        class found, or declares one ([basic.scope.pdecl]/7) */
-    if (declaration_alone && written.identifier()) {
+    if (declaration_alone && written.identifier() &&
+        !written.nested_name_specifier()) {
         auto declared = class_named(syntax::class_key(written),
                                     written.identifier(), *key, false);
         if (!declared)
@@ -579,10 +616,20 @@ Analysed<Optional<Type>> DeclarationRules::elaborated_class_found(
         Name name = context.name(id);
         Analysed<LookupResult> looked_up{LookupResult()};
         if (written.nested_name_specifier()) {
-            auto region =
-                nested_name_specifier(context, written.nested_name_specifier());
-            if (!region)
-                return region.failure();
+            auto qualified =
+                qualifier(context, written.nested_name_specifier());
+            if (!qualified)
+                return qualified.failure();
+            /* [temp.res]/5: of a dependent qualifier, the class the
+               instantiation finds */
+            if (qualified->dependent) {
+                ElaboratedKeyword keyword = ElaboratedKeyword::Class;
+                if (key == ClassKey::Union)
+                    keyword = ElaboratedKeyword::Union;
+                return Optional<Type>(context.dependent_name_type(
+                    *qualified->dependent, name, {}, keyword));
+            }
+            Optional<QualifiedRegion> region = *qualified->region;
             looked_up = QualifiedNameRules(context).lookup(*region, name, id,
                                                            LookupFor::Type);
             if (looked_up && looked_up->empty())
@@ -723,12 +770,15 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
     OwnedArray<DependentBaseRecord> dependent;
     uint32_t written_before = 0;
     for (syntax::BaseSpecifierParts parts : specifiers) {
-        if (parts.other || (!parts.identifier && !parts.template_id))
+        if (parts.other || (!parts.identifier && !parts.template_id &&
+                            !parts.decltype_specifier))
             return context.not_yet(parts.at, "class.derived",
                                    "this base-specifier");
         SyntaxElement named_at = parts.identifier;
         if (parts.template_id)
             named_at = parts.template_id;
+        else if (parts.decltype_specifier)
+            named_at = parts.decltype_specifier;
         MemberAccess access = MemberAccess::Public;
         if (derived.key() == ClassKey::Class)
             access = MemberAccess::Private;
@@ -774,14 +824,6 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
         if (!base)
             return context.ill_formed(named_at, "class.derived",
                                       "expected class name");
-        /* [class.union]/2: "A union shall not have base classes.  A union
-           shall not be used as a base class." */
-        if (derived.key() == ClassKey::Union)
-            return context.ill_formed(derived.where(), "class.union",
-                                      "unions cannot have base classes");
-        if (base->key() == ClassKey::Union)
-            return context.ill_formed(named_at, "class.union",
-                                      "unions cannot be base classes");
         /* [class.derived]/2: "A class-or-decltype shall denote a (possibly
            cv-qualified) class type that is not an incompletely defined
            class" */
@@ -796,22 +838,10 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
         if (!base->is_defined())
             return context.ill_formed(named_at, "class.derived",
                                       "base class has incomplete type");
-        /* [class.mi]/3: "A class shall not be specified as a direct base
-           class of a derived class more than once" */
-        for (BaseClass earlier : derived.bases())
-            if (Declaration(earlier.base) == Declaration(*base))
-                return context.ill_formed(named_at, "class.mi",
-                                          "base class '{}' specified more "
-                                          "than once as a direct base class",
-                                          Declaration(*base));
-        if (base->is_final()) {
-            Failed failed = context.ill_formed(named_at, "class.pre",
-                                               "base '{}' is marked 'final'",
-                                               Declaration(*base));
-            context.note(base->where(), "'{}' declared here",
-                         Declaration(*base));
-            return failed;
-        }
+        if (Checked may =
+                direct_base(derived, *base, context.location(named_at));
+            !may)
+            return may;
         context.add_base(derived, *base, access, context.location(parts.at),
                          parts.virtual_);
     }
@@ -825,12 +855,43 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
     return done;
 }
 
+/* [class.union]/2, [class.mi]/3, [class.pre]/5: whether the complete
+   class `base` may be a direct base of `derived`, after those it has */
+Checked DeclarationRules::direct_base(Class derived, Class base, Location at)
+{
+    /* [class.union]/2: "A union shall not have base classes.  A union
+       shall not be used as a base class." */
+    if (derived.key() == ClassKey::Union)
+        return context.ill_formed(derived.where(), "class.union",
+                                  "unions cannot have base classes");
+    if (base.key() == ClassKey::Union)
+        return context.ill_formed(at, "class.union",
+                                  "unions cannot be base classes");
+    /* [class.mi]/3: "A class shall not be specified as a direct base
+       class of a derived class more than once" */
+    for (BaseClass earlier : derived.bases())
+        if (Declaration(earlier.base) == Declaration(base))
+            return context.ill_formed(at, "class.mi",
+                                      "base class '{}' specified more than "
+                                      "once as a direct base class",
+                                      Declaration(base));
+    if (base.is_final()) {
+        Failed failed = context.ill_formed(
+            at, "class.pre", "base '{}' is marked 'final'", Declaration(base));
+        context.note(base.where(), "'{}' declared here", Declaration(base));
+        return failed;
+    }
+    return done;
+}
+
 /* [class.derived]/2: the type a base-specifier's class-or-decltype
    denotes: a class, or in a template a dependent type (a template
    parameter, a dependent simple-template-id) */
 Analysed<Type>
 DeclarationRules::base_class_type(const syntax::BaseSpecifierParts &parts)
 {
+    if (parts.decltype_specifier)
+        return decltype_specifier(DecltypeSpecifier(parts.decltype_specifier));
     SyntaxElement identifier = parts.identifier;
     if (parts.template_id)
         identifier = parts.template_id.template_id().name();
@@ -989,6 +1050,20 @@ void DeclarationRules::member_specification(
                 if (!template_.declared)
                     member_function_definition(d, bodies);
             },
+            /* [temp.expl.spec]/3: in the class that declares the template */
+            [&](ExplicitSpecialization d) {
+                if (defined.is_pattern()) {
+                    context.not_yet(d, "temp.expl.spec",
+                                    "an explicit specialization in a class "
+                                    "template");
+                    return;
+                }
+                Optional<MemberFunctionBody> body;
+                Restore<uint32_t> own(specialization_heads, 0);
+                (void)explicit_specialization(d, body);
+                if (body)
+                    bodies->append(*body);
+            },
             [&](syntax::TemplateDeclaration d) {
                 /* [temp.mem]/2: "A local class of non-closure type shall not
                    have member templates." */
@@ -1008,6 +1083,7 @@ void DeclarationRules::member_specification(
             context.errors() != errors && context.scope().last() == before;
         if (context.refusals() != refusals || failed) {
             context.names_refused(e);
+            context.member_failed(defined);
             if (MemberSimpleDeclaration::accepts(e.kind()) &&
                 syntax::may_change_layout(MemberSimpleDeclaration(e)))
                 context.member_refused(defined);
@@ -1319,7 +1395,7 @@ void DeclarationRules::member_declarator(SyntaxElement member,
        the declaration of a data member" (it is its default member
        initializer), analysed once the class is complete */
     if (member_declared && parts.initializer) {
-        context.mark_member_initialized(*context.scope().owner()->as_class());
+        context.await_member_initializer(*member_declared);
         deferred_initializers->append(
             {.member = *member_declared, .initializer = parts.initializer});
     }
@@ -1345,6 +1421,134 @@ Checked DeclarationRules::bit_field_effects(const AttributeEffects &effects)
     return done;
 }
 
+/* [class.bit]/1: the width's constant-expression, converted to a
+   prvalue */
+Analysed<Expression>
+DeclarationRules::bit_field_width(const syntax::MemberDeclaratorParts &parts)
+{
+    ExpressionRules expressions(context);
+    auto written_width = expressions.expression(parts.width);
+    if (!written_width)
+        return written_width.failure();
+    if (!written_width->type().is_integral() &&
+        !written_width->type().is_enumeration())
+        return context.ill_formed(parts.width, "class.bit",
+                                  "integral constant expression must have "
+                                  "integral or unscoped enumeration type");
+    Expression prvalue = *written_width;
+    if (!prvalue.is_prvalue())
+        prvalue = new (context) LvalueToRvalue(prvalue);
+    return prvalue;
+}
+
+/* its value, none when value-dependent; one past 64 bits is past every
+   limit */
+Analysed<Optional<int64_t>> DeclarationRules::width_value(Location at,
+                                                          Expression prvalue)
+{
+    if (prvalue.is_value_dependent())
+        return Optional<int64_t>();
+    InitializationRules initialization(context);
+    auto constant = initialization.constant_value(prvalue);
+    if (!constant)
+        return constant.failure();
+    if (!*constant)
+        return context.ill_formed(at, "expr.const",
+                                  "expression is not an integral constant "
+                                  "expression");
+    common::Int128 requested =
+        context.integer_of(**constant, prvalue.type().representation());
+    bool negative =
+        context.is_signed(prvalue.type().representation()) && requested < 0;
+    if (!negative && (requested < 0 || requested > INT64_MAX))
+        return Optional<int64_t>(INT64_MAX);
+    if (requested < INT64_MIN)
+        return Optional<int64_t>(INT64_MIN);
+    return Optional<int64_t>(static_cast<int64_t>(requested));
+}
+
+/* [class.bit]/1, /3: of a bit-field of `type`, unnamed or not, the width
+   `width` (none when it depends on a template parameter).  "A bit-field
+   shall have integral or (possibly cv-qualified) enumeration type" */
+Checked DeclarationRules::check_bit_field(Location at, Name name, Type type,
+                                          Optional<int64_t> width)
+{
+    bool dependent = type.is_instantiation_dependent();
+    if (!dependent && !type.is_integral() && !type.is_enumeration()) {
+        if (name == Name(0))
+            return context.ill_formed(at, "class.bit",
+                                      "anonymous bit-field has non-integral "
+                                      "type '{}'",
+                                      type);
+        return context.ill_formed(at, "class.bit",
+                                  "bit-field '{}' has non-integral type '{}'",
+                                  name, type);
+    }
+    if (!width)
+        return done;
+    if (*width < 0 && name == Name(0))
+        return context.ill_formed(at, "class.bit",
+                                  "anonymous bit-field has negative width ({})",
+                                  *width);
+    if (*width < 0)
+        return context.ill_formed(at, "class.bit",
+                                  "bit-field '{}' has negative width ({})",
+                                  name, *width);
+    if (*width == 0 && !(name == Name(0)))
+        return context.ill_formed(at, "class.bit",
+                                  "named bit-field '{}' has zero width", name);
+    if (dependent)
+        return done;
+    /* /1: "the extra bits are padding bits": not laid out yet */
+    auto layout = context.layout(type);
+    if (!layout || static_cast<uint64_t>(*width) > layout->size * 8 ||
+        *width > UINT8_MAX)
+        return context.not_yet(at, "class.bit",
+                               "a bit-field wider than its type");
+    return done;
+}
+
+/* [class.bit]/2: "A declaration for a bit-field that omits the identifier
+   declares an unnamed bit-field. Unnamed bit-fields are not members and
+   cannot be initialized" */
+Checked
+DeclarationRules::unnamed_bit_field(const syntax::MemberDeclaratorParts &parts,
+                                    Type type, const DeclSpecifiers &flags,
+                                    const SymbolAttributes &asked)
+{
+    if (flags.typedef_ || flags.storage.kind == StorageClass::Static ||
+        flags.constexpr_.kind != ConstexprKind::None)
+        return context.ill_formed(parts.width, "class.bit",
+                                  "declaration does not declare anything");
+    if (parts.initializer)
+        return context.ill_formed(parts.width, "class.bit",
+                                  "anonymous bit-field cannot have a "
+                                  "default member initializer");
+    auto expression = bit_field_width(parts);
+    if (!expression)
+        return expression.failure();
+    auto width = width_value(context.location(parts.width), *expression);
+    if (!width)
+        return width.failure();
+    if (Checked checked = check_bit_field(context.location(parts.width),
+                                          Name(0), type, *width);
+        !checked)
+        return checked;
+    Optional<ExpressionIndex> dependent;
+    uint8_t known = 0;
+    if (*width)
+        known = static_cast<uint8_t>(**width);
+    else
+        dependent = expression->index();
+    context.declare_unnamed_bit_field(*context.scope().owner()->as_class(),
+                                      {.type = type,
+                                       .alignment = asked.alignment,
+                                       .width = known,
+                                       .packed = asked.packed,
+                                       .dependent_width = dependent});
+    return done;
+}
+
 /*
  * [class.bit]/1:
  *
@@ -1359,14 +1563,11 @@ Checked DeclarationRules::bit_field(const syntax::MemberDeclaratorParts &parts,
                                     const SymbolAttributes &asked)
 {
     SyntaxElement id = parts.declarator;
-    /* /2: "A declaration for a bit-field that omits the identifier
-       declares an unnamed bit-field" (not a member: not yet) */
-    if (!id)
-        return context.not_yet(parts.width, "class.bit",
-                               "an unnamed bit-field");
     if (!context.lays_out_bit_fields())
-        return context.not_yet(id, "class.bit",
+        return context.not_yet(parts.width, "class.bit",
                                "a bit-field of Microsoft's layout");
+    if (!id)
+        return unnamed_bit_field(parts, type, flags, asked);
     if (flags.typedef_)
         return context.ill_formed(id, "class.bit",
                                   "typedef member '{}' cannot be a bit-field",
@@ -1381,60 +1582,35 @@ Checked DeclarationRules::bit_field(const syntax::MemberDeclaratorParts &parts,
         return context.ill_formed(flags.constexpr_.at, "dcl.constexpr",
                                   "a non-static data member declared "
                                   "constexpr");
-    /* /3: "A bit-field shall have integral or (possibly cv-qualified)
-       enumeration type" */
-    if (!type.is_integral() && !type.is_enumeration())
-        return context.ill_formed(id, "class.bit",
-                                  "bit-field '{}' has non-integral type '{}'",
-                                  context.name(id), type);
     if (!id.is_identifier())
         return context.not_yet(id, "class.bit",
                                "a bit-field of this declarator");
-    ExpressionRules expressions(context);
-    auto written_width = expressions.expression(parts.width);
-    if (!written_width)
-        return written_width.failure();
-    if (!written_width->type().is_integral() &&
-        !written_width->type().is_enumeration())
-        return context.ill_formed(parts.width, "class.bit",
-                                  "integral constant expression must have "
-                                  "integral or unscoped enumeration type");
-    Expression prvalue = *written_width;
-    if (!prvalue.is_prvalue())
-        prvalue = new (context) LvalueToRvalue(prvalue);
-    InitializationRules initialization(context);
-    auto constant = initialization.constant_value(prvalue);
-    if (!constant)
-        return constant.failure();
-    if (!*constant)
-        return context.ill_formed(parts.width, "expr.const",
-                                  "expression is not an integral constant "
-                                  "expression");
-    auto width = static_cast<int64_t>(**constant);
-    bool negative =
-        context.is_signed(prvalue.type().representation()) && width < 0;
-    if (negative)
-        return context.ill_formed(id, "class.bit",
-                                  "bit-field '{}' has negative width ({})",
-                                  context.name(id), width);
-    if (width == 0)
-        return context.ill_formed(id, "class.bit",
-                                  "named bit-field '{}' has zero width",
-                                  context.name(id));
-    /* /1: "the extra bits are padding bits": not laid out yet */
-    auto layout = context.layout(type);
-    if (!layout || static_cast<uint64_t>(width) > layout->size * 8)
-        return context.not_yet(parts.width, "class.bit",
-                               "a bit-field wider than its type");
+    auto expression = bit_field_width(parts);
+    if (!expression)
+        return expression.failure();
+    auto width = width_value(context.location(parts.width), *expression);
+    if (!width)
+        return width.failure();
+    if (Checked checked = check_bit_field(context.location(id),
+                                          context.name(id), type, *width);
+        !checked)
+        return checked;
     auto declared =
         data_member(id, type, flags.storage.kind == StorageClass::Mutable);
     if (!declared)
         return declared.failure();
-    context.make_bit_field(*declared, static_cast<uint8_t>(width));
-    declared->add_symbol_attributes(context, asked);
+    SymbolAttributes of_field = asked;
+    /* (a pattern's width that depends is a bit-field of some width) */
+    uint8_t known = 1;
+    if (*width)
+        known = static_cast<uint8_t>(**width);
+    else
+        of_field.dependent_width = expression->index();
+    context.make_bit_field(*declared, known);
+    declared->add_symbol_attributes(context, of_field);
     /* [class.mem]/10: a bit-field may have a default member initializer */
     if (parts.initializer) {
-        context.mark_member_initialized(*context.scope().owner()->as_class());
+        context.await_member_initializer(*declared);
         deferred_initializers->append(
             {.member = *declared, .initializer = parts.initializer});
     }
@@ -1446,18 +1622,31 @@ Checked DeclarationRules::bit_field(const syntax::MemberDeclaratorParts &parts,
    for the member": its initialization of the member's type, as a
    variable's ([dcl.init]), `this` of the class */
 Checked DeclarationRules::default_member_initializer(
-    Class of, const DeferredInitializer &deferred)
+    const DeferredInitializer &deferred)
 {
-    MemberInitializerScope scope(context,
-                                 *deferred.member.scope().owner()->as_class());
+    Class declaring = *deferred.member.scope().owner()->as_class();
+    /* (an anonymous union's are analysed in the class it is a member of) */
+    Class of = declaring;
+    while (auto holder = of.anonymous_object()) {
+        if (!holder->as_data_member())
+            break;
+        of = *holder->scope().owner()->as_class();
+    }
+    EnteredScope in(context, of.members());
+    MemberInitializerScope scope(context, declaring);
     ClosureIndex closures = context.next_closure();
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable,
                   .written = deferred.initializer});
     auto value =
         initialization.initialize(deferred.member.type(), deferred.initializer);
-    if (!value)
+    if (!value) {
+        Instantiation state = Instantiation::Unsupported;
+        if (value.failure().why == Failure::Diagnosed)
+            state = Instantiation::Diagnosed;
+        Specializations(context).instantiation(deferred.member, state);
         return value.failure();
+    }
     if (of.local_type())
         LocalClassRules(context).initializer(*value, deferred.member.type());
     context.default_member_initializer(deferred.member, *value);
@@ -1553,7 +1742,20 @@ void DeclarationRules::member_function_definition(
             return;
         Function(*befriended)
             .add_symbol_attributes(context, meaning->effects.symbol);
-        if (befriended->is_defined()) {
+        bool defined = befriended->is_defined();
+        /* (the class's own bodies wait until it is complete; a template's
+           are one definition each only where it is instantiated, as clang
+           has it) */
+        bool pattern = context.scope().owner()->as_class()->is_pattern();
+        if (pattern && Declaration(*befriended).is_hidden())
+            Function(*befriended).mark_befriended_pattern(context);
+        for (MemberFunctionBody body : *bodies)
+            defined = defined ||
+                      (!pattern && body.function.name() == befriended->name() &&
+                       body.function.scope() == befriended->scope() &&
+                       body.function.parameters() == befriended->parameters() &&
+                       !befriended->trailing_requires_clause());
+        if (defined) {
             context.ill_formed(meaning->id, "basic.def.odr",
                                "redefinition of a function");
             return;
@@ -1575,7 +1777,8 @@ void DeclarationRules::member_function_definition(
         Function(*befriended).mark_inline(context);
         bodies->append({.function = *befriended,
                         .parameters = meaning->parameters,
-                        .body = written.function_body()});
+                        .body = written.function_body(),
+                        .lexical = context.scope()});
         return;
     }
     if (!member_storage(specifiers.storage, true) ||
@@ -1942,7 +2145,13 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
     if (auto c = element.as_class())
         around = Declaration(*c).scope().is_template_parameters() &&
                  !(context.scope().owner() == Declaration(*c));
-    if (!type.is_complete() && !type.is_instantiation_dependent() && !around)
+    /* (the current instantiation is dependent, and incomplete in every
+       specialization: of the class being defined, not one around it,
+       whose members' classes are defined with it complete) */
+    bool own = element.as_class() &&
+               context.scope().owner() == Declaration(*element.as_class());
+    if (!type.is_complete() &&
+        (own || (!type.is_instantiation_dependent() && !around)))
         return context.ill_formed(id, "class.mem",
                                   "a data member of an incomplete type");
     if (Checked checked = not_abstract(context, context.location(id), type,

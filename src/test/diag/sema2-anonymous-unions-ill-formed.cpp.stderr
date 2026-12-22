@@ -13,7 +13,6 @@ sema2-anonymous-unions-ill-formed.cpp:18:33: error: types cannot be declared in 
 sema2-anonymous-unions-ill-formed.cpp:19:26: error: types cannot be declared in an anonymous union [class.union.anon]
 sema2-anonymous-unions-ill-formed.cpp:20:41: error: anonymous union cannot contain a private data member [class.union.anon]
 sema2-anonymous-unions-ill-formed.cpp:21:44: error: anonymous struct cannot contain a protected data member [class.union.anon]
-sema2-anonymous-unions-ill-formed.cpp:22:47: error: -fsema2 does not analyse an unnamed bit-field yet [class.bit]
 sema2-anonymous-unions-ill-formed.cpp:22:34: error: anonymous union cannot contain a private data member [class.union.anon]
 sema2-anonymous-unions-ill-formed.cpp:23:32: error: member of anonymous union redeclares 'a' [class.union.anon]
 sema2-anonymous-unions-ill-formed.cpp:23:17: note: previous declaration is here

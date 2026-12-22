@@ -98,6 +98,8 @@ using ParameterIndex = Index<ParameterTag>;
 struct BaseTag;
 using BaseIndex = Index<BaseTag>;
 using FriendIndex = Index<struct FriendTag>;
+using DependentFriendIndex = Index<struct DependentFriendTag>;
+using UnnamedBitFieldIndex = Index<struct UnnamedBitFieldTag>;
 using UsingDirectiveIndex = Index<struct UsingDirectiveTag>;
 struct DependentBaseTag;
 using DependentBaseIndex = Index<DependentBaseTag>;

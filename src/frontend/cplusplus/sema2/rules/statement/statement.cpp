@@ -15,6 +15,7 @@
 #include "../../context/statement-nodes.h"
 #include "statements.h"
 #include "../declaration/declarations.h"
+#include "../basic/name-lookup.h"
 
 namespace cplusplus::sema2
 {
@@ -24,6 +25,22 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
     using Result = Analysed<sema2::Statement>;
     return written.visit(Overloaded{
         [&](syntax::Statement s) -> Result {
+            if (auto untyped = syntax::untyped_declaration(s); untyped.first) {
+                /* [temp.res]/5 (clang's words) */
+                auto found = NameLookup(context).unqualified(
+                    context.name(untyped.first), untyped.first);
+                if (!found)
+                    return found.failure();
+                Optional<Declaration> of = found->first();
+                if (of &&
+                    of->as_template_parameter() == TemplateParameterKind::Type)
+                    return context.ill_formed(
+                        untyped.first, "temp.res",
+                        "missing 'typename' prior to dependent type name "
+                        "'{}::{}'",
+                        context.name(untyped.first),
+                        context.name(untyped.name));
+            }
             return context.not_yet(s, "stmt.pre", "this statement");
         },
         [&](CompoundStatement s) -> Result { return compound_statement(s); },

@@ -51,6 +51,13 @@ DeclarationRules::written_form(SyntaxElement argument)
     if (!argument.is_token() && !cplusplus::TypeId::accepts(argument.kind()) &&
         !SimpleTemplateId::accepts(argument.kind()))
         return TemplateParameterKind::NonType;
+    /* (a token: a type's keyword, or a literal) */
+    if (argument.is_token() && !argument.is_identifier()) {
+        SimpleTypeKeywords keywords;
+        if (keywords.add(argument.keyword()) && keywords.type())
+            return TemplateParameterKind::Type;
+        return TemplateParameterKind::NonType;
+    }
     if (!argument.is_identifier())
         return TemplateParameterKind::Type;
     auto found =
@@ -112,6 +119,9 @@ Substituted<TemplateArgument> TemplateRules::matched_argument(
             return Result();
         return Result(argument);
     case TemplateParameterKind::Template: {
+        /* (what it names is checked at instantiation) */
+        if (argument.kind == TemplateArgumentKind::DependentTemplate)
+            return Result(argument);
         if (argument.kind != TemplateArgumentKind::Template)
             return Result();
         Template parameter = context.parameter_template(of.parameter(i));
@@ -152,6 +162,33 @@ Substituted<TemplateArgument> TemplateRules::matched_argument(
     TemplateArgument made = *converted;
     made.expansion = argument.expansion;
     return Result(made);
+}
+
+Analysed<bool> TemplateRules::matched_leading(
+    Template of, CheckedSpan<const TemplateArgument> given,
+    ScratchFrame<TemplateArgument> &made, Location at)
+{
+    made.truncate(0);
+    Optional<uint32_t> pack = of.first_pack();
+    for (uint32_t i = 0; i < given.size(); i++) {
+        uint32_t parameter = i;
+        if (pack && parameter > *pack)
+            parameter = *pack;
+        if (parameter >= of.parameter_count())
+            return false;
+        /* (an expansion's parameters are known when it is made) */
+        if (given[i].expansion) {
+            made.append(given[i]);
+            continue;
+        }
+        auto one = matched_argument(of, parameter, given[i], made.span(), at);
+        if (!one)
+            return one.failure();
+        if (!*one)
+            return false;
+        made.append(**one);
+    }
+    return true;
 }
 
 /* the list `made` arranged among `of`'s parameters ([temp.arg]/1): a pack
@@ -333,9 +370,75 @@ Checked DeclarationRules::template_arguments(
     return done;
 }
 
+Analysed<Type>
+DeclarationRules::written_member_name(Type qualifier,
+                                      syntax::UnqualifiedName written)
+{
+    SyntaxElement id = written.name;
+    /* [class.conv.fct]/1: a conversion-function-id's name is its type,
+       kept as the name's one argument */
+    if (!id.is_token() && ConversionFunctionId::accepts(id.kind())) {
+        auto type = conversion_type(ConversionFunctionId(id));
+        if (!type)
+            return type.failure();
+        std::array converted{TemplateArgument::of_type(*type)};
+        TemplateArgument list =
+            Specializations(context).pack({converted.data(), converted.size()});
+        return context.dependent_name_type(qualifier,
+                                           Name::conversion_function(),
+                                           context.elements(list).index());
+    }
+    if (!id.is_identifier() &&
+        !(!id.is_token() && OperatorFunctionId::accepts(id.kind()) &&
+          ExpressionRules(context).names_function(id)))
+        return context.not_yet(id, "expr.prim.id",
+                               "a member named by this unqualified-id");
+    Optional<SpecializationIndex> arguments;
+    if (written.template_id) {
+        auto given = dependent_arguments(written.arguments);
+        if (!given)
+            return given.failure();
+        arguments = *given;
+    }
+    return context.dependent_name_type(qualifier, context.name(id), arguments);
+}
+
+Analysed<SpecializationIndex>
+DeclarationRules::dependent_arguments(SyntaxElement list)
+{
+    ScratchFrame<SyntaxElement> written(context.scratch);
+    template_argument_items(list, &written);
+    ScratchFrame<TemplateArgument> analysed(context.scratch);
+    for (SyntaxElement argument : written) {
+        SyntaxElement ellipsis;
+        if (argument.is(PreprocessingOpOrPunc::Ellipsis)) {
+            ellipsis = argument;
+        } else {
+            if (Checked checked =
+                    template_argument(none_value, 0, argument, true, analysed);
+                !checked)
+                return checked.failure();
+            ellipsis = syntax::expanded_type_id(argument).ellipsis;
+        }
+        if (!ellipsis)
+            continue;
+        /* [temp.variadic]/5: an expansion, of the argument before the
+           ellipsis */
+        TemplateArgument expanded = analysed.back();
+        if (!has_unexpanded_pack(context, expanded))
+            return context.ill_formed(ellipsis, "temp.variadic",
+                                      "pack expansion does not contain any "
+                                      "unexpanded parameter packs");
+        expanded.expansion = true;
+        analysed.set(analysed.size() - 1, expanded);
+    }
+    TemplateArgument made = Specializations(context).pack(analysed.span());
+    return context.elements(made).index();
+}
+
 /* one template-argument, for `of`'s parameter `i` (`unknown`: for one not
-   known yet), added to `out`, the ones before it */
-Checked DeclarationRules::template_argument(Template of, uint32_t i,
+   known yet, of no template perhaps), added to `out`, the ones before it */
+Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
                                             SyntaxElement argument,
                                             bool unknown,
                                             ScratchFrame<TemplateArgument> &out)
@@ -347,16 +450,19 @@ Checked DeclarationRules::template_argument(Template of, uint32_t i,
             return written.failure();
         form = *written;
     } else {
-        form = of.parameter(i).kind;
+        form = of->parameter(i).kind;
     }
     TemplateRules templates(context);
     switch (form) {
     case TemplateParameterKind::Type: {
         /* [temp.arg]/2: "In a template-argument, an ambiguity between a
            type-id and an expression is resolved to a type-id" */
-        if (!argument.is_token() &&
-            !cplusplus::TypeId::accepts(argument.kind()) &&
-            !SimpleTypeSpecifier::accepts(argument.kind()))
+        bool literal =
+            argument.is_token() &&
+            syntax_ambient->tokens[argument.token()].kind == TokenKind::Literal;
+        if (literal || (!argument.is_token() &&
+                        !cplusplus::TypeId::accepts(argument.kind()) &&
+                        !SimpleTypeSpecifier::accepts(argument.kind())))
             return context.ill_formed(argument, "temp.arg.type",
                                       "template argument for template type "
                                       "parameter must be a type");
@@ -387,7 +493,7 @@ Checked DeclarationRules::template_argument(Template of, uint32_t i,
             return done;
         }
         Location where = context.location(argument);
-        auto type = templates.parameter_type(of, i, out.span(), where);
+        auto type = templates.parameter_type(*of, i, out.span(), where);
         if (!type)
             return type.failure();
         if (!*type)
@@ -406,10 +512,11 @@ Checked DeclarationRules::template_argument(Template of, uint32_t i,
     auto named = template_template_argument(argument);
     if (!named)
         return named.failure();
-    if (!unknown) {
-        Template parameter = context.parameter_template(of.parameter(i));
-        auto matches = templates.template_matches(parameter, *named,
-                                                  context.location(argument));
+    if (!unknown && named->kind == TemplateArgumentKind::Template) {
+        Template parameter = context.parameter_template(of->parameter(i));
+        auto matches = templates.template_matches(
+            parameter, context.named_template(*named),
+            context.location(argument));
         if (!matches)
             return matches.failure();
         if (!*matches)
@@ -419,7 +526,7 @@ Checked DeclarationRules::template_argument(Template of, uint32_t i,
                                       "its corresponding template template "
                                       "parameter");
     }
-    out.append(TemplateArgument::of_template(named->index()));
+    out.append(*named);
     return done;
 }
 

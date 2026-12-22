@@ -59,6 +59,10 @@ unsigned significand(FundamentalType type)
 {
     if (type == FundamentalType::Float)
         return 24;
+    if (type == FundamentalType::Float16)
+        return 11;
+    if (type == FundamentalType::Bfloat16)
+        return 8;
     return 53;
 }
 
@@ -76,10 +80,17 @@ bool integral_loses(const Context &context, FundamentalType from,
 }
 
 /* ... of the constant `value`: the bits it needs, against the element's */
-bool constant_loses(const Context &context, uint64_t value,
+bool constant_loses(const Context &context, ConstantValue held,
                     FundamentalType from, FundamentalType to)
 {
     bool from_signed = context.is_signed(from);
+    uint64_t value = held.low;
+    /* (a 128-bit one must first be a value of 64 bits) */
+    uint64_t extension = 0;
+    if (from_signed && static_cast<int64_t>(value) < 0)
+        extension = ~uint64_t{0};
+    if (context.width(from) > 64 && held.high != extension)
+        return true;
     unsigned needed = 64 - static_cast<unsigned>(std::countl_zero(value));
     if (from_signed && static_cast<int64_t>(value) < 0)
         needed = 65 - static_cast<unsigned>(std::countl_one(value));
@@ -136,9 +147,6 @@ Checked ExpressionRules::vector_lanes_known(Location at, VectorType vector)
     if (element.is_enumeration())
         return context.not_yet(at, "ext:clang_ext_vector_type",
                                "an operation on a vector of an enumeration");
-    if (auto unmodelled = unmodelled_floating(element.fundamental_type()))
-        return context.not_yet(at, "ext:gnu_vector_size",
-                               unmodelled->operation);
     if (element.is_floating_point() || element.is_integral())
         return done;
     return context.not_yet(at, "ext:gnu_vector_size",
@@ -173,10 +181,6 @@ Analysed<Expression> ExpressionRules::vector_operand(Location at,
             return context.not_yet(at, "ext:clang_ext_vector_type",
                                    "a vector of bool and an integer");
     } else if (!(from == element) && !may_lose && !vector.is_extended()) {
-        if (unmodelled_floating(from.fundamental_type()))
-            return context.not_yet(at, "ext:gnu_vector_size",
-                                   "a vector operator on a scalar of this "
-                                   "type");
         FundamentalType a = from.representation();
         FundamentalType b = element.representation();
         auto known = ConstantExpressionRules(context).evaluate(
@@ -189,10 +193,11 @@ Analysed<Expression> ExpressionRules::vector_operand(Location at,
             loses = integral_loses(context, a, b);
         } else if (*known) {
             /* (exactly the value: converted back it is the same) */
-            uint64_t there = context.converted_value(**known, a, b).value;
-            loses = there != **known;
+            ConstantValue there = context.converted_value(**known, a, b).value;
+            loses = !(there == **known);
             if (from.is_integral())
-                loses = context.converted_value(there, b, a).value != **known;
+                loses =
+                    !(context.converted_value(there, b, a).value == **known);
         } else if (from.is_integral()) {
             loses = context.width(a) > significand(b);
         } else {

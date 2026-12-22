@@ -2,6 +2,7 @@
  * expression-printer.cpp: [impl.clang] expressions and values as clang
  * prints them in a diagnostic (expression-printer.h).
  */
+#include "common/softfloat.h"
 #include "expression-printer.h"
 
 #include <bit>
@@ -206,24 +207,29 @@ void ExpressionPrinter::literal(Expression e)
 {
     Type type = e.type();
     FundamentalType which = type.representation();
+    ConstantValue value = e.value();
     if (which == FundamentalType::Bool) {
-        if (e.value())
+        if (value.low)
             out.append("true");
         else
             out.append("false");
         return;
     }
     if (type.is_floating_point()) {
-        floating(std::bit_cast<double>(e.value()), true);
+        floating(
+            common::softfloat_to_double(context.binary128_of(value, which)),
+            true);
         if (which == FundamentalType::Float)
             out.append("F");
+        if (which == FundamentalType::LongDouble)
+            out.append("L");
         return;
     }
     if (is_character(which)) {
-        character(e.value());
+        character(value.low);
         return;
     }
-    out.append_integer(e.value(), context.is_signed(which));
+    context.append_value(out, value, which);
     out.append(integer_suffix(which));
 }
 
@@ -666,37 +672,39 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     }
 }
 
-void ExpressionPrinter::value(uint64_t v, Type type)
+void ExpressionPrinter::value(ConstantValue v, Type type)
 {
     FundamentalType which = type.representation();
+    uint64_t low = v.low;
     if (which == FundamentalType::Bool) {
-        if (v)
+        if (low)
             out.append("true");
         else
             out.append("false");
         return;
     }
     if (type.is_floating_point()) {
-        floating(std::bit_cast<double>(v), false);
+        floating(common::softfloat_to_double(context.binary128_of(v, which)),
+                 false);
         return;
     }
     /* [impl.clang] a character: 'b' (0x62, 98) */
     if (is_character(which)) {
-        character(v);
+        character(low);
         std::array<char, 48> text{};
         snprintf(text.data(), text.size(), " (0x%llx, ",
                  static_cast<unsigned long long>(
-                     context.integral_value(v, FundamentalType::Char32T)));
+                     context.integral_value(low, FundamentalType::Char32T)));
         out.append(text.data());
-        out.append_integer(v, context.is_signed(which));
+        out.append_integer(low, context.is_signed(which));
         out.append(")");
         return;
     }
-    out.append_integer(v, context.is_signed(which));
+    context.append_value(out, v, which);
 }
 
-void ExpressionPrinter::operation(uint64_t l, Type left, BinaryOperator op,
-                                  uint64_t r, Type right)
+void ExpressionPrinter::operation(ConstantValue l, Type left, BinaryOperator op,
+                                  ConstantValue r, Type right)
 {
     value(l, left);
     out.append(" ");

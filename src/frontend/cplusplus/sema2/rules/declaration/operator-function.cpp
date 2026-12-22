@@ -64,12 +64,13 @@ static OperatorForm operator_form(PreprocessingOpOrPunc op)
     }
 }
 
-/* a class or an enumeration, or a reference to one */
+/* a class or an enumeration, or a reference to one (a dependent type may
+   become one: each specialization is checked) */
 static bool class_or_enumeration(Type type)
 {
     if (auto reference = type.as_reference())
         type = reference->referred();
-    return type.as_class() || type.as_enumeration();
+    return type.as_class() || type.as_enumeration() || type.is_dependent();
 }
 
 bool DeclarationRules::has_class_operand(ParameterList parameters)

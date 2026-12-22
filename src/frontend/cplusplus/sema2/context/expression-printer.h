@@ -26,10 +26,10 @@ class ExpressionPrinter
     void designator(Expression e);
     void print_written(Expression e, unsigned allowed);
     /* a value of the model of `type`, as clang prints an APValue */
-    void value(uint64_t v, Type type);
+    void value(ConstantValue v, Type type);
     /* the values of a binary operator's operands, `l op r` */
-    void operation(uint64_t l, Type left, BinaryOperator op, uint64_t r,
-                   Type right);
+    void operation(ConstantValue l, Type left, BinaryOperator op,
+                   ConstantValue r, Type right);
 
   private:
     void literal(Expression e);

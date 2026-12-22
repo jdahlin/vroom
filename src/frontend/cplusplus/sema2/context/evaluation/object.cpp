@@ -40,15 +40,6 @@ static uint64_t low_bits(uint32_t count)
    of */
 static uint32_t scalar_size(const Context &context, Type type)
 {
-    switch (type.representation()) {
-    case FundamentalType::LongDouble:
-    case FundamentalType::Float128:
-    case FundamentalType::Float16:
-    case FundamentalType::Bfloat16:
-        return 0;
-    default:
-        break;
-    }
     auto layout = context.layout(type);
     if (type.is_enumeration())
         layout = context.fundamental_layout(type.representation());
@@ -109,26 +100,32 @@ static uint32_t bit_field_bytes(DataMember member)
     return (uint32_t{member.bit_shift()} + member.bit_width() + 7) / 8;
 }
 
-static uint64_t bit_field_bits(const uint8_t *bytes, DataMember member)
+static common::UInt128 low_wide_bits(uint32_t width)
 {
-    uint64_t bits = bytes[0] >> std::min<uint32_t>(member.bit_shift(), 8);
-    for (uint32_t i = 1; i < bit_field_bytes(member); i++) {
-        int32_t place = static_cast<int32_t>(i * 8) - member.bit_shift();
-        if (place >= 0)
-            bits |= uint64_t{bytes[i]} << place;
-        else
-            bits |= uint64_t{bytes[i]} >> std::min(-place, 8);
-    }
-    return bits & low_bits(member.bit_width());
+    return ~common::UInt128{0} >> (128 - width);
 }
 
-static void set_bit_field_bits(uint8_t *bytes, DataMember member, uint64_t bits)
+static common::UInt128 bit_field_bits(const uint8_t *bytes, DataMember member)
 {
-    uint64_t ones = low_bits(member.bit_width());
+    common::UInt128 bits = 0;
     for (uint32_t i = 0; i < bit_field_bytes(member); i++) {
         int32_t place = static_cast<int32_t>(i * 8) - member.bit_shift();
-        uint64_t mask = 0;
-        uint64_t part = 0;
+        if (place >= 0)
+            bits |= static_cast<common::UInt128>(bytes[i]) << place;
+        else if (place > -8)
+            bits |= static_cast<common::UInt128>(bytes[i] >> -place);
+    }
+    return bits & low_wide_bits(member.bit_width());
+}
+
+static void set_bit_field_bits(uint8_t *bytes, DataMember member,
+                               common::UInt128 bits)
+{
+    common::UInt128 ones = low_wide_bits(member.bit_width());
+    for (uint32_t i = 0; i < bit_field_bytes(member); i++) {
+        int32_t place = static_cast<int32_t>(i * 8) - member.bit_shift();
+        common::UInt128 mask = 0;
+        common::UInt128 part = 0;
         if (place >= 0) {
             mask = ones >> place;
             part = bits >> place;
@@ -162,15 +159,19 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
     uint64_t raw = 0;
     uint64_t mask = 0;
     uint64_t wanted = low_bits(kept * 8);
+    common::UInt128 wide = 0;
+    bool defined = true;
     if (bit_field) {
-        raw = bit_field_bits(from.bytes + offset, *bit_field);
-        mask = bit_field_bits(from.mask + offset, *bit_field);
-        wanted = low_bits(bit_field->bit_width());
+        wide = bit_field_bits(from.bytes + offset, *bit_field);
+        raw = static_cast<uint64_t>(wide);
+        common::UInt128 all = low_wide_bits(bit_field->bit_width());
+        defined = (bit_field_bits(from.mask + offset, *bit_field) & all) == all;
+        wanted = 0;
     } else {
         raw = raw_bytes(from.bytes + offset, kept);
         mask = raw_bytes(from.mask + offset, kept);
     }
-    if ((mask & wanted) != wanted) {
+    if (!defined || (mask & wanted) != wanted) {
         /* [expr.const]/5.9 ([dcl.stc]/8): a mutable member of a constant
            object, which has no value kept */
         if (place.base() != Base::Variable)
@@ -178,21 +179,35 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
         return mutable_read(at);
     }
     FundamentalType which = type.representation();
+    if (which == FundamentalType::LongDouble ||
+        which == FundamentalType::Float128)
+        return valued(context.read_floating(from.bytes + offset, which));
+    if (which == FundamentalType::Float16 || which == FundamentalType::Bfloat16)
+        return value(context.half_kept(static_cast<uint16_t>(raw), which));
     if (which == FundamentalType::Float)
         return value(std::bit_cast<uint64_t>(static_cast<double>(
             std::bit_cast<float>(static_cast<uint32_t>(raw)))));
     if (which == FundamentalType::Double || which == FundamentalType::None)
         return value(raw);
+    if (bit_field && size > 8) {
+        unsigned unused = 128U - bit_field->bit_width();
+        wide <<= unused;
+        if (context.is_signed(which))
+            wide = static_cast<common::UInt128>(
+                static_cast<common::Int128>(wide) >> unused);
+        else
+            wide >>= unused;
+        return valued(ConstantValue::of_bits(wide));
+    }
     if (bit_field && which != FundamentalType::Bool &&
         context.is_signed(which)) {
         unsigned unused = 64U - bit_field->bit_width();
         return value(static_cast<uint64_t>(
             static_cast<int64_t>(raw << unused) >> unused));
     }
-    if (size > 8) {
-        high_half = raw_bytes(from.bytes + offset + 8, 8);
-        return value(raw);
-    }
+    if (size > 8)
+        return valued(
+            {.low = raw, .high = raw_bytes(from.bytes + offset + 8, 8)});
     return value(context.integral_value(raw, which));
 }
 
@@ -288,6 +303,9 @@ Evaluated Evaluator::load(Expression glvalue, ConstantAddress from)
     Optional<DataMember> bit_field;
     if (glvalue.kind() != ExpressionKind::Name)
         bit_field = designated_bit_field(glvalue);
+    if (!bit_field && glvalue.kind() == ExpressionKind::Assignment &&
+        designates_bit_field(glvalue))
+        bit_field = chosen_field;
     Evaluated loaded = load_scalar(glvalue, from, type, bit_field);
     if (!loaded)
         return noted_at(first_place(glvalue));
@@ -312,7 +330,8 @@ Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
                                    "a constant expression");
         Evaluated known = variable_value(glvalue, variable);
         if (!known ||
-            (is_scalar_value(variable.type()) && !is_wide(variable.type())))
+            (is_scalar_value(variable.type()) &&
+             !has_two_words(variable.type().atomic_value().representation())))
             return known;
         if (reads_mutable(context, variable.type(), from.offset(), type))
             return mutable_read(glvalue);
@@ -361,7 +380,7 @@ Evaluated Evaluator::mutable_read(Expression at)
 }
 
 bool Evaluator::store(Expression at, ConstantAddress to, Type type,
-                      uint64_t stored, Optional<DataMember> bit_field)
+                      ConstantValue stored, Optional<DataMember> bit_field)
 {
     uint32_t size = 0;
     if (type.as_reference())
@@ -383,20 +402,31 @@ bool Evaluator::store(Expression at, ConstantAddress to, Type type,
     uint8_t *bytes = place->bytes + to.offset();
     uint8_t *mask = place->mask + to.offset();
     if (bit_field) {
-        set_bit_field_bits(bytes, *bit_field, stored);
-        set_bit_field_bits(mask, *bit_field, ~uint64_t{0});
+        common::UInt128 bits = stored.low;
+        if (size > 8)
+            bits = stored.bits();
+        set_bit_field_bits(bytes, *bit_field, bits);
+        set_bit_field_bits(mask, *bit_field, ~common::UInt128{0});
+        return true;
+    }
+    if (FundamentalType which = type.representation();
+        which == FundamentalType::LongDouble ||
+        which == FundamentalType::Float128 ||
+        which == FundamentalType::Float16 ||
+        which == FundamentalType::Bfloat16) {
+        context.write_floating(stored, which, bytes);
+        memset(mask, 0xff, size);
         return true;
     }
     if (type.representation() == FundamentalType::Float)
-        stored = std::bit_cast<uint32_t>(
-            static_cast<float>(std::bit_cast<double>(stored)));
-    memcpy(bytes, &stored, std::min(size, 8U));
+        stored.low = std::bit_cast<uint32_t>(
+            static_cast<float>(std::bit_cast<double>(stored.low)));
+    memcpy(bytes, &stored.low, std::min(size, 8U));
     /* (a pointer to member function's second word holds nothing here) */
-    uint64_t high = high_half;
     if (type.as_member_pointer())
-        high = 0;
+        stored.high = 0;
     if (size > 8)
-        memcpy(bytes + 8, &high, 8);
+        memcpy(bytes + 8, &stored.high, 8);
     memset(mask, 0xff, size);
     return true;
 }
@@ -434,6 +464,14 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
        expression", /4 its initializing declaration reachable; a const one
        initialized by a call is not constant-initialized, /2) */
     auto initializer = variable.initializer();
+    if (!initializer && variable.instantiated_from() && !folding() &&
+        context.define_initializer) {
+        Checked made = (*context.define_initializer)(context, variable);
+        if (!made && made.failure().why == Failure::Unsupported)
+            return unsupported(name.where(), "temp.inst",
+                               "an uninstantiated initializer");
+        initializer = variable.initializer();
+    }
     if (!initializer) {
         /* [basic.life]/1: a defined variable whose initializer is not yet
            known is read inside it, before its lifetime begins;
@@ -450,7 +488,8 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
         /* (a constexpr variable has no object to read: its initializer is
            a constant expression, which lowering's fold evaluates as one) */
         Restore<EvaluationPurpose> as(purpose);
-        if (variable.is_constexpr())
+        /* (nor does static data's fold publish a number) */
+        if (variable.is_constexpr() || numbers())
             purpose = EvaluationPurpose::Language;
         Restore<bool> dynamic(dynamic_initializer,
                               folded && variable.storage_duration() ==
@@ -458,7 +497,7 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
         result = initialize_variable(variable, *initializer);
     }
     if (result.status == EvaluationStatus::Value)
-        return value(result.value);
+        return value(result.value.low);
     /* the note is of this expression's operations, not of the variable's
        initializer */
     result.violation = Violation::InitializerNotConstant;
@@ -601,9 +640,29 @@ static Optional<Expression> captured_by_reference(Expression named)
     return none_value;
 }
 
+Evaluated Evaluator::share_common(Expression conditional)
+{
+    auto operand = conditional.common_operand();
+    if (!operand)
+        return value(0);
+    /* (a call in it may evaluate the same expression) */
+    common = none_value;
+    Evaluated made = value(0);
+    if (operand->is_prvalue())
+        made = prvalue(*operand);
+    else
+        made = locate(*operand, false);
+    if (!made)
+        return made;
+    common = Common{.operand = *operand, .made = made};
+    return made;
+}
+
 /* [basic.lval]/1.1: the object or function a glvalue determines */
 Evaluated Evaluator::locate(Expression glvalue, bool extend)
 {
+    if (common && common->operand == glvalue)
+        return common->made;
     switch (glvalue.kind()) {
     case ExpressionKind::Name:
         return locate_name(glvalue);
@@ -618,10 +677,14 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
         if (!object)
             return object;
         ConstantAddress at = object.address();
+        DataMember member = glvalue.accessed_member();
+        /* [impl.clang] offsetof's idiom: a member of a number */
+        if (numbers() && number_of(at) && !member.bit_width() &&
+            !member.type().as_reference())
+            return value(number_address(*number_of(at) + member.offset()));
         if (at.is_null() || at.is_past_end())
             return stated(glvalue, "cannot access field of null pointer or "
                                    "of one past the end of an object");
-        DataMember member = glvalue.accessed_member();
         at = member_place(at, member);
         auto reference = member.type().as_reference();
         if (!reference)
@@ -655,7 +718,7 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
         return locate_through_pointer(glvalue);
     case ExpressionKind::Indirection: {
         Evaluated pointer = prvalue(glvalue.operand());
-        if (pointer && !pointer.value)
+        if (pointer && !pointer.value && !numbers())
             return stated(glvalue, "dereferencing a null pointer is not "
                                    "allowed in a constant expression");
         return pointer;
@@ -667,7 +730,7 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
     case ExpressionKind::IndirectCall:
         return call(glvalue);
     case ExpressionKind::Constant:
-        return value(glvalue.constant());
+        return value(glvalue.constant().low);
     case ExpressionKind::Conversion:
         if (glvalue.conversion() == ConversionKind::Qualification ||
             glvalue.conversion() == ConversionKind::Identity)
@@ -694,7 +757,7 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
         }
         break;
     case ExpressionKind::Assignment: {
-        uint64_t before = 0;
+        ConstantValue before;
         return assign(glvalue, before);
     }
     case ExpressionKind::Comma:
@@ -702,6 +765,9 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
             return left;
         return locate(glvalue.right(), extend);
     case ExpressionKind::Conditional: {
+        Restore<Optional<Common>> restore(common, common);
+        if (Evaluated shared = share_common(glvalue); !shared)
+            return shared;
         Evaluated condition = prvalue(glvalue.condition());
         if (!condition)
             return condition;
@@ -852,13 +918,53 @@ bool Evaluator::modifiable(Expression at, ConstantAddress to)
     return true;
 }
 
+/* [expr.cond]/5: the object the chosen operand of a conditional of
+   bit-fields designates, through a comma or an assignment */
+Evaluated Evaluator::locate_field(Expression glvalue, bool reads,
+                                  Optional<DataMember> &field)
+{
+    if (glvalue.kind() == ExpressionKind::Conditional) {
+        Restore<Optional<Common>> restore(common, common);
+        if (Evaluated shared = share_common(glvalue); !shared)
+            return shared;
+        Evaluated condition = prvalue(glvalue.condition());
+        if (!condition)
+            return condition;
+        Expression chosen = glvalue.if_false();
+        if (condition.value)
+            chosen = glvalue.if_true();
+        if (chosen.kind() == ExpressionKind::Throw)
+            return discard(chosen);
+        return locate_field(chosen, reads, field);
+    }
+    if (glvalue.kind() == ExpressionKind::Comma) {
+        if (Evaluated left = discard(glvalue.left()); !left)
+            return left;
+        return locate_field(glvalue.right(), reads, field);
+    }
+    chosen_field = none_value;
+    Evaluated place;
+    if (reads || glvalue.kind() == ExpressionKind::Assignment)
+        place = locate(glvalue);
+    else
+        place = locate_assigned(glvalue);
+    field = designated_bit_field(glvalue);
+    if (!field)
+        field = chosen_field;
+    return place;
+}
+
 /* [expr.ass]/1: "The right operand is sequenced before the left operand";
    /6: E1 of E1 op= E2 evaluated once */
-Evaluated Evaluator::assign(Expression e, uint64_t &before)
+Evaluated Evaluator::assign(Expression e, ConstantValue &before)
 {
     if (folding())
         return violated(Violation::None, e);
     Expression object = e.assigned_object();
+    /* [impl.clang]: an _Atomic object is initialized and read in a constant
+       expression, and not written */
+    if (object.type().as_atomic())
+        return violated(Violation::None, e);
     if (auto c = object.type().as_class())
         return assign_class(e, *c);
     if (object.type().as_vector())
@@ -867,10 +973,14 @@ Evaluated Evaluator::assign(Expression e, uint64_t &before)
     Evaluated right = prvalue(operand);
     if (!right)
         return right;
-    uint64_t right_high = high_half;
     bool reads = static_cast<bool>(e.compound_operator());
+    /* (which of two fields is known when it runs) */
+    bool either = designates_bit_field(object) && !designated_bit_field(object);
+    Optional<DataMember> bit_field;
     Evaluated place;
-    if (reads)
+    if (either)
+        place = locate_field(object, reads, bit_field);
+    else if (reads)
         place = locate(object);
     else
         place = locate_assigned(object);
@@ -885,34 +995,33 @@ Evaluated Evaluator::assign(Expression e, uint64_t &before)
         !active(*in, place.address(), object.type()))
         return stated(object, "assignment to an inactive member of a union "
                               "is not allowed in a constant expression");
-    Optional<DataMember> bit_field;
-    if (object.kind() != ExpressionKind::Name)
+    if (!either && object.kind() != ExpressionKind::Name)
         bit_field = designated_bit_field(object);
     Evaluated old = value(0);
-    if (reads)
+    if (reads && either)
+        old = load_scalar(object, place.address(), object.type(), bit_field);
+    else if (reads)
         old = load(object, place.address());
     if (!old)
         return noted_at(e.where());
-    uint64_t old_high = high_half;
     Evaluated assigned;
     {
         Restore<Optional<Assignment>> active(assigning);
         assigning = Assignment{.operand = operand,
-                               .right = right.value,
+                               .right = right.constant(),
                                .object = object,
                                .place = place.address(),
-                               .before = old.value,
-                               .right_high = right_high,
-                               .before_high = old_high};
+                               .before = old.constant()};
         assigned = prvalue(e.assigned_value());
     }
     if (!assigned)
         return assigned;
-    if (!store(object, place.address(), object.type(), assigned.value,
+    if (!store(object, place.address(), object.type(), assigned.constant(),
                bit_field))
         return {};
-    before = old.value;
-    high_half = old_high;
+    before = old.constant();
+    if (either)
+        chosen_field = bit_field;
     return place;
 }
 
@@ -1038,7 +1147,7 @@ Evaluated Evaluator::kept_value(ConstantAddress place, Type type, Expression at,
         bool whole = true;
         if (found.member) {
             whole = bit_field_bits(mask, *found.member) ==
-                    low_bits(found.member->bit_width());
+                    low_wide_bits(found.member->bit_width());
         } else {
             for (uint32_t i = 0; i < size; i++)
                 whole = whole && mask[i] == 0xff;

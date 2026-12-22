@@ -9,9 +9,9 @@
  *         nested-name-specifier identifier ::
  *         nested-name-specifier template_opt simple-template-id ::
  *
- * Of these, the global namespace's ::, and identifiers naming a namespace,
- * a class, an enumeration or a typedef-name of one; a template-id or a
- * decltype-specifier is refused.
+ * A component after a dependent type extends it (a DependentName, a
+ * template-id's with its arguments); the lookup of its members waits for
+ * the instantiation ([temp.res]/5).
  */
 #include "qualified-lookup.h"
 #include "name-lookup.h"
@@ -53,6 +53,11 @@ Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
         return found;
     }
     if (region.kind() == QualifiedRegion::Kind::Enumeration) {
+        /* [temp.inst]/3: a member enumeration's definition is made where
+           its enumerators are looked up */
+        Enumeration named = *region.members().owner()->as_enumeration();
+        if (Checked made = TemplateRules(context).define(named); !made)
+            return made.failure();
         auto enumerator = region.lookup(name);
         if (!enumerator)
             return LookupResult();
@@ -78,6 +83,24 @@ static Optional<QualifiedRegion> region_of(Declaration found)
             return QualifiedRegion::of_enumeration(*e);
     }
     return none_value;
+}
+
+/* [basic.lookup.qual]/1: what a decltype-specifier before a :: nominates,
+   of the type it names */
+static Analysed<QualifiedRegion> region_of_type(Context &context,
+                                                SyntaxElement at, Type named)
+{
+    if (auto c = named.as_class()) {
+        if (Checked made = TemplateRules(context).complete(named); !made)
+            return made.failure();
+        return QualifiedRegion::of_class(*c);
+    }
+    if (auto e = named.as_enumeration())
+        return QualifiedRegion::of_enumeration(*e);
+    return context.ill_formed(at, "basic.lookup.qual",
+                              "'{}' is not a class, namespace, or "
+                              "enumeration",
+                              named);
 }
 
 /* [basic.lookup.qual]/1: the lookup of a name before a ::, the first by
@@ -110,8 +133,12 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
     if (!named)
         return named.failure();
     if (named->dependent)
-        return context.not_yet(written, "temp.dep.type",
-                               "a nested-name-specifier naming a template");
+        return context.ill_formed(
+            written, "temp.res",
+            "nested name specifier '{}' for declaration does not refer into "
+            "a class, class template or class template partial "
+            "specialization",
+            *named->dependent);
     return *named->region;
 }
 
@@ -129,6 +156,16 @@ static uint8_t written_arguments(Context &context, Template of,
     return static_cast<uint8_t>(items.size());
 }
 
+static bool in_class_of_dependent_bases(Context &context)
+{
+    bool dependent = false;
+    for (Optional<Scope> at = context.scope(); at; at = at->enclosing())
+        if (auto owner = at->owner())
+            if (auto c = owner->as_class())
+                dependent = dependent || c->dependent_base_count();
+    return dependent;
+}
+
 Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                               bool declarator)
 {
@@ -137,14 +174,31 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
         syntax::nested_name_components(written, &names);
     if (!parts.plain)
         return context.not_yet(written, "basic.lookup.qual",
-                               "a nested-name-specifier of a template-id or "
-                               "a decltype-specifier");
+                               "a nested-name-specifier of this form");
     Optional<QualifiedRegion> region;
     Optional<Type> dependent;
     WrittenQualifier before{.levels = 0, .global = parts.global};
     if (parts.global)
         region = QualifiedRegion::global(context.global_scope());
     for (SyntaxElement component : names) {
+        /* [expr.prim.id.qual]: decltype(e):: */
+        if (!component.is_token() &&
+            DecltypeSpecifier::accepts(component.kind())) {
+            auto named = DeclarationRules(context).decltype_specifier(
+                DecltypeSpecifier(component));
+            if (!named)
+                return named.failure();
+            if (named->is_dependent()) {
+                dependent = *named;
+                before.levels = WrittenQualifier::Unnamed;
+                continue;
+            }
+            auto found = region_of_type(context, component, *named);
+            if (!found)
+                return found.failure();
+            region = *found;
+            continue;
+        }
         /* [temp.names]/1: a simple-template-id names a class, looked up
            by its template-name */
         SyntaxElement id = component;
@@ -152,14 +206,27 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
         if (template_id)
             id = SimpleTemplateId(component).template_id().name();
         Name name = context.name(id);
+        /* [temp.names]/4 (clang's words): `<` after a member of a dependent
+           type is a template-argument-list only after template */
+        if (dependent && template_id &&
+            !syntax::template_keyword_before(written, component))
+            return context.ill_formed(component, "temp.names",
+                                      "use 'template' keyword to treat '{}' "
+                                      "as a dependent template name",
+                                      name);
         /* [temp.res]/5: a member of a dependent type is a dependent type
            itself (a type or a class: what precedes a ::) */
         if (dependent) {
-            if (template_id)
-                return context.not_yet(id, "temp.names",
-                                       "a template-id after a dependent "
-                                       "nested-name-specifier");
-            dependent = context.dependent_name_type(*dependent, name);
+            Optional<SpecializationIndex> arguments;
+            if (template_id) {
+                auto given = DeclarationRules(context).dependent_arguments(
+                    SimpleTemplateId(component).template_id().arguments());
+                if (!given)
+                    return given.failure();
+                arguments = *given;
+            }
+            dependent =
+                context.dependent_name_type(*dependent, name, arguments);
             continue;
         }
         if (region && region->kind() == QualifiedRegion::Kind::Enumeration)
@@ -208,9 +275,19 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                 before.arguments = written_arguments(context, *of, component);
                 continue;
             }
+            /* [basic.lookup.qual]/1: an alias template's
+               enumeration */
+            if (auto e = named->as_enumeration()) {
+                region = QualifiedRegion::of_enumeration(*e);
+                before.levels++;
+                continue;
+            }
             if (!named->as_class())
-                return context.not_yet(id, "temp.names",
-                                       "a template-id of a non-class");
+                return context.ill_formed(
+                    id, "expr.prim.id.qual",
+                    "'{}' cannot be used prior to '::' because it has no "
+                    "members",
+                    *named);
             /* [temp.inst]/2: its members are looked up */
             if (Checked made = TemplateRules(context).complete(*named); !made)
                 return made.failure();
@@ -232,11 +309,22 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
             before.levels = WrittenQualifier::Unnamed;
             continue;
         }
-        if ((found->scope().is_template_parameters() && !found->as_class()) ||
-            found->as_template())
-            return context.not_yet(id, "temp.dep.type",
-                                   "a nested-name-specifier naming a "
-                                   "template");
+        /* [temp.names]: a template is named with its arguments.  [impl.sema2]:
+           -fms-compatibility finds a dependent base's there */
+        if (found->as_template() && in_class_of_dependent_bases(context))
+            return context.not_yet(id, "temp.dep",
+                                   "a template named without arguments in a "
+                                   "class with dependent bases");
+        if (found->as_template())
+            return context.ill_formed(id, "temp.names",
+                                      "use of class template '{}' requires "
+                                      "template arguments",
+                                      *found);
+        if (found->scope().is_template_parameters() && !found->as_class())
+            return context.ill_formed(id, "basic.lookup.qual",
+                                      "'{}' is not a class, namespace, or "
+                                      "enumeration",
+                                      *found);
         auto next = region_of(*found);
         /* clang: "'x' is not a class, namespace, or enumeration", a
            typedef-name's type after it, and where a variable or function

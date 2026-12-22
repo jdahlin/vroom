@@ -38,6 +38,11 @@ struct ModelInteger {
 struct GroupedInteger {
     common::Int128 value;
 };
+/* [ext:gnu_int128]: a value of up to 128 bits, without digit groups */
+struct WideInteger {
+    common::UInt128 value;
+    bool is_signed;
+};
 struct FloatingValue {
     double value;
     unsigned digits;
@@ -61,6 +66,12 @@ class Diagnostics : public SourceReader
         : SourceReader(tokens), errfd(errfd)
     {
     }
+    /* the integer of `type` as a message's argument */
+    WideInteger shown_integer(ConstantValue value, FundamentalType type) const;
+    /* a constant of the arithmetic type `type`, spelled as a message shows
+       it */
+    void append_value(DiagnosticText &out, ConstantValue value,
+                      FundamentalType type) const;
     /* sema2 has no rule yet for `what`, of [subclause] */
     Failed not_yet(SyntaxRef at, const char *subclause, const char *what);
     Failed not_yet(SyntaxElement at, const char *subclause, const char *what);
@@ -269,6 +280,13 @@ class Diagnostics : public SourceReader
     void append_argument(DiagnosticText &out, GroupedInteger value) const
     {
         out.append_integer(value.value, '\'');
+    }
+    void append_argument(DiagnosticText &out, WideInteger value) const
+    {
+        if (value.is_signed)
+            out.append_integer(static_cast<common::Int128>(value.value), '\0');
+        else
+            out.append_magnitude(value.value, false, '\0');
     }
     void append_argument(DiagnosticText &out, FloatingValue value) const
     {

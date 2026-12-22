@@ -52,16 +52,21 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                                      Optional<uint32_t &> alias_alignment)
 {
     AttributeEffects::VectorSize vector;
-    auto type = specified_type(written, declarators, specifiers, vector,
+    SyntaxElement atomic;
+    auto type = specified_type(written, declarators, specifiers, vector, atomic,
                                alias_alignment);
     if (!type)
         return type;
-    return vector_type(context, vector, *type);
+    auto made = vector_type(context, vector, *type);
+    if (!made || !atomic)
+        return made;
+    return atomic_qualified(atomic, *made);
 }
 
 Analysed<Type> DeclarationRules::specified_type(
     SyntaxRef written, bool declarators, Optional<DeclSpecifiers &> specifiers,
-    AttributeEffects::VectorSize &vector, Optional<uint32_t &> alias_alignment)
+    AttributeEffects::VectorSize &vector, SyntaxElement &atomic,
+    Optional<uint32_t &> alias_alignment)
 {
     SimpleTypeKeywords keywords;
     /* [dcl.type.cv]/1: the cv-qualifiers among the specifiers */
@@ -233,12 +238,15 @@ Analysed<Type> DeclarationRules::specified_type(
                         auto befriended = friend_class(s);
                         if (!befriended)
                             return befriended.failure();
-                        return Type::of_class(*befriended);
+                        return *befriended;
                     }
                     return elaborated_class(s, !declarators && specifiers);
                 },
                 [&](EnumSpecifier s) -> Analysed<Type> {
                     return enum_specifier(s);
+                },
+                [&](ClangAtomicTypeSpecifier s) -> Analysed<Type> {
+                    return atomic_specifier(s);
                 },
                 [&](ClangTypeTransformation s) -> Analysed<Type> {
                     return TypeTransformationRules(context).written(s);
@@ -375,6 +383,15 @@ Analysed<Type> DeclarationRules::specified_type(
         if (specifier.extension_keyword() == ExtensionKeyword::Restrict) {
             cv.restrict_ = true;
             restrict_written = specifier;
+            continue;
+        }
+        /* [ext:clang_atomic]: C's qualifier */
+        if (specifier.extension_keyword() == ExtensionKeyword::Atomic) {
+            if (atomic)
+                context.warning(
+                    context.location(specifier), "duplicate-decl-specifier",
+                    "duplicate '{}' declaration specifier", "_Atomic");
+            atomic = specifier;
             continue;
         }
         /* [dcl.spec.auto]/1: auto, a placeholder for a type
@@ -526,10 +543,14 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
         return qualified_type_name(SimpleTypeName(written));
     if (written.is_node() && DecltypeSpecifier::accepts(written.kind()))
         return decltype_specifier(DecltypeSpecifier(written));
+    if (written.is(SyntaxKind::ClangAtomicTypeSpecifier))
+        return atomic_specifier(ClangAtomicTypeSpecifier(written));
     if (written.is(SyntaxKind::GnuTypeofSpecifier))
         return typeof_specifier(written);
     if (written.is_node() && SimpleTemplateId::accepts(written.kind()))
         return template_id_type(SimpleTemplateId(written));
+    if (written.is_node() && TypenameSpecifier::accepts(written.kind()))
+        return typename_specifier(TypenameSpecifier(written));
     if (written.is_node() && ClangTypeTransformation::accepts(written.kind()))
         return TypeTransformationRules(context).written(
             ClangTypeTransformation(written));
@@ -739,9 +760,8 @@ Analysed<Type> DeclarationRules::type_requirement(TypeRequirement written)
 
 /* [dcl.type.simple], [temp.res]/5: the type `identifier` names in what
    `qualifier` nominates; of a dependent qualifier, its member's type,
-   known at instantiation (without typename: [temp.res]/6's implicit
-   typename contexts are not told apart yet, so not in a function body,
-   where clang asks for typename) */
+   known at instantiation (without typename, in a function body only in
+   [temp.res]/5's implicit typename contexts) */
 Analysed<Type>
 DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
                                 SyntaxElement identifier,
@@ -751,16 +771,23 @@ DeclarationRules::type_named_in(NestedNameSpecifier qualifier_written,
     if (!named)
         return named.failure();
     if (named->dependent) {
-        if (template_id)
-            return context.not_yet(identifier, "temp.names",
-                                   "a template-id of a dependent "
-                                   "nested-name-specifier");
-        if (!typename_ && context.enclosing_return_type())
-            return context.not_yet(identifier, "temp.res",
-                                   "a dependent name without typename in "
-                                   "a function body");
+        /* [temp.res]/5, /6: elsewhere in a function body it names no
+           type (clang's words) */
+        if (!typename_ && !context.typename_implied &&
+            context.enclosing_return_type())
+            return context.ill_formed(identifier, "temp.res",
+                                      "missing 'typename' prior to dependent "
+                                      "type name");
+        Optional<SpecializationIndex> arguments;
+        if (template_id) {
+            auto given =
+                dependent_arguments(template_id.template_id().arguments());
+            if (!given)
+                return given.failure();
+            arguments = *given;
+        }
         return context.dependent_name_type(*named->dependent,
-                                           context.name(identifier));
+                                           context.name(identifier), arguments);
     }
     Optional<QualifiedRegion> region = named->region;
     Name name = context.name(identifier);

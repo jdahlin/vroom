@@ -30,12 +30,15 @@ static Type without_qualifiers(Type type)
    fundamental types, and of the pointers to them and to them const */
 static bool in_the_runtime_library(Type type)
 {
-    auto pointer = type.as_pointer();
-    if (!pointer)
-        return type.fundamental_type() != FundamentalType::None;
-    Type pointee = pointer->pointee();
-    return !pointee.is_volatile() &&
-           pointee.fundamental_type() != FundamentalType::None;
+    Type named = type;
+    if (auto pointer = type.as_pointer()) {
+        named = pointer->pointee();
+        if (named.is_volatile())
+            return false;
+    }
+    /* [impl.clang]: __bf16's is each unit's own */
+    return named.fundamental_type() != FundamentalType::None &&
+           named.fundamental_type() != FundamentalType::Bfloat16;
 }
 
 /* [abi:rtti-layout]: whether the type names an incomplete class: its
@@ -114,6 +117,8 @@ Symbol Lowering::type_info(Type type)
             kind = "_ZTVN10__cxxabiv117__array_type_infoE";
         else if (type.as_function_type())
             kind = "_ZTVN10__cxxabiv120__function_type_infoE";
+        else if (type.fundamental_type() != FundamentalType::None)
+            kind = "_ZTVN10__cxxabiv123__fundamental_type_infoE";
         made = type_info_object(type, kind, 0, none_value, none_value,
                                 names_incomplete_class(type));
     }

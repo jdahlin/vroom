@@ -22,10 +22,11 @@ class ConstantExpressionRules
        value, as clang's */
     enum class Report : uint8_t { Refusals, Nothing, Notes };
     /* [expr.const]: the value of a constant expression */
-    Analysed<Optional<uint64_t>> evaluate(Expression prvalue, Report report);
+    Analysed<Optional<ConstantValue>> evaluate(Expression prvalue,
+                                               Report report);
     /* ... of any constant expression ([expr.const]/11): a glvalue's is the
        ConstantAddress it designates, a class prvalue's its kept object */
-    Analysed<Optional<uint64_t>> result(Expression e, Report report);
+    Analysed<Optional<ConstantValue>> result(Expression e, Report report);
     /* [impl.clang]: whether __builtin_constant_p's operand has a value */
     bool probe(Expression operand);
     /* clang's notes of why `prvalue`, initializing a `declared`, is no
@@ -62,7 +63,7 @@ class ConstantExpressionRules
     }
 
   private:
-    Analysed<Optional<uint64_t>>
+    Analysed<Optional<ConstantValue>>
     answered(Expression e, const EvaluationResult &result, Report report);
     Failed not_constant(Location place, Function f,
                         const EvaluationResult &result);

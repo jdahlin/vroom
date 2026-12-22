@@ -1,0 +1,24 @@
+sema2-dependent-names-ill-formed.cpp:17:61: error: a data member's type invalid with the template's arguments [temp.inst]
+sema2-dependent-names-ill-formed.cpp:19:55: error: no member named 'nothing' in 'S' [namespace.udecl]
+sema2-dependent-names-ill-formed.cpp:21:65: error: 'typename' keyword used on a non-type [namespace.udecl]
+sema2-dependent-names-ill-formed.cpp:8:9: note: target of using declaration
+sema2-dependent-names-ill-formed.cpp:24:51: error: no member named 'nothing' in namespace 'N' [basic.lookup.qual]
+sema2-dependent-names-ill-formed.cpp:26:21: error: declaration of 'T' shadows template parameter [temp.local]
+sema2-dependent-names-ill-formed.cpp:28:43: error: redeclaration of a template parameter [temp.local]
+sema2-dependent-names-ill-formed.cpp:34:16: error: use of class template 'Holds::X' requires template arguments [temp.names]
+sema2-dependent-names-ill-formed.cpp:35:25: error: nested name specifier 'type-parameter-0-0' for declaration does not refer into a class, class template or class template partial specialization [temp.res]
+sema2-dependent-names-ill-formed.cpp:36:24: error: nested name specifier 'type-parameter-0-0' for declaration does not refer into a class, class template or class template partial specialization [temp.res]
+sema2-dependent-names-ill-formed.cpp:38:48: error: using-enum cannot name a dependent type [enum.udecl]
+sema2-dependent-names-ill-formed.cpp:51:36: error: missing 'typename' prior to dependent type name 'T::T' [temp.res]
+sema2-dependent-names-ill-formed.cpp:53:34: error: missing 'typename' prior to dependent type name 'T::T' [temp.res]
+sema2-dependent-names-ill-formed.cpp:57:27: error: 'type' is a private member of 'Hidden' [class.access]
+sema2-dependent-names-ill-formed.cpp:56:22: note: implicitly declared private here
+sema2-dependent-names-ill-formed.cpp:61:18: error: 'int' cannot be used prior to '::' because it has no members [expr.prim.id.qual]
+sema2-dependent-names-ill-formed.cpp:12:51: error: no member named 'nothing' in 'S' [basic.lookup.qual]
+sema2-dependent-names-ill-formed.cpp:13:9: note: in instantiation of function template specialization 'not_a_member' requested here
+sema2-dependent-names-ill-formed.cpp:14:58: error: 'm' following the 'template' keyword does not refer to a template [temp.names]
+sema2-dependent-names-ill-formed.cpp:15:12: note: in instantiation of function template specialization 'not_a_template' requested here
+sema2-dependent-names-ill-formed.cpp:41:43: error: call to function 'l2' that is neither visible in the template definition nor found by argument-dependent lookup [temp.dep.candidate]
+sema2-dependent-names-ill-formed.cpp:44:9: note: in instantiation of function template specialization 'late' requested here
+sema2-dependent-names-ill-formed.cpp:47:64: error: constructor initializer 'int' does not name a class [class.base.init]
+sema2-dependent-names-ill-formed.cpp:48:13: note: in instantiation of member function 'Init::Init' requested here

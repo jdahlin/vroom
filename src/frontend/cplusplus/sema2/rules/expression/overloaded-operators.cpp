@@ -229,8 +229,11 @@ Analysed<LookupResult> ExpressionRules::operator_lookup(Location at, Name name)
     LookupResult unqualified;
     bool simple_assignment =
         name.operator_token() == PreprocessingOpOrPunc::Equal;
+    NameLookup lookup(context);
+    if (definition)
+        lookup.before(*definition);
     if (!simple_assignment) {
-        auto found = NameLookup(context).unqualified(name, at);
+        auto found = lookup.unqualified(name, at);
         if (!found)
             return found.failure();
         unqualified = *found;
@@ -246,13 +249,11 @@ Analysed<LookupResult> ExpressionRules::operator_lookup(Location at, Name name)
         while (outer.kind() != ScopeKind::Namespace && outer.enclosing())
             outer = *outer.enclosing();
         EnteredScope around(context, outer);
-        auto found = NameLookup(context).unqualified(name, at);
+        auto found = lookup.unqualified(name, at);
         if (!found)
             return found.failure();
         unqualified = *found;
     }
-    if (definition)
-        unqualified = unqualified.declared_before(*definition);
     return unqualified;
 }
 

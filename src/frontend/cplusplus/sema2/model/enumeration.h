@@ -4,10 +4,12 @@
  */
 #pragma once
 
+#include "constant-value.h"
 #include "declaration.h"
 #include "scope.h"
 #include "type.h"
 #include "iterator.h"
+#include "instantiation.h"
 
 namespace cplusplus::sema2
 {
@@ -25,6 +27,9 @@ class Enumeration : public Declaration
     }
     /* [dcl.enum]/2: declared with enum class or enum struct */
     bool is_scoped() const;
+    /* [temp.inst]/3: of a class template specialization's scoped member
+       enumeration, its enumerator-list's */
+    Instantiation instantiation() const;
     /* [dcl.enum]/5: its underlying type was fixed by an enum-base (or, of
        a scoped one, is int) */
     bool has_fixed_underlying_type() const;
@@ -39,6 +44,8 @@ class Enumeration : public Declaration
     /* [temp.dep.type]/9.2: of a template's definition, its underlying type
        depends on a value known in an instantiation alone */
     bool is_dependent() const;
+    /* ... of a dependent enum-base, the type written */
+    Optional<Type> dependent_base() const;
     bool has_signed_values() const;
     /* [conv.prom]/3, /4: the type a prvalue of it promotes to */
     FundamentalType promotion_type() const;
@@ -66,7 +73,7 @@ class Enumerator : public Declaration
        that type) */
     Type type() const;
     /* [dcl.enum]/2: its value, in its type's representation */
-    uint64_t value() const;
+    ConstantValue value() const;
     /* in a template's definition: the value it was given, if one, and
        whether its value depends on the template's arguments */
     Optional<Expression> initializer() const;

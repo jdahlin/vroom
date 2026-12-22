@@ -238,7 +238,7 @@ Analysed<bool> Substitution::satisfied(Expression constraint)
         return context.ill_formed(point, "temp.constr.atomic",
                                   "substitution into constraint expression "
                                   "resulted in a non-constant expression");
-    return **constant != 0;
+    return !(**constant == ConstantValue{});
 }
 
 Analysed<Optional<Expression>> Substitution::trapped(Expression pattern)
@@ -267,23 +267,35 @@ Analysed<bool> Substitution::requirements(Expression pattern)
     Scope written = pattern.requirement_scope();
     for (Parameter parameter :
          context.parameter_list(pattern.requirement_parameters())) {
-        /* (named or not: each parameter's type is valid, /6) */
-        auto substituted = parameter_type(parameter.type);
-        if (!substituted)
-            return substituted.failure();
-        if (!*substituted)
-            return false;
+        /* (named or not: each parameter's type is valid, /6; of a pack,
+           one for each element) */
+        ScratchFrame<Type> types(context.scratch);
+        auto valid = expand_parameter(parameter.type, types);
+        if (!valid || !*valid)
+            return valid;
+        Optional<Declaration> local;
+        if (parameter.name)
+            local = written.find(*parameter.name);
+        bool pack = parameter.type.as_pack_expansion().has_value();
+        if (pack && local)
+            rename_pack(*local);
         if (!parameter.name)
             continue;
-        Variable made = context.declare_variable(
-            parameter.where, *parameter.name, **substituted,
-            {.duration = StorageDuration::Automatic,
-             .constexpr_ = false,
-             .internal = false,
-             .defined = true,
-             .inline_ = false});
-        if (Optional<Declaration> local = written.find(*parameter.name))
-            rename(*local, made);
+        for (Type type : types) {
+            Variable made = context.declare_variable(
+                parameter.where, *parameter.name, type,
+                {.duration = StorageDuration::Automatic,
+                 .constexpr_ = false,
+                 .internal = false,
+                 .defined = true,
+                 .inline_ = false});
+            if (!local)
+                continue;
+            if (pack)
+                pack_element(made);
+            else
+                rename(*local, made);
+        }
     }
     /* "The substitution and semantic constraint checking proceeds in
        lexical order and stops when a condition that determines the result

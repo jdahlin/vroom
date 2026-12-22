@@ -3,6 +3,7 @@
  * templates.
  */
 #include "../basic/name-lookup.h"
+#include "../basic/qualified-lookup.h"
 #include "../class/access.h"
 #include "../declaration/declarations.h"
 #include "constraint-order.h"
@@ -12,6 +13,22 @@
 namespace cplusplus::sema2
 {
 
+/* /16: `earlier`, a member template the class's instantiation declared,
+   still has the class template's definition, which the explicit
+   specialization being analysed replaces */
+bool DeclarationRules::respecializes(Template earlier) const
+{
+    if (!specializing_member_template || !earlier.instantiated_from())
+        return false;
+    auto pattern = earlier.pattern();
+    /* (a class template declared in the class and not defined) */
+    if (!pattern)
+        return true;
+    if (auto f = pattern->as_function())
+        return !f->body();
+    return pattern == earlier.origin().pattern();
+}
+
 /*
  * [temp.expl.spec]/1:
  *
@@ -19,69 +36,165 @@ namespace cplusplus::sema2
  *         'template' '<' '>' declaration
  */
 Checked
-DeclarationRules::explicit_specialization(ExplicitSpecialization written)
+DeclarationRules::explicit_specialization(ExplicitSpecialization written,
+                                          Optional<MemberFunctionBody> &body)
 {
     Checked result = done;
     Restore<uint32_t> one_more(specialization_heads, specialization_heads + 1);
-    written.declaration().visit(Overloaded{
+    SyntaxElement declared = syntax::specialized_declaration(written);
+    /* (in a class) */
+    if (MemberSimpleDeclaration::accepts(declared.kind())) {
+        MemberSimpleDeclaration d(declared);
+        ScratchFrame<SyntaxElement> declarators(context.scratch);
+        syntax::member_declarators(d, &declarators);
+        if (!declarators.empty())
+            return explicit_member_specialization_declaration(d, declarators);
+        if (d.attribute_specifier_seq())
+            return context.not_yet(d, "temp.expl.spec",
+                                   "this explicit-specialization");
+        return explicit_type_specialization(d.decl_specifier_seq(), declared);
+    }
+    syntax::Declaration(declared).visit(Overloaded{
         /* [temp.expl.spec]/17: a "template <>" for each enclosing class
            template, and one for a member template */
         [&](ExplicitSpecialization inner) {
-            result = explicit_specialization(inner);
+            result = explicit_specialization(inner, body);
+        },
+        /* /16: a member template of a class template's specialization,
+           specialized: its definition outside the specialization, the
+           head's parameters as deep as the template's own */
+        [&](syntax::TemplateDeclaration inner) {
+            ScratchFrame<TemplateParameter> none(context.scratch);
+            EnteredScope specialized(
+                context,
+                context.template_parameter_scope(
+                    none, static_cast<uint16_t>(specialization_heads)));
+            Restore<bool> member(specializing_member_template, true);
+            uint32_t errors = context.errors();
+            template_declaration(inner);
+            if (context.errors() != errors)
+                result = Failed{Failure::Diagnosed};
         },
         [&](syntax::Declaration other) {
             result = context.not_yet(other, "temp.expl.spec",
                                      "this explicit-specialization");
         },
+        [&](OpaqueEnumDeclaration opaque) {
+            result = explicit_enumeration_specialization(
+                syntax::enum_head_parts(opaque), none_value);
+        },
         [&](SimpleDeclaration d) {
-            SyntaxElement only =
-                syntax::only_decl_specifier(d.decl_specifier_seq());
-            Optional<SimpleTemplateId> id;
-            Optional<syntax::ClassSpecifier> specifier;
-            Optional<SyntaxElement> class_keyword;
-            if (only && !only.is_token() && !syntax::init_declarator_list(d) &&
-                !d.attribute_specifier_seq())
-                DeclSpecifier(only).visit(Overloaded{
-                    [&](DeclSpecifier) {},
-                    [&](syntax::ClassSpecifier s) {
-                        s.class_head().class_head_name().visit(Overloaded{
-                            [&](ClassHeadName) {},
-                            [&](SimpleTemplateId t) {
-                                id = t;
-                                specifier = s;
-                                class_keyword =
-                                    syntax::class_key(s.class_head());
-                            },
-                        });
-                    },
-                    /* (declared, not defined) */
-                    [&](syntax::ElaboratedClassSpecifier s) {
-                        if (s.nested_name_specifier() ||
-                            s.attribute_specifier_seq())
-                            return;
-                        if (SimpleTemplateId named = s.simple_template_id()) {
-                            id = named;
-                            class_keyword = syntax::class_key(s);
-                        }
-                    },
-                });
-            if (!id && syntax::init_declarator_list(d)) {
+            if (syntax::init_declarator_list(d)) {
                 result = explicit_specialization_declaration(d);
                 return;
             }
-            if (!id) {
+            if (d.attribute_specifier_seq()) {
                 result = context.not_yet(d, "temp.expl.spec",
                                          "this explicit-specialization");
                 return;
             }
-            result =
-                explicit_class_specialization(*class_keyword, specifier, *id);
+            result = explicit_type_specialization(d.decl_specifier_seq(), d);
         },
         [&](FunctionDefinition d) {
-            result = explicit_function_specialization(d);
+            result = explicit_function_specialization(d, body);
         },
     });
     return result;
+}
+
+/* [temp.expl.spec]/15, /16: a member of `member_of` is declared with a
+   'template<>' for each enclosing class that is an implicit instantiation,
+   and one more if it is itself the specialization of a template */
+Checked DeclarationRules::template_headers(Scope member_of, bool templated,
+                                           SyntaxElement at)
+{
+    uint32_t needed = 0;
+    if (templated)
+        needed = 1;
+    for (Optional<Scope> around = member_of;
+         around && around->kind() == ScopeKind::Class;) {
+        Class c = *around->owner()->as_class();
+        if (c.explicitly() == Explicitly::Specialized)
+            break;
+        if (c.specialization())
+            needed++;
+        around = c.scope();
+    }
+    if (specialization_heads < needed)
+        return context.ill_formed(at, "temp.expl.spec",
+                                  "template specialization requires "
+                                  "'template<>'");
+    if (specialization_heads > needed)
+        return context.ill_formed(at, "temp.expl.spec",
+                                  "extraneous 'template<>'");
+    return done;
+}
+
+/* [temp.expl.spec]/1: a class's or an enumeration's, of which
+   `specifiers` is all the declaration has */
+Checked DeclarationRules::explicit_type_specialization(
+    syntax::DeclSpecifierSeq specifiers, SyntaxElement at)
+{
+    SyntaxElement only = syntax::only_decl_specifier(specifiers);
+    Optional<SimpleTemplateId> id;
+    Optional<syntax::ClassSpecifier> specifier;
+    Optional<SyntaxElement> class_keyword;
+    /* (a class named qualified: a specialization of a namespace's
+       template, or a member class of one) */
+    NestedNameSpecifier qualifier{SyntaxElement()};
+    SyntaxElement member;
+    Optional<EnumSpecifier> enumeration;
+    if (only && !only.is_token())
+        DeclSpecifier(only).visit(Overloaded{
+            [&](DeclSpecifier) {},
+            [&](EnumSpecifier s) {
+                member = s;
+                enumeration = s;
+            },
+            [&](syntax::ClassSpecifier s) {
+                s.class_head().class_head_name().visit(Overloaded{
+                    [&](ClassHeadName h) {
+                        auto parts = syntax::qualified_class_head_name(h);
+                        if (!parts.nested_name_specifier)
+                            return;
+                        qualifier = parts.nested_name_specifier;
+                        specifier = s;
+                        class_keyword = syntax::class_key(s.class_head());
+                        if (syntax::is_template_id(parts.class_name))
+                            id = SimpleTemplateId(parts.class_name);
+                        else
+                            member = parts.class_name;
+                    },
+                    [&](SimpleTemplateId t) {
+                        id = t;
+                        specifier = s;
+                        class_keyword = syntax::class_key(s.class_head());
+                    },
+                });
+            },
+            /* (declared, not defined) */
+            [&](syntax::ElaboratedClassSpecifier s) {
+                if (s.attribute_specifier_seq())
+                    return;
+                qualifier = s.nested_name_specifier();
+                if (SimpleTemplateId named = s.simple_template_id())
+                    id = named;
+                else if (qualifier)
+                    member = s.identifier();
+                class_keyword = syntax::class_key(s);
+            },
+        });
+    if (enumeration)
+        return explicit_enumeration_specialization(
+            syntax::enum_head_parts(*enumeration), enumeration);
+    if (member && member.is_identifier())
+        return explicit_member_class_specialization(*class_keyword, specifier,
+                                                    qualifier, member);
+    if (!id)
+        return context.not_yet(at, "temp.expl.spec",
+                               "this explicit-specialization");
+    return explicit_class_specialization(*class_keyword, specifier, qualifier,
+                                         *id);
 }
 
 /* [temp.expl.spec]/7: "If a template, a member template or a member of a
@@ -91,11 +204,11 @@ DeclarationRules::explicit_specialization(ExplicitSpecialization written)
    specialization is, defined by the class-specifier (none: declared) */
 Checked DeclarationRules::explicit_class_specialization(
     SyntaxElement class_keyword, Optional<syntax::ClassSpecifier> written,
-    SimpleTemplateId id)
+    NestedNameSpecifier qualifier, SimpleTemplateId id)
 {
     SyntaxElement name_written = id.template_id().name();
     Name name = context.name(name_written);
-    auto found = NameLookup(context).unqualified(name, name_written);
+    auto found = class_specialized(qualifier, name, name_written);
     if (!found)
         return found.failure();
     Optional<Template> of;
@@ -107,6 +220,8 @@ Checked DeclarationRules::explicit_class_specialization(
                                   "'{}' is not a class template", name);
     if (Checked checked = may_specialize(id, *of); !checked)
         return checked;
+    if (Checked counted = template_headers(of->scope(), true, id); !counted)
+        return counted;
     /* /3: "in any scope in which the corresponding primary template may
        be defined": a namespace enclosing its template's ([namespace.memdef]
        /2), checked before anything is published */
@@ -177,6 +292,152 @@ Checked DeclarationRules::explicit_class_specialization(
     return done;
 }
 
+/* the declarations of `name`, looked up where the nested-name-specifier
+   nominates, if there is one ([basic.lookup.qual]) */
+Analysed<LookupResult>
+DeclarationRules::class_specialized(NestedNameSpecifier qualifier, Name name,
+                                    SyntaxElement at)
+{
+    if (!qualifier)
+        return NameLookup(context).unqualified(name, at);
+    DeferredAccessCheck access(context);
+    auto region = nested_name_specifier(context, qualifier);
+    if (!region)
+        return region.failure();
+    if (region->kind() == QualifiedRegion::Kind::Enumeration)
+        return context.not_yet(at, "temp.expl.spec",
+                               "this explicit-specialization");
+    auto found = QualifiedNameRules(context).lookup(*region, name, at);
+    access.waived();
+    return found;
+}
+
+/* [temp.expl.spec]/1: a member class of a class template, specialized for
+   one implicitly instantiated specialization: its definition is its own
+   ([temp.expl.spec]/7) */
+Checked DeclarationRules::explicit_member_class_specialization(
+    SyntaxElement class_keyword, Optional<syntax::ClassSpecifier> written,
+    NestedNameSpecifier qualifier, SyntaxElement id)
+{
+    Name name = context.name(id);
+    auto found = class_specialized(qualifier, name, id);
+    if (!found)
+        return found.failure();
+    Optional<Class> declared;
+    if (auto first = found->first())
+        declared = first->as_class();
+    if (!declared || !declared->instantiated_from())
+        return context.ill_formed(id, "temp.expl.spec",
+                                  "'{}' is not a member class of a class "
+                                  "template specialization",
+                                  name);
+    if (Checked counted = template_headers(declared->scope(), false, id);
+        !counted)
+        return counted;
+    if (!context.scope().encloses(declared->scope()))
+        return context.ill_formed(id, "temp.expl.spec",
+                                  "specialization of '{}' not in a namespace "
+                                  "enclosing its class",
+                                  name);
+    auto key = class_key(class_keyword);
+    if (!key)
+        return context.not_yet(id, "class.pre", "this class-head");
+    Specializations published(context);
+    if (declared->explicitly() == Explicitly::Specialized) {
+        if (written && declared->is_defined())
+            return context.ill_formed(id, "basic.def.odr",
+                                      "redefinition of '{}'", name);
+    } else if (declared->is_defined()) {
+        /* /7: before the first use that would instantiate it */
+        return context.ill_formed(id, "temp.expl.spec",
+                                  "explicit specialization of '{}' after "
+                                  "instantiation",
+                                  Declaration(*declared));
+    }
+    published.explicitly(*declared, Explicitly::Specialized);
+    if (!written)
+        return done;
+    AttributeEffects effects;
+    if (Checked checked = class_attributes(*written, effects, none_value);
+        !checked)
+        return checked;
+    Class made = *declared;
+    context.access_from = made.members();
+    made.defined_with(context, *key);
+    made.add_symbol_attributes(context, effects.symbol);
+    EnteredScope in(context, made.scope());
+    auto defined = class_body(*written, made);
+    if (!defined)
+        return defined.failure();
+    return done;
+}
+
+/* [temp.expl.spec]/1, /5, /7: a member enumeration of a class template's
+   specialization, its enumerators the specialization's own; an
+   opaque-enum-declaration declares that they will be */
+Checked DeclarationRules::explicit_enumeration_specialization(
+    const syntax::EnumHeadParts &head, Optional<EnumSpecifier> written)
+{
+    if (!head.qualified || head.attributes)
+        return context.not_yet(head.key, "temp.expl.spec",
+                               "this explicit-specialization");
+    EnumHeadName qualified(head.name);
+    Name name = context.name(qualified.identifier());
+    DeferredAccessCheck access(context);
+    auto region =
+        nested_name_specifier(context, qualified.nested_name_specifier());
+    if (!region)
+        return region.failure();
+    access.waived();
+    if (region->kind() != QualifiedRegion::Kind::Class)
+        return context.ill_formed(head.name, "temp.expl.spec",
+                                  "'{}' is not a member enumeration of a "
+                                  "class template specialization",
+                                  name);
+    Class of = *region->members().owner()->as_class();
+    if (Checked made = TemplateRules(context).complete(of); !made)
+        return made.failure();
+    Optional<Enumeration> found;
+    if (auto entry = region->members().find(name))
+        found = entry->as_enumeration();
+    if (Checked counted = template_headers(region->members(), false, head.name);
+        !counted)
+        return counted;
+    if (!found || !found->instantiated_from())
+        return context.ill_formed(head.name, "temp.expl.spec",
+                                  "'{}' is not a member enumeration of a "
+                                  "class template specialization",
+                                  name);
+    Enumeration e = *found;
+    if (!context.scope().encloses(of.scope()))
+        return context.ill_formed(head.name, "temp.expl.spec",
+                                  "specialization of '{}' not in a namespace "
+                                  "enclosing its class",
+                                  name);
+    if (Declaration(e).is_defined() ||
+        e.instantiation() != Instantiation::NotBegun)
+        return context.ill_formed(head.name, "temp.expl.spec",
+                                  "explicit specialization of '{}' after "
+                                  "instantiation",
+                                  Declaration(e));
+    /* [dcl.enum]/3: the same enum-key and underlying type */
+    Optional<Type> dependent;
+    auto fixed = enum_base(head.base, head.scoped, dependent);
+    if (!fixed)
+        return fixed.failure();
+    if (e.is_scoped() != head.scoped || *fixed != e.underlying_type())
+        return context.ill_formed(head.name, "dcl.enum",
+                                  "'{}' redeclared with another enum-key or "
+                                  "underlying type",
+                                  name);
+    if (!written) {
+        Specializations(context).instantiation(e, Instantiation::Defined);
+        return done;
+    }
+    EnteredScope in_class(context, region->members());
+    return enumerator_list(*written, e);
+}
+
 /* [temp.expl.spec]/1: an explicit specialization of a function template,
    the specialization deduced from its declaration's type
    ([temp.deduct.decl]) or named by a template-id; /14: "Whether an
@@ -184,13 +445,14 @@ Checked DeclarationRules::explicit_class_specialization(
    constexpr, or an immediate function is determined by the explicit
    specialization and is independent of those properties of the
    template" */
-Checked
-DeclarationRules::explicit_function_specialization(FunctionDefinition written)
+Checked DeclarationRules::explicit_function_specialization(
+    FunctionDefinition written, Optional<MemberFunctionBody> &deferred)
 {
     if (written.virt_specifier_seq())
         return context.not_yet(written, "temp.expl.spec",
                                "this explicit specialization");
     SyntaxElement declarator_written = syntax::function_declarator(written);
+    bool in_class = context.scope().kind() == ScopeKind::Class;
     Restore<bool> template_ids(instantiating, true);
     DeferredAccessCheck access(context);
     DeclSpecifiers specifiers{.placeholder_allowed = true};
@@ -216,7 +478,16 @@ DeclarationRules::explicit_function_specialization(FunctionDefinition written)
         meaning = constrained(written.requires_clause(), *meaning);
     if (!meaning)
         return meaning.failure();
-    if (constructor_declarator && !names_constructor(*meaning))
+    /* [class.ctor]/1 (CWG1435): "out-of-line constructor ... cannot have
+       template arguments" (clang) */
+    if (constructor_declarator && syntax::is_template_id(meaning->id) &&
+        target->kind() == ScopeKind::Class &&
+        context.name(syntax::unqualified_name(meaning->id).name) ==
+            target->owner()->name())
+        return context.ill_formed(meaning->id, "class.ctor",
+                                  "a constructor's declarator-id shall not be "
+                                  "a template-id");
+    if (constructor_declarator && !names_typeless(*meaning))
         return context.not_yet(written, "temp.expl.spec",
                                "this explicit specialization");
     if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
@@ -230,6 +501,14 @@ DeclarationRules::explicit_function_specialization(FunctionDefinition written)
     if (!chosen)
         return chosen.failure();
     context.access_as = *chosen;
+    /* (in a member template's specialization the template's own head
+       follows) */
+    if (!specializing_member_template)
+        if (Checked counted = template_headers(
+                chosen->scope(), chosen->specialization().has_value(),
+                meaning->id);
+            !counted)
+            return counted;
     if (Checked checked = noreturn_declared(
             *meaning, written.attribute_specifier_seq(), *chosen, true);
         !checked)
@@ -244,6 +523,13 @@ DeclarationRules::explicit_function_specialization(FunctionDefinition written)
             deleted_definition(written.function_body(), *chosen, false);
         if (!deleted)
             return deleted.failure();
+        return done;
+    }
+    /* [class.mem]/7: a complete-class context */
+    if (in_class) {
+        deferred = MemberFunctionBody{.function = *chosen,
+                                      .parameters = meaning->parameters,
+                                      .body = written.function_body()};
         return done;
     }
     Restore<bool> none(instantiating, false);
@@ -375,12 +661,51 @@ DeclarationRules::explicit_specialization_declaration(SimpleDeclaration written)
     if (declarators.size() != 1 || parts.requires_clause)
         return context.not_yet(written, "temp.expl.spec",
                                "this explicit-specialization");
+    return specialization_declarator(written.decl_specifier_seq(),
+                                     written.attribute_specifier_seq(),
+                                     {.declarator = parts.declarator,
+                                      .initializer = parts.initializer,
+                                      .gnu = parts.gnu},
+                                     written);
+}
+
+/* [temp.expl.spec]/3 (CWG727): the same in the member-specification, its
+   member-declarator ([class.mem]) */
+Checked DeclarationRules::explicit_member_specialization_declaration(
+    syntax::MemberSimpleDeclaration written,
+    const ScratchFrame<SyntaxElement> &declarators)
+{
+    SyntaxElement member = declarators[0];
+    SpecializationDeclarator parts{.declarator = member};
+    if (!member.is_token() &&
+        MemberDeclaratorWithParts::accepts(member.kind())) {
+        MemberDeclaratorWithParts with(member);
+        syntax::MemberDeclaratorParts p = syntax::member_declarator_parts(with);
+        if (with.requires_clause() || with.pure_specifier() || p.bit_field ||
+            p.virt_specifiers || with.attribute_specifier_seq())
+            return context.not_yet(written, "temp.expl.spec",
+                                   "this explicit-specialization");
+        parts.declarator = p.declarator;
+        parts.initializer = p.initializer;
+    }
+    if (declarators.size() != 1 || !written.decl_specifier_seq())
+        return context.not_yet(written, "temp.expl.spec",
+                               "this explicit-specialization");
+    return specialization_declarator(written.decl_specifier_seq(),
+                                     written.attribute_specifier_seq(), parts,
+                                     written);
+}
+
+Checked DeclarationRules::specialization_declarator(
+    syntax::DeclSpecifierSeq written_specifiers,
+    AttributeSpecifierSeq attributes, const SpecializationDeclarator &parts,
+    SyntaxElement written)
+{
     Restore<bool> template_ids(instantiating, true);
     DeferredAccessCheck access(context);
-    DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
+    DeclSpecifiers specifiers{.attributes = attributes,
                               .placeholder_allowed = true};
-    auto type =
-        decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    auto type = decl_specifier_seq(written_specifiers, true, specifiers);
     if (!type)
         return type.failure();
     auto target = specialized_in(parts.declarator);
@@ -395,7 +720,7 @@ DeclarationRules::explicit_specialization_declaration(SimpleDeclaration written)
     access.waived();
     if (!meaning)
         return meaning.failure();
-    if (constructor_declarator && !names_constructor(*meaning))
+    if (constructor_declarator && !names_typeless(*meaning))
         return context.not_yet(written, "temp.expl.spec",
                                "this explicit-specialization");
     meaning =
@@ -451,6 +776,9 @@ DeclarationRules::specialized_static_member(const DeclaratorMeaning &meaning,
         return context.ill_formed(specifiers.storage.at, "dcl.stc",
                                   "explicit specialization cannot have a "
                                   "storage class");
+    if (Checked counted = template_headers(context.scope(), false, meaning.id);
+        !counted)
+        return counted;
     /* /7 (clang's message) */
     if (member->explicitly() != Explicitly::Specialized &&
         (member->instantiation() != Instantiation::NotBegun ||
@@ -459,12 +787,6 @@ DeclarationRules::specialized_static_member(const DeclaratorMeaning &meaning,
                                   "explicit specialization of '{}' after "
                                   "instantiation",
                                   Declaration(*member));
-    /* (a constexpr one is defined with its class) */
-    if (member->is_constexpr() ||
-        specifiers.constexpr_.kind != ConstexprKind::None)
-        return context.not_yet(meaning.id, "temp.expl.spec",
-                               "an explicit specialization of a constexpr "
-                               "member");
     context.declare_inline(*member, static_cast<bool>(specifiers.inline_));
     /* (its array bound is its own, not what the template's definition
        gave the member) */
@@ -516,18 +838,28 @@ Checked DeclarationRules::specialized_arguments(
 }
 
 Analysed<DeclarationRules::NamedSpecialization>
-DeclarationRules::named_specialization(const DeclaratorMeaning &meaning,
-                                       Optional<SpecializationDeclared> own,
-                                       Optional<Scope> here)
+DeclarationRules::named_specialization(
+    const DeclaratorMeaning &meaning, Optional<SpecializationDeclared> own,
+    Optional<Scope> here,
+    Optional<CheckedSpan<const TemplateArgument>> made_arguments)
 {
     Optional<SyntaxElement> specified;
     SyntaxElement id = meaning.id;
-    if (!id.is_token() && id.kind() == SyntaxKind::SimpleTemplateId) {
+    if (syntax::is_template_id(id)) {
         specified = id;
-        id = SimpleTemplateId(id).template_id().name();
+        id = syntax::unqualified_name(id).name;
     }
     NamedSpecialization named{.id = id, .name = declared_name(id)};
     ParameterList declared = context.parameter_list(meaning.parameters);
+    /* [temp.expl.spec]/21: "Default function arguments shall not be
+       specified" for an explicit specialization; [temp.friend]/8, and
+       [temp.explicit]/4: nor where a declaration otherwise names one */
+    for (Parameter parameter : declared)
+        if (parameter.has_default)
+            return context.ill_formed(parameter.where, "temp.expl.spec",
+                                      "a default argument where a "
+                                      "specialization of '{}' is named",
+                                      named.name);
     ScratchFrame<Declaration> found(context.scratch);
     if (named.name.is_constructor() || named.name.is_destructor()) {
         for (Declaration d : context.lookup_in(context.scope(), named.name))
@@ -549,8 +881,7 @@ DeclarationRules::named_specialization(const DeclaratorMeaning &meaning,
         return named;
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (specified)
-        if (SyntaxElement list =
-                SimpleTemplateId(*specified).template_id().arguments())
+        if (SyntaxElement list = syntax::unqualified_name(*specified).arguments)
             template_argument_items(list, &items);
     TemplateRules templates(context);
     OwnedArray<Template> left;
@@ -579,7 +910,11 @@ DeclarationRules::named_specialization(const DeclaratorMeaning &meaning,
         /* [temp.deduct]/2: a template the explicit arguments do not fit is
            not the one */
         ScratchFrame<TemplateArgument> given(context.scratch);
-        if (specified) {
+        /* (a friend's, its arguments made for a specialization already) */
+        if (made_arguments) {
+            for (const TemplateArgument &argument : *made_arguments)
+                given.append(argument);
+        } else if (specified) {
             Diagnostics::Trap trap(context);
             Checked checked = done;
             if (instantiating)

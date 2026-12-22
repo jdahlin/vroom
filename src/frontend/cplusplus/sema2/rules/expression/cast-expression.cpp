@@ -56,14 +56,6 @@ ExpressionRules::enumeration_cast(Expression value, Type result)
     Type from = value.type().unqualified();
     if (from == result)
         return Optional<ConversionKind>(ConversionKind::Identity);
-    /* (a long double's, a _Float16's and a __bf16's values are not in
-       the model yet) */
-    auto unmodelled = unmodelled_floating(from.fundamental_type());
-    if (!unmodelled)
-        unmodelled = unmodelled_floating(result.fundamental_type());
-    if (unmodelled && (from.is_floating_point() || result.is_floating_point()))
-        return context.not_yet(value.where(), "conv.double",
-                               unmodelled->conversion);
     /* [expr.static.cast]/10: "A value of integral or enumeration type can
        be explicitly converted to a complete enumeration type.  If the
        enumeration type has a fixed underlying type, the value is first
@@ -141,12 +133,10 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
 {
     /* [temp.dep.expr]/3: a cast to a dependent type, or of a
        type-dependent operand, is made at instantiation */
-    /* ([temp.dep]/3: a dependent base may have the conversion function) */
-    auto from_class = operand.type().as_class();
-    bool unknown_bases = from_class && from_class->is_pattern() &&
-                         from_class->dependent_base_count() != 0 &&
-                         !to.is_void() && !to.as_reference();
-    if (to.is_dependent() || operand.is_type_dependent() || unknown_bases) {
+    /* ([temp.dep]/3: a dependent base or a conversion function of the
+       current instantiation may convert it) */
+    if (to.is_dependent() || operand.is_type_dependent() ||
+        (converts_at_instantiation(operand.type(), to) && !to.is_void())) {
         return made_dependent(at, DependentForm::Cast,
                               static_cast<uint8_t>(kinds),
                               CheckedSpan<const Expression>(&operand, 1), to);
@@ -193,6 +183,16 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
         if (!by_static)
             return no_cast(at, kinds, operand, to);
         return class_cast(at, to, *c, operand);
+    }
+    /* [impl.clang]: an _Atomic class is initialized from its value, which
+       a C-style cast converts to as static_cast does */
+    if (to.as_atomic() && to.atomic_value().as_class()) {
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Temporary,
+                      .written = {},
+                      .place = at});
+        initialization.direct = true;
+        return initialization.copy_initialize(to, operand);
     }
     /* [expr.static.cast]/4: by a conversion function ([class.conv.fct]) */
     if (operand.type().as_class()) {
@@ -320,6 +320,9 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
             return no_cast(at, kinds, *value, to);
         return initialization.copy_initialize(result, *value);
     }
+    /* [impl.clang]: an _Atomic prvalue converts to nothing */
+    if (from.as_atomic())
+        return no_cast(at, kinds, *value, to);
     return context.not_yet(at, "expr.cast",
                            "a cast to a type that has no rules");
 }
@@ -376,7 +379,11 @@ ExpressionRules::named_cast(PostfixOperation at,
         kinds = WrittenCast::Const;
     else if (keyword.is(StandardKeyword::DynamicCast))
         kinds = WrittenCast::Dynamic;
-    auto to = DeclarationRules(context).type_id(written.type_id());
+    /* [temp.res]/5: the type-id alone, not the operand */
+    auto to = [&] {
+        Restore<bool> implied(context.typename_implied, true);
+        return DeclarationRules(context).type_id(written.type_id());
+    }();
     if (!to)
         return to.failure();
     auto operand = operand_of_target(written.operand());

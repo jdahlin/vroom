@@ -41,7 +41,11 @@ class StatementRules
     /* [stmt.switch]/2 */
     Analysed<Expression> switch_condition(Location at, Expression condition);
     Context::Nesting switch_nesting(Type type);
-    Analysed<Expression> case_constant(Expression written, Type type);
+    /* (`place`: where the written expression begins, if it was written) */
+    Analysed<Expression> case_constant(Expression written, Type type,
+                                       Optional<Location> place = none_value);
+    Analysed<Expression> case_label_value(SyntaxElement written, Type type);
+    Checked distinct_values(const ScratchFrame<Statement> &labels, Type type);
     Checked distinct_cases(Statement body, Type type);
     Checked jump_into_scope(Location written);
     /* [stmt.label], [stmt.goto] (labels.cpp) */

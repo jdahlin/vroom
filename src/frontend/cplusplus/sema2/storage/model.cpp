@@ -124,6 +124,15 @@ Expression Expression::condition() const
                        .choice.condition};
 }
 
+Optional<Expression> Expression::common_operand() const
+{
+    auto choice =
+        home->expressions[slot].of(ExpressionKind::Conditional).choice;
+    if (!choice.omitted)
+        return none_value;
+    return Expression(*home, choice.common);
+}
+
 Expression Expression::if_true() const
 {
     return {
@@ -290,18 +299,25 @@ bool Expression::names_reference_parameter() const
         .parameter.reference;
 }
 
+Type Expression::dependent_named() const
+{
+    const auto &record = home->expressions[slot];
+    if (record.kind == ExpressionKind::DependentMember)
+        return Type::bound(*home, record.payload.member_name.named);
+    return Type::bound(
+        *home, record.of(ExpressionKind::DependentScopeName).scoped.named);
+}
+
 Type Expression::scoped_qualifier() const
 {
-    return Type::bound(*home, home->expressions[slot]
-                                  .of(ExpressionKind::DependentScopeName)
-                                  .scoped.qualifier);
+    return dependent_named().as_dependent_name()->qualifier;
 }
 
 Type Expression::written_variable_type() const
 {
     return Type::bound(*home, home->expressions[slot]
                                   .of(ExpressionKind::VariableTemplateId)
-                                  .scoped.qualifier);
+                                  .scoped.named);
 }
 
 WrittenQualifier Expression::written_qualifier() const
@@ -309,6 +325,8 @@ WrittenQualifier Expression::written_qualifier() const
     const auto &record = home->expressions[slot];
     if (kind() == ExpressionKind::UnresolvedName)
         return record.of(ExpressionKind::UnresolvedName).unresolved.written;
+    if (record.kind == ExpressionKind::DependentMember)
+        return record.payload.member_name.written;
     return record.of(kind()).scoped.written;
 }
 
@@ -370,10 +388,9 @@ SpecializationIndex Expression::written_variable() const
 Name Expression::unresolved_name() const
 {
     const Storage::ExpressionRecord &record = home->expressions[slot];
-    if (record.kind == ExpressionKind::DependentMember)
-        return record.payload.unresolved.name;
-    if (record.kind == ExpressionKind::DependentScopeName)
-        return record.payload.scoped.name;
+    if (record.kind == ExpressionKind::DependentMember ||
+        record.kind == ExpressionKind::DependentScopeName)
+        return dependent_named().as_dependent_name()->name;
     if (record.kind == ExpressionKind::OverloadSet)
         return overload(0).name();
     return record.of(ExpressionKind::UnresolvedName).unresolved.name;
@@ -419,7 +436,7 @@ Scope Expression::unresolved_scope() const
 {
     return {*home, home->expressions[slot]
                        .of(ExpressionKind::UnresolvedName)
-                       .unresolved.in.scope};
+                       .unresolved.scope};
 }
 
 DeclarationIndex Expression::unresolved_before() const
@@ -539,14 +556,14 @@ Expression Expression::dependent_object() const
 {
     return {*home, home->expressions[slot]
                        .of(ExpressionKind::DependentMember)
-                       .unresolved.in.object};
+                       .member_name.object};
 }
 
 bool Expression::is_dependent_arrow() const
 {
     return home->expressions[slot]
         .of(ExpressionKind::DependentMember)
-        .unresolved.arrow;
+        .member_name.arrow;
 }
 
 bool Expression::is_value_dependent() const
@@ -817,19 +834,19 @@ Optional<Expression> Statement::case_last_expression() const
 }
 
 /* (a dependent one has no value yet) */
-static Optional<uint64_t> literal_value(Optional<Expression> e)
+static Optional<ConstantValue> literal_value(Optional<Expression> e)
 {
     if (!e || e->kind() != ExpressionKind::Literal)
         return none_value;
     return e->value();
 }
 
-Optional<uint64_t> Statement::case_value() const
+Optional<ConstantValue> Statement::case_value() const
 {
     return literal_value(case_expression());
 }
 
-Optional<uint64_t> Statement::case_last() const
+Optional<ConstantValue> Statement::case_last() const
 {
     return literal_value(case_last_expression());
 }
@@ -1243,6 +1260,11 @@ Optional<Statement> Function::body() const
     return handle<Statement>(*home, record().body);
 }
 
+bool Function::is_befriended_pattern() const
+{
+    return record().befriended_pattern;
+}
+
 Optional<Class> Function::member_of() const
 {
     /* [temp.mem]/1: a member function template's pattern is in its
@@ -1576,6 +1598,11 @@ bool Function::is_refused() const
     return record().refused;
 }
 
+bool Function::copies_atomic_class() const
+{
+    return record().atomic_copy;
+}
+
 bool Function::is_defaulted() const
 {
     return record().defaulted;
@@ -1599,6 +1626,18 @@ Optional<const BuiltinDescriptor &> Function::builtin_descriptor() const
     if (row > builtin_table.size())
         return x86_builtin_table[row - 1 - builtin_table.size()];
     return builtin_table[row - 1];
+}
+
+BuiltinId Function::library_builtin() const
+{
+    if (auto descriptor = builtin_descriptor()) {
+        if (*descriptor->library)
+            return descriptor->id;
+        return BuiltinId::None;
+    }
+    if (body())
+        return BuiltinId::None;
+    return record().library_builtin;
 }
 
 X86Operation Function::header_instruction() const
@@ -1637,33 +1676,43 @@ Optional<Expression> Variable::initializer() const
     return handle<Expression>(*home, record().initializer);
 }
 
-uint64_t Expression::value() const
+ConstantValue Expression::value() const
 {
     const Storage::ExpressionRecord &record = home->expressions[slot];
-    if (record.kind == ExpressionKind::TypeTrait)
-        return record.payload.type_trait.value;
-    if (record.kind == ExpressionKind::Noexcept ||
-        record.kind == ExpressionKind::ConstantProbe)
-        return record.payload.noexcept_.value;
-    if (record.kind == ExpressionKind::Enumerator)
+    switch (record.kind) {
+    case ExpressionKind::TypeTrait:
+        return ConstantValue::of(record.payload.type_trait.value);
+    case ExpressionKind::Noexcept:
+    case ExpressionKind::ConstantProbe:
+        return ConstantValue::of(record.payload.noexcept_.value);
+    case ExpressionKind::Enumerator:
         return Declaration(*home, record.payload.name.declaration)
             .as_enumerator()
             ->value();
-    if (record.kind == ExpressionKind::SizeOf)
-        return record.payload.measured.value;
-    if (record.kind == ExpressionKind::OffsetOf)
-        return uint64_t{record.payload.evaluated.high} << 32 |
-               record.payload.evaluated.low;
+    case ExpressionKind::SizeOf:
+        return ConstantValue::of(record.payload.measured.value);
+    case ExpressionKind::OffsetOf:
+        return ConstantValue::of(uint64_t{record.payload.evaluated.high} << 32 |
+                                 record.payload.evaluated.low);
+    default:
+        break;
+    }
     Storage::ExpressionRecord::Literal literal =
         record.of(ExpressionKind::Literal).literal;
-    return uint64_t{literal.high} << 32 | literal.low;
+    return home->constant_of(record.type,
+                             uint64_t{literal.high} << 32 | literal.low);
 }
 
-uint64_t Expression::constant() const
+ConstantValue Expression::constant() const
 {
+    const Storage::ExpressionRecord &record = home->expressions[slot];
     Storage::ExpressionRecord::Evaluated kept =
-        home->expressions[slot].of(ExpressionKind::Constant).evaluated;
-    return uint64_t{kept.high} << 32 | kept.low;
+        record.of(ExpressionKind::Constant).evaluated;
+    uint64_t bits = uint64_t{kept.high} << 32 | kept.low;
+    /* (a glvalue's is its address) */
+    if (record.category != ValueCategory::Prvalue)
+        return ConstantValue::of(bits);
+    return home->constant_of(record.type, bits);
 }
 
 Expression Expression::object() const
@@ -1746,7 +1795,8 @@ bool Expression::is_null_pointer_constant() const
     if (type().fundamental_type() == FundamentalType::StdNullptrT)
         return true;
     return kind() == ExpressionKind::Literal &&
-           literal_category() == LiteralCategory::Integer && value() == 0;
+           literal_category() == LiteralCategory::Integer &&
+           value() == ConstantValue{};
 }
 
 uint32_t Expression::parentheses() const
@@ -1901,6 +1951,14 @@ ScopeEntry Scope::entry() const
 Optional<Scope> Scope::enclosing() const
 {
     return handle<Scope>(*home, home->scopes[slot].enclosing);
+}
+
+bool Scope::encloses(Scope inner) const
+{
+    for (Optional<Scope> around = inner; around; around = around->enclosing())
+        if (*around == *this)
+            return true;
+    return false;
 }
 
 Optional<Declaration> Scope::owner() const
@@ -2206,9 +2264,63 @@ TemplateArgument Specialization::argument(uint32_t i) const
     return home->template_arguments[run.first.after(i)];
 }
 
+ConstantValue Specialization::argument_value(uint32_t i) const
+{
+    TemplateArgument given = argument(i);
+    return home->constant_of(given.type, given.kept());
+}
+
 Optional<FriendIndex> Class::first_friend() const
 {
     return record().friends;
+}
+
+uint32_t Class::required_alignment() const
+{
+    return record().required_alignment;
+}
+
+bool Class::ends_with_empty() const
+{
+    return record().ends_with_empty;
+}
+
+bool Class::leads_with_empty() const
+{
+    return record().leads_with_empty;
+}
+
+Optional<UnnamedBitFieldIndex> Class::first_unnamed_bit_field() const
+{
+    auto last = record().last_unnamed_bit_field;
+    if (!last)
+        return none_value;
+    return home->unnamed_bit_fields[*last].next;
+}
+
+UnnamedBitField
+Class::next_unnamed_bit_field(Optional<UnnamedBitFieldIndex> &cursor) const
+{
+    const UnnamedBitFieldRecord &field = home->unnamed_bit_fields[*cursor];
+    if (*cursor == *record().last_unnamed_bit_field)
+        cursor = none_value;
+    else
+        cursor = field.next;
+    return {.type = Type::bound(*home, field.type),
+            .before = field.before,
+            .alignment = field.alignment,
+            .width = field.width,
+            .packed = field.packed,
+            .dependent_width = field.dependent_width,
+            .bit_offset = field.bit_offset};
+}
+
+bool Class::has_unnamed_bits() const
+{
+    bool found = false;
+    for (auto at = first_unnamed_bit_field(); at;)
+        found = next_unnamed_bit_field(at).width != 0 || found;
+    return found;
 }
 
 /* [temp.friend]/1: whether `d` is what the friend `t` stands for: the
@@ -2584,6 +2696,11 @@ Scope Class::members() const
     return {*home, record().members};
 }
 
+bool Class::has_failed_member() const
+{
+    return record().member_failed;
+}
+
 bool Class::has_lost_members() const
 {
     return record().lost_members;
@@ -2651,6 +2768,24 @@ Optional<BaseClass> Class::virtual_base(Class base) const
         if (Declaration(each.base) == Declaration(base))
             return each;
     return none_value;
+}
+
+/* [class.base.init]/13.1: "virtual base classes are initialized in the
+   order they appear on a depth-first left-to-right traversal of the
+   directed acyclic graph of base classes", each after its own bases */
+void construction_order(Class c, OwnedArray<Class> &out)
+{
+    for (BaseClass base : c.bases()) {
+        if (base.base.has_virtual_bases())
+            construction_order(base.base, out);
+        if (!base.virtual_)
+            continue;
+        bool known = false;
+        for (const Class &earlier : out)
+            known = known || Declaration(earlier) == Declaration(base.base);
+        if (!known)
+            out.append(base.base);
+    }
 }
 
 /* the subobjects of class `base` in `c`'s non-virtual part */
@@ -2740,7 +2875,8 @@ bool Class::is_empty() const
 {
     if (is_dynamic() || (data_member_access() && !has_overlapping_members()))
         return false;
-    bool empty = true;
+    /* ([impl.clang]: an unnamed bit-field of a width takes bits) */
+    bool empty = !has_unnamed_bits();
     for (BaseClass direct : bases())
         empty = empty && direct.base.is_empty();
     /* ([impl.clang]: a member that takes no bytes of its own) */
@@ -3084,7 +3220,7 @@ bool DataMember::is_anonymous_union() const
 
 bool DataMember::has_variant_initializer() const
 {
-    if (default_initializer())
+    if (has_default_initializer())
         return true;
     auto c = anonymous_class();
     if (!c)
@@ -3130,14 +3266,36 @@ bool DataMember::is_pod_for_layout() const
 
 Optional<DataMember> designated_bit_field(Expression lvalue)
 {
-    while (lvalue.kind() == ExpressionKind::Assignment)
-        lvalue = lvalue.assigned_object();
-    if (lvalue.kind() != ExpressionKind::Member)
+    /* (the kind asked once a step: every read of an lvalue comes here) */
+    ExpressionKind kind = lvalue.kind();
+    while (kind == ExpressionKind::Assignment ||
+           (kind == ExpressionKind::Comma && !lvalue.is_prvalue())) {
+        if (kind == ExpressionKind::Assignment)
+            lvalue = lvalue.assigned_object();
+        else
+            lvalue = lvalue.right();
+        kind = lvalue.kind();
+    }
+    if (kind != ExpressionKind::Member)
         return none_value;
     DataMember member = lvalue.accessed_member();
     if (!member.bit_width())
         return none_value;
     return member;
+}
+
+bool designates_bit_field(Expression glvalue)
+{
+    if (glvalue.is_prvalue())
+        return false;
+    if (glvalue.kind() == ExpressionKind::Conditional)
+        return designates_bit_field(glvalue.if_true()) ||
+               designates_bit_field(glvalue.if_false());
+    if (glvalue.kind() == ExpressionKind::Comma)
+        return designates_bit_field(glvalue.right());
+    if (glvalue.kind() == ExpressionKind::Assignment)
+        return designates_bit_field(glvalue.assigned_object());
+    return static_cast<bool>(designated_bit_field(glvalue));
 }
 
 bool designates_realigned(Expression lvalue)
@@ -3168,6 +3326,12 @@ bool designates_lane(Expression glvalue)
 Optional<Expression> DataMember::default_initializer() const
 {
     return handle<Expression>(*home, record().initializer);
+}
+
+bool DataMember::has_default_initializer() const
+{
+    return default_initializer() ||
+           initializer_instantiation() != Instantiation::NotBegun;
 }
 
 Instantiation DataMember::initializer_instantiation() const
@@ -3309,12 +3473,24 @@ Optional<SpecializationIndex> Type::as_dependent_specialization() const
     return TypeInterner::specialization_of_bound(r.bound);
 }
 
-Type Type::dependent_name(Storage &storage, Type qualifier, Name name)
+Type Type::dependent_name(Storage &storage, Type qualifier, Name name,
+                          Optional<SpecializationIndex> arguments,
+                          ElaboratedKeyword keyword)
 {
     CompoundTypeIndex made = storage.compound_types.intern(
         CompoundTypeRecord{.kind = CompoundKind::DependentName,
                            .element = qualifier.stored(),
                            .bound = name.packed()});
+    if (arguments)
+        made = storage.compound_types.intern(CompoundTypeRecord{
+            .kind = CompoundKind::DependentTemplateId,
+            .element = StoredType::compound(made),
+            .bound = TypeInterner::bound_specialization(*arguments)});
+    if (keyword != ElaboratedKeyword::None)
+        made = storage.compound_types.intern(
+            CompoundTypeRecord{.kind = CompoundKind::DependentElaborated,
+                               .element = StoredType::compound(made),
+                               .bound = static_cast<uint32_t>(keyword)});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -3365,11 +3541,31 @@ Optional<Type::DependentNameParts> Type::as_dependent_name() const
     auto record = stored_.compound_record();
     if (!record)
         return none_value;
-    const CompoundTypeRecord &r = home->compound_types[*record];
-    if (r.kind != CompoundKind::DependentName)
+    const CompoundTypeRecord *r = &home->compound_types[*record];
+    Optional<SpecializationIndex> arguments;
+    ElaboratedKeyword keyword = ElaboratedKeyword::None;
+    if (r->kind == CompoundKind::DependentElaborated) {
+        keyword = static_cast<ElaboratedKeyword>(r->bound);
+        r = &home->compound_types[*r->element.compound_record()];
+    }
+    if (r->kind == CompoundKind::DependentTemplateId) {
+        arguments = TypeInterner::specialization_of_bound(r->bound);
+        r = &home->compound_types[*r->element.compound_record()];
+    }
+    if (r->kind != CompoundKind::DependentName)
         return none_value;
-    return DependentNameParts{.qualifier = bound(*home, r.element),
-                              .name = Name(r.bound)};
+    return DependentNameParts{.qualifier = bound(*home, r->element),
+                              .name = Name(r->bound),
+                              .arguments = arguments,
+                              .keyword = keyword};
+}
+
+Optional<Specialization> Type::dependent_name_arguments() const
+{
+    auto parts = as_dependent_name();
+    if (!parts || !parts->arguments)
+        return none_value;
+    return Specialization(*home, *parts->arguments);
 }
 
 Type Type::dependent_decltype(Storage &storage, ExpressionIndex operand)
@@ -3394,7 +3590,7 @@ Optional<ExpressionIndex> Type::as_dependent_decltype() const
 Declaration Specialization::argument_referent(uint32_t i) const
 {
     return {*home,
-            ConstantAddress::from_value(argument(i).value()).declaration()};
+            ConstantAddress::from_value(argument(i).kept()).declaration()};
 }
 
 Template Template::origin() const
@@ -3466,6 +3662,39 @@ Optional<MemberAssertion> Declaration::as_static_assert() const
     const auto &record = variable_record(*home, slot);
     return MemberAssertion{.condition = {*home, *record.initializer},
                            .written = static_cast<uint32_t>(record.value)};
+}
+
+Optional<DependentFriend> Declaration::as_dependent_friend() const
+{
+    if (kind() != DeclarationKind::Friend)
+        return none_value;
+    const auto &record =
+        home->dependent_friends[home->declarations[slot]
+                                    .detail.dependent_friend_record()];
+    DependentFriend friend_{.qualified = record.qualified,
+                            .written = record.written,
+                            .written_token = record.written_token,
+                            .arguments = record.arguments.count,
+                            .inline_ = record.inline_};
+    if (record.type)
+        friend_.type = Type::bound(*home, *record.type);
+    if (record.qualifier)
+        friend_.qualifier = Type::bound(*home, *record.qualifier);
+    if (record.pattern)
+        friend_.pattern = Declaration(*home, *record.pattern).as_function();
+    if (record.region)
+        friend_.region = Scope(*home, *record.region);
+    return friend_;
+}
+
+TemplateArgument Declaration::friend_argument(uint32_t i) const
+{
+    Run<TemplateArgument> run =
+        home->dependent_friends[home->declarations[slot]
+                                    .detail.dependent_friend_record()]
+            .arguments;
+    check_element(i < run.count);
+    return home->template_arguments[run.first.after(i)];
 }
 
 /* (its flags, the bits of its record's value: typename_, constructor,
@@ -3564,6 +3793,40 @@ Type ComplexType::part() const
     return Type::bound(
         storage,
         storage.compound_types[*complex.stored_.compound_record()].element);
+}
+
+Type Type::atomic_of(Storage &storage, Type value)
+{
+    VCHECK(!value.home || value.home == &storage);
+    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
+        .kind = CompoundKind::Atomic, .element = value.stored_});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<AtomicType> Type::compound_as_atomic() const
+{
+    auto record = stored_.compound_record();
+    if (!record || home->compound_types[*record].kind != CompoundKind::Atomic)
+        return none_value;
+    return AtomicType(*this);
+}
+
+Type AtomicType::value() const
+{
+    const Storage &storage = *atomic.home;
+    return Type::bound(
+        storage,
+        storage.compound_types[*atomic.stored_.compound_record()].element);
+}
+
+Type Type::loaded_type() const
+{
+    if (auto atomic = as_atomic(); atomic && !atomic->value().as_class())
+        return atomic->value();
+    /* (an array's qualification is its elements') */
+    if (as_array())
+        return *this;
+    return unqualified();
 }
 
 Type Type::vector_of(Storage &storage, Type element, uint32_t lanes,
@@ -3742,7 +4005,8 @@ Type Type::array_of_dependent_bound(Storage &storage, Type element,
 
 Type Type::function_of(Storage &storage, Type returns,
                        CheckedSpan<const Type> parameters,
-                       FunctionQualifiers qualifiers)
+                       FunctionQualifiers qualifiers,
+                       Optional<ExpressionIndex> condition)
 {
     VCHECK(!returns.home || returns.home == &storage);
     /* the links from the last parameter's: each names the next */
@@ -3754,6 +4018,15 @@ Type Type::function_of(Storage &storage, Type returns,
                                .element = parameters[i].stored_,
                                .bound = next});
         next = TypeInterner::link_to(link);
+    }
+    qualifiers.dependent_noexcept = condition.has_value();
+    if (condition) {
+        CompoundTypeRecord head{.kind = CompoundKind::DependentExceptionLink,
+                                .bound =
+                                    TypeInterner::bound_expression(*condition)};
+        if (next)
+            head.element = StoredType::compound(TypeInterner::linked(next));
+        next = TypeInterner::link_to(storage.compound_types.intern(head));
     }
     CompoundTypeIndex made = storage.compound_types.intern(
         CompoundTypeRecord{.kind = CompoundKind::Function,
@@ -3797,6 +4070,14 @@ Type FunctionType::with_qualifiers(Storage &storage,
 {
     CompoundTypeRecord record =
         storage.compound_types[*function.stored_.compound_record()];
+    /* (without the expression: its link is passed over) */
+    if (record.function.dependent_noexcept && !given.dependent_noexcept) {
+        const CompoundTypeRecord &head =
+            storage.compound_types[TypeInterner::linked(record.bound)];
+        record.bound = 0;
+        if (auto first = head.element.compound_record())
+            record.bound = TypeInterner::link_to(*first);
+    }
     record.function = given;
     return Type::bound(
         storage, StoredType::compound(storage.compound_types.intern(record)));
@@ -3812,8 +4093,25 @@ Type FunctionType::without_noexcept(Storage &storage) const
 FunctionType::ParameterTypes FunctionType::parameter_types() const
 {
     const Storage &storage = *function.home;
-    return {&storage,
-            storage.compound_types[*function.stored_.compound_record()].bound};
+    const CompoundTypeRecord &record =
+        storage.compound_types[*function.stored_.compound_record()];
+    if (!record.function.dependent_noexcept)
+        return {&storage, record.bound};
+    auto first = storage.compound_types[TypeInterner::linked(record.bound)]
+                     .element.compound_record();
+    if (!first)
+        return {&storage, 0};
+    return {&storage, TypeInterner::link_to(*first)};
+}
+
+ExpressionIndex FunctionType::dependent_exception() const
+{
+    const Storage &storage = *function.home;
+    const CompoundTypeRecord &record =
+        storage.compound_types[*function.stored_.compound_record()];
+    VCHECK(record.function.dependent_noexcept);
+    return TypeInterner::expression_of_bound(
+        storage.compound_types[TypeInterner::linked(record.bound)].bound);
 }
 
 Type FunctionType::ParameterTypes::Iterator::operator*() const
@@ -4006,6 +4304,11 @@ Optional<Enumerator> Declaration::as_enumerator() const
     return Enumerator(*home, slot);
 }
 
+Instantiation Enumeration::instantiation() const
+{
+    return enumeration_record(*home, slot).instantiation;
+}
+
 bool Enumeration::is_scoped() const
 {
     return enumeration_record(*home, slot).scoped;
@@ -4102,6 +4405,15 @@ bool Enumeration::is_dependent() const
         .dependent;
 }
 
+Optional<Type> Enumeration::dependent_base() const
+{
+    const auto &record = home->enumerations[home->declarations[slot]
+                                                .detail.enumeration_record()];
+    if (!record.dependent_base)
+        return none_value;
+    return Type::bound(*home, *record.dependent_base);
+}
+
 Type Enumerator::type() const
 {
     Enumeration e = enumeration();
@@ -4110,9 +4422,12 @@ Type Enumerator::type() const
     return Type::fundamental(enumerator_record(*home, slot).initial);
 }
 
-uint64_t Enumerator::value() const
+ConstantValue Enumerator::value() const
 {
-    return enumerator_record(*home, slot).value;
+    const Storage::EnumeratorRecord &record = enumerator_record(*home, slot);
+    if (record.wide)
+        return home->wide_constants[record.value];
+    return ConstantValue::of(record.value);
 }
 
 Type Type::of_enumeration(Enumeration declared)

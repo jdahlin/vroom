@@ -309,6 +309,10 @@ bool ClassLayout::place_base(BaseClass base)
     for (const Shared &with : shared_primaries)
         record_empty(with.type, offset + with.offset, false);
     holds = holds || type.holds_empty();
+    /* [impl.clang]: #pragma pack does not lower what an empty base at
+       offset zero aligns the class to */
+    if (at_start && offset == 0)
+        alignment = std::max(alignment, type.nonvirtual_alignment());
     base.place(context, offset);
     if (type.is_empty()) {
         size = std::max(size, offset + type.size());
@@ -323,13 +327,42 @@ bool ClassLayout::place_base(BaseClass base)
 
 bool ClassLayout::place_members()
 {
+    auto unnamed = c.first_unnamed_bit_field();
     bool placed = true;
     for (Declaration d : c.members()) {
         auto member = d.as_data_member();
-        if (member)
-            placed = placed && place_member(*member);
+        if (!member)
+            continue;
+        placed = placed && place_unnamed(unnamed, *member);
+        placed = placed && place_member(*member);
     }
-    return placed;
+    return placed && place_unnamed(unnamed, none_value);
+}
+
+/* the unnamed bit-fields written before `member` (all that are left, given
+   none) */
+bool ClassLayout::place_unnamed(Optional<UnnamedBitFieldIndex> &cursor,
+                                Optional<DataMember> member)
+{
+    while (cursor) {
+        auto at = cursor;
+        UnnamedBitField field = c.next_unnamed_bit_field(at);
+        if (member && member->index().precedes(field.before))
+            break;
+        auto placed = *cursor;
+        cursor = at;
+        auto natural = context.layout(field.type);
+        if (!natural)
+            return false;
+        uint64_t start =
+            place_bits({.natural = *natural,
+                        .asked = field.alignment,
+                        .width = field.width,
+                        .packed = c.symbol_attributes().packed || field.packed,
+                        .named = false});
+        c.place_unnamed_bit_field(context, placed, start);
+    }
+    return true;
 }
 
 /* "If D is any other data member, update dsize(C) to
@@ -424,11 +457,9 @@ void ClassLayout::place_overlapping(DataMember member, ObjectLayout layout)
         data_bits = data_bytes() * 8;
         return;
     }
-    /* (data_size() counts an empty virtual base past the data, [impl.clang]
-       which does not here) */
-    uint64_t own = type.data_size();
-    if (type.has_virtual_bases())
-        own = type.nonvirtual_size();
+    /* ([impl.clang]: what is past an empty subobject that raised the size,
+       whatever the data size is) */
+    uint64_t own = type.nonvirtual_size();
     for (BaseClass base : type.virtual_bases())
         if (!base.base.is_empty())
             own = std::max(own, base.offset + base.base.nonvirtual_size());
@@ -440,42 +471,54 @@ void ClassLayout::place_overlapping(DataMember member, ObjectLayout layout)
 /* "the bit-field is allocated as required by the base C ABI": "at the
    next available bit" when it fits in a unit of its type's size aligned
    to it, else at the next such unit (its width is at most its type's:
-   [class.bit]).  [ext:gnu_attributes], [impl.clang]: a packed one at the
-   next bit, whatever unit it ends in; aligned(N) moves one that fits;
-   under #pragma pack there is no padding but for an N within its limit,
-   and packed changes nothing of what the class is aligned to */
-void ClassLayout::place_bit_field(DataMember member, ObjectLayout natural)
+   [class.bit]); one of width zero ends the unit.  [ext:gnu_attributes],
+   [impl.clang]: a packed one at the next bit, whatever unit it ends in;
+   aligned(N) moves one that fits; under #pragma pack there is no padding
+   but for an N within its limit, and packed changes nothing of what the
+   class is aligned to.  An unnamed one aligns the class on AAPCS64 alone.
+   The bit it begins at */
+uint64_t ClassLayout::place_bits(const BitField &field)
 {
-    uint8_t width = member.bit_width();
-    uint64_t unit = natural.size * 8;
-    uint32_t asked = member.symbol_attributes().alignment;
+    uint64_t unit = field.natural.size * 8;
+    uint32_t asked = field.asked;
     uint32_t limit = c.symbol_attributes().alignment_limit;
-    bool packed =
-        c.symbol_attributes().packed || member.symbol_attributes().packed;
     uint64_t of_bits = 1;
     uint32_t of_class = 1;
-    if (!packed) {
-        of_bits = uint64_t{natural.alignment} * 8;
-        of_class = natural.alignment;
+    if (!field.packed || !field.width) {
+        of_bits = uint64_t{field.natural.alignment} * 8;
+        of_class = field.natural.alignment;
     }
-    if (limit)
-        of_class = std::min(std::max(natural.alignment, asked), limit);
-    alignment = std::max({alignment, of_class, limited(asked)});
+    if (limit && field.width)
+        of_class = std::min(std::max(field.natural.alignment, asked), limit);
+    if (field.named || context.unnamed_bit_fields_align())
+        alignment = std::max({alignment, of_class, limited(asked)});
     of_bits = std::max(of_bits, uint64_t{asked} * 8);
     uint64_t start = 0;
     if (!union_)
         start = data_bits;
-    if (!limit && start % of_bits + width > unit)
+    if (!field.width || (!limit && start % of_bits + field.width > unit))
         start = aligned(start, of_bits);
     else if (asked && (!limit || asked <= limit))
         start = aligned(start, uint64_t{asked} * 8);
+    data_bits = std::max(data_bits, start + field.width);
+    size = std::max(size, data_bytes());
+    return start;
+}
+
+void ClassLayout::place_bit_field(DataMember member, ObjectLayout natural)
+{
+    uint64_t start = place_bits({.natural = natural,
+                                 .asked = member.symbol_attributes().alignment,
+                                 .width = member.bit_width(),
+                                 .packed = c.symbol_attributes().packed ||
+                                           member.symbol_attributes().packed,
+                                 .named = true});
+    uint64_t unit = natural.size * 8;
     if (member.is_packed_bit_field())
         unit = 8;
     uint64_t unit_start = start / unit * unit;
     member.place_bit_field(context, unit_start / 8,
                            static_cast<uint8_t>(start - unit_start));
-    data_bits = std::max(data_bits, start + width);
-    size = std::max(size, data_bytes());
 }
 
 /* "After all such components have been allocated ...": sizeof(C) at
@@ -489,14 +532,18 @@ void ClassLayout::place_bit_field(DataMember member, ObjectLayout natural)
    not reused */
 void ClassLayout::finalize()
 {
-    uint64_t data_size = std::max(size, data_bytes());
-    uint64_t total = aligned(std::max(data_size, padded_size), alignment);
+    /* (an empty base raises sizeof(C) and leaves dsize(C) where it was) */
+    uint64_t covered = std::max(size, data_bytes());
+    uint64_t total = aligned(std::max(covered, padded_size), alignment);
     if (!total)
         total = alignment;
-    if (pod)
+    uint64_t data_size = data_bytes();
+    if (pod) {
         data_size = total;
+        covered = total;
+    }
     if (!c.has_virtual_bases())
-        nonvirtual_size = data_size;
+        nonvirtual_size = covered;
     c.record_layout(context, {.size = total,
                               .alignment = alignment,
                               .data_size = data_size,

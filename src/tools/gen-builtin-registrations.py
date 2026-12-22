@@ -288,6 +288,9 @@ SEMA2_ALIASES |= dict.fromkeys(
     ('memchr', 'memcpy', 'memmove', 'memset', 'strcmp', 'strlen'), 'string.h')
 SEMA2_LIBRARY = ('memchr', 'memcmp', 'memcpy', 'memmove', 'memset', 'strcmp',
                  'strlen', 'abs', 'labs', 'llabs')
+# the library functions' builtin forms that clang computes itself, of their
+# own prototypes
+SEMA2_OPERATIONS = {'Copysign': 'CopySign', 'PowI': 'Powi'}
 SEMA2_BASES = {
     'void': 'Void', 'bool': 'Bool', 'char': 'Char',
     'signed char': 'SignedChar', 'unsigned char': 'UnsignedChar',
@@ -297,7 +300,7 @@ SEMA2_BASES = {
     'unsigned long long int': 'UnsignedLongLongInt',
     'uint32_t': 'UnsignedInt', 'uint64_t': 'UnsignedInt64',
     'wchar_t': 'Wchar', 'float': 'Float', 'double': 'Double',
-    'long double': 'LongDouble', 'size_t': 'Size',
+    'long double': 'LongDouble', 'size_t': 'Size', '_Float16': 'Float16',
 }
 # The rest of what sema2 implements: Clang's record and the BuiltinId of its
 # rule and lowering.  The signature is the record's; of a custom-checked one
@@ -317,6 +320,8 @@ SEMA2_FAMILIES = {
     'BuiltinSetjmp': ('Setjmp',), 'BuiltinLongjmp': ('Longjmp',),
     'HugeVal': ('Infinity',), 'Inf': ('Infinity',),
     'Nan': ('QuietNan',), 'Nans': ('SignalingNan',),
+    'HugeValF16': ('Infinity',), 'InfF16': ('Infinity',),
+    'NanF16': ('QuietNan',),
     'Addc': ('AddCarry',), 'Subc': ('SubCarry',),
     'SaddOverflow': ('AddOverflow',), 'UaddOverflow': ('AddOverflow',),
     'SsubOverflow': ('SubOverflow',), 'UsubOverflow': ('SubOverflow',),
@@ -329,6 +334,7 @@ SEMA2_FAMILIES = {
     'IsSubnormal': ('IsSubnormal', 1, 1), 'IsZero': ('IsZero', 1, 1),
     'IsSignaling': ('IsSignaling', 1, 1), 'IsInfSign': ('IsInfSign', 1, 1),
     'Signbit': ('Signbit', 1, 1), 'IsFPClass': ('IsFpClass', 2, 2),
+    'SignbitF': ('Signbit', 1, 1), 'SignbitL': ('Signbit', 1, 1),
     'FPClassify': ('FpClassify', 6, 6),
     'IsGreater': ('IsGreater', 2, 2),
     'IsGreaterEqual': ('IsGreaterEqual', 2, 2), 'IsLess': ('IsLess', 2, 2),
@@ -399,6 +405,23 @@ SEMA2_FAMILIES |= {'SyncFetchAndMin': ('SyncFetchAndMin',),
                    'SyncFetchAndMax': ('SyncFetchAndMax',),
                    'SyncFetchAndUMin': ('SyncFetchAndMin',),
                    'SyncFetchAndUMax': ('SyncFetchAndMax',)}
+# C11's, of an _Atomic object: GNU's operations of the same arguments but
+# the weak flag, and the initialization
+SEMA2_FAMILIES |= {
+    f'C11AtomicFetch{op}': (f'AtomicFetch{op}', 3, 3)
+    for op in ('And', 'Or', 'Xor', 'Nand', 'Min', 'Max')
+}
+SEMA2_FAMILIES |= {
+    # (a pointer moves by its elements)
+    'C11AtomicFetchAdd': ('AtomicFetchAddElements', 3, 3),
+    'C11AtomicFetchSub': ('AtomicFetchSubElements', 3, 3),
+    'C11AtomicInit': ('AtomicInit', 2, 2),
+    'C11AtomicLoad': ('AtomicLoadN', 2, 2),
+    'C11AtomicStore': ('AtomicStoreN', 3, 3),
+    'C11AtomicExchange': ('AtomicExchangeN', 3, 3),
+    'C11AtomicCompareExchangeStrong': ('AtomicCompareExchangeN', 5, 5),
+    'C11AtomicCompareExchangeWeak': ('AtomicCompareExchangeN', 5, 5),
+}
 # clang's operations on vectors, lane by lane or over the lanes, most of them
 # of scalars too (vector-builtins.cpp)
 SEMA2_FAMILIES |= {
@@ -435,7 +458,7 @@ def sema2_type(text):
     """a type of a prototype: BuiltinType's initializer, None: one sema2 does
     not declare"""
     text = re.sub(r'\b(restrict|_Constant)\b', '', text).strip()
-    match = re.fullmatch(r'([a-z_0-9 ]*?)((?: const| volatile)*)\s*(\**)'
+    match = re.fullmatch(r'([a-zA-Z_0-9 ]*?)((?: const| volatile)*)\s*(\**)'
                          r'( const)?', ' '.join(text.split()))
     if not match or match[1].strip() not in SEMA2_BASES:
         return None
@@ -513,14 +536,15 @@ def sema2_families(rows, taken):
                 not re.match('__(builtin|atomic|sync|c11_atomic)_', name)):
             continue
         library = ''
+        # (two of clang's records are not named after the generic one's)
+        record = {'SynLockValCompareAndSwapN': 'SyncValCompareAndSwapN',
+                  'SynLockLockTestAndSetN': 'SyncLockTestAndSetN'}.get(record,
+                                                                       record)
         if record.startswith('Sync') and record[:-1] in SEMA2_SIZED:
             record = record[:-1]
-        if record.startswith('C11AtomicFetch') or record in (
-                'C11AtomicLoad', 'C11AtomicStore', 'C11AtomicExchange',
-                'C11AtomicInit', 'C11AtomicCompareExchangeStrong',
-                'C11AtomicCompareExchangeWeak'):
-            continue
-        if record in SEMA2_FAMILIES:
+        if record in SEMA2_OPERATIONS:
+            id_, custom = SEMA2_OPERATIONS[record], []
+        elif record in SEMA2_FAMILIES:
             id_, *custom = SEMA2_FAMILIES[record]
         elif 'CustomTypeChecking' in row['attributes']:
             continue
@@ -580,13 +604,14 @@ def generate_sema2(reader):
     folded = sema2_folded(reader)
     rows = [text.removesuffix('},') +
             (', .folded = true' if name in folded else '') +
-            (', .atomic = true' if re.match('__(atomic|sync)_', name) and
+            (', .atomic = true' if re.match('__(atomic|sync|c11_atomic)_', name) and
              'LockFree' not in text else '') + '},'
             for name, text in sorted(rows)]
     operations = ''.join(f'    {name},\n' for name in dict.fromkeys(
         (*SEMA2_X86_OPERATIONS.values(), 'ExtractLane', 'InsertLane',
          *SEMA2_X86_HEADER_OPERATIONS)))
-    ids = ['Library', *(entry[1] for entry in SEMA2_BUILTINS)]
+    ids = ['Library', *SEMA2_OPERATIONS.values(),
+           *(entry[1] for entry in SEMA2_BUILTINS)]
     ids += ['VaArg', 'X86']
     ids += (family[0] for family in SEMA2_FAMILIES.values())
     ids = list(dict.fromkeys(ids))
@@ -706,7 +731,7 @@ SEMA2_X86_OPERATIONS = {
            ('io', 'Overflow'), ('is', 'Sign'), ('iz', 'Zero'))},
 }
 # ... and the functions <immintrin.h> declares and defines nowhere
-# (context/x86-header-functions.h)
+# (sema2/rules/declaration/x86-header-functions.h)
 SEMA2_X86_HEADER_OPERATIONS = (
     'Lfence', 'Mfence', 'Sfence', 'Clflush', 'Prefetch', 'PrefetchWrite',
     'SetMxcsr', 'GetMxcsr', 'Cpuid', 'Xgetbv')

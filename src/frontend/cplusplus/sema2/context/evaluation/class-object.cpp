@@ -86,9 +86,16 @@ void Evaluator::seal(ConstantAddress object, Type type)
 bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
                            bool extend, Optional<DataMember> bit_field)
 {
+    /* [impl.clang]: an _Atomic object is made as its value is */
+    if (type.as_atomic()) {
+        type = type.atomic_value().qualified(type.qualifiers());
+        while (init.kind() == ExpressionKind::Conversion &&
+               init.conversion() == ConversionKind::ToAtomic)
+            init = init.operand();
+    }
     if (type.as_reference()) {
         Evaluated bound = locate(init, extend);
-        return bound && store(init, place, type, bound.value);
+        return bound && store(init, place, type, bound.constant());
     }
     auto c = type.as_class();
     auto array = type.as_array();
@@ -107,7 +114,7 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
             scalar = locate(init.operand(), extend);
         else
             scalar = prvalue(init);
-        return scalar && store(init, place, type, scalar.value, bit_field);
+        return scalar && store(init, place, type, scalar.constant(), bit_field);
     }
     switch (init.kind()) {
     case ExpressionKind::Aggregate:
@@ -129,7 +136,7 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
     case ExpressionKind::Constant:
         return copy(place,
                     ConstantAddress::of_temporary(
-                        static_cast<uint32_t>(init.constant())),
+                        static_cast<uint32_t>(init.constant().low)),
                     type, init);
     case ExpressionKind::BitCast:
         return bit_cast(place, init);
@@ -149,6 +156,9 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
     case ExpressionKind::StatementExpression:
         return static_cast<bool>(statement_expression(init, place));
     case ExpressionKind::Conditional: {
+        Restore<Optional<Common>> restore(common, common);
+        if (!share_common(init))
+            return false;
         Evaluated condition = prvalue(init.condition());
         if (!condition)
             return false;
@@ -562,8 +572,6 @@ bool Evaluator::destroy(ConstantAddress place, Type type, Expression at)
 {
     if (!may_need_destruction(type))
         return true;
-    /* (the value of the expression or the call that ends is kept) */
-    Restore<uint64_t> kept(high_half, high_half);
     if (auto array = type.as_array()) {
         auto layout = context.layout(array->element());
         for (uint32_t i = array->bound(); layout && i-- > 0;) {

@@ -19,6 +19,7 @@ class Context;
 class DataMember;
 struct MemberAssertion;
 struct BaseUsing;
+struct DependentFriend;
 class Enumeration;
 class Enumerator;
 class Function;
@@ -28,6 +29,7 @@ class Scope;
 class Template;
 class Type;
 enum class TemplateParameterKind : uint8_t;
+struct TemplateArgument;
 struct TemplateParameter;
 class Variable;
 
@@ -78,6 +80,9 @@ enum class DeclarationKind : uint8_t {
     /* [namespace.udecl]: a class template's using-declarator of a base
        class, looked up again in each specialization */
     BaseUsing,
+    /* [temp.friend]: a class template's friend declaration its arguments
+       decide: declares nothing, and is made again in each specialization */
+    Friend,
 };
 
 /* [class.access]/1: a member's access */
@@ -185,6 +190,9 @@ struct SymbolAttributes {
     /* ... of a templated entity, the value-dependent one: its value is
        each instantiation's */
     Optional<ExpressionIndex> dependent_alignment;
+    /* [temp.dep.constexpr]: of a template pattern's bit-field: the width
+       it asks, where that depends on a template parameter */
+    Optional<ExpressionIndex> dependent_width;
     /* packed: a class's or data member's, no padding before the member
        (or members) */
     bool packed = false;
@@ -244,6 +252,8 @@ struct SymbolAttributes {
         alignment = std::max(alignment, other.alignment);
         if (other.dependent_alignment)
             dependent_alignment = other.dependent_alignment;
+        if (other.dependent_width)
+            dependent_width = other.dependent_width;
         packed = packed || other.packed;
         if (other.alignment_limit)
             alignment_limit = other.alignment_limit;
@@ -345,6 +355,9 @@ class Declaration : public Handle<DeclarationIndex>
     Optional<DataMember> as_data_member() const;
     Optional<MemberAssertion> as_static_assert() const;
     Optional<BaseUsing> as_base_using() const;
+    Optional<DependentFriend> as_dependent_friend() const;
+    /* ... the `i`th explicit argument of its template-id */
+    TemplateArgument friend_argument(uint32_t i) const;
     Optional<Enumeration> as_enumeration() const;
     Optional<Enumerator> as_enumerator() const;
     /* [dcl.typedef]/1: the type a typedef-name names */

@@ -47,7 +47,7 @@ class ValueElements
         Class c = *type.as_class();
         Optional<uint64_t> active;
         if (c.key() == ClassKey::Union)
-            active = values.argument(next++).value();
+            active = values.argument(next++).kept();
         for (BaseClass base : c.bases())
             element(Type::of_class(base.base), next, none_value);
         uint64_t position = 0;
@@ -77,10 +77,10 @@ class ValueElements
     bool is_zero(Type type, uint32_t &next)
     {
         if (!type.as_class() && !type.as_array())
-            return values.argument(next++).value() == 0;
+            return values.argument_value(next++) == ConstantValue{};
         bool zero = true;
         if (auto c = type.as_class(); c && c->key() == ClassKey::Union)
-            zero = values.argument(next).value() == 1;
+            zero = values.argument(next).kept() == 1;
         OwnedArray<ValueElement> inner;
         ValueElements(values, inner).walk(type, next);
         for (const ValueElement &e : inner)
@@ -111,8 +111,8 @@ Mangler::Referent Mangler::referent(ConstantAddress address,
     auto wanted = referent.as_array();
     bool whole = array && wanted;
     if (whole)
-        whole =
-            array->element().unqualified() == wanted->element().unqualified();
+        whole = context.unqualified(array->element()) ==
+                context.unqualified(wanted->element());
     else if (!array && !wanted)
         whole = declared.unqualified() == referent.unqualified();
     return {.type = referent,
@@ -123,8 +123,9 @@ Mangler::Referent Mangler::referent(ConstantAddress address,
 /* [abi:mangle.template-arg]: the argument of value `value` for a parameter
    of type `of`; `exact`: a function template's, whose parameter may be of
    another type than the argument: [impl.clang] converts it to `of` */
-void Mangler::value_argument(Type of, uint64_t value, bool exact)
+void Mangler::value_argument(Type of, ConstantValue held, bool exact)
 {
+    uint64_t value = held.low;
     bool compound = static_cast<bool>(of.as_class());
     if (of.as_pointer() || of.as_member_pointer())
         compound = value != 0;
@@ -142,7 +143,7 @@ void Mangler::value_argument(Type of, uint64_t value, bool exact)
                  .as_variable();
         object_value(of, context.specialization(*object.parameter_object()), 1);
     } else {
-        scalar_value(of, value, exact);
+        scalar_value(of, held, exact);
     }
     if (compound)
         writer.write(itanium::Terminal::EEnd);
@@ -156,12 +157,13 @@ void Mangler::value_argument(Type of, uint64_t value, bool exact)
  *
  * the address of an object ad before its name, of a subobject [impl.clang]
  * so <referent type> <expr> [<offset number>] <union-selector>* [p] E */
-void Mangler::scalar_value(Type of, uint64_t value, bool exact)
+void Mangler::scalar_value(Type of, ConstantValue held, bool exact)
 {
     if (of.is_floating_point()) {
-        floating(of, value);
+        floating(of, held);
         return;
     }
+    uint64_t value = held.low;
     /* (not null: its member's address, ad L _Z <encoding> E) */
     if (auto designator = of.as_member_pointer(); designator && value) {
         Declaration member = context.member_of_value(value);
@@ -181,7 +183,7 @@ void Mangler::scalar_value(Type of, uint64_t value, bool exact)
     auto pointer = of.as_pointer();
     auto reference = of.as_reference();
     if (!reference && (!pointer || value == 0)) {
-        expr_primary(of, value);
+        expr_primary(of, held);
         return;
     }
     ConstantAddress address = ConstantAddress::from_value(value);
@@ -226,7 +228,7 @@ void Mangler::object_value(Type of, Specialization values, uint32_t first)
     ValueElements(values, elements).walk(of, next);
     uint32_t count = elements.size();
     if (auto c = of.as_class(); c && c->key() == ClassKey::Union) {
-        if (values.argument(first).value() == 1 && elements[0].zero)
+        if (values.argument(first).kept() == 1 && elements[0].zero)
             count = 0;
     } else {
         while (count && elements[count - 1].zero)
@@ -241,7 +243,7 @@ void Mangler::object_value(Type of, Specialization values, uint32_t first)
         if (e.type.as_class() || e.type.as_array())
             object_value(e.type, values, e.first);
         else
-            scalar_value(e.type.unqualified(), values.argument(e.first).value(),
+            scalar_value(e.type.unqualified(), values.argument_value(e.first),
                          false);
     }
     writer.write(itanium::Terminal::EEnd);
@@ -252,8 +254,10 @@ void Mangler::parameter_object_symbol(Variable object)
 {
     writer.write(itanium::Terminal::UnderscoreZMangledName);
     writer.write(itanium::Terminal::TATemplateParameterObject);
-    value_argument(object.type().unqualified(),
-                   ConstantAddress::of_variable(object.index()).value(), false);
+    value_argument(
+        object.type().unqualified(),
+        ConstantValue::of(ConstantAddress::of_variable(object.index()).value()),
+        false);
 }
 
 } // namespace cplusplus::sema2

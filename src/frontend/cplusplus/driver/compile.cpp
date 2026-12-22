@@ -61,6 +61,12 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
        double, as clang's target info has them */
     b.plain_char_is_signed = !co->unsigned_char;
     b.exceptions = !co->no_exceptions;
+    std::array<uint64_t, cc::CcDisabledBuiltinWords> memcpy_bit = {};
+    cc::builtin_disable(memcpy_bit.data(), "memcpy");
+    b.builtin_memcpy = !co->no_builtin;
+    for (size_t i = 0; i < memcpy_bit.size(); i++)
+        if (memcpy_bit[i] & co->disabled_builtins[i])
+            b.builtin_memcpy = false;
     if (co->target == pp::PpDarwin) {
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 52;

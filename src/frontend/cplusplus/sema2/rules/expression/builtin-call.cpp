@@ -112,6 +112,8 @@ static FundamentalType builtin_base(const Context &context, BuiltinBase base)
         return context.size_type();
     case BuiltinBase::UnsignedInt64:
         return context.uint64_type();
+    case BuiltinBase::Float16:
+        return FundamentalType::Float16;
     }
     VBUG("a builtin's type outside its table");
 }
@@ -156,6 +158,31 @@ static Optional<uint64_t> nan_payload(const Context &context, Expression text)
     return context.nan_payload(text.string_units());
 }
 
+/* an infinity, or a NaN of `payload`, of a type whose values are
+   kept in binary128's form: the payload at the bottom of its format's
+   fraction */
+ConstantValue ExpressionRules::wide_special(FundamentalType type,
+                                            Optional<uint64_t> payload,
+                                            bool signaling) const
+{
+    uint32_t fraction = 112;
+    if (type == FundamentalType::LongDouble)
+        fraction = context.long_double_fraction_bits();
+    common::UInt128 bits = common::UInt128{0x7fff} << 112;
+    if (payload) {
+        common::UInt128 kept = *payload;
+        kept &= (common::UInt128{1} << (fraction - 1)) - 1;
+        /* (a signaling one of no payload would be an infinity: clang sets
+           the next bit) */
+        if (signaling && !kept)
+            kept = common::UInt128{1} << (fraction - 2);
+        if (!signaling)
+            bits |= common::UInt128{1} << 111;
+        bits |= kept << (112 - fraction);
+    }
+    return ConstantValue::of_bits(bits);
+}
+
 /* clang's __builtin_classify_type, GCC's typeclass.h: the class of a type
    once passed */
 static Optional<uint32_t> type_class(Type type)
@@ -191,6 +218,7 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
     Type type = builtin_type(context, builtin.returns);
     auto value =
         std::bit_cast<uint64_t>(std::numeric_limits<double>::infinity());
+    Optional<uint64_t> nan;
     switch (builtin.id) {
     case BuiltinId::QuietNan: {
         auto payload = nan_payload(context, arguments[0]);
@@ -200,11 +228,34 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
         uint64_t bits = *payload & ((uint64_t{1} << 51) - 1);
         if (type.fundamental_type() == FundamentalType::Float)
             bits = (*payload & 0x3fffff) << 29;
+        if (type.fundamental_type() == FundamentalType::Float16)
+            bits = (*payload & 0x1ff) << 42;
         value = 0x7ff8000000000000 | bits;
+        nan = *payload;
         break;
     }
     case BuiltinId::Infinity:
         break;
+    /* (of a double or a float, the lowering's: a signaling NaN is quieted
+       where a constant is converted) */
+    case BuiltinId::SignalingNan: {
+        auto payload = nan_payload(context, arguments[0]);
+        /* (a _Float16's is its two bytes, which keep it signaling; a
+           payload of none is the bit below the quiet one) */
+        if (payload && type.fundamental_type() == FundamentalType::Float16) {
+            uint64_t bits = *payload & 0x1ff;
+            if (!bits)
+                bits = 0x100;
+            return Optional<Expression>(new (context) LiteralExpression(
+                place, type, ConstantValue::of(0x7ff0000000000000 | bits << 42),
+                LiteralCategory::Floating));
+        }
+        if (!payload || !has_two_words(type.representation()))
+            return none;
+        return Optional<Expression>(new (context) LiteralExpression(
+            place, type, wide_special(type.representation(), *payload, true),
+            LiteralCategory::Floating));
+    }
     case BuiltinId::ClassifyType: {
         auto of = type_class(
             context.adjusted_parameter(arguments[0].type()).unqualified());
@@ -218,9 +269,11 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
     default:
         return none;
     }
-    /* (a long double's value is not in the model) */
-    if (type.fundamental_type() == FundamentalType::LongDouble)
-        return none;
+    /* (a value of two words is binary128's) */
+    if (has_two_words(type.representation()))
+        return Optional<Expression>(new (context) LiteralExpression(
+            place, type, wide_special(type.representation(), nan, false),
+            LiteralCategory::Floating));
     return Optional<Expression>(new (context) LiteralExpression(
         place, type, value, LiteralCategory::Floating));
 }
@@ -244,11 +297,13 @@ Checked ExpressionRules::constant_argument(const BuiltinDescriptor &builtin,
         return context.ill_formed(place, "expr.const",
                                   "argument to '{}' must be a constant integer",
                                   builtin.spelling);
-    if (**value > most)
-        return context.ill_formed(place, "expr.call",
-                                  "argument value {} is outside the valid "
-                                  "range [0, {}]",
-                                  **value, most);
+    if ((**value).bits() > most)
+        return context.ill_formed(
+            place, "expr.call",
+            "argument value {} is outside the valid "
+            "range [0, {}]",
+            context.shown_integer(**value, argument.type().representation()),
+            most);
     return done;
 }
 
@@ -264,25 +319,51 @@ static bool is_plain_string(const Context &context, Expression e)
     return plain;
 }
 
+/* [impl.clang]: clang's words, at the closing parenthesis or the first
+   argument too many */
+Failed ExpressionRules::wrong_argument_count(
+    const BuiltinDescriptor &builtin, uint32_t given,
+    const ScratchFrame<SyntaxElement> &written, Location closing)
+{
+    ModelInteger have{.value = given, .is_signed = false};
+    /* (clang counts a __sync_ operation's object before its operands) */
+    uint32_t required = builtin.least;
+    if (given == 0 && strncmp(builtin.spelling, "__sync_", 7) == 0)
+        required = 1;
+    ModelInteger least{.value = required, .is_signed = false};
+    ModelInteger most{.value = builtin.most, .is_signed = false};
+    bool fixed = builtin.least == builtin.most && required == builtin.least;
+    if (given < builtin.least) {
+        const char *pattern = "too few arguments to function call, expected "
+                              "at least {}, have {}";
+        if (fixed)
+            pattern = "too few arguments to function call, expected {}, have "
+                      "{}";
+        return context.ill_formed(closing, "expr.call", pattern, least, have);
+    }
+    Location extra = closing;
+    if (written.size() > builtin.most)
+        extra = context.location(written[builtin.most]);
+    const char *pattern = "too many arguments to function call, expected at "
+                          "most {}, have {}";
+    if (fixed)
+        pattern = "too many arguments to function call, expected {}, have {}";
+    return context.ill_formed(extra, "expr.call", pattern, most, have);
+}
+
 Analysed<Optional<Expression>>
 ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                               const ScratchFrame<Expression> &arguments,
-                              const ScratchFrame<SyntaxElement> &written)
+                              const ScratchFrame<SyntaxElement> &written,
+                              Location closing)
 {
     Optional<const BuiltinDescriptor &> builtin =
         spelled_builtin(context, name);
     if (!builtin)
         return Optional<Expression>(none_value);
-    if (arguments.size() < builtin->least)
-        return context.ill_formed(place, "expr.call",
-                                  "too few arguments to '{}': {}, expected {}",
-                                  builtin->spelling, arguments.size(),
-                                  static_cast<uint32_t>(builtin->least));
-    if (arguments.size() > builtin->most)
-        return context.ill_formed(place, "expr.call",
-                                  "too many arguments to '{}': {}, expected {}",
-                                  builtin->spelling, arguments.size(),
-                                  static_cast<uint32_t>(builtin->most));
+    if (arguments.size() < builtin->least || arguments.size() > builtin->most)
+        return wrong_argument_count(*builtin, arguments.size(), written,
+                                    closing);
     ScratchFrame<Type> types(context.scratch);
     Type returns = Type::fundamental(FundamentalType::Void);
     if (auto op = builtin_vector_operator(builtin->id)) {
@@ -355,6 +436,7 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         break;
     case BuiltinId::Infinity:
     case BuiltinId::QuietNan:
+    case BuiltinId::SignalingNan:
     case BuiltinId::ClassifyType: {
         auto value = constant_builtin(*builtin, place, arguments);
         if (!value || *value)

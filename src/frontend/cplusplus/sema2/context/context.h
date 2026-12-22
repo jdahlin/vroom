@@ -172,9 +172,13 @@ class Context : public Diagnostics
         return Type::deduced_class(storage, of.index());
     }
     /* [temp.res]/5: the member `name` of the dependent type `qualifier` */
-    Type dependent_name_type(Type qualifier, Name name)
+    Type
+    dependent_name_type(Type qualifier, Name name,
+                        Optional<SpecializationIndex> arguments = {},
+                        ElaboratedKeyword keyword = ElaboratedKeyword::None)
     {
-        return Type::dependent_name(storage, qualifier, name);
+        return Type::dependent_name(storage, qualifier, name, arguments,
+                                    keyword);
     }
     /* [temp.type]/4: decltype(`operand`), of a dependent operand */
     Type dependent_decltype(Expression operand)
@@ -199,6 +203,11 @@ class Context : public Diagnostics
     Type complex_of(Type part)
     {
         return Type::complex_of(storage, part);
+    }
+    /* [ext:clang_atomic]: _Atomic(`value`) */
+    Type atomic_of(Type value)
+    {
+        return Type::atomic_of(storage, value);
     }
     /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: `lanes` of
        `element` */
@@ -325,6 +334,9 @@ class Context : public Diagnostics
         Optional<const TemplateHeads &> member_heads;
     };
     Nesting nesting;
+    /* the case labels whose constant-expression was ill-formed, so far: a
+       switch with one checks its other labels all the same, then fails */
+    uint32_t ill_formed_cases = 0;
     /* [dcl.fct.def.coroutine]: of the function whose body is analysed */
     struct Coroutine {
         /* its promise type and h's std::coroutine_handle<P>, once a
@@ -437,6 +449,17 @@ class Context : public Diagnostics
     /* [temp.friend]: the templates only friend declarations declared, which
        a declaration in their namespace finds (reveal) */
     OwnedArray<DeclarationIndex> friend_templates;
+    /* [enum.udecl]/2: the using-enum-declarations of class templates, which
+       each specialization makes again (their names are no members of the
+       list it instantiates) */
+    struct ClassUsingEnum {
+        DeclarationIndex of;
+        DeclarationIndex enumeration;
+        Location at;
+        MemberAccess access{};
+        bool access_written = false;
+    };
+    OwnedArray<ClassUsingEnum> class_using_enums;
     /* [over.match.class.deduct]/1: the guides of every class template: a
        function or function template, and the place plus one of the same
        template's guide before it */
@@ -461,6 +484,9 @@ class Context : public Diagnostics
         DeclarationIndex function;
         uint32_t depth = 0;
         Location at;
+        /* [temp.explicit]/7: an explicit instantiation definition's, whose
+           function must be defined by the end */
+        bool required = false;
     };
     OwnedArray<UsedInstantiation> used_instantiations;
     /* [class.compare.default]: what the definition of a defaulted
@@ -489,6 +515,10 @@ class Context : public Diagnostics
        layer above, which sets this */
     using DefineFunction = Checked (*)(Context &context, Function function);
     Optional<DefineFunction> define_function;
+    /* [temp.inst]/8: ... and a static data member's initializer, which a
+       constant expression in an unevaluated operand reads */
+    using DefineVariable = Checked (*)(Context &context, Variable variable);
+    Optional<DefineVariable> define_initializer;
     /* [expr.const]: a condition that is manifestly constant-evaluated is
        being analysed */
     bool constant_condition = false;
@@ -707,6 +737,9 @@ class Context : public Diagnostics
         const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.dep.temp]: an argument of a dependent type, or value-dependent */
     bool is_dependent(const TemplateArgument &argument) const;
+    /* ... of an argument whose parameter is not known yet, kept as its
+       expression: whether the expression itself depends */
+    bool awaits_instantiation(const TemplateArgument &argument) const;
     /* [temp.variadic]/3: a Pack argument's elements */
     Specialization elements(const TemplateArgument &pack) const
     {
@@ -849,14 +882,36 @@ class Context : public Diagnostics
     /* [basic.link]/6: `target`, a member of the innermost enclosing
        namespace, named by a block-scope declaration in the current scope */
     Declaration declare_in_block(Location at, Declaration target);
+    /* what a record of a constant of `type` keeps, and the value it stands
+       for (storage/wide-constants.h) */
+    uint64_t kept_constant(Type type, ConstantValue value)
+    {
+        return storage.kept(type.stored(), value);
+    }
+    ConstantValue constant_of(Type type, uint64_t kept) const
+    {
+        return storage.constant_of(type.stored(), kept);
+    }
+    /* [temp.arg.nontype]: the template-argument `value` of `type`, and a
+       Value argument's value */
+    TemplateArgument value_argument(Type type, ConstantValue value)
+    {
+        return TemplateArgument::of_kept(type, kept_constant(type, value));
+    }
+    ConstantValue value_of(const TemplateArgument &argument) const
+    {
+        return storage.constant_of(argument.type, argument.kept());
+    }
     Enumerator declare_enumerator(Location at, Name name, Enumeration of,
-                                  FundamentalType initial, uint64_t value);
+                                  FundamentalType initial, ConstantValue value);
     /* ... of a template's definition: what gave it its value, and whether
        that depends on the template's arguments (its enumeration's
        underlying type, not `fixed`, does then too: [temp.dep.type]/9.2) */
     void pattern_enumerator(Enumerator declared,
                             Optional<Expression> initializer, bool dependent,
                             bool fixed);
+    /* [dcl.enum]/5: a fixed underlying type that depends */
+    void depend_on_base(Enumeration of, Type base);
     /* [dcl.enum]/5: the enumeration is complete at its closing brace, of
        what `completed` says */
     void define_enumeration(Enumeration defined,
@@ -866,6 +921,9 @@ class Context : public Diagnostics
                                    bool mutable_);
     /* [class.bit]/1: the data member is a bit-field of `width` bits */
     void make_bit_field(DataMember member, uint8_t width);
+    /* /2: an unnamed bit-field of `of`, declared after the members it has;
+       `like` also says which members of a template's pattern came first */
+    void declare_unnamed_bit_field(Class of, const UnnamedBitField &field);
     /* [class.bit]/1: "Allocation of bit-fields within a class object is
        implementation-defined": the Itanium ABI's here, not Microsoft's
        (Windows x64, whose long is 32 bits wide, is not laid out yet) */
@@ -875,6 +933,14 @@ class Context : public Diagnostics
     Declaration declare_type_alias(Location at, Name name, Type type);
     /* [temp.res]/8: a class template's value-dependent static_assert */
     void keep_static_assert(Location at, MemberAssertion assertion);
+    /* [temp.friend]: a class template's friend declaration its arguments
+       decide, with the explicit arguments of its template-id */
+    void keep_friend(Location at, DependentFriend friend_,
+                     CheckedSpan<const TemplateArgument> arguments);
+    /* ... the function such a declaration says, a member of no scope */
+    Function friend_pattern(Scope target, Location at, Name name, Type returns,
+                            FunctionParameters parameters,
+                            ConstexprKind constexpr_kind);
     /* [namespace.udecl]: a class template's using-declarator */
     Declaration declare_base_using(Location at, Name name, BaseUsing using_);
     /* [dcl.init.aggr]/1.1: `c` has a using-declarator of constructors;
@@ -900,6 +966,8 @@ class Context : public Diagnostics
     void bases_complete(Class derived);
     /* [impl.sema2]: a member of `c` was refused: it gets no layout */
     void member_refused(Class c);
+    /* ... and one of its member-declarations failed, whatever it was */
+    void member_failed(Class c);
     /* [abi:vtable-components]: the slots of the virtual functions of
        `defined`, laid out: its primary base's first, then one for each
        function that overrides none of those, or whose result needs an
@@ -916,6 +984,8 @@ class Context : public Diagnostics
        for an incomplete type, a function type, and one the model does
        not lay out */
     Optional<ObjectLayout> layout(Type type) const;
+    Optional<ObjectLayout>
+    microsoft_member_pointer_layout(MemberPointerType member) const;
     Optional<ObjectLayout> vector_layout(VectorType vector) const;
     /* [ext:gnu_attributes] aligned: `natural`, or the least alignment a
        typedef-name of `type` has: what a pointer whose declared type is not
@@ -1093,6 +1163,9 @@ class Context : public Diagnostics
     /* [expr.context]/1: how many unevaluated operands enclose what is being
        analysed, held by a Restore */
     uint32_t unevaluated = 0;
+    /* [temp.res]/5: in an implicit typename context (a named cast's or
+       new's type-id, an alias's, a trailing return type) */
+    bool typename_implied = false;
     /* [dcl.fct.default]: a default argument is being analysed */
     bool in_default_argument = false;
     /* [class.mem]/10, [expr.prim.this]/2: the class whose default member
@@ -1109,6 +1182,8 @@ class Context : public Diagnostics
     }
     /* [class.mem]/10: `member`'s default member initializer */
     void default_member_initializer(DataMember member, Expression initializer);
+    /* ... one written, analysed once the outermost class is complete */
+    void await_member_initializer(DataMember member);
     /* [expr.const]/13: an immediate invocation without a value in a default
        member initializer: ill-formed where the initializer is used outside
        an immediate function */
@@ -1335,7 +1410,7 @@ class FunctionScope
                     {.first_label_address = context.label_addresses.size()}),
           jumps(context.first_jump, context.pending_jumps.size()),
           labels(context.first_label, context.function_labels.size()),
-          entered(context)
+          entered(context), untyped(context.typename_implied, false)
     {
         context.enter_function(return_type, parameters, written, function);
         context.function_ = function;
@@ -1358,6 +1433,8 @@ class FunctionScope
     Restore<Context::Coroutine> coroutine;
     Restore<uint32_t> jumps, labels;
     Context &entered;
+    /* [temp.res]/5: a body's statements imply no typename */
+    Restore<bool> untyped;
 };
 
 /* while it lives, analysis is in no function (an unrelated context,

@@ -7,6 +7,7 @@
  *         attribute-specifier-seq decl-specifier-seq init-declarator-list ;
  *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ] initializer ;
  */
+#include "x86-header-functions.h"
 #include "../class/abstract-classes.h"
 #include "declarations.h"
 #include "../basic/allocation-functions.h"
@@ -193,6 +194,7 @@ Analysed<Type> DeclarationRules::alias_type(syntax::AliasDeclaration written)
     if (Checked checked = no_effects(context, effects); !checked)
         return checked.failure();
     syntax::DefiningTypeId type_id = written.defining_type_id();
+    Restore<bool> implied(context.typename_implied, true);
     auto type = decl_specifier_seq(type_id.defining_type_specifier_seq());
     if (!type)
         return type.failure();
@@ -311,6 +313,10 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
             return nominated.failure();
         target = *nominated;
         context.access_from = target;
+        if (specialization_heads == 0)
+            if (Checked counted = template_headers(target, false, qualified_id);
+                !counted)
+                return counted;
     }
     EnteredScope entered(context, target);
     Restore<bool> qualified(qualified_declarator,
@@ -744,10 +750,38 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
     Function declared = context.declare_function(
         context.location(id), name, returns, meaning.parameters, is_main,
         constexpr_.kind, static_);
+    if (context.c_linkage()) {
+        size_t length = 0;
+        const char *spelled = context.spelling(name, &length);
+        declared.mark_header_instruction(
+            context, x86_header_operation({spelled, length}, declared));
+        if (std::string_view(spelled, length) == "memcpy" &&
+            context.builtin_memcpy() && is_memcpy(declared))
+            declared.mark_library_builtin(context, BuiltinId::MemCpy);
+    }
     if (Checked merged = merge_default_arguments(declared, meaning.parameters);
         !merged)
         return merged.failure();
     return declared;
+}
+
+/* [ext:gnu_library_builtins]: of the C library's signature, void
+   *(void *, const void *, size_t) */
+bool DeclarationRules::is_memcpy(Function declared)
+{
+    ParameterList parameters = declared.parameters();
+    if (parameters.size() != 3 || parameters.variadic())
+        return false;
+    Type pointer = context.pointer_to(Type::fundamental(FundamentalType::Void));
+    Type source = context.pointer_to(context.qualified(
+        Type::fundamental(FundamentalType::Void), {.const_ = true}));
+    const std::array<Type, 3> wanted = {pointer, source,
+                                        Type::fundamental(context.size_type())};
+    uint32_t i = 0;
+    bool same = declared.return_type() == pointer;
+    for (Parameter parameter : parameters)
+        same = parameter.type.unqualified() == wanted[i++] && same;
+    return same;
 }
 
 Checked DeclarationRules::merge_default_arguments(Function function,
@@ -768,6 +802,14 @@ Checked DeclarationRules::merge_default_arguments(Function function,
         if (parameter.has_default)
             return context.ill_formed(later.where, "dcl.fct.default",
                                       "redefinition of default argument");
+        /* /6: "Default arguments for a member function of a class template
+           shall be specified on the initial declaration of the member
+           function within the class template." */
+        if (context.nesting.member_defined &&
+            Declaration(function).is_pattern())
+            return context.ill_formed(later.where, "dcl.fct.default",
+                                      "a default argument added outside the "
+                                      "class template");
         context.set_default_argument(function, at, later.default_argument);
     }
     bool defaulted = false;
@@ -905,6 +947,36 @@ Failed DeclarationRules::exception_specification_mismatch(SyntaxElement id,
                                     "declaration");
     context.note(earlier.where(), "previous declaration is here");
     return failed;
+}
+
+/* [dcl.init]/7: "If a program calls for the default-initialization
+   of an object of a const-qualified type T, T shall be a const-default-
+   constructible class type or array thereof" */
+Checked DeclarationRules::const_initialized(SyntaxElement id, Type type,
+                                            ConstexprKind constexpr_kind)
+{
+    if (!type.is_const() || type.is_dependent())
+        return done;
+    Type element = type;
+    while (auto array = element.as_array())
+        element = array->element();
+    auto class_ = element.as_class();
+    /* (clang names the missing constructor for a class object, not for an
+       array of them) */
+    if (class_ && type.as_class() && !class_->is_const_default_constructible())
+        return context.ill_formed(
+            id, "dcl.init",
+            "default initialization of an object of const type '{}' "
+            "without a user-provided default constructor",
+            type);
+    /* ([dcl.constexpr]/10 has a constexpr one) */
+    if ((!class_ && constexpr_kind != ConstexprKind::Constexpr) ||
+        (class_ && !class_->is_const_default_constructible()))
+        return context.ill_formed(id, "dcl.init",
+                                  "default initialization of an object of "
+                                  "const type '{}'",
+                                  type);
+    return done;
 }
 
 Checked DeclarationRules::constexpr_variable(SyntaxElement id, Type type,
@@ -1092,7 +1164,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
                 TemplateRules(context).complete(type, context.location(id));
             !made)
             return made.failure();
-    if (defines && !type.is_complete() && !type.is_dependent() &&
+    if (defines && !type.is_complete() && !type.is_instantiation_dependent() &&
         !(initializer && type.as_array()))
         return incomplete_variable(id, type);
     if (Checked checked = not_abstract(context, context.location(id), type,
@@ -1146,29 +1218,10 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
             return failed;
         }
     }
-    if (defines && !initializer && type.is_const() && !type.is_dependent() &&
-        !in_class) {
-        Type element = type;
-        while (auto array = element.as_array())
-            element = array->element();
-        auto class_ = element.as_class();
-        /* (clang names the missing constructor for a class object, not
-           for an array of them) */
-        if (class_ && type.as_class() &&
-            !class_->is_const_default_constructible())
-            return context.ill_formed(
-                id, "dcl.init",
-                "default initialization of an object of const type '{}' "
-                "without a user-provided default constructor",
-                type);
-        /* ([dcl.constexpr]/10 has a constexpr one, below) */
-        if ((!class_ && constexpr_.kind != ConstexprKind::Constexpr) ||
-            (class_ && !class_->is_const_default_constructible()))
-            return context.ill_formed(id, "dcl.init",
-                                      "default initialization of an object "
-                                      "of const type '{}'",
-                                      type);
-    }
+    if (defines && !initializer && !in_class)
+        if (Checked checked = const_initialized(id, type, constexpr_.kind);
+            !checked)
+            return checked.failure();
     /* [basic.link]/3.2: a namespace-scope name has internal linkage when
        it is "a non-template variable of non-volatile const-qualified type,
        unless it is declared in the scope of a module interface unit ...
@@ -1363,7 +1416,11 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         return destroyed(id, *defined);
     }
     InitializationRules initialization(
-        context, {.kind = InitializedEntity::Kind::Variable, .written = id});
+        context,
+        {.kind = InitializedEntity::Kind::Variable,
+         .written = id,
+         .constant_context = constexpr_.kind == ConstexprKind::Constexpr &&
+                             !block && !class_member});
     uint32_t binaries = context.binary_count();
     /* (a deduced variable's initializer is analysed already: the forms
        deduction takes, = E and (E), copy-initialize it here) */

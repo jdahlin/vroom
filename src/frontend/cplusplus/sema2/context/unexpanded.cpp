@@ -168,6 +168,7 @@ void unexpanded_packs(const Context &context, const TemplateArgument &pattern,
         return;
     switch (pattern.kind) {
     case TemplateArgumentKind::Type:
+    case TemplateArgumentKind::DependentTemplate:
         unexpanded_packs(context, context.bound_type(pattern.type), packs);
         return;
     case TemplateArgumentKind::Value:
@@ -200,6 +201,10 @@ void unexpanded_packs(const Context &context, Type pattern,
     }
     if (auto function = pattern.as_function_type()) {
         unexpanded_packs(context, function->return_type(), packs);
+        if (function->qualifiers().dependent_noexcept)
+            unexpanded_packs(
+                context, context.expression(function->dependent_exception()),
+                packs);
         for (Type parameter : function->parameter_types())
             unexpanded_packs(context, parameter, packs);
         return;
@@ -216,6 +221,10 @@ void unexpanded_packs(const Context &context, Type pattern,
         if (vector->has_dependent_size())
             unexpanded_packs(
                 context, context.expression(vector->dependent_size()), packs);
+        return;
+    }
+    if (auto atomic = pattern.as_atomic()) {
+        unexpanded_packs(context, atomic->value(), packs);
         return;
     }
     if (auto pointer = pattern.as_pointer()) {

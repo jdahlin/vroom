@@ -123,17 +123,43 @@ void Mangler::literal(Expression e)
     expr_primary(e.type(), e.value());
 }
 
-void Mangler::floating(Type of, uint64_t value)
+void Mangler::floating(Type of, ConstantValue value)
 {
     writer.write(itanium::Terminal::LExprPrimary);
     type(of);
+    FundamentalType which = of.fundamental_type();
     /* (the model keeps a float as the double of its value) */
-    if (of.fundamental_type() == FundamentalType::Float)
+    if (which == FundamentalType::Float) {
         writer.hexadecimal(std::bit_cast<uint32_t>(static_cast<float>(
-                               std::bit_cast<double>(value))),
+                               std::bit_cast<double>(value.low))),
                            8);
-    else
-        writer.hexadecimal(value, 16);
+    } else if (which == FundamentalType::Double) {
+        writer.hexadecimal(value.low, 16);
+    } else {
+        /* the bytes of the target's format, the most significant first */
+        std::array<uint8_t, 16> bytes{};
+        context.write_floating(value, which, bytes.data());
+        uint64_t low = 0, high = 0;
+        memcpy(&low, bytes.data(), sizeof low);
+        memcpy(&high, bytes.data() + 8, sizeof high);
+        switch (context.float_format(which)) {
+        case common::FloatFormat::Binary16:
+        case common::FloatFormat::BFloat16:
+            writer.hexadecimal(low, 4);
+            break;
+        case common::FloatFormat::X87Extended:
+            writer.hexadecimal(high, 4);
+            writer.hexadecimal(low, 16);
+            break;
+        case common::FloatFormat::Binary64:
+            writer.hexadecimal(low, 16);
+            break;
+        default:
+            writer.hexadecimal(high, 16);
+            writer.hexadecimal(low, 16);
+            break;
+        }
+    }
     writer.write(itanium::Terminal::EEnd);
 }
 
@@ -250,10 +276,10 @@ void Mangler::parameter_number(uint32_t level, uint32_t position, Type type)
 void Mangler::unresolved_scope(Type qualifier, WrittenQualifier before)
 {
     /* the innermost type, then the names of its members */
-    OwnedArray<Name> members;
+    OwnedArray<Type> members;
     Type innermost = qualifier.unqualified();
     while (auto name = innermost.as_dependent_name()) {
-        members.append(name->name);
+        members.append(innermost);
         innermost = name->qualifier.unqualified();
     }
     if (before.global)
@@ -277,7 +303,7 @@ void Mangler::unresolved_scope(Type qualifier, WrittenQualifier before)
         type(innermost);
     }
     for (uint32_t i = members.size(); i > 0; i--)
-        source_name(members[i - 1]);
+        dependent_unqualified(*members[i - 1].as_dependent_name());
     if (levels)
         writer.write(itanium::Terminal::EEnd);
 }
@@ -328,6 +354,40 @@ void Mangler::qualifier_levels(Scope region, uint8_t levels)
    pt, expr->name; [impl.clang]: of an implicit (*this), dtdefpT */
 void Mangler::member_access(Expression object, Name name, bool arrow)
 {
+    member_object(object, arrow);
+    base_unresolved_name(name);
+}
+
+void Mangler::dependent_member_access(Expression member)
+{
+    Type named = member.dependent_named();
+    member_object(member.dependent_object(), member.is_dependent_arrow());
+    Type qualifier = named.as_dependent_name()->qualifier;
+    if (!qualifier.is_placeholder())
+        unresolved_scope(qualifier, member.written_qualifier());
+    dependent_base_name(named);
+}
+
+void Mangler::dependent_base_name(Type named)
+{
+    auto parts = named.as_dependent_name();
+    auto arguments = named.dependent_name_arguments();
+    if (parts->name.is_conversion()) {
+        /* "on <operator-name>", "<operator-name> ::= cv <type>" */
+        writer.write(itanium::Terminal::OnOperatorFunctionId);
+        writer.write(itanium::Terminal::CvCast);
+        type(arguments->argument_type(0));
+        return;
+    }
+    base_unresolved_name(parts->name);
+    if (arguments)
+        written_args(*arguments);
+}
+
+/* [abi:expressions]: "dt <expression> <unresolved-name>", pt of an arrow,
+   the name apart */
+void Mangler::member_object(Expression object, bool arrow)
+{
     Expression base = object;
     if (arrow && base.kind() == ExpressionKind::Indirection)
         base = base.operand();
@@ -339,7 +399,6 @@ void Mangler::member_access(Expression object, Name name, bool arrow)
     callee_arguments = 0;
     expression(base);
     callee_arguments = arguments;
-    base_unresolved_name(name);
 }
 
 /* [abi:expressions]: "<base-unresolved-name> ::= <simple-id>",
@@ -453,6 +512,7 @@ void Mangler::dependent(Expression e)
     case DependentForm::Fold:
         fold(e);
         return;
+    case DependentForm::VaArg:
     case DependentForm::Initialize:
         VBUG("an initialization in a signature");
     }
@@ -683,8 +743,7 @@ void Mangler::expression(Expression e)
                       e.through_arrow());
         return;
     case ExpressionKind::DependentMember:
-        member_access(e.dependent_object(), e.unresolved_name(),
-                      e.is_dependent_arrow());
+        dependent_member_access(e);
         return;
     case ExpressionKind::Call:
         writer.write(itanium::OperatorName::ClCall);
@@ -719,11 +778,13 @@ void Mangler::expression(Expression e)
         base_unresolved_name(e.unresolved_name());
         if (auto specified = e.type().as_dependent_specialization())
             written_args(context.specialization(*specified));
+        else if (auto arguments = e.type().dependent_name_arguments())
+            written_args(*arguments);
         return;
     }
     case ExpressionKind::DependentScopeName:
         unresolved_scope(e.scoped_qualifier(), e.written_qualifier());
-        base_unresolved_name(e.unresolved_name());
+        dependent_base_name(e.dependent_named());
         return;
     case ExpressionKind::VariableTemplateId: {
         Specialization written = context.specialization(e.written_variable());

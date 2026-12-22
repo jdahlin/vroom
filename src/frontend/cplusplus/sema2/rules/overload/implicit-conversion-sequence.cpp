@@ -19,6 +19,7 @@
 #include "../template/templates.h"
 #include "overloaded-address.h"
 #include "../conversion/standard-conversions.h"
+#include "../conversion/composite-types.h"
 #include "user-conversion.h"
 
 namespace cplusplus::sema2
@@ -257,16 +258,16 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
     /* a const lvalue reference or an rvalue reference: one that binds to
        an rvalue (or a temporary) */
     bool binds_rvalues = rvalue_reference || (cv1.const_ && !cv1.volatile_);
-    /* [dcl.init.ref]/4: reference-related and reference-compatible (the
-       same type but for cv, or T1 a base class of T2) */
-    bool related = context.unqualified(t1) == context.unqualified(t2) ||
-                   similar_arrays(context, t1, t2);
+    /* [dcl.init.ref]/4: reference-related (similar, or T1 a base class of
+       T2) and reference-compatible */
+    bool related = similar_types(t1, t2);
     bool to_base = !related && derived_to_base(t2, t1);
     related = related || to_base;
-    bool compatible = related && within(cv2, cv1);
-    /* (a function that does not throw is one that may) */
-    if (!related && t1.as_function_type() && t2.as_function_type())
-        compatible = OverloadedAddress(context).compatible(t2, t1);
+    bool compatible = false;
+    if (to_base)
+        compatible = within(cv2, cv1);
+    else
+        compatible = reference_compatible(context, t1, t2);
     bool function_lvalue = t2.as_function_type() && lvalue;
     Sequence s;
     /* [over.ics.ref]/1: "If the parameter binds directly to the result of

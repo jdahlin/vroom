@@ -1,2 +1,32 @@
-sema2-long-double.cpp:4:15: error: -fsema2 does not analyse the value of a long double yet [lex.fcon]
-sema2-long-double.cpp:5:27: error: -fsema2 does not analyse the value of a long double yet [lex.fcon]
+sema2-long-double.cpp:10:5: error: call to 'g' is ambiguous [over.match.best]
+sema2-long-double.cpp:6:6: note: candidate function
+sema2-long-double.cpp:7:6: note: candidate function
+sema2-long-double.cpp:11:5: error: call to 'g' is ambiguous [over.match.best]
+sema2-long-double.cpp:6:6: note: candidate function
+sema2-long-double.cpp:7:6: note: candidate function
+sema2-long-double.cpp:14:14: warning: implicit conversion of out of range value from 'long double' to 'int' is undefined [-Wliteral-conversion]
+sema2-long-double.cpp:17:13: error: non-constant-expression cannot be narrowed from type 'long double' to 'float' in initializer list [dcl.init.list]
+sema2-long-double.cpp:17:13: note: insert an explicit cast to silence this issue
+sema2-long-double.cpp:18:14: error: non-constant-expression cannot be narrowed from type '__float128' to 'double' in initializer list [dcl.init.list]
+sema2-long-double.cpp:18:14: note: insert an explicit cast to silence this issue
+sema2-long-double.cpp:19:19: error: non-constant-expression cannot be narrowed from type '__float128' to 'long double' in initializer list [dcl.init.list]
+sema2-long-double.cpp:19:19: note: insert an explicit cast to silence this issue
+sema2-long-double.cpp:20:11: error: type 'long double' cannot be narrowed to 'int' in initializer list [dcl.init.list]
+sema2-long-double.cpp:20:11: note: insert an explicit cast to silence this issue
+sema2-long-double.cpp:23:13: error: constant expression evaluates to INF which cannot be narrowed to type 'float' [dcl.init.list]
+sema2-long-double.cpp:23:13: note: insert an explicit cast to silence this issue
+sema2-long-double.cpp:27:7: error: invalid operands to binary expression ('long double' and 'int') [expr.compound]
+sema2-long-double.cpp:28:7: error: invalid operands to binary expression ('long double' and 'int') [expr.compound]
+sema2-long-double.cpp:29:5: error: invalid argument type 'long double' to unary expression [expr.unary.op]
+sema2-long-double.cpp:30:5: error: statement requires expression of integer type ('long double' invalid) [stmt.switch]
+sema2-long-double.cpp:33:23: error: constexpr variable 'infinite' must be initialized by a constant expression [dcl.constexpr]
+sema2-long-double.cpp:33:39: note: division by zero
+sema2-long-double.cpp:34:15: error: constexpr variable 'outside' must be initialized by a constant expression [dcl.constexpr]
+sema2-long-double.cpp:34:30: note: value 1.0E+30 is outside the range of representable values of type 'int'
+sema2-long-double.cpp:13:19: warning: magnitude of floating-point constant too large for type 'long double'; maximum is 1.18973149535723176502E+4932 [-Wliteral-range]
+   13 | long double big = 1e5000L, tiny = 1e-5000L, fine = 1e4000L, sub = 1e-4950L;
+      |                   ^
+sema2-long-double.cpp:13:35: warning: magnitude of floating-point constant too small for type 'long double'; minimum is 3.64519953188247460253E-4951 [-Wliteral-range]
+   13 | long double big = 1e5000L, tiny = 1e-5000L, fine = 1e4000L, sub = 1e-4950L;
+      |                                   ^
+2 warnings generated.

@@ -59,7 +59,9 @@ FundamentalType ConversionRules::promoted(Expression prvalue) const
        to a prvalue of type int if int can represent all the values of the
        bit-field; otherwise, it can be converted to unsigned int if
        unsigned int can represent all the values of the bit-field" (bool's
-       is /6's) */
+       is /6's).
+       [impl.clang]: not of a conditional of bit-fields, which clang does not
+       take for one here */
     if (prvalue.kind() == ExpressionKind::LvalueToRvalue &&
         prvalue.type().is_integral() && type != FundamentalType::Bool)
         if (auto field = designated_bit_field(prvalue.operand())) {
@@ -129,13 +131,11 @@ FundamentalType ConversionRules::promoted(FundamentalType type) const
     return FundamentalType::UnsignedInt;
 }
 
-/* [conv.qual]/3: "A prvalue of type T1 can be converted to type T2 if the
-   cv-combined type of T1 and T2 is T2": of two pointer types, each level
-   below the top adds cv-qualifiers only, and where one adds any, every
-   level between it and the top is const; the types below the pointers
-   are the same (none: an array at one level of both, [conv.qual]/1's
-   array levels, which come later; an array at one only is no similar
-   type) */
+/* [conv.qual]/3: a prvalue of the pointer (or pointer to member) type
+   `from` converts to `to` when their cv-combined type is `to`: at each
+   level below the top cv-qualifiers are added only, and where one is
+   added, or the bound of an array level is dropped, every level between it
+   and the top is const; the types below are the same */
 Optional<bool> qualification_convertible(Type from, Type to)
 {
     bool const_above = true;
@@ -154,8 +154,24 @@ Optional<bool> qualification_convertible(Type from, Type to)
         } else {
             break;
         }
-        if (from.as_array() && to.as_array())
-            return none_value;
+        /* (an array's cv-qualifiers are its elements', compared below) */
+        for (;;) {
+            auto a = from.as_array();
+            auto b = to.as_array();
+            if (!a || !b)
+                break;
+            if (from == to)
+                return true;
+            if (a->is_variable() || b->is_variable() ||
+                a->has_dependent_bound() || b->has_dependent_bound())
+                return none_value;
+            if (b->has_bound() && (!a->has_bound() || a->bound() != b->bound()))
+                return false;
+            if (a->has_bound() != b->has_bound() && !const_above)
+                return false;
+            from = a->element();
+            to = b->element();
+        }
         if (from.as_array() || to.as_array())
             return false;
         CvQualifiers cv1 = from.qualifiers();
@@ -177,28 +193,10 @@ Optional<bool> qualification_convertible(Type from, Type to)
     return from.unqualified() == to.unqualified();
 }
 
-Optional<UnmodelledFloating> unmodelled_floating(FundamentalType type)
+bool is_half(FundamentalType type)
 {
-    switch (type) {
-    case FundamentalType::LongDouble:
-        return UnmodelledFloating{.conversion = "a conversion of long double",
-                                  .operation =
-                                      "an operator on a long double operand"};
-    case FundamentalType::Float16:
-        return UnmodelledFloating{.conversion = "a conversion of _Float16",
-                                  .operation =
-                                      "an operator on a _Float16 operand"};
-    case FundamentalType::Bfloat16:
-        return UnmodelledFloating{.conversion = "a conversion of __bf16",
-                                  .operation =
-                                      "an operator on a __bf16 operand"};
-    case FundamentalType::Float128:
-        return UnmodelledFloating{.conversion = "a conversion of __float128",
-                                  .operation =
-                                      "an operator on a __float128 operand"};
-    default:
-        return none_value;
-    }
+    return type == FundamentalType::Float16 ||
+           type == FundamentalType::Bfloat16;
 }
 
 /* the standard conversions of a prvalue of enumeration type, or to one:
@@ -259,17 +257,11 @@ ConversionRules::arithmetic_kind(Expression value, Type destination)
 {
     Type source = value.type().unqualified();
     destination = destination.unqualified();
-    if (source.is_enumeration() || destination.is_enumeration()) {
-        if (source.is_enumeration() &&
-            (destination.is_integral() || destination.is_floating_point())) {
-            auto unmodelled =
-                unmodelled_floating(destination.fundamental_type());
-            if (unmodelled)
-                return context.not_yet(value.where(), "conv.double",
-                                       unmodelled->conversion);
-        }
+    /* [impl.clang]: a prvalue of an _Atomic type converts to nothing */
+    if (source.as_atomic())
+        return Optional<ConversionKind>();
+    if (source.is_enumeration() || destination.is_enumeration())
         return enumeration_kind(source, destination);
-    }
     FundamentalType to = destination.fundamental_type();
     /* [conv.bool]/1: "A prvalue of arithmetic, unscoped enumeration,
        pointer, or pointer-to-member type can be converted to a prvalue of
@@ -278,15 +270,11 @@ ConversionRules::arithmetic_kind(Expression value, Type destination)
        (std::nullptr_t's only by direct-initialization, which is not
        analysed yet) */
     FundamentalType from = source.fundamental_type();
-    /* (a long double's, a _Float16's and a __bf16's values are not in
-       the model yet) */
-    auto unmodelled = unmodelled_floating(from);
-    if (!unmodelled)
-        unmodelled = unmodelled_floating(to);
-    if (unmodelled && !(source == destination) &&
-        (source.is_arithmetic() && destination.is_arithmetic()))
-        return context.not_yet(value.where(), "conv.double",
-                               unmodelled->conversion);
+    /* [ext:clang_float16]: no conversion between _Float16 and __bf16 (the
+       usual arithmetic conversions make one) */
+    if (source.is_floating_point() && destination.is_floating_point() &&
+        is_half(from) && is_half(to) && from != to)
+        return Optional<ConversionKind>();
     if (to == FundamentalType::Bool &&
         (source.is_integral() || source.is_floating_point() ||
          source.as_pointer() || source.as_member_pointer()) &&
@@ -499,14 +487,22 @@ ConversionRules::classify_member_pointer(Expression value, Type source,
 Analysed<Optional<Expression>> ConversionRules::arithmetic(Expression value,
                                                            Type destination)
 {
+    bool to_atomic = destination.as_atomic() && !value.type().as_atomic();
+    if (to_atomic)
+        destination = destination.atomic_value();
     auto kind = arithmetic_kind(value, destination);
     if (!kind)
         return kind.failure();
     if (!*kind)
         return Optional<Expression>();
-    auto converted = apply(value, destination, {.operation = **kind});
+    auto converted =
+        apply(value, destination, {.operation = **kind, .to_atomic = false});
     if (!converted)
         return converted.failure();
+    if (to_atomic)
+        return Optional<Expression>(new (context) ConversionExpression(
+            *converted, context.atomic_of(destination),
+            ConversionKind::ToAtomic));
     return Optional<Expression>(*converted);
 }
 
@@ -514,6 +510,14 @@ Analysed<Expression> ConversionRules::apply(Expression prvalue,
                                             Type destination,
                                             StandardConversion classified)
 {
+    if (classified.to_atomic) {
+        classified.to_atomic = false;
+        auto converted = apply(prvalue, destination.atomic_value(), classified);
+        if (!converted)
+            return converted;
+        return Expression(new (context) ConversionExpression(
+            *converted, destination.unqualified(), ConversionKind::ToAtomic));
+    }
     if (classified.operation == ConversionKind::Identity)
         return prvalue;
     /* (the scalar is converted to the lanes' type first) */
@@ -544,12 +548,29 @@ ConversionRules::sequence(Expression value, Type destination)
     Type from = value.type();
     if (auto array = from.as_array())
         from = context.pointer_to(array->element());
-    else
+    else if (value.is_prvalue())
         from = from.unqualified();
+    else
+        from = from.loaded_type();
     if (from.as_function_type())
         from = context.pointer_to(value.type());
     if (from == destination)
         return Optional<StandardConversion>(StandardConversion{});
+    /* [impl.clang]: a prvalue of an _Atomic type converts to nothing; to
+       one the value converts as to T, ranked as that, a promotion as a
+       conversion */
+    if (from.as_atomic())
+        return Optional<StandardConversion>();
+    if (auto atomic = destination.as_atomic()) {
+        auto inner = sequence(value, atomic->value());
+        if (!inner || !*inner)
+            return inner;
+        StandardConversion classified = **inner;
+        if (classified.rank == ConversionRank::Promotion)
+            classified.rank = ConversionRank::Conversion;
+        classified.to_atomic = true;
+        return Optional<StandardConversion>(classified);
+    }
     if (from.as_vector() || destination.as_vector())
         return vector_sequence(from, destination);
     if ((from.is_arithmetic() || from.is_enumeration()) &&

@@ -52,9 +52,9 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
 {
     SyntaxElement identifier = written.identifier();
     /* [temp.expl.spec]/15: a specialization's template-id */
-    if (SimpleTemplateId id = syntax::template_declarator_id(written);
+    if (SyntaxElement id = syntax::template_declarator_id(written);
         id && (befriends || reads_template_id()))
-        identifier = id.template_id().name();
+        identifier = syntax::unqualified_name(id).name;
     /* [class.dtor]/1: ~ class-name, the destructor's name */
     DestructorTypeId destructor = syntax::destructor_declarator_id(written);
     if (destructor)
@@ -66,6 +66,24 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
     if (ConversionFunctionId conversion =
             syntax::conversion_declarator_id(written))
         identifier = conversion;
+    /* [class.ctor]/1: C::C<T> is no declarator-id of a constructor */
+    if (SyntaxElement id = syntax::template_declarator_id(written);
+        !identifier && id) {
+        ScratchFrame<SyntaxElement> names(context.scratch);
+        syntax::nested_name_components(written.nested_name_specifier(), &names);
+        if (!names.empty() &&
+            (names.back().is_token() ||
+             SimpleTemplateId::accepts(names.back().kind()))) {
+            SyntaxElement last = names[names.size() - 1];
+            if (!last.is_token())
+                last = SimpleTemplateId(last).template_id().name();
+            if (context.name(last) ==
+                context.name(syntax::unqualified_name(id).name))
+                return context.ill_formed(id, "class.ctor",
+                                          "a constructor's declarator-id "
+                                          "shall not be a template-id");
+        }
+    }
     if (!identifier)
         return context.not_yet(written, "dcl.meaning",
                                "a qualified declarator-id of another "
@@ -150,10 +168,6 @@ Failed DeclarationRules::no_previous_declaration(SyntaxElement id,
             region = QualifiedRegion::global(here);
         return not_found_in(context, id, *region, "member");
     }
-    for (Declaration d : context.lookup_in(here, name))
-        if (d.as_template())
-            return context.not_yet(id, "temp.mem",
-                                   "a member template declared again");
     DiagnosticText written;
     context.format(written, "{}", name);
     if (ConversionFunctionId conversion = syntax::conversion_declarator_id(id))
@@ -393,6 +407,11 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
             return context.not_yet(d, "temp.names", "a template-id");
         },
         [&](OperatorTemplateId d) -> Analysed<DeclaratorMeaning> {
+            if (reads_template_id())
+                return DeclaratorMeaning{.id = d,
+                                         .type = specified,
+                                         .function = false,
+                                         .parameters = {}};
             return context.not_yet(d, "temp.names", "a template-id");
         },
     });
@@ -489,6 +508,10 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
 {
     return syntax::PtrAbstractDeclarator(written).visit(Overloaded{
         [&](syntax::PtrAbstractDeclarator d) -> Analysed<Type> {
+            /* [dcl.name]/1: an abstract-pack-declarator, `&...`; that it is
+               a pack is the parameter-declaration's to know */
+            if (SyntaxElement packed = syntax::abstract_pack_operator(d))
+                return abstract_declarator(packed, specified, composed);
             return context.not_yet(d, "dcl.name", "this abstract-declarator");
         },
         [&](syntax::PtrOperator op) -> Analysed<Type> {
@@ -607,9 +630,9 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
         if (!value)
             return value.failure();
     }
-    if (!value->type().is_integral() &&
-        (!value->type().is_enumeration() ||
-         value->type().is_scoped_enumeration())) {
+    Type read = value->type().loaded_type();
+    if (!read.is_integral() &&
+        (!read.is_enumeration() || read.is_scoped_enumeration())) {
         if (!declared)
             return context.ill_formed(bound, "dcl.array",
                                       "array size is not an integral constant "
@@ -628,12 +651,12 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
         return constant.failure();
     if (!*constant)
         return variable_length_array(bound, prvalue, element, declared);
-    uint64_t n = **constant;
-    /* (the model keeps a signed value sign-extended); [impl.clang]
+    common::Int128 asked =
+        context.integer_of(**constant, prvalue.type().representation());
+    /* [impl.clang]
        "'a' declared as an array with a negative size", or of an abstract
        declarator "array size is negative" */
-    if (context.is_signed(prvalue.type().representation()) &&
-        static_cast<int64_t>(n) < 0) {
+    if (context.is_signed(prvalue.type().representation()) && asked < 0) {
         if (!declared)
             return context.ill_formed(bound, "dcl.array",
                                       "array size is negative");
@@ -642,6 +665,7 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
                                   "size",
                                   context.name(declared));
     }
+    auto n = static_cast<common::UInt128>(asked);
     if (n == 0)
         return context.not_yet(bound, "ext:gnu_zero_length_array",
                                "an array of no elements");
@@ -714,7 +738,14 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
                 unqualified_function(SyntaxElement(written), operand, what);
             !checked)
             return checked.failure();
+    ScratchFrame<SyntaxElement> qualifiers(context.scratch);
+    syntax::ptr_operator_qualifiers(written, &qualifiers);
     if (reference) {
+        for (SyntaxElement qualifier : qualifiers)
+            if (qualifier.extension_keyword() == ExtensionKeyword::Atomic)
+                return context.ill_formed(qualifier, "ext:clang_atomic",
+                                          "'_Atomic' qualifier may not be "
+                                          "applied to a reference");
         /* [dcl.ref]/1: "A declarator that specifies the type 'reference
            to cv void' is ill-formed." */
         if (operand.is_void())
@@ -726,9 +757,10 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
     }
     if (!of_class)
         pointer = context.pointer_to(operand);
-    ScratchFrame<SyntaxElement> qualifiers(context.scratch);
-    syntax::ptr_operator_qualifiers(written, &qualifiers);
     CvQualifiers cv;
+    /* [ext:clang_atomic]: T *_Atomic is _Atomic(T *), the other
+       qualifiers the atomic type's */
+    SyntaxElement atomic;
     for (SyntaxElement qualifier : qualifiers) {
         /* [dcl.decl]/5: "the cv-qualifier-seq" of a ptr-operator; one
            written twice is the same qualifier (clang: a warning, which
@@ -741,6 +773,8 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
            *__restrict` is not `int *`) */
         else if (qualifier.extension_keyword() == ExtensionKeyword::Restrict)
             cv.restrict_ = true;
+        else if (qualifier.extension_keyword() == ExtensionKeyword::Atomic)
+            atomic = qualifier;
         /* nullability is not ([ext:clang_nullability]), not analysed
            yet */
         else
@@ -748,7 +782,12 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
                                    "a qualifier of a pointer other than "
                                    "const and volatile");
     }
-    return pointer->qualified(cv);
+    if (!atomic)
+        return pointer->qualified(cv);
+    auto made = atomic_type(atomic, *pointer);
+    if (!made)
+        return made;
+    return made->qualified(cv);
 }
 
 /* [dcl.mptr]/1: "pointer to member of class nested-name-specifier of type
@@ -821,7 +860,7 @@ bool DeclarationRules::declares_function(SyntaxElement d1)
 {
     if (qualified_declarator && !d1.is_token() &&
         QualifiedId::accepts(d1.kind())) {
-        if (SimpleTemplateId id = syntax::template_declarator_id(d1);
+        if (SyntaxElement id = syntax::template_declarator_id(d1);
             id && reads_template_id())
             return true;
         if (QualifiedId(d1).identifier())
@@ -830,15 +869,14 @@ bool DeclarationRules::declares_function(SyntaxElement d1)
     return d1.is_identifier() || syntax::destructor_declarator_id(d1) ||
            syntax::operator_declarator_id(d1) ||
            syntax::conversion_declarator_id(d1) ||
-           (reads_template_id() && !d1.is_token() &&
-            d1.kind() == SyntaxKind::SimpleTemplateId);
+           (reads_template_id() && syntax::is_template_id(d1));
 }
 
 Analysed<Type> DeclarationRules::function_type(SyntaxElement at, Type returns,
                                                FunctionParameters parameters)
 {
-    if (context.parameter_list(parameters).exception_state() !=
-        ExceptionState::Known)
+    ExceptionState state = context.parameter_list(parameters).exception_state();
+    if (state != ExceptionState::Known && state != ExceptionState::Dependent)
         return context.not_yet(at, "except.spec",
                                "a value-dependent exception specification of "
                                "a function type");
@@ -920,8 +958,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
         id = conversion;
         specified = *type;
     }
-    bool template_id = reads_template_id() && id && !id.is_token() &&
-                       id.kind() == SyntaxKind::SimpleTemplateId;
+    bool template_id = reads_template_id() && id && syntax::is_template_id(id);
     if (!id || (!id.is_identifier() && !syntax::destructor_declarator_id(id) &&
                 !syntax::operator_declarator_id(id) &&
                 !syntax::conversion_declarator_id(id) && !template_id)) {
@@ -991,6 +1028,7 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
             context, *context.parameter_list(*parameters).declarator_scope(),
             declarator_object(*parameters));
         Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Other);
+        Restore<bool> implied(context.typename_implied, true);
         return type_id(written.trailing_return_type().type_id(), true);
     }();
     if (!returns) {
@@ -1097,6 +1135,10 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
                 object_cv.const_ = true;
             else if (qualifier.is(StandardKeyword::Volatile))
                 object_cv.volatile_ = true;
+            else if (qualifier.extension_keyword() == ExtensionKeyword::Atomic)
+                return context.ill_formed(qualifier, "ext:clang_atomic",
+                                          "_Atomic is no cv-qualifier of a "
+                                          "function type");
             else
                 return context.not_yet(qualifier, "dcl.fct",
                                        "a qualifier of a function other "
@@ -1229,6 +1271,17 @@ Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
     return value;
 }
 
+/* the class-specifier or enum-specifier among `written`'s specifiers
+   (none: it defines no type) */
+SyntaxElement DeclarationRules::defined_type(syntax::DeclSpecifierSeq written)
+{
+    for (SyntaxElement specifier : syntax::decl_specifiers(written))
+        if (specifier.is_node() && (ClassSpecifier::accepts(specifier.kind()) ||
+                                    EnumSpecifier::accepts(specifier.kind())))
+            return specifier;
+    return {};
+}
+
 /* [dcl.fct]/3, [temp.param]/1: the declarator or abstract-declarator of a
    parameter: its type (a function declarator's the function type, its own
    parameters' names gone with it, [basic.scope.param]: their region is the
@@ -1294,13 +1347,10 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     if (invented)
         generic = syntax::placeholder_parameter(written);
     /* [dcl.fct]/13 (clang's words) */
-    for (SyntaxElement specifier :
-         syntax::decl_specifiers(written.decl_specifier_seq()))
-        if (specifier.is_node() && (ClassSpecifier::accepts(specifier.kind()) ||
-                                    EnumSpecifier::accepts(specifier.kind())))
-            return context.ill_formed(specifier, "dcl.fct",
-                                      "a type cannot be defined in a parameter "
-                                      "type");
+    if (SyntaxElement defined = defined_type(written.decl_specifier_seq()))
+        return context.ill_formed(defined, "dcl.fct",
+                                  "a type cannot be defined in a parameter "
+                                  "type");
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> type = Type::placeholder();
     if (generic)
@@ -1344,7 +1394,7 @@ Analysed<bool> DeclarationRules::parameter_declaration(
            their region is the declarator's) */
         parameter.type = meaning->type;
         id = meaning->id;
-        pack = pack || meaning->pack;
+        pack = pack || meaning->pack || syntax::declares_pack(written);
     }
     if (generic) {
         if (!parameter.type.has_placeholder())
@@ -1474,7 +1524,7 @@ Analysed<Type> DeclarationRules::variable_length_array(SyntaxElement bound,
         Evaluator folding(context, EvaluationPurpose::Folding);
         EvaluationResult folded = folding.evaluate(prvalue);
         bool is_value = folded.status == EvaluationStatus::Value;
-        uint64_t n = folded.value;
+        uint64_t n = folded.value.low;
         if (is_value && n > 0 && n <= INT32_MAX) {
             context.warning(context.location(declared), "gnu-folding-constant",
                             "variable length array folded to constant array "
