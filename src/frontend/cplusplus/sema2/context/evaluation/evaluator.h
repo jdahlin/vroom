@@ -112,6 +112,7 @@ class Evaluator
         return run();
     }
     EvaluationResult evaluate_node(Expression prvalue);
+    EvaluationResult probe(Expression prvalue);
     /* an object of automatic storage duration of an active call */
     struct Binding {
         DeclarationIndex variable;
@@ -155,6 +156,7 @@ class Evaluator
         uint32_t slot;
     };
     EvaluationResult call(Expression call);
+    EvaluationResult builtin_call(Expression call, BuiltinId builtin);
     EvaluationResult called(Expression call, Function f, Statement body);
     EvaluationResult invoke(Expression call, Function f, Statement body,
                             bool arguments);
@@ -220,6 +222,8 @@ class Evaluator
        call's from frame_base on */
     Optional<ScratchFrame<Binding> &> bindings;
     uint32_t frame_base = 0;
+    /* inside a __builtin_constant_p probe: the first object it may write */
+    uint32_t probe_floor = 0;
     /* the active calls, and the calls and statements since the outermost */
     uint32_t depth = 0;
     uint32_t steps = 0;

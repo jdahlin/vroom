@@ -271,6 +271,16 @@ ExpressionRules::function_call(PostfixOperationCall written)
             dependent_arguments = dependent_arguments ||
                                   argument.is_type_dependent() ||
                                   of_current_instantiation(argument.type());
+        /* [impl.clang]: a builtin, which no declaration names */
+        if (found.empty() && !dependent_arguments) {
+            auto builtin =
+                builtin_call(name_written, context.location(name_written), name,
+                             arguments, written_arguments);
+            if (!builtin)
+                return builtin.failure();
+            if (*builtin)
+                return **builtin;
+        }
         if (dependent_arguments && !parenthesized &&
             (found.empty() || found.first()->as_function() ||
              found.first()->as_template())) {
@@ -286,11 +296,6 @@ ExpressionRules::function_call(PostfixOperationCall written)
             ArgumentDependentLookup(context, name, found, arguments).next())
             return named_call(name_written, name, found, true, arguments,
                               written_arguments);
-        if (found.empty() && arguments.empty() &&
-            builtin_is_constant_evaluated(name_written))
-            return Expression(new (context) TypeTraitExpression(
-                name_written, Type::fundamental(FundamentalType::Bool), 0,
-                TypeTraitKind::IsConstantEvaluated, {}));
         if (found.empty()) {
             /* [lex.name]/3: a reserved name is the implementation's: a
                builtin, which sema2 declares none of yet */
@@ -438,17 +443,6 @@ Checked ExpressionRules::explicit_arguments(
         ends[templates_given++] = given.size();
     }
     return done;
-}
-
-bool ExpressionRules::builtin_is_constant_evaluated(SyntaxElement name)
-{
-    std::array<char, 64> text{};
-    common::Buffer spelled{};
-    buffer_fixed(&spelled, text.data(), text.size());
-    size_t length = context.spelling(name, &spelled);
-    constexpr const char *builtin = "__builtin_is_constant_evaluated";
-    return !spelled.failed && length == strlen(builtin) &&
-           memcmp(spelled.p, builtin, length) == 0;
 }
 
 /* the explicit arguments of the `i`th template explicit_arguments read */

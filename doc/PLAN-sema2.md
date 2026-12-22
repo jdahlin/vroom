@@ -1092,6 +1092,71 @@ through `as<Declaration>()`, whose kind check makes it empty.
   rules decide whether they are a third `Failure` or a context of their
   own ("Results of analysis").
 
+### Builtins (#1526)
+
+`tools/gen-builtin-registrations.py` writes `frontend/sema2-builtins.h`
+from Clang's records: each builtin's id, spelling, signature, attributes
+and C library function (`SEMA2_BUILTINS` names what sema2 implements and
+the contract it was written for; a changed record fails the build).
+`rules/expression/builtin-call.cpp` checks the custom ones and declares
+the others on first use (`Context::builtin_function`), nonthrowing and
+constexpr as their records say, so arguments convert as of any call;
+`Evaluator::builtin_call` and lowering give each its operation.
+
+Core: `__builtin_expect`, `alloca`, `addressof` (the built-in `&`) and
+`constant_p` (`ExpressionKind::ConstantProbe`: no literal, its operand
+kept for noexcept, templates and constexpr calls).  Memory and strings:
+calls of the C library's functions.  Arithmetic: `popcountg`,
+`mul_overflow` (the expansions `FunctionBuilder` shares with the old
+front end), `labs`, `llabs`, `fabs`, `fabsf`, `fabsl`.
+
+Not yet: constant evaluation of the memory, string, overflow, `labs` and
+`fabs` builtins; `__builtin_constant_p` of a const variable it cannot
+evaluate (clang folds some); `__int128`, enumeration and `bool`-result
+forms of `popcountg` and `mul_overflow`; lowering `fabsl`, and
+`__builtin_alloca` where a variable length array is in scope (the array's
+end would give the block back, as GCC documents of its own).
+
+Traits (`rules/expression/type-relations.cpp`): `__is_constructible`,
+`__is_assignable` and their trivially and nothrow forms,
+`__is_convertible`, `__is_nothrow_convertible`, `__is_base_of`,
+`__is_layout_compatible` and `__is_pointer_interconvertible_base_of`.
+The first three initialize or assign stand-in operands (declval) with the
+ordinary rules, errors trapped.  A refusal stays one.  Not yet: what
+those rules refuse (conversions to and from class types by constructors
+or conversion functions, a reference bound to a temporary, parenthesized
+aggregate initialization, declared assignment operators), and the layout
+compatibility of unions or classes with bases.
+`__make_integer_seq` and `__type_pack_element` wait for variadic
+templates.
+
+A `long double` literal has its type only: its value is not in the model
+(x87's 80 bits or binary128, the model's values being 64), so constant
+evaluation, conversions, operators and lowering of one are refused.
+
+Before the registry takes a SIMD family (#1526 BI5), from review of the
+scalar one, whose guards stay until then:
+
+- Signatures are parsed with their nesting: `_Vector<2, double>` is one
+  parameter (`x86_row`'s splitting, or a shared parser).  1,763 of the
+  1,801 pinned x86 vector signatures have a vector parameter and 456 more
+  than three operands (up to six): a shared parameter pool with offset,
+  count and immediate positions.  Tests: a five- and a six-operand row.
+- A spelling is a range of variants across records (283 of 1,083 in
+  `arm_neon.td`; `__builtin_neon_splat_lane_v` has 17): group by spelling,
+  look it up, then resolve the variant by its type selector and target.
+  Test: all 17 rows survive generation, in any table order.
+- `BuiltinId` (uint8_t) becomes an operation id apart from a wider
+  generated spelling index, with a generated lookup.
+- The generator decodes types and flags from the selected record instead
+  of repeating them in `SEMA2_BUILTINS`, which keeps the selection, the
+  operation and the overrides; drift is caught by a checked-in snapshot or
+  family invariants.  Test: `Fabs`'s spellings from one record.
+- A generated checking kind (ordinary signature, address-of, constant
+  probe, ...) and evaluation disposition (supported, unavailable, pending)
+  beside the operation id, so that a rule is dispatched once for all the
+  widths of a family.
+
 ### One authority per semantic question (reviews of #1501, 2026-12-20/21)
 
 The reviews of #1501 found the same question answered in several places,

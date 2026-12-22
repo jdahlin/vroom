@@ -1,0 +1,2 @@
+sema2-long-double.cpp:4:15: error: -fsema2 does not analyse the value of a long double yet [lex.fcon]
+sema2-long-double.cpp:5:27: error: -fsema2 does not analyse the value of a long double yet [lex.fcon]

@@ -44,6 +44,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::ValueInitialize:
     case ExpressionKind::Assigned:
     case ExpressionKind::Noexcept:
+    case ExpressionKind::ConstantProbe:
     case ExpressionKind::SizeOf:
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::UnresolvedName:

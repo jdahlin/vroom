@@ -277,6 +277,27 @@ EvaluationResult Evaluator::conversion(Expression prvalue)
     return evaluate(prvalue.operand());
 }
 
+/* [impl.clang]: __builtin_constant_p inside a constexpr function's
+   evaluation asks of the operand with the call's bindings; elsewhere the
+   analysis has answered */
+EvaluationResult Evaluator::probe(Expression prvalue)
+{
+    if (prvalue.is_value_dependent())
+        return unsupported(prvalue, "temp.dep.constexpr",
+                           "a value-dependent constant expression");
+    Expression operand = prvalue.operand();
+    if (folding() || !bindings || operand.type().as_class() ||
+        operand.kind() == ExpressionKind::StringLiteral)
+        return value_of(prvalue.value());
+    /* (the objects there are now may not be written: a probe that reaches
+       a write of one answers 0, and has no effect) */
+    Restore<uint32_t> isolated(probe_floor, bindings->size());
+    EvaluationResult result = evaluate(operand);
+    if (result.status == EvaluationStatus::Unsupported)
+        return result;
+    return value_of(result.status == EvaluationStatus::Value);
+}
+
 EvaluationResult Evaluator::evaluate_node(Expression prvalue)
 {
     /* (the right operand of the assignment being evaluated, evaluated
@@ -312,7 +333,13 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
        constant (addresses are not modelled yet) */
     case ExpressionKind::StringLiteral:
         return unsupported(prvalue, "expr.const", "an address constant");
+    case ExpressionKind::ConstantProbe:
+        return probe(prvalue);
     case ExpressionKind::Literal:
+        if (prvalue.type().fundamental_type() == FundamentalType::LongDouble)
+            return unsupported(prvalue, "lex.fcon",
+                               "the value of a long double");
+        [[fallthrough]];
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:

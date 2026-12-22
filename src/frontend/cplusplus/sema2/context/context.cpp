@@ -64,6 +64,16 @@ Run<ExpressionIndex> Context::listed(CheckedSpan<const Expression> expressions)
     return run;
 }
 
+TypeTraitIndex Context::asked(TypeTraitKind trait,
+                              CheckedSpan<const Type> arguments)
+{
+    Run<StoredType> run{.first = storage.trait_arguments.next(),
+                        .count = arguments.size()};
+    for (Type argument : arguments)
+        storage.trait_arguments.append(argument.stored());
+    return storage.type_traits.append({.arguments = run, .trait = trait});
+}
+
 void *StagedNode::operator new(size_t size, Context &context)
 {
     /* (the largest node: a slot holds it) */
@@ -365,6 +375,49 @@ Function Context::declare_hidden_function(Scope target, Location at, Name name,
         name, at, {.detail = DeclarationDetail::function(record)}, target);
     hide(made);
     return {storage, made};
+}
+
+Function Context::builtin_function(const BuiltinDescriptor &builtin,
+                                   Location at, Name name, Type returns,
+                                   CheckedSpan<const Type> parameters)
+{
+    /* (a custom-checked builtin is declared once for each signature) */
+    auto declared_as = [&](Function f) {
+        if (f.name() != name || f.return_type() != returns ||
+            f.parameters().size() != parameters.size())
+            return false;
+        uint32_t i = 0;
+        uint32_t different = 0;
+        for (Parameter parameter : f.parameters())
+            different +=
+                static_cast<uint32_t>(parameter.type != parameters[i++]);
+        return different == 0;
+    };
+    Optional<Function> &first =
+        builtin_functions[static_cast<uint32_t>(builtin.id)];
+    if (first && declared_as(*first))
+        return *first;
+    for (Function other : builtin_overloads)
+        if (declared_as(other))
+            return other;
+    FunctionParameters list = parameters_start();
+    list.non_throwing = builtin.nothrow;
+    for (Type parameter : parameters)
+        add_parameter(list,
+                      {.type = parameter, .where = at, .name = none_value});
+    ConstexprKind constexpr_kind = ConstexprKind::None;
+    if (builtin.constexpr_)
+        constexpr_kind = ConstexprKind::Constexpr;
+    Function made = declare_hidden_function(global, at, name, returns, list,
+                                            constexpr_kind);
+    storage
+        .functions[storage.declarations[made.index()].detail.function_record()]
+        .builtin = builtin.id;
+    if (!first)
+        first = made;
+    else
+        builtin_overloads.append(made);
+    return made;
 }
 
 void Context::befriend(Class of, Declaration friend_)

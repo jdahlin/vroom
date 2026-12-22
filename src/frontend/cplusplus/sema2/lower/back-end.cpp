@@ -59,6 +59,11 @@ static void object_linkage(ObjectLinkage linkage, int &storage, uint32_t &flags)
                  cc::AstSymbolFlagComdat;
 }
 
+bool BackEnd::has_popcount(Symbol function)
+{
+    return cc::ast_builder_has_popcount(&unit, function.reference());
+}
+
 Symbol BackEnd::defined_function(const char *name, size_t length, bool internal)
 {
     int storage = 0;

@@ -741,6 +741,7 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
         return checked.failure();
     FunctionParameters list = context.parameters_start();
     list.non_throwing = non_throwing;
+    list.noexcept_written = static_cast<bool>(written.noexcept_specifier());
     list.object_cv = object_cv;
     return parameter_clause(SyntaxRef(written), list);
 }

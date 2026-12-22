@@ -55,6 +55,7 @@ class BackEnd
     {
     }
     vir::Target target() const;
+    bool has_popcount(Symbol function);
     bool windows() const;
     /* -frtti (clang's default): type_info objects, which the virtual
        tables point to ([abi:rtti]) */

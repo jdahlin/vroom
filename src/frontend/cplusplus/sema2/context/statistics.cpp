@@ -92,6 +92,7 @@ void Context::print_statistics(int fd, const Measurement &analysis) const
     table(fd, "statement_lists", storage.statement_lists);
     table(fd, "variable_lists", storage.variable_lists);
     table(fd, "expression_lists", storage.expression_lists);
+    table(fd, "trait_arguments", storage.trait_arguments);
     table(fd, "declarations", storage.declarations);
     table(fd, "functions", storage.functions);
     table(fd, "parameters", storage.parameters);

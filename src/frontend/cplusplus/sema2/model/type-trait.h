@@ -57,11 +57,53 @@ enum class TypeTraitKind : uint8_t {
     HasVirtualDestructor,
     IsDestructible,
     IsNothrowDestructible,
+    /* [meta.unary.prop]: of an initialization or assignment */
+    IsConstructible,
+    IsTriviallyConstructible,
+    IsNothrowConstructible,
+    IsAssignable,
+    IsTriviallyAssignable,
+    IsNothrowAssignable,
     /* [meta.rel] */
+    IsBaseOf,
+    IsConvertible,
+    IsNothrowConvertible,
+    IsLayoutCompatible,
+    IsPointerInterconvertibleBaseOf,
     IsSame,
     /* [meta.const.eval]: __builtin_is_constant_evaluated, of no type */
     IsConstantEvaluated,
 };
+
+/* [impl.clang] how many types a trait takes (at least `arity`, more when
+   `variadic`), and whether it relates them (type-relations.cpp) */
+struct TraitShape {
+    uint8_t arity = 1;
+    bool variadic = false;
+    bool related = false;
+};
+constexpr TraitShape trait_shape(TypeTraitKind trait)
+{
+    switch (trait) {
+    case TypeTraitKind::IsConstructible:
+    case TypeTraitKind::IsTriviallyConstructible:
+    case TypeTraitKind::IsNothrowConstructible:
+        return {.arity = 1, .variadic = true, .related = true};
+    case TypeTraitKind::IsAssignable:
+    case TypeTraitKind::IsTriviallyAssignable:
+    case TypeTraitKind::IsNothrowAssignable:
+    case TypeTraitKind::IsBaseOf:
+    case TypeTraitKind::IsConvertible:
+    case TypeTraitKind::IsNothrowConvertible:
+    case TypeTraitKind::IsLayoutCompatible:
+    case TypeTraitKind::IsPointerInterconvertibleBaseOf:
+        return {.arity = 2, .related = true};
+    case TypeTraitKind::IsSame:
+        return {.arity = 2};
+    default:
+        return {};
+    }
+}
 
 /* the keywords: clang's spellings of each trait (the first, the one its
    printer gives) */
@@ -135,6 +177,29 @@ inline constexpr std::array type_trait_names = {
                   .trait = TypeTraitKind::IsDestructible},
     TraitSpelling{.name = "__is_nothrow_destructible",
                   .trait = TypeTraitKind::IsNothrowDestructible},
+    TraitSpelling{.name = "__is_constructible",
+                  .trait = TypeTraitKind::IsConstructible},
+    TraitSpelling{.name = "__is_trivially_constructible",
+                  .trait = TypeTraitKind::IsTriviallyConstructible},
+    TraitSpelling{.name = "__is_nothrow_constructible",
+                  .trait = TypeTraitKind::IsNothrowConstructible},
+    TraitSpelling{.name = "__is_assignable",
+                  .trait = TypeTraitKind::IsAssignable},
+    TraitSpelling{.name = "__is_trivially_assignable",
+                  .trait = TypeTraitKind::IsTriviallyAssignable},
+    TraitSpelling{.name = "__is_nothrow_assignable",
+                  .trait = TypeTraitKind::IsNothrowAssignable},
+    TraitSpelling{.name = "__is_base_of", .trait = TypeTraitKind::IsBaseOf},
+    TraitSpelling{.name = "__is_convertible",
+                  .trait = TypeTraitKind::IsConvertible},
+    TraitSpelling{.name = "__is_nothrow_convertible",
+                  .trait = TypeTraitKind::IsNothrowConvertible},
+    TraitSpelling{.name = "__is_layout_compatible",
+                  .trait = TypeTraitKind::IsLayoutCompatible},
+    TraitSpelling{.name = "__is_pointer_interconvertible_base_of",
+                  .trait = TypeTraitKind::IsPointerInterconvertibleBaseOf},
+    TraitSpelling{.name = "__is_convertible_to",
+                  .trait = TypeTraitKind::IsConvertible},
     TraitSpelling{.name = "__is_same", .trait = TypeTraitKind::IsSame},
     TraitSpelling{.name = "__is_same_as", .trait = TypeTraitKind::IsSame},
 };

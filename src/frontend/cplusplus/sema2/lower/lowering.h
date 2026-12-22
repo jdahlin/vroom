@@ -134,6 +134,8 @@ class Lowering
                                               codegen::gen::FunctionBuilder &b);
     void discarded(Expression e, codegen::gen::FunctionBuilder &b);
     /* (a result of class type into `into`, or a temporary: its address) */
+    codegen::gen::Value builtin_call(Expression e,
+                                     codegen::gen::FunctionBuilder &b);
     codegen::gen::Value call(Expression e, codegen::gen::FunctionBuilder &b,
                              Optional<codegen::gen::Value> into = none_value);
     Symbol function_symbol(Function f);
@@ -165,6 +167,10 @@ class Lowering
     /* [ext:clang_vla] the stack as it was before the innermost block's
        first variable length array, given back where the block ends */
     Optional<codegen::gen::Value> block_stack;
+    /* ... an enclosing block's arrays are in scope */
+    bool enclosing_block_stack = false;
+    /* the function being lowered may use popcnt */
+    bool popcount_instruction = false;
     /* the function being lowered, and the names of its static locals so
        far ([abi:mangling-scope]'s discriminators) */
     Optional<Function> lowered;

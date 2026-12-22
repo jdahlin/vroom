@@ -139,7 +139,7 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
             left->type().unqualified() == right->type().unqualified() &&
             !declared.copy && !declared.move && !declared.defaulted;
         if (implicit)
-            return class_assignment(parts.op, *left, *right);
+            return class_assignment(context.location(parts.op), *left, *right);
         if (!op.compound && left->type().as_class() && !declared.any &&
             !declared.defaulted)
             return context.not_yet(parts.op, "over.match.oper",
@@ -152,7 +152,7 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
            and accessible) assigns as the implicit one does */
         if (*called && (*called)->kind() == ExpressionKind::MemberCall &&
             (*called)->called().is_defaulted())
-            return class_assignment(parts.op, *left, *right);
+            return class_assignment(context.location(parts.op), *left, *right);
         if (*called)
             return **called;
         return context.not_yet(parts.op, "over.match.oper",
@@ -221,18 +221,18 @@ ExpressionRules::assignment_values(Location at,
    ([dcl.init.ref]/5: a glvalue as it is, a prvalue's materialized
    temporary): the Assignment's value is that glvalue, whose bytes the
    copy reads after both operands are evaluated */
-Analysed<Expression> ExpressionRules::class_assignment(SyntaxElement op,
+Analysed<Expression> ExpressionRules::class_assignment(Location at,
                                                        Expression left,
                                                        Expression right)
 {
     Type type = left.type();
     if (!left.is_lvalue() || type.is_const())
-        return context.not_yet(op, "over.match.oper",
+        return context.not_yet(at, "over.match.oper",
                                "an assignment to a const object or an rvalue "
                                "of class type");
     /* (X& X::operator=(const X&) is not volatile-qualified) */
     if (type.is_volatile())
-        return context.not_yet(op, "class.copy.assign",
+        return context.not_yet(at, "class.copy.assign",
                                "an assignment to a volatile object of class "
                                "type");
     /* [class.copy.assign]/2: "If the class definition declares a move
@@ -244,7 +244,7 @@ Analysed<Expression> ExpressionRules::class_assignment(SyntaxElement op,
     AssignmentKind kind = special.implicit_copy_assignment(c);
     if (kind == AssignmentKind::Deleted) {
         Failed failed = context.ill_formed(
-            op, "class.copy.assign",
+            at, "class.copy.assign",
             "object of type '{}' cannot be assigned because its copy "
             "assignment operator is implicitly deleted",
             type.unqualified());
@@ -256,7 +256,7 @@ Analysed<Expression> ExpressionRules::class_assignment(SyntaxElement op,
        subobjects": a subobject's own operator is called, which is not
        lowered yet (the bytes of the trivial ones are copied) */
     if (kind == AssignmentKind::NonTrivial)
-        return context.not_yet(op, "class.copy.assign",
+        return context.not_yet(at, "class.copy.assign",
                                "an implicit copy assignment that calls a "
                                "subobject's assignment operator");
     Type parameter = context.reference_to(
@@ -267,7 +267,7 @@ Analysed<Expression> ExpressionRules::class_assignment(SyntaxElement op,
     if (!bound)
         return bound.failure();
     return new (context)
-        AssignmentExpression(op, left, right, *bound, none_value);
+        AssignmentExpression(at, left, right, *bound, none_value);
 }
 
 /* [expr.pre.incr]/1: "The operand of prefix ++ is modified by adding 1.

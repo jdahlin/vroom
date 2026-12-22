@@ -1,0 +1,8 @@
+sema2-builtin-alloca-vla.cpp:6:26: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+sema2-builtin-alloca-vla.cpp:6:26: note: function parameter 'n' with unknown value cannot be used in a constant expression
+sema2-builtin-alloca-vla.cpp:6:15: note: declared here
+sema2-builtin-alloca-vla.cpp:7:28: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+sema2-builtin-alloca-vla.cpp:7:28: note: function parameter 'n' with unknown value cannot be used in a constant expression
+sema2-builtin-alloca-vla.cpp:7:17: note: declared here
+sema2-builtin-alloca-vla.cpp:6:34: error: -fsema2 does not analyse lowering __builtin_alloca where a variable length array is in scope yet [expr]
+sema2-builtin-alloca-vla.cpp:7:38: error: -fsema2 does not analyse lowering __builtin_alloca where a variable length array is in scope yet [expr]

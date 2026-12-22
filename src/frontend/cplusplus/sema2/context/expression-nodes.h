@@ -209,12 +209,7 @@ struct TypeTraitExpression : ExpressionNode {
                          ExpressionKind::TypeTrait,
                          {.type_trait = {.value = value}})
     {
-        Storage::TypeTraitRecord asked{
-            .trait = trait, .arity = static_cast<uint8_t>(arguments.size())};
-        for (auto [slot, argument] :
-             std::views::zip(asked.arguments, arguments))
-            slot = argument.stored();
-        record.payload.type_trait.record = made_in().asked(asked);
+        record.payload.type_trait.record = made_in().asked(trait, arguments);
     }
 };
 
@@ -225,6 +220,18 @@ struct NoexceptResult : ExpressionNode {
     NoexceptResult(At at, Type result, Expression operand, bool value)
         : ExpressionNode(
               at, result, ValueCategory::Prvalue, ExpressionKind::Noexcept,
+              {.noexcept_ = {.operand = operand.index(), .value = value}})
+    {
+    }
+};
+
+/* [impl.clang]: __builtin_constant_p(operand), `value` where nothing more
+   is known of the operand than here, a prvalue of `result` */
+struct ConstantProbeNode : ExpressionNode {
+    template <class At>
+    ConstantProbeNode(At at, Type result, Expression operand, bool value)
+        : ExpressionNode(
+              at, result, ValueCategory::Prvalue, ExpressionKind::ConstantProbe,
               {.noexcept_ = {.operand = operand.index(), .value = value}})
     {
     }
@@ -325,6 +332,16 @@ struct AssignmentExpression : ExpressionNode {
     {
         if (compound)
             record.payload.assignment.op = *compound;
+    }
+};
+
+/* [meta.trans.other] declval: an operand of a type and category alone, as
+   a trait's hypothetical expression has ([meta.unary.prop]/8) */
+struct DeclaredValue : ExpressionNode {
+    template <class At>
+    DeclaredValue(At at, Type result, ValueCategory category)
+        : ExpressionNode(at, result, category, ExpressionKind::Assigned, {})
+    {
     }
 };
 

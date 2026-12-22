@@ -420,6 +420,11 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         }
         context.format(out, "{}", Declaration(e.accessed_member()).name());
         return;
+    case ExpressionKind::ConstantProbe:
+        out.append("__builtin_constant_p(");
+        print(e.operand());
+        out.append(")");
+        return;
     /* [expr.unary.noexcept] */
     case ExpressionKind::Noexcept:
         out.append("noexcept(");

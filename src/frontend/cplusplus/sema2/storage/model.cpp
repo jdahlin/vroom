@@ -50,7 +50,8 @@ Expression Expression::operand() const
         return {*home, record.payload.unary.glvalue};
     if (record.kind == ExpressionKind::Unary)
         return {*home, record.payload.unary_operation.operand};
-    if (record.kind == ExpressionKind::Noexcept)
+    if (record.kind == ExpressionKind::Noexcept ||
+        record.kind == ExpressionKind::ConstantProbe)
         return {*home, record.payload.noexcept_.operand};
     return {*home,
             record.of(ExpressionKind::LvalueToRvalue).lvalue_to_rvalue.glvalue};
@@ -371,6 +372,8 @@ bool Expression::is_value_dependent() const
         return condition().is_value_dependent() ||
                if_true().is_value_dependent() ||
                if_false().is_value_dependent();
+    case ExpressionKind::ConstantProbe:
+        return operand().is_value_dependent();
     case ExpressionKind::Call:
         for (Expression argument : arguments())
             if (argument.is_value_dependent())
@@ -823,6 +826,11 @@ bool Function::is_defaulted() const
     return record().defaulted;
 }
 
+BuiltinId Function::builtin() const
+{
+    return record().builtin;
+}
+
 bool Function::is_main() const
 {
     return record().main;
@@ -843,7 +851,8 @@ uint64_t Expression::value() const
     const Storage::ExpressionRecord &record = home->expressions[slot];
     if (record.kind == ExpressionKind::TypeTrait)
         return record.payload.type_trait.value;
-    if (record.kind == ExpressionKind::Noexcept)
+    if (record.kind == ExpressionKind::Noexcept ||
+        record.kind == ExpressionKind::ConstantProbe)
         return record.payload.noexcept_.value;
     if (record.kind == ExpressionKind::Enumerator)
         return Declaration(*home, record.payload.name.declaration)
@@ -930,14 +939,14 @@ TypeTraitKind Expression::trait() const
 uint32_t Expression::trait_arity() const
 {
     const auto &v = home->expressions[slot].of(ExpressionKind::TypeTrait);
-    return home->type_traits[v.type_trait.record].arity;
+    return home->type_traits[v.type_trait.record].arguments.count;
 }
 
 Type Expression::trait_argument(uint32_t i) const
 {
     const auto &v = home->expressions[slot].of(ExpressionKind::TypeTrait);
-    return Type::bound(*home,
-                       home->type_traits[v.type_trait.record].arguments[i]);
+    Run<StoredType> run = home->type_traits[v.type_trait.record].arguments;
+    return Type::bound(*home, home->trait_arguments[run.first.after(i)]);
 }
 
 bool Scope::is_global() const

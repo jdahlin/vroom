@@ -220,6 +220,176 @@ def generate_cxx(reader):
     return '\n'.join(lines) + '\n'
 
 
+# What sema2 implements of Clang's builtins: record, BuiltinId, and the
+# contract its handwritten rule, evaluation and lowering were written for
+# (spelling, prototype, attributes; arguments of a custom-checked one, whose
+# prototype does not give them).  A record that changes fails the build.
+SEMA2_BUILTINS = (
+    ('Expect', 'Expect', '__builtin_expect', 'long int(long int, long int)',
+     {'NoThrow', 'Const', 'Constexpr'}, None),
+    ('AllocA', 'Alloca', '__builtin_alloca', 'void*(size_t)', {'NoThrow'},
+     None),
+    ('BuiltinAddressof', 'AddressOf', '__builtin_addressof', 'void*(void&)',
+     {'NoThrow', 'Const', 'CustomTypeChecking', 'Constexpr'}, 1),
+    ('BuiltinConstantP', 'ConstantP', '__builtin_constant_p', 'int(...)',
+     {'NoThrow', 'Const', 'CustomTypeChecking', 'UnevaluatedArguments',
+      'Constexpr'}, 1),
+    ('IsConstantEvaluated', 'IsConstantEvaluated',
+     '__builtin_is_constant_evaluated', 'bool()', {'NoThrow', 'Constexpr'},
+     None),
+    ('BuiltinMemCmp', 'MemCmp', '__builtin_memcmp',
+     'int(void const*, void const*, size_t)',
+     {'FunctionWithBuiltinPrefix', 'NoThrow', 'Constexpr'}, None),
+    ('MemChr', 'MemChr', '__builtin_memchr', 'void*(void const*, int, size_t)',
+     {'NoThrow', 'Constexpr'}, None),
+    ('MemCpy', 'MemCpy', '__builtin_memcpy', 'void*(void*, void const*, size_t)',
+     {'NoThrow', 'Constexpr'}, None),
+    ('MemMove', 'MemMove', '__builtin_memmove',
+     'void*(void*, void const*, size_t)', {'NoThrow', 'Constexpr'}, None),
+    ('MemSet', 'MemSet', '__builtin_memset', 'void*(void*, int, size_t)',
+     {'NoThrow'}, None),
+    ('StrCmp', 'StrCmp', '__builtin_strcmp', 'int(char const*, char const*)',
+     {'NoThrow', 'Constexpr'}, None),
+    ('StrLen', 'StrLen', '__builtin_strlen', 'size_t(char const*)',
+     {'NoThrow', 'Constexpr'}, None),
+    ('Popcountg', 'Popcountg', '__builtin_popcountg', 'int(...)',
+     {'NoThrow', 'Const', 'Constexpr', 'CustomTypeChecking'}, 1),
+    ('MulOverflow', 'MulOverflow', '__builtin_mul_overflow', 'bool(...)',
+     {'NoThrow', 'CustomTypeChecking', 'Constexpr'}, 3),
+    ('Abs', 'LAbs', '__builtin_labs', 'long int(long int)',
+     {'NoThrow', 'Const'}, None),
+    ('Abs', 'LLAbs', '__builtin_llabs', 'long long int(long long int)',
+     {'NoThrow', 'Const'}, None),
+    ('Fabs', 'Fabs', '__builtin_fabs', 'double(double)', {'NoThrow', 'Const'},
+     None),
+    ('Fabs', 'Fabsf', '__builtin_fabsf', 'float(float)', {'NoThrow', 'Const'},
+     None),
+    ('Fabs', 'Fabsl', '__builtin_fabsl', 'long double(long double)',
+     {'NoThrow', 'Const'}, None),
+)
+# the records that alias a library function, and its header
+SEMA2_ALIASES = {
+    'alloca': 'stdlib.h', 'labs': 'stdlib.h', 'llabs': 'stdlib.h',
+    'fabs': 'math.h', 'fabsf': 'math.h', 'fabsl': 'math.h',
+}
+# the builtins that are calls of the C library's function of the same name
+SEMA2_ALIASES |= dict.fromkeys(
+    ('memchr', 'memcpy', 'memmove', 'memset', 'strcmp', 'strlen'), 'string.h')
+SEMA2_LIBRARY = ('memchr', 'memcmp', 'memcpy', 'memmove', 'memset', 'strcmp',
+                 'strlen', 'labs', 'llabs')
+SEMA2_TYPES = {
+    'bool': 'Bool',
+    'int': 'Int',
+    'long int': 'LongInt',
+    'long long int': 'LongLongInt',
+    'float': 'Float',
+    'double': 'Double',
+    'long double': 'LongDouble',
+    'size_t': 'Size',
+    'void*': 'VoidPointer',
+    'void const*': 'ConstVoidPointer',
+    'char const*': 'ConstCharPointer',
+}
+
+
+def generate_sema2(reader):
+    by_record = {}
+    for row in read_table(reader, 'Builtins.td'):
+        by_record.setdefault(row['record'], []).append(row)
+    rows = []
+    for record, id_, name, prototype, attributes, custom in SEMA2_BUILTINS:
+        # (a record may give a library function's spelling too)
+        found = [r for r in by_record.get(record, []) if r['spelling'] == name]
+        if len(found) != 1:
+            raise ValueError(f'{record}: expected one {name}, got {len(found)}')
+        row, = found
+        short = name.removeprefix('__builtin_')
+        alias = ('', '')
+        if short in SEMA2_ALIASES:
+            alias = (short, SEMA2_ALIASES[short])
+        library = short if short in SEMA2_LIBRARY else ''
+        given = row['prototype_template'].replace('T', row['type_substitution'])
+        if not row['type_substitution']:
+            given = row['prototype_template']
+        if (given != prototype
+                or set(row['attributes']) != attributes or row['features']
+                or (row['alias_of'], row['header']) != alias):
+            raise ValueError(f'{record}: its contract changed')
+        if (custom is not None) != ('CustomTypeChecking' in row['attributes']):
+            raise ValueError(f'{record}: arity and CustomTypeChecking disagree')
+        result, parameters = re.fullmatch(r'([^()]+)\(([^()]*)\)',
+                                          prototype).groups()
+        parameters = [p.strip() for p in parameters.split(',') if p.strip()]
+        if custom is None:
+            returns = SEMA2_TYPES[result.strip()]
+            types = [SEMA2_TYPES[p] for p in parameters]
+            count = len(types)
+        else:
+            returns, types, count = 'None', [], custom
+        # (BuiltinDescriptor holds three)
+        if len(types) > 3:
+            raise ValueError(f'{record}: more than three parameters')
+        types += ['None'] * (3 - len(types))
+        flags = [str(a in attributes).lower() for a in
+                 ('NoThrow', 'Constexpr', 'CustomTypeChecking',
+                  'UnevaluatedArguments')]
+        rows.append(
+            f'    BuiltinDescriptor{{"{name}", BuiltinId::{id_}, '
+            f'BuiltinType::{returns},\n'
+            f'                      {{BuiltinType::{types[0]}, '
+            f'BuiltinType::{types[1]}, BuiltinType::{types[2]}}},\n'
+            f'                      {count}, {", ".join(flags)}, "{library}"}},')
+    # (BuiltinId is uint8_t, None its first)
+    if len(SEMA2_BUILTINS) > 255:
+        raise ValueError('more builtins than BuiltinId holds')
+    ids = ''.join(f'    {entry[1]},\n' for entry in SEMA2_BUILTINS)
+    types = ''.join(f'    {t},\n' for t in SEMA2_TYPES.values())
+    return f'''{GENERATED}
+/* sema2's builtins, from Clang's records: identity, signature and
+   attributes.  Checking, evaluation and lowering are handwritten. */
+#pragma once
+
+#include <array>
+#include <cstdint>
+
+namespace cplusplus::sema2
+{{
+
+/* None: a function the program declares; the rest in builtin_table's order */
+enum class BuiltinId : uint8_t {{
+    None,
+{ids}}};
+
+/* None: of a custom-checked builtin */
+enum class BuiltinType : uint8_t {{
+    None,
+{types}}};
+
+struct BuiltinDescriptor {{
+    const char *spelling;
+    BuiltinId id;
+    BuiltinType returns;
+    std::array<BuiltinType, 3> parameters;
+    uint8_t arguments;
+    bool nothrow;
+    bool constexpr_;
+    bool custom_checked;
+    bool unevaluated;
+    /* the C library's function it calls, or "" */
+    const char *library;
+}};
+
+inline constexpr std::array builtin_table = {{
+{chr(10).join(rows)}
+}};
+
+/* (the ids, None's with them) */
+inline constexpr uint32_t builtin_id_count = builtin_table.size() + 1;
+
+}} // namespace cplusplus::sema2
+'''
+
+
 def generate_targets(reader):
     # The compiler owns the dispatch IDs. The input owns the spellings,
     # prototypes and prerequisites. Only these wired operations are emitted.
@@ -446,6 +616,7 @@ def main():
             args.output_root / 'frontend/integer-builtins.inc': generate_integer(args.reader),
             args.output_root / 'frontend/stdc-builtins.inc': generate_stdc(args.reader),
             args.output_root / 'frontend/cxx-builtins.inc': generate_cxx(args.reader),
+            args.output_root / 'frontend/sema2-builtins.h': generate_sema2(args.reader),
             args.output_root / 'frontend/c/target-builtins.inc': generate_targets(args.reader),
             args.output_root / 'frontend/c/builtin-stubs.inc': generate_stubs(args.reader),
             args.output_root / 'frontend/x86-instructions.inc': generate_x86(args.reader),

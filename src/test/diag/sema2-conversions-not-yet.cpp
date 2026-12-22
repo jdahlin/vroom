@@ -3,4 +3,4 @@
 long double l1;
 double d1 = l1;                /* [conv.double]: long double to double */
 int i1 = l1;                   /* [conv.fpint] of a long double */
-long double l2 = 1.5L;         /* [lex.fcon]: a long double literal */
+long double l2 = 1.5L;         /* (accepted: the literal has its type) */

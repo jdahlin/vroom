@@ -34,6 +34,21 @@ struct MemberLookup {
     bool dependent = false;
 };
 
+/* [class.dtor]: what destroying an object of class `c` is, seen from a
+   context that is no friend of the trait's asker */
+struct Destruction {
+    /* defined as deleted by a subobject's, whatever its own access */
+    bool subobject_deleted = false;
+    /* declared, or implicitly, public */
+    bool public_ = true;
+    bool nothrow = true;
+    bool accessible() const
+    {
+        return !subobject_deleted && public_;
+    }
+};
+Destruction destruction(Class c);
+
 class ExpressionRules
 {
   public:
@@ -251,7 +266,25 @@ class ExpressionRules
         const ScratchFrame<SyntaxElement> &written, Location closing,
         Optional<SyntaxElement> specified = none_value);
     using ExplicitEnds = std::array<uint32_t, 16>;
-    bool builtin_is_constant_evaluated(SyntaxElement name);
+    /* [ext:clang_type_traits]: the traits of two or more types
+       (type-relations.cpp) */
+    Analysed<bool> type_relation(Location at, TypeTraitKind trait,
+                                 CheckedSpan<const Type> types);
+    Analysed<Optional<Expression>>
+    direct_initialization(Location at, CheckedSpan<const Type> types);
+    Analysed<Optional<Expression>> assignment_of(Location at, Type to,
+                                                 Type from);
+    Analysed<Optional<Expression>> conversion_of(Location at, Type from,
+                                                 Type to);
+    Analysed<bool> layout_compatible(Location at, Type a, Type b);
+    /* [impl.clang]: __builtin_constant_p(operand) */
+    Analysed<Expression> constant_probe(Location place, Expression operand);
+    /* [impl.clang]: a call of the builtin `name` names, none when it names
+       none; `callee` and `written` empty in an instantiation */
+    Analysed<Optional<Expression>>
+    builtin_call(SyntaxElement callee, Location place, Name name,
+                 const ScratchFrame<Expression> &arguments,
+                 const ScratchFrame<SyntaxElement> &written);
     Checked explicit_arguments(Location place,
                                Optional<SyntaxElement> specified,
                                const LookupResult &found,
@@ -289,7 +322,7 @@ class ExpressionRules
     Checked call_arguments(const ScratchFrame<SyntaxElement> &written,
                            ScratchFrame<Expression> *out);
     [[gnu::cold, gnu::noinline]] Failed not_a_class(Location op, Type type);
-    Analysed<Expression> class_assignment(SyntaxElement op, Expression left,
+    Analysed<Expression> class_assignment(Location at, Expression left,
                                           Expression right);
     /* (`callee` empty and `place` its place: an instantiation's call,
        [temp.dep.candidate]) */

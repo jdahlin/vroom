@@ -2,6 +2,7 @@
  * call.cpp: the evaluation of a call of a constexpr function
  * (evaluator.h): its arguments in the caller's objects, then its body.
  */
+#include <bit>
 #include "evaluator.h"
 #include "../restore.h"
 
@@ -23,13 +24,44 @@ static EvaluationResult unsupported_call(Expression call, const char *what)
             .what = what};
 }
 
+/* [impl.clang]: __builtin_expect's value is its first argument, both
+   evaluated */
+EvaluationResult Evaluator::builtin_call(Expression call, BuiltinId builtin)
+{
+    /* (these have side effects no constant expression has) */
+    if (builtin == BuiltinId::Alloca || builtin == BuiltinId::MemSet)
+        return failed_call(Violation::NonConstexprCall, call);
+    /* (clang evaluates the others) */
+    if (builtin != BuiltinId::Expect && builtin != BuiltinId::Popcountg) {
+        if (folding())
+            return {.status = EvaluationStatus::NotConstant};
+        return unsupported_call(call, "the constant evaluation of this "
+                                      "builtin");
+    }
+    Expression::Arguments arguments = call.arguments();
+    auto next = arguments.begin();
+    EvaluationResult first = evaluate(*next);
+    if (first.status != EvaluationStatus::Value)
+        return first;
+    if (builtin == BuiltinId::Popcountg) {
+        first.value = static_cast<uint64_t>(std::popcount(first.value));
+        return first;
+    }
+    EvaluationResult second = evaluate(*++next);
+    if (second.status != EvaluationStatus::Value)
+        return second;
+    return first;
+}
+
 EvaluationResult Evaluator::call(Expression call)
 {
+    Function f = call.called();
+    if (f.builtin() != BuiltinId::None)
+        return builtin_call(call, f.builtin());
     /* (lowering calls what the program calls; only a constant
        initialization asks a call's value) */
     if (folding())
         return {.status = EvaluationStatus::NotConstant};
-    Function f = call.called();
     /* [expr.const]/5.2: "an invocation of a non-constexpr function" */
     if (f.constexpr_kind() == ConstexprKind::None)
         return failed_call(Violation::NonConstexprCall, call);

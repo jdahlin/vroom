@@ -639,12 +639,7 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
     switch (token.keyword()) {
     case StandardKeyword::This:
         return this_expression(token);
-    /* [lex.nullptr]/1: "The pointer-literal is the keyword nullptr.  It is
-       a prvalue of type std::nullptr_t" */
     case StandardKeyword::Nullptr:
-        return new (context) LiteralExpression(
-            token, Type::fundamental(FundamentalType::StdNullptrT), 0,
-            LiteralCategory::Pointer);
     case StandardKeyword::True:
     case StandardKeyword::False:
     case StandardKeyword::None:

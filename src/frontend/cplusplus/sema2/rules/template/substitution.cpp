@@ -399,8 +399,7 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     case ExpressionKind::TypeTrait: {
         if (!pattern.is_value_dependent())
             return pattern;
-        std::array<Type, 2> types = {Type::fundamental(FundamentalType::Void),
-                                     Type::fundamental(FundamentalType::Void)};
+        OwnedArray<Type> types;
         for (uint32_t i = 0; i < pattern.trait_arity(); i++) {
             auto made = type(pattern.trait_argument(i));
             if (!made)
@@ -409,10 +408,10 @@ Analysed<Expression> Substitution::expression(Expression pattern)
                 return context.not_yet(at, "temp.inst",
                                        "a type trait of a type invalid with "
                                        "the template's arguments");
-            types[i] = **made;
+            types.append(**made);
         }
         return ExpressionRules(context).trait_value(
-            at, pattern.trait(), {types.data(), pattern.trait_arity()});
+            at, pattern.trait(), {types.data(), types.size()});
     }
     case ExpressionKind::SizeOf: {
         /* [temp.dep.constexpr]/3: measured again, of the substituted type
@@ -439,6 +438,15 @@ Analysed<Expression> Substitution::expression(Expression pattern)
                                       "arguments");
         return ExpressionRules(context).measure(
             at, at, pattern.measures_alignment(), *operand, measured);
+    }
+    /* [impl.clang]: probed again of the substituted operand */
+    case ExpressionKind::ConstantProbe: {
+        auto made = expression(pattern.operand());
+        if (!made)
+            return made.failure();
+        if (*made == pattern.operand() && !pattern.is_value_dependent())
+            return pattern;
+        return ExpressionRules(context).constant_probe(at, *made);
     }
     case ExpressionKind::Name: {
         /* the pattern's parameter or local variable is the
@@ -738,6 +746,18 @@ Substitution::dependent(Expression pattern,
             if (!d.as_function() && !d.as_template())
                 return context.not_yet(at, "temp.dep.candidate",
                                        "a dependent call through an object");
+        if (found.empty()) {
+            ScratchFrame<Expression> builtin_arguments(context.scratch);
+            for (uint32_t i = 1; i < operands.size(); i++)
+                builtin_arguments.append(operands[i]);
+            ScratchFrame<SyntaxElement> unwritten(context.scratch);
+            auto builtin = expressions.builtin_call(
+                SyntaxElement(), at, name, builtin_arguments, unwritten);
+            if (!builtin)
+                return builtin.failure();
+            if (*builtin)
+                return **builtin;
+        }
         /* [temp.arg.explicit]: a template-id's explicit arguments,
            substituted */
         ScratchFrame<TemplateArgument> specified(context.scratch);

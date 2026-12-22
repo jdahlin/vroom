@@ -322,6 +322,12 @@ enum class Runtime : uint8_t {
 /* h as the reference of a symaddr, which the back end resolves */
 uint32_t runtime_reference(Runtime h);
 
+/* an i64 operand and how its bits are read */
+struct Signed {
+    Value value;
+    bool is_signed = false;
+};
+
 class FunctionBuilder
 {
   public:
@@ -536,6 +542,14 @@ class FunctionBuilder
 
     /* clz, ctz, popcnt or bswap of an i32 or i64, of its type */
     Value bits(vir::Op op, Value a, uint16_t flags = 0);
+    /* the one bits of an i32 or i64; without the instruction, their sum */
+    Value population(Value x, bool instruction);
+    /* x o y in infinite precision, `stored` its low bits; whether `to`
+       does not hold it */
+    Value mixed_overflow(Binary o, Signed x, Signed y, Scalar to,
+                         Value &stored);
+    /* the floating value without its sign */
+    Value absolute(Value a);
     /* sequentially consistent atomics on a place of 4 or 8 bytes (aload,
        astore, axchg, axadd: the old value) and the full barrier */
     Value atomic_load(const Place &p);
