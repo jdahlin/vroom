@@ -167,6 +167,8 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     result_object = none_value;
     static_locals.resize(0);
     live.resize(0);
+    pending_gotos.resize(0);
+    function_serial++;
     failed = false;
     this_value = b.parameter(0, Scalar::Ptr);
     /* [class.cdtor]/4: the destructor's own class's virtual functions */
@@ -260,6 +262,8 @@ void Lowering::function(Function f, Optional<Symbol> as)
     result_object = none_value;
     static_locals.resize(0);
     live.resize(0);
+    pending_gotos.resize(0);
+    function_serial++;
     failed = false;
     this_value = none_value;
     /* (SPEC-vir.md 9.3: the sret pointer read first, with the parameters) */
@@ -454,33 +458,23 @@ Optional<int64_t> Lowering::constant(Expression e)
 
 void Lowering::statement(Statement s, FunctionBuilder &b)
 {
-    /* (what follows a jump is not reached: not built, but for a case label
-       a switch jumps to, in it or in a block of it) */
+    /* (what follows a jump is not reached: not built, but for what a jump
+       leads into) */
     if (failed)
         return;
-    if (b.is_terminated() && s.kind() != StatementKind::Case &&
-        s.kind() != StatementKind::Compound)
+    if (b.is_terminated() && !holds_label(s)) {
+        if (s.kind() == StatementKind::Declaration)
+            unreached_variables(s, b);
         return;
+    }
     switch (s.kind()) {
     case StatementKind::Compound: {
-        Optional<Value> outer = block_stack;
-        Restore<bool> enclosing(enclosing_block_stack);
-        enclosing_block_stack = enclosing_block_stack || outer;
-        block_stack = none_value;
         uint32_t mark = live.size();
         for (Statement inner : s.statements())
             statement(inner, b);
         /* [stmt.dcl]/2: "Variables with automatic storage duration
-           declared in the block are destroyed on exit from the block", in
-           the reverse order of their construction ([stmt.jump]/2) */
-        if (!b.is_terminated())
-            destroy_live(mark, b);
-        live.resize(mark);
-        /* [ext:clang_vla] the block's arrays end with it (a return gives
-           the stack back too) */
-        if (block_stack && !b.is_terminated())
-            b.stack_restore(*block_stack);
-        block_stack = outer;
+           declared in the block are destroyed on exit from the block" */
+        end_scope(mark, b);
         return;
     }
     /* [stmt.if]/1: "If the condition yields true the first substatement
@@ -494,10 +488,8 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         uint32_t mark = live.size();
         if (auto init = s.init_statement())
             statement(*init, b);
-        uint32_t condition_mark = live.size();
-        Value condition = expression(s.condition(), b);
-        end_full_expression(condition_mark, b);
-        if (b.is_terminated() || failed)
+        Value condition = condition_value(s.condition(), b);
+        if (failed)
             return;
         Label then = b.label();
         Label otherwise = b.label();
@@ -511,8 +503,7 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         if (auto second = s.else_statement())
             substatement(*second, b);
         b.place(joined);
-        destroy_live(mark, b);
-        live.resize(mark);
+        end_scope(mark, b);
         return;
     }
     case StatementKind::While:
@@ -523,24 +514,29 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
     case StatementKind::Switch:
         switch_statement(s, b);
         return;
-    /* [stmt.switch]/5: "control is passed to the statement following the
-       matched case label" */
-    case StatementKind::Case: {
-        /* (a jump past the declaration of an object with a destructor
-           would destroy one never made: [stmt.dcl]/3 allows it of none) */
-        if (live.size() != jump_targets[jump_targets.size() - 1].mark)
-            refuse(s.where(), "stmt.dcl",
-                   "a case label past an object with a destructor");
-        /* (each_case collected the labels in the order they are lowered
-           in) */
-        if (case_next >= case_labels.size() ||
-            !(case_labels[case_next].label == s))
-            VBUG("a case label out of its switch's order");
-        b.place(case_labels[case_next].at);
-        case_next++;
+    case StatementKind::Case:
+        case_label(s, b);
+        return;
+    case StatementKind::Label:
+        place_label(s.label(), b);
         statement(s.labeled(), b);
         return;
+    /* [ext:gnu_local_labels]: it declares a name */
+    case StatementKind::LocalLabel:
+        statement(s.labeled(), b);
+        return;
+    case StatementKind::Goto:
+        goto_label(s.label(), b);
+        return;
+    /* [ext:gnu_labels_as_values] */
+    case StatementKind::ComputedGoto: {
+        Value target = expression(*s.operand(), b);
+        if (!failed)
+            b.indirect_branch(target);
+        return;
     }
+    case StatementKind::RangeFor:
+        VBUG("a template's range-based for lowered");
     /* [dcl.attr.fallthrough]: a null statement */
     case StatementKind::Fallthrough:
         return;
@@ -614,160 +610,6 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         return;
     }
     }
-}
-
-/* [stmt.while]/1, [stmt.do]/2, [stmt.for]/1: the condition tested before
-   each execution of the body (after it, of a do), a for's expression
-   evaluated after the body and before the next test; continue jumps to
-   that test or expression, break past the loop ([stmt.cont]/1,
-   [stmt.break]/1) */
-void Lowering::loop(Statement s, FunctionBuilder &b)
-{
-    using codegen::gen::Label;
-    uint32_t mark = live.size();
-    if (auto init = s.init_statement())
-        statement(*init, b);
-    if (b.is_terminated() || failed)
-        return;
-    Label test = b.label();
-    Label body = b.label();
-    Label next = b.label();
-    Label exit = b.label();
-    bool is_do = s.kind() == StatementKind::Do;
-    if (is_do)
-        b.branch(body);
-    b.place(test);
-    if (auto condition = s.loop_condition()) {
-        uint32_t condition_mark = live.size();
-        Value value = expression(*condition, b);
-        end_full_expression(condition_mark, b);
-        if (b.is_terminated() || failed)
-            return;
-        b.branch_if(value, body, exit);
-    }
-    b.place(body);
-    jump_targets.append({.break_to = exit,
-                         .continue_to = next,
-                         .continues = true,
-                         .mark = live.size()});
-    substatement(s.body(), b);
-    jump_targets.resize(jump_targets.size() - 1);
-    b.place(next);
-    if (auto increment = s.increment()) {
-        uint32_t increment_mark = live.size();
-        discarded(*increment, b);
-        end_full_expression(increment_mark, b);
-    }
-    if (!b.is_terminated())
-        b.branch(test);
-    b.place(exit);
-    destroy_live(mark, b);
-    live.resize(mark);
-}
-
-/* [stmt.switch]/5: the condition evaluated, then a jump to the matching
-   case label, else to the default label, else past the statement */
-void Lowering::switch_statement(Statement s, FunctionBuilder &b)
-{
-    using codegen::gen::Label;
-    using codegen::gen::SwitchArm;
-    uint32_t mark = live.size();
-    if (auto init = s.init_statement())
-        statement(*init, b);
-    if (b.is_terminated() || failed)
-        return;
-    Expression condition = *s.loop_condition();
-    Optional<Scalar> scalar = scalar_of(condition.type());
-    if (!scalar) {
-        refuse(condition.where(), "stmt.switch", "a condition of this type");
-        return;
-    }
-    uint32_t condition_mark = live.size();
-    Value value = expression(condition, b);
-    end_full_expression(condition_mark, b);
-    if (b.is_terminated() || failed)
-        return;
-    uint32_t bytes = scalar_bytes(*scalar);
-    Scalar selector_scalar = Scalar::I32;
-    if (bytes == 8)
-        selector_scalar = Scalar::I64;
-    Value selector = value;
-    if (*scalar != selector_scalar)
-        selector = b.convert(value, *scalar, selector_scalar);
-    uint64_t mask = ~uint64_t{0};
-    if (bytes < 8)
-        mask = (uint64_t{1} << 32) - 1;
-    uint32_t outer_base = case_base;
-    uint32_t outer_next = case_next;
-    case_base = case_labels.size();
-    case_next = case_base;
-    Label exit = b.label();
-    Label fallback = exit;
-    struct Collect {
-        OwnedArray<CaseLabel> &labels;
-        FunctionBuilder &b;
-        Label *fallback;
-        void operator()(Statement label)
-        {
-            Label at = b.label();
-            labels.append({.label = label, .at = at});
-            if (!label.case_value())
-                *fallback = at;
-        }
-    };
-    Collect collect{.labels = case_labels, .b = b, .fallback = &fallback};
-    each_case(s.body(), collect);
-    OwnedArray<SwitchArm> arms;
-    for (uint32_t i = case_base; i < case_labels.size(); i++)
-        if (auto v = case_labels[i].label.case_value())
-            arms.append({.lo = *v & mask,
-                         .hi = *v & mask,
-                         .target = case_labels[i].at});
-    std::sort(
-        arms.begin(), arms.end(),
-        [](const SwitchArm &x, const SwitchArm &y) { return x.lo < y.lo; });
-    b.switch_on(selector, fallback, arms.begin(), arms.size());
-    jump_targets.append({.break_to = exit,
-                         .continue_to = exit,
-                         .continues = false,
-                         .mark = live.size()});
-    substatement(s.body(), b);
-    jump_targets.resize(jump_targets.size() - 1);
-    case_labels.resize(case_base);
-    case_base = outer_base;
-    case_next = outer_next;
-    b.place(exit);
-    destroy_live(mark, b);
-    live.resize(mark);
-}
-
-/* [stmt.jump]/2: on exit from the loop's or switch's scopes, their live
-   objects are destroyed; then the jump */
-void Lowering::jump_out(bool is_break, FunctionBuilder &b)
-{
-    for (uint32_t i = jump_targets.size(); i > 0; i--) {
-        const JumpTarget &target = jump_targets[i - 1];
-        if (!is_break && !target.continues)
-            continue;
-        destroy_live(target.mark, b);
-        if (is_break)
-            b.branch(target.break_to);
-        else
-            b.branch(target.continue_to);
-        return;
-    }
-}
-
-/* [stmt.select]/2: "The substatement in a selection-statement (each
-   substatement, in the else form of the if statement) implicitly defines
-   a block scope": its objects end with it */
-void Lowering::substatement(Statement s, FunctionBuilder &b)
-{
-    uint32_t mark = live.size();
-    statement(s, b);
-    if (!b.is_terminated())
-        destroy_live(mark, b);
-    live.resize(mark);
 }
 
 /* [basic.stc.auto]: a local variable's object, a slot of its scalar (an
@@ -900,25 +742,16 @@ void Lowering::destroy(Class c, Value at, FunctionBuilder &b)
         call_constructor(implicit_member(c, true), at, b);
 }
 
-void Lowering::destroy_live(uint32_t mark, FunctionBuilder &b)
-{
-    for (const LiveObject &l :
-         std::views::reverse(std::views::drop(live, mark)))
-        destroy(l.of, l.at, b);
-}
-
 /* [class.temporary]/4: the temporaries made since `mark` destroyed, in
    the reverse order of their construction ([class.temporary]/5) */
 void Lowering::end_full_expression(uint32_t mark, FunctionBuilder &b)
 {
-    if (!b.is_terminated())
-        destroy_live(mark, b);
-    live.resize(mark);
+    end_scope(mark, b);
 }
 
 void Lowering::leave(FunctionBuilder &b)
 {
-    destroy_live(0, b);
+    destroy_live(0, live.size(), b);
     if (lowered && lowered->name().is_destructor())
         destroy_subobjects(*lowered->object_class(), *this_value, b);
 }
@@ -1130,8 +963,7 @@ static bool constant_layout(const Lowering &lowering, Type type,
 
 /* [dcl.array]: a local array's object, uninitialized: of constant bound
    a slot of the frame; [ext:clang_vla] of a run-time bound, its bound
-   evaluated here and the bytes taken from the stack (as the old
-   vir-build's variable_array: a stack_save before the block's first) */
+   evaluated here and the bytes taken from the stack */
 void Lowering::local_array(Variable v, ArrayType array, FunctionBuilder &b)
 {
     if (!trivially_destructible(v.type())) {
@@ -1168,8 +1000,9 @@ void Lowering::local_array(Variable v, ArrayType array, FunctionBuilder &b)
     Value bytes = b.binary(
         codegen::gen::Binary::Mul, count,
         b.integer(vir::Type::I64, static_cast<int64_t>(element)), false, false);
-    if (!block_stack)
-        block_stack = b.stack_save();
+    /* ([ext:clang_vla]: the array ends with its block, or a jump past
+       it) */
+    live.append({.of = none_value, .at = b.stack_save()});
     locals[v.index()] = b.stack_allocate(bytes);
 }
 
@@ -1322,10 +1155,11 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b)
     case BuiltinId::Alloca:
         /* [ext:clang_vla]: a variable length array's end gives the stack
            back, a later alloca's block with it */
-        if (block_stack || enclosing_block_stack)
-            refuse(e.where(), "expr",
-                   "lowering __builtin_alloca where a variable length array "
-                   "is in scope");
+        for (const LiveObject &object : live)
+            if (!object.of)
+                refuse(e.where(), "expr",
+                       "lowering __builtin_alloca where a variable length "
+                       "array is in scope");
         return b.stack_allocate(arguments[0]);
     case BuiltinId::MemCmp:
     case BuiltinId::MemChr:

@@ -198,14 +198,15 @@ class Context : public Diagnostics
     /* the index the next declaration will have: those made from here on
        compare greater or equal */
     DeclarationIndex next_declaration() const;
+    LabelIndex next_label() const;
     /* [stmt.break]/1, [stmt.cont]/1, [stmt.switch]/2: the statements
        being analysed a break, a continue or a case label is in */
     struct Nesting {
         uint32_t loops = 0;
         uint32_t breakable = 0;
-        /* a case label here belongs to the innermost switch, directly
-           (in its body, not in a nested if or loop) */
-        bool case_here = false;
+        /* [expr.const]/13: in an immediate function context ([ext:cxx23]
+           if consteval) */
+        bool immediate = false;
         /* the innermost switch's promoted condition's type */
         Optional<Type> switch_type;
         /* the scope its body is entered from ([stmt.dcl]/3) */
@@ -219,6 +220,34 @@ class Context : public Diagnostics
         Optional<Declaration> member_defined;
     };
     Nesting nesting;
+    /* [stmt.label]: the label of this name visible here, if one is
+       declared or used in the function so far; one made, of the function
+       or (`local`, [ext:gnu_local_labels]) of this block; its labeled
+       statement met, here; named by a goto or, its address taken, && */
+    Optional<Label> find_label(Name name) const;
+    Label make_label(Name name, Location at, bool local);
+    void place_label(Label label, Location at);
+    void use_label(Label label, bool address);
+    /* [ext:gnu_statement_expressions]: jumps may not enter this scope */
+    void restrict_entry(ScopeEntry entry);
+    /* [stmt.dcl]/3: the jumps of the function's body so far, checked when
+       its last statement is met (labels.cpp) */
+    struct PendingJump {
+        Location at;
+        Scope from;
+        /* the declarations made before it precede this */
+        DeclarationIndex before;
+        /* none: a computed goto's */
+        Optional<Label> to;
+        /* an asm goto's */
+        bool assembly = false;
+    };
+    OwnedArray<PendingJump> pending_jumps;
+    /* the function's first jump, and first label, of them and of the
+       labels made */
+    uint32_t first_jump = 0;
+    OwnedArray<Label> function_labels;
+    uint32_t first_label = 0;
     /* [basic.scope.pdecl]/1: a variable whose placeholder type its
        initializer, being analysed, deduces: its name, declared before the
        initializer, in `scope` ([dcl.spec.auto]/11) */
@@ -690,11 +719,21 @@ class FunctionScope
     FunctionScope(Context &context, Type return_type, ParameterList parameters,
                   Optional<Function> function, ParameterList names)
         : returns(context.return_type), function_(context.function_),
-          current(context.current), nesting(context.nesting, {})
+          current(context.current), nesting(context.nesting, {}),
+          jumps(context.first_jump, context.pending_jumps.size()),
+          labels(context.first_label, context.function_labels.size()),
+          entered(context)
     {
         context.enter_function(return_type, parameters, names);
         context.function_ = function;
     }
+    ~FunctionScope()
+    {
+        entered.pending_jumps.resize(entered.first_jump);
+        entered.function_labels.resize(entered.first_label);
+    }
+    FunctionScope(const FunctionScope &) = delete;
+    FunctionScope &operator=(const FunctionScope &) = delete;
 
   private:
     Restore<Optional<Type>> returns;
@@ -702,6 +741,8 @@ class FunctionScope
     Restore<Scope> current;
     /* (a function's body is in no loop nor switch) */
     Restore<Context::Nesting> nesting;
+    Restore<uint32_t> jumps, labels;
+    Context &entered;
 };
 
 /* [class.mem]/10: while it lives, a default member initializer of `of` is

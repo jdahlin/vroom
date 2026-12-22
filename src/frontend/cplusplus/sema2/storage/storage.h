@@ -375,6 +375,9 @@ struct Storage {
         /* If: [stmt.if]/2's constexpr if, its condition still
            value-dependent */
         bool constant{};
+        /* While, For: the init-statement is the condition's declaration,
+           made anew by each iteration ([stmt.while]/2) */
+        bool condition_declared{};
         Location where;
         /* Binary: the operands and the operator */
         struct Operands {
@@ -406,12 +409,26 @@ struct Storage {
                 Optional<ExpressionIndex> condition, increment;
                 StatementIndex body;
             } loop;
-            /* Case: its value in two halves, unless it is default */
+            /* Case: its value (none: default), the last of a range's, each
+               a Literal of the switch's type unless it is dependent */
             struct Labeled {
-                uint32_t low, high;
-                bool is_default;
+                Optional<ExpressionIndex> value, last;
                 StatementIndex statement;
             } labeled;
+            /* Label, Goto, LocalLabel: the label, and the statement after
+               it */
+            struct Marked {
+                LabelIndex label;
+                Optional<StatementIndex> statement;
+            } marked;
+            /* RangeFor: the for-range-initializer, the declared variable,
+               a DeclaredValue of its type as written, and the statement */
+            struct Ranged {
+                ExpressionIndex range;
+                DeclarationIndex variable;
+                ExpressionIndex declared;
+                StatementIndex body;
+            } ranged;
             /* StaticAssert: the condition, and the node of the
                static_assert-declaration its messages are made from */
             struct Assertion {
@@ -425,10 +442,12 @@ struct Storage {
                 VBUG("a statement's payload read as another kind's");
             return payload;
         }
-        /* of either of two kinds that share a payload */
-        const Payload &of(StatementKind expected, StatementKind or_) const
+        /* of any of the kinds that share a payload */
+        const Payload &of(StatementKind expected, StatementKind or_,
+                          StatementKind or_third) const
         {
-            if (kind != expected && kind != or_) [[unlikely]]
+            if (kind != expected && kind != or_ && kind != or_third)
+                [[unlikely]]
                 VBUG("a statement's payload read as another kind's");
             return payload;
         }
@@ -473,6 +492,20 @@ struct Storage {
         /* [namespace.def]/7: one of them is an inline namespace (its
            inline namespace set is searched with it) */
         bool inline_namespaces = false;
+        /* whether a jump may enter it */
+        ScopeEntry entry{};
+    };
+    /* [stmt.label]: a label of a function, or of a block that declares it
+       with __label__ */
+    struct LabelRecord {
+        Name name;
+        Location where;
+        /* its labeled statement's scope, and the first declaration made
+           after it; none: not met yet */
+        Optional<ScopeIndex> scope;
+        Optional<DeclarationIndex> before;
+        bool used = false;
+        bool address_taken = false;
     };
     struct NamespaceRecord {
         ScopeIndex members;
@@ -691,6 +724,8 @@ struct Storage {
     List<ExpressionIndex> expression_lists;
     Table<DeclarationIndex, DeclarationRecord> declarations;
     NameIndex names;
+    Table<LabelIndex, LabelRecord> labels;
+    LabelNames label_names;
     Table<FunctionRecordIndex, FunctionRecord> functions;
     Table<ParameterIndex, ParameterRecord> parameters;
     Table<VariableRecordIndex, VariableRecord> variables;

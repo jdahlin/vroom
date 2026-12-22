@@ -102,13 +102,8 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
         [&](GnuAsmStatement s) -> Result {
             return context.not_yet(s, "ext:gnu_asm", "an asm statement");
         },
-        [&](GnuLocalLabelDeclaration s) -> Result {
-            return context.not_yet(s, "ext:gnu_local_labels", "__label__");
-        },
-        [&](GnuComputedGoto s) -> Result {
-            return context.not_yet(s, "ext:gnu_computed_goto",
-                                   "a computed goto");
-        },
+        [&](GnuLocalLabelDeclaration s) -> Result { return local_labels(s); },
+        [&](GnuComputedGoto s) -> Result { return computed_goto(s); },
         [&](MicrosoftSehTryStatement s) -> Result {
             return context.not_yet(s, "ext:microsoft_seh", "__try");
         },

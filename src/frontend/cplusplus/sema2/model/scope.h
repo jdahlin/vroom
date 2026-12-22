@@ -23,6 +23,17 @@ enum class ScopeKind : uint8_t {
     Enumeration,        /* [basic.scope.enum] */
 };
 
+/* [stmt.dcl]/3, [stmt.if]/2, [ext:gnu_statement_expressions], [except.pre]:
+   a scope only control flowing through its statement enters, no jump to a
+   label in it */
+enum class ScopeEntry : uint8_t {
+    Free,
+    ConstexprIf,         /* a constexpr if's substatement */
+    StatementExpression, /* ({ ... }) */
+    Try,                 /* a try-block */
+    Handler,             /* its handlers */
+};
+
 class Class;
 
 class Scope : public Handle<ScopeIndex>
@@ -50,6 +61,8 @@ class Scope : public Handle<ScopeIndex>
     /* [basic.scope.block], [basic.scope.param]: a scope of a function's
        body, where a declaration declares a local entity ([basic.pre]/7) */
     bool is_block() const;
+    /* whether a jump may enter it */
+    ScopeEntry entry() const;
     /* the scope it is in; none for the global namespace */
     Optional<Scope> enclosing() const;
     /* the namespace, class or function whose region it is; none for the

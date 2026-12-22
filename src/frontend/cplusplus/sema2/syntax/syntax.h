@@ -193,12 +193,14 @@ inline SelectionParts selection_parts(SelectionStatement s)
  *         do statement while ( expression ) ;
  *         for ( init-statement condition_opt ; expression_opt ) statement
  *         for ( init-statement_opt for-range-declaration : for-range-initializer ) statement
- * its parts ({} for those it has not; a range-based for's only `range`
+ * its parts ({} for those it has not; a range-based for's: `range`, the
+ * for-range-declaration and the for-range-initializer;
  * and `body`) */
 struct IterationParts {
     StandardKeyword keyword = StandardKeyword::While;
     bool range = false;
     SyntaxElement init, condition, increment, body;
+    SyntaxElement range_declaration, range_initializer;
 };
 inline IterationParts iteration_parts(IterationStatement s)
 {
@@ -215,11 +217,15 @@ inline IterationParts iteration_parts(IterationStatement s)
         parts.condition = s[2];
         return parts;
     }
-    for (uint32_t i = 2; i < n; i++)
-        if (s[i].is(PreprocessingOpOrPunc::Colon))
+    for (uint32_t i = 3; i < n; i++)
+        if (s[i].is(PreprocessingOpOrPunc::Colon)) {
             parts.range = true;
-    if (parts.range)
-        return parts;
+            parts.range_declaration = s[i - 1];
+            parts.range_initializer = s[i + 1];
+            if (i > 3)
+                parts.init = s[2];
+            return parts;
+        }
     parts.init = s[2];
     uint32_t at = 3;
     if (!s[at].is(PreprocessingOpOrPunc::Semicolon))
@@ -235,12 +241,18 @@ inline IterationParts iteration_parts(IterationStatement s)
 struct LabelKind {
     StandardKeyword keyword = StandardKeyword::Goto;
     bool range = false;
-    /* a case label's constant-expression */
-    SyntaxElement value;
+    /* a case label's constant-expression, and a GNU case range's second */
+    SyntaxElement value, last;
+    /* its attribute-specifier-seq */
+    SyntaxElement attributes;
+    /* a label's identifier */
+    SyntaxElement identifier;
 };
 inline LabelKind label_kind(LabeledStatement s)
 {
     LabelKind kind;
+    kind.attributes = s.attribute_specifier_seq();
+    kind.identifier = s.identifier();
     for (uint32_t i = 0; i < s.size(); i++) {
         if (s[i].is(StandardKeyword::Case, StandardKeyword::Default) &&
             kind.keyword == StandardKeyword::Goto) {
@@ -248,7 +260,10 @@ inline LabelKind label_kind(LabeledStatement s)
             if (kind.keyword == StandardKeyword::Case)
                 kind.value = s[i + 1];
         }
-        kind.range |= s[i].is(PreprocessingOpOrPunc::Ellipsis);
+        if (s[i].is(PreprocessingOpOrPunc::Ellipsis)) {
+            kind.range = true;
+            kind.last = s[i + 1];
+        }
     }
     return kind;
 }
@@ -426,6 +441,33 @@ inline SyntaxElement deleted_message(FunctionBody body)
     if (body.size() == 6)
         return body[3];
     return {};
+}
+/* [stmt.goto]/1: the identifier of goto identifier ; */
+inline SyntaxElement goto_label(Jump jump)
+{
+    return jump[1];
+}
+/* [ext:gnu_labels_as_values]: the expression of goto * expression ; */
+inline SyntaxElement computed_goto_operand(GnuComputedGoto s)
+{
+    return s[2];
+}
+/* [ext:gnu_local_labels]: the identifiers of __label__ a, b ; appended to
+   `out` */
+template <typename Out>
+void local_label_identifiers(GnuLocalLabelDeclaration s, Out *out)
+{
+    for (SyntaxElement e : SyntaxRef(s).elements())
+        if (e.is_token() && e.is_identifier())
+            out->append(e);
+        else if (!e.is_token())
+            local_label_identifiers(GnuLocalLabelDeclaration(e), out);
+}
+/* [ext:gnu_statement_expressions]: the compound-statement of
+   ( compound-statement ) */
+inline CompoundStatement statement_expression_body(ParenthesizedOrThis e)
+{
+    return {e[1]};
 }
 /* return's expr-or-braced-init-list, {} without one */
 inline SyntaxElement return_operand(Jump jump)

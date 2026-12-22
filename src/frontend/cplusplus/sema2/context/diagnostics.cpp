@@ -64,6 +64,11 @@ void Diagnostics::warning(Location at, const char *group, const char *message)
     if (trapping)
         return;
     SourcePosition p = position(at);
+    if (!*group) {
+        dprintf(errfd, "%s:%u:%u: warning: %s\n", p.file_name, p.line, p.column,
+                message);
+        return;
+    }
     dprintf(errfd, "%s:%u:%u: warning: %s [-W%s]\n", p.file_name, p.line,
             p.column, message, group);
 }

@@ -6,8 +6,12 @@
  *         if constexpr_opt ( init-statement_opt condition ) statement else statement
  *         switch ( init-statement_opt condition ) statement
  */
+#include "../../context/expression-nodes.h"
 #include "../../context/statement-nodes.h"
 #include "statements.h"
+
+#include <array>
+#include <utility>
 #include "../../context/restore.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
@@ -18,9 +22,11 @@ namespace cplusplus::sema2
 /* [stmt.select]/2: "The substatement in a selection-statement (each
    substatement, in the else form of the if statement) implicitly defines
    a block scope" */
-Analysed<Statement> StatementRules::substatement(SyntaxElement written)
+Analysed<Statement> StatementRules::substatement(SyntaxElement written,
+                                                 ScopeEntry entry)
 {
     BlockScope block(context);
+    context.restrict_entry(entry);
     Context::Nesting inner = context.nesting;
     inner.controlled = context.scope();
     Restore<Context::Nesting> nesting(context.nesting, inner);
@@ -39,7 +45,7 @@ StatementRules::selection_statement(SelectionStatement written)
     if (parts.is_switch)
         return switch_statement(written, parts);
     if (parts.qualifier && !parts.qualifier.is(StandardKeyword::Constexpr))
-        return context.not_yet(parts.qualifier, "stmt.if", "if consteval");
+        return consteval_if(written, parts);
     BlockScope block(context);
     Optional<Statement> init;
     if (parts.init) {
@@ -50,39 +56,85 @@ StatementRules::selection_statement(SelectionStatement written)
     }
     Restore<bool> constant(context.constant_condition,
                            static_cast<bool>(parts.qualifier));
-    auto condition = bool_condition(parts.condition);
-    if (!condition)
-        return condition.failure();
-    /* (a case label in a substatement is not analysed yet) */
-    Context::Nesting inner = context.nesting;
-    inner.case_here = false;
+    auto analysed = condition(parts.condition);
+    if (!analysed)
+        return analysed.failure();
+    Expression tested = (*analysed).value;
+    /* /3: the condition's variable, as the init-statement's, is made once:
+       the init-statement is then in a block around the statement */
+    Optional<Statement> outer;
+    if (auto declared = (*analysed).declaration) {
+        outer = init;
+        init = declared;
+    }
     context.constant_condition = false;
-    Restore<Context::Nesting> nesting(context.nesting, inner);
-    auto then = substatement(parts.then);
+    ScopeEntry entry = ScopeEntry::Free;
+    if (parts.qualifier)
+        entry = ScopeEntry::ConstexprIf;
+    auto then = substatement(parts.then, entry);
     if (!then)
         return then.failure();
     Optional<Statement> otherwise;
     if (parts.otherwise) {
-        auto analysed = substatement(parts.otherwise);
-        if (!analysed)
-            return analysed.failure();
-        otherwise = *analysed;
+        auto second = substatement(parts.otherwise, entry);
+        if (!second)
+            return second.failure();
+        otherwise = *second;
     }
     Location at = context.location(written);
     if (!parts.qualifier)
-        return new (context) IfNode(at, init, *condition, *then, otherwise);
-    /* [stmt.if]/2: "the value of the converted condition is ... the other
-       substatement ... is a discarded statement" */
-    if (condition->is_value_dependent())
-        return new (context)
-            IfNode(at, init, *condition, *then, otherwise, true);
-    auto held = constexpr_if_value(*condition);
+        return after(at, outer,
+                     new (context) IfNode(at, init, tested, *then, otherwise));
+    /* [stmt.if]/2: "If the value of the converted condition is false, the
+       first substatement is a discarded statement, otherwise the second
+       substatement, if present, is a discarded statement." */
+    if (tested.is_value_dependent())
+        return after(at, outer,
+                     new (context)
+                         IfNode(at, init, tested, *then, otherwise, true));
+    auto held = constexpr_if_value(tested);
     if (!held)
         return held.failure();
     Optional<Statement> taken = otherwise;
     if (*held)
         taken = *then;
-    return constexpr_if_taken(at, init, taken);
+    return after(at, outer, constexpr_if_taken(at, init, taken));
+}
+
+/* [ext:cxx23], [stmt.if]/4 of C++23: if consteval: its first substatement
+   is executed in a manifestly constant-evaluated context, the second in
+   any other: an if of what __builtin_is_constant_evaluated() is */
+Analysed<Statement>
+StatementRules::consteval_if(SelectionStatement written,
+                             const syntax::SelectionParts &parts)
+{
+    Location at = context.location(written);
+    bool negated = !parts.qualifier.is(StandardKeyword::Consteval);
+    BlockScope block(context);
+    std::array<Optional<Statement>, 2> made;
+    std::array<SyntaxElement, 2> substatements = {parts.then, parts.otherwise};
+    for (uint32_t i = 0; i < 2; i++) {
+        if (!substatements[i])
+            continue;
+        Context::Nesting inner = context.nesting;
+        /* (the one constant evaluation executes is an immediate function
+           context) */
+        inner.immediate = inner.immediate || (i == 0) != negated;
+        Restore<Context::Nesting> nesting(context.nesting, inner);
+        auto analysed = substatement(substatements[i], ScopeEntry::ConstexprIf);
+        if (!analysed)
+            return analysed.failure();
+        made[i] = *analysed;
+    }
+    if (negated)
+        std::swap(made[0], made[1]);
+    if (!made[0])
+        made[0] =
+            Statement(new (context) ExpressionStatementNode(at, none_value));
+    Expression evaluated = new (context)
+        TypeTraitExpression(at, Type::fundamental(FundamentalType::Bool), 0,
+                            TypeTraitKind::IsConstantEvaluated, {});
+    return new (context) IfNode(at, none_value, evaluated, *made[0], made[1]);
 }
 
 Analysed<bool> StatementRules::constexpr_if_value(Expression condition)

@@ -242,7 +242,7 @@ SemaCXX/anonymous-struct.cpp	not-yet	class.union.anon
 SemaCXX/array-type-trait-with-template.cpp	not-yet	ext.clang
 SemaCXX/atomic-auto.cpp	not-yet	dcl.type.simple
 SemaCXX/atomic-constexpr.cpp	not-yet	ext.clang
-SemaCXX/attr-annotate-ast.cpp	not-yet	stmt.label
+SemaCXX/attr-annotate-ast.cpp	agree
 SemaCXX/attr-annotate.cpp	not-yet	expr.new
 SemaCXX/attr-exclude_from_explicit_instantiation.local-class.cpp	not-yet	dcl.attr.grammar
 SemaCXX/attr-malloc_span.cpp	not-yet	dcl.attr.grammar
@@ -427,7 +427,7 @@ SemaCXX/gh183887.cpp	agree
 SemaCXX/gh196469-default-member-init-lambda-capture.cpp	not-yet	expr.prim.lambda
 SemaCXX/gh53815.cpp	not-yet	basic.link
 SemaCXX/gh65522.cpp	not-yet	temp.names
-SemaCXX/gnu-constexpr-computed-goto.cpp	not-yet	ext:gnu_computed_goto
+SemaCXX/gnu-constexpr-computed-goto.cpp	not-yet	ext:gnu_label_address
 SemaCXX/has_unique_object_reps_no_unique_addr.cpp	not-yet	dcl.attr.nouniqueaddr
 SemaCXX/identical-type-primary-partial-specialization.cpp	not-yet	dcl.spec.auto
 SemaCXX/implicit-special-member-deprecated.cpp	not-yet	dcl.mptr
@@ -915,8 +915,8 @@ src/test/cxx/sema/gram/over.over.template-id-target.cpp	not-yet	temp.names
 src/test/cxx/sema/gram/placeholder-member.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/static-member-no-init.cpp	not-yet	dcl.meaning
 src/test/cxx/sema/gram/stmt.ill-formed.cpp	not-yet	dcl.init.list
-src/test/cxx/sema/gram/stmt.label.attributes.cpp	not-yet	stmt.label
-src/test/cxx/sema/gram/stmt.well-formed.cpp	not-yet	stmt.pre
+src/test/cxx/sema/gram/stmt.label.attributes.cpp	agree
+src/test/cxx/sema/gram/stmt.well-formed.cpp	not-yet	expr.throw
 src/test/cxx/sema/gram/temp.arg.explicit-empty-pack.cpp	not-yet	expr.unary
 src/test/cxx/sema/gram/temp.arg.nontype.pointer-to-member.cpp	not-yet	dcl.decl
 src/test/cxx/sema/gram/temp.class.attribute-declaration.cpp	agree

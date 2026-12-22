@@ -214,9 +214,62 @@ DeclarationIndex Context::next_declaration() const
     return storage.declarations.next();
 }
 
+LabelIndex Context::next_label() const
+{
+    return storage.labels.next();
+}
+
 void Context::enter_block()
 {
     current = Scope(storage, region(none_value, ScopeKind::Block));
+}
+
+/* [stmt.label]/1: a label's scope is its function, from the function's
+   parameter scope inwards, unless a block declares it */
+Optional<Label> Context::find_label(Name name) const
+{
+    for (Optional<Scope> s = current; s; s = s->enclosing()) {
+        if (auto found = storage.label_names.first(s->index(), name))
+            return Label(storage, *found);
+        if (s->kind() != ScopeKind::Block)
+            return none_value;
+    }
+    return none_value;
+}
+
+Label Context::make_label(Name name, Location at, bool local)
+{
+    Scope region = current;
+    if (!local)
+        while (region.kind() == ScopeKind::Block)
+            region = *region.enclosing();
+    Label made(storage, storage.labels.append({.name = name,
+                                               .where = at,
+                                               .scope = none_value,
+                                               .before = none_value}));
+    storage.label_names.add(region.index(), name, made.index());
+    function_labels.append(made);
+    return made;
+}
+
+void Context::place_label(Label label, Location at)
+{
+    Storage::LabelRecord &record = storage.labels[label.index()];
+    record.where = at;
+    record.scope = current.index();
+    record.before = storage.declarations.next();
+}
+
+void Context::use_label(Label label, bool address)
+{
+    Storage::LabelRecord &record = storage.labels[label.index()];
+    record.used = true;
+    record.address_taken = record.address_taken || address;
+}
+
+void Context::restrict_entry(ScopeEntry entry)
+{
+    storage.scopes[current.index()].entry = entry;
 }
 
 Context::Context(TokenStream &tokens, int errfd)

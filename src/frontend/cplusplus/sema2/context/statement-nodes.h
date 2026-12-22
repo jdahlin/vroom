@@ -114,16 +114,63 @@ struct LoopNode : StatementNode {
     }
 };
 
-/* [stmt.label]: a case label of `value` (none: default) */
+/* [stmt.while], [stmt.for]: a loop (`kind` While or For) whose condition is
+   the declaration `declared`, made by each iteration, of the value
+   `condition` */
+struct ConditionLoopNode : LoopNode {
+    ConditionLoopNode(StatementKind kind, Location at, Statement declared,
+                      Expression condition, Optional<Expression> increment,
+                      Statement body)
+        : LoopNode(kind, at, declared, condition, increment, body)
+    {
+        record.condition_declared = true;
+    }
+};
+
+/* [stmt.ranged]: a template's, of the type-dependent `range`; `written`
+   a DeclaredValue of the type the variable is declared with */
+struct RangeForNode : StatementNode {
+    RangeForNode(Location at, Expression range, Variable variable,
+                 Expression written, Statement body)
+        : StatementNode(at, StatementKind::RangeFor, {.operand = none_value})
+    {
+        record.payload.ranged = {.range = range.index(),
+                                 .variable = variable.index(),
+                                 .declared = written.index(),
+                                 .body = body.index()};
+    }
+};
+
+/* [stmt.label]: a case label of `value` (none: default), to `last` when it
+   is a GNU case range */
 struct CaseNode : StatementNode {
-    CaseNode(Location at, Optional<uint64_t> value, Statement labeled)
-        : StatementNode(
-              at, StatementKind::Case,
-              {.labeled = {.low = static_cast<uint32_t>(value.value_or(0)),
-                           .high =
-                               static_cast<uint32_t>(value.value_or(0) >> 32),
-                           .is_default = !value,
-                           .statement = labeled.index()}})
+    CaseNode(Location at, Optional<Expression> value, Optional<Expression> last,
+             Statement labeled)
+        : StatementNode(at, StatementKind::Case,
+                        {.labeled = {.value = index_of(value),
+                                     .last = index_of(last),
+                                     .statement = labeled.index()}})
+    {
+    }
+};
+
+/* [stmt.label], [ext:gnu_local_labels], [stmt.goto]: `kind` Label or
+   LocalLabel, before `labeled`, or Goto */
+struct LabelNode : StatementNode {
+    LabelNode(StatementKind kind, Location at, Label label,
+              Optional<Statement> labeled)
+        : StatementNode(at, kind,
+                        {.marked = {.label = label.index(),
+                                    .statement = index_of(labeled)}})
+    {
+    }
+};
+
+/* [ext:gnu_labels_as_values]: goto * target */
+struct ComputedGotoNode : StatementNode {
+    ComputedGotoNode(Location at, Expression target)
+        : StatementNode(at, StatementKind::ComputedGoto,
+                        {.operand = target.index()})
     {
     }
 };

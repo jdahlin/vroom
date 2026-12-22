@@ -23,31 +23,68 @@ class StatementRules
     Analysed<bool> constexpr_if_value(Expression condition);
     Statement constexpr_if_taken(Location at, Optional<Statement> init,
                                  Optional<Statement> taken);
+    /* what an instantiation makes again of its pattern's statements
+       ([temp.inst]) */
+    /* [stmt.switch]/2 */
+    Analysed<Expression> switch_condition(Location at, Expression condition);
+    Context::Nesting switch_nesting(Type type);
+    Analysed<Expression> case_constant(Expression written, Type type);
+    Checked distinct_cases(Statement body, Type type);
+    Checked jump_into_scope(Location written);
+    /* [stmt.label], [stmt.goto] (labels.cpp) */
+    Label label_named(Name name, Location at, bool address);
+    Analysed<Label> placed_label(Name name, Location at);
+    Statement jump_to(Location at, Label to);
+    Analysed<Statement> jump_through(Location at, Expression target);
+    Checked check_jumps();
 
   private:
+    Checked jump_allowed(const Context::PendingJump &jump, Label to);
+    Analysed<Statement> identifier_label(LabeledStatement written,
+                                         const syntax::LabelKind &parts);
+    Analysed<Statement> goto_statement(syntax::Jump written);
+    Analysed<Statement> computed_goto(GnuComputedGoto written);
+    Analysed<Statement> local_labels(GnuLocalLabelDeclaration written);
     /* [stmt.jump] */
     Analysed<Statement> jump_statement(syntax::Jump written);
     /* [stmt.return] */
     Analysed<Statement> return_statement(syntax::Jump written);
     /* [stmt.select] */
     Analysed<Statement> selection_statement(SelectionStatement written);
-    Analysed<Statement> substatement(SyntaxElement written);
+    Analysed<Statement> substatement(SyntaxElement written,
+                                     ScopeEntry entry = ScopeEntry::Free);
+    Analysed<Statement> consteval_if(SelectionStatement written,
+                                     const syntax::SelectionParts &parts);
     Analysed<Statement> switch_statement(SelectionStatement written,
                                          syntax::SelectionParts parts);
-    Checked distinct_cases(Statement body, Type type);
     Analysed<Statement> labeled_statement(LabeledStatement written);
     /* [dcl.attr.grammar]/5: the attributes that appertain to a statement */
     Analysed<Statement> attributed_statement(AttributedStatement written);
     Checked fallthrough_precedes_label(Statement block, bool last);
     Checked fallthrough_not_last(Statement body);
     Failed fallthrough_misplaced(Statement fallthrough);
-    Checked jump_into_scope(LabeledStatement written);
-    Checked case_fits(SyntaxElement operand, Expression value,
-                      Type switch_type);
+    Checked case_fits(Location at, Expression value, Type switch_type);
     /* [stmt.iter] */
     Analysed<Statement> iteration_statement(IterationStatement written);
     Analysed<Statement> loop_body(SyntaxElement written);
+    Analysed<Statement>
+    range_for_statement(IterationStatement written,
+                        const syntax::IterationParts &parts);
+    /* [stmt.pre]/6 */
     Analysed<Expression> bool_condition(SyntaxElement written);
+    struct Condition {
+        /* of one that is a declaration, the variable's */
+        Optional<Statement> declaration;
+        Expression value;
+    };
+    Analysed<Condition> condition(SyntaxElement written);
+    struct ConditionVariable {
+        Statement declaration;
+        /* its name, an lvalue */
+        Expression named;
+    };
+    Analysed<ConditionVariable> condition_variable(SyntaxElement written);
+    Statement after(Location at, Optional<Statement> init, Statement statement);
     Analysed<Statement> break_or_continue(syntax::Jump written, bool is_break);
     /* [stmt.expr] */
     Analysed<Statement> expression_statement(ExpressionStatement written);

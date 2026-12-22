@@ -20,7 +20,7 @@ template <typename Tag> inline constexpr bool made_in_runs = false;
 
 template <typename I, typename Record> class Table;
 class DeclarationDetail;
-class NameIndex;
+template <typename Declared> class RegionNames;
 class TypeInterner;
 class ConstantAddress;
 
@@ -58,7 +58,7 @@ template <typename Tag> class Index
        declaration's detail (storage.h) */
     template <typename I, typename Record> friend class Table;
     friend class DeclarationDetail;
-    friend class NameIndex;
+    template <typename Declared> friend class RegionNames;
     friend class TypeInterner;
     friend class SpecializationKeys;
     friend class ConstantAddress;
@@ -86,6 +86,7 @@ using DeclarationIndex = Index<struct DeclarationTag>;
 using ScopeIndex = Index<struct ScopeTag>;
 using ExpressionIndex = Index<struct ExpressionTag>;
 using StatementIndex = Index<struct StatementTag>;
+using LabelIndex = Index<struct LabelTag>;
 struct ParameterTag;
 using ParameterIndex = Index<ParameterTag>;
 struct BaseTag;

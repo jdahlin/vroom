@@ -44,6 +44,10 @@ StatementRules::compound_statement(syntax::CompoundStatement written)
         new (context) CompoundNode(context.location(written), statements);
     if (Checked checked = fallthrough_precedes_label(compound, false); !checked)
         return checked.failure();
+    /* (the function's body, directly in its parameters' scope) */
+    if (context.scope().enclosing()->kind() == ScopeKind::FunctionParameters)
+        if (Checked checked = check_jumps(); !checked)
+            return checked.failure();
     return compound;
 }
 

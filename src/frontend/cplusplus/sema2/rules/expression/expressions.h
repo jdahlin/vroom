@@ -92,6 +92,8 @@ class ExpressionRules
   private:
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
     friend class Substitution;
+    /* [stmt.ranged]: the operators and calls it is written with */
+    friend class RangeForRules;
     /* (a constructor's call passes its arguments as a call does) */
     friend class InitializationRules;
     friend class DeclarationRules;
