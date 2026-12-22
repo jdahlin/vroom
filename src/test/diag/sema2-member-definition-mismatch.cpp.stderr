@@ -1,0 +1,8 @@
+sema2-member-definition-mismatch.cpp:7:31: error: too few template parameter lists in the definition of the member template 'g' [temp.mem]
+sema2-member-definition-mismatch.cpp:8:50: error: out-of-line definition of 'g' does not match any declaration in 'A' [dcl.meaning]
+sema2-member-definition-mismatch.cpp:9:25: error: nested name specifier 'A<type-parameter-0-0 *>' does not refer into a class template or partial specialization [temp.mem.func]
+sema2-member-definition-mismatch.cpp:13:28: error: out-of-line definition of 'g' does not match any declaration in 'C' [dcl.meaning]
+sema2-member-definition-mismatch.cpp:21:26: error: expected the class name after '~' to name a destructor [class.dtor]
+sema2-member-definition-mismatch.cpp:22:26: error: a constructor's declarator-id shall not be a template-id [class.ctor]
+sema2-member-definition-mismatch.cpp:23:61: error: a redeclaration of 'B' with another number of template parameters [temp.over.link]
+sema2-member-definition-mismatch.cpp:25:25: error: a member defined outside a class template that has no definition [temp.mem.func]

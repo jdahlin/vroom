@@ -1250,6 +1250,8 @@ void DeclarationRules::templated_simple_declaration(
     /* [temp.static]/1, [temp.mem]/1: outside its class or namespace, in
        its region */
     Scope around = context.scope();
+    /* ([temp.class.spec]/1: a template-id as the declarator-id) */
+    Restore<bool> template_ids(instantiating, true);
     if (id) {
         auto nominated = declarator_qualifier(id);
         if (!nominated)
@@ -1259,8 +1261,6 @@ void DeclarationRules::templated_simple_declaration(
     }
     EnteredScope in_head(context, around);
     Restore<bool> qualified(qualified_declarator, static_cast<bool>(id));
-    /* ([temp.class.spec]/1: a template-id as the declarator-id) */
-    Restore<bool> template_ids(instantiating, true);
     auto meaning = declarator(parts.declarator, *type);
     access.collected();
     if (!meaning || !return_placeholder(specifiers, *meaning))
@@ -1891,6 +1891,11 @@ Analysed<Template> DeclarationRules::template_named(
         return context.ill_formed(id, "basic.scope.declarative",
                                   "redefinition as a different kind of "
                                   "entity");
+    if (earlier->parameter_count() != parameters.size())
+        return context.ill_formed(id, "temp.over.link",
+                                  "a redeclaration of '{}' with another "
+                                  "number of template parameters",
+                                  name);
     if (same_template_head(*earlier, parameters) != Equivalence::Same)
         return context.not_yet(id, "temp.over.link",
                                "a redeclaration with another template-head");

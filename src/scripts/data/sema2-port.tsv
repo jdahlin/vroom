@@ -3341,47 +3341,47 @@ sema/template/function-template.cpp:SemanticAnalysis::hold_template_defaults	16	
 sema/template/function-template.cpp:SemanticAnalysis::template_parameters_renamed	92	templates	unclassified
 sema/template/function-template.cpp:SemanticAnalysis::writes_lambda	27	templates	unclassified
 sema/template/function-template.cpp:conversion_has_placeholder	13	templates	unclassified
-sema/template/member-definition.cpp:Qualification::Qualification	17	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::bind_renamed_parameters	14	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::define_member_class_template_of	108	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::define_member_of_member_class	105	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::define_member_template	53	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::define_member_template_of	245	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::define_plain_member_template	10	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::define_template_member	355	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::defined_special_member	18	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::dependent_name_without_typename	29	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::ignore_partial_specializations	9	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_class_definition	17	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_class_function_unjudged	44	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_class_holder	21	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_class_of_member_template	23	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_definition_of_template	673	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_definition_owner	10	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_definition_qualifier	14	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_definition_unsupported	21	templates	unclassified
+sema/template/member-definition.cpp:Qualification::Qualification	17	templates	obsolete		token-level helper
+sema/template/member-definition.cpp:SemanticAnalysis::bind_renamed_parameters	14	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::define_member_class_template_of	108	templates	replaced	rules/template/template-declaration.cpp rules/declaration/function-definition.cpp rules/template/partial-specialization.cpp	function_template_named, template_named: mismatch, default arguments, exception specification, redefinition, a member class template specialized for one specialization
+sema/template/member-definition.cpp:SemanticAnalysis::define_member_of_member_class	105	templates	replaced	rules/template/instantiation.cpp rules/template/substitution.cpp	the pattern's members are defined where written and instantiated with their class's; explicit specializations win by Explicitly::Specialized; probed with nested member templates
+sema/template/member-definition.cpp:SemanticAnalysis::define_member_template	53	templates	replaced	rules/template/instantiation.cpp rules/template/substitution.cpp	the pattern's members are defined where written and instantiated with their class's; explicit specializations win by Explicitly::Specialized; probed with nested member templates
+sema/template/member-definition.cpp:SemanticAnalysis::define_member_template_of	245	templates	replaced	rules/template/template-declaration.cpp rules/declaration/function-definition.cpp rules/template/partial-specialization.cpp	function_template_named, template_named: mismatch, default arguments, exception specification, redefinition, a member class template specialized for one specialization
+sema/template/member-definition.cpp:SemanticAnalysis::define_plain_member_template	10	templates	replaced	rules/template/template-declaration.cpp rules/declaration/function-definition.cpp rules/template/partial-specialization.cpp	function_template_named, template_named: mismatch, default arguments, exception specification, redefinition, a member class template specialized for one specialization
+sema/template/member-definition.cpp:SemanticAnalysis::define_template_member	355	templates	replaced	rules/template/instantiation.cpp rules/template/substitution.cpp	the pattern's members are defined where written and instantiated with their class's; explicit specializations win by Explicitly::Specialized; probed with nested member templates
+sema/template/member-definition.cpp:SemanticAnalysis::defined_special_member	18	templates	replaced	rules/template/instantiation.cpp rules/template/substitution.cpp	the pattern's members are defined where written and instantiated with their class's; explicit specializations win by Explicitly::Specialized; probed with nested member templates
+sema/template/member-definition.cpp:SemanticAnalysis::dependent_name_without_typename	29	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::ignore_partial_specializations	9	templates	replaced	rules/template/template-declaration.cpp rules/declaration/function-definition.cpp rules/template/partial-specialization.cpp	function_template_named, template_named: mismatch, default arguments, exception specification, redefinition, a member class template specialized for one specialization
+sema/template/member-definition.cpp:SemanticAnalysis::member_class_definition	17	templates	replaced	rules/template/instantiation.cpp rules/template/substitution.cpp	the pattern's members are defined where written and instantiated with their class's; explicit specializations win by Explicitly::Specialized; probed with nested member templates
+sema/template/member-definition.cpp:SemanticAnalysis::member_class_function_unjudged	44	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::member_class_holder	21	templates	replaced	rules/template/member-definition.cpp rules/declaration/declarator.cpp	member_region, declarator_qualifier
+sema/template/member-definition.cpp:SemanticAnalysis::member_class_of_member_template	23	templates	replaced	rules/template/member-definition.cpp rules/declaration/declarator.cpp	member_region, declarator_qualifier
+sema/template/member-definition.cpp:SemanticAnalysis::member_definition_of_template	673	templates	partial	rules/template/member-definition.cpp rules/template/template-declaration.cpp	member_region, own_head, defined_class, head_scope, static_member_definition; cases probed. Missing: member enumeration defined outside its class
+sema/template/member-definition.cpp:SemanticAnalysis::member_definition_owner	10	templates	replaced	rules/template/instantiation.cpp rules/template/substitution.cpp	the pattern's members are defined where written and instantiated with their class's; explicit specializations win by Explicitly::Specialized; probed with nested member templates
+sema/template/member-definition.cpp:SemanticAnalysis::member_definition_qualifier	14	templates	replaced	rules/template/member-definition.cpp rules/declaration/declarator.cpp	member_region, declarator_qualifier
+sema/template/member-definition.cpp:SemanticAnalysis::member_definition_unsupported	21	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
 sema/template/member-definition.cpp:SemanticAnalysis::member_enum_head_match	37	templates	missing		a qualified enum-head-name is refused outside an explicit specialization
-sema/template/member-definition.cpp:SemanticAnalysis::member_name_pair	32	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_template_specialized	11	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_writes_name	23	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::nested_member_class	15	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_constructor_template_id	23	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_destructor_mismatch	20	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_member	15	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_member_class_function	13	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_nested	53	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_partial_member	14	templates	unclassified
+sema/template/member-definition.cpp:SemanticAnalysis::member_name_pair	32	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::member_template_specialized	11	templates	replaced	rules/template/template-declaration.cpp rules/declaration/function-definition.cpp rules/template/partial-specialization.cpp	function_template_named, template_named: mismatch, default arguments, exception specification, redefinition, a member class template specialized for one specialization
+sema/template/member-definition.cpp:SemanticAnalysis::member_writes_name	23	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::nested_member_class	15	templates	replaced	rules/template/instantiation.cpp rules/template/substitution.cpp	the pattern's members are defined where written and instantiated with their class's; explicit specializations win by Explicitly::Specialized; probed with nested member templates
+sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_constructor_template_id	23	templates	replaced	rules/declaration/declarator.cpp rules/declaration/function-definition.cpp	ported diagnostics, tested
+sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_destructor_mismatch	20	templates	replaced	rules/declaration/declarator.cpp rules/declaration/function-definition.cpp	ported diagnostics, tested
+sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_member	15	templates	replaced	rules/template/member-definition.cpp rules/declaration/declarator.cpp	member_region, declarator_qualifier
+sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_member_class_function	13	templates	replaced	rules/template/member-definition.cpp rules/declaration/declarator.cpp	member_region, declarator_qualifier
+sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_nested	53	templates	replaced	rules/template/member-definition.cpp rules/declaration/declarator.cpp	member_region, declarator_qualifier
+sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_partial_member	14	templates	replaced	rules/template/member-definition.cpp rules/declaration/declarator.cpp	member_region, declarator_qualifier
 sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_variable_member	80	templates	replaced	rules/template/member-definition.cpp	members defined outside their templates declared through the ordinary rules
-sema/template/member-definition.cpp:SemanticAnalysis::parameter_names_after_declarator	23	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::parameters_renamed	13	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::plain_class_nominated	34	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::record_renamed_parameters	31	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::record_template_member	53	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::recorded_as	7	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::renames_parameters	9	templates	unclassified
+sema/template/member-definition.cpp:SemanticAnalysis::parameter_names_after_declarator	23	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::parameters_renamed	13	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::plain_class_nominated	34	templates	replaced	rules/template/member-definition.cpp rules/declaration/declarator.cpp	member_region, declarator_qualifier
+sema/template/member-definition.cpp:SemanticAnalysis::record_renamed_parameters	31	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::record_template_member	53	templates	replaced	rules/template/template-declaration.cpp rules/declaration/function-definition.cpp rules/template/partial-specialization.cpp	function_template_named, template_named: mismatch, default arguments, exception specification, redefinition, a member class template specialized for one specialization
+sema/template/member-definition.cpp:SemanticAnalysis::recorded_as	7	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
+sema/template/member-definition.cpp:SemanticAnalysis::renames_parameters	9	templates	obsolete		template parameters are positions, not rebound names; no token scans or analysis records; typename omission is C++17 only, which sema2 does not analyse
 sema/template/member-definition.cpp:SemanticAnalysis::written_enum_head	29	templates	missing		a qualified enum-head-name is refused outside an explicit specialization
-sema/template/member-definition.cpp:keyword_fundamental	87	templates	unclassified
-sema/template/member-definition.cpp:token_is_ellipsis	6	templates	unclassified
+sema/template/member-definition.cpp:keyword_fundamental	87	templates	missing	rules/declaration/enum-specifier.cpp	serves the member enum head comparison: a qualified enum-head-name is refused outside an explicit specialization
+sema/template/member-definition.cpp:token_is_ellipsis	6	templates	obsolete		token-level helper
 sema/template/member-template.cpp:SemanticAnalysis::allocation_template_form	42	templates	unclassified
 sema/template/member-template.cpp:SemanticAnalysis::bound_member_call	67	templates	unclassified
 sema/template/member-template.cpp:SemanticAnalysis::constructor_template_candidates	112	templates	unclassified
@@ -3471,7 +3471,7 @@ sema/template/specializations.cpp:SemanticAnalysis::deduce_declared_template_amo
 sema/template/specializations.cpp:SemanticAnalysis::defined_by_class_pattern	17	templates	missing	rules/template/explicit-specialization.cpp	serve member templates of member class templates and class-scope specializations in templates, both refused
 sema/template/specializations.cpp:SemanticAnalysis::explicit_instantiation	180	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
 sema/template/specializations.cpp:SemanticAnalysis::explicit_instantiation_target	32	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
-sema/template/specializations.cpp:SemanticAnalysis::explicit_specialization	614	templates	partial	rules/template/explicit-specialization.cpp	written in a class template: refused (rules/class/class-specifier.cpp), needs the specialization kept with the template and substituted when a specialization's member template is specialized; a member template of a member class template for an implicit instantiation, and a member variable template's partial specialization for one: refused (member-definition.cpp)
+sema/template/specializations.cpp:SemanticAnalysis::explicit_specialization	614	templates	partial	rules/template/explicit-specialization.cpp	written in a class template: refused (rules/class/class-specifier.cpp), needs the specialization kept with the template
 sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiate_class	176	templates	replaced	rules/template/template-declaration.cpp rules/template/variable-template.cpp rules/template/instantiation.cpp	cases probed against clang: function definition, non-templated member class, undefined member (defined later or never), internal linkage, duplicates, order
 sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiated	41	templates	replaced	rules/template/template-declaration.cpp	Explicitly marked on each member by explicitly_instantiated_class; add_visibility
 sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiated_data_members	18	templates	replaced	rules/template/template-declaration.cpp	Explicitly marked on each member by explicitly_instantiated_class; add_visibility

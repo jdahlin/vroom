@@ -114,6 +114,12 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
                                 AttributeSubject::Function);
     if (!meaning)
         return meaning.failure();
+    /* [class.dtor]/1: a destructor's class-name is its class's */
+    if (!names_typeless(*meaning) && qualified_id &&
+        syntax::destructor_declarator_id(qualified_id))
+        return context.ill_formed(meaning->id, "class.dtor",
+                                  "expected the class name after '~' to "
+                                  "name a destructor");
     if (!names_typeless(*meaning))
         return context.not_yet(written, "class.ctor",
                                "a function definition without "
@@ -135,13 +141,20 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
     /* [temp.mem]/1: "A template can be declared within a class or class
        template; such a template is called a member template", defined
        outside it with a head of its own */
-    if (head)
+    if (head) {
+        bool templated = false, plain = false;
         for (Declaration d :
-             context.lookup_in(context.scope(), declared_name(meaning->id)))
-            if (d.as_template())
-                return context.not_yet(meaning->id, "temp.mem",
-                                       "a member template defined outside its "
-                                       "class");
+             context.lookup_in(context.scope(), declared_name(meaning->id))) {
+            templated = templated || d.as_template();
+            plain = plain || d.as_function();
+        }
+        if (templated && !plain)
+            return context.ill_formed(meaning->id, "temp.mem",
+                                      "too few template parameter lists in "
+                                      "the definition of the member template "
+                                      "'{}'",
+                                      declared_name(meaning->id));
+    }
 
     /* the function, perhaps declared before */
     Optional<Declaration> last = context.scope().last();

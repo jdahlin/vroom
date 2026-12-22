@@ -66,6 +66,21 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
     if (ConversionFunctionId conversion =
             syntax::conversion_declarator_id(written))
         identifier = conversion;
+    /* [class.ctor]/1: C::C<T> is no declarator-id of a constructor */
+    if (SimpleTemplateId id = syntax::template_declarator_id(written);
+        !identifier && id) {
+        ScratchFrame<SyntaxElement> names(context.scratch);
+        syntax::nested_name_components(written.nested_name_specifier(), &names);
+        if (!names.empty()) {
+            SyntaxElement last = names[names.size() - 1];
+            if (!last.is_token())
+                last = SimpleTemplateId(last).template_id().name();
+            if (context.name(last) == context.name(id.template_id().name()))
+                return context.ill_formed(id, "class.ctor",
+                                          "a constructor's declarator-id "
+                                          "shall not be a template-id");
+        }
+    }
     if (!identifier)
         return context.not_yet(written, "dcl.meaning",
                                "a qualified declarator-id of another "
@@ -150,10 +165,6 @@ Failed DeclarationRules::no_previous_declaration(SyntaxElement id,
             region = QualifiedRegion::global(here);
         return not_found_in(context, id, *region, "member");
     }
-    for (Declaration d : context.lookup_in(here, name))
-        if (d.as_template())
-            return context.not_yet(id, "temp.mem",
-                                   "a member template declared again");
     DiagnosticText written;
     context.format(written, "{}", name);
     if (ConversionFunctionId conversion = syntax::conversion_declarator_id(id))

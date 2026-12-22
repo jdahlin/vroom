@@ -74,6 +74,24 @@ DeclarationRules::member_region(NestedNameSpecifier written)
     context.deferred_access.resize(kept);
     if (!named)
         return named.failure();
+    /* /1: the arguments of a template without partial specializations are
+       its parameters */
+    if (named->dependent)
+        if (auto written_as = named->dependent->as_dependent_specialization()) {
+            Template of = context.specialization(*written_as).of();
+            if (!TemplateRules::origin(of).first_partial()) {
+                if (!of.pattern())
+                    return context.ill_formed(written, "temp.mem.func",
+                                              "a member defined outside a "
+                                              "class template that has no "
+                                              "definition");
+                return context.ill_formed(written, "temp.mem.func",
+                                          "nested name specifier '{}' does "
+                                          "not refer into a class template or "
+                                          "partial specialization",
+                                          *named->dependent);
+            }
+        }
     if (named->dependent)
         return context.not_yet(written, "temp.dep.type",
                                "a nested-name-specifier naming a template");
@@ -185,14 +203,14 @@ Scope DeclarationRules::head_scope(Scope target)
         levels++;
     own = levels > target.template_levels();
     for (auto head = heads; head; head = head->outer) {
-        for (uint32_t i = 0; i < head->parameters.size(); i++) {
-            TemplateParameter parameter = head->parameters[i];
+        for (TemplateParameter parameter : head->parameters) {
             if (!own && parameter.name &&
                 hidden_by_member(target, *parameter.name,
                                  parameter.position.depth))
                 parameter.name = none_value;
-            for (uint32_t k = 0; k < visible.size() && parameter.name; k++)
-                if (visible[k].name && *visible[k].name == *parameter.name)
+            for (TemplateParameter inner : visible)
+                if (parameter.name && inner.name &&
+                    *inner.name == *parameter.name)
                     parameter.name = none_value;
             visible.append(parameter);
         }
