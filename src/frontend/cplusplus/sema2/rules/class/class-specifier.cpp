@@ -1405,6 +1405,12 @@ void DeclarationRules::member_function_definition(
         if (!noreturn_declared(*meaning, written.attribute_specifier_seq(),
                                *befriended, true))
             return;
+        if (written.function_body().deleted()) {
+            (void)deleted_definition(
+                written.function_body(), *befriended,
+                !(befriended->where() == context.location(meaning->id)));
+            return;
+        }
         Function(*befriended).mark_inline(context);
         bodies->append({.function = *befriended,
                         .parameters = meaning->parameters,
@@ -1533,8 +1539,8 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
             return checked.failure();
         }
     if (name.is_operator())
-        if (Checked checked =
-                operator_function(id, name, parameters, true, static_);
+        if (Checked checked = operator_function(context.location(id), name,
+                                                parameters, true, static_);
             !checked) {
             context.drop_parameters(meaning.parameters);
             return checked.failure();

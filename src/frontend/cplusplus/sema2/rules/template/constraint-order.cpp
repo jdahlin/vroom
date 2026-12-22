@@ -217,6 +217,26 @@ bool ConstraintOrder::more_constrained(Template a, Template b)
     return subsumes(p, q) && !subsumes(q, p);
 }
 
+bool ConstraintOrder::at_least_as_constrained(Template a, Template b)
+{
+    Optional<Expression> ca = a.constraint();
+    Optional<Expression> cb = b.constraint();
+    if (!cb)
+        return true;
+    if (!ca)
+        return false;
+    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
+                                                context.equivalent_depths);
+    if (a.depth() != b.depth())
+        context.equivalent_depths =
+            Context::Depths{.a = a.depth(), .b = b.depth()};
+    /* (a's atoms are numbered first, so that b's are compared with them in
+       the order of the depths) */
+    uint32_t p = normalize(*ca, a.depth(), none_value);
+    uint32_t q = normalize(*cb, b.depth(), none_value);
+    return subsumes(p, q);
+}
+
 bool ConstraintOrder::more_constrained(Expression a, Expression b,
                                        uint16_t depth)
 {

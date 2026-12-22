@@ -354,6 +354,24 @@ Analysed<bool> Substitution::requirement(Expression pattern)
                                                     point);
 }
 
+Checked TemplateRules::parameter_constraints_hold(
+    Template parameter, const ScratchFrame<TemplateArgument> &arguments,
+    Location at)
+{
+    if (!parameter.constraint() || is_dependent(parameter, arguments))
+        return done;
+    UnexpandedPacks named;
+    named.every = true;
+    unexpanded_packs(context, *parameter.constraint(), named);
+    for (const UnexpandedPack &one : named)
+        if (one.parameter && one.parameter->depth != parameter.depth())
+            return context.not_yet(at, "temp.names",
+                                   "a constraint of a template "
+                                   "template-parameter that names an "
+                                   "enclosing template's parameter");
+    return constraints_hold(parameter, arguments.span(), at);
+}
+
 Checked TemplateRules::constraints_hold(
     Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
 {
@@ -380,6 +398,11 @@ Checked TemplateRules::constraints_hold(
         context.specialization(*Specializations(context)
                                     .written(of, arguments)
                                     .as_dependent_specialization());
+    if (of.parameter_position())
+        return context.ill_formed(at, "temp.names",
+                                  "constraints not satisfied for template "
+                                  "template parameter '{}' [with {}]",
+                                  of.name(), TemplateBindings{written});
     return context.ill_formed(at, "temp.names",
                               "constraints not satisfied for {} template "
                               "'{}' [with {}]",

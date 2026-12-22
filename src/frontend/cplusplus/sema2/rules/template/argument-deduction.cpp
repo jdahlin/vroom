@@ -12,6 +12,7 @@
 #include "class-deduction.h"
 #include "templates.h"
 #include "constraint-order.h"
+#include "../declaration/declarations.h"
 #include "../overload/overloaded-address.h"
 #include "../class/access.h"
 #include <string.h>
@@ -266,7 +267,13 @@ bool TemplateRules::more_specialized_conversion(Template a, Template b)
     bool as_b = conversion_as_specialized(b, a);
     if (as_a != as_b)
         return as_a;
-    return as_a && ConstraintOrder(context).more_constrained(a, b);
+    /* [temp.func.order]/6: by their constraints when the parameters and the
+       return types are the same alone */
+    return as_a && equivalent_parameters(a, b) == Equivalence::Same &&
+           equivalent(a.pattern()->as_function()->return_type(),
+                      b.pattern()->as_function()->return_type()) ==
+               Equivalence::Same &&
+           ConstraintOrder(context).more_constrained(a, b);
 }
 
 Analysed<Optional<Function>>
@@ -1281,6 +1288,19 @@ bool TemplateRules::more_specialized(Template a, Template b, uint32_t count,
     return ConstraintOrder(context).more_constrained(origin(a), origin(b));
 }
 
+/* [over.oper]/7, /10 of a specialization, whose template's parameters may
+   have been of any type; [impl.clang]: an error where substitution would
+   only fail */
+Checked TemplateRules::operator_specialization(Function made)
+{
+    for (Parameter parameter : made.parameters())
+        if (parameter.type.is_dependent())
+            return done;
+    Diagnostics::Reported reported(context);
+    return DeclarationRules(context).operator_function(
+        made.where(), made.name(), made.parameters(), false, false);
+}
+
 /* [temp.spec]/4: "An instantiated template specialization can be either
    implicitly instantiated for a given argument list or be explicitly
    instantiated"; [temp.inst]/1: its declaration first, the pattern's types
@@ -1342,6 +1362,13 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     Function made = context.declare_hidden_function(
         of.scope(), pattern.where(), pattern.name(), *returns, *parameters,
         declared.constexpr_kind);
+    if (pattern.name().is_operator() && !pattern.object_class() &&
+        !pattern.is_static_member())
+        if (Checked allowed = operator_specialization(made); !allowed) {
+            if (allowed.failure().why != Failure::Diagnosed)
+                return allowed.failure();
+            return Optional<Function>();
+        }
     if (declared.inline_)
         made.mark_inline(context);
     if (pattern.has_internal_linkage())
@@ -1352,6 +1379,9 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
         made.mark_static_member(context);
     if (pattern.is_constructor())
         made.mark_constructor_specialization(context);
+    /* ([temp.expl.spec]/10: not of one explicitly specialized) */
+    if (pattern.is_deleted() && !own)
+        made.mark_deleted(context);
     if (Checked explicit_ = instantiate_explicit(substitution, pattern, made);
         !explicit_)
         return explicit_.failure();

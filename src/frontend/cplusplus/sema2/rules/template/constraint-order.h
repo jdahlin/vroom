@@ -26,6 +26,8 @@ class ConstraintOrder
     }
     /* /3, of two templates whose parameters correspond */
     bool more_constrained(Template a, Template b);
+    /* /2, of templates of any depths */
+    bool at_least_as_constrained(Template a, Template b);
     /* ... of two functions that are no templates, by their trailing
        requires-clauses */
     bool more_constrained(Function a, Function b);

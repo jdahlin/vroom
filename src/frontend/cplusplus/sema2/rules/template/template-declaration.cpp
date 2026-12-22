@@ -307,6 +307,10 @@ Optional<MemberFunctionBody> DeclarationRules::member_function_template(
         d.requires_clause(), true);
     if (!declared)
         return none_value;
+    if (d.function_body().deleted()) {
+        (void)deleted_definition(d.function_body(), declared->function, false);
+        return none_value;
+    }
     return MemberFunctionBody{.function = declared->function,
                               .parameters = declared->parameters,
                               .body = d.function_body()};
@@ -1556,6 +1560,10 @@ void DeclarationRules::function_template_definition(
     if (!noreturn_declared(*meaning, written.attribute_specifier_seq(), pattern,
                            first))
         return;
+    if (written.function_body().deleted()) {
+        (void)deleted_definition(written.function_body(), pattern, !first);
+        return;
+    }
     /* [temp.res]/8: the definition is analysed once, into the pattern's
        body of dependent nodes ([temp.dep]) that each specialization's
        definition is instantiated from ([temp.inst]) */

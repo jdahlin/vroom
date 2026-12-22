@@ -1,6 +1,6 @@
 # PROGRAM	fate	subclause or error: src/test/cxx/run under -fsema2; vtest sema2-programs --bless
 abbreviated-function-template-pack	compiles
-abbreviated-function-template	not-yet	dcl.fct.def.delete
+abbreviated-function-template	compiles
 abi-mangle-compound-req-qualified	compiles
 abi-mangle-requires-inline-ns	compiles
 abi-tag-class-template	not-yet	abi:mangle.abi-tag
@@ -71,7 +71,7 @@ adl-class-template-name	compiles
 adl-enum-class-hidden-friend	compiles
 adl-function-beside-template	compiles
 adl-function-template-call	compiles
-adl-nontemplate-with-template	not-yet	dcl.fct.def.delete
+adl-nontemplate-with-template	compiles
 adl-operator-template	compiles
 adl-statement-nested-function-type	compiles
 adl-template-argument-namespaces	compiles
@@ -172,7 +172,7 @@ atomic-minmax-narrow	compiles
 atomic-objects	not-yet	dcl.type.simple
 atomic-of-uninstantiated-specialization	not-yet	ext.clang
 atomic-pointer-arithmetic	not-yet	ext.clang
-atomic-reference-arguments	not-yet	dcl.fct.def.delete
+atomic-reference-arguments	not-yet	ext.clang
 atomic-signal-fence	compiles
 atomic-type-layout	not-yet	ext.clang
 atomics.types.operations-scoped-enum	not-yet	ext.clang
@@ -194,7 +194,7 @@ auto-nttp-qualified-dependent-argument	not-yet	basic.lookup.qual
 auto-reference-to-variable-length-array	not-yet	expr.sizeof
 auto-return-operator-template	compiles
 auto-return-operator	compiles
-auto-return-overloads	not-yet	dcl.fct.def.delete
+auto-return-overloads	not-yet	conv.double
 auto-return-redeclaration	compiles
 auto-return-template	compiles
 auto-return	compiles
@@ -424,7 +424,7 @@ class.copy.assign-named-trivial	not-yet	class.qual
 class.copy.assign-nonconst-member-operator-unevaluated	compiles
 class.copy.assign-prvalue-left-operand	compiles
 class.copy.assign-template-members-braced	compiles
-class.copy.assign-template-not-viable-for-move	not-yet	dcl.fct.def.delete
+class.copy.assign-template-not-viable-for-move	compiles
 class.copy.assign-through-using	compiles
 class.copy.assign-trivial-beside-templates	not-yet	class.copy.assign
 class.copy.assign.defaulted-with-templates	compiles
@@ -782,7 +782,7 @@ ctad-copy-of-prvalue	compiles
 ctad-deduction-guide	compiles
 ctad-default-ctor	compiles
 ctad-guide-sfinae-too-few-args	compiles
-ctad-injected-class-name-in-constructor	not-yet	expr.pre
+ctad-injected-class-name-in-constructor	compiles
 ctad-lambda-argument	compiles
 ctor-beats-conversion-function	compiles
 ctor-braced-array-member	compiles
@@ -821,8 +821,8 @@ dcl.fct.def.default-ref-qualified-assignment	compiles
 dcl.fct.def.default-restricted-assignment	compiles
 dcl.fct.def.default.constexpr-dtor	compiles
 dcl.fct.def.default.nonpublic-move-ctor	compiles
-dcl.fct.def.delete-called-in-requires	not-yet	dcl.fct.def.delete
-dcl.fct.def.delete-sfinae	not-yet	dcl.fct.def.delete
+dcl.fct.def.delete-called-in-requires	compiles
+dcl.fct.def.delete-sfinae	compiles
 dcl.fct.def.general-by-value-parameter-instantiated-after-body	compiles
 dcl.fct.default-added-by-constructor-definition	compiles
 dcl.fct.default-added-out-of-class	compiles
@@ -956,9 +956,9 @@ default-args-merge-names	compiles
 default-argument-class-template-constructor	compiles
 default-argument-partial-specialization	compiles
 default-argument-renamed-member-template	not-yet	temp.expl.spec
-default-arguments	not-yet	expr.pre
+default-arguments	compiles
 default-constructor-template-member	compiles
-default-constructor-with-default-arguments	not-yet	expr.pre
+default-constructor-with-default-arguments	compiles
 default-member-initializer-constructed	compiles
 default-member-initializers	compiles
 default-template-argument-after-definition	compiles
@@ -1107,7 +1107,7 @@ explicit-specialization-constructor	not-yet	dcl.spec.auto
 explicit-specialization-declared	compiles
 explicit-specialization-member-definition	compiles
 explicit-specialization-member-template	compiles
-explicit-specialization-of-deleted-template	not-yet	dcl.fct.def.delete
+explicit-specialization-of-deleted-template	compiles
 explicit-specialization-overloaded-templates	compiles
 explicit-specialization-replaces-class-scope	not-yet	temp.expl.spec
 explicit-specialization-standard-attribute	compiles
@@ -1343,7 +1343,7 @@ friend-template-overload-set	not-yet	temp.friend
 friend-template-redeclared-after-definition	compiles
 friend-template-specialization-member	compiles
 friends	compiles
-func-order-equal-templates	not-yet	dcl.fct.def.delete
+func-order-equal-templates	compiles
 funcaddr-deduct-non-deduced-pack	compiles
 function-after-template	compiles
 function-pack-reference-pattern	compiles
@@ -1498,7 +1498,7 @@ intro.object.assign-empty-member	not-yet	dcl.attr.nouniqueaddr
 invoke-two-register-result	compiles
 is-assignable-unrelated-class	compiles
 is-constant-evaluated-const-initializer	compiles
-is-convertible-constructor-template	not-yet	dcl.fct.def.delete
+is-convertible-constructor-template	compiles
 is-pod-constructor-template	compiles
 is-trivial-template-ctor	compiles
 is-trivially-copyable-special-members	compiles
@@ -1527,7 +1527,7 @@ lambda-closures-by-context	compiles
 lambda-closures-in-templates	compiles
 lambda-constrained-and-defaulted-heads	compiles
 lambda-default-argument-in-specialization	compiles
-lambda-default-argument	not-yet	expr.pre
+lambda-default-argument	compiles
 lambda-default-member-initializer-substituted	compiles
 lambda-generic-calls	compiles
 lambda-generic-pack-discriminator	compiles
@@ -1625,7 +1625,7 @@ mangle-member-template-dependent-member	compiles
 mangle-member-template-own-value-param	compiles
 mangle-namespace-qualified-member	compiles
 mangle-pack-expansion-pattern-return-type	compiles
-mangle-parameter-in-parameter-type	not-yet	expr.pre
+mangle-parameter-in-parameter-type	not-yet	abi:mangle.function-param
 mangle-requires-alias-argument	compiles
 mangle-requires-arithmetic	compiles
 mangle-requires-call-of-class-static-member	compiles
@@ -2368,6 +2368,7 @@ sema2-default-template-arguments	compiles
 sema2-defaulted-access	compiles
 sema2-defaulted-copy	compiles
 sema2-defaulted	compiles
+sema2-deleted-function-templates	compiles
 sema2-deleted	compiles
 sema2-dependent-array-bound	compiles
 sema2-dependent-call-lookup	compiles
@@ -2416,6 +2417,7 @@ sema2-loops	compiles
 sema2-main-falls-off	compiles
 sema2-main-return	compiles
 sema2-mangle-compound	compiles
+sema2-mangle-template-template-constraints	compiles
 sema2-mangle-template-within-itself	compiles
 sema2-member-access	compiles
 sema2-member-alias	compiles
@@ -2870,7 +2872,7 @@ temp.inst-default-argument-specialization	compiles
 temp.inst-deferred-member-class-bodies	compiles
 temp.inst-deferred-specialization-required	compiles
 temp.inst-explicit-names-only	compiles
-temp.inst-ill-formed-leading-default-argument	not-yet	expr.pre
+temp.inst-ill-formed-leading-default-argument	compiles
 temp.inst-implicit-move-forwarding-ctor	not-yet	over.match.copy
 temp.inst-inherited-constructors-and-naming-class	compiles
 temp.inst-member-class-as-base	compiles

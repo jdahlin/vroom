@@ -646,6 +646,22 @@ void Mangler::write_parameter(TemplateParameterPosition position)
     writer.ordinal_underscore(encoded.index);
 }
 
+bool Mangler::same_constraint(Optional<Expression> a,
+                              Optional<Expression> b) const
+{
+    if (!a || !b)
+        return !a && !b;
+    return equivalent(context, *a, *b) == Equivalence::Same;
+}
+
+Optional<Expression>
+Mangler::constraint_of(const TemplateParameter &parameter) const
+{
+    if (!parameter.type_constraint)
+        return none_value;
+    return context.expression(*parameter.type_constraint);
+}
+
 /* whether the template template-parameter `parameter` declares the same
    parameters as its argument's template ([impl.clang]: the first of a
    pack's) */
@@ -660,11 +676,22 @@ bool Mangler::takes_parameters_of(Template parameter,
     Template given = context.named_template(argument);
     if (parameter.parameter_count() != given.parameter_count())
         return false;
+    /* (their constraints too, each written with its own parameters) */
+    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
+                                                context.equivalent_depths);
+    if (parameter.depth() != given.depth())
+        context.equivalent_depths =
+            Context::Depths{.a = parameter.depth(), .b = given.depth()};
+    if (!same_constraint(parameter.requires_clause(),
+                         given.origin().requires_clause()))
+        return false;
     for (uint32_t i = 0; i < parameter.parameter_count(); i++) {
         TemplateParameter a = parameter.parameter(i);
         TemplateParameter b = given.parameter(i);
         if (a.kind != b.kind || a.pack != b.pack ||
             (a.kind == TemplateParameterKind::NonType && a.type != b.type))
+            return false;
+        if (!same_constraint(constraint_of(a), constraint_of(b)))
             return false;
         if (a.kind == TemplateParameterKind::Template &&
             !takes_parameters_of(context.parameter_template(a),
@@ -675,15 +702,22 @@ bool Mangler::takes_parameters_of(Template parameter,
     return true;
 }
 
-/* [impl.clang] a <template-param-decl>: Ty of a type parameter, Tn <type>
-   of a non-type one, Tt <template-param-decl>* E of a template one, each Tp
-   before it of a pack */
+/* [impl.clang] a <template-param-decl>: Ty of a type parameter, or Tk
+   <type-constraint> of a constrained one, Tn <type> of a non-type one, Tt
+   <template-param-decl>* [Q <requires-clause expression>] E of a template
+   one, each Tp before it of a pack */
 void Mangler::template_param_decl(const TemplateParameter &parameter)
 {
     if (parameter.pack)
         writer.write(itanium::Terminal::TpPackParameterDecl);
     switch (parameter.kind) {
     case TemplateParameterKind::Type:
+        if (auto constraint = constraint_of(parameter)) {
+            Restore<bool> levels(in_constraint, true);
+            writer.write(itanium::Terminal::TkConstrainedParameterDecl);
+            concept_name(*constraint);
+            return;
+        }
         writer.write(itanium::Terminal::TyTypeParameterDecl);
         return;
     case TemplateParameterKind::NonType:
@@ -695,6 +729,13 @@ void Mangler::template_param_decl(const TemplateParameter &parameter)
         for (TemplateParameter own :
              context.parameter_template(parameter).parameters())
             template_param_decl(own);
+        if (auto clause =
+                context.parameter_template(parameter).requires_clause()) {
+            Restore<bool> levels(in_constraint, true);
+            writer.write(itanium::Terminal::QRequiresClause);
+            Restore<bool> head(in_template_head, true);
+            expression(*clause);
+        }
         writer.write(itanium::Terminal::EEnd);
         return;
     }

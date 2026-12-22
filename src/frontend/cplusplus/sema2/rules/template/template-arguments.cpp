@@ -603,8 +603,13 @@ Analysed<Type> DeclarationRules::template_id_type(SimpleTemplateId written,
         return **aliased;
     }
     /* [temp.arg.template]: a template template-parameter's, dependent */
-    if (of.parameter_position())
+    if (of.parameter_position()) {
+        if (Checked checked = TemplateRules(context).parameter_constraints_hold(
+                of, analysed, context.location(written));
+            !checked)
+            return checked.failure();
         return Specializations(context).written(of, analysed.span());
+    }
     if (TemplateRules(context).is_dependent(of, analysed))
         return TemplateRules(context).dependent_class(of, analysed.span());
     auto made = TemplateRules(context).class_specialization(

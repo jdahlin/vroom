@@ -1616,6 +1616,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             declared.mark_static_member(context);
         if (pattern.is_constructor())
             declared.mark_constructor_template_of(context, made);
+        if (pattern.is_deleted())
+            declared.mark_deleted(context);
         if (Checked explicit_ =
                 instantiate_explicit(substitution, pattern, declared);
             !explicit_)

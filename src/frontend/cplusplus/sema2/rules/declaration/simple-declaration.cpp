@@ -593,8 +593,8 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
             !checked)
             return checked.failure();
     if (name.is_operator())
-        if (Checked checked =
-                operator_function(id, name, parameters, member, false);
+        if (Checked checked = operator_function(context.location(id), name,
+                                                parameters, member, false);
             !checked)
             return checked.failure();
     LookupResult here = context.declarations_here(name);

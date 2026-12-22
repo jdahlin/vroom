@@ -136,6 +136,9 @@ class Mangler
     void write_parameter(TemplateParameterPosition position);
     void non_type_parameter_type(const TemplateParameter &parameter);
     void template_param_decl(const TemplateParameter &parameter);
+    bool same_constraint(Optional<Expression> a, Optional<Expression> b) const;
+    Optional<Expression>
+    constraint_of(const TemplateParameter &parameter) const;
     bool takes_parameters_of(Template parameter,
                              const TemplateArgument &argument) const;
     TemplateParameterPosition

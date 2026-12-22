@@ -508,6 +508,25 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
         auto found = argument(*position);
         if (found && found->kind != TemplateArgumentKind::Template)
             return invalid();
+        if (found && of.constraint()) {
+            ScratchFrame<TemplateArgument> own(context.scratch);
+            auto valid = substituted_arguments(written, own, 0, true);
+            if (valid && *valid)
+                valid = TemplateRules(context).arranged(of, own, point);
+            if (!valid)
+                return valid.failure();
+            if (!*valid)
+                return invalid();
+            Diagnostics::Trap trap(context);
+            Checked checked = TemplateRules(context).parameter_constraints_hold(
+                of, own, point);
+            if (!checked && checked.failure().why == Failure::Diagnosed) {
+                trap.answered();
+                return invalid();
+            }
+            if (!checked)
+                return checked.failure();
+        }
         if (found) {
             of = context.named_template(*found);
             named = of;

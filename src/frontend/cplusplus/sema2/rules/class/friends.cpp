@@ -272,8 +272,8 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
         return context.not_yet(id, "class.free",
                                "a friend allocation function");
     if (name.is_operator())
-        if (Checked checked =
-                operator_function(id, name, parameters, false, false);
+        if (Checked checked = operator_function(context.location(id), name,
+                                                parameters, false, false);
             !checked)
             return checked.failure();
     Scope target = enclosing_namespace(context.scope());

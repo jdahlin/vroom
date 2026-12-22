@@ -78,7 +78,7 @@ static bool class_or_enumeration(Type type)
    enumeration, or a reference to an enumeration"; /10: "Operator
    functions cannot have more or fewer parameters than the number
    required for the corresponding operator"; the messages are clang's */
-Checked DeclarationRules::operator_function(SyntaxElement id, Name name,
+Checked DeclarationRules::operator_function(Location id, Name name,
                                             ParameterList parameters,
                                             bool member, bool static_)
 {
@@ -114,6 +114,15 @@ Checked DeclarationRules::operator_function(SyntaxElement id, Name name,
                                       "type",
                                       name);
     }
+    /* /10: "An operator function cannot have default arguments
+       ([dcl.fct.default]), except where explicitly stated below" */
+    if (name.operator_token() != PreprocessingOpOrPunc::LeftParenthesis)
+        for (Parameter parameter : parameters)
+            if (parameter.has_default)
+                return context.ill_formed(parameter.where, "over.oper",
+                                          "parameter of overloaded '{}' "
+                                          "cannot have a default argument",
+                                          name);
     if (form.any_count)
         return done;
     /* (clang counts the object parameter) */

@@ -211,6 +211,11 @@ class TemplateRules
     Checked constraints_hold(Template of,
                              CheckedSpan<const TemplateArgument> arguments,
                              Location at);
+    /* ... of a template template-parameter's template-id */
+    Checked
+    parameter_constraints_hold(Template parameter,
+                               const ScratchFrame<TemplateArgument> &arguments,
+                               Location at);
     /* [temp.constr.decl]/3: whether the instantiated member or friend `f`
        satisfies the trailing requires-clause it was declared with (asked
        once; a pattern's is each instantiation's) */
@@ -239,6 +244,8 @@ class TemplateRules
     function_specialization(Template of,
                             CheckedSpan<const TemplateArgument> arguments,
                             Optional<SpecializationDeclared> own = {});
+    /* [over.oper]/7: that of an operator function's template */
+    Checked operator_specialization(Function made);
     /* its initializer checked and kept, or its default-initialization
        ([dcl.init]/12) */
     Checked initialized(Variable made, Expression value, Location at);

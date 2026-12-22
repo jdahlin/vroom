@@ -392,8 +392,10 @@ Analysed<Template> DeclarationRules::partial_specialization(
     context.set_obligations(partial);
     /* [temp.class.spec]/9.2: "The specialization shall be more specialized
        than the primary template": of the primary's own arguments, by its
-       constraints alone */
-    if (general && !ConstraintOrder(context).more_constrained(partial, of)) {
+       constraints alone, and in their order ([temp.func.order]/6: the
+       parameters of the same types) */
+    if (general &&
+        (!own || !ConstraintOrder(context).more_constrained(partial, of))) {
         Failed failed =
             context.ill_formed(id, "temp.class.spec",
                                "{} template partial specialization is not "

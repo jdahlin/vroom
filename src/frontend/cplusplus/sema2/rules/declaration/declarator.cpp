@@ -1202,13 +1202,14 @@ Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
 {
     Restore<Optional<Scope>> of(context.default_argument_of, context.scope());
     Restore<bool> analysing(context.in_default_argument, true);
-    auto value = ExpressionRules(context).expression(written);
-    if (!value || type.is_dependent() || value->is_type_dependent())
-        return value;
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Parameter,
                   .written = written,
                   .place = context.location(written)});
+    /* (an initializer-clause: a braced-init-list too) */
+    auto value = initialization.clause(written);
+    if (!value || type.is_dependent() || value->is_type_dependent())
+        return value;
     if (auto converted = initialization.copy_initialize(type, *value);
         !converted)
         return converted.failure();

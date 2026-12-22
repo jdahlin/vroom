@@ -12,6 +12,7 @@
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../declaration/declarations.h"
+#include "constraint-order.h"
 #include "templates.h"
 
 namespace cplusplus::sema2
@@ -84,12 +85,17 @@ Analysed<bool> TemplateRules::template_matches(Template p, Template a,
 {
     if (Declaration(p) == Declaration(a))
         return true;
-    /* /3: "P is at least as constrained as A" */
-    if (origin(a).constraint()) {
-        if (!p.constraint())
-            return false;
-        return context.not_yet(at, "temp.arg.template",
-                               "a constrained template template-argument");
+    /* /3: "In this comparison, if P is unconstrained, the constraints on A
+       are not considered" */
+    if (p.constraint() &&
+        !ConstraintOrder(context).at_least_as_constrained(p, origin(a))) {
+        for (TemplateParameter parameter : p.parameters())
+            if (parameter.pack)
+                return context.not_yet(at, "temp.arg.template",
+                                       "a constrained template "
+                                       "template-argument for a parameter "
+                                       "with a pack");
+        return false;
     }
     uint32_t i = 0;
     for (TemplateParameter parameter : p.parameters()) {
