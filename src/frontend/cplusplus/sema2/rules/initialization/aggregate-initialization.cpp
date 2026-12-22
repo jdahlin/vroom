@@ -362,8 +362,6 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
         }
         given.set(position++, Optional<Expression>(*value));
     }
-    if (failures)
-        return failures.failed();
     /* /7: "An initializer-list is ill-formed if the number of
        initializer-clauses exceeds the number of elements of the
        aggregate." (clang's words) */
@@ -374,10 +372,16 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
         if (given[i])
             continue;
         auto value = omitted_element(elements[i], at);
-        if (!value)
-            return value.failure();
+        if (!value) {
+            if (context.is_trapping())
+                return value.failure();
+            failures.add(value);
+            continue;
+        }
         given.set(i, Optional<Expression>(*value));
     }
+    if (failures)
+        return failures.failed();
     if (Checked destroyed = elements_destructible(elements, at); !destroyed)
         return destroyed.failure();
     ScratchFrame<Expression> listed(context.scratch);
@@ -516,6 +520,7 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
         bound = array.bound();
     ScratchFrame<Optional<Expression>> given(context.scratch);
     uint32_t position = 0;
+    Failures failures;
     while (!cursor.done()) {
         Expression clause = cursor.clause();
         uint32_t last = position;
@@ -548,9 +553,20 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
         }
         if (bound && position >= *bound)
             break;
+        /* as a class's elements: after a failed one of one clause */
+        uint32_t before = cursor.next;
+        bool one_clause =
+            cursor.clause().kind() == ExpressionKind::BracedList ||
+            element.is_scalar();
         auto value = aggregate_element(element, cursor);
-        if (!value)
-            return value.failure();
+        if (!value) {
+            if (context.is_trapping() || !one_clause ||
+                cursor.next != before + 1)
+                return value.failure();
+            failures.add(value);
+            position = last + 1;
+            continue;
+        }
         while (given.size() <= last)
             given.append(none_value);
         for (; position <= last; position++) {
@@ -561,6 +577,8 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
             given.set(position, Optional<Expression>(*value));
         }
     }
+    if (failures)
+        return failures.failed();
     if (!elided && !cursor.done())
         return context.ill_formed(cursor.clause().where(), "dcl.init.aggr",
                                   "excess elements in array initializer");
