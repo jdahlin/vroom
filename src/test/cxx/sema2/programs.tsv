@@ -163,6 +163,7 @@ assignment-as-object	compiles
 assignment-declared-beats-implicit	compiles
 atomic-argument-overloads	compiles
 atomic-builtins	compiles
+atomic-class-by-value	compiles
 atomic-constraint-evaluated	compiles
 atomic-double	compiles
 atomic-flag	compiles

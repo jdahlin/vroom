@@ -31,16 +31,6 @@ static int read_pair(AP &p, int which)
     return read.a;
 }
 
-static AP made(int a, int b)
-{
-    return Pair{a, b};
-}
-
-static int by_value(AP p)
-{
-    return read_pair(p, 0) * 10 + read_pair(p, 1);
-}
-
 static int taken(AI v)
 {
     return v + 1;
@@ -115,10 +105,8 @@ static int values()
 
 static int classes()
 {
-    if (by_value(made(3, 4)) != 34)
-        return 20;
     pair = Pair{5, 6};
-    AP copy = made(7, 8);
+    AP copy = Pair{7, 8};
     pair = pair;
     if (read_pair(pair, 0) != 5 || read_pair(copy, 1) != 8)
         return 21;

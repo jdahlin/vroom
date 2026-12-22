@@ -635,7 +635,7 @@ rvalue, an error clang lets a flag turn into a warning.
 
 Refused for the Microsoft ABI target, where sema1 has them: pointers to
 members (values, locals, calls; their sizes are laid out), classes with a
-destructor passed or returned by value, exceptions, dynamic thread_local
+destructor or `_Atomic` passed or returned by value, exceptions, dynamic thread_local
 variables, `__float128` and some vector and `__int128` passing.  Bit-fields
 of MinGW's Microsoft layout are refused too.  The programs of `cxx/run`
 that need one of these say `cxx-run-requires: os!=windows`; drop that when
