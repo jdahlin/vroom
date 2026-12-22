@@ -831,7 +831,7 @@ Establish the current behaviour before changing recovery.
 - Identify current early exits and recovery boundaries.
 - Measure `sizeof(Analysed<T>)` for the handle types rules return, and
   what a 32-bit identity in `Failed` would make it. `Failed` is one
-  byte today; about 1,770 `.failure()` sites pass it on and need no
+  byte today; about 1,900 `.failure()` sites pass it on and need no
   change if the identity is inside it.
 - Measure the consequential refusals: implement or stub one frequent
   gap and count the other refusal sites that disappear with it.
