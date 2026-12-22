@@ -35,11 +35,14 @@ static bool of_enumeration_operand(Function f,
     for (Parameter parameter : f.parameters()) {
         if (i == operands.size())
             break;
-        Type operand = operands[i++].type().unqualified();
+        Type operand = operands[i++].type();
         Type type = parameter.type;
         if (auto reference = type.as_reference())
             type = reference->referred();
-        if (operand.is_enumeration() && type.unqualified() == operand)
+        /* (neither unqualified before it is one: an array's needs the
+           context) */
+        if (operand.is_enumeration() && type.is_enumeration() &&
+            type.unqualified() == operand.unqualified())
             return true;
     }
     return false;
