@@ -890,9 +890,10 @@ Substitution::dependent(Expression pattern,
         Optional<CheckedSpan<const TemplateArgument>> given;
         if (explicit_)
             given = CheckedSpan<const TemplateArgument>(specified.span());
-        return expressions.named_call(SyntaxElement(), at, name, found,
-                                      !explicit_, call_arguments, written,
-                                      none_value, given);
+        return expressions.named_call(
+            SyntaxElement(), at, name, found,
+            !explicit_ && !callee.unresolved_qualified(), call_arguments,
+            written, none_value, given);
     }
     default:
         return context.not_yet(at, "temp.inst",

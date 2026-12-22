@@ -376,6 +376,8 @@ class Expression : public Handle<ExpressionIndex>
     /* [temp.dep.candidate]: the first declaration made after its
        template's definition */
     DeclarationIndex unresolved_before() const;
+    /* (written with a nested-name-specifier) */
+    bool unresolved_qualified() const;
     Expression dependent_object() const;
     /* a DependentScopeName's nested-name-specifier's type */
     Type scoped_qualifier() const;

@@ -47,6 +47,10 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
     DestructorTypeId destructor = syntax::destructor_declarator_id(written);
     if (destructor)
         identifier = destructor.identifier();
+    /* [over.oper]/1 (of new, delete and co_await not yet) */
+    if (OperatorFunctionId op = syntax::operator_declarator_id(written);
+        op && syntax::operator_function_operator(op))
+        identifier = op;
     if (!identifier)
         return context.not_yet(written, "dcl.meaning",
                                "a qualified declarator-id of another "
@@ -644,10 +648,8 @@ static SyntaxElement object_qualifiers(syntax::ParametersAndQualifiers written)
 bool DeclarationRules::declares_function(SyntaxElement d1)
 {
     if (qualified_declarator && !d1.is_token() &&
-        QualifiedId::accepts(d1.kind()))
+        QualifiedId::accepts(d1.kind()) && QualifiedId(d1).identifier())
         d1 = QualifiedId(d1).identifier();
-    if (!d1)
-        return false;
     return d1.is_identifier() || syntax::destructor_declarator_id(d1) ||
            syntax::operator_declarator_id(d1) ||
            (instantiating && !d1.is_token() &&

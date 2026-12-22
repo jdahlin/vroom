@@ -14,6 +14,7 @@
  * instantiated yet.
  */
 #include "../declaration/attributes.h"
+#include "../basic/qualified-lookup.h"
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
@@ -919,7 +920,25 @@ void DeclarationRules::templated_function_definition(
 {
     /* [temp.mem.func]/1: a member of a class template, defined outside
        it */
-    if (syntax::qualified_declarator_id(syntax::function_declarator(written))) {
+    QualifiedId qualified_id =
+        syntax::qualified_declarator_id(syntax::function_declarator(written));
+    if (qualified_id) {
+        auto named = qualifier(context, qualified_id.nested_name_specifier());
+        if (!named)
+            return;
+        /* [temp.mem]/1, [temp.pre]/2: a template of a namespace or of a
+           class that is no template's, the head its own */
+        if (!named->dependent) {
+            auto nominated = declarator_qualifier(qualified_id);
+            if (!nominated)
+                return;
+            EnteredScope entered(context, *nominated);
+            Restore<bool> qualified(qualified_declarator, true);
+            EnteredScope in_head(context,
+                                 context.template_parameter_scope(parameters));
+            function_template_definition(written, parameters, constraints);
+            return;
+        }
         if (constraints.requires_clause || constraints.joined ||
             written.requires_clause()) {
             context.not_yet(written, "temp.mem.func",
@@ -939,7 +958,16 @@ void DeclarationRules::templated_function_definition(
         (void)function_definition(written, parameters.span());
         return;
     }
-    if (written.virt_specifier_seq() || !written.decl_specifier_seq()) {
+    function_template_definition(written, parameters, constraints);
+}
+
+void DeclarationRules::function_template_definition(
+    syntax::FunctionDefinition written,
+    const ScratchFrame<TemplateParameter> &parameters,
+    TemplateConstraints constraints)
+{
+    if (written.virt_specifier_seq() ||
+        (!written.decl_specifier_seq() && !qualified_declarator)) {
         context.not_yet(written, "temp.pre",
                         "this function template definition");
         return;
@@ -951,11 +979,17 @@ void DeclarationRules::templated_function_definition(
        function-definition appertains to the function": to each
        specialization */
     DeclSpecifiers specifiers{.placeholder_allowed = true};
-    auto return_type =
-        decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
+    if (written.decl_specifier_seq())
+        return_type =
+            decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!return_type)
         return;
-    auto meaning = declarator(written.declarator(), *return_type);
+    Restore<bool> constructor(constructor_declarator,
+                              !written.decl_specifier_seq() ||
+                                  specifiers.typeless);
+    auto meaning =
+        declarator(syntax::function_declarator(written), *return_type);
     if (!meaning || !return_placeholder(specifiers, *meaning))
         return;
     meaning = entity_attributes(context, written.attribute_specifier_seq(),
@@ -963,8 +997,13 @@ void DeclarationRules::templated_function_definition(
                                 AttributeSubject::Function);
     if (!meaning)
         return;
-    /* (a constructor template is not analysed yet) */
-    if (specifiers.typeless || specifiers.explicit_) {
+    if (specifiers.explicit_) {
+        context.ill_formed(specifiers.explicit_, "dcl.fct.spec",
+                           "'explicit' can only be specified inside the class "
+                           "definition");
+        return;
+    }
+    if (constructor_declarator && !names_constructor(*meaning)) {
         context.not_yet(written, "temp.mem", "a constructor template");
         return;
     }
@@ -1220,6 +1259,11 @@ Analysed<Template> DeclarationRules::function_template_named(
                                    "a function template equivalent to one "
                                    "from a using-declaration");
         earlier = t;
+    }
+    /* [dcl.meaning]/1 */
+    if (!earlier && qualified_declarator) {
+        EnteredScope named(context, around);
+        return no_previous_declaration(id, true, definition);
     }
     if (!earlier) {
         Template declared = context.declare_template(

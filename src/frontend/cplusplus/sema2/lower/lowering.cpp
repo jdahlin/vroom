@@ -108,9 +108,12 @@ void Lowering::translation_unit()
     /* [temp.explicit]/2: an explicit instantiation definition's
        specializations, used or not (first: a use finds the symbol) */
     for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++)
-        explicit_instantiation(context.explicit_instantiation(i));
+        if (auto f = context.explicit_instantiation(i).as_function())
+            explicit_instantiation(*f);
     scope(context.global_scope(), false);
+    explicit_specializations(false);
     scope(context.global_scope(), true);
+    explicit_specializations(true);
     /* (a function lowered may use another inline one: the list grows as
        it is walked) */
     uint32_t next = 0;
@@ -130,6 +133,15 @@ void Lowering::translation_unit()
             implicit_member_body(member);
         }
     }
+}
+
+/* the members of the explicitly specialized classes, which are in no
+   scope */
+void Lowering::explicit_specializations(bool functions)
+{
+    for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++)
+        if (auto c = context.explicit_instantiation(i).as_class())
+            scope(c->members(), functions);
 }
 
 /* [class.default.ctor]/4: "A default constructor that is defaulted and

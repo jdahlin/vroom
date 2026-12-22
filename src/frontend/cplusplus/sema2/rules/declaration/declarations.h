@@ -660,6 +660,12 @@ class DeclarationRules
         syntax::FunctionDefinition written,
         const ScratchFrame<TemplateParameter> &parameters,
         TemplateConstraints constraints);
+    /* one whose template-head is the function template's own, in the scope
+       of its parameters */
+    void function_template_definition(
+        syntax::FunctionDefinition written,
+        const ScratchFrame<TemplateParameter> &parameters,
+        TemplateConstraints constraints);
     /* [temp.pre]: the template a declaration of this name declares, new
        or redeclared */
     Analysed<Template>

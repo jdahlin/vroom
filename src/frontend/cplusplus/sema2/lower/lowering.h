@@ -146,6 +146,7 @@ class Lowering
     /* [temp.explicit]/2: an explicit instantiation definition's
        specialization, emitted */
     void explicit_instantiation(Function f);
+    void explicit_specializations(bool functions);
     Optional<Symbol> variable_symbol(Variable v);
     void static_local(Variable v);
     void refuse(Location at, const char *subclause, const char *what);

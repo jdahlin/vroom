@@ -100,7 +100,8 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
         named = context.template_parameter_scope(visible);
     }
     Restore<bool> constructor(constructor_declarator,
-                              !written.decl_specifier_seq());
+                              !written.decl_specifier_seq() ||
+                                  specifiers.typeless);
     Analysed<DeclaratorMeaning> meaning = [&] {
         EnteredScope in_head(context, named);
         return declarator(syntax::function_declarator(written), *return_type);

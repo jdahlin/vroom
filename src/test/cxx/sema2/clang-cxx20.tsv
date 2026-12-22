@@ -537,8 +537,8 @@ SemaCXX/warn-unsafe-buffer-usage-fixits-local-var-array.cpp	not-yet	dcl.init.agg
 SemaCXX/warn-unsafe-buffer-usage-fixits-local-var-span-cv-qualifiers.cpp	not-yet	expr.new
 SemaCXX/warn-unsafe-buffer-usage-fixits-local-var-span.cpp	not-yet	expr.new
 SemaCXX/warn-unsafe-buffer-usage-fixits-multi-parm-span.cpp	not-yet	expr.new
-SemaCXX/warn-unsafe-buffer-usage-fixits-parm-main.cpp	not-yet	basic.start.main
-SemaCXX/warn-unsafe-buffer-usage-fixits-parm-main.cpp#2	not-yet	basic.start.main
+SemaCXX/warn-unsafe-buffer-usage-fixits-parm-main.cpp	agree
+SemaCXX/warn-unsafe-buffer-usage-fixits-parm-main.cpp#2	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-parm-span-overload.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-parm-span-qualified-names.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-parm-span.cpp	not-yet	namespace.unnamed
@@ -569,8 +569,8 @@ SemaCXX/warn-unsafe-buffer-usage-libc-functions-inline-namespace.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-libc-functions.cpp	not-yet	dcl.ptr
 SemaCXX/warn-unsafe-buffer-usage-libc-functions.cpp#2	not-yet	dcl.ptr
 SemaCXX/warn-unsafe-buffer-usage-libc-functions.cpp#3	not-yet	namespace.udir
-SemaCXX/warn-unsafe-buffer-usage-main-argv.cpp	not-yet	basic.start.main
-SemaCXX/warn-unsafe-buffer-usage-main-argv.cpp#2	not-yet	basic.start.main
+SemaCXX/warn-unsafe-buffer-usage-main-argv.cpp	agree
+SemaCXX/warn-unsafe-buffer-usage-main-argv.cpp#2	agree
 SemaCXX/warn-unsafe-buffer-usage-multi-decl-fixits-test.cpp	not-yet	expr.new
 SemaCXX/warn-unsafe-buffer-usage-multi-decl-ptr-init-fixits.cpp	not-yet	expr.new
 SemaCXX/warn-unsafe-buffer-usage-multi-decl-ptr-init.cpp	not-yet	expr.new

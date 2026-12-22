@@ -336,7 +336,9 @@ bool TemplateRules::enclose(Template of, Substitution &substitution)
         return false;
     Class made = *owner->as_class();
     Optional<Specialization> of_class = made.specialization();
-    if (!of_class)
+    /* ([temp.expl.spec]/5: an explicit specialization's member templates
+       have their own head alone) */
+    if (!of_class || made.explicitly() == Explicitly::Specialized)
         return false;
     Template class_template = of_class->of();
     substitution.enclosing(class_template.depth(), *of_class);

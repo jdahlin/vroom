@@ -479,15 +479,17 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
         return context.ill_formed(specifiers.inline_, "basic.start.main",
                                   "'main' is not allowed to be declared "
                                   "inline");
-    /* [basic.start.main]/2: main's two forms, () and (int, char **) */
-    if (is_main && (!parameters.empty() || parameters.variadic()))
-        return context.not_yet(id, "basic.start.main", "main's parameters");
+    if (is_main)
+        if (Checked checked =
+                main.check_parameters(context.location(id), parameters);
+            !checked)
+            return checked.failure();
     if (Checked named = named_types(id, returns, parameters); !named)
         return named.failure();
     Name name = declared_name(id);
     if (name.is_operator())
         if (Checked checked =
-                operator_function(id, name, parameters, false, false);
+                operator_function(id, name, parameters, member, false);
             !checked)
             return checked.failure();
     LookupResult here = context.declarations_here(name);

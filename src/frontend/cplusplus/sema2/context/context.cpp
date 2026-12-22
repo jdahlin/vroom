@@ -771,7 +771,7 @@ uint32_t Context::explicit_instantiation_count() const
                                  explicit_instantiations.begin());
 }
 
-Function Context::explicit_instantiation(uint32_t i) const
+Declaration Context::explicit_instantiation(uint32_t i) const
 {
     check_element(i < explicit_instantiation_count());
     return {storage, explicit_instantiations.begin()[i]};

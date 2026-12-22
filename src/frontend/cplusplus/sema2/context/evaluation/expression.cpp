@@ -463,7 +463,7 @@ EvaluationResult Evaluator::evaluate_node(Expression prvalue)
             return unsupported(prvalue, "expr.const",
                                "a comma operator of a glvalue operand");
         EvaluationResult first;
-        if (depth)
+        if (depth || left.type().as_class())
             first = discard(left);
         else
             first = evaluate(left);

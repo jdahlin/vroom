@@ -411,10 +411,11 @@ class Context : public Diagnostics
     Template declare_member_template(Location at, Name name, Template from,
                                      Declaration pattern);
     /* [temp.explicit]/2: the functions explicit instantiation definitions
-       and explicit specializations define, in the order declared (their
-       state is the function's: Function::explicitly) */
+       and explicit specializations define, and the classes explicit
+       specializations declare, in the order declared (their state is
+       theirs: Function::explicitly, Class::explicitly) */
     uint32_t explicit_instantiation_count() const;
-    Function explicit_instantiation(uint32_t i) const;
+    Declaration explicit_instantiation(uint32_t i) const;
     /* [temp.param]/13: a redeclaration's default template-arguments merged
        into the template's; [basic.def]: a definition of it */
     void redeclare_template(Template declared,

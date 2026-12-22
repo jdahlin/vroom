@@ -563,14 +563,20 @@ struct DependentOperationNode : ExpressionNode {
 /* [temp.dep.candidate]: the unqualified name `name`, written in `scope`,
    whose meaning in a call waits for the instantiation's arguments */
 struct UnresolvedNameNode : ExpressionNode {
+    /* ([basic.lookup.argdep]/1: a qualified name, `scope` the namespace or
+       class it names, is not looked up by the arguments) */
+    enum class Written : uint8_t { Unqualified, Qualified };
     template <class At>
-    UnresolvedNameNode(At at, Name name, Scope scope, DeclarationIndex before)
-        : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
-                         ExpressionKind::UnresolvedName,
-                         {.unresolved = {.name = name,
-                                         .in = {.scope = scope.index()},
-                                         .arrow = false,
-                                         .before = before}})
+    UnresolvedNameNode(At at, Name name, Scope scope, DeclarationIndex before,
+                       Written written = Written::Unqualified)
+        : ExpressionNode(
+              at, Type::placeholder(), ValueCategory::Lvalue,
+              ExpressionKind::UnresolvedName,
+              {.unresolved = {.name = name,
+                              .in = {.scope = scope.index()},
+                              .arrow = false,
+                              .qualified = written == Written::Qualified,
+                              .before = before}})
     {
         typed(made_in().dependent_type());
     }

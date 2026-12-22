@@ -322,6 +322,13 @@ Scope Expression::unresolved_scope() const
                        .unresolved.in.scope};
 }
 
+bool Expression::unresolved_qualified() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::UnresolvedName)
+        .unresolved.qualified;
+}
+
 DeclarationIndex Expression::unresolved_before() const
 {
     return home->expressions[slot]

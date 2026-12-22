@@ -274,8 +274,11 @@ Equivalence TemplateRules::equivalent(const FunctionSignature &a,
     Equivalence result = equivalent(a.returns, b.returns);
     result = both(result, equivalent(a.constraints, b.constraints));
     auto other = b.parameters.begin();
+    /* ([dcl.fct]/5: "any top-level cv-qualifiers modifying a parameter type
+       are deleted when forming the function type") */
     for (Parameter parameter : a.parameters) {
-        result = both(result, equivalent(parameter.type, (*other).type));
+        result = both(result, equivalent(parameter.type.unqualified(),
+                                         (*other).type.unqualified()));
         ++other;
     }
     return result;

@@ -436,6 +436,19 @@ ExpressionRules::function_call(PostfixOperationCall written)
                                            "non-static member of a class");
                 functions = functions && f;
             }
+            /* [temp.dep.expr]/1: with a type-dependent argument, the
+               overload is chosen at instantiation */
+            bool dependent = false;
+            for (Expression argument : arguments)
+                dependent = dependent || argument.is_type_dependent() ||
+                            of_current_instantiation(argument.type());
+            if (functions && dependent) {
+                Expression unresolved = new (context)
+                    UnresolvedNameNode(identifier, name, region->members(),
+                                       context.next_declaration(),
+                                       UnresolvedNameNode::Written::Qualified);
+                return dependent_call(written.node, unresolved, arguments);
+            }
             if (functions)
                 return named_call(identifier, name, *found, false, arguments,
                                   written_arguments);

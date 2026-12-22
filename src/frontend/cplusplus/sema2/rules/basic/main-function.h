@@ -21,6 +21,9 @@ class MainFunction
     /* [basic.start.main]/2: main "shall have a declared return type of type
        int" */
     Checked check_return_type(Location at, Type return_type);
+    /* [basic.start.main]/2: its forms, (), (int, char **) and the
+       environment clang takes after them */
+    Checked check_parameters(Location at, ParameterList parameters);
 
   private:
     Context &context;

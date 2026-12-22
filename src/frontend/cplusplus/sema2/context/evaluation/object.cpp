@@ -427,6 +427,10 @@ EvaluationResult Evaluator::discard(Expression e)
             return discard(e.if_true());
         return discard(e.if_false());
     }
+    /* [class.temporary]/4: destroyed at the end of the full-expression */
+    if (auto c = e.type().as_class();
+        c && e.is_prvalue() && c->has_nontrivial_destructor())
+        return unsupported_object(e.where(), "a discarded temporary object");
     if (e.is_prvalue() || e.is_call())
         return evaluate(e);
     /* (a name's glvalue is not read: [expr.context]/2 aside, of a volatile

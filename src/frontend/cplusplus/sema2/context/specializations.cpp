@@ -83,8 +83,14 @@ void Specializations::explicitly(Function f, Explicitly declared)
 void Specializations::explicitly(Class c, Explicitly declared)
 {
     Storage &storage = context.storage;
-    storage.classes[storage.declarations[c.index()].detail.class_record()]
-        .explicitly = declared;
+    Explicitly &kind =
+        storage.classes[storage.declarations[c.index()].detail.class_record()]
+            .explicitly;
+    /* (its members are ordinary ones, defined outside it perhaps:
+       [temp.expl.spec]/5) */
+    if (declared == Explicitly::Specialized && kind != declared)
+        context.explicit_instantiations.append(c.index());
+    kind = declared;
 }
 
 } // namespace cplusplus::sema2

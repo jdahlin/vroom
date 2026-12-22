@@ -297,6 +297,9 @@ struct Storage {
                 ExpressionIndex object;
             } in;
             bool arrow;
+            /* (an UnresolvedName: found in `scope` by a qualified name,
+               which argument-dependent lookup does not follow) */
+            bool qualified;
             /* [temp.dep.candidate]: of a dependent call's name, the
                declarations made before its template's definition (the
                ones its ordinary lookup may find) end before this one */

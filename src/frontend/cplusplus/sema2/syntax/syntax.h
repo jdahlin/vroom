@@ -591,9 +591,12 @@ inline SyntaxElement asm_label_name(SyntaxElement label)
     return label[2];
 }
 
-/* [over.oper]/1: a declarator-id that is an operator-function-id */
+/* [over.oper]/1: a declarator-id that is an operator-function-id, alone or
+   after a nested-name-specifier */
 inline OperatorFunctionId operator_declarator_id(SyntaxElement id)
 {
+    if (id && !id.is_token() && QualifiedId::accepts(id.kind()))
+        id = QualifiedId(id).unqualified_id();
     if (!id || id.is_token() || !OperatorFunctionId::accepts(id.kind()))
         return {};
     return {id};
