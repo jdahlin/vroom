@@ -134,33 +134,49 @@ ABI and lowering, a sweep of the whole inventory.  sema1's source decides
 what to implement, not the list of failing programs.  This section is kept
 current; it is where work resumes.
 
-- **Package**: templates.
-- **Groups done**: verification: downcasts through virtual bases; the x86
-  header intrinsics' signatures; empty packs' substitution; `sema2-claims`
-  compares sets of observations in both directions; nested classes' default
-  member initializers (with a data-size layout fix the comparison found).
-- **Next**: substitute member template declarations at class instantiation
-  (`rules/template/instantiation.cpp`, the class's member loop; below).
-- **Open dependencies**, found by verification:
-  - templates: `template<class T> struct M { template<typename T::type> static
-    void f(int); static int &f(...); }; M<int>::f(0)` is accepted, clang
-    rejects it.  A templated nested class's default member initializers are
-    analysed at its own end, so they cannot name later members of the
-    enclosing template.
+- **Package**: templates, part 1 of 3 (declaring, specializing,
+  instantiating); not finished.
+- **Groups done**: verification.  Templates: group 1 (member declarations
+  checked at class instantiation, templated nested initializers), group 2
+  (members defined outside their templates; member enumerations refused),
+  group 3 (function and variable template declarations).  Group 4 in part:
+  ill-formed explicit instantiations, class specializations named
+  qualified, member class specializations.
+- **Next**: `DeclarationRules::explicit_specialization`
+  (`rules/template/explicit-specialization.cpp`), what still refuses, most
+  refusals first: `template<> template<...>` and member template
+  specializations; a specialization in a class (bodies deferred to the
+  class's end; in a class template it must be instantiated with it); of a
+  conversion function, a constexpr member, a member enumeration.  Then
+  group 5 (`friend-template.cpp`: a friend template-id in a template, a
+  constrained friend template of a class template) and group 6 (points of
+  instantiation, recursion limits, errors once: not looked at).  The
+  manifest's part 1 rows are judged only where the behaviour was checked;
+  the rest are unclassified.
+- **Open dependencies**:
+  - templates, part 1: static data member initializers and scoped member
+    enumerators are instantiated with the class, clang defers them (valid
+    programs can be rejected).
+  - templates, part 3: `*this` in a template's member is not
+    type-dependent, so `int x = *this;` with a dependent conversion
+    function is rejected.
+  - declarations: a qualified enum-head-name is refused; `operator new`
+    with a dependent first parameter is accepted; a second declaration of
+    an aligned typedef-name is refused (`typedef-aligned-class-name`, the
+    one file `sema2-claims` still fails).
   - names: an `extern "C"` variable declared in two namespaces is two
     entities, [dcl.link]/7 says one (functions and a second definition
     likely too).
-  - declarations: a second declaration of an aligned typedef-name is refused
-    (`typedef-aligned-class-name`, the one file `sema2-claims` still fails).
   - builtins: lowering refuses `__cpuid`/`__cpuidex` with two or three
     operands and `xgetbv`.
-  - claims: most observations one side alone has are unexamined:
-    sema1's lookups of names in clang's intrinsic headers, and sema2's many
-    more claims (`vtest sema2-claims --observations` lists them).
-- **Results**: `vtest sema2` 503 agree, 0 wrong; 2,796 of 3,361 programs
-  compile, 564 not yet, 1 rejected; `sema2-run -O2` all pass, `-O0` 30 differ
-  in symbols; `sema2-claims` 1 file differs, 22 lookup places partial;
-  `cxx-run` passes at -O0 and -O2, also with VIR's verifiers.
+  - claims: most observations one side alone has are unexamined
+    (`vtest sema2-claims --observations` lists them).
+  - an error reported while a `Diagnostics::Trap` lives is swallowed and
+    the program accepted: two were found by probing, there is no check.
+- **Results**: `vtest sema2` 510 agree, 0 wrong; 2,802 of 3,363 programs
+  compile, 560 not yet, 1 rejected; `sema2-run -O2` all pass, `-O0` 30
+  differ in symbols; `sema2-claims` 1 file differs, 22 lookup places
+  partial; `cxx-run` passes at -O0 and -O2, also with VIR's verifiers.
 - **Baseline** (`8012183c62`): `vtest sema2` 503 agree, 0 wrong; 2,790 of
   3,356 programs compile, 2 rejected; `sema2-run -O2` all pass, `-O0` 30
   differ in symbols; `sema2-claims` 5 files differ; the manifest 16.2% of

@@ -2847,15 +2847,15 @@ sema/instantiation.cpp:SemanticAnalysis::charge_requester	21	templates	unclassif
 sema/instantiation.cpp:SemanticAnalysis::choose_pattern	21	templates	unclassified
 sema/instantiation.cpp:SemanticAnalysis::complete_for_trait	29	templates	unclassified
 sema/instantiation.cpp:SemanticAnalysis::complete_instantiation	82	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::complete_member_class	39	templates	unclassified
+sema/instantiation.cpp:SemanticAnalysis::complete_member_class	39	templates	replaced	rules/template/instantiation.cpp	TemplateRules::complete, instantiate_member and instantiate_definition
 sema/instantiation.cpp:SemanticAnalysis::complete_static_member_array	31	templates	unclassified
 sema/instantiation.cpp:SemanticAnalysis::declare_specialization	82	templates	unclassified
 sema/instantiation.cpp:SemanticAnalysis::declare_variable_specialization	71	templates	unclassified
 sema/instantiation.cpp:SemanticAnalysis::defer_or_define_member	82	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::define_class_instantiation	105	templates	unclassified
+sema/instantiation.cpp:SemanticAnalysis::define_class_instantiation	105	templates	partial	rules/template/instantiation.cpp	static data member initializers and scoped member enumerators are instantiated with the class, clang defers them
 sema/instantiation.cpp:SemanticAnalysis::define_class_outside	14	templates	unclassified
 sema/instantiation.cpp:SemanticAnalysis::define_deferred_member_class	64	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::define_member_enumeration	66	templates	unclassified
+sema/instantiation.cpp:SemanticAnalysis::define_member_enumeration	66	templates	partial	rules/declaration	a qualified enum-head-name is refused, templated or not
 sema/instantiation.cpp:SemanticAnalysis::define_waiting_members	37	templates	unclassified
 sema/instantiation.cpp:SemanticAnalysis::definition_parameter_count	35	templates	unclassified
 sema/instantiation.cpp:SemanticAnalysis::deleting_destructor_needs	15	templates	unclassified
@@ -2869,8 +2869,8 @@ sema/instantiation.cpp:SemanticAnalysis::explicit_instantiation_takes_verdict	13
 sema/instantiation.cpp:SemanticAnalysis::explicit_instantiation_verdict	21	templates	unclassified
 sema/instantiation.cpp:SemanticAnalysis::implicitly_instantiated_class	8	templates	unclassified
 sema/instantiation.cpp:SemanticAnalysis::instantiate	373	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::instantiate_class	206	templates	unclassified
-sema/instantiation.cpp:SemanticAnalysis::instantiate_definition	232	templates	unclassified
+sema/instantiation.cpp:SemanticAnalysis::instantiate_class	206	templates	partial	rules/template/instantiation.cpp	static data member initializers and scoped member enumerators are instantiated with the class, clang defers them
+sema/instantiation.cpp:SemanticAnalysis::instantiate_definition	232	templates	replaced	rules/template/instantiation.cpp	TemplateRules::complete, instantiate_member and instantiate_definition
 sema/instantiation.cpp:SemanticAnalysis::instantiate_pending	155	templates	unclassified
 sema/instantiation.cpp:SemanticAnalysis::instantiate_so_far	11	templates	unclassified
 sema/instantiation.cpp:SemanticAnalysis::instantiations_specializing	25	templates	unclassified
@@ -3166,9 +3166,9 @@ sema/template/argument-deduction.cpp:SemanticAnalysis::with_non_throwing	15	temp
 sema/template/argument-deduction.cpp:copy_deduction	12	template-deduction	unclassified
 sema/template/argument-deduction.cpp:deduction_may_succeed	127	template-deduction	unclassified
 sema/template/class-template.cpp:SemanticAnalysis::class_head_abi_tag	29	templates	unclassified
-sema/template/class-template.cpp:SemanticAnalysis::class_template_declaration	182	templates	unclassified
-sema/template/class-template.cpp:SemanticAnalysis::class_template_definition	289	templates	unclassified
-sema/template/class-template.cpp:SemanticAnalysis::redeclared_template_defaults	42	templates	unclassified
+sema/template/class-template.cpp:SemanticAnalysis::class_template_declaration	182	templates	replaced	rules/template/template-declaration.cpp	declared through the ordinary declaration rules with a template-head
+sema/template/class-template.cpp:SemanticAnalysis::class_template_definition	289	templates	replaced	rules/template/template-declaration.cpp	declared through the ordinary declaration rules with a template-head
+sema/template/class-template.cpp:SemanticAnalysis::redeclared_template_defaults	42	templates	replaced	rules/template/template-declaration.cpp	one function per template-head and redeclaration check
 sema/template/class-template.cpp:SemanticAnalysis::template_abi_tag	10	templates	unclassified
 sema/template/class-template.cpp:SemanticAnalysis::template_member_elaborated_classes	92	templates	unclassified
 sema/template/class-template.cpp:first_dynamic_specification	13	templates	unclassified
@@ -3225,9 +3225,9 @@ sema/template/declared-templates.cpp:SemanticAnalysis::argument_is_parameter	10	
 sema/template/declared-templates.cpp:SemanticAnalysis::attributes_without_effect_before	11	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::bound_template_template_of	49	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::class_template_of	15	templates	unclassified
-sema/template/declared-templates.cpp:SemanticAnalysis::declare_template_parameters	295	templates	unclassified
+sema/template/declared-templates.cpp:SemanticAnalysis::declare_template_parameters	295	templates	replaced	rules/template/template-declaration.cpp	one function per template-head and redeclaration check
 sema/template/declared-templates.cpp:SemanticAnalysis::deduces_parameter_from	112	templates	unclassified
-sema/template/declared-templates.cpp:SemanticAnalysis::default_missing_after_one	14	templates	unclassified
+sema/template/declared-templates.cpp:SemanticAnalysis::default_missing_after_one	14	templates	replaced	rules/template/template-declaration.cpp	one function per template-head and redeclaration check
 sema/template/declared-templates.cpp:SemanticAnalysis::dependent_arguments	17	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::dependent_pack_element	45	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::dependent_specialization	25	templates	unclassified
@@ -3243,7 +3243,7 @@ sema/template/declared-templates.cpp:SemanticAnalysis::hold_template_name	9	temp
 sema/template/declared-templates.cpp:SemanticAnalysis::inline_set_functions	56	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::is_template_template_parameter	9	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::member_templates_of	12	templates	unclassified
-sema/template/declared-templates.cpp:SemanticAnalysis::merge_template_defaults	35	templates	unclassified
+sema/template/declared-templates.cpp:SemanticAnalysis::merge_template_defaults	35	templates	replaced	rules/template/template-declaration.cpp	one function per template-head and redeclaration check
 sema/template/declared-templates.cpp:SemanticAnalysis::names_identifier	11	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::new_template	28	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::nonstatic_member_templates_alone	16	templates	unclassified
@@ -3253,27 +3253,27 @@ sema/template/declared-templates.cpp:SemanticAnalysis::pack_only_expanded	49	tem
 sema/template/declared-templates.cpp:SemanticAnalysis::pack_pattern_deduces	31	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::parameter_position_named	21	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::same_dependent_parameter_type	35	templates	unclassified
-sema/template/declared-templates.cpp:SemanticAnalysis::same_template_parameters	55	templates	unclassified
+sema/template/declared-templates.cpp:SemanticAnalysis::same_template_parameters	55	templates	replaced	rules/template/template-declaration.cpp	one function per template-head and redeclaration check
 sema/template/declared-templates.cpp:SemanticAnalysis::sole_decl_specifier	17	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::structured_pack_pattern	8	templates	unclassified
-sema/template/declared-templates.cpp:SemanticAnalysis::template_declaration	178	templates	unclassified
-sema/template/declared-templates.cpp:SemanticAnalysis::template_head_parameters	67	templates	unclassified
+sema/template/declared-templates.cpp:SemanticAnalysis::template_declaration	178	templates	replaced	rules/template/template-declaration.cpp	one function per template-head and redeclaration check
+sema/template/declared-templates.cpp:SemanticAnalysis::template_head_parameters	67	templates	replaced	rules/template/template-declaration.cpp	one function per template-head and redeclaration check
 sema/template/declared-templates.cpp:SemanticAnalysis::template_id_arguments	13	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::template_id_arguments_in	14	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::template_id_arguments_scoped	271	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::template_id_name	19	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::template_of_form	14	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::template_parameter_scope	11	templates	unclassified
-sema/template/declared-templates.cpp:SemanticAnalysis::template_simple_declaration	180	templates	unclassified
+sema/template/declared-templates.cpp:SemanticAnalysis::template_simple_declaration	180	templates	replaced	rules/template/template-declaration.cpp	declared through the ordinary declaration rules with a template-head
 sema/template/declared-templates.cpp:SemanticAnalysis::template_template_record	44	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::template_type	134	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::trailing_arguments_are_defaults	37	templates	unclassified
 sema/template/declared-templates.cpp:SemanticAnalysis::trailing_constraint	14	templates	unclassified
-sema/template/declared-templates.cpp:SemanticAnalysis::validate_template_parameters	112	templates	unclassified
+sema/template/declared-templates.cpp:SemanticAnalysis::validate_template_parameters	112	templates	replaced	rules/template/template-declaration.cpp	one function per template-head and redeclaration check
 sema/template/declared-templates.cpp:default_argument_start	6	templates	unclassified
 sema/template/declared-templates.cpp:made_of_template_parameter	79	templates	unclassified
 sema/template/declared-templates.cpp:out_of_class_class_member	44	templates	unclassified
-sema/template/declared-templates.cpp:out_of_class_member_enum	25	templates	unclassified
+sema/template/declared-templates.cpp:out_of_class_member_enum	25	templates	partial	rules/declaration	a qualified enum-head-name is refused, templated or not
 sema/template/declared-templates.cpp:qualifier_form	13	templates	unclassified
 sema/template/deduction-guide.cpp:SemanticAnalysis::bind_guide_member_types	38	template-deduction	unclassified
 sema/template/deduction-guide.cpp:SemanticAnalysis::deduction_guide(DeductionGuide)	15	template-deduction	unclassified
@@ -3322,20 +3322,20 @@ sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::resolve
 sema/template/dependent-using-enum.cpp:SemanticAnalysis::UsingEnumProbe::template_id	35	templates	unclassified
 sema/template/dependent-using-enum.cpp:SemanticAnalysis::dependent_using_enum	108	templates	unclassified
 sema/template/dependent-using-enum.cpp:name_position	8	templates	unclassified
-sema/template/friend-template.cpp:SemanticAnalysis::befriend_member	79	templates	unclassified
+sema/template/friend-template.cpp:SemanticAnalysis::befriend_member	79	templates	partial	rules/template/friend-template.cpp	refused: a friend template-id in a template, a constrained friend template of a class template, friends of dependent type named qualified or by template-id
 sema/template/friend-template.cpp:SemanticAnalysis::constraint_names_enclosing_parameter	87	templates	unclassified
-sema/template/friend-template.cpp:SemanticAnalysis::dependent_member_friend	138	templates	unclassified
-sema/template/friend-template.cpp:SemanticAnalysis::friend_class_template	112	templates	unclassified
-sema/template/friend-template.cpp:SemanticAnalysis::friend_function_template	189	templates	unclassified
-sema/template/friend-template.cpp:SemanticAnalysis::friend_member_template	22	templates	unclassified
+sema/template/friend-template.cpp:SemanticAnalysis::dependent_member_friend	138	templates	partial	rules/template/friend-template.cpp	refused: a friend template-id in a template, a constrained friend template of a class template, friends of dependent type named qualified or by template-id
+sema/template/friend-template.cpp:SemanticAnalysis::friend_class_template	112	templates	partial	rules/template/friend-template.cpp	refused: a friend template-id in a template, a constrained friend template of a class template, friends of dependent type named qualified or by template-id
+sema/template/friend-template.cpp:SemanticAnalysis::friend_function_template	189	templates	partial	rules/template/friend-template.cpp	refused: a friend template-id in a template, a constrained friend template of a class template, friends of dependent type named qualified or by template-id
+sema/template/friend-template.cpp:SemanticAnalysis::friend_member_template	22	templates	partial	rules/template/friend-template.cpp	refused: a friend template-id in a template, a constrained friend template of a class template, friends of dependent type named qualified or by template-id
 sema/template/friend-template.cpp:SemanticAnalysis::member_friends_of	13	templates	unclassified
-sema/template/friend-template.cpp:SemanticAnalysis::qualified_friend_class_template	62	templates	unclassified
+sema/template/friend-template.cpp:SemanticAnalysis::qualified_friend_class_template	62	templates	partial	rules/template/friend-template.cpp	refused: a friend template-id in a template, a constrained friend template of a class template, friends of dependent type named qualified or by template-id
 sema/template/friend-template.cpp:SemanticAnalysis::redeclared_member_function	53	templates	unclassified
 sema/template/friend-template.cpp:SemanticAnalysis::redeclares_member_class	11	templates	unclassified
 sema/template/friend-template.cpp:last_component	14	templates	unclassified
 sema/template/function-template.cpp:SemanticAnalysis::function_template_attributes	28	templates	unclassified
-sema/template/function-template.cpp:SemanticAnalysis::function_template_declarator	119	templates	unclassified
-sema/template/function-template.cpp:SemanticAnalysis::function_template_definition	606	templates	unclassified
+sema/template/function-template.cpp:SemanticAnalysis::function_template_declarator	119	templates	replaced	rules/template/template-declaration.cpp	one function per template-head and redeclaration check
+sema/template/function-template.cpp:SemanticAnalysis::function_template_definition	606	templates	replaced	rules/template/template-declaration.cpp	declared through the ordinary declaration rules with a template-head
 sema/template/function-template.cpp:SemanticAnalysis::function_template_id_value	97	templates	unclassified
 sema/template/function-template.cpp:SemanticAnalysis::hold_template_defaults	16	templates	unclassified
 sema/template/function-template.cpp:SemanticAnalysis::template_parameters_renamed	92	templates	unclassified
@@ -3343,12 +3343,12 @@ sema/template/function-template.cpp:SemanticAnalysis::writes_lambda	27	templates
 sema/template/function-template.cpp:conversion_has_placeholder	13	templates	unclassified
 sema/template/member-definition.cpp:Qualification::Qualification	17	templates	unclassified
 sema/template/member-definition.cpp:SemanticAnalysis::bind_renamed_parameters	14	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::define_member_class_template_of	108	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::define_member_of_member_class	105	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::define_member_template	53	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::define_member_template_of	245	templates	unclassified
+sema/template/member-definition.cpp:SemanticAnalysis::define_member_class_template_of	108	templates	replaced	rules/template/member-definition.cpp	members defined outside their templates declared through the ordinary rules in the templates' scopes
+sema/template/member-definition.cpp:SemanticAnalysis::define_member_of_member_class	105	templates	replaced	rules/template/member-definition.cpp	members defined outside their templates declared through the ordinary rules in the templates' scopes
+sema/template/member-definition.cpp:SemanticAnalysis::define_member_template	53	templates	replaced	rules/template/member-definition.cpp	members defined outside their templates declared through the ordinary rules in the templates' scopes
+sema/template/member-definition.cpp:SemanticAnalysis::define_member_template_of	245	templates	replaced	rules/template/member-definition.cpp	members defined outside their templates declared through the ordinary rules in the templates' scopes
 sema/template/member-definition.cpp:SemanticAnalysis::define_plain_member_template	10	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::define_template_member	355	templates	unclassified
+sema/template/member-definition.cpp:SemanticAnalysis::define_template_member	355	templates	replaced	rules/template/member-definition.cpp	members defined outside their templates declared through the ordinary rules in the templates' scopes
 sema/template/member-definition.cpp:SemanticAnalysis::defined_special_member	18	templates	unclassified
 sema/template/member-definition.cpp:SemanticAnalysis::dependent_name_without_typename	29	templates	unclassified
 sema/template/member-definition.cpp:SemanticAnalysis::ignore_partial_specializations	9	templates	unclassified
@@ -3356,11 +3356,11 @@ sema/template/member-definition.cpp:SemanticAnalysis::member_class_definition	17
 sema/template/member-definition.cpp:SemanticAnalysis::member_class_function_unjudged	44	templates	unclassified
 sema/template/member-definition.cpp:SemanticAnalysis::member_class_holder	21	templates	unclassified
 sema/template/member-definition.cpp:SemanticAnalysis::member_class_of_member_template	23	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_definition_of_template	673	templates	unclassified
+sema/template/member-definition.cpp:SemanticAnalysis::member_definition_of_template	673	templates	replaced	rules/template/member-definition.cpp	members defined outside their templates declared through the ordinary rules in the templates' scopes
 sema/template/member-definition.cpp:SemanticAnalysis::member_definition_owner	10	templates	unclassified
 sema/template/member-definition.cpp:SemanticAnalysis::member_definition_qualifier	14	templates	unclassified
 sema/template/member-definition.cpp:SemanticAnalysis::member_definition_unsupported	21	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::member_enum_head_match	37	templates	unclassified
+sema/template/member-definition.cpp:SemanticAnalysis::member_enum_head_match	37	templates	partial	rules/declaration	a qualified enum-head-name is refused, templated or not
 sema/template/member-definition.cpp:SemanticAnalysis::member_name_pair	32	templates	unclassified
 sema/template/member-definition.cpp:SemanticAnalysis::member_template_specialized	11	templates	unclassified
 sema/template/member-definition.cpp:SemanticAnalysis::member_writes_name	23	templates	unclassified
@@ -3371,7 +3371,7 @@ sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_member	15	tem
 sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_member_class_function	13	templates	unclassified
 sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_nested	53	templates	unclassified
 sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_partial_member	14	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_variable_member	80	templates	unclassified
+sema/template/member-definition.cpp:SemanticAnalysis::out_of_class_variable_member	80	templates	replaced	rules/template/member-definition.cpp	members defined outside their templates declared through the ordinary rules in the templates' scopes
 sema/template/member-definition.cpp:SemanticAnalysis::parameter_names_after_declarator	23	templates	unclassified
 sema/template/member-definition.cpp:SemanticAnalysis::parameters_renamed	13	templates	unclassified
 sema/template/member-definition.cpp:SemanticAnalysis::plain_class_nominated	34	templates	unclassified
@@ -3379,7 +3379,7 @@ sema/template/member-definition.cpp:SemanticAnalysis::record_renamed_parameters	
 sema/template/member-definition.cpp:SemanticAnalysis::record_template_member	53	templates	unclassified
 sema/template/member-definition.cpp:SemanticAnalysis::recorded_as	7	templates	unclassified
 sema/template/member-definition.cpp:SemanticAnalysis::renames_parameters	9	templates	unclassified
-sema/template/member-definition.cpp:SemanticAnalysis::written_enum_head	29	templates	unclassified
+sema/template/member-definition.cpp:SemanticAnalysis::written_enum_head	29	templates	partial	rules/declaration	a qualified enum-head-name is refused, templated or not
 sema/template/member-definition.cpp:keyword_fundamental	87	templates	unclassified
 sema/template/member-definition.cpp:token_is_ellipsis	6	templates	unclassified
 sema/template/member-template.cpp:SemanticAnalysis::allocation_template_form	42	templates	unclassified
@@ -3390,7 +3390,7 @@ sema/template/member-template.cpp:SemanticAnalysis::explicit_object_body	35	temp
 sema/template/member-template.cpp:SemanticAnalysis::explicit_object_members	27	templates	unclassified
 sema/template/member-template.cpp:SemanticAnalysis::has_this_object	15	templates	unclassified
 sema/template/member-template.cpp:SemanticAnalysis::introduce_member_templates	20	templates	unclassified
-sema/template/member-template.cpp:SemanticAnalysis::member_function_template	349	templates	unclassified
+sema/template/member-template.cpp:SemanticAnalysis::member_function_template	349	templates	replaced	rules/template/member-definition.cpp	members defined outside their templates declared through the ordinary rules in the templates' scopes
 sema/template/member-template.cpp:SemanticAnalysis::member_template_call	171	templates	unclassified
 sema/template/member-template.cpp:SemanticAnalysis::member_template_candidates	28	templates	unclassified
 sema/template/member-template.cpp:SemanticAnalysis::static_member_call	38	templates	unclassified
@@ -3459,7 +3459,7 @@ sema/template/partial-specialization.cpp:SemanticAnalysis::type_could_match	27	t
 sema/template/partial-specialization.cpp:SemanticAnalysis::variable_partial_specialization	201	template-deduction	unclassified
 sema/template/partial-specialization.cpp:declared_extern	12	template-deduction	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::apply_instantiation_visibility	8	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::class_explicit_instantiation	113	templates	unclassified
+sema/template/specializations.cpp:SemanticAnalysis::class_explicit_instantiation	113	templates	replaced	rules/template/template-declaration.cpp	DeclarationRules::explicit_instantiation, may_instantiate and explicitly_instantiated_*
 sema/template/specializations.cpp:SemanticAnalysis::class_explicitly_instantiated	31	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::declarator_apart	76	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::declarator_id_under_pointers	19	templates	unclassified
@@ -3469,33 +3469,33 @@ sema/template/specializations.cpp:SemanticAnalysis::declared_unknown_bound	21	te
 sema/template/specializations.cpp:SemanticAnalysis::deduce_declared_template	14	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::deduce_declared_template_among	56	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::defined_by_class_pattern	17	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::explicit_instantiation	180	templates	unclassified
+sema/template/specializations.cpp:SemanticAnalysis::explicit_instantiation	180	templates	replaced	rules/template/template-declaration.cpp	DeclarationRules::explicit_instantiation, may_instantiate and explicitly_instantiated_*
 sema/template/specializations.cpp:SemanticAnalysis::explicit_instantiation_target	32	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::explicit_specialization	614	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiate_class	176	templates	unclassified
+sema/template/specializations.cpp:SemanticAnalysis::explicit_specialization	614	templates	partial	rules/template/explicit-specialization.cpp	refused: template<> template<> and member template specializations, specialization in class, of a conversion function, of a constexpr member, of a member enumeration
+sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiate_class	176	templates	replaced	rules/template/template-declaration.cpp	DeclarationRules::explicit_instantiation, may_instantiate and explicitly_instantiated_*
 sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiated	41	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::explicitly_instantiated_data_members	18	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::extraneous_template_headers	29	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::find_instantiation	26	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::function_explicit_instantiation	34	templates	unclassified
+sema/template/specializations.cpp:SemanticAnalysis::function_explicit_instantiation	34	templates	replaced	rules/template/template-declaration.cpp	DeclarationRules::explicit_instantiation, may_instantiate and explicitly_instantiated_*
 sema/template/specializations.cpp:SemanticAnalysis::gather_trailing_pack	19	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::held_specialization_name	70	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::instantiation_bucket	20	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::mark_explicit_instantiation	17	templates	unclassified
+sema/template/specializations.cpp:SemanticAnalysis::mark_explicit_instantiation	17	templates	replaced	rules/template/template-declaration.cpp	DeclarationRules::explicit_instantiation, may_instantiate and explicitly_instantiated_*
 sema/template/specializations.cpp:SemanticAnalysis::member_definition_written	15	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::member_explicit_instantiation	212	templates	unclassified
+sema/template/specializations.cpp:SemanticAnalysis::member_explicit_instantiation	212	templates	partial	rules/template/template-declaration.cpp	member templates and some static data members refuse as 'this explicit-instantiation'
 sema/template/specializations.cpp:SemanticAnalysis::member_variable_template_defined	22	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::missing_template_headers	50	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::most_constrained_of_type	24	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::named_specialization	598	templates	unclassified
+sema/template/specializations.cpp:SemanticAnalysis::named_specialization	598	templates	replaced	rules/template/explicit-specialization.cpp	DeclarationRules::named_specialization
 sema/template/specializations.cpp:SemanticAnalysis::overload_of_type	26	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::qualified_variable_specialization_id	68	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::record_instantiation	63	templates	unclassified
+sema/template/specializations.cpp:SemanticAnalysis::record_instantiation	63	templates	replaced	rules/template/template-declaration.cpp	DeclarationRules::explicit_instantiation, may_instantiate and explicitly_instantiated_*
 sema/template/specializations.cpp:SemanticAnalysis::sole_member_pattern	9	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::specialization_namespace	86	templates	unclassified
 sema/template/specializations.cpp:SemanticAnalysis::specialized_member_class_owner	25	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::variable_explicit_instantiation	131	templates	unclassified
-sema/template/specializations.cpp:SemanticAnalysis::variable_specialization	107	templates	unclassified
+sema/template/specializations.cpp:SemanticAnalysis::variable_explicit_instantiation	131	templates	replaced	rules/template/template-declaration.cpp	DeclarationRules::explicit_instantiation, may_instantiate and explicitly_instantiated_*
+sema/template/specializations.cpp:SemanticAnalysis::variable_specialization	107	templates	replaced	rules/template/variable-template.cpp	variable templates declared and specialized there
 sema/template/specializations.cpp:SemanticAnalysis::variable_specialization_id	29	templates	unclassified
 sema/template/specializations.cpp:declared_class_name	10	templates	unclassified
 sema/template/template-argument.cpp:SemanticAnalysis::address_argument	341	templates	unclassified
@@ -3541,9 +3541,9 @@ sema/template/typename-specifier.cpp:SemanticAnalysis::dependent_type	25	templat
 sema/template/typename-specifier.cpp:SemanticAnalysis::missing_member	24	templates	unclassified
 sema/template/typename-specifier.cpp:SemanticAnalysis::typename_type	81	templates	unclassified
 sema/template/variable-template.cpp:SemanticAnalysis::declared_type_text_matches	59	templates	unclassified
-sema/template/variable-template.cpp:SemanticAnalysis::define_variable_instantiation	46	templates	unclassified
-sema/template/variable-template.cpp:SemanticAnalysis::instantiate_variable	78	templates	unclassified
-sema/template/variable-template.cpp:SemanticAnalysis::variable_template_definition	315	templates	unclassified
+sema/template/variable-template.cpp:SemanticAnalysis::define_variable_instantiation	46	templates	replaced	rules/template/variable-template.cpp	variable templates declared and specialized there
+sema/template/variable-template.cpp:SemanticAnalysis::instantiate_variable	78	templates	replaced	rules/template/variable-template.cpp	variable templates declared and specialized there
+sema/template/variable-template.cpp:SemanticAnalysis::variable_template_definition	315	templates	replaced	rules/template/variable-template.cpp	variable templates declared and specialized there
 sema/template/variable-template.cpp:SemanticAnalysis::variable_template_id	52	templates	unclassified
 sema/template/variable-template.cpp:SemanticAnalysis::variable_template_id_of	18	templates	unclassified
 sema/template/variable-template.cpp:SemanticAnalysis::variable_template_of	6	templates	unclassified
