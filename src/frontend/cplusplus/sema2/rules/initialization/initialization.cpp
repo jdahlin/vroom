@@ -215,6 +215,14 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
     if (type.is_integral())
         return new (context)
             LiteralExpression(at, type, 0, LiteralCategory::Integer);
+    /* [dcl.init]/6.1: "the object is initialized to the value obtained by
+       converting the integer literal 0 (zero) to T" */
+    if (type.is_enumeration())
+        return new (context) ConversionExpression(
+            new (context)
+                LiteralExpression(at, Type::fundamental(FundamentalType::Int),
+                                  0, LiteralCategory::Integer),
+            type, ConversionKind::Integral, WrittenCast::Static);
     return context.not_yet(at, "dcl.init", "value-initialization of this type");
 }
 
@@ -1005,8 +1013,8 @@ InitializationRules::bind_reference(ReferenceType reference,
        type "cv1 T4" ([conv.qual]) and the temporary materialization
        conversion ([conv.rval]) is applied.  In any case, the reference is
        bound to the resulting glvalue" */
-    if (t1.as_class() && compatible &&
-        initializer.category() != ValueCategory::Lvalue) {
+    if ((t1.as_class() || initializer.category() == ValueCategory::Xvalue) &&
+        compatible && initializer.category() != ValueCategory::Lvalue) {
         if (initializer.is_prvalue())
             return new (context) Materialize{initializer};
         return initializer;

@@ -42,6 +42,7 @@ enum class Violation : uint8_t {
     InitializerNotConstant, /* [expr.const]/4 */
     Modification,           /* [expr.const]/5.16 */
     ReinterpretCast,        /* [expr.const]/5.15 */
+    CastFromVoid,           /* [expr.const]/5.14 */
     NonConstexprCall,       /* [expr.const]/5.2 */
     EnumerationRange,       /* [expr.static.cast]/10 */
     Operation,              /* [expr.const]/5.7, `operation.fault` */

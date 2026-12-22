@@ -147,6 +147,16 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(Location op,
     /* [impl.sema2]: a member whose declaration was refused */
     if (found.empty() && refused_member(context, *class_, name))
         return context.refused_quietly();
+    /* [temp.dep.type]/7: "a member of an unknown specialization": of a
+       dependent base class, looked up at instantiation */
+    if (found.empty() && class_->dependent_base_count())
+        return MemberLookup{.object = object,
+                            .member = written,
+                            .place = member,
+                            .name = name,
+                            .found = {},
+                            .arrow = arrow,
+                            .dependent = true};
     if (found.empty())
         return context.ill_formed(member, "expr.ref",
                                   "no member named '{}' in '{}'", name,
@@ -242,7 +252,7 @@ Expression ExpressionRules::to_member_class(Expression object,
    a class X, the expression this is a prvalue of type "pointer to
    cv-qualifier-seq X" between the optional cv-qualifier-seq and the end
    of the function-definition, member-declarator, or declarator." */
-Analysed<Expression> ExpressionRules::this_expression(SyntaxElement at)
+Analysed<Expression> ExpressionRules::this_expression(Location at)
 {
     Optional<Function> function = context.enclosing_function();
     Optional<Class> class_ = context.enclosing_initializer_class();
@@ -270,7 +280,7 @@ Analysed<Expression> ExpressionRules::this_expression(SyntaxElement at)
    ([expr.ref]) using (*this) ([class.this]) as the postfix-expression to
    the left of the . operator."  The object `*this`, or clang's error
    where there is no `this` */
-Analysed<Expression> ExpressionRules::implicit_object(SyntaxElement at,
+Analysed<Expression> ExpressionRules::implicit_object(Location at,
                                                       Declaration member)
 {
     Optional<Function> function = context.enclosing_function();

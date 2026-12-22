@@ -56,7 +56,8 @@ class Lowering
         codegen::gen::Signature signature;
     };
     void abi_signature(Type returns, const OwnedArray<Type> &parameters,
-                       bool variadic, bool member, AbiSignature &out) const;
+                       bool variadic, bool member, AbiSignature &out,
+                       uint32_t named = UINT32_MAX) const;
     bool fields_of(Type type, uint64_t base,
                    OwnedArray<codegen::gen::Field> &out) const;
     /* a frame object for an object of `type` (one with a layout) */
@@ -126,8 +127,12 @@ class Lowering
                                         codegen::gen::Value unit,
                                         bool is_volatile,
                                         codegen::gen::FunctionBuilder &b);
-    codegen::gen::Value
-    derived_to_base_pointer(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value class_pointer(Expression e,
+                                      codegen::gen::FunctionBuilder &b);
+    static int64_t class_offset(Class from, Class to,
+                                ConversionKind conversion);
+    codegen::gen::Value pointer_integer(Expression e,
+                                        codegen::gen::FunctionBuilder &b);
     void store_bit_field(DataMember field, codegen::gen::Value unit,
                          codegen::gen::Value value, bool is_volatile,
                          codegen::gen::FunctionBuilder &b);

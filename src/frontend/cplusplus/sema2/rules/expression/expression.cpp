@@ -286,7 +286,8 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
        (*this).name, named in the object's class ([class.access.base]/5,
        [class.protected]/1) */
     if (auto data_member = found.first()->as_data_member()) {
-        auto object = implicit_object(identifier, *data_member);
+        auto object =
+            implicit_object(context.location(identifier), *data_member);
         if (!object)
             return object.failure();
         if (auto naming = object->type().as_class(); unqualified && naming)
@@ -645,7 +646,7 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
         return id_expression(token);
     switch (token.keyword()) {
     case StandardKeyword::This:
-        return this_expression(token);
+        return this_expression(context.location(token));
     case StandardKeyword::Nullptr:
     case StandardKeyword::True:
     case StandardKeyword::False:

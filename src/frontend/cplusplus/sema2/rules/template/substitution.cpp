@@ -580,6 +580,43 @@ Substitution::scoped_call(Expression callee, Location at,
         SyntaxElement(), at, name, *found, false, call_arguments, written);
 }
 
+/* [over.call.func]/3: an unqualified call that names members of the
+   pattern's class, or of a base class: the specialization's own ones
+   ([temp.dep.type]/1), of the object expression (*this) when one is a
+   non-static member function */
+Analysed<Expression>
+Substitution::member_call(Expression callee, Class pattern,
+                          const ScratchFrame<Expression> &operands)
+{
+    Location at = callee.where();
+    Name name = callee.unresolved_name();
+    if (callee.type().as_dependent_specialization())
+        return context.not_yet(at, "temp.arg.explicit",
+                               "a dependent call of a member template-id");
+    Class members = instance_of(pattern).value_or(pattern);
+    auto found = QualifiedNameRules(context).lookup(
+        QualifiedRegion::of_class(members), name, SyntaxElement());
+    if (!found)
+        return found.failure();
+    for (Declaration d : *found)
+        if (!d.as_function() && !d.as_template())
+            return context.not_yet(at, "temp.dep.candidate",
+                                   "a dependent call through an object");
+    ScratchFrame<Expression> given(context.scratch);
+    for (uint32_t i = 1; i < operands.size(); i++)
+        given.append(operands[i]);
+    ScratchFrame<SyntaxElement> written(context.scratch);
+    ExpressionRules expressions(context);
+    if (!ExpressionRules::names_non_static(*found))
+        return expressions.named_call(SyntaxElement(), at, name, *found, false,
+                                      given, written);
+    auto object = expressions.implicit_object(at, *found->first());
+    if (!object)
+        return object.failure();
+    return expressions.member_function_call(SyntaxElement(), at, name, *object,
+                                            *found, given, written, at);
+}
+
 Analysed<Expression> Substitution::scoped_name(Expression pattern)
 {
     Location at = pattern.where();
@@ -790,6 +827,10 @@ Substitution::dependent(Expression pattern,
             auto looked_up = NameLookup(context).unqualified(name, at);
             if (!looked_up)
                 return looked_up.failure();
+            if (auto first = looked_up->first())
+                if (auto owner = first->scope().owner())
+                    if (auto c = owner->as_class())
+                        return member_call(callee, *c, operands);
             /* [temp.dep.candidate]/1: "the candidate functions are found
                using the usual lookup rules from the template definition
                context": the declarations made before it (argument-

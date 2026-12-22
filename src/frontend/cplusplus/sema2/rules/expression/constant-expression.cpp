@@ -100,9 +100,21 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
                      "expression");
         return;
     case Violation::ReinterpretCast:
+        if (result.at->written_cast() == WrittenCast::Reinterpret)
+            context.note(result.at->where(),
+                         "{} is not allowed in a constant expression",
+                         "reinterpret_cast");
+        else
+            context.note(result.at->where(),
+                         "cast that performs the conversions of a {} is not "
+                         "allowed in a constant expression",
+                         "reinterpret_cast");
+        return;
+    case Violation::CastFromVoid:
         context.note(result.at->where(),
-                     "{} is not allowed in a constant expression",
-                     "reinterpret_cast");
+                     "cast from '{}' is not allowed in a constant expression "
+                     "in C++ standards before C++2c",
+                     result.at->operand().type());
         return;
     case Violation::NonConstexprCall:
         context.note(result.at->where(),

@@ -245,6 +245,8 @@ void Lowering::function(Function f, Optional<Symbol> as)
     popcount_instruction = back_end.has_popcount(symbol);
     FunctionBuilder b(&built, back_end.target(), symbol.reference(), signature,
                       back_end.windows());
+    if (parameters.variadic())
+        b.variadic();
     locals.clear();
     locals.resize_zeroed(context.next_declaration());
     lowered = f;
@@ -430,6 +432,8 @@ static Optional<Expression> string_pointer(Expression e)
     while (e.kind() == ExpressionKind::Conversion &&
            (e.conversion() == ConversionKind::Qualification ||
             e.conversion() == ConversionKind::Identity ||
+            e.conversion() == ConversionKind::Pointer ||
+            e.conversion() == ConversionKind::PointerFromVoid ||
             e.conversion() == ConversionKind::PointerToVoid))
         e = e.operand();
     if (e.kind() == ExpressionKind::Conversion &&
@@ -1459,7 +1463,15 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
     AbiSignature abi;
     bool member = e.kind() == ExpressionKind::MemberCall ||
                   e.kind() == ExpressionKind::Construct;
-    abi_signature(returns, parameter_types, variadic, member, abi);
+    /* [expr.call]/12: the arguments with no parameter, of the types the
+       analysis promoted them to */
+    uint32_t named_parameters = parameter_types.size();
+    uint32_t position = 0;
+    for (Expression argument : e.arguments())
+        if (position++ >= named_parameters)
+            parameter_types.append(argument.type());
+    abi_signature(returns, parameter_types, variadic, member, abi,
+                  named_parameters);
     if (!abi.result_passed || !abi.parameters_passed) {
         refuse(e.where(), "abi:calls", "lowering a call of this signature");
         return b.integer(vir::Type::I32, 0);
@@ -1580,7 +1592,11 @@ Symbol Lowering::function_symbol(Function f)
         return made;
     }
     OwnedBuffer name;
-    Mangler(context, name.get()).symbol(f);
+    Mangler mangler(context, name.get());
+    mangler.symbol(f);
+    if (mangler.names_local_entity())
+        refuse(f.where(), "class.local",
+               "a symbol that names a class of a block");
     Symbol made = back_end.declared_function(name.data(), name.size());
     /* [temp.explicit]/10: another unit's (an explicit instantiation
        declaration's, not instantiated here) */
@@ -1703,8 +1719,12 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         }
         /* a constexpr variable has no object ([dcl.constexpr]/10): its
            value is its initializer's */
-        if (e.operand().kind() == ExpressionKind::Name) {
-            auto variable = e.operand().named().as_variable();
+        Expression object = e.operand();
+        while (object.kind() == ExpressionKind::Conversion &&
+               object.conversion() == ConversionKind::Identity)
+            object = object.operand();
+        if (object.kind() == ExpressionKind::Name) {
+            auto variable = object.named().as_variable();
             if (variable && variable->is_constexpr())
                 return expression(*variable->initializer(), b);
         }
@@ -1732,7 +1752,14 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         case ConversionKind::Identity:
         case ConversionKind::FunctionPointer:
         case ConversionKind::PointerToVoid:
+        case ConversionKind::Pointer:
+        case ConversionKind::PointerFromVoid:
             return expression(e.operand(), b);
+        /* [expr.reinterpret.cast]/4, /5: the address's 64 bits, an integer
+           of fewer extended by its own sign first */
+        case ConversionKind::IntegralToPointer:
+        case ConversionKind::PointerToIntegral:
+            return pointer_integer(e, b);
         /* [conv.array]/1: "a pointer to the first element"; [conv.func]/1:
            "a pointer to the function": the glvalue's address */
         case ConversionKind::ArrayToPointer:
@@ -1749,7 +1776,8 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         case ConversionKind::ToVoid:
             break;
         case ConversionKind::DerivedToBase:
-            return derived_to_base_pointer(e, b);
+        case ConversionKind::BaseToDerived:
+            return class_pointer(e, b);
         }
         break;
     /* [expr.unary.op]/3: the operand's address */
@@ -2178,18 +2206,16 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     /* [class.derived]/2: a base class subobject, at its offset
        ([abi:class-types]) */
     case ExpressionKind::Conversion:
-        if (e.conversion() == ConversionKind::DerivedToBase) {
+        if (e.conversion() == ConversionKind::DerivedToBase ||
+            e.conversion() == ConversionKind::BaseToDerived) {
             Value object = address(e.operand(), b);
-            uint64_t offset = e.operand()
-                                  .type()
-                                  .as_class()
-                                  ->find_base(*e.type().as_class())
-                                  .first_offset;
+            int64_t offset = class_offset(*e.operand().type().as_class(),
+                                          *e.type().as_class(), e.conversion());
             if (!offset)
                 return object;
-            return b.offset(object, static_cast<int64_t>(offset));
+            return b.offset(object, offset);
         }
-        break;
+        return address(e.operand(), b);
     /* [conv.rval]: a temporary the prvalue initializes */
     case ExpressionKind::Materialize: {
         Value object = temporary(e.type(), b);
@@ -2381,12 +2407,12 @@ void Lowering::store_bit_field(DataMember field, Value unit, Value value,
 /* [conv.ptr]/3: "The null pointer value is converted to the null pointer
    value of the destination type"; another pointer to its base class
    subobject, at its offset (`this`, never null, needs no test) */
-Value Lowering::derived_to_base_pointer(Expression e, FunctionBuilder &b)
+Value Lowering::class_pointer(Expression e, FunctionBuilder &b)
 {
     Value pointer = expression(e.operand(), b);
-    Class derived = *e.operand().type().as_pointer()->pointee().as_class();
-    Class base = *e.type().as_pointer()->pointee().as_class();
-    auto offset = static_cast<int64_t>(derived.find_base(base).first_offset);
+    int64_t offset = class_offset(
+        *e.operand().type().as_pointer()->pointee().as_class(),
+        *e.type().as_pointer()->pointee().as_class(), e.conversion());
     if (!offset)
         return pointer;
     if (e.operand().kind() == ExpressionKind::This)
@@ -2406,6 +2432,37 @@ Value Lowering::derived_to_base_pointer(Expression e, FunctionBuilder &b)
     b.branch(done_);
     b.place(done_);
     return b.load(place);
+}
+
+/* what a conversion between the classes `from` and `to`, one the other's
+   base, adds to the address */
+int64_t Lowering::class_offset(Class from, Class to, ConversionKind conversion)
+{
+    if (conversion == ConversionKind::BaseToDerived)
+        return -static_cast<int64_t>(to.find_base(from).first_offset);
+    return static_cast<int64_t>(from.find_base(to).first_offset);
+}
+
+/* [expr.reinterpret.cast]/4, /5 */
+Value Lowering::pointer_integer(Expression e, FunctionBuilder &b)
+{
+    Value value = expression(e.operand(), b);
+    bool to_pointer = e.conversion() == ConversionKind::IntegralToPointer;
+    Type integral = e.type();
+    if (to_pointer)
+        integral = e.operand().type();
+    Optional<Scalar> scalar = scalar_of(integral);
+    if (!scalar) {
+        refuse(e.where(), "conv", "lowering a conversion of this type");
+        return b.integer(vir::Type::Ptr, 0);
+    }
+    if (!to_pointer)
+        return b.convert(b.convert(value, Scalar::Ptr, Scalar::U64),
+                         Scalar::U64, *scalar);
+    Scalar wide = Scalar::U64;
+    if (context.is_signed(integral.representation()))
+        wide = Scalar::I64;
+    return b.convert(b.convert(value, *scalar, wide), wide, Scalar::Ptr);
 }
 
 /* a variable's object: a local's slot, or a symbol's address */

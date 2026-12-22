@@ -323,6 +323,10 @@ AssignmentKind SpecialMemberRules::subobject_assignment(Type type)
     DeclaredAssignments declared = declared_assignments(*inner);
     if (declared.copy)
         return AssignmentKind::NonTrivial;
+    /* (a defaulted one beside it is the copy assignment operator, or the
+       other move one: a declared function either way) */
+    if (declared.defaulted)
+        return AssignmentKind::NonTrivial;
     if (declared.move || inner->deleting_move_constructor())
         return AssignmentKind::Deleted;
     return implicit_copy_assignment(*inner);

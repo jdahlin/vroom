@@ -266,7 +266,8 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
     return failed;
 }
 
-Checked AccessRules::base_accessible(Location at, Class derived, Class base)
+Checked AccessRules::base_accessible(Location at, Class derived, Class base,
+                                     bool downward)
 {
     if (is_base_accessible(here(), derived, base))
         return done;
@@ -275,11 +276,16 @@ Checked AccessRules::base_accessible(Location at, Class derived, Class base)
     if (invented)
         effective = *invented;
     /* (clang's) */
-    Failed failed = context.ill_formed(at, "class.access.base",
-                                       "cannot cast '{}' to its {} base "
-                                       "class '{}'",
-                                       Declaration(derived), spelled(effective),
-                                       Declaration(base));
+    Failed failed{Failure::Diagnosed};
+    if (downward)
+        failed = context.ill_formed(
+            at, "class.access.base", "cannot cast {} base class '{}' to '{}'",
+            spelled(effective), Declaration(base), Declaration(derived));
+    else
+        failed = context.ill_formed(
+            at, "class.access.base",
+            "cannot cast '{}' to its {} base class '{}'", Declaration(derived),
+            spelled(effective), Declaration(base));
     for (BaseClass edge : derived.bases())
         if (Declaration(edge.base) == Declaration(base) &&
             edge.access != MemberAccess::Public) {

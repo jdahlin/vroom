@@ -327,8 +327,11 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         switch (e.written_cast()) {
         case WrittenCast::Static:
         case WrittenCast::Reinterpret:
+        case WrittenCast::Const:
             if (e.written_cast() == WrittenCast::Static)
                 out.append("static_cast<");
+            else if (e.written_cast() == WrittenCast::Const)
+                out.append("const_cast<");
             else
                 out.append("reinterpret_cast<");
             context.append_type(out, e.type());

@@ -51,6 +51,12 @@ struct Destruction {
 };
 Destruction destruction(Class c);
 
+/* [expr.cast]/4: the casts a written one may perform the conversions of */
+bool cast_by_static(WrittenCast kinds);
+bool cast_by_const(WrittenCast kinds);
+bool cast_by_reinterpret(WrittenCast kinds);
+const char *cast_spelling(WrittenCast kinds);
+
 class ExpressionRules
 {
   public:
@@ -275,6 +281,31 @@ class ExpressionRules
     }
     [[gnu::cold, gnu::noinline]] Failed no_cast(Location at, WrittenCast kinds,
                                                 Expression operand, Type to);
+    /* the casts that convert a pointer or a glvalue (pointer-casts.cpp) */
+    enum class ClassRelation : uint8_t { None, ToBase, ToDerived };
+    Analysed<ClassRelation> class_relation(Location at, Type from, Type to);
+    Checked upcast(Location at, WrittenCast kinds, Class derived, Class base);
+    Checked downcast(Location at, WrittenCast kinds, Class base, Class derived);
+    Analysed<Expression> pointer_cast(Location at, Type to, Expression value,
+                                      WrittenCast kinds);
+    Analysed<Expression> pointer_integer_cast(Location at, Type to,
+                                              Expression value,
+                                              WrittenCast kinds);
+    Expression glvalue_cast(Location at, ReferenceType to, Expression operand,
+                            ConversionKind conversion, WrittenCast kinds);
+    Analysed<Expression> reference_cast(Location at, ReferenceType to,
+                                        Expression operand, WrittenCast kinds);
+    Analysed<Expression> class_cast(Location at, Type to, Class c,
+                                    Expression operand);
+    Analysed<Expression> bound_temporary(Location at, ReferenceType to,
+                                         Expression operand);
+    Type pointer_type(Type pointee);
+    [[gnu::cold, gnu::noinline]] Failed
+    casts_away(Location at, WrittenCast kinds, Type from, Type to);
+    [[gnu::cold, gnu::noinline]] Failed no_reference_cast(Location at,
+                                                          WrittenCast kinds,
+                                                          Expression operand,
+                                                          ReferenceType to);
     /* [expr.call] */
     Analysed<Expression> function_call(PostfixOperationCall written);
     Expression dependent_call(SyntaxElement at, Expression callee,
@@ -284,10 +315,12 @@ class ExpressionRules
     Expression data_member_access(Location at, Expression object,
                                   DataMember member, bool arrow);
     /* [expr.prim.this] */
-    Analysed<Expression> this_expression(SyntaxElement at);
+    Analysed<Expression> this_expression(Location at);
     /* [class.mfct.non-static]/3: the object *this a member's name in a
        member function implies */
-    Analysed<Expression> implicit_object(SyntaxElement at, Declaration member);
+    Analysed<Expression> implicit_object(Location at, Declaration member);
+    /* one of the functions found is a non-static member function */
+    static bool names_non_static(LookupResult found);
     Expression to_member_class(Expression object, Declaration member);
     /* [over.call.func]/2: a call of the member functions `found` for
        `object` (a glvalue of class type) */

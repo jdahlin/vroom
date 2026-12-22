@@ -109,9 +109,13 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
 }
 
 void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
-                             bool variadic, bool member,
-                             AbiSignature &out) const
+                             bool variadic, bool member, AbiSignature &out,
+                             uint32_t named) const
 {
+    /* [expr.call]/12: `parameters` past the first `named` are a call's
+       arguments passed through the ellipsis */
+    if (variadic)
+        out.signature.variadic();
     out.has_result = !returns.is_void();
     out.result_passed = !out.has_result || passed_as(returns, true, out.result);
     if (out.has_result && out.result.aggregate)
@@ -120,7 +124,7 @@ void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
         out.signature.result(out.result.scalar);
     if (member)
         out.signature.parameter(Scalar::Ptr);
-    out.parameters_passed = !variadic;
+    out.parameters_passed = true;
     for (Type parameter : parameters) {
         Passed p;
         out.parameters_passed =
@@ -129,11 +133,13 @@ void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
     }
     if (!out.parameters_passed)
         return;
+    uint32_t i = 0;
     for (const Passed &p : out.parameters) {
+        bool unnamed = i++ >= named;
         if (p.aggregate)
-            out.signature.parameter(p.passing);
+            out.signature.parameter(p.passing, unnamed);
         else
-            out.signature.parameter(p.scalar);
+            out.signature.parameter(p.scalar, unnamed);
     }
 }
 

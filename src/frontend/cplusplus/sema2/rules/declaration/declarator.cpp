@@ -17,6 +17,7 @@
  */
 #include "declarations.h"
 #include "../template/templates.h"
+#include "../../context/evaluation/evaluator.h"
 #include "../../context/expression-nodes.h"
 #include "../expression/expressions.h"
 #include "../basic/qualified-lookup.h"
@@ -958,6 +959,21 @@ Analysed<Type> DeclarationRules::variable_length_array(SyntaxElement bound,
     context.warning(context.location(bound), "vla-cxx-extension",
                     "variable length arrays in C++ are a Clang extension");
     InitializationRules(context).explain_not_constant(prvalue, prvalue.type());
+    /* [ext:clang_vla] at namespace scope the bound's folded value makes it
+       an array after all, with clang's warning */
+    if (scope == ScopeKind::Namespace) {
+        Evaluator folding(context, EvaluationPurpose::Folding);
+        EvaluationResult folded = folding.evaluate(prvalue);
+        bool is_value = folded.status == EvaluationStatus::Value;
+        uint64_t n = folded.value;
+        if (is_value && n > 0 && n <= INT32_MAX) {
+            context.warning(context.location(declared), "gnu-folding-constant",
+                            "variable length array folded to constant array "
+                            "as an extension");
+            return context.array_of(
+                element, Optional<uint32_t>(static_cast<uint32_t>(n)));
+        }
+    }
     /* the bound as std::size_t */
     Expression size =
         ConversionRules(context).integral(prvalue, context.size_type());

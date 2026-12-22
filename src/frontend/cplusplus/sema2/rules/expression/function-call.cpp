@@ -212,6 +212,21 @@ Analysed<Expression> ExpressionRules::template_id_call(
                       arguments, written_arguments, specified);
 }
 
+bool ExpressionRules::names_non_static(LookupResult found)
+{
+    bool non_static = false;
+    for (Declaration d : found) {
+        Optional<Function> f = d.as_function();
+        /* [temp.mem]/1: a member function template, by its pattern */
+        if (auto t = d.as_template())
+            if (auto pattern = t->pattern())
+                f = pattern->as_function();
+        if (f)
+            non_static = non_static || f->object_class();
+    }
+    return non_static;
+}
+
 Analysed<Expression>
 ExpressionRules::function_call(PostfixOperationCall written)
 {
@@ -341,18 +356,9 @@ ExpressionRules::function_call(PostfixOperationCall written)
         /* [over.call.func]/3: "If the keyword this is in scope and refers
            to class T, or a derived class of T, then the implied object
            argument is (*this)" */
-        bool non_static = false;
-        for (Declaration d : found) {
-            Optional<Function> f = d.as_function();
-            /* [temp.mem]/1: a member function template, by its pattern */
-            if (auto t = d.as_template())
-                if (auto pattern = t->pattern())
-                    f = pattern->as_function();
-            if (f)
-                non_static = non_static || f->object_class();
-        }
-        if (functions && non_static) {
-            auto object = implicit_object(name_written, *found.first());
+        if (functions && names_non_static(found)) {
+            auto object =
+                implicit_object(context.location(name_written), *found.first());
             if (!object)
                 return object.failure();
             return member_function_call(name_written, name, *object, found,
@@ -807,6 +813,9 @@ ExpressionRules::call_through(PostfixOperationCall call,
         auto target = expression(callee);
         if (!target)
             return target.failure();
+        /* [temp.dep.expr]/3 */
+        if (target->is_type_dependent())
+            return dependent_call(call.node, *target, arguments);
         return call_through(call, *target, arguments, written);
     }
     Expression target = *analysed;

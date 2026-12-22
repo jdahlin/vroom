@@ -526,7 +526,10 @@ void Mangler::nested_name(Declaration entity,
         if (cv.const_)
             writer.write(itanium::Terminal::KConstQualifier);
     }
-    prefix(*entity.scope().owner());
+    if (auto owner = entity.scope().owner())
+        prefix(*owner);
+    else
+        local_entity = true;
     entity_name(entity, dependent);
     writer.write(itanium::Terminal::EEnd);
 }

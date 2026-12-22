@@ -377,6 +377,11 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
     /* /8: TT<T>, TT<i>: a class template specialization's arguments
        against A's, a specialization of the same template (not yet: A's
        base classes, [temp.deduct.call]/4.3) */
+    /* [temp.deduct.type]/5.1: a nested-name-specifier's parameters are not
+       deduced; [temp.deduct.partial]/4: such a P "is not used to determine
+       the ordering" */
+    if (bare_parameter.as_dependent_name())
+        return true;
     if (auto written = bare_parameter.as_dependent_specialization()) {
         /* [temp.deduct.partial]: A a template's own dependent
            specialization, its arguments the other's transformed types */

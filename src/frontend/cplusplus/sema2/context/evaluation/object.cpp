@@ -238,6 +238,9 @@ Evaluator::Located Evaluator::locate(Expression glvalue)
         if (glvalue.conversion() == ConversionKind::Qualification ||
             glvalue.conversion() == ConversionKind::Identity)
             return locate(glvalue.operand());
+        if (glvalue.conversion() == ConversionKind::Pointer && !folding())
+            return {.failure =
+                        violation_of(Violation::ReinterpretCast, glvalue)};
         if (glvalue.conversion() == ConversionKind::DerivedToBase) {
             Located object = locate(glvalue.operand());
             if (!object.slot)

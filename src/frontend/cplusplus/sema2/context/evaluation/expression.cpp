@@ -82,6 +82,10 @@ EvaluationResult Evaluator::evaluate(Expression prvalue)
 EvaluationResult Evaluator::read(Expression prvalue)
 {
     Expression glvalue = prvalue.operand();
+    /* (a cast to a reference of the object's own type) */
+    while (glvalue.kind() == ExpressionKind::Conversion &&
+           glvalue.conversion() == ConversionKind::Identity)
+        glvalue = glvalue.operand();
     if (!folding()) {
         /* an object a pointer, a call's reference or an operation
            designates (at the top, an assignment is a modification:
@@ -267,6 +271,43 @@ EvaluationResult Evaluator::conversion(Expression prvalue)
         return operated(prvalue, value, operand.value,
                         "a conversion to a type of more than 64 bits");
     }
+    /* /5.14: "a conversion from type cv void* to a pointer-to-object
+       type" */
+    case ConversionKind::PointerFromVoid:
+        if (!folding())
+            return violated(Violation::CastFromVoid, prvalue);
+        break;
+    /* /5.15: by the cast notation too; lowering's fold has the address */
+    case ConversionKind::Pointer:
+        if (!folding())
+            return violated(Violation::ReinterpretCast, prvalue);
+        break;
+    case ConversionKind::PointerToIntegral: {
+        if (!folding())
+            return violated(Violation::ReinterpretCast, prvalue);
+        EvaluationResult address = evaluate(prvalue.operand());
+        if (!has_value(address))
+            return address;
+        OperationValue value = context.converted_value(
+            address.value, FundamentalType::UnsignedLongLongInt,
+            prvalue.type().representation());
+        return operated(prvalue, value, address.value,
+                        "a conversion to a type of more than 64 bits");
+    }
+    case ConversionKind::IntegralToPointer: {
+        if (!folding())
+            return violated(Violation::ReinterpretCast, prvalue);
+        EvaluationResult operand = evaluate(prvalue.operand());
+        if (!has_value(operand))
+            return operand;
+        OperationValue value = context.converted_value(
+            operand.value, prvalue.operand().type().representation(),
+            FundamentalType::UnsignedLongLongInt);
+        return operated(prvalue, value, operand.value,
+                        "a conversion to a type of more than 64 bits");
+    }
+    case ConversionKind::BaseToDerived:
+        return unsupported(prvalue, "expr.const", "an address constant");
     case ConversionKind::NullPointer:
     case ConversionKind::PointerToVoid:
     case ConversionKind::Qualification:

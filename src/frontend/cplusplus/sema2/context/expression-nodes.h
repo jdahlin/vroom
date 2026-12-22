@@ -310,8 +310,27 @@ struct ConversionExpression : ExpressionNode {
                          ConversionKind conversion, WrittenCast written)
         : ConversionExpression(prvalue, to, conversion, written)
     {
-        if (written == WrittenCast::Reinterpret)
+        if (written == WrittenCast::Reinterpret ||
+            conversion == ConversionKind::Pointer ||
+            conversion == ConversionKind::PointerFromVoid ||
+            conversion == ConversionKind::IntegralToPointer ||
+            conversion == ConversionKind::PointerToIntegral)
             record.where = made_in().location(at);
+    }
+};
+
+/* [expr.static.cast]/2-/4, [expr.const.cast]/4, [expr.reinterpret.cast]/11:
+   a cast to a reference type of a glvalue: what `conversion` makes of its
+   address, as a glvalue of type `to` */
+struct GlvalueCast : ExpressionNode {
+    GlvalueCast(Location at, Expression glvalue, Type to,
+                ValueCategory category, ConversionKind conversion,
+                WrittenCast written)
+        : ExpressionNode(at, to, category, ExpressionKind::Conversion,
+                         {.conversion = {.prvalue = glvalue.index(),
+                                         .conversion = conversion,
+                                         .written = written}})
+    {
     }
 };
 

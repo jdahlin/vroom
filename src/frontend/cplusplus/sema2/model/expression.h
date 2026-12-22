@@ -218,6 +218,7 @@ enum class WrittenCast : uint8_t {
     Functional, /* T ( e ) */
     Static,
     Reinterpret,
+    Const,
 };
 
 /* [conv]: the standard conversions the model has, besides [conv.lval] */
@@ -252,6 +253,15 @@ enum class ConversionKind : uint8_t {
                            null); [expr.ref]/6.2, [dcl.init.ref]/5: a
                            glvalue of a derived class as its base class
                            subobject, a glvalue of the same category */
+    BaseToDerived,      /* [expr.static.cast]/2, /11: the reverse, the object
+                           the base class subobject is of */
+    Pointer,            /* [expr.reinterpret.cast]/6-/8, /11: a pointer to a
+                           pointer of another type, or a glvalue as one of
+                           another type: the same address */
+    PointerFromVoid,    /* [expr.static.cast]/13: "pointer to cv void" to a
+                           pointer to an object type, the same address */
+    IntegralToPointer,  /* [expr.reinterpret.cast]/5 */
+    PointerToIntegral,  /* [expr.reinterpret.cast]/4 */
 };
 
 class Expression : public Handle<ExpressionIndex>
