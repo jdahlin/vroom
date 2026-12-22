@@ -195,6 +195,11 @@ enum class CompoundKind : uint8_t {
        nested-name-specifier's type `element` dependent, `bound` the
        name (Name::packed()): typename T::type, A<T>::value's class */
     DependentName,
+    /* [temp.type]/4: "If an expression e is type-dependent, decltype(e)
+       denotes a unique dependent type." (one of a signature whose
+       operand depends on a parameter at all too, [temp.deduct]/8):
+       `bound` its operand's expression, as VariableLengthArray's */
+    DependentDecltype,
     /* (not a type: one link of a parameter-type-list, its element the
        parameter's type and `bound` the next link plus one, so equal
        lists intern to one link) */
@@ -276,6 +281,9 @@ class Type
     /* [temp.res]/5: the member `name` of the dependent type `qualifier`,
        a type once the qualifier is known (typename-specifier) */
     static Type dependent_name(Storage &storage, Type qualifier, Name name);
+    /* [temp.type]/4: decltype(`operand`), of a dependent operand */
+    static Type dependent_decltype(Storage &storage, ExpressionIndex operand);
+    Optional<ExpressionIndex> as_dependent_decltype() const;
     struct DependentNameParts;
     Optional<DependentNameParts> as_dependent_name() const;
     /* [temp.dep.type]/7: a dependent type: a template parameter, or a

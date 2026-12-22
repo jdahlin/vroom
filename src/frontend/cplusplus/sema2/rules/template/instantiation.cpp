@@ -56,6 +56,7 @@ Checked TemplateRules::define(Function used)
     if (used.explicitly() == Explicitly::InstantiatedElsewhere &&
         used.constexpr_kind() == ConstexprKind::None)
         return done;
+    Diagnostics::Reported outside_immediate_context(context);
     Specializations published(context);
     published.instantiation(used, Instantiation::Defining);
     Checked made = instantiate_definition(used);
@@ -550,6 +551,7 @@ Checked TemplateRules::complete(Class c)
     if (!defined || !Type::of_class(*defined->as_class()).is_complete())
         return done;
     Class pattern = *defined->as_class();
+    Diagnostics::Reported outside_immediate_context(context);
     Specializations published(context);
     published.instantiation(c, Instantiation::Defining);
     Class(c).instantiate_from(context, pattern);

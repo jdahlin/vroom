@@ -64,11 +64,29 @@ class Mangler
     void template_args(Specialization specialization,
                        Optional<Template> constrained = none_value,
                        uint32_t from = 0);
-    /* [impl.clang]: a type-constraint's concept: Tk <name> [<template-args>] */
-    void type_constraint(Expression constraint);
-    void qualifier_levels(Scope region, uint8_t levels);
+    /* [impl.clang]: a type-constraint: <name> [<template-args>] */
+    void concept_name(Expression constraint);
     void expr_primary(Type of, uint64_t value);
+    /* [abi:expressions] (mangling-expression.cpp) */
     void expression(Expression e);
+    void operands(Expression e);
+    void literal(Expression e);
+    void entity_reference(Declaration named);
+    bool requirement_parameter(Variable variable);
+    void unresolved_scope(Type qualifier, WrittenQualifier before);
+    void written_scope(Scope region, WrittenQualifier written);
+    void qualifier_levels(Scope region, uint8_t levels);
+    void member_access(Expression object, Name name, bool arrow);
+    void dependent(Expression e);
+    void written_cast(WrittenCast written, Type to);
+    void requires_expression(Expression e);
+    void measured(Expression e);
+    void decltype_type(Expression operand);
+    /* the requires-expressions around the expression being written,
+       outermost first */
+    OwnedArray<Expression> requirements;
+    /* a template-head's requires-clause, before the function's type */
+    bool in_template_head = false;
     /* [abi:mangle.name] */
     /* (`dependent`: the template's dependent simple-template-id, of a
        function template's signature) */

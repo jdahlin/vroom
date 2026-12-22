@@ -144,7 +144,7 @@ CXX/expr/expr.prim/expr.prim.lambda/p4-cxx14.cpp	not-yet	expr.prim.lambda
 CXX/expr/expr.prim/expr.prim.req/compound-requirement.cpp	not-yet	temp.inst
 CXX/expr/expr.prim/expr.prim.req/equivalence.cpp	not-yet	temp.names
 CXX/expr/expr.prim/expr.prim.req/nested-requirement.cpp	not-parsed
-CXX/expr/expr.prim/expr.prim.req/p3.cpp	not-yet	abi:mangle.template-arg
+CXX/expr/expr.prim/expr.prim.req/p3.cpp	not-yet	temp.inst
 CXX/expr/expr.prim/expr.prim.req/requires-expr.cpp	not-yet	temp.names
 CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	temp.inst
 CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp	not-yet	temp.names
@@ -183,7 +183,7 @@ CXX/temp/temp.constr/temp.constr.constr/function-templates.cpp	not-yet	temp.name
 CXX/temp/temp.constr/temp.constr.constr/non-function-templates.cpp	not-yet	expr.prim.fold
 CXX/temp/temp.constr/temp.constr.constr/partial-specializations.cpp	not-yet	dcl.init
 CXX/temp/temp.constr/temp.constr.decl/class-template-decl.cpp	not-yet	temp.class
-CXX/temp/temp.constr/temp.constr.decl/func-template-decl.cpp	not-yet	abi:mangle.template-arg
+CXX/temp/temp.constr/temp.constr.decl/func-template-decl.cpp	not-yet	dcl.meaning
 CXX/temp/temp.constr/temp.constr.decl/p3.cpp	not-yet	dcl.init
 CXX/temp/temp.constr/temp.constr.decl/p4.cpp	not-yet	temp.expl.spec
 CXX/temp/temp.constr/temp.constr.decl/var-template-decl.cpp	not-yet	dcl.pre
@@ -269,7 +269,7 @@ SemaCXX/char8_t.cpp	not-yet	dcl.init.aggr
 SemaCXX/co_await-ast.cpp	not-yet	expr.await
 SemaCXX/co_await-range-for.cpp	not-parsed
 SemaCXX/compare-function-pointer.cpp	not-yet	expr.spaceship
-SemaCXX/concept-crash-on-diagnostic.cpp	not-yet	abi:mangle.template-arg
+SemaCXX/concept-crash-on-diagnostic.cpp	not-yet	dcl.pre
 SemaCXX/concept-fatal-error.cpp	not-parsed
 SemaCXX/concepts-subsumption.cpp	not-yet	temp.param
 SemaCXX/constant-expression-cxx11.cpp	not-parsed
@@ -616,7 +616,7 @@ SemaTemplate/concepts-inherited-ctor.cpp	not-yet	namespace.udecl
 SemaTemplate/concepts-lambda.cpp	not-yet	dcl.spec.auto
 SemaTemplate/concepts-no-early-substitution.cpp	not-yet	over.call.object
 SemaTemplate/concepts-out-of-line-def.cpp	not-yet	temp.mem.func
-SemaTemplate/concepts-recovery-expr.cpp	not-yet	abi:mangle.template-arg
+SemaTemplate/concepts-recovery-expr.cpp	not-yet	temp.names
 SemaTemplate/concepts-recursive-inst.cpp	not-yet	dcl.spec.auto
 SemaTemplate/concepts-using-decl.cpp	not-yet	dcl.spec.auto
 SemaTemplate/concepts.cpp	not-parsed
@@ -624,7 +624,7 @@ SemaTemplate/constraints.cpp	not-yet	temp.names
 SemaTemplate/constraints.cpp#2	not-yet	temp.names
 SemaTemplate/ctad.cpp	not-yet	temp.names
 SemaTemplate/cxx1z-fold-expressions.cpp	not-parsed
-SemaTemplate/cxx2a-constraint-caching.cpp	not-yet	abi:mangle.template-arg
+SemaTemplate/cxx2a-constraint-caching.cpp	not-yet	temp.inst
 SemaTemplate/cxx2a-constraint-exprs.cpp	not-yet	temp.names
 SemaTemplate/deduction-guide-partial-ordering.cpp	not-yet	dcl.spec.auto
 SemaTemplate/deduction-guide.cpp	not-yet	dcl.spec.auto
@@ -639,7 +639,7 @@ SemaTemplate/explicit-instantiation-cxx20.cpp	not-yet	class.mfct
 SemaTemplate/fun-template-def.cpp	not-yet	dcl.attr.grammar
 SemaTemplate/generic-lambda.cpp	not-yet	temp.names
 SemaTemplate/gh57362.cpp	not-yet	temp.names
-SemaTemplate/gh57943.cpp	not-yet	abi:mangle.template-arg
+SemaTemplate/gh57943.cpp	agree
 SemaTemplate/gh61159.cpp	not-yet	temp.expl.spec
 SemaTemplate/instantiate-abbreviated-template.cpp	not-yet	dcl.spec.auto
 SemaTemplate/instantiate-expanded-type-constraint.cpp	not-yet	temp.names
@@ -667,7 +667,7 @@ SemaTemplate/temp_arg_string_printing.cpp	not-yet	dcl.decl
 SemaTemplate/temp_arg_template_p0522.cpp	not-yet	temp.param
 SemaTemplate/temp_explicit.cpp	not-yet	dcl.type.elab
 SemaTemplate/template-args-deduction-aggregates.cpp	not-yet	class.derived
-SemaTemplate/trailing-return-short-circuit.cpp	not-yet	abi:mangle.template-arg
+SemaTemplate/trailing-return-short-circuit.cpp	agree
 SemaTemplate/undeclared-template.cpp	not-yet	temp.names
 SemaTemplate/using-decl.cpp	not-yet	expr.prim.lambda
 src/test/cxx/sema/gram/abi.symbols.cpp	agree
@@ -964,7 +964,7 @@ src/test/cxx/sema/gram/temp.mem.class-template-outside.cpp	not-yet	temp.pre
 src/test/cxx/sema/gram/temp.mem.func.inline-namespace.cpp	agree
 src/test/cxx/sema/gram/temp.mem.ill-formed.cpp	not-yet	class.local
 src/test/cxx/sema/gram/temp.over-unsatisfied-exact-and-this.cpp	not-yet	class.mfct
-src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	not-yet	abi:expressions
+src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	agree
 src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept-operator.cpp	not-yet	expr.prim.lambda
 src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept.cpp	not-yet	expr.prim.lambda
 src/test/cxx/sema/gram/temp.res.argument-dependent-error.cpp	agree

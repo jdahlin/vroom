@@ -131,6 +131,11 @@ class Context : public Diagnostics
     {
         return Type::dependent_name(storage, qualifier, name);
     }
+    /* [temp.type]/4: decltype(`operand`), of a dependent operand */
+    Type dependent_decltype(Expression operand)
+    {
+        return Type::dependent_decltype(storage, operand.index());
+    }
     Type pointer_to(Type pointee)
     {
         return Type::pointer_to(storage, pointee);

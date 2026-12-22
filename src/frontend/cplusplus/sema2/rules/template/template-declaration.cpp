@@ -1026,63 +1026,28 @@ Function DeclarationRules::function_pattern(Template declared,
    lowering (context/encodable.h) */
 Checked DeclarationRules::signature_encodable(Type type, SyntaxElement at)
 {
-    if (auto pointer = type.as_pointer())
-        return signature_encodable(pointer->pointee(), at);
-    if (auto reference = type.as_reference())
-        return signature_encodable(reference->referred(), at);
-    if (auto array = type.as_array()) {
-        /* (a value-dependent bound is written as its expression) */
-        if (array->has_dependent_bound() &&
-            !encodable_expression(context.expression(array->dependent_bound())))
-            return context.not_yet(at, "abi:expressions",
-                                   "a function template whose signature has "
-                                   "this dependent array bound");
-        return signature_encodable(array->element(), at);
-    }
-    if (auto function = type.as_function_type()) {
-        if (Checked c = signature_encodable(function->return_type(), at); !c)
-            return c;
-        for (Type parameter : function->parameter_types())
-            if (Checked c = signature_encodable(parameter, at); !c)
-                return c;
+    if (encodable(context, type))
         return done;
-    }
-    auto written = type.as_dependent_specialization();
-    if (!written)
-        return done;
-    for (TemplateArgument argument :
-         context.specialization(*written).arguments()) {
-        if (argument.kind == TemplateArgumentKind::Type) {
-            if (Checked c =
-                    signature_encodable(context.bound_type(argument.type), at);
-                !c)
-                return c;
-            continue;
-        }
-        if (argument.kind == TemplateArgumentKind::Expression &&
-            !encodable_expression(context.expression(*argument.dependent)))
-            return context.not_yet(at, "abi:expressions",
-                                   "a function template whose signature has "
-                                   "this dependent template argument");
-    }
-    return done;
+    return context.not_yet(at, "abi:expressions",
+                           "a function template whose signature has this "
+                           "dependent expression");
 }
 
 Checked DeclarationRules::function_template_alone(
     const DeclaratorMeaning &meaning, const TemplateConstraints &constraints)
 {
-    if (Checked encodable = signature_encodable(meaning.type, meaning.id);
-        !encodable)
-        return encodable;
+    if (Checked checked = signature_encodable(meaning.type, meaning.id);
+        !checked)
+        return checked;
     for (Parameter parameter : context.parameter_list(meaning.parameters))
-        if (Checked encodable = signature_encodable(parameter.type, meaning.id);
-            !encodable)
-            return encodable;
+        if (Checked checked = signature_encodable(parameter.type, meaning.id);
+            !checked)
+            return checked;
     /* [abi:mangle.template-arg]: its constraints are part of its
        specializations' names (Mangler::constraint) */
     for (Optional<Expression> written :
          {constraints.requires_clause, constraints.trailing})
-        if (written && !encodable_constraint(context, *written))
+        if (written && !encodable(context, *written))
             return context.not_yet(meaning.id, "abi:mangle.template-arg",
                                    "a function template whose constraint has "
                                    "this expression");

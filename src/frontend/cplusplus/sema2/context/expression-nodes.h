@@ -564,12 +564,14 @@ struct DependentOperationNode : ExpressionNode {
    whose meaning in a call waits for the instantiation's arguments */
 struct UnresolvedNameNode : ExpressionNode {
     template <class At>
-    UnresolvedNameNode(At at, Name name, Scope scope, DeclarationIndex before)
+    UnresolvedNameNode(At at, Name name, Scope scope, DeclarationIndex before,
+                       WrittenQualifier written = {})
         : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
                          ExpressionKind::UnresolvedName,
                          {.unresolved = {.name = name,
                                          .in = {.scope = scope.index()},
                                          .arrow = false,
+                                         .written = written,
                                          .before = before}})
     {
         typed(made_in().dependent_type());
@@ -579,8 +581,8 @@ struct UnresolvedNameNode : ExpressionNode {
        found */
     template <class At>
     UnresolvedNameNode(At at, Name name, Scope scope, DeclarationIndex before,
-                       Type specified)
-        : UnresolvedNameNode(at, name, scope, before)
+                       Type specified, WrittenQualifier written = {})
+        : UnresolvedNameNode(at, name, scope, before, written)
     {
         typed(specified);
     }
@@ -605,11 +607,13 @@ struct DependentMemberNode : ExpressionNode {
    at instantiation */
 struct DependentScopeNameNode : ExpressionNode {
     template <class At>
-    DependentScopeNameNode(At at, Type qualifier, Name name)
-        : ExpressionNode(
-              at, Type::placeholder(), ValueCategory::Lvalue,
-              ExpressionKind::DependentScopeName,
-              {.scoped = {.name = name, .qualifier = qualifier.stored()}})
+    DependentScopeNameNode(At at, Type qualifier, Name name,
+                           WrittenQualifier written)
+        : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
+                         ExpressionKind::DependentScopeName,
+                         {.scoped = {.name = name,
+                                     .qualifier = qualifier.stored(),
+                                     .written = written}})
     {
         typed(made_in().dependent_type());
     }

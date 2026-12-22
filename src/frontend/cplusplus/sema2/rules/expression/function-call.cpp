@@ -153,7 +153,8 @@ Analysed<Expression> ExpressionRules::template_id_call(
     PostfixOperationCall written, SyntaxElement template_id, LookupResult found,
     bool argument_dependent, Scope scope,
     const ScratchFrame<Expression> &arguments,
-    const ScratchFrame<SyntaxElement> &written_arguments)
+    const ScratchFrame<SyntaxElement> &written_arguments,
+    WrittenQualifier qualifier)
 {
     SimpleTemplateId written_id(template_id);
     SyntaxElement id = written_id.template_id().name();
@@ -190,8 +191,9 @@ Analysed<Expression> ExpressionRules::template_id_call(
     if (dependent) {
         Type unresolved_id = Specializations(context).written(
             *first, explicit_of(specified.given, specified.ends, 0));
-        Expression unresolved = new (context) UnresolvedNameNode(
-            id, name, scope, context.next_declaration(), unresolved_id);
+        Expression unresolved = new (context)
+            UnresolvedNameNode(id, name, scope, context.next_declaration(),
+                               unresolved_id, qualifier);
         return dependent_call(written.node, unresolved, arguments);
     }
     return named_call(id, context.location(id), name, found, argument_dependent,
@@ -361,6 +363,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
         QualifiedId qualified_id(name_written);
         SyntaxElement identifier = qualified_id.identifier();
         Optional<QualifiedRegion> region;
+        WrittenQualifier written_before;
         /* a qualified template-id of a namespace's function templates */
         if (SyntaxElement template_id =
                 syntax::template_of_qualified_id(qualified_id)) {
@@ -381,7 +384,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
                     return not_found_in(context, id, *in, "member");
                 return template_id_call(written, template_id, *found, false,
                                         in->members(), arguments,
-                                        written_arguments);
+                                        written_arguments, named->written);
             }
         }
         if (identifier) {
@@ -392,6 +395,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
             /* [temp.dep.expr]/3: a dependent qualifier's member is called
                as the instantiation finds it */
             region = named->region;
+            written_before = named->written;
             if (named->dependent) {
                 auto target = expression(name_written);
                 if (!target)
@@ -435,6 +439,26 @@ ExpressionRules::function_call(PostfixOperationCall written)
                                            "a qualified call of a "
                                            "non-static member of a class");
                 functions = functions && f;
+            }
+            /* [temp.dep.candidate]: of a type-dependent argument, the
+               overload is chosen at instantiation */
+            bool dependent_arguments = false;
+            for (Expression argument : arguments)
+                dependent_arguments =
+                    dependent_arguments || argument.is_type_dependent();
+            if (functions && dependent_arguments) {
+                /* (the current instantiation's members are the
+                   specialization's) */
+                if (region->kind() == QualifiedRegion::Kind::Class &&
+                    region->owner()->scope().is_template_parameters())
+                    return context.not_yet(identifier, "class.qual",
+                                           "a qualified call of a member of "
+                                           "the current instantiation with "
+                                           "a dependent argument");
+                Expression unresolved = new (context) UnresolvedNameNode(
+                    identifier, name, region->members(),
+                    context.next_declaration(), written_before);
+                return dependent_call(written.node, unresolved, arguments);
             }
             if (functions)
                 return named_call(identifier, name, *found, false, arguments,

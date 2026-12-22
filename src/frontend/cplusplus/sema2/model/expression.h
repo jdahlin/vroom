@@ -25,6 +25,8 @@ struct FunctionParameters;
 struct WrittenQualifier {
     uint8_t levels = 0;
     bool global = false;
+    /* (one that names its type otherwise, by a typedef-name) */
+    static constexpr uint8_t Unnamed = 0xff;
 };
 
 /* [basic.lval]/1: "Every expression belongs to exactly one of the
@@ -361,6 +363,10 @@ class Expression : public Handle<ExpressionIndex>
        parameter's value, or an expression made of one or of a
        type-dependent expression (a walk of its operands) */
     bool is_value_dependent() const;
+    /* [temp.over.link]/5: an expression "involving a template parameter",
+       whether its type or value depends on it or not (a walk of its
+       operands, unevaluated ones too) */
+    bool involves_template_parameter() const;
     /* a TemplateParameterValue's parameter */
     TemplateParameterPosition template_parameter() const;
     /* a Dependent's form, its operator (as DependentForm says), its
@@ -380,7 +386,8 @@ class Expression : public Handle<ExpressionIndex>
     /* a VariableTemplateId's template and arguments, as written */
     SpecializationIndex written_variable() const;
     Type written_variable_type() const;
-    /* ... written with a nested-name-specifier */
+    /* a VariableTemplateId's, an UnresolvedName's or a
+       DependentScopeName's nested-name-specifier */
     WrittenQualifier written_qualifier() const;
     /* Requires: its local parameters in order, and the scope that
        declares the named ones as variables */

@@ -26,24 +26,16 @@ Analysed<Type> DeclarationRules::decltype_specifier(DecltypeSpecifier written)
     auto e = expressions.expression(operand);
     if (!e)
         return e.failure();
-    /* /1.3: "if E is an unparenthesized id-expression or an
-       unparenthesized class member access, decltype(E) is the type of the
-       entity named by E" */
-    if (e->parentheses() == 0) {
-        switch (e->kind()) {
-        case ExpressionKind::Name:
-            if (auto variable = e->named().as_variable())
-                return variable->type();
-            return e->type();
-        case ExpressionKind::Enumerator:
-            return e->type();
-        case ExpressionKind::Member:
-            return e->accessed_member().type();
-        default:
-            break;
-        }
-    }
-    return decltype_of_expression(context, *e);
+    /* [temp.type]/4: "If an expression e is type-dependent, decltype(e)
+       denotes a unique dependent type."; in a signature, one of any
+       operand that involves a template parameter is kept to be substituted,
+       which may fail ([temp.deduct]/8: decltype((void)f(T()))).  A
+       parameter's or variable's name elsewhere is of its own type */
+    bool named = e->kind() == ExpressionKind::Name && e->parentheses() == 0;
+    if ((e->is_type_dependent() && !named) ||
+        (context.collecting_obligations && e->involves_template_parameter()))
+        return context.dependent_decltype(*e);
+    return decltype_of_operand(context, *e, e->parentheses() != 0);
 }
 
 } // namespace cplusplus::sema2

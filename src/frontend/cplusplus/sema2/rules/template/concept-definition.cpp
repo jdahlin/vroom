@@ -192,7 +192,7 @@ DeclarationRules::head_constraints(syntax::TemplateHead written,
             context.template_parameter_type(parameter.position));
         if (!constraint)
             return constraint.failure();
-        if (!encodable_constraint(context, *constraint))
+        if (!encodable(context, *constraint))
             return context.not_yet(type.type_constraint(),
                                    "abi:mangle.template-arg",
                                    "a type-constraint with this argument");

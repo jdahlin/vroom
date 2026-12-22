@@ -149,6 +149,29 @@ class Diagnostics : public SourceReader
         uint32_t before;
     };
 
+    /* [temp.deduct]/8: "invalid types and expressions ... in the immediate
+       context" alone fail a deduction: while one lives, inside whatever
+       Traps, errors are reported (a definition instantiated for a
+       substitution) */
+    class Reported
+    {
+      public:
+        explicit Reported(Diagnostics &d) : d(d), trapping(d.trapping)
+        {
+            d.trapping = 0;
+        }
+        ~Reported()
+        {
+            d.trapping = trapping;
+        }
+        Reported(const Reported &) = delete;
+        Reported &operator=(const Reported &) = delete;
+
+      private:
+        Diagnostics &d;
+        uint32_t trapping;
+    };
+
   private:
     template <typename Argument>
     void format_hole(DiagnosticText &out, const char *&rest,

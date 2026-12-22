@@ -2,8 +2,8 @@
  * mangling.cpp: [abi:mangling] the symbols of sema2's entities.
  */
 #include "mangling.h"
-#include "../context/encodable.h"
-#include "../model/type-trait.h"
+#include "../context/equivalence.h"
+#include "../context/restore.h"
 
 #include "common/fail.h"
 
@@ -226,8 +226,10 @@ void Mangler::template_args(Specialization specialization,
                     constrained
                         ->parameter(
                             std::min(i - 1, constrained->parameter_count() - 1))
-                        .type_constraint)
-                type_constraint(context.expression(*constraint));
+                        .type_constraint) {
+                writer.write(itanium::Terminal::TkConstrainedParameterDecl);
+                concept_name(context.expression(*constraint));
+            }
         Type argument_type = context.bound_type(argument.type);
         if (argument.kind == TemplateArgumentKind::Type) {
             /* [abi:mangling-type]: Dp of a pack expansion */
@@ -257,6 +259,7 @@ void Mangler::template_args(Specialization specialization,
     if (constrained)
         if (Optional<Expression> clause = constrained->requires_clause()) {
             writer.write(itanium::Terminal::QRequiresClause);
+            Restore<bool> head(in_template_head, true);
             expression(*clause);
         }
     writer.write(itanium::Terminal::EEnd);
@@ -265,9 +268,8 @@ void Mangler::template_args(Specialization specialization,
 /* [impl.clang]: <type-constraint> ::= <name> [<template-args>]: the
    concept's name (resolved: St of ::std's, else a <nested-name> of a
    namespace's), the arguments after the constrained parameter */
-void Mangler::type_constraint(Expression constraint)
+void Mangler::concept_name(Expression constraint)
 {
-    writer.write(itanium::Terminal::TkConstrainedParameterDecl);
     Specialization written =
         context.specialization(constraint.written_variable());
     Template concept_ = written.of();
@@ -287,18 +289,6 @@ void Mangler::type_constraint(Expression constraint)
         template_args(written, none_value, 1);
 }
 
-/* [impl.clang]: a concept-id written with a nested-name-specifier,
-   [gs] sr <unresolved-qualifier-level>+ E: the `levels` namespaces around
-   the concept that were written, outermost first */
-void Mangler::qualifier_levels(Scope region, uint8_t levels)
-{
-    if (levels == 0 || region.is_global())
-        return;
-    Declaration owner = *region.owner();
-    qualifier_levels(owner.scope(), static_cast<uint8_t>(levels - 1));
-    source_name(owner.name());
-}
-
 /* [abi:mangling.literal]: "<expr-primary> ::= L <type> <value number> E" */
 void Mangler::expr_primary(Type of, uint64_t value)
 {
@@ -314,131 +304,6 @@ void Mangler::expr_primary(Type of, uint64_t value)
     else
         writer.number(value);
     writer.write(itanium::Terminal::EEnd);
-}
-
-/*
- * [abi:expressions]:
- *
- *     <expression> ::= <unary operator-name> <expression>
- *                  ::= <binary operator-name> <expression> <expression>
- *                  ::= <template-param>
- *                  ::= <expr-primary>
- *
- * and the ternary operator's (qu, then its three operands), of the expressions encodable_expression accepts (context/encodable.h)
- */
-void Mangler::expression(Expression e)
-{
-    /* [impl.clang]: the expressions of a constraint (encodable_constraint):
-       a concept-id as its <unresolved-name>, sizeof of a type, a type
-       trait as a vendor extended expression, && and || */
-    switch (e.kind()) {
-    case ExpressionKind::VariableTemplateId: {
-        Specialization written = context.specialization(e.written_variable());
-        WrittenQualifier qualifier = e.written_qualifier();
-        if (qualifier.global)
-            writer.write(itanium::Terminal::GsGlobalScope);
-        if (qualifier.levels != 0) {
-            writer.write(itanium::Terminal::SrUnresolvedScope);
-            qualifier_levels(written.of().scope(), qualifier.levels);
-            writer.write(itanium::Terminal::EEnd);
-        }
-        source_name(written.of().name());
-        template_args(written);
-        return;
-    }
-    case ExpressionKind::SizeOf:
-        writer.write(itanium::Terminal::StSizeofType);
-        type(e.measured_type());
-        return;
-    case ExpressionKind::TypeTrait:
-        writer.write(itanium::Terminal::UVendorType);
-        writer.source_name(type_trait_keyword(e.trait()));
-        for (Type argument : e.trait_arguments())
-            type(argument);
-        writer.write(itanium::Terminal::EEnd);
-        return;
-    case ExpressionKind::Logical:
-        if (e.is_logical_and())
-            writer.write(itanium::OperatorName::AaLogicalAnd);
-        else
-            writer.write(itanium::OperatorName::OoLogicalOr);
-        expression(e.left());
-        expression(e.right());
-        return;
-    default:
-        break;
-    }
-    if (e.kind() == ExpressionKind::TemplateParameterValue) {
-        writer.write(itanium::Terminal::TTemplateParam);
-        writer.ordinal_underscore(e.template_parameter().index);
-        return;
-    }
-    if (e.kind() == ExpressionKind::Literal) {
-        expr_primary(e.type(), e.value());
-        return;
-    }
-    if (e.kind() == ExpressionKind::Conversion) {
-        expression(e.operand());
-        return;
-    }
-    if (!encodable_expression(e) && !encodable_constraint(context, e))
-        VBUG("an expression the analysis lets into a signature has no "
-             "production");
-    static constexpr auto binary = std::to_array<itanium::OperatorName>({
-        itanium::OperatorName::MlMultiply,
-        itanium::OperatorName::DvDivide,
-        itanium::OperatorName::RmRemainder,
-        itanium::OperatorName::PlPlus,
-        itanium::OperatorName::MiMinus,
-        itanium::OperatorName::LsLeftShift,
-        itanium::OperatorName::RsRightShift,
-        itanium::OperatorName::LtLess,
-        itanium::OperatorName::GtGreater,
-        itanium::OperatorName::LeLessEqual,
-        itanium::OperatorName::GeGreaterEqual,
-        itanium::OperatorName::EqEqual,
-        itanium::OperatorName::NeNotEqual,
-        itanium::OperatorName::AnBitwiseAnd,
-        itanium::OperatorName::EoExclusiveOr,
-        itanium::OperatorName::OrBitwiseOr,
-    });
-    static constexpr auto unary = std::to_array<itanium::OperatorName>({
-        itanium::OperatorName::PsUnaryPlus,
-        itanium::OperatorName::NgNegate,
-        itanium::OperatorName::NtLogicalNot,
-        itanium::OperatorName::CoComplement,
-    });
-    if (e.kind() == ExpressionKind::Binary) {
-        writer.write(binary[static_cast<uint32_t>(e.binary_operator())]);
-        for (Expression operand : e.operands())
-            expression(operand);
-        return;
-    }
-    if (e.kind() == ExpressionKind::Unary) {
-        writer.write(unary[static_cast<uint32_t>(e.unary_operator())]);
-        for (Expression operand : e.operands())
-            expression(operand);
-        return;
-    }
-    switch (e.dependent_form()) {
-    case DependentForm::Binary:
-        writer.write(binary[e.dependent_operator()]);
-        break;
-    case DependentForm::Unary:
-        writer.write(unary[e.dependent_operator()]);
-        break;
-    case DependentForm::Logical:
-        if (e.dependent_operator() == 1)
-            writer.write(itanium::OperatorName::AaLogicalAnd);
-        else
-            writer.write(itanium::OperatorName::OoLogicalOr);
-        break;
-    default:
-        writer.write(itanium::OperatorName::QuConditional);
-        break;
-    }
-    for (Expression operand : e.operands())
-        expression(operand);
 }
 
 /*
@@ -580,12 +445,17 @@ bool Mangler::substitution(Declaration entity)
 }
 
 /* (the types of one storage are interned: equal types are one stored
-   value) */
+   value, but for the expressions in a dependent one, [temp.type]/1) */
 bool Mangler::substitution(Type written)
 {
+    bool dependent = written.is_dependent();
     size_t number = 0;
     for (const Candidate &candidate : candidates) {
-        if (candidate.is_type && candidate.type == written.stored()) {
+        if (candidate.is_type &&
+            (candidate.type == written.stored() ||
+             (dependent &&
+              equivalent(context, context.bound_type(candidate.type),
+                         written) == Equivalence::Same))) {
             writer.substitution(number);
             return true;
         }
@@ -932,6 +802,10 @@ void Mangler::compound_type(Type written)
         nested_prefix(dependent->qualifier);
         source_name(dependent->name);
         writer.write(itanium::Terminal::EEnd);
+        return;
+    }
+    if (auto operand = written.as_dependent_decltype()) {
+        decltype_type(context.expression(*operand));
         return;
     }
     VBUG("a compound type the mangler has no production for");

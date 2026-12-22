@@ -297,6 +297,8 @@ struct Storage {
                 ExpressionIndex object;
             } in;
             bool arrow;
+            /* UnresolvedName: its nested-name-specifier as written */
+            WrittenQualifier written = {};
             /* [temp.dep.candidate]: of a dependent call's name, the
                declarations made before its template's definition (the
                ones its ordinary lookup may find) end before this one */
@@ -306,7 +308,8 @@ struct Storage {
         struct ScopedName {
             Name name;
             StoredType qualifier;
-            /* VariableTemplateId: its nested-name-specifier as written */
+            /* its nested-name-specifier as written (a DependentScopeName's:
+               what comes before the dependent type) */
             WrittenQualifier written;
         };
         /* Requires: its requirements and its parameters' scope */
@@ -587,6 +590,9 @@ struct Storage {
            requires-clause's after the template-parameter-list, a function
            declaration's trailing one */
         Optional<ExpressionIndex> requires_clause, trailing_requires_clause;
+        /* its run of `obligations` */
+        ObligationIndex first_obligation;
+        uint32_t obligation_count = 0;
     };
     /* [temp.spec]/4: a specialization: of `of`, for `arguments`, the
        declaration made */
@@ -706,12 +712,11 @@ struct Storage {
        alias template arguments the alias leaves out of the type, which must
        still be valid with the deduced arguments (void_t's) */
     struct Obligation {
-        DeclarationIndex partial;
         StoredType type;
         /* the parameter whose default template argument has it */
         Optional<uint32_t> default_of;
     };
-    List<Obligation> obligations;
+    Table<ObligationIndex, Obligation> obligations;
     Table<SpecializationIndex, SpecializationRecord> specializations;
     /* [temp.spec]/4: the specializations by template and arguments
        (storage/specialization-keys.h), open hashing: the first record of

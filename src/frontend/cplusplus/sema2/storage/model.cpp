@@ -245,9 +245,10 @@ Type Expression::written_variable_type() const
 
 WrittenQualifier Expression::written_qualifier() const
 {
-    return home->expressions[slot]
-        .of(ExpressionKind::VariableTemplateId)
-        .scoped.written;
+    const auto &record = home->expressions[slot];
+    if (kind() == ExpressionKind::UnresolvedName)
+        return record.of(ExpressionKind::UnresolvedName).unresolved.written;
+    return record.of(kind()).scoped.written;
 }
 
 FunctionParameters Expression::requirement_parameters() const
@@ -395,6 +396,21 @@ bool Expression::is_value_dependent() const
     default:
         return false;
     }
+}
+
+bool Expression::involves_template_parameter() const
+{
+    if (is_value_dependent())
+        return true;
+    if (kind() == ExpressionKind::SizeOf)
+        if (auto measured = measured_operand())
+            return measured->involves_template_parameter();
+    if (kind() == ExpressionKind::Noexcept)
+        return operand().involves_template_parameter();
+    bool any = false;
+    for (Expression e : operands())
+        any = any || e.involves_template_parameter();
+    return any;
 }
 
 Expression Expression::object_pointer() const
@@ -1441,26 +1457,27 @@ Optional<Type> Template::partial_of() const
 
 uint32_t Template::obligation_count() const
 {
-    uint32_t count = 0;
-    for (const Storage::Obligation &o : home->obligations)
-        count += static_cast<uint32_t>(o.partial == index());
-    return count;
+    return template_record(*home, slot).obligation_count;
+}
+
+/* the i-th obligation of the template of record `t` */
+static const Storage::Obligation &
+obligation_of(const Storage &storage, const Storage::TemplateRecord &t,
+              uint32_t i)
+{
+    check_element(i < t.obligation_count);
+    return storage.obligations[t.first_obligation.after(i)];
 }
 
 Type Template::obligation(uint32_t i) const
 {
-    for (const Storage::Obligation &o : home->obligations)
-        if (o.partial == index() && i-- == 0)
-            return Type::bound(*home, o.type);
-    VBUG("no such obligation");
+    return Type::bound(
+        *home, obligation_of(*home, template_record(*home, slot), i).type);
 }
 
 Optional<uint32_t> Template::obligation_default(uint32_t i) const
 {
-    for (const Storage::Obligation &o : home->obligations)
-        if (o.partial == index() && i-- == 0)
-            return o.default_of;
-    VBUG("no such obligation");
+    return obligation_of(*home, template_record(*home, slot), i).default_of;
 }
 
 uint16_t Template::depth() const
@@ -1857,6 +1874,25 @@ Optional<Type::DependentNameParts> Type::as_dependent_name() const
         return none_value;
     return DependentNameParts{.qualifier = bound(*home, r.element),
                               .name = Name(r.bound)};
+}
+
+Type Type::dependent_decltype(Storage &storage, ExpressionIndex operand)
+{
+    CompoundTypeIndex made = storage.compound_types.intern(
+        {.kind = CompoundKind::DependentDecltype,
+         .bound = TypeInterner::bound_expression(operand)});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<ExpressionIndex> Type::as_dependent_decltype() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    const CompoundTypeRecord &r = home->compound_types[*record];
+    if (r.kind != CompoundKind::DependentDecltype)
+        return none_value;
+    return TypeInterner::expression_of_bound(r.bound);
 }
 
 Optional<TemplateParameterPosition> Type::as_template_parameter() const

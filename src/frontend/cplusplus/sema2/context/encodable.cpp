@@ -1,0 +1,177 @@
+/*
+ * encodable.cpp: which types and expressions of a function template's
+ * signature or constraint Mangler::type and Mangler::expression have a
+ * production for ([abi:mangling-type], [abi:expressions]).
+ */
+#include "encodable.h"
+
+namespace cplusplus::sema2
+{
+
+static bool encodable(const Context &context, TemplateArgument argument)
+{
+    if (!encodable(context, context.bound_type(argument.type)))
+        return false;
+    return argument.kind != TemplateArgumentKind::Expression ||
+           encodable(context, context.expression(*argument.dependent));
+}
+
+/* (`from`: the arguments before it are not written) */
+static bool encodable_arguments(const Context &context,
+                                SpecializationIndex written, uint32_t from = 0)
+{
+    Specialization s = context.specialization(written);
+    bool all = true;
+    for (uint32_t i = from; i < s.argument_count(); i++)
+        all = all && encodable(context, s.argument(i));
+    return all;
+}
+
+bool encodable(const Context &context, Type type)
+{
+    if (!type.is_dependent())
+        return true;
+    if (auto pointer = type.as_pointer())
+        return encodable(context, pointer->pointee());
+    if (auto reference = type.as_reference())
+        return encodable(context, reference->referred());
+    if (auto array = type.as_array()) {
+        /* (a value-dependent bound is written as its expression) */
+        if (array->has_dependent_bound() &&
+            !encodable(context, context.expression(array->dependent_bound())))
+            return false;
+        return encodable(context, array->element());
+    }
+    if (auto function = type.as_function_type()) {
+        bool all = encodable(context, function->return_type());
+        for (Type parameter : function->parameter_types())
+            all = all && encodable(context, parameter);
+        return all;
+    }
+    Type unqualified = type.unqualified();
+    if (unqualified.as_template_parameter())
+        return true;
+    if (auto written = unqualified.as_dependent_specialization())
+        return encodable_arguments(context, *written);
+    if (auto name = unqualified.as_dependent_name())
+        return encodable(context, name->qualifier);
+    if (auto operand = unqualified.as_dependent_decltype())
+        return encodable(context, context.expression(*operand));
+    return false;
+}
+
+static bool encodable_operands(const Context &context, Expression e)
+{
+    bool all = true;
+    for (Expression operand : e.operands())
+        all = all && encodable(context, operand);
+    return all;
+}
+
+static bool encodable_requirement(const Context &context, Expression e)
+{
+    switch (e.requirement_kind()) {
+    case RequirementKind::Type:
+        return encodable(context, e.requirement_type());
+    case RequirementKind::Nested:
+    case RequirementKind::Simple:
+    case RequirementKind::Compound:
+        break;
+    }
+    if (!encodable(context, e.requirement_expression()))
+        return false;
+    /* (its first argument stands for decltype((E)): not written) */
+    auto constraint = e.requirement_constraint();
+    return !constraint ||
+           encodable_arguments(context, constraint->written_variable(), 1);
+}
+
+bool encodable(const Context &context, Expression e)
+{
+    switch (e.kind()) {
+    case ExpressionKind::TemplateParameterValue:
+    case ExpressionKind::This:
+    case ExpressionKind::Enumerator:
+    case ExpressionKind::StringLiteral:
+        return true;
+    case ExpressionKind::Literal:
+        /* (a long double's value is not in the model) */
+        return e.literal_category() != LiteralCategory::Floating ||
+               e.type().fundamental_type() != FundamentalType::LongDouble;
+    case ExpressionKind::Name:
+        /* (a local variable is a requires-expression's parameter: a
+           function's own are not in scope before its body yet) */
+        return true;
+    case ExpressionKind::Conversion:
+    case ExpressionKind::LvalueToRvalue:
+    case ExpressionKind::AddressOf:
+    case ExpressionKind::Indirection:
+    case ExpressionKind::Binary:
+    case ExpressionKind::Unary:
+    case ExpressionKind::Member:
+    case ExpressionKind::IndirectCall:
+    case ExpressionKind::Logical:
+    case ExpressionKind::Comma:
+    case ExpressionKind::Conditional:
+        return encodable_operands(context, e);
+    case ExpressionKind::Noexcept:
+        return encodable(context, e.operand());
+    case ExpressionKind::TypeTrait: {
+        bool all = true;
+        for (Type argument : e.trait_arguments())
+            all = all && encodable(context, argument);
+        return all;
+    }
+    case ExpressionKind::SizeOf:
+        if (auto operand = e.measured_operand();
+            operand && e.is_value_dependent())
+            return encodable(context, *operand);
+        return encodable(context, e.measured_type());
+    /* (an operator function's call may be written as the operator, a
+       conversion function's or a constructor's as nothing: the model
+       does not say which) */
+    case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
+        return e.called().name().is_identifier() &&
+               encodable_operands(context, e);
+    case ExpressionKind::VariableTemplateId:
+        return e.written_qualifier().levels != WrittenQualifier::Unnamed &&
+               encodable_arguments(context, e.written_variable());
+    case ExpressionKind::UnresolvedName: {
+        if (!e.unresolved_name().is_identifier() ||
+            e.written_qualifier().levels == WrittenQualifier::Unnamed)
+            return false;
+        auto specified = e.type().as_dependent_specialization();
+        return !specified || encodable_arguments(context, *specified);
+    }
+    case ExpressionKind::DependentScopeName:
+        return e.unresolved_name().is_identifier() &&
+               e.written_qualifier().levels != WrittenQualifier::Unnamed &&
+               encodable(context, e.scoped_qualifier());
+    case ExpressionKind::DependentMember:
+        return e.unresolved_name().is_identifier() &&
+               encodable(context, e.dependent_object());
+    case ExpressionKind::Requires: {
+        bool all = true;
+        for (Parameter parameter :
+             context.parameter_list(e.requirement_parameters()))
+            all = all && encodable(context, parameter.type);
+        for (Expression requirement : e.operands())
+            all = all && encodable_requirement(context, requirement);
+        return all;
+    }
+    case ExpressionKind::Dependent:
+        /* (Initialize is a statement's) */
+        if (e.dependent_form() == DependentForm::Initialize)
+            return false;
+        if ((e.dependent_form() == DependentForm::Cast ||
+             e.dependent_form() == DependentForm::Construct) &&
+            !encodable(context, e.type()))
+            return false;
+        return encodable_operands(context, e);
+    default:
+        return false;
+    }
+}
+
+} // namespace cplusplus::sema2

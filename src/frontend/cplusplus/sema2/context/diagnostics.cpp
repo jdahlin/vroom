@@ -238,6 +238,8 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         size_t length = 0;
         const char *name = d.spelling(dependent->name, &length);
         out.append(name, length);
+    } else if (type.as_dependent_decltype()) {
+        out.append("decltype(<dependent>)");
     } else if (auto class_ = type.as_class()) {
         d.append_qualified_name(out, *class_);
         if (auto s = class_->specialization())

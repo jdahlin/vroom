@@ -270,6 +270,7 @@ ITANIUM_TERMINAL(QRequiresClause, "Q")
  *                  ::= sz <expression>
  *                  ::= at <type>
  *                  ::= az <expression>
+ *                  ::= nx <expression>
  *                  ::= dt <expression> <unresolved-name>
  *                  ::= sZ <template-param>
  *                  ::= sp <expression>
@@ -290,6 +291,7 @@ ITANIUM_TERMINAL(StSizeofType, "st")
 ITANIUM_TERMINAL(SzSizeofExpression, "sz")
 ITANIUM_TERMINAL(AtAlignofType, "at")
 ITANIUM_TERMINAL(AzAlignofExpression, "az")
+ITANIUM_TERMINAL(NxNoexcept, "nx")
 ITANIUM_TERMINAL(DtMemberAccess, "dt")
 ITANIUM_TERMINAL(OnOperatorFunctionId, "on")
 ITANIUM_TERMINAL(SZSizeofPack, "sZ")

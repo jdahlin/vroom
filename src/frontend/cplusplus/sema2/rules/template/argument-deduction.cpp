@@ -91,7 +91,13 @@ TemplateRules::deduced_specialization(Template of,
             found.append(d.argument);
             continue;
         }
+        /* [temp.deduct]/8: invalid with the arguments before it, a
+           failure of the deduction */
+        Diagnostics::Trap trap(context);
         auto given = default_argument(of, k, found.span());
+        if (!given && given.failure().why == Failure::Diagnosed &&
+            trap.sprung())
+            return Optional<Function>();
         if (!given)
             return given.failure();
         if (!*given)
@@ -470,9 +476,12 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         }
         return given == end;
     }
-    /* (the forms not deduced from yet match nothing in partial
-       ordering) */
-    return !ordering;
+    /* /5.1, /5.2: "The nested-name-specifier of a type that was specified
+       using a qualified-id" and "The expression of a decltype-specifier"
+       are non-deduced contexts (the other forms not deduced from yet
+       match nothing in partial ordering) */
+    return !ordering || bare_parameter.as_dependent_name() ||
+           bare_parameter.as_dependent_decltype();
 }
 
 /*

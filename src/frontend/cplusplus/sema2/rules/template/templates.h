@@ -16,6 +16,7 @@
 #pragma once
 
 #include "../../context/context.h"
+#include "../../context/equivalence.h"
 #include "../expression/expressions.h"
 
 namespace cplusplus::sema2
@@ -203,7 +204,6 @@ class TemplateRules
     bool enclose(Template of, Substitution &substitution);
 
   private:
-    Equivalence equivalent_operands(Expression a, Expression b);
     /* [temp.deduct.type]/9: the arguments of the specialization `pattern`
        against `actual`, a trailing `T...` taking the rest as its pack */
     bool deduce_list(Specialization pattern,
@@ -389,8 +389,14 @@ class Substitution
     SubstitutedArguments outers;
     Analysed<Expression> dependent(Expression pattern,
                                    const ScratchFrame<Expression> &operands);
+    Analysed<Optional<Expression>>
+    still_dependent(Expression pattern,
+                    const ScratchFrame<Expression> &operands);
+    Analysed<Expression> callee(Expression pattern);
+    Failed invalid_arguments(Location at);
     Analysed<Expression> condition(Expression pattern);
     Substituted<Type> specialization_type(SpecializationIndex written);
+    Substituted<Type> decltype_type(Expression operand, CvQualifiers cv);
     Substituted<Type> member_type(Type qualifier, Name name);
     Analysed<Expression> scoped_call(Expression callee, Location at,
                                      const ScratchFrame<Expression> &operands);

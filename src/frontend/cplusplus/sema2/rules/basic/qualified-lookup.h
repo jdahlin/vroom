@@ -103,6 +103,8 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
 struct Qualifier {
     Optional<QualifiedRegion> region;
     Optional<Type> dependent;
+    /* the names written before the dependent type */
+    WrittenQualifier written;
 };
 Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written);
 

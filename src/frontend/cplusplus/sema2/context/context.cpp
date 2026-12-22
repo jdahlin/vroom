@@ -690,10 +690,12 @@ Scope Context::template_parameter_scope(
 
 void Context::set_obligations(Template of)
 {
+    Storage::TemplateRecord &record = get_record(of);
+    record.first_obligation = storage.obligations.next();
+    record.obligation_count = obligations.size();
     for (const Obliged &o : obligations)
-        storage.obligations.append({.partial = of.index(),
-                                    .type = o.type.stored(),
-                                    .default_of = o.default_of});
+        storage.obligations.append(
+            {.type = o.type.stored(), .default_of = o.default_of});
 }
 
 Template Context::declare_partial_specialization(

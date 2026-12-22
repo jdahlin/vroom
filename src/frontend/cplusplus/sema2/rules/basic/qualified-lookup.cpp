@@ -140,6 +140,7 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written)
                                "a decltype-specifier");
     Optional<QualifiedRegion> region;
     Optional<Type> dependent;
+    WrittenQualifier before{.levels = 0, .global = parts.global};
     if (parts.global)
         region = QualifiedRegion::global(context.global_scope());
     for (SyntaxElement component : names) {
@@ -212,6 +213,7 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written)
             if (Checked made = TemplateRules(context).complete(*named); !made)
                 return made.failure();
             region = QualifiedRegion::of_class(*named->as_class());
+            before.levels++;
             continue;
         }
         /* [temp.dep.type]/1: a class template's own name inside it */
@@ -225,6 +227,7 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written)
         if (auto aliased = found->as_type_alias();
             aliased && aliased->is_dependent()) {
             dependent = *aliased;
+            before.levels = WrittenQualifier::Unnamed;
             continue;
         }
         if ((found->scope().is_template_parameters() && !found->as_class()) ||
@@ -250,9 +253,11 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written)
             return failed;
         }
         region = *next;
+        before.levels++;
     }
     /* (a nested-name-specifier is :: or names one at least) */
-    return Qualifier{.region = region, .dependent = dependent};
+    return Qualifier{
+        .region = region, .dependent = dependent, .written = before};
 }
 
 Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,

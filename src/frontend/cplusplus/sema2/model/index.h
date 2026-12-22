@@ -93,6 +93,8 @@ struct DependentBaseTag;
 using DependentBaseIndex = Index<DependentBaseTag>;
 struct TemplateParameterTag;
 using TemplateParameterIndex = Index<TemplateParameterTag>;
+struct ObligationTag;
+using ObligationIndex = Index<ObligationTag>;
 using FunctionRecordIndex = Index<struct FunctionRecordTag>;
 using VariableRecordIndex = Index<struct VariableRecordTag>;
 using NamespaceRecordIndex = Index<struct NamespaceRecordTag>;
@@ -114,6 +116,7 @@ template <> inline constexpr bool made_in_runs<ParameterTag> = true;
 template <> inline constexpr bool made_in_runs<BaseTag> = true;
 template <> inline constexpr bool made_in_runs<DependentBaseTag> = true;
 template <> inline constexpr bool made_in_runs<TemplateParameterTag> = true;
+template <> inline constexpr bool made_in_runs<ObligationTag> = true;
 template <typename Element> struct Run {
     ListIndex<Element> first;
     uint32_t count = 0;

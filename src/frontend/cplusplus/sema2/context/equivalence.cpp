@@ -1,0 +1,265 @@
+/*
+ * [temp.over.link]/5: "Two expressions involving template parameters are
+ * considered equivalent if two function definitions containing the
+ * expressions would satisfy the one-definition rule"; two function
+ * templates' signatures are compared by it ([temp.over.link]/7).
+ *
+ * A template parameter's type is its position ([temp.over.link]/5: names
+ * do not matter), so types without dependent expressions are equivalent
+ * exactly when they are the same type; the dependent expressions inside
+ * (a template argument, an array bound) are compared node by node.  Forms
+ * not compared yet are neither equivalent nor different: their
+ * declaration is refused, never guessed.
+ */
+
+#include "equivalence.h"
+
+namespace cplusplus::sema2
+{
+
+Equivalence both(Equivalence a, Equivalence b)
+{
+    if (a == Equivalence::Different || b == Equivalence::Different)
+        return Equivalence::Different;
+    if (a == Equivalence::Unknown || b == Equivalence::Unknown)
+        return Equivalence::Unknown;
+    return Equivalence::Same;
+}
+
+static Equivalence same_if(bool same)
+{
+    if (same)
+        return Equivalence::Same;
+    return Equivalence::Different;
+}
+
+static Equivalence equivalent_operands(const Context &context, Expression a,
+                                       Expression b)
+{
+    if (a.operand_count() != b.operand_count())
+        return Equivalence::Different;
+    Equivalence result = Equivalence::Same;
+    for (uint32_t i = 0; i < a.operand_count(); i++)
+        result = both(result, equivalent(context, a.operand(i), b.operand(i)));
+    return result;
+}
+
+Equivalence equivalent(const Context &context, Expression a, Expression b)
+{
+    /* (/5: "would satisfy the one-definition rule": the same tokens,
+       parentheses too) */
+    if (a.kind() != b.kind() || a.parentheses() != b.parentheses())
+        return Equivalence::Different;
+    Equivalence types = equivalent(context, a.type(), b.type());
+    if (types == Equivalence::Different)
+        return types;
+    switch (a.kind()) {
+    case ExpressionKind::Literal:
+        return both(types, same_if(a.value() == b.value()));
+    case ExpressionKind::TemplateParameterValue:
+        return both(types,
+                    same_if(a.template_parameter() == b.template_parameter()));
+    case ExpressionKind::Name:
+    case ExpressionKind::Enumerator:
+        return both(types, same_if(a.declaration() == b.declaration()));
+    case ExpressionKind::Binary:
+        if (a.binary_operator() != b.binary_operator())
+            return Equivalence::Different;
+        return both(types, equivalent_operands(context, a, b));
+    case ExpressionKind::Unary:
+        if (a.unary_operator() != b.unary_operator())
+            return Equivalence::Different;
+        return both(types, equivalent_operands(context, a, b));
+    case ExpressionKind::Conversion:
+    case ExpressionKind::LvalueToRvalue:
+        return both(types, equivalent_operands(context, a, b));
+    case ExpressionKind::Dependent:
+        if (a.dependent_form() != b.dependent_form() ||
+            a.dependent_operator() != b.dependent_operator())
+            return Equivalence::Different;
+        return both(types, equivalent_operands(context, a, b));
+    /* (a template-id: its template and arguments, as a type) */
+    case ExpressionKind::VariableTemplateId:
+        return both(types, equivalent(context, a.written_variable_type(),
+                                      b.written_variable_type()));
+    case ExpressionKind::AddressOf:
+    case ExpressionKind::Indirection:
+    case ExpressionKind::Materialize:
+    case ExpressionKind::Comma:
+    case ExpressionKind::Conditional:
+    case ExpressionKind::IndirectCall:
+    case ExpressionKind::This:
+        return both(types, equivalent_operands(context, a, b));
+    case ExpressionKind::Call:
+    case ExpressionKind::MemberCall:
+    case ExpressionKind::Member:
+    case ExpressionKind::Construct:
+        return both(both(types, same_if(a.declaration() == b.declaration())),
+                    equivalent_operands(context, a, b));
+    case ExpressionKind::Noexcept:
+        return both(types, equivalent(context, a.operand(), b.operand()));
+    case ExpressionKind::SizeOf: {
+        auto ma = a.measured_operand();
+        auto mb = b.measured_operand();
+        if (a.measures_alignment() != b.measures_alignment() ||
+            ma.has_value() != mb.has_value())
+            return Equivalence::Different;
+        if (ma)
+            return equivalent(context, *ma, *mb);
+        return equivalent(context, a.measured_type(), b.measured_type());
+    }
+    case ExpressionKind::TypeTrait: {
+        if (a.trait() != b.trait() || a.trait_arity() != b.trait_arity())
+            return Equivalence::Different;
+        for (uint32_t i = 0; i < a.trait_arity(); i++)
+            types = both(types, equivalent(context, a.trait_argument(i),
+                                           b.trait_argument(i)));
+        return types;
+    }
+    /* [temp.over.link]/5: "looked up", an unresolved name is the same
+       where its scope is: the parameters' region of two declarations
+       differ, the one around them does not */
+    case ExpressionKind::UnresolvedName: {
+        if (!(a.unresolved_name() == b.unresolved_name()))
+            return Equivalence::Different;
+        Scope sa = a.unresolved_scope();
+        Scope sb = b.unresolved_scope();
+        if (sa == sb ||
+            (sa.enclosing().has_value() && sb.enclosing().has_value() &&
+             *sa.enclosing() == *sb.enclosing()))
+            return types;
+        return both(types, Equivalence::Unknown);
+    }
+    case ExpressionKind::DependentMember:
+        if (!(a.unresolved_name() == b.unresolved_name()) ||
+            a.is_dependent_arrow() != b.is_dependent_arrow())
+            return Equivalence::Different;
+        return both(types, equivalent(context, a.dependent_object(),
+                                      b.dependent_object()));
+    case ExpressionKind::DependentScopeName:
+        if (!(a.unresolved_name() == b.unresolved_name()))
+            return Equivalence::Different;
+        return both(types, equivalent(context, a.scoped_qualifier(),
+                                      b.scoped_qualifier()));
+    case ExpressionKind::Logical:
+        if (a.is_logical_and() != b.is_logical_and())
+            return Equivalence::Different;
+        return both(types, both(equivalent(context, a.left(), b.left()),
+                                equivalent(context, a.right(), b.right())));
+    default:
+        return Equivalence::Unknown;
+    }
+}
+
+Equivalence equivalent(const Context &context, Type a, Type b)
+{
+    if (a == b)
+        return Equivalence::Same;
+    if (!a.is_dependent() || !b.is_dependent() ||
+        !(a.qualifiers() == b.qualifiers()))
+        return Equivalence::Different;
+    /* (an array's qualifiers are its elements', [basic.type.qualifier]/3) */
+    if (!a.as_array())
+        a = a.unqualified();
+    if (!b.as_array())
+        b = b.unqualified();
+    if (auto pa = a.as_pointer()) {
+        auto pb = b.as_pointer();
+        if (!pb)
+            return Equivalence::Different;
+        return equivalent(context, pa->pointee(), pb->pointee());
+    }
+    if (auto ra = a.as_reference()) {
+        auto rb = b.as_reference();
+        if (!rb || ra->is_lvalue() != rb->is_lvalue())
+            return Equivalence::Different;
+        return equivalent(context, ra->referred(), rb->referred());
+    }
+    if (auto aa = a.as_array()) {
+        auto ab = b.as_array();
+        if (!ab || aa->has_dependent_bound() != ab->has_dependent_bound())
+            return Equivalence::Different;
+        Equivalence bounds =
+            same_if(aa->has_bound() == ab->has_bound() &&
+                    (!aa->has_bound() || aa->has_dependent_bound() ||
+                     aa->bound() == ab->bound()));
+        if (aa->has_dependent_bound())
+            bounds =
+                equivalent(context, context.expression(aa->dependent_bound()),
+                           context.expression(ab->dependent_bound()));
+        return both(bounds, equivalent(context, aa->element(), ab->element()));
+    }
+    if (auto fa = a.as_function_type()) {
+        auto fb = b.as_function_type();
+        if (!fb || fa->is_variadic() != fb->is_variadic())
+            return Equivalence::Different;
+        Equivalence result =
+            equivalent(context, fa->return_type(), fb->return_type());
+        auto pb = fb->parameter_types().begin();
+        auto end = fb->parameter_types().end();
+        for (Type pa : fa->parameter_types()) {
+            if (pb == end)
+                return Equivalence::Different;
+            result = both(result, equivalent(context, pa, *pb));
+            ++pb;
+        }
+        if (pb != end)
+            return Equivalence::Different;
+        return result;
+    }
+    /* (b of a form a is not) */
+    if (b.as_pointer() || b.as_reference() || b.as_array() ||
+        b.as_function_type() || a.as_template_parameter() ||
+        b.as_template_parameter())
+        return Equivalence::Different;
+    /* [temp.dep.type]: typename Q::name, Q and the name */
+    auto na = a.as_dependent_name();
+    auto nb = b.as_dependent_name();
+    if (na && nb) {
+        if (!(na->name == nb->name))
+            return Equivalence::Different;
+        return equivalent(context, na->qualifier, nb->qualifier);
+    }
+    auto da = a.as_dependent_decltype();
+    auto db = b.as_dependent_decltype();
+    if (da && db) {
+        Expression ea = context.expression(*da);
+        Expression eb = context.expression(*db);
+        return equivalent(context, ea, eb);
+    }
+    if (da || db)
+        return Equivalence::Different;
+    auto sa = a.as_dependent_specialization();
+    auto sb = b.as_dependent_specialization();
+    if (static_cast<bool>(na) != static_cast<bool>(nb) ||
+        static_cast<bool>(sa) != static_cast<bool>(sb))
+        return Equivalence::Different;
+    if (!sa)
+        return Equivalence::Unknown;
+    Specialization xa = context.specialization(*sa);
+    Specialization xb = context.specialization(*sb);
+    if (!(Declaration(xa.of()) == Declaration(xb.of())) ||
+        xa.argument_count() != xb.argument_count())
+        return Equivalence::Different;
+    Equivalence result = Equivalence::Same;
+    for (uint32_t i = 0; i < xa.argument_count(); i++)
+        result =
+            both(result, equivalent(context, xa.argument(i), xb.argument(i)));
+    return result;
+}
+
+Equivalence equivalent(const Context &context, TemplateArgument a,
+                       TemplateArgument b)
+{
+    if (a.kind != b.kind || a.expansion != b.expansion)
+        return Equivalence::Different;
+    if (a.kind == TemplateArgumentKind::Type)
+        return equivalent(context, context.bound_type(a.type),
+                          context.bound_type(b.type));
+    if (a.kind == TemplateArgumentKind::Value)
+        return same_if(a == b);
+    return equivalent(context, context.expression(*a.dependent),
+                      context.expression(*b.dependent));
+}
+
+} // namespace cplusplus::sema2

@@ -386,8 +386,8 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     /* [temp.dep.expr]/3: of a dependent qualifier, what it names is known
        at instantiation */
     if (named->dependent)
-        return new (context)
-            DependentScopeNameNode(identifier, *named->dependent, name);
+        return new (context) DependentScopeNameNode(
+            identifier, *named->dependent, name, named->written);
     Optional<QualifiedRegion> region = named->region;
     auto found = QualifiedNameRules(context).lookup(*region, name, identifier);
     if (!found)

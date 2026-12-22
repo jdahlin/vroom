@@ -61,6 +61,12 @@ class Name
     {
         return static_cast<PreprocessingOpOrPunc>(identifier & 0xff);
     }
+    /* an identifier's own: of no special member or operator function */
+    constexpr bool is_identifier() const
+    {
+        return (identifier &
+                (constructor_bit | destructor_bit | operator_bit)) == 0;
+    }
     /* the class name a constructor's or destructor's name is made from,
        or itself */
     constexpr Name identifier_name() const
