@@ -7,6 +7,7 @@
  *         attribute-specifier-seq decl-specifier-seq init-declarator-list ;
  *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ] initializer ;
  */
+#include "../class/abstract-classes.h"
 #include "declarations.h"
 #include "../../context/expression-nodes.h"
 #include "../template/templates.h"
@@ -952,6 +953,10 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     if (defines && !type.is_complete() && !type.is_dependent() &&
         !(initializer && type.as_array()))
         return incomplete_variable(id, type);
+    if (Checked checked = not_abstract(context, context.location(id), type,
+                                       AbstractUse::Variable);
+        !checked)
+        return checked.failure();
     /* [dcl.ref]/5: "The declaration of a reference shall contain an
        initializer ... except when the declaration contains an explicit
        extern specifier ..., is a class member ... declaration within a
@@ -969,6 +974,23 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     if (constexpr_.kind == ConstexprKind::Constexpr && !type.as_reference())
         type = context.qualified(type, {.const_ = true});
     bool in_class = initialized_in_class(id);
+    /* [class.static.data]/4: a member initialized in its class "shall
+       still be defined in a namespace scope if it is odr-used in the
+       program and the namespace scope definition shall not contain an
+       initializer" (a constexpr one is defined in its class) */
+    if (in_class && initializer) {
+        Variable earlier =
+            *context.scope().find(context.name(id))->as_variable();
+        if (!earlier.is_defined()) {
+            Failed failed = context.ill_formed(
+                id, "class.static.data",
+                "static data member '{}' already has an initializer",
+                earlier.name());
+            context.note(earlier.initializer()->where(),
+                         "previous initialization is here");
+            return failed;
+        }
+    }
     if (defines && !initializer && type.is_const() && !type.is_dependent() &&
         !in_class) {
         Type element = type;

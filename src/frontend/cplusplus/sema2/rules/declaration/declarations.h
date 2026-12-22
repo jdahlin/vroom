@@ -244,6 +244,9 @@ class DeclarationRules
   public:
     /* [class.virtual] of a class template specialization's member function,
        as `pattern` is declared */
+    /* [dcl.fct.def.general]/2: neither the return type nor a parameter's of
+       a function being defined is abstract */
+    static Checked signature_not_abstract(Context &context, Function function);
     static Checked instantiated_virtual_function(Context &context, Function f,
                                                  Class of, Function pattern);
     /* [temp.inst]/3: a class template's member enumeration, instantiated */

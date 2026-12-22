@@ -1374,9 +1374,9 @@ sema/basic/translation-unit.cpp:same_parameters	11	declarations-lookup	unclassif
 sema/class/base-clause.cpp:SemanticAnalysis::accessible_path	16	classes	ported	rules/class/access.cpp
 sema/class/base-clause.cpp:SemanticAnalysis::base_class_name	90	classes	partial	rules/class/class-specifier.cpp	a qualified template-id and a closure type as a base are refused
 sema/class/base-clause.cpp:SemanticAnalysis::base_clause	291	classes	partial	rules/class/class-specifier.cpp	a pack expansion of a base-specifier is refused
-sema/class/base-clause.cpp:SemanticAnalysis::base_member_found	18	classes	partial	rules/class/member-lookup.cpp	an injected-class-name of two specializations of one template is refused; a type found in two classes that a third base's set should hide in both is compared with the first alone
-sema/class/base-clause.cpp:SemanticAnalysis::base_member_lookup	6	classes	partial	rules/class/member-lookup.cpp	an injected-class-name of two specializations of one template is refused; a type found in two classes that a third base's set should hide in both is compared with the first alone
-sema/class/base-clause.cpp:SemanticAnalysis::base_member_merge	104	classes	partial	rules/class/member-lookup.cpp	an injected-class-name of two specializations of one template is refused; a type found in two classes that a third base's set should hide in both is compared with the first alone
+sema/class/base-clause.cpp:SemanticAnalysis::base_member_found	18	classes	partial	rules/class/member-lookup.cpp	an injected-class-name of two specializations of one template is refused
+sema/class/base-clause.cpp:SemanticAnalysis::base_member_lookup	6	classes	partial	rules/class/member-lookup.cpp	an injected-class-name of two specializations of one template is refused
+sema/class/base-clause.cpp:SemanticAnalysis::base_member_merge	104	classes	partial	rules/class/member-lookup.cpp	an injected-class-name of two specializations of one template is refused
 sema/class/base-clause.cpp:SemanticAnalysis::base_pointer_access	19	classes	ported	rules/class/access.cpp
 sema/class/base-clause.cpp:SemanticAnalysis::base_step	20	classes	replaced	storage/model.cpp	Class::find_base gives the count, the offset and the virtual base the path goes through; no step by step path
 sema/class/base-clause.cpp:SemanticAnalysis::base_subobject_of	16	classes	replaced	lower/objects.cpp	one DerivedToBase conversion of the expression; the lowering adds the offset or reads the virtual base offset
@@ -1386,7 +1386,7 @@ sema/class/base-clause.cpp:SemanticAnalysis::class_member_found	10	classes	porte
 sema/class/base-clause.cpp:SemanticAnalysis::class_member_lookup	5	classes	ported	rules/class/member-lookup.cpp
 sema/class/base-clause.cpp:SemanticAnalysis::dependent_base_specifier	27	classes	replaced	rules/class/class-specifier.cpp	a pattern's dependent bases are kept apart from its bases (Class::dependent_base), so no lookup in the template finds their members
 sema/class/base-clause.cpp:SemanticAnalysis::direct_base_by_microsoft_extension	18	classes	out-of-scope		a rule of -fms-compatibility
-sema/class/base-clause.cpp:SemanticAnalysis::dominant_member	99	classes	replaced	rules/class/member-lookup.cpp	MemberLookupRules::lookup merges the sets S(f,Bi) with the virtual base each is in (hides); no graph of subobjects
+sema/class/base-clause.cpp:SemanticAnalysis::dominant_member	99	classes	replaced	rules/class/member-lookup.cpp	MemberLookupRules::lookup compares the sets of the subobjects that no other hides, each with the virtual base it is in (is_hidden)
 sema/class/base-clause.cpp:SemanticAnalysis::in_dependent_base_only	28	classes	replaced	rules/class/class-specifier.cpp	a pattern's dependent bases are kept apart from its bases (Class::dependent_base), so no lookup in the template finds their members
 sema/class/base-clause.cpp:SemanticAnalysis::member_class_dependent_base	26	classes	replaced	rules/class/class-specifier.cpp	a pattern's dependent bases are kept apart from its bases (Class::dependent_base), so no lookup in the template finds their members
 sema/class/base-clause.cpp:SemanticAnalysis::names_template_argument	18	classes	obsolete		sema2 binds a template's arguments in no class scope
@@ -1399,8 +1399,8 @@ sema/class/base-clause.cpp:SemanticAnalysis::pointer_to_base	63	classes	ported	r
 sema/class/base-clause.cpp:SemanticAnalysis::pointer_to_derived	24	classes	missing		a cast to or from a class pointer or reference type is refused (rules/expression/cast-expression.cpp)
 sema/class/base-clause.cpp:SemanticAnalysis::public_path_to	16	classes	replaced	rules/class/access.cpp	AccessRules::is_base_accessible asks every path of base-specifiers, virtual or not
 sema/class/base-clause.cpp:SemanticAnalysis::single_nonvirtual_path	5	classes	missing		a cast to or from a class pointer or reference type is refused (rules/expression/cast-expression.cpp)
-sema/class/base-clause.cpp:SemanticAnalysis::subobject_graph	45	classes	replaced	rules/class/member-lookup.cpp	MemberLookupRules::lookup merges the sets S(f,Bi) with the virtual base each is in (hides); no graph of subobjects
-sema/class/base-clause.cpp:SemanticAnalysis::subobject_reaches	23	classes	replaced	rules/class/member-lookup.cpp	MemberLookupRules::lookup merges the sets S(f,Bi) with the virtual base each is in (hides); no graph of subobjects
+sema/class/base-clause.cpp:SemanticAnalysis::subobject_graph	45	classes	replaced	rules/class/member-lookup.cpp	MemberLookupRules::lookup compares the sets of the subobjects that no other hides, each with the virtual base it is in (is_hidden)
+sema/class/base-clause.cpp:SemanticAnalysis::subobject_reaches	23	classes	replaced	rules/class/member-lookup.cpp	MemberLookupRules::lookup compares the sets of the subobjects that no other hides, each with the virtual base it is in (is_hidden)
 sema/class/base-clause.cpp:SemanticAnalysis::to_base	89	classes	replaced	lower/objects.cpp	one DerivedToBase conversion of the expression; the lowering adds the offset or reads the virtual base offset
 sema/class/base-clause.cpp:SemanticAnalysis::to_virtual_base	52	classes	replaced	lower/objects.cpp	one DerivedToBase conversion of the expression; the lowering adds the offset or reads the virtual base offset
 sema/class/base-clause.cpp:SemanticAnalysis::virtual_base_accessible	39	classes	replaced	rules/class/access.cpp	AccessRules::is_base_accessible asks every path of base-specifiers, virtual or not
@@ -1433,7 +1433,7 @@ sema/class/class-specifier.cpp:SemanticAnalysis::declares_unnamed_class	15	class
 sema/class/class-specifier.cpp:SemanticAnalysis::default_initializer_names_later_member	27	classes	replaced	rules/class/class-specifier.cpp	every default member initializer is analysed once the outermost class is complete
 sema/class/class-specifier.cpp:SemanticAnalysis::defines_member	20	classes	ported	rules/declaration/function-definition.cpp
 sema/class/class-specifier.cpp:SemanticAnalysis::elaborated_type_specifier	493	classes	partial	rules/class/class-specifier.cpp	an attribute, a nested-name-specifier and a simple-template-id outside an explicit instantiation are refused
-sema/class/class-specifier.cpp:SemanticAnalysis::explicit_object_member	31	classes	out-of-scope		C++23: explicit object parameters (in C++20 its error is not reported)
+sema/class/class-specifier.cpp:SemanticAnalysis::explicit_object_member	31	classes	out-of-scope		C++23: explicit object parameters
 sema/class/class-specifier.cpp:SemanticAnalysis::friend_of_using_class	18	classes	replaced	rules/class/access.cpp	named_accessible follows [class.access.base]/5.4 through every base; the using-declaration is the member asked (introduced)
 sema/class/class-specifier.cpp:SemanticAnalysis::held_property	33	classes	out-of-scope		__declspec(property), of the Microsoft target
 sema/class/class-specifier.cpp:SemanticAnalysis::implicit_member_equality	35	classes	missing		defaulted comparisons are refused ([class.compare.default])
@@ -1456,7 +1456,7 @@ sema/class/class-specifier.cpp:SemanticAnalysis::member_typedef	71	classes	porte
 sema/class/class-specifier.cpp:SemanticAnalysis::names_local_class	7	classes	missing		local classes are refused ([class.local])
 sema/class/class-specifier.cpp:SemanticAnalysis::namespace_scope_class	7	classes	missing		local classes are refused ([class.local])
 sema/class/class-specifier.cpp:SemanticAnalysis::nested_class_awaits	53	classes	replaced	rules/template/instantiation.cpp	a member class is instantiated where it must be complete, never with its class
-sema/class/class-specifier.cpp:SemanticAnalysis::static_member_definition	84	classes	partial	rules/declaration/simple-declaration.cpp	a second initializer, at the definition of a member initialized in its class, is not reported
+sema/class/class-specifier.cpp:SemanticAnalysis::static_member_definition	84	classes	ported	rules/declaration/simple-declaration.cpp
 sema/class/class-specifier.cpp:SemanticAnalysis::static_member_initializer	295	classes	partial	rules/declaration/simple-declaration.cpp	a static data member's initializer in some instantiated classes is refused; clang's extension for a floating-point one is an error
 sema/class/class-specifier.cpp:SemanticAnalysis::templated_class	8	classes	missing		a requires-clause of a member-declarator is refused
 sema/class/class-specifier.cpp:SemanticAnalysis::unordered_constraints	26	classes	missing		a requires-clause of a member-declarator is refused
@@ -1672,7 +1672,7 @@ sema/class/triviality.cpp:SemanticAnalysis::trivial_default_constructor	4	classe
 sema/class/triviality.cpp:SemanticAnalysis::trivial_special_members	13	classes	replaced	rules/class/implicit-members.cpp	SpecialMemberRules::defaulted_copy judges one member, with is_trivially_copyable and Class::is_nontrivial_for_calls on it
 sema/class/triviality.cpp:sema::Class::constructs_nothing	11	classes	replaced	rules/initialization/initialization.cpp	an initialization that does nothing is no expression (default_initialize gives none)
 sema/class/triviality.cpp:sema::Class::trivial	15	classes	replaced	rules/class/implicit-members.cpp	SpecialMemberRules::defaulted_copy judges one member, with is_trivially_copyable and Class::is_nontrivial_for_calls on it
-sema/class/virtual-function.cpp:SemanticAnalysis::abstract_class	8	classes	partial	rules/initialization/constructor-call.cpp	a data member of an abstract class is not reported
+sema/class/virtual-function.cpp:SemanticAnalysis::abstract_class	8	classes	ported	rules/class/abstract-classes.cpp
 sema/class/virtual-function.cpp:SemanticAnalysis::base_path_offset	11	classes	replaced	lower/vtable-layout.cpp	the thunk takes the offset from Class::find_base once the class is laid out
 sema/class/virtual-function.cpp:SemanticAnalysis::base_step_accessible	6	classes	replaced	rules/class/access.cpp	AccessRules::base_accessible
 sema/class/virtual-function.cpp:SemanticAnalysis::covariant_override	57	classes	partial	rules/class/virtual-functions.cpp	the covariant return of an ambiguous base is refused

@@ -2369,6 +2369,7 @@ sema2-integral-conversions	compiles
 sema2-list-initialization	compiles
 sema2-local-variables	compiles
 sema2-logical-operators	compiles
+sema2-lookup-hidden-bases	compiles
 sema2-lookup-one-type	compiles
 sema2-loops	compiles
 sema2-main-falls-off	compiles
