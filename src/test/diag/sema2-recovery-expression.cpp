@@ -54,6 +54,16 @@ void casts()
     A(REFUSED, REFUSED);
 }
 
+/* narrowing elements, each one diagnosed */
+struct N {
+    char a, b;
+};
+void narrowing()
+{
+    char array[] = {1000, 2000};
+    N n{1000, 2000};
+}
+
 /* a call no conversion makes viable is reported once */
 struct R {
     R(int, int);
