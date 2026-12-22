@@ -173,6 +173,8 @@ struct VirtualSpecifiers {
     SyntaxElement virtual_, override_, final_;
     /* [class.mem]/1: pure-specifier */
     SyntaxElement pure;
+    /* [dcl.fct.def.delete]/1 */
+    bool deleted_body = false;
 };
 
 /* [class.mem]/6: a member function's body, analysed once its class is
@@ -248,6 +250,14 @@ class DeclarationRules
   public:
     /* [class.virtual] of a class template specialization's member function,
        as `pattern` is declared */
+    /* [except.spec]/4: "If a virtual function has a non-throwing exception
+       specification, all declarations ... of any function that overrides
+       that virtual function in any derived class shall have a non-throwing
+       exception specification, unless the overriding function is defined as
+       deleted": the functions of `of`, complete (one of a nested class,
+       whose noexcept waits for the outermost, with those) */
+    static void overriding_exceptions(Context &context, Class of);
+    static void overriding_exception(Context &context, Function f, Class of);
     /* [dcl.fct.def.general]/2: neither the return type nor a parameter's of
        a function being defined is abstract */
     static Checked signature_not_abstract(Context &context, Function function);
@@ -349,6 +359,8 @@ class DeclarationRules
     Checked operator_function(SyntaxElement id, Name name,
                               ParameterList parameters, bool member,
                               bool static_);
+    /* ... /7: a parameter of class or enumeration type, or a reference */
+    static bool has_class_operand(ParameterList parameters);
     /* [dcl.fct.def.general] */
     /* `head`: the parameters of the template-head of a class template's
        member defined outside it ([temp.mem.func]/1), else none */
@@ -476,7 +488,8 @@ class DeclarationRules
     Analysed<ExceptionSpecification>
     exception_specification(SyntaxElement argument);
     /* [class.mem]/6: of the members of a class now complete */
-    void deferred_exceptions(const OwnedArray<DeferredException> &deferred);
+    void deferred_exceptions(Class outermost,
+                             const OwnedArray<DeferredException> &deferred);
     /* whether d1 of `d1 ( parameter-declaration-clause )` is the
        declarator-id, so that a function is declared */
     bool declares_function(SyntaxElement d1);
@@ -510,6 +523,10 @@ class DeclarationRules
                              const AttributeEffects &effects);
     /* [dcl.typedef]/1, /2: `id` declared as a typedef-name of `type` */
     Checked declare_typedef_name(SyntaxElement id, Type type);
+    /* a message's string-literal, its text without its quotes appended to
+       `message`; false for one with a prefix or an escape */
+    static bool message_text(Context &context, SyntaxElement literal,
+                             common::Buffer *message);
     [[gnu::cold, gnu::noinline]] Failed
     static_assert_failed(StaticAssertDeclaration written, Expression condition);
     [[gnu::cold, gnu::noinline]] Failed incomplete_variable(SyntaxElement id,
@@ -620,6 +637,13 @@ class DeclarationRules
     /* [dcl.fct.def.default]/1: `function`, a member of `of`, defaulted in
        its class */
     Analysed<Function> defaulted_comparison(Function function);
+    /* [dcl.fct.def.default]/1: the error for what may not be defaulted */
+    [[gnu::cold, gnu::noinline]] Failed
+    not_defaulted(syntax::FunctionBody written, bool comparison = false);
+    /* ... `function`, explicitly defaulted, has a special member function's
+       type */
+    Checked special_member(syntax::FunctionBody written, Function function,
+                           Class of);
     Analysed<Function> defaulted_definition(syntax::FunctionBody written,
                                             Function function, Class of);
     /* [dcl.fct.def.general]/1: function-body */
@@ -801,7 +825,8 @@ class DeclarationRules
                              VirtualSpecifiers virtuals);
     /* ... of a function that overrides those of the bases of `of`: what
        it must be to override each */
-    static Checked overrides(Context &context, Function f, Class of);
+    static Checked overrides(Context &context, Function f, Class of,
+                             bool deleted);
     /* [class.mem]/1: a virt-specifier-seq's override and final */
     void virt_specifiers(SyntaxElement seq, VirtualSpecifiers &out);
     void member_declaration(syntax::MemberSimpleDeclaration written);

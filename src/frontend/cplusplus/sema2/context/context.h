@@ -382,6 +382,9 @@ class Context : public Diagnostics
     void set_default_argument(Function function, uint32_t i,
                               Optional<Expression> value);
     void drop_parameters(FunctionParameters list);
+    /* [ext:clang_deleted_function_message]: ": message" of the deleted
+       function `f`, or nothing */
+    const char *deleted_text(Function f) const;
     /* [ext:gnu_attributes]: what is asked of the function's or variable's
        symbol (Declaration::add_symbol_attributes) */
     void set_symbol_attributes(Declaration entity,

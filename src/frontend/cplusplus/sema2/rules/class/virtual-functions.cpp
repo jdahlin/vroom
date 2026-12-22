@@ -5,6 +5,7 @@
  * ([abi:vtable-components]).
  */
 #include "../declaration/declarations.h"
+#include "../template/templates.h"
 #include "../../context/overriders.h"
 #include "access.h"
 #include <ranges>
@@ -178,7 +179,8 @@ static Checked return_type_overrides(Context &context, Function f, Class of,
     return done;
 }
 
-Checked DeclarationRules::overrides(Context &context, Function f, Class of)
+Checked DeclarationRules::overrides(Context &context, Function f, Class of,
+                                    bool deleted)
 {
     OwnedArray<Function> overridden;
     overridden_functions(f, of, overridden);
@@ -194,10 +196,72 @@ Checked DeclarationRules::overrides(Context &context, Function f, Class of)
             overridden_here(context, each);
             return failed;
         }
+        /* /17: "A function with a deleted definition ([dcl.fct.def]) shall
+           not override a function that does not have a deleted definition.
+           Likewise, a function that does not have a deleted definition shall not
+           override a function with a deleted definition." */
+        if (each.is_deleted() != deleted) {
+            const char *message = "non-deleted function '{}' cannot override "
+                                  "a deleted function";
+            if (deleted)
+                message = "deleted function '{}' cannot override a "
+                          "non-deleted function";
+            Failed failed = context.ill_formed(f.where(), "class.virtual",
+                                               message, f.name());
+            overridden_here(context, each);
+            return failed;
+        }
         if (Checked same = return_type_overrides(context, f, of, each); !same)
             return same;
     }
     return done;
+}
+
+/* [except.spec]/7: a destructor without a noexcept-specifier does not throw
+   (of a class whose subobjects' do not) */
+static Analysed<bool> allows_exceptions(Context &context, Function f)
+{
+    if (Checked known = TemplateRules(context).exception_needed(f); !known)
+        return known.failure();
+    ParameterList declared = f.parameters();
+    if (f.name().is_destructor() && !f.declared_parameters().noexcept_written)
+        return false;
+    return declared.exception_state() == ExceptionState::Known &&
+           !declared.non_throwing();
+}
+
+void DeclarationRules::overriding_exception(Context &context, Function f,
+                                            Class of)
+{
+    if (!f.is_virtual() || f.is_deleted())
+        return;
+    OwnedArray<Function> overridden;
+    overridden_functions(f, of, overridden);
+    if (overridden.empty())
+        return;
+    auto throwing = allows_exceptions(context, f);
+    if (!throwing || !*throwing)
+        return;
+    for (const Function &each : overridden) {
+        auto allowed = allows_exceptions(context, each);
+        if (!allowed || *allowed ||
+            each.parameters().exception_state() != ExceptionState::Known)
+            continue;
+        context.ill_formed(f.where(), "except.spec",
+                           "exception specification of overriding function is "
+                           "more lax than base version");
+        overridden_here(context, each);
+        return;
+    }
+}
+
+void DeclarationRules::overriding_exceptions(Context &context, Class of)
+{
+    if (!of.is_polymorphic())
+        return;
+    for (Declaration d : of.members())
+        if (auto f = d.as_function())
+            overriding_exception(context, *f, of);
 }
 
 Checked DeclarationRules::instantiated_virtual_function(Context &context,
@@ -208,7 +272,8 @@ Checked DeclarationRules::instantiated_virtual_function(Context &context,
     overridden_functions(f, of, overridden);
     if (!pattern.is_virtual() && overridden.empty())
         return done;
-    if (Checked checked = overrides(context, f, of); !checked)
+    if (Checked checked = overrides(context, f, of, pattern.is_deleted());
+        !checked)
         return checked;
     f.mark_virtual(context, of, pattern.is_final(), pattern.is_pure());
     return done;
@@ -256,7 +321,8 @@ Checked DeclarationRules::virtual_function(SyntaxElement id, Function f,
         return context.ill_formed(id, "dcl.spec.auto",
                                   "function with deduced return type cannot "
                                   "be virtual");
-    if (Checked checked = overrides(context, f, of); !checked)
+    if (Checked checked = overrides(context, f, of, virtuals.deleted_body);
+        !checked)
         return checked;
     f.mark_virtual(context, of, static_cast<bool>(virtuals.final_),
                    static_cast<bool>(virtuals.pure));

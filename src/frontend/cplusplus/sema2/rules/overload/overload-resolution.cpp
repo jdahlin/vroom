@@ -5,6 +5,7 @@
  */
 #include "overload-resolution.h"
 #include "../class/access.h"
+#include "../class/defaulted-comparison.h"
 #include "../class/special-members.h"
 #include "best-choice.h"
 #include "../declaration/declarations.h"
@@ -546,18 +547,54 @@ Failed OverloadResolution::deleted_chosen(
     /* (a defaulted copy or move member: clang says which) */
     if (chosen.is_defaulted() && SpecialMemberRules::is_copy_member(chosen))
         return SpecialMemberRules(context).deleted_used(at, chosen);
+    /* (a defaulted comparison) */
+    if (chosen.is_defaulted() && chosen.object_class() &&
+        ComparisonRules::is_comparison(chosen.name())) {
+        Type compared = (*chosen.parameters().begin()).type;
+        if (auto reference = compared.as_reference())
+            compared = reference->referred();
+        Failed failed = context.ill_formed(
+            at, "class.compare.default",
+            "object of type '{}' cannot be compared because its '{}' is "
+            "implicitly deleted",
+            compared.unqualified(), chosen.name());
+        context.note(chosen.where(), "explicitly defaulted function was "
+                                     "implicitly deleted here");
+        return failed;
+    }
     if (chosen.is_constructor()) {
         Failed failed = context.ill_formed(
-            at, "dcl.fct.def.delete", "call to deleted constructor of '{}'",
-            Declaration(*chosen.object_class()));
+            at, "dcl.fct.def.delete", "call to deleted constructor of '{}'{}",
+            Declaration(*chosen.object_class()), context.deleted_text(chosen));
         context.note(chosen.where(),
                      "'{}' has been explicitly marked deleted here", name);
         return failed;
     }
-    const char *message = "call to deleted function '{}'";
+    /* (clang's words of a member function that is the only one named) */
+    if (chosen.object_class() && candidates.size() == 1 &&
+        !chosen.specialization() && !operator_form) {
+        Failed failed = context.ill_formed(
+            at, "dcl.fct.def.delete", "attempt to use a deleted function{}",
+            context.deleted_text(chosen));
+        context.note(chosen.where(),
+                     "'{}' has been explicitly marked deleted here",
+                     chosen.name());
+        return failed;
+    }
+    const char *message = "call to deleted function '{}'{}";
     if (object)
-        message = "call to deleted member function '{}'";
-    Failed failed = context.ill_formed(at, "dcl.fct.def.delete", message, name);
+        message = "call to deleted member function '{}'{}";
+    Optional<Failed> stated;
+    if (operator_form)
+        stated = context.ill_formed(
+            at, "dcl.fct.def.delete",
+            "overload resolution selected deleted operator '{}'{}",
+            preprocessing_op_or_punc_spelling(chosen.name().operator_token()),
+            context.deleted_text(chosen));
+    else
+        stated = context.ill_formed(at, "dcl.fct.def.delete", message, name,
+                                    context.deleted_text(chosen));
+    Failed failed = *stated;
     context.note(chosen.where(),
                  "candidate function has been explicitly deleted");
     uint32_t row = 0;

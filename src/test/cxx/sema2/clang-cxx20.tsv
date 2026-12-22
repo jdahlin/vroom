@@ -6,10 +6,10 @@ CXX/basic/basic.lookup/basic.lookup.unqual/p3.cpp	not-yet	expr.prim.id.unqual
 CXX/basic/basic.scope/basic.scope.declarative/p4.cpp	agree
 CXX/class.derived/class.virtual/p6.cpp	not-parsed
 CXX/class/class.bit/p1.cpp	not-parsed
-CXX/class/class.compare/class.compare.default/p1.cpp	not-yet	dcl.fct.def.default
+CXX/class/class.compare/class.compare.default/p1.cpp	not-yet	temp.friend
 CXX/class/class.compare/class.compare.default/p2.cpp	not-yet	class.spaceship
 CXX/class/class.compare/class.compare.default/p3.cpp	not-yet	class.spaceship
-CXX/class/class.compare/class.compare.default/p4.cpp	not-yet	class.compare.default
+CXX/class/class.compare/class.compare.default/p4.cpp	not-yet	expr.prim.id.qual
 CXX/class/class.compare/class.compare.default/p5.cpp	not-yet	temp.local
 CXX/class/class.compare/class.compare.secondary/p2.cpp	agree
 CXX/class/class.compare/class.eq/p1.cpp	agree
@@ -92,7 +92,7 @@ CXX/drs/cwg2881.cpp	agree
 CXX/drs/cwg28xx.cpp	not-yet	expr.prim.lambda
 CXX/drs/cwg292.cpp	not-yet	expr.new
 CXX/drs/cwg29xx.cpp	not-yet	dcl.decl
-CXX/drs/cwg2xx.cpp	not-yet	dcl.fct.def.delete
+CXX/drs/cwg2xx.cpp	not-yet	dcl.decl
 CXX/drs/cwg3088.cpp	not-parsed
 CXX/drs/cwg30xx.cpp	not-yet	expr.prim.lambda
 CXX/drs/cwg31xx.cpp	not-yet	dcl.struct.bind
@@ -146,7 +146,7 @@ CXX/expr/expr.prim/expr.prim.req/equivalence.cpp	not-yet	temp.names
 CXX/expr/expr.prim/expr.prim.req/nested-requirement.cpp	not-parsed
 CXX/expr/expr.prim/expr.prim.req/p3.cpp	not-yet	abi:mangle.template-arg
 CXX/expr/expr.prim/expr.prim.req/requires-expr.cpp	not-yet	temp.names
-CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	dcl.fct.def.delete
+CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	temp.res
 CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp	not-yet	temp.names
 CXX/expr/expr.unary/expr.delete/p10.cpp	not-yet	over.oper
 CXX/module/dcl.dcl/dcl.module/p2.cpp	not-parsed
@@ -653,7 +653,7 @@ SemaTemplate/lambda-capture-pack.cpp	not-yet	dcl.decl
 SemaTemplate/ms-lookup-template-base-classes.cpp	not-parsed
 SemaTemplate/ms-unqualified-base-class.cpp	not-yet	temp.dep.type
 SemaTemplate/nested-implicit-deduction-guides.cpp	not-yet	temp.dep.type
-SemaTemplate/operator-template.cpp	not-yet	dcl.fct.def.delete
+SemaTemplate/operator-template.cpp	agree
 SemaTemplate/pr52909.cpp	not-yet	expr.ref
 SemaTemplate/pr52970.cpp	not-yet	temp.inst
 SemaTemplate/recovery-crash-cxx20.cpp	agree
@@ -906,7 +906,7 @@ src/test/cxx/sema/gram/lambda-capture.ill-formed.cpp	not-yet	expr.prim.lambda
 src/test/cxx/sema/gram/meta.traits-unrelated-access-and-aggregate-dmi.cpp	agree
 src/test/cxx/sema/gram/over.call.object-surrogate-conversion.cpp	agree
 src/test/cxx/sema/gram/over.ics.list-initializer-list-of-array.cpp	agree
-src/test/cxx/sema/gram/over.ics.rank-initializer-list.cpp	not-yet	dcl.fct.def.delete
+src/test/cxx/sema/gram/over.ics.rank-initializer-list.cpp	agree
 src/test/cxx/sema/gram/over.match.class.deduct-copy-init.cpp	not-yet	temp.deduct.guide
 src/test/cxx/sema/gram/over.match.class.deduct-incomplete-derived.cpp	not-yet	temp.deduct.guide
 src/test/cxx/sema/gram/over.match.oper-assignment-conversion.cpp	agree

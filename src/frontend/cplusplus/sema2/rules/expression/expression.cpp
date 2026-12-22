@@ -394,7 +394,8 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
         return context.not_yet(identifier, "expr.prim.id.unqual",
                                "a name of a non-static member function "
                                "outside a call");
-    if (Checked checked = not_deleted(identifier, *function); !checked)
+    if (Checked checked = not_deleted(context.location(identifier), *function);
+        !checked)
         return checked.failure();
     /* [except.spec]/13.1: "in an expression, the function is the unique
        lookup result": its type has the exception specification */

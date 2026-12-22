@@ -295,7 +295,8 @@ void SpecialMemberRules::deleted_default_constructor_because(Class c)
     if (!why)
         return;
     /* (clang: where a defaulted one was declared, first) */
-    if (auto defaulted = c.default_constructor())
+    if (auto defaulted = c.default_constructor();
+        defaulted && defaulted->is_defaulted())
         context.note(defaulted->where(),
                      "explicitly defaulted function was implicitly deleted "
                      "here");
@@ -375,7 +376,7 @@ SpecialMemberRules::must_initialize(Location at, Class of,
             context.ill_formed(at, "class.base.init",
                                "constructor for '{}' must explicitly "
                                "initialize the {} member '{}'",
-                               Declaration(of), kind, FieldName{*s.member});
+                               Type::of_class(of), kind, FieldName{*s.member});
         context.note(s.member->where(), "declared here");
         return failed;
     }
@@ -385,13 +386,13 @@ SpecialMemberRules::must_initialize(Location at, Class of,
                 at, "class.base.init",
                 "constructor for '{}' must explicitly initialize the base "
                 "class '{}' which does not have a default constructor",
-                Declaration(of), declaration_of(s));
+                Type::of_class(of), declaration_of(s));
         } else {
             failed = context.ill_formed(
                 at, "class.base.init",
                 "constructor for '{}' must explicitly initialize the member "
                 "'{}' which does not have a default constructor",
-                Declaration(of), FieldName{*s.member});
+                Type::of_class(of), FieldName{*s.member});
             context.note(s.member->where(), "member is declared here");
         }
         context.note(missing.class_->where(), "'{}' declared here",

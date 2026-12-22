@@ -311,13 +311,15 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     /* (before the initializers and bodies, whose calls use them) */
     if (!nested) {
         deferred_default_arguments(defined, defaults);
-        deferred_exceptions(exceptions);
+        deferred_exceptions(defined, exceptions);
     }
     for (DeferredInitializer deferred : initializers)
         (void)default_member_initializer(defined, deferred);
+    SpecialMemberRules(context).constexpr_defaulted(defined);
     if (Checked compared = ComparisonRules(context, defined).define(defined);
         !compared)
         return compared.failure();
+    overriding_exceptions(context, defined);
     if (nested) {
         for (MemberFunctionBody deferred : bodies)
             deferred_bodies->append(deferred);
@@ -1299,6 +1301,12 @@ void DeclarationRules::member_function_definition(
         if (!noreturn_declared(*meaning, written.attribute_specifier_seq(),
                                *befriended, true))
             return;
+        if (written.function_body().deleted()) {
+            (void)deleted_definition(written.function_body(), *befriended,
+                                     befriended->where() !=
+                                         context.location(meaning->id));
+            return;
+        }
         Function(*befriended).mark_inline(context);
         bodies->append({.function = *befriended,
                         .parameters = meaning->parameters,
@@ -1311,6 +1319,7 @@ void DeclarationRules::member_function_definition(
         return;
     VirtualSpecifiers virtuals{
         .virtual_ = specifiers.virtual_, .override_ = {}, .final_ = {}};
+    virtuals.deleted_body = written.function_body().deleted();
     virt_specifiers(syntax::function_virt_specifiers(written), virtuals);
     auto declared = member_function(
         *meaning, meaning->type, specifiers.constexpr_,

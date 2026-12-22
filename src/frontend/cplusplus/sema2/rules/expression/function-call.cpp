@@ -1146,12 +1146,13 @@ Analysed<Expression> ExpressionRules::default_argument_of(Function called,
 /* [dcl.fct.def.delete]/2: "A program that refers to a deleted function
    implicitly or explicitly, other than to declare it, is ill-formed" (a
    call's is overload resolution's) */
-Checked ExpressionRules::not_deleted(SyntaxElement at, Function function)
+Checked ExpressionRules::not_deleted(Location at, Function function)
 {
     if (!function.is_deleted())
         return done;
     Failed failed = context.ill_formed(at, "dcl.fct.def.delete",
-                                       "attempt to use a deleted function");
+                                       "attempt to use a deleted function{}",
+                                       context.deleted_text(function));
     context.note(function.where(),
                  "'{}' has been explicitly marked deleted here",
                  Declaration(function));

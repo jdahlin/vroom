@@ -9,6 +9,7 @@
 #include "defaulted-comparison.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/statement-nodes.h"
+#include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
@@ -18,8 +19,6 @@ namespace cplusplus::sema2
 
 namespace
 {
-
-constexpr uint32_t element_limit = 64;
 
 BinaryOperator operator_named(Name name)
 {
@@ -38,20 +37,6 @@ BinaryOperator operator_named(Name name)
         return BinaryOperator::GreaterEqual;
     default:
         return BinaryOperator::ThreeWay;
-    }
-}
-
-/* clang's select_defaulted_comparison_kind */
-const char *kind_of(Name name)
-{
-    switch (operator_named(name)) {
-    case BinaryOperator::Equal:
-    case BinaryOperator::NotEqual:
-        return "equality comparison operator";
-    case BinaryOperator::ThreeWay:
-        return "three-way comparison operator";
-    default:
-        return "relational comparison operator";
     }
 }
 
@@ -118,6 +103,10 @@ struct Calls {
         case StatementKind::If:
             add(s.condition());
             return;
+        case StatementKind::For:
+            add(*s.loop_condition());
+            add(s.body());
+            return;
         case StatementKind::Return:
             add(*s.operand());
             return;
@@ -144,6 +133,19 @@ bool declares_three_way(Context &context, Class c)
 }
 
 } // namespace
+
+const char *ComparisonRules::kind_of(Name name)
+{
+    switch (operator_named(name)) {
+    case BinaryOperator::Equal:
+    case BinaryOperator::NotEqual:
+        return "equality comparison operator";
+    case BinaryOperator::ThreeWay:
+        return "three-way comparison operator";
+    default:
+        return "relational comparison operator";
+    }
+}
 
 bool ComparisonRules::is_comparison(Name name)
 {
@@ -180,7 +182,16 @@ Checked ComparisonRules::declared(Function function, Class of,
     if (member && !function.object_class())
         return context.not_yet(where, "class.compare.default",
                                "a static comparison operator function");
-    if (member && !function.declared_parameters().object_cv.const_)
+    FunctionParameters given = function.declared_parameters();
+    if (member && given.object_ref == RefQualifier::Rvalue)
+        return context.ill_formed(where, "class.compare.default",
+                                  "ref-qualifier '&&' is not allowed on a "
+                                  "defaulted comparison operator");
+    if (member && given.object_cv.volatile_)
+        return context.ill_formed(where, "class.compare.default",
+                                  "defaulted comparison function must not be "
+                                  "volatile");
+    if (member && !given.object_cv.const_)
         return context.ill_formed(where, "class.compare.default",
                                   "defaulted member {} must be "
                                   "const-qualified",
@@ -212,6 +223,12 @@ Checked ComparisonRules::declared(Function function, Class of,
         return context.ill_formed(where, "class.eq",
                                   "return type for defaulted {} must be "
                                   "'bool', not '{}'",
+                                  kind, returns);
+    /* [class.spaceship]/2: "If R is auto", no other placeholder */
+    if (three_way && returns.has_placeholder() && !returns.is_placeholder())
+        return context.ill_formed(where, "class.spaceship",
+                                  "deduced return type for defaulted {} must "
+                                  "be 'auto', not '{}'",
                                   kind, returns);
     function.mark_defaulted_comparison(context, first_declaration);
     return done;
@@ -245,14 +262,12 @@ Checked ComparisonRules::declare_equality(Class of)
        declarator-id is replaced with operator==" */
     Type bool_ = Type::fundamental(FundamentalType::Bool);
     for (Function from : defaulted) {
-        if (from.is_virtual())
-            return context.not_yet(from.where(), "class.compare.default",
-                                   "the == of a virtual defaulted <=>");
         FunctionParameters given = from.declared_parameters();
         FunctionParameters parameters = context.parameters_start();
         parameters.non_throwing = given.noexcept_written && given.non_throwing;
         parameters.noexcept_written = given.noexcept_written;
         parameters.object_cv = given.object_cv;
+        parameters.object_ref = given.object_ref;
         for (Parameter parameter : from.parameters())
             context.add_parameter(parameters, parameter);
         if (from.member_of()) {
@@ -262,6 +277,11 @@ Checked ComparisonRules::declare_equality(Class of)
             context.member_accessed(made, from.member_access(),
                                     from.access_written());
             made.mark_defaulted_comparison(context, true);
+            if (Checked virtual_ =
+                    DeclarationRules::instantiated_virtual_function(
+                        context, made, of, from);
+                !virtual_)
+                return virtual_;
             continue;
         }
         Function made = context.declare_hidden_function(
@@ -438,9 +458,12 @@ bool ComparisonRules::forbids_comparison(Class of)
 {
     bool forbids = false;
     for (Declaration d : of.members())
-        if (auto member = d.as_data_member())
+        if (auto member = d.as_data_member()) {
+            auto anonymous = member->anonymous_class();
             forbids = forbids || member->type().as_reference() ||
-                      of.key() == ClassKey::Union;
+                      of.key() == ClassKey::Union ||
+                      (anonymous && forbids_comparison(*anonymous));
+        }
     return forbids;
 }
 
@@ -504,41 +527,39 @@ Checked ComparisonRules::subobjects(ScratchFrame<Statement> &statements,
         /* ([class.bit]/2: an unnamed bit-field is no member) */
         if (member->bit_width() && member->name() == Name(0))
             continue;
-        if (Checked compared = subobject(
-                statements, rules.data_member_access(at, x, *member, false),
-                rules.data_member_access(at, y, *member, false), so_far);
-            !compared || so_far.is_deleted)
+        Expression member_x = rules.data_member_access(at, x, *member, false);
+        Expression member_y = rules.data_member_access(at, y, *member, false);
+        /* (an anonymous struct's members are the class's) */
+        Checked compared = done;
+        if (auto anonymous = member->anonymous_class())
+            compared =
+                subobjects(statements, *anonymous, member_x, member_y, so_far);
+        else
+            compared = subobject(statements, member_x, member_y, so_far);
+        if (!compared || so_far.is_deleted)
             return compared;
     }
     return done;
 }
 
 /* /6: "any subobject of array type is recursively expanded to the sequence
-   of its elements, in the order of increasing subscript" */
+   of its elements, in the order of increasing subscript" (in a loop) */
 Checked ComparisonRules::subobject(ScratchFrame<Statement> &statements,
                                    Expression x, Expression y, Compared &so_far)
 {
     ExpressionRules rules(context);
     if (auto array = x.type().as_array()) {
-        if (!array->has_bound() || array->bound() > element_limit)
+        if (!array->has_bound())
             return context.not_yet(at, "class.compare.default",
                                    "a defaulted comparison of an array of "
-                                   "many elements");
-        for (uint32_t i = 0; i < array->bound(); i++) {
-            Expression index = new (context)
-                LiteralExpression(at, Type::fundamental(FundamentalType::Int),
-                                  i, LiteralCategory::Integer);
-            auto element_x = rules.subscript_values(at, x, index);
-            if (!element_x)
-                return element_x.failure();
-            auto element_y = rules.subscript_values(at, y, index);
-            if (!element_y)
-                return element_y.failure();
-            if (Checked compared =
-                    subobject(statements, *element_x, *element_y, so_far);
-                !compared || so_far.is_deleted)
-                return compared;
-        }
+                                   "unknown bound");
+        if (so_far.equal)
+            statements.append(unless_equal(so_far));
+        auto loop = elements(x, y, array->bound(), so_far);
+        if (!loop)
+            return loop.failure();
+        if (*loop)
+            statements.append(**loop);
         return done;
     }
     if (so_far.returns || so_far.common) {
@@ -566,6 +587,79 @@ Checked ComparisonRules::subobject(ScratchFrame<Statement> &statements,
         return both.failure();
     so_far.equal = *both;
     return done;
+}
+
+/* the comparisons joined so far, tested: if (! equal) return false; */
+Statement ComparisonRules::unless_equal(Compared &so_far)
+{
+    Expression false_ = new (context)
+        LiteralExpression(at, Type::fundamental(FundamentalType::Bool), 0,
+                          LiteralCategory::Boolean);
+    Statement return_ = new (context) ReturnNode(at, false_);
+    ScratchFrame<Statement> none(context.scratch);
+    Statement nothing = new (context) CompoundNode(at, none);
+    Expression equal = *so_far.equal;
+    so_far.equal = none_value;
+    return new (context) IfNode(at, none_value, equal, nothing, return_);
+}
+
+/* the elements of the arrays `x` and `y` in a loop,
+
+       for (size_t i = 0; i != bound; ++i)
+           compare x[i] and y[i], return if they differ
+
+   none when only their type is asked, or a deleted definition found */
+Analysed<Optional<Statement>> ComparisonRules::elements(Expression x,
+                                                        Expression y,
+                                                        uint64_t bound,
+                                                        Compared &so_far)
+{
+    ExpressionRules rules(context);
+    Type size = Type::fundamental(context.size_type());
+    BlockScope block(context);
+    Variable index =
+        context.declare_variable(at, context.name_of("i"), size,
+                                 {.duration = StorageDuration::Automatic,
+                                  .constexpr_ = false,
+                                  .internal = false,
+                                  .defined = true});
+    Expression zero =
+        new (context) LiteralExpression(at, size, 0, LiteralCategory::Integer);
+    context.initialize_variable(index, zero);
+    Expression named = new (context) VariableName(at, index);
+    auto element_x = rules.subscript_values(at, x, named);
+    if (!element_x)
+        return element_x.failure();
+    auto element_y = rules.subscript_values(at, y, named);
+    if (!element_y)
+        return element_y.failure();
+    ScratchFrame<Statement> compared(context.scratch);
+    if (Checked made = subobject(compared, *element_x, *element_y, so_far);
+        !made)
+        return made.failure();
+    if (so_far.is_deleted || so_far.common)
+        return Optional<Statement>();
+    if (so_far.equal)
+        compared.append(unless_equal(so_far));
+    Expression last = new (context)
+        LiteralExpression(at, size, bound, LiteralCategory::Integer);
+    auto differ =
+        rules.binary_values(at, BinaryOperator::NotEqual, named, last);
+    if (!differ)
+        return differ.failure();
+    auto next = rules.increment_values(at, 0, named);
+    if (!next)
+        return next.failure();
+    Statement body = new (context) CompoundNode(at, compared);
+    Statement loop = new (context)
+        LoopNode(StatementKind::For, at, none_value, *differ, *next, body);
+    ScratchFrame<Variable> variables(context.scratch);
+    variables.append(index);
+    Statement declaration = new (context) DeclarationNode(at, variables);
+    ScratchFrame<Statement> both(context.scratch);
+    both.append(declaration);
+    both.append(loop);
+    return Optional<Statement>(new (context) CompoundNode(at, both));
 }
 
 /* [class.spaceship]/3, of one subobject:

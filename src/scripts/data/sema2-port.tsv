@@ -1499,7 +1499,7 @@ sema/class/constructor.cpp:SemanticAnalysis::default_array_initialization	37	cla
 sema/class/constructor.cpp:SemanticAnalysis::default_constructor_location	13	classes	missing		__builtin_source_location in a default member initializer has no such place
 sema/class/constructor.cpp:SemanticAnalysis::default_member_initializer	136	classes	ported	rules/class/class-specifier.cpp
 sema/class/constructor.cpp:SemanticAnalysis::defaulted_copy_assignment	182	classes	ported	rules/declaration/function-definition.cpp
-sema/class/constructor.cpp:SemanticAnalysis::defaulted_or_deleted_special_member	168	classes	partial	rules/declaration/function-definition.cpp	a deleted definition's message is refused
+sema/class/constructor.cpp:SemanticAnalysis::defaulted_or_deleted_special_member	168	classes	ported	rules/declaration/function-definition.cpp	special_member, deleted_definition, defaulted_after_declaration
 sema/class/constructor.cpp:SemanticAnalysis::define_defaulted_special_member	141	classes	partial	rules/declaration/function-definition.cpp	a member of a class template defaulted after its first declaration is refused
 sema/class/constructor.cpp:SemanticAnalysis::derived_from	5	classes	ported	storage/model.cpp
 sema/class/constructor.cpp:SemanticAnalysis::exact_constructor	25	classes	obsolete		a short cut past the deduction of templates; sema2 ranks every candidate
@@ -1561,27 +1561,27 @@ sema/class/conversion-function.cpp:SemanticAnalysis::qualified_conversion_type	1
 sema/class/conversion-function.cpp:SemanticAnalysis::repeated_base_class	18	conversions-overload	replaced	rules/class/member-lookup.cpp	the conversion of the implied object to an ambiguous base
 sema/class/conversion-function.cpp:SemanticAnalysis::result_destructible	10	conversions-overload	replaced	rules/initialization/constructor-call.cpp	the temporary the call makes checks its destructor
 sema/class/conversion-function.cpp:SemanticAnalysis::visible_conversion_functions	95	conversions-overload	ported	rules/overload/user-conversion.cpp	UserConversionRules::visible
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::calls_non_constexpr	50	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::cannot_throw_comparison	24	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::calls_non_constexpr	50	comparisons	ported	rules/class/defaulted-comparison.cpp	compared with clang by 57 programs
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::cannot_throw_comparison	24	comparisons	ported	rules/class/defaulted-comparison.cpp	compared with clang by 57 programs
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::category_value	32	comparisons	partial	rules/class/defaulted-comparison.cpp	finish_three_way, three_way_step: refused: categories of different representations, a return type that is no class
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::compare_subobjects	49	comparisons	partial	rules/class/defaulted-comparison.cpp	subobjects, subobject, definition: refused: an array of many elements
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_category	22	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_category_name	10	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. is_comparison on the operator token; the class of the category
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_operator_name	7	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. is_comparison on the operator token; the class of the category
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::constexpr_compatible	15	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::declares_three_way	14	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_class	24	comparisons	partial	rules/class/defaulted-comparison.cpp	declared: refused: a static operator, other parameters
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_misfit	44	comparisons	partial	rules/class/defaulted-comparison.cpp	declared: refused: a static operator, other parameters
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_signature	46	comparisons	partial	rules/class/defaulted-comparison.cpp	declared: refused: a static operator, other parameters
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_equality	177	comparisons	partial	rules/class/defaulted-comparison.cpp	subobjects, subobject, definition: refused: an array of many elements
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_equality_declared	23	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. declared, declare_equality; a virtual <=> refused
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_member_equality	45	comparisons	partial	rules/class/defaulted-comparison.cpp	declared: refused: a static operator, other parameters
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_secondary	102	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. secondary
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::compare_subobjects	49	comparisons	ported	rules/class/defaulted-comparison.cpp	subobjects, subobject, elements: arrays in a loop, an anonymous struct's members
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_category	22	comparisons	ported	rules/class/defaulted-comparison.cpp	compared with clang by 57 programs
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_category_name	10	comparisons	ported	rules/class/defaulted-comparison.cpp	compared with clang by 57 programs
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_operator_name	7	comparisons	ported	rules/class/defaulted-comparison.cpp	compared with clang by 57 programs
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::constexpr_compatible	15	comparisons	ported	rules/class/defaulted-comparison.cpp	compared with clang by 57 programs
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::declares_three_way	14	comparisons	ported	rules/class/defaulted-comparison.cpp	compared with clang by 57 programs
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_class	24	comparisons	ported	rules/class/defaulted-comparison.cpp	declared, DeclarationRules::defaulted_comparison
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_misfit	44	comparisons	ported	rules/class/defaulted-comparison.cpp	declared, DeclarationRules::defaulted_comparison
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_signature	46	comparisons	ported	rules/class/defaulted-comparison.cpp	declared, DeclarationRules::defaulted_comparison
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_equality	177	comparisons	ported	rules/class/defaulted-comparison.cpp	subobjects, subobject, elements: arrays in a loop, an anonymous struct's members
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_equality_declared	23	comparisons	ported	rules/class/defaulted-comparison.cpp	compared with clang by 57 programs
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_member_equality	45	comparisons	ported	rules/class/defaulted-comparison.cpp	declared, DeclarationRules::defaulted_comparison
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_secondary	102	comparisons	ported	rules/class/defaulted-comparison.cpp	compared with clang by 57 programs
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_three_way_end	52	comparisons	partial	rules/class/defaulted-comparison.cpp	finish_three_way, three_way_step: refused: categories of different representations, a return type that is no class
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::may_throw_comparison	103	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::note_defaulted_equality	14	comparisons	partial	rules/class/defaulted-comparison.cpp	subobjects, subobject, definition: refused: an array of many elements
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::reference_or_variant_member	18	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. forbids_comparison
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::relational_operator_name	7	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. is_comparison on the operator token; the class of the category
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::may_throw_comparison	103	comparisons	ported	rules/class/defaulted-comparison.cpp	compared with clang by 57 programs
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::note_defaulted_equality	14	comparisons	ported	rules/class/defaulted-comparison.cpp	subobjects, subobject, elements: arrays in a loop, an anonymous struct's members
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::reference_or_variant_member	18	comparisons	ported	rules/class/defaulted-comparison.cpp	compared with clang by 57 programs
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::relational_operator_name	7	comparisons	ported	rules/class/defaulted-comparison.cpp	compared with clang by 57 programs
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::strong_ordering_beside	13	comparisons	partial	rules/class/defaulted-comparison.cpp	finish_three_way, three_way_step: refused: categories of different representations, a return type that is no class
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::synthesized_three_way	63	comparisons	partial	rules/class/defaulted-comparison.cpp	looked at: the function heads, the refusals and probe programs, not a full read of both sides. synthesized, converted
 sema/class/defaulted-comparison.cpp:SemanticAnalysis::three_way_step	60	comparisons	partial	rules/class/defaulted-comparison.cpp	finish_three_way, three_way_step: refused: categories of different representations, a return type that is no class

@@ -58,7 +58,7 @@ Checked TemplateRules::define(Function used)
 {
     if (Checked known = exception_needed(used); !known)
         return known;
-    if (used.body())
+    if (used.body() || used.is_deleted())
         return done;
     if (!used.specialization() && !used.instantiated_from())
         return done;
@@ -445,6 +445,11 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
                                   "exceeded maximum depth of 1024");
     Restore<uint32_t> deeper(context.instantiation_depth,
                              context.instantiation_depth + 1);
+    /* [dcl.fct.def.default]/5: "defined at the point where it is explicitly
+       defaulted", for these arguments */
+    if (pattern.is_defaulted_later())
+        return SpecialMemberRules(context).define_after_declaration(
+            used, pattern.where());
     /* [temp.res]/1: the definition's names were bound where it is; the
        instantiation is in the template's scope, the parameters of the
        specialization in its function parameter scope */
@@ -1094,6 +1099,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     if (Checked compared = ComparisonRules(context, made).define(made);
         !compared)
         return compared;
+    DeclarationRules::overriding_exceptions(context, made);
     /* (a constexpr destructor's body now, for constant evaluation; another
        one's when an object is known to be made, [temp.inst]/4) */
     if (auto destructor = made.provided_destructor();
@@ -1280,7 +1286,7 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         else if (function->is_defaulted())
             declared.mark_defaulted_in(context, made);
         if (function->is_deleted())
-            declared.mark_deleted(context);
+            declared.mark_deleted(context, function->deleted_message());
         if (Checked explicit_ =
                 instantiate_explicit(substitution, *function, declared);
             !explicit_)
@@ -1337,6 +1343,8 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             declared.mark_static_member(context);
         if (pattern.is_constructor())
             declared.mark_constructor_template_of(context, made);
+        if (pattern.is_deleted())
+            declared.mark_deleted(context, pattern.deleted_message());
         if (Checked explicit_ =
                 instantiate_explicit(substitution, pattern, declared);
             !explicit_)

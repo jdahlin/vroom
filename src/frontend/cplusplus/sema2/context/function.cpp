@@ -136,11 +136,21 @@ void Function::define_comparison(Context &context, bool constexpr_,
         record.parameters.non_throwing = non_throwing;
 }
 
-void Function::mark_deleted(Context &context)
+const char *Context::deleted_text(Function f) const
+{
+    auto message = f.deleted_message();
+    if (!message)
+        return "";
+    size_t length = 0;
+    return spelling(*message, &length);
+}
+
+void Function::mark_deleted(Context &context, Optional<Name> message)
 {
     context.get_declaration(*this).defined = true;
     auto &record = mutable_record(context);
     record.deleted = true;
+    record.deleted_message = message;
     /* [dcl.fct.def.default]/5: a function deleted on its first declaration
        is not user-provided; [class.default.ctor]/3, [class.dtor]/8: trivial
        then, but for what its subobjects' and virtual functions say */
@@ -154,6 +164,11 @@ void Function::mark_deleted(Context &context)
     /* [dcl.fct.def.delete]/4: "A deleted function is implicitly an inline
        function" */
     mark_inline(context);
+}
+
+void Function::mark_defaulted_later(Context &context)
+{
+    mutable_record(context).defaulted_later = true;
 }
 
 void Function::mark_constructor_template_of(Context &context, Class of)

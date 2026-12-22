@@ -70,6 +70,14 @@ static bool class_or_enumeration(Type type)
     return type.as_class() || type.as_enumeration();
 }
 
+bool DeclarationRules::has_class_operand(ParameterList parameters)
+{
+    bool typed = false;
+    for (Parameter parameter : parameters)
+        typed = typed || class_or_enumeration(parameter.type);
+    return typed;
+}
+
 /* [over.oper]/7: "An operator function shall either be a non-static
    member function or be a non-member function that has at least one
    parameter whose type is a class, a reference to a class, an
@@ -102,10 +110,7 @@ Checked DeclarationRules::operator_function(SyntaxElement id, Name name,
         return context.ill_formed(id, "over.oper",
                                   "overloaded '{}' cannot be variadic", name);
     if (!member) {
-        bool typed = false;
-        for (Parameter parameter : parameters)
-            typed = typed || class_or_enumeration(parameter.type);
-        if (!typed)
+        if (!has_class_operand(parameters))
             return context.ill_formed(id, "over.oper",
                                       "overloaded '{}' must have at least one "
                                       "parameter of class or enumeration "

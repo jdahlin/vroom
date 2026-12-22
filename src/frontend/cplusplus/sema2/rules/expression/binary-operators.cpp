@@ -333,6 +333,8 @@ Analysed<Expression> ExpressionRules::pointer_operation(Location at,
     Type null = Type::fundamental(FundamentalType::StdNullptrT);
     if (equality && x == null && y == null)
         return new (context) BinaryExpression(at, op, left, right, boolean);
+    if (x == null && y == null)
+        return invalid_operands(at, left, right);
     if (is_null(left) && is_null(right))
         return context.not_yet(at, "expr.eq",
                                "a comparison of two null pointer constants");

@@ -819,12 +819,17 @@ struct Storage {
         Run<ExpressionIndex> initializers;
         /* [dcl.fct.def.delete]/1: defined as deleted */
         bool deleted : 1 = false;
+        /* [ext:clang_deleted_function_message]: ": message" */
+        Optional<Name> deleted_message;
         /* [dcl.attr.noreturn]/1: its first declaration says noreturn */
         bool noreturn_ : 1 = false;
         bool nonnull_ : 1 = false;
         /* [dcl.fct.def.default]/1: explicitly defaulted on its first
            declaration, so not user-provided (/5) */
         bool defaulted : 1 = false;
+        /* ... a copy or move member of a class template, after its first
+           declaration: each specialization's is defined memberwise */
+        bool defaulted_later : 1 = false;
         /* [special]/1: implicitly declared (and defaulted); what the
            defaulted copy or move member is, once its class's subobjects
            were looked at ([class.copy.ctor], [class.copy.assign]):

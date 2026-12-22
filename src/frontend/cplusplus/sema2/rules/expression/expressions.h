@@ -392,7 +392,7 @@ class ExpressionRules
     Analysed<Expression> subscript_operation(PostfixOperation at,
                                              PostfixOperationSubscript written);
     /* [dcl.fct.def.delete]/2: no reference to a deleted function */
-    Checked not_deleted(SyntaxElement at, Function function);
+    Checked not_deleted(Location at, Function function);
     /* [expr.cast], [expr.type.conv], [expr.static.cast],
        [expr.reinterpret.cast] (`kinds`: the cast written, which says
        which conversions it may perform) */

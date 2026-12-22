@@ -108,7 +108,7 @@ void DeclarationRules::declared_explicit(Function declared,
 
 /* [class.mem]/6: each a recovery point, as the members' bodies */
 void DeclarationRules::deferred_exceptions(
-    const OwnedArray<DeferredException> &deferred)
+    Class outermost, const OwnedArray<DeferredException> &deferred)
 {
     for (const DeferredException &pending : deferred) {
         DeclaratorScope in(context, pending.parameters, pending.object);
@@ -118,6 +118,20 @@ void DeclarationRules::deferred_exceptions(
         else
             known.state = failed_exception(found.failure());
         context.set_exception_specification(pending.specification, known);
+    }
+    for (const DeferredException &pending : deferred) {
+        Optional<Class> of;
+        if (pending.object)
+            of = pending.object->as_class();
+        if (!of || *of == outermost)
+            continue;
+        for (Declaration d : of->members()) {
+            auto f = d.as_function();
+            if (f && f->declared_parameters().exception ==
+                         Optional<ExceptionSpecificationIndex>(
+                             pending.specification))
+                overriding_exception(context, *f, *of);
+        }
     }
 }
 

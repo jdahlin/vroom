@@ -11,6 +11,7 @@
  */
 #include "templates.h"
 #include "constraint-order.h"
+#include "../declaration/declarations.h"
 #include <string.h>
 #include "../../context/specializations.h"
 
@@ -1024,6 +1025,16 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     Optional<FunctionParameters> parameters = *substituted;
     if (!parameters)
         return Optional<Function>();
+    /* [over.oper]/7 (reported, and the candidate ignored: [impl.clang]) */
+    if (pattern.name().is_operator() && !pattern.member_of() &&
+        !DeclarationRules::has_class_operand(
+            context.parameter_list(*parameters))) {
+        context.ill_formed(pattern.where(), "over.oper",
+                           "overloaded '{}' must have at least one parameter "
+                           "of class or enumeration type",
+                           pattern.name());
+        return Optional<Function>();
+    }
     /* [temp.spec]/4: the specialization is a function of the template's
        scope that no lookup finds by its name (the template is found);
        inline and constexpr as its template, an explicit specialization's
@@ -1035,7 +1046,8 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     Function made = context.declare_hidden_function(
         of.scope(), pattern.where(), pattern.name(), *returns, *parameters,
         declared.constexpr_kind);
-    if (declared.inline_)
+    /* ([dcl.constexpr]/1: "implicitly an inline function") */
+    if (declared.inline_ || declared.constexpr_kind != ConstexprKind::None)
         made.mark_inline(context);
     /* [class.static.mfct]: a static member function template's
        specializations are static members */
@@ -1043,6 +1055,10 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
         made.mark_static_member(context);
     if (pattern.is_constructor())
         made.mark_constructor_specialization(context);
+    /* [temp.expl.spec]/14: an explicit specialization is deleted by its own
+       definition alone */
+    if (!own && pattern.is_deleted())
+        made.mark_deleted(context, pattern.deleted_message());
     if (Checked explicit_ = instantiate_explicit(substitution, pattern, made);
         !explicit_)
         return explicit_.failure();

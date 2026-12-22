@@ -1271,6 +1271,16 @@ bool Function::is_defaulted() const
     return record().defaulted;
 }
 
+Optional<Name> Function::deleted_message() const
+{
+    return record().deleted_message;
+}
+
+bool Function::is_defaulted_later() const
+{
+    return record().defaulted_later;
+}
+
 Optional<const BuiltinDescriptor &> Function::builtin_descriptor() const
 {
     uint16_t row = record().builtin;
