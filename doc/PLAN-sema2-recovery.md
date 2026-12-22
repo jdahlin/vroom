@@ -291,6 +291,32 @@ Use the existing `Analysed<T>` mechanism where propagation is sufficient.
 Introduce persistent poison representations where a failed result must
 remain available to subsequent analysis.
 
+### Direction: poison over accumulation in the rules
+
+SR1 and SR5 recover by having each rule keep analysing and merge the
+failures itself (`Failures`).  That puts recovery, precedence, traps and
+independence into every rule, and it grows with each rule written.  The aim
+is that whoever implements a language feature rarely thinks about recovery:
+
+- traversal visits independent syntax, always;
+- the semantic operation that consumes the results decides whether it has
+  enough to go on, and otherwise propagates the poison;
+
+```cpp
+Expression lhs = expression(left);
+Expression rhs = expression(right);
+return binary_operator(lhs, op, rhs);   // poison in, poison out
+```
+
+`Analysed<T>` stays where analysis cannot go on: substitution failure and
+missing prerequisites.  Poison must never pass for a valid expression or
+type, every consumer has defined handling for it, and speculative analysis
+(under a `Trap`) still short-circuits.
+
+Before more rules get `Failures`: try poison on one rule (binary
+expressions), and measure the cost to successful analysis, the size of the
+results, and what it takes to keep the short circuit under a trap.
+
 ## Recovery boundaries
 
 A recovery boundary is a point at which analysis can continue with
@@ -985,6 +1011,9 @@ Introduce precise persistent recovery information for failed
 declarations.
 
 - Preserve declaration names and scopes.
+- Bind the members a refused anonymous union introduces
+  (`test/diag/sema2-anonymous-unions-ill-formed.cpp`, `f2`: the use of `a`
+  reports an undeclared identifier today).
 - Preserve known types and declaration properties.
 - Represent unavailable types explicitly.
 - Associate unavailable information with failure identities.
