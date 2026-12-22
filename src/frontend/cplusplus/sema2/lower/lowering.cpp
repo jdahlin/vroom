@@ -941,6 +941,15 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
         if (member->offset())
             place = b.offset(at, static_cast<int64_t>(member->offset()));
         Type type = member->type();
+        /* [class.temporary]/6: one a reference member is bound to lives as
+           long as the aggregate, not lowered yet */
+        if (type.as_reference() &&
+            element.kind() == ExpressionKind::Materialize)
+            if (auto of = element.type().as_class();
+                of && of->has_nontrivial_destructor())
+                refuse(element.where(), "class.temporary",
+                       "lowering the lifetime extension of a temporary with "
+                       "a non-trivial destructor");
         if (member->bit_width()) {
             store_bit_field(*member, place, initial_value(type, element, b),
                             type.is_volatile(), b);

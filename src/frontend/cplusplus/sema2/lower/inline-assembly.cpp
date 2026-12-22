@@ -7,7 +7,7 @@
 #include "inline-assembly.h"
 
 #include <array>
-#include <cstring>
+#include <string.h>
 
 #include "frontend/cplusplus/owned.h"
 #include "vir/register-allocation.h"

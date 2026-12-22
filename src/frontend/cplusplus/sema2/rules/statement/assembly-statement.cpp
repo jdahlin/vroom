@@ -11,7 +11,7 @@
 #include "../initialization/initialization.h"
 #include "frontend/cplusplus/owned.h"
 
-#include <cstring>
+#include <string.h>
 
 namespace cplusplus::sema2
 {
