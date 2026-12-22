@@ -45,8 +45,8 @@ void template_argument_items(SyntaxElement list,
 
 /* [temp.arg]/1: the form a template-argument is written in, for one whose
    parameter an expansion before it leaves unknown */
-Analysed<TemplateParameterKind>
-DeclarationRules::written_form(SyntaxElement argument)
+static Analysed<TemplateParameterKind> written_form(Context &context,
+                                                    SyntaxElement argument)
 {
     if (!argument.is_token() && !cplusplus::TypeId::accepts(argument.kind()) &&
         !SimpleTemplateId::accepts(argument.kind()))
@@ -445,7 +445,7 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
 {
     TemplateParameterKind form{};
     if (unknown) {
-        auto written = written_form(argument);
+        auto written = written_form(context, argument);
         if (!written)
             return written.failure();
         form = *written;

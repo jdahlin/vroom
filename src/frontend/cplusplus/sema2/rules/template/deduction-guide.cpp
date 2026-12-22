@@ -18,13 +18,13 @@ namespace cplusplus::sema2
    ([temp.deduct.guide]) that does not have a default argument shall be
    deducible from the parameter-type-list of the deduction guide template."
    (a pack may be empty) */
-bool DeclarationRules::all_deducible(
-    Function guide, const ScratchFrame<TemplateParameter> &parameters,
-    SyntaxElement at)
+static bool all_deducible(Context &context, Function guide,
+                          const ScratchFrame<TemplateParameter> &parameters,
+                          SyntaxElement at)
 {
     OwnedArray<bool> used;
-    for (uint32_t i = 0; i < parameters.size(); i++)
-        used.append(parameters[i].default_argument || parameters[i].pack);
+    for (TemplateParameter one : parameters)
+        used.append(one.default_argument || one.pack);
     for (Parameter parameter : guide.parameters())
         TemplateRules::deducible(context, parameter.type,
                                  parameters[0].position.depth, used);
@@ -143,7 +143,7 @@ void DeclarationRules::deduction_guide(
         context.add_guide(*of, guide, GuideKind::Written);
         return;
     }
-    if (!all_deducible(guide, parameters, parts.name))
+    if (!all_deducible(context, guide, parameters, parts.name))
         return;
     Template declared = context.declare_hidden_template(
         region, context.location(parts.name), name, DeclarationKind::Function,

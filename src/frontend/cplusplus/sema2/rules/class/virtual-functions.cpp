@@ -180,8 +180,9 @@ static Checked return_type_overrides(Context &context, Function f, Class of,
     return done;
 }
 
-Checked DeclarationRules::overrides(Context &context, Function f, Class of,
-                                    bool deleted)
+/* ... of a function that overrides those of the bases of `of`: what
+   it must be to override each */
+static Checked overrides(Context &context, Function f, Class of, bool deleted)
 {
     OwnedArray<Function> overridden;
     overridden_functions(f, of, overridden);

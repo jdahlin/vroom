@@ -9,6 +9,9 @@
 namespace cplusplus::sema2
 {
 
+static Checked anonymous_member(Context &context, Declaration member,
+                                const char *what);
+
 /*
  * [class.union.anon]/1:
  *
@@ -62,7 +65,7 @@ Checked DeclarationRules::anonymous_object(Type type,
     /* (each member's errors are its own, and the others are bound) */
     Failures failed;
     for (Declaration d : c.members())
-        failed.add(anonymous_member(d, what));
+        failed.add(anonymous_member(context, d, what));
     if (c.has_lost_members())
         failed.add(context.refused_quietly(context.last_refusal()));
     if (!member) {
@@ -117,7 +120,8 @@ Checked DeclarationRules::no_reference_in_union(Class of, Location at,
    functions shall not be declared within an anonymous union" (an anonymous
    union in it is one of its members, which every compiler takes); /2: "An
    anonymous union shall not have private or protected members" */
-Checked DeclarationRules::anonymous_member(Declaration member, const char *what)
+static Checked anonymous_member(Context &context, Declaration member,
+                                const char *what)
 {
     if (auto data = member.as_data_member()) {
         const char *access = "private";

@@ -34,6 +34,20 @@
 namespace cplusplus::sema2
 {
 
+/* [dcl.array]: a noptr-declarator's `[ ]` suffixes, from `first` */
+static Checked declarator_suffixes(
+    Context &context, ScratchFrame<syntax::DeclaratorSuffix> &suffixes,
+    SyntaxElement &entity, Optional<AttributeEffects &> effects = none_value);
+static Analysed<Type> member_pointer(Context &context,
+                                     syntax::PtrOperator written,
+                                     NestedNameSpecifier of_class, Type member);
+/* `declared`: the declarator-id the array suffix is of ({} in an
+   abstract declarator) */
+static Analysed<Type> variable_length_array(Context &context,
+                                            SyntaxElement bound,
+                                            Expression prvalue, Type element,
+                                            SyntaxElement declared);
+
 /* [dcl.meaning]/1: "When the declarator-id is qualified, the declaration
    shall refer to a previously declared member of the class or namespace
    to which the qualifier refers (or, in the case of a namespace, of an
@@ -251,7 +265,7 @@ entity_attributes(Context &context, SyntaxElement leading,
 }
 
 /* [dcl.fct]/21, [temp.param]/17: parameters alone are packs */
-Failed DeclarationRules::pack_not_allowed(SyntaxElement at)
+static Failed pack_not_allowed(Context &context, SyntaxElement at)
 {
     return context.ill_formed(at, "temp.variadic",
                               "only function and template parameters can be "
@@ -286,12 +300,13 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
             if (SyntaxElement inner = syntax::parenthesized_declarator(d))
                 return declarator(inner, specified, composed);
             if (syntax::declares_pack(d) && !pack_declarator)
-                return pack_not_allowed(d);
+                return pack_not_allowed(context, d);
             ScratchFrame<syntax::DeclaratorSuffix> suffixes(context.scratch);
             syntax::declarator_suffixes(d, &suffixes);
             SyntaxElement entity;
             AttributeEffects effects;
-            if (Checked known = declarator_suffixes(suffixes, entity, effects);
+            if (Checked known =
+                    declarator_suffixes(context, suffixes, entity, effects);
                 !known)
                 return known.failure();
             if (d.parameters_and_qualifiers() && suffixes.size() != 1) {
@@ -364,7 +379,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
         },
         [&](PackDeclaratorId d) -> Analysed<DeclaratorMeaning> {
             if (!pack_declarator)
-                return pack_not_allowed(d);
+                return pack_not_allowed(context, d);
             SyntaxElement id = syntax::pack_declarator_id(d);
             return DeclaratorMeaning{.id = id,
                                      .type = specified,
@@ -426,9 +441,10 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
    GNU attributes ([ext:gnu_attributes]): checked, then left out of
    `suffixes`; those of an entity whose kind its declaration decides, into
    `entity` (DeclaratorMeaning::attributes) */
-Checked DeclarationRules::declarator_suffixes(
-    ScratchFrame<syntax::DeclaratorSuffix> &suffixes, SyntaxElement &entity,
-    Optional<AttributeEffects &> effects)
+static Checked
+declarator_suffixes(Context &context,
+                    ScratchFrame<syntax::DeclaratorSuffix> &suffixes,
+                    SyntaxElement &entity, Optional<AttributeEffects &> effects)
 {
     /* [dcl.meaning]/1: "The optional attribute-specifier-seq following a
        declarator-id appertains to the entity that is declared", a
@@ -543,7 +559,8 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
             /* (no declarator-id: what follows none appertains to the
                type) */
             SyntaxElement entity;
-            if (Checked known = declarator_suffixes(suffixes, entity); !known)
+            if (Checked known = declarator_suffixes(context, suffixes, entity);
+                !known)
                 return known.failure();
             if (Checked known =
                     attributes(context, entity, AttributeSubject::Type);
@@ -673,7 +690,8 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     if (!constant)
         return constant.failure();
     if (!*constant)
-        return variable_length_array(bound, prvalue, element, declared);
+        return variable_length_array(context, bound, prvalue, element,
+                                     declared);
     common::Int128 asked =
         context.integer_of(**constant, prvalue.type().representation());
     /* [impl.clang]
@@ -748,7 +766,7 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
        refers" may have a cv-qualifier-seq or a ref-qualifier */
     Optional<Type> pointer;
     if (of_class) {
-        auto made = member_pointer(written, of_class, operand);
+        auto made = member_pointer(context, written, of_class, operand);
         if (!made)
             return made.failure();
         pointer = *made;
@@ -815,9 +833,9 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
 
 /* [dcl.mptr]/1: "pointer to member of class nested-name-specifier of type
    T", its cv-qualifiers apart */
-Analysed<Type> DeclarationRules::member_pointer(syntax::PtrOperator written,
-                                                NestedNameSpecifier of_class,
-                                                Type member)
+static Analysed<Type> member_pointer(Context &context,
+                                     syntax::PtrOperator written,
+                                     NestedNameSpecifier of_class, Type member)
 {
     /* (GNU's placement for the pointer's class is a syntax error clang
        reports: "'N' does not point into a class") */
@@ -1023,7 +1041,8 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
     /* (of a function: none left to the declaration) */
     SyntaxElement entity;
     AttributeEffects effects;
-    if (Checked known = declarator_suffixes(suffixes, entity, effects); !known)
+    if (Checked known = declarator_suffixes(context, suffixes, entity, effects);
+        !known)
         return known.failure();
     if (Checked known = gnu_declarator(context, written, effects); !known)
         return known.failure();
@@ -1540,10 +1559,10 @@ Analysed<bool> DeclarationRules::parameter_declaration(
    why the bound is no constant (as the old analysis: of a variable's
    declarator at namespace or block scope, one dimension; the
    declaration then rejects it where clang does) */
-Analysed<Type> DeclarationRules::variable_length_array(SyntaxElement bound,
-                                                       Expression prvalue,
-                                                       Type element,
-                                                       SyntaxElement declared)
+static Analysed<Type> variable_length_array(Context &context,
+                                            SyntaxElement bound,
+                                            Expression prvalue, Type element,
+                                            SyntaxElement declared)
 {
     ScopeKind scope = context.scope().kind();
     auto inner = element.as_array();
