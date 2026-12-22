@@ -1,0 +1,19 @@
+_Z5earlyv global
+_ZL16member_templatesv local
+_ZN1AIcE1gIiEEiT_ weak comdat
+_ZN1AIiE1BIcE1hEv weak comdat
+_ZN1AIiE1BIiE1hEv weak comdat
+_ZN1AIiE1gI1ZEEiT_ global
+_ZN1AIiE1gIcEEiT_ weak comdat
+_ZN1AIiE1gIiEEiT_ weak comdat
+_ZN1AIiE4callEv weak comdat
+_ZN1AIlE1BIiE1hEv weak comdat
+_ZN1AIlE1gIiEEiT_ weak comdat
+_ZN1AIlE4callEv weak comdat
+_ZN1MIiE1cE weak comdat
+_ZN1MIiEC1Ev global
+_ZN1MIiEC2Ev global
+_ZN1MIiEcviEv global
+_ZN6Holder1fIcEEiv global
+_ZN6Holder1fIiEEiv weak comdat
+main global

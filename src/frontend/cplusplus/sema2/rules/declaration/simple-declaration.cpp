@@ -312,6 +312,10 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
             return nominated.failure();
         target = *nominated;
         context.access_from = target;
+        if (specialization_heads == 0)
+            if (Checked counted = template_headers(target, false, qualified_id);
+                !counted)
+                return counted;
     }
     EnteredScope entered(context, target);
     Restore<bool> qualified(qualified_declarator,

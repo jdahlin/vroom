@@ -278,6 +278,10 @@ Analysed<Template> DeclarationRules::partial_specialization(
 {
     SyntaxElement name_written = id.template_id().name();
     Name name = of.name();
+    if (specializing_member_template)
+        return context.not_yet(id, "temp.expl.spec",
+                               "a partial specialization of a member template "
+                               "of a class template's specialization");
     const char *kind = "class";
     if (of.templated() == DeclarationKind::Variable)
         kind = "variable";

@@ -956,7 +956,7 @@ deduction-pointer-argument-template-id-parameter	compiles
 default-args-merge-names	compiles
 default-argument-class-template-constructor	compiles
 default-argument-partial-specialization	compiles
-default-argument-renamed-member-template	not-yet	temp.expl.spec
+default-argument-renamed-member-template	compiles
 default-arguments	compiles
 default-constructor-template-member	compiles
 default-constructor-with-default-arguments	compiles
@@ -1714,7 +1714,7 @@ member-template-pack-named-only	compiles
 member-template-pack	compiles
 member-template-reinitializes	not-yet	temp.mem
 member-template-renamed-outer-parameters	compiles
-member-template-specializations-in-class	not-yet	temp.expl.spec
+member-template-specializations-in-class	compiles
 member-template-trailing-decltype	compiles
 member-template-trailing-requires	compiles
 member-variable-partial-pointer	compiles
@@ -2395,6 +2395,7 @@ sema2-enumeration-ranking	compiles
 sema2-enumerations	compiles
 sema2-excluded-from-explicit-instantiation	compiles
 sema2-explicit-instantiation	compiles
+sema2-explicit-specialization-members	compiles
 sema2-explicit-specialization-qualified	compiles
 sema2-explicit-specialization-state	compiles
 sema2-explicit-specialization	compiles
@@ -2487,6 +2488,7 @@ sema2-statement-expressions	compiles
 sema2-statement-forms	compiles
 sema2-static-cast-reference-conversion	compiles
 sema2-static-local-main	compiles
+sema2-static-members-where-needed	compiles
 sema2-static-members	compiles
 sema2-storage	compiles
 sema2-string-literals	compiles
@@ -2679,7 +2681,7 @@ temp-mem-conversion-template-base	compiles
 temp-mem-conversion-template-declared	compiles
 temp-mem-conversion-template-explicit-call	not-yet	class.conv.fct
 temp-mem-conversion-template-ordering	compiles
-temp-mem-conversion-template-out-of-class	not-yet	temp.expl.spec
+temp-mem-conversion-template-out-of-class	compiles
 temp-mem-decltype-return-mangling	compiles
 temp-mem-default-arguments	compiles
 temp-mem-default-template-argument	compiles
@@ -2702,7 +2704,7 @@ temp-mem-qualified-this-call	compiles
 temp-mem-sibling-explicit-specialization	compiles
 temp-mem-sibling-overload	compiles
 temp-mem-specialization-member-class	compiles
-temp-mem-specialization-member-of-class-template	not-yet	temp.expl.spec
+temp-mem-specialization-member-of-class-template	compiles
 temp-mem-specialization-member-of-class	compiles
 temp-mem-static-call-contexts	compiles
 temp-mem-static-call-operator	compiles
@@ -2780,7 +2782,7 @@ temp.class.spec-nested-argument	compiles
 temp.class.spec-nested-template-id-argument	compiles
 temp.class.spec.match-defaulted-enumerator-argument	compiles
 temp.class.spec.match-partial-declared-after-alias	compiles
-temp.class.spec.mfunc-explicit-member	not-yet	temp.expl.spec
+temp.class.spec.mfunc-explicit-member	not-yet	temp.class.spec.mfunc
 temp.class.spec.qualified-namespace	compiles
 temp.constr.mangled-alias-grows-entities	compiles
 temp.constr.order-abbreviated	compiles
@@ -2851,17 +2853,17 @@ temp.expl.spec-member-of-member-class	not-yet	dcl.spec.auto
 temp.expl.spec-member-operator-template	not-yet	dcl.meaning
 temp.expl.spec-member-operator	compiles
 temp.expl.spec-member-trailing-return	compiles
-temp.expl.spec-member-variable-partial	not-yet	temp.expl.spec
-temp.expl.spec-members-of-each-kind	not-yet	temp.expl.spec
+temp.expl.spec-member-variable-partial	not-yet	dcl.meaning
+temp.expl.spec-members-of-each-kind	not-yet	temp.explicit
 temp.expl.spec-members-out-of-class	compiles
 temp.expl.spec-namespace-qualified-function	compiles
 temp.expl.spec-placeholder-return	compiles
 temp.expl.spec-virtual-member-ill-formed-primary	compiles
 temp.expl.spec.const-member	compiles
-temp.expl.spec.deleted-member	not-yet	temp.expl.spec
+temp.expl.spec.deleted-member	compiles
 temp.explicit-after-specialization	compiles
 temp.explicit-class-static-members	compiles
-temp.explicit-conversion-template	not-yet	temp.expl.spec
+temp.explicit-conversion-template	not-yet	temp.explicit
 temp.explicit-extern-class-members-wait-for-complete-type	compiles
 temp.explicit-extern-inline-member-emitted	compiles
 temp.explicit-extern-member-class-specialization	compiles

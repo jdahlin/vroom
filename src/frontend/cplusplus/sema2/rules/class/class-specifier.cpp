@@ -212,6 +212,22 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written,
         id = syntax::qualified_class_head_name(
                  ClassHeadName(head.class_head_name()))
                  .class_name;
+    /* [temp.expl.spec]/16: a member class template's own definition, for
+       one specialization of the class template */
+    if (pattern_of && respecializes(*pattern_of)) {
+        /* [temp.class.spec.mfunc]/2: the template's partial
+           specializations are ignored for this one */
+        if (pattern_of->origin().first_partial())
+            return context.not_yet(id, "temp.class.spec.mfunc",
+                                   "a specialized member class template with "
+                                   "partial specializations");
+        Class made = context.declare_hidden_class(
+            pattern_of->scope(), context.location(id), context.name(id), *key);
+        context.enclose_members(made, context.scope());
+        pattern_of->set_pattern(context, made);
+        made.add_symbol_attributes(context, effects.symbol);
+        return class_body(written, made);
+    }
     auto defined = class_named(syntax::class_key(head), id, *key, true);
     if (!defined)
         return defined.failure();
@@ -1010,6 +1026,20 @@ void DeclarationRules::member_specification(
                     bodies->append(*template_.body);
                 if (!template_.declared)
                     member_function_definition(d, bodies);
+            },
+            /* [temp.expl.spec]/3: in the class that declares the template */
+            [&](ExplicitSpecialization d) {
+                if (defined.is_pattern()) {
+                    context.not_yet(d, "temp.expl.spec",
+                                    "an explicit specialization in a class "
+                                    "template");
+                    return;
+                }
+                Optional<MemberFunctionBody> body;
+                Restore<uint32_t> own(specialization_heads, 0);
+                (void)explicit_specialization(d, body);
+                if (body)
+                    bodies->append(*body);
             },
             [&](syntax::TemplateDeclaration d) {
                 /* [temp.mem]/2: "A local class of non-closure type shall not

@@ -1466,6 +1466,8 @@ Checked Substitution::member_specialization(Declaration named)
         specialization = c->specialization();
     else if (auto function = named.as_function())
         specialization = function->specialization();
+    else if (auto variable = named.as_variable())
+        specialization = variable->specialization();
     if (!specialization) {
         auto owner = named.scope().owner();
         if (!owner || !owner->as_class())
@@ -1481,6 +1483,14 @@ Checked Substitution::member_specialization(Declaration named)
     ScratchFrame<TemplateArgument> given(context.scratch);
     for (TemplateArgument argument : specialization->arguments())
         given.append(argument);
+    if (named.as_variable()) {
+        auto made = TemplateRules(context).variable_specialization(
+            *mapped, given.span(), point);
+        if (!made)
+            return made.failure();
+        rename(named, *made);
+        return done;
+    }
     if (!c) {
         auto made = TemplateRules(context).function_specialization(
             *mapped, given.span());

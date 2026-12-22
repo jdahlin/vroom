@@ -1659,6 +1659,16 @@ inline SyntaxElement templated_declaration(TemplateDeclaration written)
     return {};
 }
 
+/* [temp.expl.spec]/1: the declaration of an explicit-specialization, in a
+   class a member-declaration */
+inline SyntaxElement specialized_declaration(ExplicitSpecialization written)
+{
+    for (SyntaxElement child : written.elements())
+        if (!child.is_token() && MemberSimpleDeclaration::accepts(child.kind()))
+            return child;
+    return written.declaration();
+}
+
 /* [class.mem]/1: the member-declarators of a member-declaration, one that
    is an identifier alone a token of the declaration */
 template <typename Out>

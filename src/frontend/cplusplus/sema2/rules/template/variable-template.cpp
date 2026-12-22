@@ -117,7 +117,8 @@ Checked DeclarationRules::variable_template(
     if (!declared)
         return declared.failure();
     Optional<Variable> pattern;
-    if (auto earlier = declared->pattern()) {
+    if (auto earlier = declared->pattern();
+        earlier && !(defines && respecializes(*declared))) {
         pattern = earlier->as_variable();
         Equivalence same =
             TemplateRules(context).equivalent(pattern->type(), type);
@@ -208,6 +209,8 @@ Checked DeclarationRules::explicit_variable_specialization(
     auto of = specialized_template(id, DeclarationKind::Variable);
     if (!of)
         return of.failure();
+    if (Checked counted = template_headers(of->scope(), true, id); !counted)
+        return counted;
     if (Checked checked = specialized_in_scope(*of, id.template_id().name());
         !checked)
         return checked;

@@ -315,7 +315,8 @@ Checked TemplateRules::instantiate_definition(Function used, Needed needed)
            with the class's arguments too */
         if (enclose(of, substitution)) {
             /* (a friend template of a class template: its own pattern) */
-            if (auto member_pattern = pattern.instantiated_from())
+            if (auto member_pattern = pattern.instantiated_from();
+                member_pattern && !pattern.body())
                 pattern = *member_pattern->as_function();
         }
         return instantiate_needed(substitution, used, pattern, needed);

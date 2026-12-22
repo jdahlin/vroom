@@ -1856,7 +1856,7 @@ Analysed<Template> DeclarationRules::template_named(
                                   "redeclaration");
     }
     /* [basic.def.odr]/1 */
-    if (definition && earlier->is_defined())
+    if (definition && earlier->is_defined() && !respecializes(*earlier))
         return context.ill_formed(id, "basic.def.odr",
                                   "redefinition of a template");
     /* [temp.param]/15: "A template-parameter shall not be given default
@@ -1996,7 +1996,7 @@ Analysed<Template> DeclarationRules::function_template_named(
             return same.failure();
     /* [basic.def.odr]/1: "No translation unit shall contain more than one
        definition of any ... template" (clang's words) */
-    if (definition &&
+    if (definition && !respecializes(*earlier) &&
         (earlier->is_defined() || !(earlier->definition() == *earlier))) {
         Failed failed = context.ill_formed(id, "basic.def.odr",
                                            "redefinition of '{}'", name);

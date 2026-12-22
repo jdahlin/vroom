@@ -174,6 +174,14 @@ Analysed<Type> DeclarationRules::enum_specifier(EnumSpecifier written)
     if (!declared)
         return declared.failure();
     Enumeration e = *declared;
+    if (Checked listed = enumerator_list(written, e); !listed)
+        return listed.failure();
+    return Type::of_enumeration(e);
+}
+
+/* `e`'s definition: the enumerator-list of `written` */
+Checked DeclarationRules::enumerator_list(EnumSpecifier written, Enumeration e)
+{
     EnumerationDefinition definition(context, e);
     ScratchFrame<SyntaxElement> definitions(context.scratch);
     syntax::enumerator_definitions(written, &definitions);
@@ -190,7 +198,7 @@ Analysed<Type> DeclarationRules::enum_specifier(EnumSpecifier written)
     if (!listed)
         return listed.failure();
     definition.finish();
-    return Type::of_enumeration(e);
+    return done;
 }
 
 /* [temp.inst]/3: the enumeration and its enumerators, each initializer

@@ -78,6 +78,11 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
             return nominated.failure();
         target = *nominated;
         context.access_from = target;
+        /* (a specialization's own is counted once its function is chosen) */
+        if (!head && specialization_heads == 0)
+            if (Checked counted = template_headers(target, false, qualified_id);
+                !counted)
+                return counted.failure();
     }
     EnteredScope entered(context, target);
     Restore<bool> qualified(qualified_declarator,

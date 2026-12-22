@@ -395,6 +395,7 @@ class DeclarationRules
                         const TemplateConstraints &constraints);
     /* [dcl.enum]/3 */
     Checked opaque_enum_declaration(OpaqueEnumDeclaration written);
+    Checked enumerator_list(EnumSpecifier written, Enumeration e);
     /* (`member`: in a member-specification, the access its
        using-declarators get, [class.access]/1, and whether an
        access-specifier wrote it) */
@@ -965,7 +966,10 @@ class DeclarationRules
     member_template(syntax::TemplateDeclaration written);
     Checked explicit_instantiation(ExplicitInstantiation written);
     Analysed<Class> class_body(syntax::ClassSpecifier written, Class defined);
-    Checked explicit_specialization(ExplicitSpecialization written);
+    /* (in a class, a function's definition waits for the class to be
+       complete: `body`) */
+    Checked explicit_specialization(ExplicitSpecialization written,
+                                    Optional<MemberFunctionBody> &body);
     Checked explicit_class_specialization(
         SyntaxElement class_keyword, Optional<syntax::ClassSpecifier> written,
         NestedNameSpecifier qualifier, SimpleTemplateId id);
@@ -974,7 +978,15 @@ class DeclarationRules
         NestedNameSpecifier qualifier, SyntaxElement id);
     Analysed<LookupResult> class_specialized(NestedNameSpecifier qualifier,
                                              Name name, SyntaxElement at);
-    Checked explicit_function_specialization(FunctionDefinition written);
+    Checked
+    explicit_function_specialization(FunctionDefinition written,
+                                     Optional<MemberFunctionBody> &deferred);
+    Checked template_headers(Scope member_of, bool templated, SyntaxElement at);
+    Checked explicit_type_specialization(syntax::DeclSpecifierSeq specifiers,
+                                         SyntaxElement at);
+    Checked
+    explicit_enumeration_specialization(const syntax::EnumHeadParts &head,
+                                        Optional<EnumSpecifier> written);
     Checked explicit_specialization_declaration(SimpleDeclaration written);
     Analysed<Scope> specialized_in(SyntaxElement declarator);
     Analysed<Function> specialized_function(const DeclaratorMeaning &meaning,
@@ -1058,6 +1070,7 @@ class DeclarationRules
                          Optional<Scope> here);
     static bool in_namespace_of(Scope here, Declaration d);
     bool specializes_member_template() const;
+    bool respecializes(Template earlier) const;
     Checked specialized_member(const DeclaratorMeaning &meaning,
                                CheckedSpan<const Declaration> found,
                                NamedSpecialization &named);
@@ -1294,6 +1307,9 @@ class DeclarationRules
     /* [temp.expl.spec]/17: the "template <>" of the explicit specialization
        being analysed (none: an explicit instantiation) */
     uint32_t specialization_heads = 0;
+    /* ... and a member template of a class template's specialization is
+       being declared by it */
+    bool specializing_member_template = false;
     /* the name a function's declarator-id declares (a constructor's,
        [class.ctor]/1) */
     Name declared_name(SyntaxElement id);
