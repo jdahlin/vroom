@@ -462,8 +462,8 @@ Mark: [x] implemented and probed against clang; [ ] not yet.
   `--`, comparisons, conditions, `switch`
 - [x] I2 `__int128`: calling convention (x86-64 and arm64 Linux), variadic,
   `va_arg`, aggregates, arrays, exceptions, static data
-- [x] I3 `__int128`: narrowing checks and their messages (the
-  -Wconstant-conversion warning of a value wider than 64 bits is not given)
+- [x] I3 `__int128`: narrowing checks, their messages and
+  -Wconstant-conversion
 - [ ] I4 `__int128` under Microsoft's convention: written, not run
 - [x] I5 an enum-base of 128 bits (enumerators, narrowing, increment,
   switch); a template argument of more than 64 bits ([temp.arg.nontype],
