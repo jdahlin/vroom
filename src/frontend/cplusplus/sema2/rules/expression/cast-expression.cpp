@@ -250,6 +250,15 @@ ExpressionRules::named_cast(PostfixOperation at,
     return explicit_conversion(at, *to, *operand, kinds);
 }
 
+/* whether `here` is within a template-declaration ([temp.res]) */
+static bool in_template(Scope here)
+{
+    for (Optional<Scope> s = here; s; s = s->enclosing())
+        if (s->is_template_parameters())
+            return true;
+    return false;
+}
+
 /* [expr.type.conv]/2: "Otherwise, the expression is a prvalue of the
    specified type whose result object is direct-initialized ([dcl.init])
    with the initializer.": T{...}, list-initialization ([dcl.init.list]) */
@@ -262,6 +271,37 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
         return to.failure();
     if (to->is_void())
         return context.not_yet(at, "expr.type.conv", "void{}");
+    /* [temp.dep.expr]/3: T{...} of a dependent T, or of a type-dependent
+       element, made at instantiation */
+    {
+        ScratchFrame<SyntaxElement> items(context.scratch);
+        bool designated =
+            !syntax::braced_init_list_items(BracedInitList(list), &items);
+        bool nested = designated;
+        bool dependent = to->is_dependent();
+        ScratchFrame<Expression> values(context.scratch);
+        for (SyntaxElement item : items)
+            nested = nested ||
+                     (!item.is_token() && BracedInitList::accepts(item.kind()));
+        if (dependent && nested)
+            return context.not_yet(list, "dcl.init.list",
+                                   "a nested or designated initializer list "
+                                   "of a dependent type");
+        /* (of a list that depends on nothing the errors are
+           list_initialize's) */
+        if (dependent || (!nested && in_template(context.scope()))) {
+            Diagnostics::Trap trap(context);
+            Checked analysed = call_arguments(items, &values);
+            if (!analysed && !trap.sprung())
+                return analysed.failure();
+            for (Expression value : values)
+                dependent = dependent || value.is_type_dependent();
+            if (dependent)
+                return made_dependent(context.location(at),
+                                      DependentForm::Construct, 1,
+                                      values.span(), *to);
+        }
+    }
     if (Checked made = TemplateRules(context).complete(*to); !made)
         return made.failure();
     if (auto c = to->as_class(); c && !to->is_complete()) {
@@ -290,13 +330,12 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
         return to.failure();
     ScratchFrame<SyntaxElement> arguments(context.scratch);
     syntax::expression_list_items(list, &arguments);
+    bool expands = false;
     for (SyntaxElement argument : arguments)
-        if (argument.is(PreprocessingOpOrPunc::Ellipsis))
-            return context.not_yet(argument, "temp.variadic",
-                                   "a pack expansion");
+        expands = expands || argument.is(PreprocessingOpOrPunc::Ellipsis);
     /* [temp.dep.expr]/3: T(...) of a dependent T other than one
        expression's cast, made at instantiation */
-    if (to->is_dependent() && arguments.size() != 1) {
+    if (expands || (to->is_dependent() && arguments.size() != 1)) {
         ScratchFrame<Expression> values(context.scratch);
         if (Checked analysed = call_arguments(arguments, &values); !analysed)
             return analysed.failure();

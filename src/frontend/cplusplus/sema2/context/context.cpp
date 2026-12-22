@@ -164,8 +164,10 @@ Run<DeclarationIndex> Context::listed(CheckedSpan<const Variable> variables)
 void Context::initialize_variable(Variable variable, Expression initializer)
 {
     Storage::DeclarationRecord &d = storage.declarations[variable.index()];
-    storage.variables[d.detail.variable_record()].initializer =
-        initializer.index();
+    Storage::VariableRecord &record =
+        storage.variables[d.detail.variable_record()];
+    record.initializer = initializer.index();
+    record.dependent_value = initializer.is_value_dependent();
 }
 
 void Context::default_member_initializer(DataMember member,
@@ -678,14 +680,34 @@ Scope Context::template_parameter_scope(
     Scope region(storage,
                  this->region(none_value, ScopeKind::TemplateParameters));
     Restore<Scope> entered(current, region);
-    for (TemplateParameter parameter : parameters)
-        if (parameter.name)
-            declare(*parameter.name, parameter.where,
-                    {.detail = DeclarationDetail::template_parameter(
-                         storage.template_parameters.append(parameter)),
-                     .defined = true,
-                     .internal = false});
+    for (TemplateParameter parameter : parameters) {
+        if (!parameter.name)
+            continue;
+        /* (a template template-parameter's name finds its template) */
+        if (parameter.template_) {
+            declare_using(parameter.where,
+                          Template(storage, *parameter.template_));
+            continue;
+        }
+        declare(*parameter.name, parameter.where,
+                {.detail = DeclarationDetail::template_parameter(
+                     storage.template_parameters.append(parameter)),
+                 .defined = true,
+                 .internal = false});
+    }
     return region;
+}
+
+Template Context::declare_template_parameter(
+    Location at, Name name, const ScratchFrame<TemplateParameter> &parameters,
+    TemplateParameterPosition position)
+{
+    Template declared = declare_hidden_template(
+        current, at, name, DeclarationKind::Class, parameters);
+    Storage::TemplateRecord &record = get_record(declared);
+    record.is_parameter = true;
+    record.position = position.packed();
+    return declared;
 }
 
 void Context::set_obligations(Template of)
@@ -801,8 +823,11 @@ void Context::redeclare_template(
 }
 
 Template Context::declare_member_template(Location at, Name name, Template from,
-                                          Declaration pattern)
+                                          Optional<Declaration> pattern)
 {
+    Optional<DeclarationIndex> with;
+    if (pattern)
+        with = pattern->index();
     const Storage::TemplateRecord &t =
         storage.templates[storage.declarations[from.index()]
                               .detail.template_record()];
@@ -810,7 +835,7 @@ Template Context::declare_member_template(Location at, Name name, Template from,
         storage.templates.append({.templated = t.templated,
                                   .first = t.first,
                                   .count = t.count,
-                                  .pattern = pattern.index()});
+                                  .pattern = with});
     DeclarationIndex declared =
         declare(name, at,
                 {.detail = DeclarationDetail::template_(record),
@@ -853,10 +878,17 @@ Enumeration Context::declare_enumeration(Location at, Name name, bool scoped,
 }
 
 Enumerator Context::declare_enumerator(Location at, Name name, Enumeration of,
-                                       FundamentalType initial, uint64_t value)
+                                       FundamentalType initial, uint64_t value,
+                                       bool dependent,
+                                       Optional<Expression> initializer)
 {
-    EnumeratorRecordIndex record = storage.enumerators.append(
-        {.enumeration = of.index(), .initial = initial, .value = value});
+    EnumeratorRecordIndex record =
+        storage.enumerators.append({.enumeration = of.index(),
+                                    .initial = initial,
+                                    .dependent = dependent,
+                                    .value = value});
+    if (initializer)
+        storage.enumerators[record].initializer = initializer->index();
     DeclarationIndex made =
         declare(name, at,
                 {.detail = DeclarationDetail::enumerator(record),
@@ -1091,7 +1123,7 @@ Optional<ObjectLayout> Context::layout(Type type) const
     }
     if (type.as_function_type())
         return none_value;
-    return fundamental_layout(type.fundamental_type());
+    return fundamental_layout(type.representation());
 }
 
 void Context::member_accessed(Declaration member, MemberAccess access,

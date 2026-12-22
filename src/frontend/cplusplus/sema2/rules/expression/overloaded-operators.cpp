@@ -62,12 +62,14 @@ ExpressionRules::consider_operator(OverloadResolution &resolution,
    with no candidate the result is none, and the built-in operator's rules
    say why the operands are invalid.  The rewritten candidates of the
    comparisons (/3.4) are not here yet */
-Analysed<Optional<Expression>>
-ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
-                                     Expression left,
-                                     Optional<Expression> right)
+Analysed<Optional<Expression>> ExpressionRules::overloaded_operator(
+    Location at, PreprocessingOpOrPunc op, Expression left,
+    Optional<Expression> right, Optional<DeclarationIndex> before)
 {
     PreprocessingOpOrPunc primary = preprocessing_op_or_punc_primary(op);
+    bool class_operand =
+        left.type().as_class() || (right && right->type().as_class());
+    bool comparison = true;
     switch (primary) {
     case PreprocessingOpOrPunc::EqualEqual:
     case PreprocessingOpOrPunc::ExclamationEqual:
@@ -76,9 +78,12 @@ ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
     case PreprocessingOpOrPunc::LessEqual:
     case PreprocessingOpOrPunc::GreaterEqual:
     case PreprocessingOpOrPunc::Spaceship:
-        return context.not_yet(at, "over.match.oper",
-                               "a comparison of an operand of class type");
+        if (class_operand)
+            return context.not_yet(at, "over.match.oper",
+                                   "a comparison of an operand of class type");
+        break;
     default:
+        comparison = false;
         break;
     }
     Name name = Name::operator_of(primary);
@@ -117,10 +122,11 @@ ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
             return found.failure();
         unqualified = *found;
     }
+    if (before)
+        unqualified = unqualified.declared_before(*before);
     ArgumentDependentLookup dependent(context, name, unqualified, operands,
                                       !simple_assignment);
-    OverloadResolution resolution(context, context.location(at), name,
-                                  operands);
+    OverloadResolution resolution(context, at, name, operands);
     resolution.operands();
     for (Declaration d : members) {
         if (!d.as_function())
@@ -141,8 +147,35 @@ ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
             !considered)
             return considered.failure();
     }
-    if (!resolution.has_candidates())
+    if (!resolution.has_candidates() && class_operand)
         return Optional<Expression>();
+    /* [over.built]: of enumerations, the built-in candidates take the
+       operands too, promoted; a function that takes both as they are is
+       better than any of them */
+    if (!class_operand) {
+        auto taken = resolution.operands_taken();
+        if (!taken)
+            return taken.failure();
+        /* (a scoped enumeration is no built-in operator's but a
+           comparison's, [over.built]) */
+        bool scoped =
+            left.type().unqualified().is_scoped_enumeration() ||
+            (right && right->type().unqualified().is_scoped_enumeration());
+        if (*taken == OverloadResolution::Taken::Converted &&
+            (comparison || !scoped))
+            return context.not_yet(at, "over.match.oper",
+                                   "an operator function that converts its "
+                                   "enumeration operands");
+        if (*taken == OverloadResolution::Taken::Not) {
+            if (!comparison)
+                return Optional<Expression>();
+            if (Checked checked =
+                    no_rewritten_comparison(at, primary, left, *right, before);
+                !checked)
+                return checked.failure();
+            return Optional<Expression>();
+        }
+    }
     ScratchFrame<ConversionSequence> sequences(context.scratch);
     auto best = resolution.best_viable_function(sequences);
     if (!best)
@@ -167,8 +200,8 @@ ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
         if (Checked checked = AccessRules(context).accessible(at, *best);
             !checked)
             return checked.failure();
-        auto passed = pass_arguments(at, parameters, rest, written, sequences,
-                                     1, &converted);
+        auto passed = pass_arguments(SyntaxElement(), at, parameters, rest,
+                                     written, sequences, 1, &converted);
         if (!passed)
             return passed.failure();
         Expression object = left;
@@ -179,18 +212,116 @@ ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
         object = to_member_class(object, *best);
         Expression pointer = new (context) AddressOf(object.where(), object);
         return called_operator(
-            context, context.location(at),
+            context, at,
             new (context) MemberCall(at, *best, pointer, converted), *best);
     }
     /* "Otherwise, if a non-member function is selected, the expression is
        interpreted as operator @ ( x , y )" */
-    auto passed = pass_arguments(at, parameters, operands, written, sequences,
-                                 0, &converted);
+    auto passed = pass_arguments(SyntaxElement(), at, parameters, operands,
+                                 written, sequences, 0, &converted);
     if (!passed)
         return passed.failure();
-    return called_operator(context, context.location(at),
-                           new (context) CallExpression(at, *best, converted),
-                           *best);
+    return called_operator(
+        context, at, new (context) CallExpression(at, *best, converted), *best);
+}
+
+/* [over.match.oper]/3.4: "The rewritten candidate set" of a comparison of
+   enumerations no function takes as written: x == y as y == x, x != y by
+   an operator==, a relational operator by an operator<=>; one that is
+   there is refused */
+Checked
+ExpressionRules::no_rewritten_comparison(Location at, PreprocessingOpOrPunc op,
+                                         Expression left, Expression right,
+                                         Optional<DeclarationIndex> before)
+{
+    if (op == PreprocessingOpOrPunc::Spaceship || reversed_comparison)
+        return done;
+    PreprocessingOpOrPunc by = PreprocessingOpOrPunc::Spaceship;
+    if (op == PreprocessingOpOrPunc::EqualEqual ||
+        op == PreprocessingOpOrPunc::ExclamationEqual)
+        by = PreprocessingOpOrPunc::EqualEqual;
+    Analysed<Optional<Expression>> found = Optional<Expression>();
+    if (op != PreprocessingOpOrPunc::EqualEqual)
+        found = overloaded_operator(at, by, left, right, before);
+    if (!found)
+        return found.failure();
+    if (!*found && !(left.type().unqualified() == right.type().unqualified())) {
+        Restore<bool> once(reversed_comparison, true);
+        found = overloaded_operator(at, by, right, left, before);
+        if (!found)
+            return found.failure();
+    }
+    if (*found)
+        return context.not_yet(at, "over.match.oper",
+                               "a rewritten comparison of enumerations");
+    return done;
+}
+
+/* [over.inc]/1: "The user-defined function called operator++ implements
+   the prefix and postfix ++ operator. ... When the postfix increment is
+   called as a result of using the ++ operator, the int argument will have
+   value zero." (`how`: DependentForm::Increment's bits) */
+Analysed<Optional<Expression>>
+ExpressionRules::increment_operator(Location at, uint8_t how,
+                                    Expression operand,
+                                    Optional<DeclarationIndex> before)
+{
+    PreprocessingOpOrPunc op = PreprocessingOpOrPunc::MinusMinus;
+    if ((how & 1) == 0)
+        op = PreprocessingOpOrPunc::PlusPlus;
+    Optional<Expression> zero;
+    if (how & 2)
+        zero = Expression(new (context) LiteralExpression(
+            at, Type::fundamental(FundamentalType::Int), 0,
+            LiteralCategory::Integer));
+    return overloaded_operator(at, op, operand, zero, before);
+}
+
+/* [over.match.oper]/2: "If either operand has a type that is a class or
+   an enumeration, a user-defined operator function might be declared that
+   implements this operator" */
+bool ExpressionRules::may_overload(Expression operand)
+{
+    return operand.type().as_class() || operand.type().as_enumeration();
+}
+
+Analysed<Optional<Expression>> ExpressionRules::instantiated_operator(
+    Location at, DependentForm form, uint8_t op,
+    const ScratchFrame<Expression> &operands, Optional<DeclarationIndex> before)
+{
+    PreprocessingOpOrPunc token = PreprocessingOpOrPunc::Comma;
+    switch (form) {
+    case DependentForm::Binary:
+        token = binary_token(static_cast<BinaryOperator>(op));
+        break;
+    case DependentForm::Unary:
+        token = unary_token(static_cast<UnaryOperator>(op));
+        break;
+    case DependentForm::Assignment:
+        token = assignment_token(op);
+        break;
+    case DependentForm::Logical:
+        token = PreprocessingOpOrPunc::BarBar;
+        if (op != 0)
+            token = PreprocessingOpOrPunc::AmpersandAmpersand;
+        break;
+    case DependentForm::AddressOf:
+        token = PreprocessingOpOrPunc::Ampersand;
+        break;
+    case DependentForm::Indirection:
+        token = PreprocessingOpOrPunc::Star;
+        break;
+    case DependentForm::Comma:
+        break;
+    case DependentForm::Increment:
+        return increment_operator(at, op, operands[0], before);
+    default:
+        return Optional<Expression>();
+    }
+    Optional<Expression> right;
+    if (operands.size() == 2)
+        right = operands[1];
+    return overloaded_operator(at, token, operands[0], right, before);
 }
 
 } // namespace cplusplus::sema2

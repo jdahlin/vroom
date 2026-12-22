@@ -53,7 +53,14 @@ Destruction destruction(Class c);
 class ExpressionRules
 {
   public:
+    static bool may_overload(Expression operand);
     explicit ExpressionRules(Context &context) : context(context)
+    {
+    }
+    /* [temp.constr.normal]/1: of a constraint-expression: a concept-id
+       stays one, whether its arguments depend on a parameter or not */
+    ExpressionRules(Context &context, bool of_constraint)
+        : context(context), in_constraint(of_constraint)
     {
     }
     /* [expr.pre]: an expression as written (a node, or a token that stands
@@ -84,6 +91,13 @@ class ExpressionRules
             context.location(at), form, op,
             CheckedSpan<const Expression>(all.data(), all.size()), none_value);
     }
+    /* the operators of a fold-expression ([expr.prim.fold]/1) */
+    static Optional<BinaryOperator> binary_operator(SyntaxElement op);
+    static Optional<FoldOperator> assignment_fold(SyntaxElement op);
+    /* an operator's punctuator (an assignment's: DependentForm's op) */
+    static PreprocessingOpOrPunc binary_token(BinaryOperator op);
+    static PreprocessingOpOrPunc unary_token(UnaryOperator op);
+    static PreprocessingOpOrPunc assignment_token(uint8_t op);
     /* (one made of a dependent operation, of `type` when it is known) */
     Expression made_dependent(Location at, DependentForm form, uint8_t op,
                               CheckedSpan<const Expression> operands,
@@ -171,6 +185,14 @@ class ExpressionRules
     Analysed<Expression> logical_values(Location at, bool and_, Expression left,
                                         Expression right);
     /* [expr.comma] */
+    /* (pack-expressions.cpp) */
+    Analysed<Expression> pack_expansion(SyntaxElement ellipsis,
+                                        Expression pattern);
+    Analysed<Expression> fold_expression(FoldExpression written);
+    Analysed<Expression> sizeof_pack(SyntaxElement written,
+                                     SyntaxElement identifier);
+    Analysed<Expression> comma_values(Location at, Expression left,
+                                      Expression right);
     Analysed<Expression> comma_operation(SyntaxElement written,
                                          BinaryOperands parts);
     /* [expr.cond] */
@@ -183,7 +205,33 @@ class ExpressionRules
        resolution chooses; none when there is no candidate */
     Analysed<Optional<Expression>>
     overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
-                        Expression left, Optional<Expression> right);
+                        Expression left, Optional<Expression> right)
+    {
+        return overloaded_operator(context.location(at), op, left, right,
+                                   none_value);
+    }
+    /* (an instantiation's: of the operators found unqualified, those
+       declared before `before`, the template's definition,
+       [temp.dep.candidate]/1) */
+    Analysed<Optional<Expression>>
+    overloaded_operator(Location at, PreprocessingOpOrPunc op, Expression left,
+                        Optional<Expression> right,
+                        Optional<DeclarationIndex> before);
+    Analysed<Optional<Expression>>
+    increment_operator(Location at, uint8_t how, Expression operand,
+                       Optional<DeclarationIndex> before);
+    /* (while the reversed form of a comparison is looked for) */
+    bool reversed_comparison = false;
+    Checked no_rewritten_comparison(Location at, PreprocessingOpOrPunc op,
+                                    Expression left, Expression right,
+                                    Optional<DeclarationIndex> before);
+    /* the operator a dependent node of `form` and `op` is, called with the
+       operands of an instantiation (one of class type at least); none: the
+       built-in operator */
+    Analysed<Optional<Expression>>
+    instantiated_operator(Location at, DependentForm form, uint8_t op,
+                          const ScratchFrame<Expression> &operands,
+                          Optional<DeclarationIndex> before);
     /* [expr.ass] */
     Analysed<Expression> assignment(Assignment written);
     /* [ext:clang_type_traits] */
@@ -256,10 +304,16 @@ class ExpressionRules
     Expression data_member_access(Location at, Expression object,
                                   DataMember member, bool arrow);
     /* [expr.prim.this] */
-    Analysed<Expression> this_expression(SyntaxElement at);
+    Analysed<Expression> this_expression(Location at);
     /* [class.mfct.non-static]/3: the object *this a member's name in a
        member function implies */
-    Analysed<Expression> implicit_object(SyntaxElement at, Declaration member);
+    Analysed<Expression> implicit_object(Location at, Declaration member);
+    /* [over.call.func]/3: `functions`, a class's, called by their name
+       have an implied object (none: no non-static one among them, or no
+       `this` of their class: a contrived object, that only a non-static
+       one chosen reports) */
+    Analysed<Optional<Expression>>
+    implied_object(Location at, const LookupResult &functions);
     Expression to_member_class(Expression object, Declaration member);
     /* [over.call.func]/2: a call of the member functions `found` for
        `object` (a glvalue of class type) */
@@ -268,7 +322,8 @@ class ExpressionRules
         SyntaxElement callee, Location place, Name name, Expression object,
         LookupResult found, const ScratchFrame<Expression> &arguments,
         const ScratchFrame<SyntaxElement> &written, Location closing,
-        Optional<SyntaxElement> specified = none_value);
+        Optional<SyntaxElement> specified = none_value,
+        Optional<CheckedSpan<const TemplateArgument>> substituted = none_value);
     using ExplicitEnds = std::array<uint32_t, 16>;
     /* [ext:clang_type_traits]: the traits of two or more types
        (type-relations.cpp) */
@@ -360,6 +415,12 @@ class ExpressionRules
     call_through(PostfixOperationCall call, Optional<Expression> analysed,
                  const ScratchFrame<Expression> &arguments,
                  const ScratchFrame<SyntaxElement> &written);
+    /* ... of the value `target`, `written` the arguments as written (none
+       in an instantiation) */
+    Analysed<Expression> call_value(SyntaxElement callee, Location place,
+                                    Expression target,
+                                    const ScratchFrame<Expression> &arguments,
+                                    const ScratchFrame<SyntaxElement> &written);
     /* [expr.ref]/6: E1.E2 of a member found by member_lookup */
     Analysed<Expression> member_expression(const MemberLookup &member);
     /* [expr.call]/7, /12: each argument passed to its parameter, of
@@ -401,6 +462,7 @@ class ExpressionRules
     Analysed<Expression> floating_literal(SyntaxElement token);
 
     Context &context;
+    bool in_constraint = false;
 };
 
 } // namespace cplusplus::sema2

@@ -30,10 +30,13 @@ void Class::record_layout(Context &context, const LaidOutClass &laid_out)
     record.holds_empty = laid_out.holds_empty;
 }
 
-void Class::instantiate_from(Context &context, Class pattern)
+void Class::instantiate_from(Context &context, Class pattern,
+                             Optional<Specialization> arguments)
 {
     auto &record = mutable_record(context);
     record.instantiation_pattern = pattern.index();
+    if (arguments)
+        record.instantiation_arguments = arguments->index();
 }
 
 void Class::add_dependent_bases(

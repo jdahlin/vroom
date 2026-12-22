@@ -69,6 +69,7 @@ class AccessRules
     struct Site {
         Optional<Scope> scope;
         Optional<Function> function;
+        Optional<Declaration> template_ = none_value;
     };
     Site here() const;
     /* [class.access.base]/1: the access of `declared`, a member of

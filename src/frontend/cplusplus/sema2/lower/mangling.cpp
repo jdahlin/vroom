@@ -205,54 +205,94 @@ void Mangler::specialization_encoding(Specialization specialization)
  * [abi:mangling.literal]: "<expr-primary> ::= L <type> <value number> E",
  * "false and true ... are encoded as 0 and 1"
  */
+void Mangler::template_arg(TemplateArgument argument)
+{
+    /* [abi:mangling-type]: "<type> ::= Dp <type>  # pack expansion" */
+    if (argument.expansion && argument.kind != TemplateArgumentKind::Expression)
+        writer.write(itanium::Terminal::DpPackExpansion);
+    switch (argument.kind) {
+    case TemplateArgumentKind::Type:
+        type(context.bound_type(argument.type));
+        return;
+    case TemplateArgumentKind::Value:
+        expr_primary(context.bound_type(argument.type), argument.value());
+        return;
+    /* [abi:mangle.template-arg]: "<template-arg> ::= X <expression>
+       E", of a template parameter its <template-param> */
+    case TemplateArgumentKind::Expression:
+        writer.write(itanium::Terminal::XTemplateArgExpression);
+        if (argument.expansion)
+            writer.write(itanium::Terminal::SpPackExpansionExpression);
+        expression(context.expression(*argument.dependent));
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    case TemplateArgumentKind::Template:
+        template_name(context.named_template(argument));
+        return;
+    /* [abi:mangle.template-arg]: "<template-arg> ::= J <template-arg>*
+       E", an argument pack */
+    case TemplateArgumentKind::Pack:
+        writer.write(itanium::Terminal::JTemplateArgPack);
+        for (TemplateArgument element : context.elements(argument).arguments())
+            template_arg(element);
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    }
+}
+
+/* [abi:mangle.template-arg]: a template template-argument, the <name> of
+   its template, a <type> ([abi:mangling-type]: "<class-enum-type> ::=
+   <name>", "<type> ::= <template-param>") and a substitution candidate */
+void Mangler::template_name(Template of)
+{
+    if (auto position = of.parameter_position()) {
+        template_parameter(*position);
+        return;
+    }
+    if (substitution(of))
+        return;
+    Scope region = of.scope();
+    if (region.is_global() || is_std(region)) {
+        if (is_std(region))
+            writer.write(itanium::Terminal::StStdPrefix);
+        unqualified_name(of);
+    } else {
+        writer.write(itanium::Terminal::NNestedName);
+        prefix(*region.owner());
+        unqualified_name(of);
+        writer.write(itanium::Terminal::EEnd);
+    }
+    candidates.append({.declaration = of.index()});
+}
+
+/* [abi:mangle.template-param]: "<template-param> ::= T_  # first template
+   parameter", "::= T <parameter-2 non-negative number> _", a template
+   template-parameter's a substitution candidate */
+void Mangler::template_parameter(TemplateParameterPosition position)
+{
+    for (uint32_t i = 0; i < candidates.size(); i++)
+        if (candidates[i].parameter == position) {
+            writer.substitution(i);
+            return;
+        }
+    writer.write(itanium::Terminal::TTemplateParam);
+    writer.ordinal_underscore(position.index);
+    candidates.append({.parameter = position});
+}
+
 void Mangler::template_args(Specialization specialization,
                             Optional<Template> constrained, uint32_t from)
 {
     writer.write(itanium::Terminal::ITemplateArgs);
-    /* [abi:mangle.template-arg]: "<template-arg> ::= J <template-arg>*
-       E", an argument pack */
-    Optional<uint32_t> pack = specialization.of().trailing_pack();
-    uint32_t i = 0;
-    for (TemplateArgument argument : specialization.arguments()) {
-        if (pack && i == *pack)
-            writer.write(itanium::Terminal::JTemplateArgPack);
-        i++;
-        if (i <= from)
-            continue;
+    for (uint32_t i = from; i < specialization.argument_count(); i++) {
         /* [impl.clang]: <template-arg> ::= Tk <type-constraint> <type>, of
            a parameter declared with a type-constraint */
         if (constrained)
-            if (auto constraint =
-                    constrained
-                        ->parameter(
-                            std::min(i - 1, constrained->parameter_count() - 1))
-                        .type_constraint) {
+            if (auto constraint = constrained->parameter(i).type_constraint) {
                 writer.write(itanium::Terminal::TkConstrainedParameterDecl);
                 concept_name(context.expression(*constraint));
             }
-        Type argument_type = context.bound_type(argument.type);
-        if (argument.kind == TemplateArgumentKind::Type) {
-            /* [abi:mangling-type]: Dp of a pack expansion */
-            if (argument.expansion)
-                writer.write(itanium::Terminal::DpPackExpansion);
-            type(argument_type);
-            continue;
-        }
-        /* [abi:mangle.template-arg]: "<template-arg> ::= X <expression>
-           E", of a template parameter its <template-param> */
-        if (argument.kind == TemplateArgumentKind::Expression) {
-            Expression e = context.expression(*argument.dependent);
-            writer.write(itanium::Terminal::XTemplateArgExpression);
-            expression(e);
-            writer.write(itanium::Terminal::EEnd);
-            continue;
-        }
-        expr_primary(argument_type, argument.value());
-    }
-    if (pack) {
-        if (i == *pack)
-            writer.write(itanium::Terminal::JTemplateArgPack);
-        writer.write(itanium::Terminal::EEnd);
+        template_arg(specialization.argument(i));
     }
     /* [impl.clang]: <template-args> ::= I <template-arg>+ Q
        <requires-clause expression> E */
@@ -435,7 +475,8 @@ bool Mangler::substitution(Declaration entity)
     /* (its number: the candidates before it) */
     size_t number = 0;
     for (const Candidate &candidate : candidates) {
-        if (!candidate.is_type && candidate.declaration == entity.index()) {
+        if (!candidate.is_type && !candidate.parameter &&
+            candidate.declaration == entity.index()) {
             writer.substitution(number);
             return true;
         }
@@ -790,6 +831,12 @@ void Mangler::compound_type(Type written)
        simple-template-id's the template's name and its arguments */
     if (auto specialization = written.as_dependent_specialization()) {
         Specialization s = context.specialization(*specialization);
+        /* ("<template-template-param> <template-args>") */
+        if (auto position = s.of().parameter_position()) {
+            template_parameter(*position);
+            template_args(s);
+            return;
+        }
         name(s.of(), s);
         return;
     }
@@ -802,6 +849,12 @@ void Mangler::compound_type(Type written)
         nested_prefix(dependent->qualifier);
         source_name(dependent->name);
         writer.write(itanium::Terminal::EEnd);
+        return;
+    }
+    /* [abi:mangling-type]: "<type> ::= Dp <type>  # pack expansion" */
+    if (auto pattern = written.as_pack_expansion()) {
+        writer.write(itanium::Terminal::DpPackExpansion);
+        type(*pattern);
         return;
     }
     if (auto operand = written.as_dependent_decltype()) {

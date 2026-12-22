@@ -8,6 +8,9 @@
  * Their satisfaction is rules/template/constraints.cpp's.
  */
 #include "templates.h"
+
+#include <array>
+
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../../context/expression-nodes.h"
@@ -34,8 +37,8 @@ void DeclarationRules::concept_definition(
         return;
     }
     /* [temp.concept]/2: "A concept-definition declares a concept." */
-    auto constraint = ExpressionRules(context).expression(
-        syntax::concept_constraint(written));
+    auto constraint = ExpressionRules(context, true)
+                          .expression(syntax::concept_constraint(written));
     if (!constraint)
         return;
     /* (an invalid one is still a concept, of no pattern: each concept-id
@@ -143,7 +146,7 @@ Analysed<Expression> DeclarationRules::clause_expression(SyntaxElement written)
     bool and_ = false;
     ScratchFrame<SyntaxElement> operands(context.scratch);
     if (!syntax::constraint_operands(written, &and_, &operands))
-        return ExpressionRules(context).expression(written);
+        return ExpressionRules(context, true).expression(written);
     Optional<Expression> joined;
     for (SyntaxElement e : operands) {
         auto operand = clause_expression(e);
@@ -184,9 +187,6 @@ DeclarationRules::head_constraints(syntax::TemplateHead written,
         TypeParameter type(p);
         if (!type.type_constraint())
             continue;
-        if (parameter.pack)
-            return context.not_yet(type.type_constraint(), "temp.param",
-                                   "a type-constraint of a parameter pack");
         auto constraint = type_constraint(
             type.type_constraint(),
             context.template_parameter_type(parameter.position));
@@ -198,7 +198,17 @@ DeclarationRules::head_constraints(syntax::TemplateHead written,
                                    "a type-constraint with this argument");
         parameter.type_constraint = constraint->index();
         parameters.set(i - 1, parameter);
-        if (Checked joined = conjoin(constraints, *constraint); !joined)
+        /* [temp.param]/4: "If T is not a pack, then E is E', otherwise E
+           is (E' && ...)." */
+        Expression introduced = *constraint;
+        if (parameter.pack) {
+            std::array<const Expression, 1> repeated{*constraint};
+            introduced = ExpressionRules(context).made_dependent(
+                constraint->where(), DependentForm::Fold,
+                FoldOperator{.form = DependentForm::Logical, .op = 1}.packed(),
+                {repeated.data(), repeated.size()}, none_value);
+        }
+        if (Checked joined = conjoin(constraints, introduced); !joined)
             return joined;
     }
     RequiresClause clause = written.requires_clause();

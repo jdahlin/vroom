@@ -418,6 +418,11 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     /* 17.5: an array is initialized from a parenthesized expression-list
        or a braced-init-list: "Otherwise, ... the program is ill-formed"
        (clang: "array initializer must be an initializer list") */
+    if (destination.as_array() &&
+        initializer.kind() == ExpressionKind::StringLiteral)
+        return context.not_yet(initializer.where(), "dcl.init.string",
+                               "this character array initialized by a string "
+                               "literal");
     if (destination.as_array())
         return context.ill_formed(initializer.where(), "dcl.init",
                                   "an array initialized by an expression");

@@ -52,6 +52,9 @@ class Variable : public Declaration
     /* [dcl.init]: the value its initializer gives it; none: it is
        default-initialized ([dcl.init]/12) */
     Optional<Expression> initializer() const;
+    /* [temp.dep.constexpr]/2: a potentially-constant variable initialized
+       with a value-dependent expression */
+    bool has_dependent_value() const;
     /* [dcl.constexpr]/10: declared constexpr, so const */
     bool is_constexpr() const;
     /* [dcl.inline]/3: an inline variable, of one address in every

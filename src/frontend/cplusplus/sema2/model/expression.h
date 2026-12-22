@@ -166,6 +166,48 @@ enum class DependentForm : uint8_t {
     Construct,   /* T(operands...) or T{operands...}: `op` 1 for braces */
     Initialize,  /* (in a statement) operands[0] given to an object of the
                     expression's type ([dcl.init]) */
+    Expansion,   /* [temp.variadic]/5: operands[0]..., in a list */
+    Fold,        /* [expr.prim.fold]: operands[0] the pattern, operands[1] a
+                    binary fold's other operand; `op` a FoldOperator */
+};
+
+/* [expr.prim.fold]/1: a fold-operator, the operation of `form` and `op`,
+   and whether the fold is a left one ((... op pattern)) */
+struct FoldOperator {
+    DependentForm form{};
+    uint8_t op = 0;
+    bool left = false;
+    constexpr uint8_t packed() const
+    {
+        uint8_t group = 0;
+        if (form == DependentForm::Assignment)
+            group = 1;
+        else if (form == DependentForm::Logical)
+            group = 2;
+        else if (form == DependentForm::Comma)
+            group = 3;
+        return static_cast<uint8_t>(uint32_t{left} << 7 | uint32_t{group} << 5 |
+                                    op);
+    }
+    static constexpr FoldOperator unpacked(uint8_t packed)
+    {
+        FoldOperator made{.op = static_cast<uint8_t>(packed & 31),
+                          .left = packed >> 7 != 0};
+        switch (packed >> 5 & 3) {
+        case 1:
+            made.form = DependentForm::Assignment;
+            break;
+        case 2:
+            made.form = DependentForm::Logical;
+            break;
+        case 3:
+            made.form = DependentForm::Comma;
+            break;
+        default:
+            break;
+        }
+        return made;
+    }
 };
 
 /* [lex.literal]: which kind of literal a Literal was written as (an
@@ -313,6 +355,9 @@ class Expression : public Handle<ExpressionIndex>
     /* SizeOf: an alignof; the unevaluated operand of an expression's
        (none of a type-id's); the type measured */
     bool measures_alignment() const;
+    /* [expr.sizeof]/5: sizeof..., of the pack `measured_type` or
+       `measured_operand` names */
+    bool counts_pack() const;
     Optional<Expression> measured_operand() const;
     Type measured_type() const;
     /* [conv.ptr]/1: "A null pointer constant is an integer literal with

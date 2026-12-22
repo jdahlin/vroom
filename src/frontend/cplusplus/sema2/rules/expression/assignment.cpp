@@ -12,6 +12,34 @@
 namespace cplusplus::sema2
 {
 
+/* the compound assignment operators and their op */
+struct CompoundSpelling {
+    PreprocessingOpOrPunc punctuator;
+    BinaryOperator op;
+};
+static constexpr std::array compound_spellings = {
+    CompoundSpelling{.punctuator = PreprocessingOpOrPunc::StarEqual,
+                     .op = BinaryOperator::Multiply},
+    CompoundSpelling{.punctuator = PreprocessingOpOrPunc::SlashEqual,
+                     .op = BinaryOperator::Divide},
+    CompoundSpelling{.punctuator = PreprocessingOpOrPunc::PercentEqual,
+                     .op = BinaryOperator::Remainder},
+    CompoundSpelling{.punctuator = PreprocessingOpOrPunc::PlusEqual,
+                     .op = BinaryOperator::Add},
+    CompoundSpelling{.punctuator = PreprocessingOpOrPunc::MinusEqual,
+                     .op = BinaryOperator::Subtract},
+    CompoundSpelling{.punctuator = PreprocessingOpOrPunc::GreaterGreaterEqual,
+                     .op = BinaryOperator::ShiftRight},
+    CompoundSpelling{.punctuator = PreprocessingOpOrPunc::LessLessEqual,
+                     .op = BinaryOperator::ShiftLeft},
+    CompoundSpelling{.punctuator = PreprocessingOpOrPunc::AmpersandEqual,
+                     .op = BinaryOperator::BitAnd},
+    CompoundSpelling{.punctuator = PreprocessingOpOrPunc::CaretEqual,
+                     .op = BinaryOperator::BitXor},
+    CompoundSpelling{.punctuator = PreprocessingOpOrPunc::BarEqual,
+                     .op = BinaryOperator::BitOr},
+};
+
 /* [expr.ass]/1: "The assignment operator (=) and the compound assignment
    operators all group right-to-left"; of E1 op= E2, the op */
 struct AssignmentOperator {
@@ -21,38 +49,33 @@ struct AssignmentOperator {
 };
 static AssignmentOperator assignment_operator(SyntaxElement op)
 {
-    struct Spelling {
-        PreprocessingOpOrPunc punctuator;
-        BinaryOperator op;
-    };
-    static constexpr std::array spellings = {
-        Spelling{.punctuator = PreprocessingOpOrPunc::StarEqual,
-                 .op = BinaryOperator::Multiply},
-        Spelling{.punctuator = PreprocessingOpOrPunc::SlashEqual,
-                 .op = BinaryOperator::Divide},
-        Spelling{.punctuator = PreprocessingOpOrPunc::PercentEqual,
-                 .op = BinaryOperator::Remainder},
-        Spelling{.punctuator = PreprocessingOpOrPunc::PlusEqual,
-                 .op = BinaryOperator::Add},
-        Spelling{.punctuator = PreprocessingOpOrPunc::MinusEqual,
-                 .op = BinaryOperator::Subtract},
-        Spelling{.punctuator = PreprocessingOpOrPunc::GreaterGreaterEqual,
-                 .op = BinaryOperator::ShiftRight},
-        Spelling{.punctuator = PreprocessingOpOrPunc::LessLessEqual,
-                 .op = BinaryOperator::ShiftLeft},
-        Spelling{.punctuator = PreprocessingOpOrPunc::AmpersandEqual,
-                 .op = BinaryOperator::BitAnd},
-        Spelling{.punctuator = PreprocessingOpOrPunc::CaretEqual,
-                 .op = BinaryOperator::BitXor},
-        Spelling{.punctuator = PreprocessingOpOrPunc::BarEqual,
-                 .op = BinaryOperator::BitOr},
-    };
     if (op.is(PreprocessingOpOrPunc::Equal))
         return {.known = true, .compound = none_value};
-    for (const Spelling &s : spellings)
+    for (const CompoundSpelling &s : compound_spellings)
         if (op.is(s.punctuator))
             return {.known = true, .compound = s.op, .token = s.punctuator};
     return {};
+}
+
+PreprocessingOpOrPunc ExpressionRules::assignment_token(uint8_t op)
+{
+    for (const CompoundSpelling &s : compound_spellings)
+        if (static_cast<uint8_t>(s.op) + 1 == op)
+            return s.punctuator;
+    return PreprocessingOpOrPunc::Equal;
+}
+
+/* [expr.prim.fold]/1: an assignment operator as a fold-operator */
+Optional<FoldOperator> ExpressionRules::assignment_fold(SyntaxElement op)
+{
+    AssignmentOperator found = assignment_operator(op);
+    if (!found.known)
+        return none_value;
+    uint8_t compound = 0;
+    if (found.compound)
+        compound =
+            static_cast<uint8_t>(static_cast<uint8_t>(*found.compound) + 1);
+    return FoldOperator{.form = DependentForm::Assignment, .op = compound};
 }
 
 /* [expr.ass]/1: "All require a modifiable lvalue as their left operand;
@@ -157,6 +180,13 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
             return **called;
         return context.not_yet(parts.op, "over.match.oper",
                                "an assignment of an operand of class type");
+    }
+    if (op.compound && (may_overload(*left) || may_overload(*right))) {
+        auto called = overloaded_operator(parts.op, op.token, *left, *right);
+        if (!called)
+            return called.failure();
+        if (*called)
+            return **called;
     }
     return assignment_values(context.location(parts.op), op.compound, *left,
                              *right);
@@ -293,6 +323,14 @@ Analysed<Expression> ExpressionRules::increment(SyntaxElement op,
     if (auto dependent =
             dependent_operation(op, DependentForm::Increment, how, *operand))
         return *dependent;
+    if (may_overload(*operand)) {
+        auto called =
+            increment_operator(context.location(op), how, *operand, none_value);
+        if (!called)
+            return called.failure();
+        if (*called)
+            return **called;
+    }
     return increment_values(context.location(op), how, *operand);
 }
 

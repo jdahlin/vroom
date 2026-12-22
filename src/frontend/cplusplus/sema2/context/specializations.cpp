@@ -50,6 +50,42 @@ Type Specializations::written(Template of,
     return Type::dependent_specialization(storage, *s);
 }
 
+TemplateArgument
+Specializations::pack(CheckedSpan<const TemplateArgument> elements)
+{
+    /* (a written list of no template) */
+    Storage &storage = context.storage;
+    DeclarationIndex none;
+    Optional<SpecializationIndex> s =
+        SpecializationKeys::find(storage, none, elements, true);
+    if (!s)
+        s = SpecializationKeys::add(storage, none, elements, none, true);
+    return TemplateArgument::of_pack(*s);
+}
+
+Optional<bool>
+Specializations::satisfied(Template of,
+                           CheckedSpan<const TemplateArgument> arguments)
+{
+    Storage &storage = context.storage;
+    auto s = SpecializationKeys::find(storage, of.index(), arguments, true);
+    if (!s)
+        return none_value;
+    return storage.specializations[*s].satisfied;
+}
+
+void Specializations::satisfied(Template of,
+                                CheckedSpan<const TemplateArgument> arguments,
+                                bool result)
+{
+    Storage &storage = context.storage;
+    auto s = SpecializationKeys::find(storage, of.index(), arguments, true);
+    if (!s)
+        s = SpecializationKeys::add(storage, of.index(), arguments, of.index(),
+                                    true);
+    storage.specializations[*s].satisfied = result;
+}
+
 void Specializations::instantiation(Function f, Instantiation state)
 {
     Storage &storage = context.storage;

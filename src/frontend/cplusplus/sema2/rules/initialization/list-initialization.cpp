@@ -264,4 +264,63 @@ Analysed<Expression> InitializationRules::aggregate_member(
     return value_initialize(type, context.location(at));
 }
 
+Analysed<Expression>
+InitializationRules::list_values(Type destination, Location at,
+                                 const ScratchFrame<Expression> &values)
+{
+    if (Checked made = TemplateRules(context).complete(destination); !made)
+        return made.failure();
+    if (!destination.is_complete())
+        return context.not_yet(at, "dcl.init.list",
+                               "list-initialization of an incomplete class");
+    if (destination.as_array())
+        return context.not_yet(at, "dcl.init.aggr",
+                               "aggregate initialization of an array in an "
+                               "instantiation");
+    auto c = destination.as_class();
+    if (!c) {
+        /* [dcl.init.list]/3.11, /3.9 */
+        if (values.empty())
+            return value_initialize(destination, at);
+        if (values.size() != 1)
+            return context.ill_formed(at, "dcl.init.list",
+                                      "excess elements in scalar "
+                                      "initializer");
+        if (destination.as_reference())
+            return copy_initialize(destination, values[0]);
+        return list_element(destination, values[0]);
+    }
+    /* /3.2, and a copy */
+    if (values.size() == 1 &&
+        (values[0].type().unqualified() == Type::of_class(*c) ||
+         derived_to_base(values[0].type(), Type::of_class(*c))))
+        return copy_initialize(destination, values[0]);
+    if (c->is_aggregate() && !values.empty())
+        return context.not_yet(at, "dcl.init.aggr",
+                               "aggregate initialization in an "
+                               "instantiation");
+    auto made = construct(SyntaxElement(), at, *c, values, true);
+    if (!made || made->kind() != ExpressionKind::Construct)
+        return made;
+    /* /3.7: "If a narrowing conversion ... is required to convert any of
+       the arguments, the program is ill-formed." */
+    uint32_t i = 0;
+    Function called = made->called();
+    ParameterList parameters = called.parameters();
+    for (Parameter parameter : parameters) {
+        if (i == values.size())
+            break;
+        Expression argument = values[i++];
+        if (!parameter.type.is_arithmetic() || !argument.type().is_arithmetic())
+            continue;
+        auto converted = pointer_value(argument);
+        if (!converted)
+            return converted.failure();
+        if (Checked checked = check_narrowing(parameter.type, *converted);
+            !checked)
+            return checked.failure();
+    }
+    return made;
+}
+
 } // namespace cplusplus::sema2

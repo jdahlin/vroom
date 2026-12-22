@@ -242,7 +242,7 @@ Expression ExpressionRules::to_member_class(Expression object,
    a class X, the expression this is a prvalue of type "pointer to
    cv-qualifier-seq X" between the optional cv-qualifier-seq and the end
    of the function-definition, member-declarator, or declarator." */
-Analysed<Expression> ExpressionRules::this_expression(SyntaxElement at)
+Analysed<Expression> ExpressionRules::this_expression(Location at)
 {
     Optional<Function> function = context.enclosing_function();
     Optional<Class> class_ = context.enclosing_initializer_class();
@@ -270,7 +270,7 @@ Analysed<Expression> ExpressionRules::this_expression(SyntaxElement at)
    ([expr.ref]) using (*this) ([class.this]) as the postfix-expression to
    the left of the . operator."  The object `*this`, or clang's error
    where there is no `this` */
-Analysed<Expression> ExpressionRules::implicit_object(SyntaxElement at,
+Analysed<Expression> ExpressionRules::implicit_object(Location at,
                                                       Declaration member)
 {
     Optional<Function> function = context.enclosing_function();
@@ -296,6 +296,34 @@ Analysed<Expression> ExpressionRules::implicit_object(SyntaxElement at,
         return pointer.failure();
     return new (context)
         Indirection(at, *pointer, pointer->type().as_pointer()->pointee());
+}
+
+Analysed<Optional<Expression>>
+ExpressionRules::implied_object(Location at, const LookupResult &functions)
+{
+    Optional<Declaration> non_static;
+    for (Declaration d : functions) {
+        Optional<Function> f = d.as_function();
+        /* [temp.mem]/1: a member function template, by its pattern */
+        if (auto t = d.as_template())
+            if (auto pattern = t->pattern())
+                f = pattern->as_function();
+        if (f && f->object_class())
+            non_static = d;
+    }
+    if (!non_static)
+        return Optional<Expression>();
+    Optional<Class> class_ = context.enclosing_initializer_class();
+    if (auto function = context.enclosing_function())
+        class_ = function->object_class();
+    Declaration owner = *non_static->scope().owner();
+    if (!class_ || !(Declaration(*class_) == owner ||
+                     class_->derives_from(*owner.as_class())))
+        return Optional<Expression>();
+    auto object = implicit_object(at, *non_static);
+    if (!object)
+        return object.failure();
+    return Optional<Expression>(*object);
 }
 
 /* clang: "member reference base type 'int' is not a structure or union" */

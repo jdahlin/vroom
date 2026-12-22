@@ -86,15 +86,21 @@ TemplateRules::concept_satisfied(Template concept_,
     /* (the substitution copies `arguments` before it evaluates anything,
        so a scratch frame's span is read while it is valid) */
     return constraint_satisfied(*pattern->as_variable()->initializer(),
-                                concept_.depth(), arguments, at);
+                                concept_, arguments, at);
 }
 
-/* [temp.constr.constr]: whether `constraint`, of a template of `depth`, is
+/* [temp.constr.constr]: whether `constraint`, of the template `of`, is
    satisfied by `arguments` */
 Analysed<bool> TemplateRules::constraint_satisfied(
-    Expression constraint, uint16_t of_depth,
+    Expression constraint, Template of,
     CheckedSpan<const TemplateArgument> arguments, Location at)
 {
+    Specializations published(context);
+    if (auto known = published.satisfied(of, arguments))
+        return *known;
+    OwnedArray<TemplateArgument> asked;
+    for (TemplateArgument argument : arguments)
+        asked.append(argument);
     /* (a constraint whose check asks for itself; each level is a deep
        stack) */
     if (context.constraint_depth >= 64)
@@ -102,8 +108,12 @@ Analysed<bool> TemplateRules::constraint_satisfied(
                                "constraints nested this deeply");
     Restore<uint32_t> deeper(context.constraint_depth,
                              context.constraint_depth + 1);
-    Substitution substitution(context, at, of_depth, arguments);
-    return substitution.satisfied(constraint);
+    Substitution substitution(context, at, of.depth(), arguments);
+    (void)enclose(of, substitution);
+    auto result = substitution.satisfied(constraint);
+    if (result)
+        published.satisfied(of, {asked.data(), asked.size()}, *result);
+    return result;
 }
 
 Analysed<bool> Substitution::satisfied(Expression constraint)
@@ -262,7 +272,7 @@ Analysed<bool> Substitution::requirement(Expression pattern)
 Checked TemplateRules::constraints_hold(
     Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
 {
-    Optional<Expression> constraint = of.constraint();
+    Optional<Expression> constraint = origin(of).constraint();
     if (!constraint)
         return done;
     /* (kept: the evaluation may grow the caller's scratch frame, and the
@@ -271,8 +281,7 @@ Checked TemplateRules::constraints_hold(
     for (TemplateArgument argument : arguments)
         kept.append(argument);
     arguments = {kept.data(), kept.size()};
-    auto satisfied =
-        constraint_satisfied(*constraint, of.depth(), arguments, at);
+    auto satisfied = constraint_satisfied(*constraint, of, arguments, at);
     if (!satisfied)
         return satisfied.failure();
     if (*satisfied)

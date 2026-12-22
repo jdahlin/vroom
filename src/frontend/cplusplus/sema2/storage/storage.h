@@ -263,6 +263,8 @@ struct Storage {
             } of;
             bool alignof_;
             bool of_expression;
+            /* [expr.sizeof]/5: sizeof...(what), a pack */
+            bool pack = false;
         };
         /* Assignment: the object, its new value, and of a compound
            assignment the operator */
@@ -481,6 +483,9 @@ struct Storage {
         Optional<SpecializationIndex> specialization;
         /* [temp.inst]/1: the class its definition was instantiated from */
         Optional<DeclarationIndex> instantiation_pattern;
+        /* ... and of one from a partial specialization, the arguments
+           deduced for its parameters, a list ([temp.class.spec.mfunc]/1) */
+        Optional<SpecializationIndex> instantiation_arguments;
         /* [temp.inst]/2: its definition, instantiated (a specialization's) */
         Instantiation instantiation{};
         Explicitly explicitly{};
@@ -559,6 +564,10 @@ struct Storage {
         DeclarationIndex enumeration;
         /* [dcl.enum]/5: its type before the closing brace */
         FundamentalType initial{};
+        /* [temp.dep.constexpr]: a template's, known in its instantiations */
+        bool dependent = false;
+        /* a dependent one's constant-expression, if it has one */
+        Optional<ExpressionIndex> initializer;
         uint64_t value = 0;
     };
     struct TemplateRecord {
@@ -581,6 +590,10 @@ struct Storage {
         /* [temp.concept]/1: a concept (its pattern a bool variable whose
            initializer is the constraint-expression) */
         bool concept_ = false;
+        /* [temp.param]/1: a template template-parameter; `position` its
+           own, packed */
+        bool is_parameter = false;
+        uint32_t position = 0;
         /* [temp.constr.decl]/3: its associated constraints, one
            expression (a requires-clause's and type-constraints' joined by
            &&) */
@@ -607,12 +620,17 @@ struct Storage {
            (the same arguments may name one of each: f<int>(x), x
            dependent) */
         bool written = false;
+        /* [temp.constr.constr]: whether the constraints of its template
+           are satisfied by its arguments, once asked */
+        Optional<bool> satisfied;
         uint32_t hash = 0;
     };
     struct FunctionRecord {
         StoredType return_type;
         FunctionParameters parameters, definition_parameters;
         Optional<ScopeIndex> parameter_scope;
+        /* the first declaration after its definition */
+        Optional<DeclarationIndex> defined_before;
         ConstexprKind constexpr_kind{};
         Optional<StatementIndex> body;
         bool main = false;
@@ -663,6 +681,8 @@ struct Storage {
         bool constexpr_ = false;
         /* [dcl.inline]/3 */
         bool inline_ = false;
+        /* [temp.dep.constexpr]/2: its initializer is value-dependent */
+        bool dependent_value = false;
         /* [dcl.stc]/8: a data member declared mutable */
         bool mutable_ = false;
         StorageDuration duration{};

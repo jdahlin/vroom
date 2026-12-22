@@ -413,6 +413,32 @@ struct ViableOrder {
     }
 };
 
+Analysed<OverloadResolution::Taken> OverloadResolution::operands_taken()
+{
+    Taken taken = Taken::Not;
+    for (Function f : candidates) {
+        if (!viable_by_count(f))
+            continue;
+        bool viable = true;
+        bool exact = true;
+        uint32_t i = 0;
+        for (Parameter parameter : f.parameters()) {
+            if (i == arguments.size())
+                break;
+            auto sequence = ranking.implicit(arguments[i++], parameter.type);
+            if (!sequence)
+                return sequence.failure();
+            viable = viable && sequence->form != ConversionSequence::Form::Bad;
+            exact = exact && sequence->identity();
+        }
+        if (viable && exact)
+            return Taken::AsWritten;
+        if (viable)
+            taken = Taken::Converted;
+    }
+    return taken;
+}
+
 Analysed<Function> OverloadResolution::best_viable_function(
     ScratchFrame<ConversionSequence> &sequences)
 {

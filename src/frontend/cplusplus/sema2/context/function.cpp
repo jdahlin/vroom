@@ -84,6 +84,7 @@ void Function::define(Context &context, Statement body,
     record.body = body.index();
     record.definition_parameters = parameters;
     record.parameter_scope = parameter_scope.index();
+    record.defined_before = context.next_declaration();
 }
 
 void Function::mark_deleted(Context &context)

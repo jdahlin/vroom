@@ -102,6 +102,7 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
         auto ma = a.measured_operand();
         auto mb = b.measured_operand();
         if (a.measures_alignment() != b.measures_alignment() ||
+            a.counts_pack() != b.counts_pack() ||
             ma.has_value() != mb.has_value())
             return Equivalence::Different;
         if (ma)
@@ -149,6 +150,29 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
     default:
         return Equivalence::Unknown;
     }
+}
+
+/* [temp.over.link]/6: a template template-parameter's name is its
+   position, as another parameter's */
+static Equivalence equivalent_templates(Template a, Template b)
+{
+    if (Declaration(a) == Declaration(b))
+        return Equivalence::Same;
+    auto pa = a.parameter_position();
+    auto pb = b.parameter_position();
+    return same_if(pa && pb && *pa == *pb);
+}
+
+static Equivalence equivalent_arguments(const Context &context,
+                                        Specialization a, Specialization b)
+{
+    if (a.argument_count() != b.argument_count())
+        return Equivalence::Different;
+    Equivalence result = Equivalence::Same;
+    for (uint32_t i = 0; i < a.argument_count(); i++)
+        result =
+            both(result, equivalent(context, a.argument(i), b.argument(i)));
+    return result;
 }
 
 Equivalence equivalent(const Context &context, Type a, Type b)
@@ -220,12 +244,17 @@ Equivalence equivalent(const Context &context, Type a, Type b)
             return Equivalence::Different;
         return equivalent(context, na->qualifier, nb->qualifier);
     }
+    auto ea = a.as_pack_expansion();
+    auto eb = b.as_pack_expansion();
+    if (ea && eb)
+        return equivalent(context, *ea, *eb);
+    if (ea || eb)
+        return Equivalence::Different;
     auto da = a.as_dependent_decltype();
     auto db = b.as_dependent_decltype();
     if (da && db) {
-        Expression ea = context.expression(*da);
-        Expression eb = context.expression(*db);
-        return equivalent(context, ea, eb);
+        return equivalent(context, context.expression(*da),
+                          context.expression(*db));
     }
     if (da || db)
         return Equivalence::Different;
@@ -238,14 +267,8 @@ Equivalence equivalent(const Context &context, Type a, Type b)
         return Equivalence::Unknown;
     Specialization xa = context.specialization(*sa);
     Specialization xb = context.specialization(*sb);
-    if (!(Declaration(xa.of()) == Declaration(xb.of())) ||
-        xa.argument_count() != xb.argument_count())
-        return Equivalence::Different;
-    Equivalence result = Equivalence::Same;
-    for (uint32_t i = 0; i < xa.argument_count(); i++)
-        result =
-            both(result, equivalent(context, xa.argument(i), xb.argument(i)));
-    return result;
+    return both(equivalent_templates(xa.of(), xb.of()),
+                equivalent_arguments(context, xa, xb));
 }
 
 Equivalence equivalent(const Context &context, TemplateArgument a,
@@ -258,6 +281,12 @@ Equivalence equivalent(const Context &context, TemplateArgument a,
                           context.bound_type(b.type));
     if (a.kind == TemplateArgumentKind::Value)
         return same_if(a == b);
+    if (a.kind == TemplateArgumentKind::Template)
+        return equivalent_templates(context.named_template(a),
+                                    context.named_template(b));
+    if (a.kind == TemplateArgumentKind::Pack)
+        return equivalent_arguments(context, context.elements(a),
+                                    context.elements(b));
     return equivalent(context, context.expression(*a.dependent),
                       context.expression(*b.dependent));
 }

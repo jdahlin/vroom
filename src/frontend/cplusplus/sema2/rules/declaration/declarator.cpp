@@ -15,8 +15,10 @@
  *
  * ([dcl.meaning] is the meaning of a declarator)
  */
+#include "../../syntax/packs.h"
 #include "declarations.h"
 #include "../template/templates.h"
+#include "../../context/unexpanded.h"
 #include "../../context/expression-nodes.h"
 #include "../expression/expressions.h"
 #include "../basic/qualified-lookup.h"
@@ -234,7 +236,19 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
             return declarator(d.identifier(), *made, true);
         },
         [&](PackDeclaratorId d) -> Analysed<DeclaratorMeaning> {
-            return context.not_yet(d, "temp.variadic", "a pack declarator");
+            /* [dcl.fct]/21, [temp.param]/17: "declares a pack" of
+               parameters alone */
+            if (!pack_declarator)
+                return context.ill_formed(d, "temp.variadic",
+                                          "only function and template "
+                                          "parameters can be parameter "
+                                          "packs");
+            SyntaxElement id = syntax::pack_declarator_id(d);
+            return DeclaratorMeaning{.id = id,
+                                     .type = specified,
+                                     .function = false,
+                                     .parameters = {},
+                                     .pack = true};
         },
         [&](QualifiedId d) -> Analysed<DeclaratorMeaning> {
             /* (its nested-name-specifier is declarator_qualifier's, read
@@ -736,6 +750,11 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     }
     bool non_throwing = false;
     if (written.noexcept_specifier()) {
+        /* [basic.scope.param]/1: it may name a parameter, which this
+           analysis does not declare before the body */
+        ScratchFrame<syntax::ParameterDeclaration> parameters(context.scratch);
+        (void)syntax::parameter_declarations(SyntaxRef(written), &parameters);
+        Restore<bool> later(context.after_first_parameter, !parameters.empty());
         auto specified = noexcept_specifier(written.noexcept_specifier());
         if (!specified)
             return specified.failure();
@@ -765,15 +784,26 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
     ScratchFrame<syntax::ParameterDeclaration> declarations(context.scratch);
     bool variadic = syntax::parameter_declarations(written, &declarations);
     list.variadic = variadic;
+    SyntaxElement adjoining = syntax::adjoining_ellipsis(written);
+    uint32_t left = declarations.size();
     /* [basic.scope.param]: the parameters' names, one region */
     ScratchFrame<Name> names(context.scratch);
     Restore<bool> later(context.after_first_parameter, false);
     for (syntax::ParameterDeclaration declaration : declarations) {
-        if (Checked checked = parameter_declaration(declaration, list, names);
-            !checked) {
+        /* [dcl.fct]/22: an ellipsis at the end without a comma "is parsed
+           as part of the abstract-declarator if the type of the parameter
+           either names a template parameter pack that has not been
+           expanded or contains `auto`" */
+        bool pack = false;
+        if (--left == 0)
+            pack = static_cast<bool>(adjoining);
+        auto declared = parameter_declaration(declaration, list, names, pack);
+        if (!declared) {
             context.drop_parameters(list);
-            return checked.failure();
+            return declared.failure();
         }
+        if (pack && *declared)
+            list.variadic = false;
         context.after_first_parameter = !names.empty();
     }
     /* [dcl.fct]/4: "A parameter list consisting of a single unnamed
@@ -830,10 +860,50 @@ Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
     return value;
 }
 
-Checked
-DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
-                                        FunctionParameters &list,
-                                        ScratchFrame<Name> &names)
+/* [dcl.fct]/3, [temp.param]/1: the declarator or abstract-declarator of a
+   parameter: its type (a function declarator's the function type, its own
+   parameters' names gone with it, [basic.scope.param]: their region is the
+   declarator's), its declarator-id if it has one and whether it declares a
+   pack */
+Analysed<DeclaratorMeaning>
+DeclarationRules::parameter_declarator(SyntaxElement written, Type specified)
+{
+    if (syntax::PtrAbstractDeclarator::accepts(written.kind())) {
+        auto abstract = abstract_declarator(written, specified);
+        if (!abstract)
+            return abstract.failure();
+        return DeclaratorMeaning{.type = *abstract, .parameters = {}};
+    }
+    if (!syntax::Declarator::accepts(written.kind()))
+        return context.not_yet(written, syntax_kind_subclause(written.kind()),
+                               syntax_kind_name(written.kind()));
+    Restore<bool> packs(pack_declarator, true);
+    auto meaning = declarator(written, specified);
+    if (!meaning)
+        return meaning;
+    if (Checked checked = attributes(context, meaning->attributes,
+                                     AttributeSubject::Parameter);
+        !checked)
+        return checked.failure();
+    if (!meaning->function)
+        return meaning;
+    if (meaning->parameters.object_cv.any()) {
+        context.drop_parameters(meaning->parameters);
+        return context.not_yet(meaning->object_cv_written, "dcl.fct",
+                               "a function type with a cv-qualifier-seq");
+    }
+    DeclaratorMeaning made{
+        .id = meaning->id,
+        .type = context.function_type(meaning->type, meaning->parameters),
+        .parameters = {},
+        .pack = meaning->pack};
+    context.drop_parameters(meaning->parameters);
+    return made;
+}
+
+Analysed<bool> DeclarationRules::parameter_declaration(
+    syntax::ParameterDeclaration written, FunctionParameters &list,
+    ScratchFrame<Name> &names, bool adjoining)
 {
     /* [dcl.fct]/3: "The optional attribute-specifier-seq in a
        parameter-declaration appertains to the parameter" */
@@ -852,48 +922,17 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
                             SyntaxRef(written.decl_specifier_seq()))};
     syntax::ParameterDeclarationParts parts =
         syntax::parameter_declaration_parts(written);
-    if (parts.ellipsis) {
-        return context.not_yet(parts.ellipsis, "temp.variadic",
-                               "a function parameter pack");
-    }
     /* a declarator other than the identifier: its type and declarator-id
-       ([dcl.meaning]); an abstract-declarator is read below */
+       ([dcl.meaning]) */
     SyntaxElement id = parts.identifier;
-    /* [dcl.fct]/3: an abstract-declarator, a parameter with no name */
-    if (parts.declarator &&
-        syntax::PtrAbstractDeclarator::accepts(parts.declarator.kind())) {
-        auto abstract = abstract_declarator(parts.declarator, *type);
-        if (!abstract)
-            return abstract.failure();
-        parameter.type = *abstract;
-    } else if (parts.declarator) {
-        if (!syntax::Declarator::accepts(parts.declarator.kind()))
-            return context.not_yet(
-                parts.declarator,
-                syntax_kind_subclause(parts.declarator.kind()),
-                syntax_kind_name(parts.declarator.kind()));
-        auto meaning = declarator(parts.declarator, *type);
+    bool pack = static_cast<bool>(parts.ellipsis);
+    if (parts.declarator) {
+        auto meaning = parameter_declarator(parts.declarator, *type);
         if (!meaning)
             return meaning.failure();
-        if (Checked checked = attributes(context, meaning->attributes,
-                                         AttributeSubject::Parameter);
-            !checked)
-            return checked.failure();
-        /* a function declarator: the parameter's type is the function
-           type, its parameters' names gone with it ([basic.scope.param]:
-           their region is the declarator's) */
         parameter.type = meaning->type;
-        if (meaning->function && meaning->parameters.object_cv.any()) {
-            context.drop_parameters(meaning->parameters);
-            return context.not_yet(meaning->object_cv_written, "dcl.fct",
-                                   "a function type with a cv-qualifier-seq");
-        }
-        if (meaning->function) {
-            parameter.type =
-                context.function_type(meaning->type, meaning->parameters);
-            context.drop_parameters(meaning->parameters);
-        }
         id = meaning->id;
+        pack = pack || meaning->pack;
     }
     /* [dcl.fct]/5 (Context::adjusted_parameter).  The parameter's
        top-level cv-qualifiers stay on it, for the function body; the
@@ -901,6 +940,23 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
        cv-qualifiers", which ParameterList's comparison and the mangling
        read unqualified */
     parameter.type = context.adjusted_parameter(parameter.type);
+    /* [dcl.fct]/21: "A declarator-id or abstract-declarator containing an
+       ellipsis shall only be used in a parameter-declaration.  When it is
+       part of a parameter-declaration-clause, the parameter-declaration
+       declares a function parameter pack" ("whose type T contains"
+       a template parameter pack, else ill-formed): its type the expansion
+       of the declared one */
+    bool names_pack = has_unexpanded_pack(context, parameter.type);
+    if (!pack && adjoining && names_pack && !id)
+        pack = true;
+    if (pack && !names_pack)
+        return context.ill_formed(written, "dcl.fct",
+                                  "type '{}' of function parameter pack does "
+                                  "not contain any unexpanded parameter "
+                                  "packs",
+                                  parameter.type);
+    if (pack)
+        parameter.type = context.pack_expansion(parameter.type);
     if (id) {
         Name name = context.name(id);
         /* [basic.scope.declarative]/4: two parameters of one name are two
@@ -934,7 +990,7 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
         }
     }
     context.add_parameter(list, parameter);
-    return done;
+    return pack;
 }
 
 /* [ext:clang_vla] clang's and GCC's variable length array in C++: the

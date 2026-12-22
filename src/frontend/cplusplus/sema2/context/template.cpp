@@ -41,4 +41,26 @@ void Template::constrain(Context &context,
         record.trailing_requires_clause = head.trailing->index();
 }
 
+bool Context::is_dependent(const TemplateArgument &argument) const
+{
+    if (argument.expansion)
+        return true;
+    switch (argument.kind) {
+    case TemplateArgumentKind::Type:
+        return bound_type(argument.type).is_dependent();
+    case TemplateArgumentKind::Value:
+        return false;
+    case TemplateArgumentKind::Expression:
+        return true;
+    case TemplateArgumentKind::Template:
+        return named_template(argument).parameter_position().has_value();
+    case TemplateArgumentKind::Pack:
+        break;
+    }
+    bool dependent = false;
+    for (TemplateArgument element : elements(argument).arguments())
+        dependent = dependent || is_dependent(element);
+    return dependent;
+}
+
 } // namespace cplusplus::sema2

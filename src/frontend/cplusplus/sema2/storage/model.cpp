@@ -369,6 +369,13 @@ bool Expression::is_value_dependent() const
     case ExpressionKind::Conversion:
     case ExpressionKind::LvalueToRvalue:
         return operand().is_value_dependent();
+    /* [temp.dep.constexpr]/2 */
+    case ExpressionKind::Name:
+        if (auto variable = named().as_variable())
+            return variable->has_dependent_value();
+        return false;
+    case ExpressionKind::Enumerator:
+        return named().as_enumerator()->has_dependent_value();
     case ExpressionKind::Conditional:
         return condition().is_value_dependent() ||
                if_true().is_value_dependent() ||
@@ -384,7 +391,7 @@ bool Expression::is_value_dependent() const
        type-id )", "alignof ( type-id )" of a type-dependent expression or
        dependent type */
     case ExpressionKind::SizeOf:
-        return measured_type().is_dependent();
+        return counts_pack() || measured_type().is_dependent();
     /* [temp.dep.constexpr] ([impl.clang]): a type trait of a dependent
        type */
     case ExpressionKind::TypeTrait: {
@@ -654,6 +661,11 @@ ParameterList Function::definition_parameters() const
     return {*home, record().definition_parameters};
 }
 
+Optional<DeclarationIndex> Function::defined_before() const
+{
+    return record().defined_before;
+}
+
 Optional<Scope> Function::parameter_scope() const
 {
     return handle<Scope>(*home, record().parameter_scope);
@@ -891,6 +903,11 @@ Optional<Expression> Variable::initializer() const
     return handle<Expression>(*home, record().initializer);
 }
 
+bool Variable::has_dependent_value() const
+{
+    return record().dependent_value && is_potentially_constant();
+}
+
 uint64_t Expression::value() const
 {
     const Storage::ExpressionRecord &record = home->expressions[slot];
@@ -930,6 +947,11 @@ bool Expression::through_arrow() const
 bool Expression::measures_alignment() const
 {
     return home->expressions[slot].of(ExpressionKind::SizeOf).measured.alignof_;
+}
+
+bool Expression::counts_pack() const
+{
+    return home->expressions[slot].of(ExpressionKind::SizeOf).measured.pack;
 }
 
 Optional<Expression> Expression::measured_operand() const
@@ -1175,12 +1197,23 @@ DeclarationKind Template::templated() const
     return template_record(*home, slot).templated;
 }
 
-Optional<uint32_t> Template::trailing_pack() const
+Optional<uint32_t> Template::first_pack() const
 {
-    uint32_t count = parameter_count();
-    if (!count || !parameter(count - 1).pack)
+    uint32_t i = 0;
+    for (TemplateParameter p : parameters()) {
+        if (p.pack)
+            return i;
+        i++;
+    }
+    return none_value;
+}
+
+Optional<TemplateParameterPosition> Template::parameter_position() const
+{
+    const Storage::TemplateRecord &t = template_record(*home, slot);
+    if (!t.is_parameter)
         return none_value;
-    return count - 1;
+    return TemplateParameterPosition::unpacked(t.position);
 }
 
 uint32_t Template::parameter_count() const
@@ -1309,6 +1342,13 @@ Optional<Class> Class::instantiation_pattern() const
     return Declaration(*home, *pattern).as_class();
 }
 
+Specialization Class::instantiation_arguments() const
+{
+    if (auto deduced = record().instantiation_arguments)
+        return {*home, *deduced};
+    return *specialization();
+}
+
 Optional<Specialization> Class::specialization() const
 {
     auto s = record().specialization;
@@ -1404,6 +1444,8 @@ Optional<Declaration> Declaration::instantiated_from() const
         pattern = home->variables[detail.variable_record()].instantiated_from;
     else if (as_template())
         pattern = home->templates[detail.template_record()].instantiated_from;
+    else if (auto c = as_class(); c && !c->specialization())
+        pattern = home->classes[detail.class_record()].instantiation_pattern;
     if (!pattern)
         return none_value;
     return Declaration(*home, *pattern);
@@ -1613,6 +1655,30 @@ bool Class::default_constructor_is_implicit() const
     return constructor && constructor->is_defaulted();
 }
 
+/* [class.default.ctor]/1: a constructor template's specialization is a
+   default constructor where "each parameter that is not a function
+   parameter pack has a default argument (including the case of a
+   constructor with no parameters)" */
+bool Class::has_default_constructor_template() const
+{
+    for (Declaration d : members()) {
+        auto t = d.as_template();
+        if (!t || t->templated() != DeclarationKind::Function || !t->pattern())
+            continue;
+        Function f = *t->pattern()->as_function();
+        if (!f.is_constructor())
+            continue;
+        uint32_t needed = 0;
+        for (Parameter parameter : f.parameters())
+            needed +=
+                static_cast<uint32_t>(!parameter.default_argument &&
+                                      !parameter.type.as_pack_expansion());
+        if (needed == 0)
+            return true;
+    }
+    return false;
+}
+
 Optional<Function> Class::provided_destructor() const
 {
     auto declared = destructor();
@@ -1630,7 +1696,7 @@ Optional<Function> Class::provided_destructor() const
 bool Class::is_const_default_constructible() const
 {
     if (!default_constructor_is_implicit())
-        return static_cast<bool>(default_constructor());
+        return default_constructor() || has_default_constructor_template();
     uint32_t failing = 0;
     for (BaseClass base : bases())
         failing +=
@@ -1715,7 +1781,8 @@ Optional<Class> Class::primary_base() const
 
 bool Class::has_trivial_default_constructor() const
 {
-    return !record().nontrivial_default_constructor;
+    return default_constructor_is_implicit() &&
+           !record().nontrivial_default_constructor;
 }
 
 uint64_t Class::size() const
@@ -1895,6 +1962,34 @@ Optional<ExpressionIndex> Type::as_dependent_decltype() const
     return TypeInterner::expression_of_bound(r.bound);
 }
 
+Template Specialization::argument_template(uint32_t i) const
+{
+    return {*home, argument(i).template_index()};
+}
+
+Specialization Specialization::elements(uint32_t i) const
+{
+    return {*home, argument(i).pack()};
+}
+
+Type Type::pack_expansion(Storage &storage, Type pattern)
+{
+    CompoundTypeIndex made = storage.compound_types.intern(
+        {.kind = CompoundKind::PackExpansion, .element = pattern.stored()});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<Type> Type::as_pack_expansion() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    const CompoundTypeRecord &r = home->compound_types[*record];
+    if (r.kind != CompoundKind::PackExpansion)
+        return none_value;
+    return bound(*home, r.element);
+}
+
 Optional<TemplateParameterPosition> Type::as_template_parameter() const
 {
     auto record = stored_.compound_record();
@@ -1984,6 +2079,9 @@ Type Type::qualified_in(Storage &storage, Type type, CvQualifiers added)
     Type element = qualified_in(storage, array->element(), added);
     if (array->has_bound())
         return array_of(storage, element, array->bound());
+    if (array->has_dependent_bound())
+        return array_of_dependent_bound(storage, element,
+                                        array->dependent_bound());
     if (array->is_variable())
         return array_of_variable_bound(storage, element,
                                        array->variable_bound());
@@ -2379,6 +2477,22 @@ Type Enumerator::type() const
     if (e.is_defined())
         return Type::of_enumeration(e);
     return Type::fundamental(enumerator_record(*home, slot).initial);
+}
+
+bool Enumerator::has_dependent_value() const
+{
+    return enumerator_record(*home, slot).dependent;
+}
+
+FundamentalType Enumerator::initial_type() const
+{
+    return enumerator_record(*home, slot).initial;
+}
+
+Optional<Expression> Enumerator::initializer() const
+{
+    return handle<Expression>(*home,
+                              enumerator_record(*home, slot).initializer);
 }
 
 uint64_t Enumerator::value() const

@@ -314,7 +314,8 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
             return c->is_standard_layout();
         return object;
     case TypeTraitKind::IsPod:
-        return object && (!c || c->is_standard_layout());
+        return object && (!c || (c->has_trivial_default_constructor() &&
+                                 c->is_standard_layout()));
     /* [basic.types]/10: void, a scalar, a reference, an array of literal
        type, a literal class (of the model, its members' types are) */
     case TypeTraitKind::IsLiteral:

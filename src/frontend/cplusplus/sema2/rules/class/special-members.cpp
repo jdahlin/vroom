@@ -67,7 +67,7 @@ SpecialMemberRules::default_initialization(Class of, Type type, bool base)
 bool SpecialMemberRules::default_constructible(Class c)
 {
     if (!c.default_constructor_is_implicit())
-        return c.default_constructor().has_value();
+        return c.default_constructor() || c.has_default_constructor_template();
     return !uninitialized_subobject(c, {}, true);
 }
 

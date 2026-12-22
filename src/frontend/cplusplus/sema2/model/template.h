@@ -48,17 +48,27 @@ struct TemplateParameter {
     /* [temp.param]/4: a type-constraint's immediately-declared constraint
        (a concept-id, the parameter its first argument) */
     Optional<ExpressionIndex> type_constraint;
+    /* [temp.param]/1: a template template-parameter as a template of its
+       own parameters (Template::parameter_position), and its default */
+    Optional<DeclarationIndex> template_;
+    Optional<DeclarationIndex> default_template;
 };
 
 /* [temp.arg]/1: "There are three forms of template-argument,
    corresponding to the three forms of template-parameter: type, non-type
-   and template" (a template's not yet) */
+   and template" */
 enum class TemplateArgumentKind : uint8_t {
     Type,
     Value,
     /* [temp.dep.constexpr]: a value-dependent non-type argument, the
        expression in `dependent`, its parameter's type in `type` */
     Expression,
+    /* [temp.arg.template]: a class or alias template */
+    Template,
+    /* [temp.variadic]/3: a template parameter pack's elements, a list of
+       their own: a specialization's arguments are one for each of its
+       template's parameters */
+    Pack,
 };
 
 /* [temp.arg]: one template-argument: a type, or a non-type parameter's
@@ -74,8 +84,9 @@ struct TemplateArgument {
     /* a Type's type; a Value's type */
     StoredType type;
     uint32_t low = 0, high = 0;
-    /* [temp.variadic]/5: a pack expansion whose pattern is a template
-       parameter pack, `type` */
+    /* [temp.variadic]/5: a pack expansion, the rest its pattern (an
+       element of a Pack; at the top of a list, one whose elements are not
+       known to be one parameter's: the list is arranged when they are) */
     bool expansion = false;
     static TemplateArgument of_type(Type type)
     {
@@ -99,6 +110,26 @@ struct TemplateArgument {
     constexpr uint64_t value() const
     {
         return uint64_t{high} << 32 | low;
+    }
+    static TemplateArgument of_template(DeclarationIndex named)
+    {
+        return {.kind = TemplateArgumentKind::Template, .low = named.number};
+    }
+    /* a Template's template */
+    DeclarationIndex template_index() const
+    {
+        check_element(kind == TemplateArgumentKind::Template);
+        return DeclarationIndex::at(low - 1);
+    }
+    static TemplateArgument of_pack(SpecializationIndex elements)
+    {
+        return {.kind = TemplateArgumentKind::Pack, .low = elements.number};
+    }
+    /* a Pack's elements, the arguments of the list recorded there */
+    SpecializationIndex pack() const
+    {
+        check_element(kind == TemplateArgumentKind::Pack);
+        return SpecializationIndex::at(low - 1);
     }
     /* [temp.type]/2: "Two values are template-argument-equivalent if they
        are of the same type and ... have the same value" */
@@ -125,10 +156,11 @@ class Template : public Declaration
     /* [temp.param]: its template-parameters, in order */
     uint32_t parameter_count() const;
     TemplateParameter parameter(uint32_t i) const;
-    /* [temp.variadic]/1: where its template parameter pack is, when it is
-       the last parameter: a specialization's arguments from there on are
-       the pack's */
-    Optional<uint32_t> trailing_pack() const;
+    /* [temp.variadic]/1: where its first template parameter pack is */
+    Optional<uint32_t> first_pack() const;
+    /* [temp.param]/1: a template template-parameter's, its position in the
+       template-head that declares it */
+    Optional<TemplateParameterPosition> parameter_position() const;
     using Parameters =
         Positions<Template, TemplateParameter, &Template::parameter,
                   &Template::parameter_count>;
@@ -206,6 +238,9 @@ class Specialization : public Handle<SpecializationIndex>
     TemplateArgument argument(uint32_t i) const;
     /* its i-th argument's type (a type argument's, a value's type) */
     Type argument_type(uint32_t i) const;
+    /* its i-th argument, a Template's template; a Pack's elements */
+    Template argument_template(uint32_t i) const;
+    Specialization elements(uint32_t i) const;
     using Arguments =
         Positions<Specialization, TemplateArgument, &Specialization::argument,
                   &Specialization::argument_count>;

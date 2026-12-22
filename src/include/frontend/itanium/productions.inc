@@ -299,6 +299,9 @@ ITANIUM_TERMINAL(SpPackExpansionExpression, "sp")
 /* a unary fold: left and right */
 ITANIUM_TERMINAL(FlLeftFold, "fl")
 ITANIUM_TERMINAL(FrRightFold, "fr")
+/* a binary fold: left and right */
+ITANIUM_TERMINAL(FLBinaryLeftFold, "fL")
+ITANIUM_TERMINAL(FRBinaryRightFold, "fR")
 ITANIUM_TERMINAL(GsGlobalScope, "gs")
 ITANIUM_TERMINAL(PiParenthesizedInitializer, "pi")
 ITANIUM_TERMINAL(SrUnresolvedScope, "sr")

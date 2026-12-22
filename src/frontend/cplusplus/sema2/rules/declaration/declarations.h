@@ -11,6 +11,8 @@
 namespace cplusplus::sema2
 {
 
+class Substitution;
+
 class InitializationRules;
 
 /* [dcl.meaning]: what a declarator declares, so far a name or "D1 ( )", a
@@ -43,6 +45,8 @@ struct DeclaratorMeaning {
     }
     /* [dcl.fct]/2: `type` is a trailing-return-type's */
     bool trailing_return = false;
+    /* [dcl.fct]/21, [temp.param]/17: it declares a parameter pack */
+    bool pack = false;
 };
 
 /* [dcl.attr.grammar]/5: the attributes of the entity a declarator
@@ -86,6 +90,10 @@ class SimpleTypeKeywords
 struct EnumeratorValue {
     uint64_t value = 0;
     FundamentalType type = FundamentalType::Int;
+    /* [temp.dep.constexpr]: not known in a template, and what an
+       instantiation finds it from (none: the previous one's) */
+    bool dependent = false;
+    Optional<Expression> initializer = none_value;
 };
 
 /* [dcl.constexpr]: constexpr or consteval, or neither, and where it is
@@ -295,6 +303,8 @@ class DeclarationRules
        only a reference a typedef-name denotes) */
     Analysed<DeclaratorMeaning>
     declarator(SyntaxElement written, Type specified, bool composed = false);
+    Analysed<DeclaratorMeaning> parameter_declarator(SyntaxElement written,
+                                                     Type specified);
     Analysed<Type> ptr_operator(syntax::PtrOperator written, Type operand,
                                 bool composed);
     /* [dcl.array]: a noptr-declarator's `[ ]` suffixes, from `first` */
@@ -320,9 +330,12 @@ class DeclarationRules
     /* [except.spec]/2: whether it is non-throwing */
     Analysed<bool> noexcept_specifier(SyntaxElement written);
     Failed exception_specification_mismatch(SyntaxElement id, Function earlier);
-    Checked parameter_declaration(syntax::ParameterDeclaration written,
-                                  FunctionParameters &list,
-                                  ScratchFrame<Name> &names);
+    /* (`adjoining`: an ellipsis follows without a comma; whether it
+       declares a pack) */
+    Analysed<bool> parameter_declaration(syntax::ParameterDeclaration written,
+                                         FunctionParameters &list,
+                                         ScratchFrame<Name> &names,
+                                         bool adjoining);
     /* [dcl.fct.def.general]/2: a definition's parameters are complete */
     Checked parameters_complete(Function function);
     /* [dcl.decl]/3: one init-declarator of a declaration whose
@@ -416,6 +429,13 @@ class DeclarationRules
     Checked parameter_not_redeclared(SyntaxElement id);
     Checked controlling_not_redeclared(SyntaxElement id);
 
+  public:
+    /* [temp.inst]/3: a class template's member enumeration `pattern`,
+       declared in the current scope of a specialization */
+    Checked instantiate_enumeration(Substitution &substitution,
+                                    Enumeration pattern);
+
+  private:
     /* [namespace.def]/2, /5: the namespace a definition of this name
        extends, or a new one */
     Analysed<Namespace> namespace_named(SyntaxElement identifier, bool inline_);
@@ -576,9 +596,17 @@ class DeclarationRules
     Analysed<DataMember> data_member(SyntaxElement id, Type type,
                                      bool mutable_);
     /* [temp.param] */
-    Checked pack_expansion(SyntaxElement ellipsis,
-                           Optional<SyntaxElement> pattern,
-                           ScratchFrame<TemplateArgument> &out);
+    /* [temp.arg]: one template-argument, for `of`'s parameter `i` */
+    Checked template_argument(Template of, uint32_t i, SyntaxElement argument,
+                              bool unknown,
+                              ScratchFrame<TemplateArgument> &out);
+    Analysed<TemplateParameterKind> written_form(SyntaxElement argument);
+    /* [temp.arg.template]/1: the template a template-argument names */
+    Analysed<Template> template_template_argument(SyntaxElement written);
+    Checked
+    template_template_parameter(syntax::TypeParameter written,
+                                TemplateParameter parameter,
+                                ScratchFrame<TemplateParameter> *parameters);
     Checked default_arguments(syntax::TemplateHead written,
                               ScratchFrame<TemplateParameter> *parameters);
     Checked template_head(syntax::TemplateHead written,
@@ -626,8 +654,9 @@ class DeclarationRules
                         const ScratchFrame<TemplateParameter> &parameters,
                         const TemplateConstraints &constraints);
     /* [temp.over.link]/6 */
-    bool same_template_head(Template earlier,
-                            const ScratchFrame<TemplateParameter> &parameters);
+    Equivalence
+    same_template_head(Template earlier,
+                       const ScratchFrame<TemplateParameter> &parameters);
 
     /* [dcl.meaning]/1, [namespace.memdef]/2: the scope of the namespace a
        qualified declarator-id's nested-name-specifier nominates, which
@@ -644,6 +673,9 @@ class DeclarationRules
     /* the declaration being analysed has a qualified declarator-id, whose
        namespace analysis is in ([dcl.meaning]/1) */
     bool qualified_declarator = false;
+    /* [dcl.fct]/21: a parameter's declarator is read, which may declare a
+       pack */
+    bool pack_declarator = false;
     /* [class.ctor]/1: the declarator being analysed declares a
        constructor: its declarator-id names the constructors */
     bool constructor_declarator = false;

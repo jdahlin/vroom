@@ -106,6 +106,9 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
 
 /* clang: a specialization's `i`th template argument, "int", "3" (a
    value-dependent argument as "<expr>") */
+static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
+                            Specialization s);
+
 static void spell_argument(const Diagnostics &d, DiagnosticText &out,
                            Specialization s, uint32_t i)
 {
@@ -114,8 +117,6 @@ static void spell_argument(const Diagnostics &d, DiagnosticText &out,
     switch (argument.kind) {
     case TemplateArgumentKind::Type:
         spell(d, out, type, DiagnosticText());
-        if (argument.expansion)
-            out.append("...");
         break;
     case TemplateArgumentKind::Value: {
         uint64_t value = (uint64_t{argument.high} << 32) | argument.low;
@@ -132,6 +133,30 @@ static void spell_argument(const Diagnostics &d, DiagnosticText &out,
     case TemplateArgumentKind::Expression:
         out.append("<expr>");
         break;
+    case TemplateArgumentKind::Template:
+        d.append_qualified_name(out, s.argument_template(i));
+        break;
+    /* (its elements among the others, or as one: "<int, char>") */
+    case TemplateArgumentKind::Pack:
+        spell_arguments(d, out, s.elements(i));
+        break;
+    }
+    if (argument.expansion)
+        out.append("...");
+}
+
+static void spell_list(const Diagnostics &d, DiagnosticText &out,
+                       Specialization s, bool &first)
+{
+    for (uint32_t i = 0; i < s.argument_count(); i++) {
+        if (s.argument(i).kind == TemplateArgumentKind::Pack) {
+            spell_list(d, out, s.elements(i), first);
+            continue;
+        }
+        if (!first)
+            out.append(", ");
+        first = false;
+        spell_argument(d, out, s, i);
     }
 }
 
@@ -140,11 +165,8 @@ static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
                             Specialization s)
 {
     out.append("<");
-    for (uint32_t i = 0; i < s.argument_count(); i++) {
-        if (i)
-            out.append(", ");
-        spell_argument(d, out, s, i);
-    }
+    bool first = true;
+    spell_list(d, out, s, first);
     out.append(">");
 }
 
@@ -156,10 +178,10 @@ void Diagnostics::append_argument(DiagnosticText &out,
     for (uint32_t i = 0; i < s.argument_count(); i++) {
         if (i)
             out.append(", ");
-        uint32_t parameter = i;
-        if (Optional<uint32_t> pack = of.trailing_pack(); pack && i > *pack)
-            parameter = *pack;
-        if (auto name = of.parameter(parameter).name)
+        /* (a list not arranged among the parameters yet) */
+        if (i >= of.parameter_count())
+            break;
+        if (auto name = of.parameter(i).name)
             append_argument(out, *name);
         out.append(" = ");
         spell_argument(*this, out, s, i);
@@ -238,6 +260,9 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         size_t length = 0;
         const char *name = d.spelling(dependent->name, &length);
         out.append(name, length);
+    } else if (auto pattern = type.as_pack_expansion()) {
+        spell(d, out, *pattern, DiagnosticText());
+        out.append("...");
     } else if (type.as_dependent_decltype()) {
         out.append("decltype(<dependent>)");
     } else if (auto class_ = type.as_class()) {

@@ -8,8 +8,15 @@
 namespace cplusplus::sema2
 {
 
+static bool encodable_arguments(const Context &context,
+                                SpecializationIndex written, uint32_t from = 0);
+
 static bool encodable(const Context &context, TemplateArgument argument)
 {
+    if (argument.kind == TemplateArgumentKind::Pack)
+        return encodable_arguments(context, argument.pack());
+    if (argument.kind == TemplateArgumentKind::Template)
+        return true;
     if (!encodable(context, context.bound_type(argument.type)))
         return false;
     return argument.kind != TemplateArgumentKind::Expression ||
@@ -18,7 +25,7 @@ static bool encodable(const Context &context, TemplateArgument argument)
 
 /* (`from`: the arguments before it are not written) */
 static bool encodable_arguments(const Context &context,
-                                SpecializationIndex written, uint32_t from = 0)
+                                SpecializationIndex written, uint32_t from)
 {
     Specialization s = context.specialization(written);
     bool all = true;
@@ -55,6 +62,8 @@ bool encodable(const Context &context, Type type)
         return encodable_arguments(context, *written);
     if (auto name = unqualified.as_dependent_name())
         return encodable(context, name->qualifier);
+    if (auto pattern = unqualified.as_pack_expansion())
+        return encodable(context, *pattern);
     if (auto operand = unqualified.as_dependent_decltype())
         return encodable(context, context.expression(*operand));
     return false;

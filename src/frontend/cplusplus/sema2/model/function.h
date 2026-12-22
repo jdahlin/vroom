@@ -194,6 +194,9 @@ class Function : public Declaration
        ([basic.scope.param]/1), once it is defined */
     ParameterList definition_parameters() const;
     Optional<Scope> parameter_scope() const;
+    /* [temp.dep.candidate]/1: the first declaration its definition cannot
+       name */
+    Optional<DeclarationIndex> defined_before() const;
     /* [dcl.fct.def.general]/1: the function-body's compound-statement,
        once a definition gives it one */
     Optional<Statement> body() const;

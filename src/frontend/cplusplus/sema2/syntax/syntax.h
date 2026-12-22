@@ -675,6 +675,27 @@ inline bool parameter_declarations(SyntaxRef clause, Out *out)
     return variadic;
 }
 
+/* [dcl.fct]/22: the ellipsis of a clause that follows the last
+   parameter-declaration without a comma ({}: none) */
+inline SyntaxElement adjoining_ellipsis(SyntaxRef clause)
+{
+    SyntaxElement last;
+    for (SyntaxElement e : clause.elements()) {
+        if (e.is(PreprocessingOpOrPunc::RightParenthesis))
+            break;
+        if (e.is(PreprocessingOpOrPunc::Ellipsis) &&
+            !(!last || last.is(PreprocessingOpOrPunc::Comma) ||
+              last.is(PreprocessingOpOrPunc::LeftParenthesis)))
+            return e;
+        last = e;
+    }
+    if (last && !last.is_token() &&
+        ParameterDeclarationClause::accepts(last.kind()) &&
+        !ParameterDeclaration::accepts(last.kind()))
+        return adjoining_ellipsis(SyntaxRef(last));
+    return {};
+}
+
 /*
  * [dcl.fct]/3, [temp.param]/1: a parameter-declaration's parts after its
  * decl-specifier-seq: the declarator when it is an identifier, another
@@ -729,7 +750,8 @@ struct ExpandedTypeId {
 inline ExpandedTypeId expanded_type_id(SyntaxElement type_id)
 {
     ExpandedTypeId expanded{};
-    if (type_id.is_token())
+    /* (an expression's own ellipsis, a fold's or a call's, is not it) */
+    if (type_id.is_token() || !TypeId::accepts(type_id.kind()))
         return expanded;
     uint32_t parts = 0;
     for (SyntaxElement part : SyntaxRef(type_id).elements()) {
@@ -1451,6 +1473,8 @@ struct BaseSpecifierParts {
     /* [temp.names]: a class template's simple-template-id, in place of
        the identifier */
     SimpleTemplateId template_id;
+    /* [temp.variadic]/5.2: a pack expansion's */
+    SyntaxElement ellipsis;
     bool virtual_ = false, other = false;
 };
 inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
@@ -1488,7 +1512,7 @@ inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
                          k.keyword() == StandardKeyword::Private)
                     parts.access = k;
                 else if (k.is(PreprocessingOpOrPunc::Ellipsis))
-                    parts.other = true;
+                    parts.ellipsis = k;
             }
             parts.identifier = annotated.identifier();
             if (ClassOrDecltype named = annotated.class_or_decltype()) {
@@ -1502,7 +1526,8 @@ inline BaseSpecifierParts base_specifier_parts(SyntaxElement e)
     });
     return parts;
 }
-/* the base-specifiers of a base-clause, in order */
+/* the base-specifiers of a base-clause, in order, each with the ellipsis
+   after it */
 template <typename Out> void base_specifiers(BaseClause clause, Out *out)
 {
     if (SyntaxElement one = clause.identifier()) {
@@ -1510,13 +1535,23 @@ template <typename Out> void base_specifiers(BaseClause clause, Out *out)
         return;
     }
     BaseSpecifierList list = clause.base_specifier_list();
+    auto in_list = [&](SyntaxRef many) {
+        BaseSpecifierParts parts;
+        for (SyntaxElement e : many.elements()) {
+            if (e.is(PreprocessingOpOrPunc::Comma)) {
+                out->append(parts);
+                parts = {};
+            } else if (e.is(PreprocessingOpOrPunc::Ellipsis)) {
+                parts.ellipsis = e;
+            } else {
+                parts = base_specifier_parts(e);
+            }
+        }
+        out->append(parts);
+    };
     list.visit(Overloaded{
         [&](BaseSpecifierList one) { out->append(base_specifier_parts(one)); },
-        [&](BaseSpecifiers many) {
-            for (SyntaxElement e : many.elements())
-                if (!e.is(PreprocessingOpOrPunc::Comma))
-                    out->append(base_specifier_parts(e));
-        },
+        [&](BaseSpecifiers many) { in_list(many); },
     });
 }
 

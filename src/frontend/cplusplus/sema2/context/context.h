@@ -229,6 +229,20 @@ class Context : public Diagnostics
     bool after_first_parameter = false;
     /* [temp.inst]/16: the instantiations being made, one inside another */
     uint32_t instantiation_depth = 0;
+    /* [temp.deduct]/8, [temp.friend]/1: the template whose declaration is
+       being substituted into, or written: names are used from it, for a
+       class it is a friend of */
+    Optional<Declaration> access_as;
+    /* [class.access]/6: names of a template-head that are not accessible,
+       unless the template declared after it is a friend; collected while
+       `defer_access` */
+    struct DeferredAccess {
+        Location at;
+        Declaration member;
+        Class naming;
+    };
+    OwnedArray<DeferredAccess> deferred_access;
+    bool defer_access = false;
     /* [temp.constr.atomic]: the satisfaction checks under way */
     uint32_t constraint_depth = 0;
     /* [expr.const]: a condition that is manifestly constant-evaluated is
@@ -349,6 +363,12 @@ class Context : public Diagnostics
     Template
     declare_template(Location at, Name name, DeclarationKind templated,
                      const ScratchFrame<TemplateParameter> &parameters);
+    /* [temp.param]/1: a template template-parameter of `position`, of
+       these parameters of its own */
+    Template declare_template_parameter(
+        Location at, Name name,
+        const ScratchFrame<TemplateParameter> &parameters,
+        TemplateParameterPosition position);
     /* [temp.class.spec]/1: a partial specialization of `primary`,
        `written` its template-id, with these parameters; no lookup finds
        it (the primary is found), its pattern is set as a template's */
@@ -359,11 +379,26 @@ class Context : public Diagnostics
         Template primary, Location at, Type written,
         const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.dep.temp]: an argument of a dependent type, or value-dependent */
-    bool is_dependent(const TemplateArgument &argument) const
+    bool is_dependent(const TemplateArgument &argument) const;
+    /* [temp.variadic]/3: a Pack argument's elements */
+    Specialization elements(const TemplateArgument &pack) const
     {
-        return argument.kind == TemplateArgumentKind::Expression ||
-               (argument.kind == TemplateArgumentKind::Type &&
-                bound_type(argument.type).is_dependent());
+        return {storage, pack.pack()};
+    }
+    /* [temp.arg.template]: a Template argument's template */
+    Template named_template(const TemplateArgument &argument) const
+    {
+        return {storage, argument.template_index()};
+    }
+    /* the template a template template-parameter is */
+    Template parameter_template(const TemplateParameter &parameter) const
+    {
+        return {storage, *parameter.template_};
+    }
+    /* [temp.variadic]/5: the expansion of `pattern` */
+    Type pack_expansion(Type pattern)
+    {
+        return Type::pack_expansion(storage, pattern);
     }
     /* [temp.inst]/3: `made`, a member of a class template specialization,
        is instantiated from the template's member `pattern` */
@@ -389,7 +424,7 @@ class Context : public Diagnostics
        parameters of `from`, the pattern's member template, and `pattern`,
        its declaration with the class's arguments substituted */
     Template declare_member_template(Location at, Name name, Template from,
-                                     Declaration pattern);
+                                     Optional<Declaration> pattern);
     /* [temp.explicit]/2: the functions explicit instantiation definitions
        and explicit specializations define, in the order declared (their
        state is the function's: Function::explicitly) */
@@ -419,8 +454,11 @@ class Context : public Diagnostics
     /* [namespace.udecl]/1: `target`'s name in the current scope, which
        lookup finds as `target` */
     Declaration declare_using(Location at, Declaration target);
-    Enumerator declare_enumerator(Location at, Name name, Enumeration of,
-                                  FundamentalType initial, uint64_t value);
+    Enumerator
+    declare_enumerator(Location at, Name name, Enumeration of,
+                       FundamentalType initial, uint64_t value,
+                       bool dependent = false,
+                       Optional<Expression> initializer = none_value);
     /* [dcl.enum]/5: the enumeration is complete at its closing brace, of
        what `completed` says */
     void define_enumeration(Enumeration defined,

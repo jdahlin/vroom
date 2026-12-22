@@ -64,6 +64,10 @@ class Mangler
     void template_args(Specialization specialization,
                        Optional<Template> constrained = none_value,
                        uint32_t from = 0);
+    void template_arg(TemplateArgument argument);
+    /* a template template-argument's or -parameter's name */
+    void template_name(Template of);
+    void template_parameter(TemplateParameterPosition position);
     /* [impl.clang]: a type-constraint: <name> [<template-args>] */
     void concept_name(Expression constraint);
     void expr_primary(Type of, uint64_t value);
@@ -78,6 +82,7 @@ class Mangler
     void qualifier_levels(Scope region, uint8_t levels);
     void member_access(Expression object, Name name, bool arrow);
     void dependent(Expression e);
+    void fold(Expression e);
     void written_cast(WrittenCast written, Type to);
     void requires_expression(Expression e);
     void measured(Expression e);
@@ -133,6 +138,8 @@ class Mangler
         bool is_type = false;
         DeclarationIndex declaration;
         StoredType type;
+        /* a template template-parameter's name */
+        Optional<TemplateParameterPosition> parameter;
     };
     OwnedArray<Candidate> candidates;
 };

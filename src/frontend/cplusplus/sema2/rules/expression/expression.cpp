@@ -62,9 +62,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         [&](LambdaExpression e) -> Result {
             return context.not_yet(e, "expr.prim.lambda", "a lambda");
         },
-        [&](FoldExpression e) -> Result {
-            return context.not_yet(e, "expr.prim.fold", "a fold-expression");
-        },
+        [&](FoldExpression e) -> Result { return fold_expression(e); },
         [&](RequiresExpression e) -> Result { return requires_expression(e); },
         /* [expr.compound] */
         [&](PostfixOperation e) -> Result { return postfix_operation(e); },
@@ -199,7 +197,7 @@ Analysed<Expression> ExpressionRules::variable_template_id(
     /* [temp.names]/8: a concept-id is a bool prvalue, its satisfaction */
     if (of->is_concept()) {
         Type bool_ = Type::fundamental(FundamentalType::Bool);
-        if (dependent)
+        if (dependent || in_constraint)
             return new (context) VariableTemplateIdNode(
                 written, bool_,
                 Specializations(context).written(*of, given.span()),
@@ -286,7 +284,8 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
        (*this).name, named in the object's class ([class.access.base]/5,
        [class.protected]/1) */
     if (auto data_member = found.first()->as_data_member()) {
-        auto object = implicit_object(identifier, *data_member);
+        auto object =
+            implicit_object(context.location(identifier), *data_member);
         if (!object)
             return object.failure();
         if (auto naming = object->type().as_class(); unqualified && naming)
@@ -428,7 +427,22 @@ ExpressionRules::made_dependent(Location at, DependentForm form, uint8_t op,
 }
 
 /* the punctuator of a unary operator */
-static PreprocessingOpOrPunc unary_token(SyntaxElement op)
+PreprocessingOpOrPunc ExpressionRules::unary_token(UnaryOperator op)
+{
+    switch (op) {
+    case UnaryOperator::Plus:
+        return PreprocessingOpOrPunc::Plus;
+    case UnaryOperator::Minus:
+        return PreprocessingOpOrPunc::Minus;
+    case UnaryOperator::Not:
+        return PreprocessingOpOrPunc::Exclamation;
+    case UnaryOperator::Complement:
+        return PreprocessingOpOrPunc::Tilde;
+    }
+    VBUG("a unary operator of no punctuator");
+}
+
+static PreprocessingOpOrPunc written_unary_token(SyntaxElement op)
 {
     static constexpr std::array tokens = {
         PreprocessingOpOrPunc::Plus,        PreprocessingOpOrPunc::Minus,
@@ -444,7 +458,7 @@ static PreprocessingOpOrPunc unary_token(SyntaxElement op)
    later) */
 Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
 {
-    if (written.of_type() || written.of_expression())
+    if (written.of_type() || written.of_expression() || written.sizeof_pack())
         return size_or_alignment(written);
     SyntaxElement op = syntax::unary_operator(written);
     bool star = op.is(PreprocessingOpOrPunc::Star);
@@ -476,14 +490,14 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
        functions, then the operator is assumed to be the built-in
        operator" (sema2 declares no operator function yet: none is
        viable) */
-    if (operand->type().as_class()) {
-        auto called =
-            overloaded_operator(op, unary_token(op), *operand, none_value);
+    if (may_overload(*operand)) {
+        auto called = overloaded_operator(op, written_unary_token(op), *operand,
+                                          none_value);
         if (!called)
             return called.failure();
         if (*called)
             return **called;
-        if (star)
+        if (star && operand->type().as_class())
             return context.ill_formed(op, "expr.unary.op",
                                       "indirection requires pointer operand "
                                       "('{}' invalid)",
@@ -559,18 +573,19 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
        function, or none: with no conversion function, no built-in
        candidate takes it ([over.unary]/1: "@x" as "x.operator@()" or
        "operator@(x)") */
-    if (operand->type().as_class()) {
+    if (may_overload(*operand)) {
         SyntaxElement token = syntax::unary_operator(written);
-        auto called = overloaded_operator(token, unary_token(token), *operand,
-                                          none_value);
+        auto called = overloaded_operator(token, written_unary_token(token),
+                                          *operand, none_value);
         if (!called)
             return called.failure();
         if (*called)
             return **called;
-        return context.ill_formed(token, "expr.unary.op",
-                                  "invalid argument type '{}' to unary "
-                                  "expression",
-                                  operand->type());
+        if (operand->type().as_class())
+            return context.ill_formed(token, "expr.unary.op",
+                                      "invalid argument type '{}' to unary "
+                                      "expression",
+                                      operand->type());
     }
     return unary_values(context.location(syntax::unary_operator(written)), op,
                         *operand);
@@ -638,7 +653,7 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
         return id_expression(token);
     switch (token.keyword()) {
     case StandardKeyword::This:
-        return this_expression(token);
+        return this_expression(context.location(token));
     case StandardKeyword::Nullptr:
     case StandardKeyword::True:
     case StandardKeyword::False:

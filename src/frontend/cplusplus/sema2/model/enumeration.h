@@ -64,6 +64,12 @@ class Enumerator : public Declaration
     Type type() const;
     /* [dcl.enum]/2: its value, in its type's representation */
     uint64_t value() const;
+    /* [temp.dep.constexpr]: its value depends on a template parameter; by
+       its initializer, or (none) by the enumerator before it */
+    bool has_dependent_value() const;
+    /* [dcl.enum]/5: its type before the closing brace */
+    FundamentalType initial_type() const;
+    Optional<Expression> initializer() const;
 };
 
 /* an enumeration's enumerators: consecutive declarations, each the next

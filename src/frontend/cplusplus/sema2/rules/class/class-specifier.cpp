@@ -230,6 +230,35 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                    "an explicit instantiation of this type");
         return *type->as_class();
     }
+    /* [dcl.type.elab]/1: "class-key nested-name-specifier_opt template_opt
+       simple-template-id" and the qualified identifier: the class it
+       names */
+    NestedNameSpecifier nested = written.nested_name_specifier();
+    SimpleTemplateId template_id = written.simple_template_id();
+    if (key && !declaration_alone && !written.attribute_specifier_seq() &&
+        (nested || template_id)) {
+        SyntaxElement id = written.identifier();
+        if (template_id)
+            id = template_id.template_id().name();
+        Analysed<Type> type = Failed{Failure::Diagnosed};
+        if (nested)
+            type = type_named_in(nested, id, template_id, true);
+        else
+            type = template_id_type(template_id);
+        if (!type)
+            return type.failure();
+        auto named = type->as_class();
+        if (!named)
+            return context.not_yet(written, "dcl.type.elab",
+                                   "an elaborated-type-specifier of a "
+                                   "dependent type");
+        if ((*key == ClassKey::Union) != (named->key() == ClassKey::Union))
+            return context.ill_formed(syntax::class_key(written),
+                                      "dcl.type.elab",
+                                      "a class-key that does not agree with "
+                                      "the class's declaration");
+        return *named;
+    }
     if (!key || (written.attribute_specifier_seq() && !declaration_alone) ||
         written.nested_name_specifier() || written.simple_template_id() ||
         !written.identifier())
@@ -262,6 +291,14 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                 return *named;
             }
     }
+    /* [basic.scope.pdecl]/7.2: "the identifier is declared in the smallest
+       namespace or block scope that contains the declaration" */
+    Scope around = context.scope();
+    if (!declaration_alone)
+        while (around.kind() != ScopeKind::Namespace && !around.is_block() &&
+               around.enclosing())
+            around = *around.enclosing();
+    EnteredScope in(context, around);
     return class_named(syntax::class_key(written), written.identifier(), *key,
                        false);
 }
@@ -298,10 +335,11 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
     }
     /* [class.name]/2: a class name may be hidden by a variable or function
        of its name in its scope */
-    if (!earlier && (previous->as_function() || previous->as_variable()))
+    if (!earlier && (previous->as_function() || previous->as_variable() ||
+                     previous->as_enumerator() || previous->as_data_member()))
         return context.not_yet(id, "class.name",
-                               "a class and a variable or function of one "
-                               "name");
+                               "a class and a variable, function, enumerator "
+                               "or data member of one name");
     if (!earlier)
         return context.ill_formed(id, "basic.scope.declarative",
                                   "redefinition as a different kind of "
@@ -366,6 +404,19 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
         auto base_type = base_class_type(parts);
         if (!base_type)
             return base_type.failure();
+        /* [temp.variadic]/5.2: "In a base-specifier-list; the pattern is a
+           base-specifier." */
+        bool packs = has_unexpanded_pack(context, *base_type);
+        if (parts.ellipsis && !packs)
+            return context.ill_formed(parts.ellipsis, "temp.variadic",
+                                      "pack expansion does not contain any "
+                                      "unexpanded parameter packs");
+        if (!parts.ellipsis && packs)
+            return context.ill_formed(named_at, "temp.variadic",
+                                      "base type contains an unexpanded "
+                                      "parameter pack");
+        if (parts.ellipsis)
+            base_type = context.pack_expansion(*base_type);
         if (base_type->is_dependent()) {
             dependent.append({.type = base_type->stored(),
                               .where = context.location(parts.at),
@@ -427,23 +478,39 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
 Analysed<Type>
 DeclarationRules::base_class_type(const syntax::BaseSpecifierParts &parts)
 {
-    if (parts.template_id) {
-        if (parts.nested_name_specifier)
-            return context.not_yet(parts.template_id, "class.derived",
-                                   "a qualified template-id as a base");
+    SyntaxElement identifier = parts.identifier;
+    if (parts.template_id)
+        identifier = parts.template_id.template_id().name();
+    /* [temp.res]/5: "A qualified name used as the name in a
+       class-or-decltype ... is implicitly assumed to name a type" */
+    if (parts.nested_name_specifier) {
+        auto named =
+            type_named_in(NestedNameSpecifier(parts.nested_name_specifier),
+                          identifier, parts.template_id, true);
+        if (!named)
+            return named.failure();
+        if (named->is_dependent())
+            return *named;
+    } else if (parts.template_id)
         return template_id_type(parts.template_id);
-    }
-    if (!parts.nested_name_specifier) {
+    else {
         auto looked_up = NameLookup(context).unqualified(
-            context.name(parts.identifier), parts.identifier);
+            context.name(identifier), identifier);
         if (!looked_up)
             return looked_up.failure();
-        if (auto found = looked_up->first();
-            found &&
+        auto found = looked_up->first();
+        if (found &&
             found->as_template_parameter() == TemplateParameterKind::Type)
             return context.template_parameter_type(
                 *found->template_parameter_position());
+        if (found)
+            if (auto aliased = found->as_type_alias();
+                aliased && aliased->is_dependent())
+                return *aliased;
     }
+    if (parts.template_id)
+        return type_named_in(NestedNameSpecifier(parts.nested_name_specifier),
+                             identifier, parts.template_id, true);
     auto base = base_class(parts);
     if (!base)
         return base.failure();
@@ -1203,7 +1270,16 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
     /* (a dependent type is complete or not in each specialization) */
     if (Checked made = TemplateRules(context).complete(type); !made)
         return made.failure();
-    if (!type.is_complete() && !type.is_dependent())
+    /* (a member class's member of the class template around it, whose
+       specialization is complete where the member class's is) */
+    Type element = type;
+    while (auto array = element.as_array())
+        element = array->element();
+    bool around = false;
+    if (auto c = element.as_class())
+        around = Declaration(*c).scope().is_template_parameters() &&
+                 !(context.scope().owner() == Declaration(*c));
+    if (!type.is_complete() && !type.is_dependent() && !around)
         return context.ill_formed(id, "class.mem",
                                   "a data member of an incomplete type");
     Name name = context.name(id);

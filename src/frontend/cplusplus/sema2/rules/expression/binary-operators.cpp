@@ -56,7 +56,7 @@ static constexpr std::array binary_spellings = {
 };
 
 /* the operator a punctuator spells, of the expression's form */
-static Optional<BinaryOperator> binary_operator(SyntaxElement op)
+Optional<BinaryOperator> ExpressionRules::binary_operator(SyntaxElement op)
 {
     for (const Spelling &s : binary_spellings)
         if (op.is(s.punctuator))
@@ -65,7 +65,7 @@ static Optional<BinaryOperator> binary_operator(SyntaxElement op)
 }
 
 /* the punctuator of the operator, its primary spelling */
-static PreprocessingOpOrPunc binary_token(BinaryOperator op)
+PreprocessingOpOrPunc ExpressionRules::binary_token(BinaryOperator op)
 {
     for (const Spelling &s : binary_spellings)
         if (s.op == op)
@@ -119,13 +119,14 @@ Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
             at, DependentForm::Binary, static_cast<uint8_t>(op), left, right))
         return *dependent;
     /* [over.match.oper]/2 (below) */
-    if (left.type().as_class() || right.type().as_class()) {
+    if (may_overload(left) || may_overload(right)) {
         auto called = overloaded_operator(at, binary_token(op), left, right);
         if (!called)
             return called.failure();
         if (*called)
             return **called;
-        return invalid_operands(at, left, right);
+        if (left.type().as_class() || right.type().as_class())
+            return invalid_operands(at, left, right);
     }
     return binary_values(context.location(at), op, left, right);
 }

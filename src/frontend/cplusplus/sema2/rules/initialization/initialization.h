@@ -153,6 +153,11 @@ class InitializationRules
     Analysed<Expression> list_initialize(Type destination, BracedInitList list,
                                          bool copy = false);
 
+    /* ... from the list's elements analysed already (an instantiation's):
+       of none, or of one that is no element of an aggregate's */
+    Analysed<Expression> list_values(Type destination, Location at,
+                                     const ScratchFrame<Expression> &values);
+
   private:
     /* [dcl.init.list]/3: a class's object from the braced-init-list's
        `items` (written at `at`) */

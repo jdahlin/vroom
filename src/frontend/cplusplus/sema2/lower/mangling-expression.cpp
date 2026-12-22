@@ -348,10 +348,54 @@ void Mangler::dependent(Expression e)
         operands(e);
         writer.write(itanium::Terminal::EEnd);
         return;
+    /* "<expression> ::= sp <expression>  # expression...", a pack
+       expansion */
+    case DependentForm::Expansion:
+        writer.write(itanium::Terminal::SpPackExpansionExpression);
+        break;
+    case DependentForm::Fold:
+        fold(e);
+        return;
     case DependentForm::Initialize:
         VBUG("an initialization in a signature");
     }
     operands(e);
+}
+
+/*
+ *     <expression> ::= fl <binary operator-name> <expression>   # (... operator expression), unary left fold
+ *                  ::= fr <binary operator-name> <expression>   # (expression operator ...), unary right fold
+ *                  ::= fL <binary operator-name> <expression> <expression>   # (expression operator ... operator expression), binary left fold
+ *                  ::= fR <binary operator-name> <expression> <expression>
+ */
+void Mangler::fold(Expression e)
+{
+    FoldOperator operation = FoldOperator::unpacked(e.dependent_operator());
+    bool binary = e.operand_count() > 1;
+    if (binary && operation.left)
+        writer.write(itanium::Terminal::FLBinaryLeftFold);
+    else if (binary)
+        writer.write(itanium::Terminal::FRBinaryRightFold);
+    else if (operation.left)
+        writer.write(itanium::Terminal::FlLeftFold);
+    else
+        writer.write(itanium::Terminal::FrRightFold);
+    if (operation.form == DependentForm::Logical)
+        writer.write(logical_of(operation.op == 1));
+    else if (operation.form == DependentForm::Comma)
+        writer.write(itanium::OperatorName::CmComma);
+    else if (operation.form == DependentForm::Binary)
+        writer.write(operator_of(static_cast<BinaryOperator>(operation.op)));
+    else if (operation.op == 0)
+        writer.write(itanium::OperatorName::ASAssign);
+    else
+        writer.write(assignment_of(static_cast<uint8_t>(operation.op - 1)));
+    /* (as written: a binary left fold's other operand first) */
+    if (binary && operation.left)
+        expression(e.operand(1));
+    expression(e.operand(0));
+    if (binary && !operation.left)
+        expression(e.operand(1));
 }
 
 void Mangler::written_cast(WrittenCast written, Type to)
@@ -421,6 +465,16 @@ void Mangler::measured(Expression e)
         return;
     }
     auto operand = e.measured_operand();
+    /* "::= sZ <template-param>  # sizeof...(T), size of a template
+       parameter pack", "::= sZ <function-param>" */
+    if (e.counts_pack()) {
+        writer.write(itanium::Terminal::SZSizeofPack);
+        if (operand)
+            expression(*operand);
+        else
+            type(e.measured_type());
+        return;
+    }
     if (operand) {
         if (e.measures_alignment())
             writer.write(itanium::Terminal::AzAlignofExpression);

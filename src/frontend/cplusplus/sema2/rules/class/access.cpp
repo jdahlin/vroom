@@ -29,7 +29,9 @@ static Optional<Class> member_class(Declaration member)
 
 AccessRules::Site AccessRules::here() const
 {
-    return {.scope = context.scope(), .function = context.enclosing_function()};
+    return {.scope = context.scope(),
+            .function = context.enclosing_function(),
+            .template_ = context.access_as};
 }
 
 /* [temp.friend]/1: a friend template befriends its specializations */
@@ -61,7 +63,8 @@ bool AccessRules::in_member_or_friend(const Site &r, Class n) const
         if (auto owner = s->owner(); owner && befriends(n, *owner))
             return true;
     }
-    return r.function && befriends(n, *r.function);
+    return (r.function && befriends(n, *r.function)) ||
+           (r.template_ && befriends(n, *r.template_));
 }
 
 /* [class.access.base]/1: "If a class is declared to be a base class
@@ -219,6 +222,11 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
         object = naming;
     if (named_accessible(here(), member, naming, object))
         return done;
+    if (context.defer_access) {
+        context.deferred_access.append(
+            {.at = at, .member = member, .naming = naming});
+        return done;
+    }
     auto access = as_member_of(naming, owner, declared);
     if (access && declared == MemberAccess::Protected &&
         *access == MemberAccess::Protected &&

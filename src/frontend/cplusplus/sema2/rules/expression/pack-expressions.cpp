@@ -1,0 +1,153 @@
+/*
+ * pack-expressions.cpp: the expressions that name packs
+ * ([temp.variadic]/5): an expansion in an initializer-list, a
+ * fold-expression ([expr.prim.fold]) and sizeof... ([expr.sizeof]/5), as
+ * dependent expressions an instantiation makes the elements of
+ * (rules/template/pack-expansion.cpp).
+ */
+#include "../../syntax/packs.h"
+#include "../../context/expression-nodes.h"
+#include "../../context/unexpanded.h"
+#include "../basic/name-lookup.h"
+#include "expressions.h"
+
+namespace cplusplus::sema2
+{
+
+/* [temp.variadic]/5: `pattern` ..., an element of an expression-list; /8:
+   "The pattern of a pack expansion shall name one or more packs that are
+   not expanded by a nested pack expansion" */
+Analysed<Expression> ExpressionRules::pack_expansion(SyntaxElement ellipsis,
+                                                     Expression pattern)
+{
+    if (!has_unexpanded_pack(context, pattern))
+        return context.ill_formed(ellipsis, "temp.variadic",
+                                  "pack expansion does not contain any "
+                                  "unexpanded parameter packs");
+    const Expression operand[] = {pattern};
+    return made_dependent(pattern.where(), DependentForm::Expansion, 0, operand,
+                          none_value);
+}
+
+/* [expr.prim.fold]/1: a fold-operator (none: not analysed) */
+static Optional<FoldOperator> fold_operator(SyntaxElement op)
+{
+    if (op.is(PreprocessingOpOrPunc::AmpersandAmpersand))
+        return FoldOperator{.form = DependentForm::Logical, .op = 1};
+    if (op.is(PreprocessingOpOrPunc::BarBar))
+        return FoldOperator{.form = DependentForm::Logical, .op = 0};
+    if (op.is(PreprocessingOpOrPunc::Comma))
+        return FoldOperator{.form = DependentForm::Comma};
+    if (auto binary = ExpressionRules::binary_operator(op))
+        return FoldOperator{.form = DependentForm::Binary,
+                            .op = static_cast<uint8_t>(*binary)};
+    return ExpressionRules::assignment_fold(op);
+}
+
+/*
+ * [expr.prim.fold]/1:
+ *
+ *     fold-expression:
+ *         ( cast-expression fold-operator ... )
+ *         ( ... fold-operator cast-expression )
+ *         ( cast-expression fold-operator ... fold-operator cast-expression )
+ */
+Analysed<Expression> ExpressionRules::fold_expression(FoldExpression written)
+{
+    SyntaxElement op;
+    ScratchFrame<SyntaxElement> parts(context.scratch);
+    bool ellipsis_first = syntax::fold_parts(written, &parts);
+    ScratchFrame<SyntaxElement> operands(context.scratch);
+    for (SyntaxElement e : parts) {
+        if (fold_operator(e) || e.is(PreprocessingOpOrPunc::DotStar) ||
+            e.is(PreprocessingOpOrPunc::ArrowStar))
+            op = e;
+        else
+            operands.append(e);
+    }
+    Optional<FoldOperator> found;
+    if (op)
+        found = fold_operator(op);
+    if (!found || operands.empty() || operands.size() > 2)
+        return context.not_yet(written, "expr.prim.fold",
+                               "this fold-expression");
+    FoldOperator operation = *found;
+    ScratchFrame<Expression> values(context.scratch);
+    for (SyntaxElement operand : operands) {
+        auto value = expression(operand);
+        if (!value)
+            return value.failure();
+        values.append(*value);
+    }
+    /* /3: "In a binary fold, op1 and op2 shall be the same fold-operator,
+       and either e1 shall contain an unexpanded pack or e2 shall contain
+       an unexpanded pack, but not both.  If e2 contains an unexpanded
+       pack, the expression is called a binary left fold." */
+    operation.left = ellipsis_first;
+    if (values.size() == 2) {
+        bool first = has_unexpanded_pack(context, values[0]);
+        bool second = has_unexpanded_pack(context, values[1]);
+        if (first && second)
+            return context.ill_formed(written, "expr.prim.fold",
+                                      "binary fold expression has unexpanded "
+                                      "parameter packs in both operands");
+        operation.left = second;
+        if (second) {
+            Expression pattern = values[1];
+            values.set(1, values[0]);
+            values.set(0, pattern);
+        }
+    }
+    if (!has_unexpanded_pack(context, values[0]))
+        return context.ill_formed(written, "expr.prim.fold",
+                                  "pack expansion does not contain any "
+                                  "unexpanded parameter packs");
+    return made_dependent(context.location(written), DependentForm::Fold,
+                          operation.packed(), values.span(), none_value);
+}
+
+/* [expr.sizeof]/5: "The identifier in a sizeof... expression shall name a
+   pack"; /6: "a prvalue of type std::size_t" */
+Analysed<Expression> ExpressionRules::sizeof_pack(SyntaxElement written,
+                                                  SyntaxElement identifier)
+{
+    Name name = context.name(identifier);
+    auto found = NameLookup(context).unqualified(name, identifier);
+    if (!found)
+        return found.failure();
+    auto named = found->first();
+    Type size = Type::fundamental(context.size_type());
+    Location at = context.location(written);
+    if (named) {
+        if (auto kind = named->as_template_parameter()) {
+            TemplateParameter parameter = named->template_parameter();
+            Type of = context.template_parameter_type(parameter.position);
+            if (parameter.pack && *kind == TemplateParameterKind::Type)
+                return new (context) PackCount(at, size, none_value, of);
+            if (parameter.pack) {
+                Expression value = new (context) TemplateParameterValueNode(
+                    identifier, parameter, context.bound_type(parameter.type));
+                return new (context) PackCount(at, size, value, value.type());
+            }
+        }
+        auto variable = named->as_variable();
+        if (variable && variable->type().as_pack_expansion()) {
+            Expression value =
+                new (context) VariableName(identifier, *variable);
+            return new (context) PackCount(at, size, value, value.type());
+        }
+        if (auto t = named->as_template(); t && t->parameter_position())
+            return context.not_yet(written, "expr.sizeof",
+                                   "sizeof... of a template template-parameter "
+                                   "pack");
+    }
+    if (!named)
+        return context.ill_formed(identifier, "basic.lookup.unqual",
+                                  "use of undeclared identifier '{}'", name);
+    return context.ill_formed(identifier, "expr.sizeof",
+                              "'{}' does not refer to the name of a parameter "
+                              "pack",
+                              name);
+}
+
+} // namespace cplusplus::sema2

@@ -266,6 +266,10 @@ class VariableName : public ExpressionNode
   private:
     static Type referred(Type type)
     {
+        /* ([temp.variadic]/5: a function parameter pack's name is of its
+           pattern's type) */
+        if (auto pattern = type.as_pack_expansion())
+            type = *pattern;
         if (auto reference = type.as_reference())
             return reference->referred();
         return type;
@@ -459,6 +463,18 @@ struct SizeOf : ExpressionNode {
     {
         if (operand)
             record.payload.measured.of.operand = operand->index();
+    }
+};
+
+/* [expr.sizeof]/5: the elements of a pack counted, at instantiation: a
+   template parameter pack's `measured`, or a function parameter pack's or
+   non-type template parameter pack's name `operand` */
+struct PackCount : SizeOf {
+    template <class At>
+    PackCount(At at, Type result, Optional<Expression> operand, Type measured)
+        : SizeOf(at, result, 0, false, operand, measured)
+    {
+        record.payload.measured.pack = true;
     }
 };
 

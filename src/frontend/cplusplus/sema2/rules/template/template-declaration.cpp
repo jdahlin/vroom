@@ -19,6 +19,7 @@
 #include "../initialization/initialization.h"
 #include "../basic/name-lookup.h"
 #include "templates.h"
+#include "../class/access.h"
 #include "../../context/encodable.h"
 #include "../../context/specializations.h"
 #include <algorithm>
@@ -27,10 +28,48 @@
 namespace cplusplus::sema2
 {
 
+/* [class.access]/6: the names of a template-head are used by the template
+   the declaration declares, known after it (a friend's head may name
+   private members): the ones not accessible to others checked again at
+   the end of the declaration */
+class DeferredHeadAccess
+{
+  public:
+    explicit DeferredHeadAccess(Context &context)
+        : context(context), before(context.access_as),
+          first(context.deferred_access.size())
+    {
+        context.defer_access = true;
+    }
+    DeferredHeadAccess(const DeferredHeadAccess &) = delete;
+    DeferredHeadAccess &operator=(const DeferredHeadAccess &) = delete;
+    void collected()
+    {
+        context.defer_access = false;
+    }
+    ~DeferredHeadAccess()
+    {
+        context.defer_access = false;
+        for (uint32_t i = first; i < context.deferred_access.size(); i++) {
+            Context::DeferredAccess one = context.deferred_access[i];
+            (void)AccessRules(context).accessible(one.at, one.member,
+                                                  one.naming);
+        }
+        context.deferred_access.resize(first);
+        context.access_as = before;
+    }
+
+  private:
+    Context &context;
+    Optional<Declaration> before;
+    uint32_t first;
+};
+
 void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
 {
     Restore<bool> collecting(context.collecting_obligations, true);
     context.obligations.clear();
+    DeferredHeadAccess access(context);
     ScratchFrame<TemplateParameter> parameters(context.scratch);
     if (!template_head(written.template_head(), &parameters))
         return;
@@ -40,6 +79,7 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
                                context.template_parameter_scope(parameters));
     if (!default_arguments(written.template_head(), &parameters))
         return;
+    access.collected();
     TemplateConstraints constraints;
     if (!head_constraints(written.template_head(), parameters, constraints))
         return;
@@ -101,6 +141,7 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
     }
     Restore<bool> collecting(context.collecting_obligations, true);
     context.obligations.clear();
+    DeferredHeadAccess access(context);
     ScratchFrame<TemplateParameter> parameters(context.scratch);
     if (!template_head(written.template_head(), &parameters))
         return none_value;
@@ -108,6 +149,7 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
                                context.template_parameter_scope(parameters));
     if (!default_arguments(written.template_head(), &parameters))
         return none_value;
+    access.collected();
     TemplateConstraints constraints;
     if (!head_constraints(written.template_head(), parameters, constraints))
         return none_value;
@@ -525,9 +567,29 @@ DeclarationRules::default_arguments(syntax::TemplateHead written,
                     syntax::type_parameter_parts(t).default_argument;
                 if (!given)
                     return done;
-                Analysed<Type> type = type_id(given);
+                if (t.template_head()) {
+                    auto named = template_template_argument(given);
+                    if (!named)
+                        return named.failure();
+                    Template own = context.parameter_template(parameter);
+                    auto matches = TemplateRules(context).template_matches(
+                        own, *named, context.location(given));
+                    if (!matches)
+                        return matches.failure();
+                    if (!*matches)
+                        return context.ill_formed(
+                            given, "temp.arg.template",
+                            "template template argument has different "
+                            "template parameters than its corresponding "
+                            "template template parameter");
+                    parameter.default_template = named->index();
+                    return done;
+                }
+                Analysed<Type> type = Failed{Failure::Diagnosed};
                 if (given.is_token())
                     type = simple_type_specifier(given);
+                else
+                    type = type_id(given);
                 if (!type)
                     return type.failure();
                 parameter.default_type = type->stored();
@@ -595,10 +657,6 @@ Checked
 DeclarationRules::type_parameter(syntax::TypeParameter written,
                                  ScratchFrame<TemplateParameter> *parameters)
 {
-    if (written.template_head()) {
-        return context.not_yet(written, "temp.param",
-                               "a template template-parameter");
-    }
     TemplateParameter parameter{.kind = TemplateParameterKind::Type,
                                 .name = none_value,
                                 .where = context.location(written),
@@ -608,12 +666,17 @@ DeclarationRules::type_parameter(syntax::TypeParameter written,
                                 .default_argument = none_value};
     syntax::TypeParameterParts parts = syntax::type_parameter_parts(written);
     parameter.pack = parts.pack;
+    parameter.position.pack = parts.pack;
     if (parts.identifier) {
         parameter.name = context.name(parts.identifier);
         parameter.where = context.location(parts.identifier);
     }
     if (parts.default_argument)
         parameter.default_argument = context.location(parts.default_argument);
+    if (written.template_head()) {
+        parameter.kind = TemplateParameterKind::Template;
+        return template_template_parameter(written, parameter, parameters);
+    }
     parameters->append(parameter);
     return done;
 }
@@ -665,16 +728,31 @@ Checked DeclarationRules::non_type_parameter(
                                 .default_argument = none_value};
     syntax::ParameterDeclarationParts parts =
         syntax::parameter_declaration_parts(written);
-    SyntaxElement refused = parts.declarator;
-    if (parts.ellipsis)
-        refused = parts.ellipsis;
-    if (refused) {
-        return context.not_yet(refused, "dcl.decl",
-                               "this declarator of a template-parameter");
+    SyntaxElement id = parts.identifier;
+    bool pack = static_cast<bool>(parts.ellipsis);
+    if (parts.declarator) {
+        EnteredScope earlier(context, region);
+        auto meaning = parameter_declarator(parts.declarator, *type);
+        if (!meaning)
+            return meaning.failure();
+        type = meaning->type;
+        id = meaning->id;
+        pack = pack || meaning->pack;
     }
-    if (parts.identifier) {
-        parameter.name = context.name(parts.identifier);
-        parameter.where = context.location(parts.identifier);
+    /* /10: "A non-type template-parameter of type 'array of T' or of
+       function type T is adjusted to be of type 'pointer to T'" */
+    type = context.adjusted_parameter(*type);
+    /* [temp.variadic]/2, [temp.param]/17: a pack whose type names packs is
+       their expansion, one parameter for each element */
+    if (has_unexpanded_pack(context, *type))
+        return context.not_yet(written, "temp.param",
+                               "a non-type template-parameter whose type "
+                               "names a pack");
+    parameter.pack = pack;
+    parameter.position.pack = pack;
+    if (id) {
+        parameter.name = context.name(id);
+        parameter.where = context.location(id);
     }
     if (parts.default_argument)
         parameter.default_argument = context.location(parts.default_argument);
@@ -1075,6 +1153,7 @@ Analysed<Template> DeclarationRules::template_named(
                                                      templated, parameters);
         declared.constrain(context, constraints);
         context.redeclare_template(declared, parameters, definition);
+        context.access_as = declared;
         return declared;
     }
     auto earlier = previous->as_template();
@@ -1083,7 +1162,7 @@ Analysed<Template> DeclarationRules::template_named(
         return context.ill_formed(id, "basic.scope.declarative",
                                   "redefinition as a different kind of "
                                   "entity");
-    if (!same_template_head(*earlier, parameters))
+    if (same_template_head(*earlier, parameters) != Equivalence::Same)
         return context.not_yet(id, "temp.over.link",
                                "a redeclaration with another template-head");
     /* [temp.over.link]/6: its constraints too (the first declaration's
@@ -1111,6 +1190,7 @@ Analysed<Template> DeclarationRules::template_named(
                                       "a template parameter given a default "
                                       "argument twice");
     context.redeclare_template(*earlier, parameters, definition);
+    context.access_as = *earlier;
     return *earlier;
 }
 
@@ -1175,6 +1255,7 @@ Analysed<Template> DeclarationRules::function_template_named(
             context.location(id), name, DeclarationKind::Function, parameters);
         declared.constrain(context, constraints);
         context.redeclare_template(declared, parameters, definition);
+        context.access_as = declared;
         context.set_obligations(declared);
         return declared;
     }
@@ -1195,6 +1276,7 @@ Analysed<Template> DeclarationRules::function_template_named(
                                       "a template parameter given a default "
                                       "argument twice");
     context.redeclare_template(*earlier, parameters, definition);
+    context.access_as = *earlier;
     return *earlier;
 }
 
@@ -1208,39 +1290,39 @@ Equivalence DeclarationRules::equivalent_function_template(
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
 {
-    if (!same_template_head(earlier, parameters))
-        return Equivalence::Different;
+    Equivalence heads = same_template_head(earlier, parameters);
+    if (heads == Equivalence::Different)
+        return heads;
     Optional<Declaration> pattern = earlier.pattern();
     if (!pattern || !pattern->as_function())
         return Equivalence::Different;
     Function f = *pattern->as_function();
-    return TemplateRules(context).equivalent(
-        FunctionSignature{.returns = f.return_type(),
-                          .parameters = f.parameters(),
-                          .object = f.object_qualifiers(),
-                          .constraints = earlier.constraints()},
-        FunctionSignature{.returns = meaning.type,
-                          .parameters =
-                              context.parameter_list(meaning.parameters),
-                          .object = meaning.parameters.object_cv,
-                          .constraints = constraints});
-}
-
-/* [temp.over.link]/6: "corresponding template-parameters are equivalent"
-   (kind and pack alone so far: a non-type parameter's type is int) */
-static bool equivalent_parameters(TemplateParameter a, TemplateParameter b)
-{
-    return a.kind == b.kind && a.pack == b.pack;
+    return both(
+        heads, TemplateRules(context).equivalent(
+                   FunctionSignature{.returns = f.return_type(),
+                                     .parameters = f.parameters(),
+                                     .object = f.object_qualifiers(),
+                                     .constraints = earlier.constraints()},
+                   FunctionSignature{
+                       .returns = meaning.type,
+                       .parameters = context.parameter_list(meaning.parameters),
+                       .object = meaning.parameters.object_cv,
+                       .constraints = constraints}));
 }
 
 /* [temp.over.link]/6: "Two template-heads are equivalent if their
    template-parameter-lists have the same length, corresponding
    template-parameters are equivalent" */
-bool DeclarationRules::same_template_head(
+Equivalence DeclarationRules::same_template_head(
     Template earlier, const ScratchFrame<TemplateParameter> &parameters)
 {
-    return std::ranges::equal(parameters, earlier.parameters(),
-                              equivalent_parameters);
+    if (earlier.parameter_count() != parameters.size())
+        return Equivalence::Different;
+    Equivalence result = Equivalence::Same;
+    for (uint32_t i = 0; i < parameters.size(); i++)
+        result = both(result, TemplateRules(context).equivalent(
+                                  earlier.parameter(i), parameters[i]));
+    return result;
 }
 
 } // namespace cplusplus::sema2

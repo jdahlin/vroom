@@ -33,14 +33,17 @@ class Variable;
 struct TemplateParameterPosition {
     uint16_t depth = 0;
     uint16_t index = 0;
+    /* [temp.variadic]/1: of a template parameter pack */
+    bool pack = false;
     constexpr uint32_t packed() const
     {
-        return uint32_t{depth} << 16 | index;
+        return uint32_t{depth} << 16 | uint32_t{pack} << 15 | index;
     }
     static constexpr TemplateParameterPosition unpacked(uint32_t packed)
     {
         return {.depth = static_cast<uint16_t>(packed >> 16),
-                .index = static_cast<uint16_t>(packed & 0xffff)};
+                .index = static_cast<uint16_t>(packed & 0x7fff),
+                .pack = (packed >> 15 & 1) != 0};
     }
     friend constexpr bool operator==(TemplateParameterPosition,
                                      TemplateParameterPosition) = default;

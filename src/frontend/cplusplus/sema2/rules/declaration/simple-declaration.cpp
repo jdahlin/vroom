@@ -781,7 +781,9 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        extern declaration of a specialization's object instantiates
        nothing: an explicit specialization may still follow) */
     if (defines)
-        if (Checked made = TemplateRules(context).complete(type); !made)
+        if (Checked made =
+                TemplateRules(context).complete(type, context.location(id));
+            !made)
             return made.failure();
     if (defines && !type.is_complete() && !type.is_dependent() &&
         !(initializer && type.as_array()))

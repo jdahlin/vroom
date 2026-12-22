@@ -23,40 +23,60 @@ Equivalence TemplateRules::equivalent(TemplateArgument a, TemplateArgument b)
     return sema2::equivalent(context, a, b);
 }
 
-bool TemplateRules::equivalent_parameters(Template a, Template b)
+/* [temp.over.link]/6: "Two template-parameters are equivalent under the
+   following conditions": the same kind, both packs or neither, "if they
+   declare non-type template parameters, they have equivalent types", "if
+   they declare template template parameters, their template parameters
+   are equivalent" */
+Equivalence TemplateRules::equivalent(TemplateParameter a, TemplateParameter b)
+{
+    if (a.kind != b.kind || a.pack != b.pack)
+        return Equivalence::Different;
+    if (a.template_ && b.template_)
+        return equivalent_parameters(
+            context.named_template(TemplateArgument::of_template(*a.template_)),
+            context.named_template(
+                TemplateArgument::of_template(*b.template_)));
+    if (a.kind == TemplateParameterKind::NonType)
+        return equivalent(context.bound_type(a.type),
+                          context.bound_type(b.type));
+    return Equivalence::Same;
+}
+
+Equivalence TemplateRules::equivalent_parameters(Template a, Template b)
 {
     if (a.parameter_count() != b.parameter_count())
-        return false;
+        return Equivalence::Different;
+    Equivalence result = Equivalence::Same;
     for (uint32_t i = 0; i < a.parameter_count(); i++)
-        if (a.parameter(i).kind != b.parameter(i).kind ||
-            a.parameter(i).pack != b.parameter(i).pack)
-            return false;
-    return true;
+        result = both(result, equivalent(a.parameter(i), b.parameter(i)));
+    return result;
 }
 
 /* [temp.over.link]/7: "Two function templates are equivalent if they are
    declared in the same scope, have the same name, have equivalent
    template-heads, and have return types, parameter lists, and trailing
-   requires-clauses (if any) that are equivalent"; /6: a template-head's
-   parameters by kind and pack (a non-type parameter's type is int) */
+   requires-clauses (if any) that are equivalent" */
 Equivalence TemplateRules::equivalent(Template a, Template b)
 {
-    if (!equivalent_parameters(a, b))
-        return Equivalence::Different;
+    Equivalence heads = equivalent_parameters(a, b);
+    if (heads == Equivalence::Different)
+        return heads;
     Optional<Declaration> pa = a.pattern();
     Optional<Declaration> pb = b.pattern();
     if (!pa || !pb || !pa->as_function() || !pb->as_function())
         return Equivalence::Different;
     Function fa = *pa->as_function();
     Function fb = *pb->as_function();
-    return equivalent(FunctionSignature{.returns = fa.return_type(),
-                                        .parameters = fa.parameters(),
-                                        .object = fa.object_qualifiers(),
-                                        .constraints = a.constraints()},
-                      FunctionSignature{.returns = fb.return_type(),
-                                        .parameters = fb.parameters(),
-                                        .object = fb.object_qualifiers(),
-                                        .constraints = b.constraints()});
+    return both(heads,
+                equivalent(FunctionSignature{.returns = fa.return_type(),
+                                             .parameters = fa.parameters(),
+                                             .object = fa.object_qualifiers(),
+                                             .constraints = a.constraints()},
+                           FunctionSignature{.returns = fb.return_type(),
+                                             .parameters = fb.parameters(),
+                                             .object = fb.object_qualifiers(),
+                                             .constraints = b.constraints()}));
 }
 
 /* [temp.over.link]/6: "if either template-head has a requires-clause,

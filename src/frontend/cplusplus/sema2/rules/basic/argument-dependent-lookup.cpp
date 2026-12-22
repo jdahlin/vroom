@@ -98,10 +98,41 @@ void ArgumentDependentLookup::associate_class(Class c)
     namespaces.append(members);
     for (BaseClass base : c.bases())
         associate_class(base.base);
+    if (auto specialization = c.specialization())
+        associate_arguments(*specialization);
     Scope region = c.scope();
     while (region.kind() != ScopeKind::Namespace)
         region = *region.enclosing();
     NameLookup::associated_namespace(region, namespaces);
+}
+
+/* [basic.lookup.argdep]/2: a class template specialization's associated
+   namespaces and entities also include "the namespaces and entities
+   associated with the types of the template arguments provided for
+   template type parameters (excluding template template parameters)",
+   "the namespaces of which any template template arguments are members;
+   and the classes of which any member templates used as template
+   template arguments are members" */
+void ArgumentDependentLookup::associate_arguments(Specialization list)
+{
+    for (uint32_t i = 0; i < list.argument_count(); i++) {
+        TemplateArgument argument = list.argument(i);
+        if (argument.kind == TemplateArgumentKind::Type) {
+            associate(context.bound_type(argument.type));
+        } else if (argument.kind == TemplateArgumentKind::Pack) {
+            associate_arguments(context.elements(argument));
+        } else if (argument.kind == TemplateArgumentKind::Template) {
+            Scope region = context.named_template(argument).scope();
+            if (region.kind() == ScopeKind::Class) {
+                if (auto of = region.owner()->as_class())
+                    associate_class(*of);
+                continue;
+            }
+            while (region.kind() != ScopeKind::Namespace)
+                region = *region.enclosing();
+            NameLookup::associated_namespace(region, namespaces);
+        }
+    }
 }
 
 Optional<Declaration> ArgumentDependentLookup::next()

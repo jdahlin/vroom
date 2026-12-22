@@ -200,6 +200,9 @@ enum class CompoundKind : uint8_t {
        operand depends on a parameter at all too, [temp.deduct]/8):
        `bound` its operand's expression, as VariableLengthArray's */
     DependentDecltype,
+    /* [temp.variadic]/5: a pack expansion, `element` its pattern: a
+       function parameter pack's type ([dcl.fct]/21) */
+    PackExpansion,
     /* (not a type: one link of a parameter-type-list, its element the
        parameter's type and `bound` the next link plus one, so equal
        lists intern to one link) */
@@ -284,6 +287,9 @@ class Type
     /* [temp.type]/4: decltype(`operand`), of a dependent operand */
     static Type dependent_decltype(Storage &storage, ExpressionIndex operand);
     Optional<ExpressionIndex> as_dependent_decltype() const;
+    /* [temp.variadic]/5: the expansion of `pattern`; the pattern of one */
+    static Type pack_expansion(Storage &storage, Type pattern);
+    Optional<Type> as_pack_expansion() const;
     struct DependentNameParts;
     Optional<DependentNameParts> as_dependent_name() const;
     /* [temp.dep.type]/7: a dependent type: a template parameter, or a

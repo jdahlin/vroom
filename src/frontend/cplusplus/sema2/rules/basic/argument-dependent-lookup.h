@@ -37,6 +37,7 @@ class ArgumentDependentLookup
        class scope among the namespaces: its hidden friends are searched,
        /4.3); not yet the class of which it is a member */
     void associate_class(Class c);
+    void associate_arguments(Specialization list);
 
     Context &context;
     Name name;

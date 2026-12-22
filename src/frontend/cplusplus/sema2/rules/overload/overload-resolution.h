@@ -46,6 +46,10 @@ class OverloadResolution
     {
         return !candidates.empty();
     }
+    /* [over.match.oper]/3.3: whether a candidate takes the operands (of
+       no class): none does, one as they are, or converted alone */
+    enum class Taken : uint8_t { Not, Converted, AsWritten };
+    Analysed<Taken> operands_taken();
     /* the call's closing parenthesis and its arguments as written, where
        clang reports a lone member function's argument count */
     void written(Location parenthesis, const ScratchFrame<SyntaxElement> &list)
