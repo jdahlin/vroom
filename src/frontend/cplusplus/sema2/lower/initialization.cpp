@@ -26,7 +26,22 @@ bool Lowering::trivially_destructible(Type type)
     while (auto array = type.as_array())
         type = array->element();
     auto c = type.as_class();
-    return !c || !c->has_nontrivial_destructor();
+    if (!c || !c->has_nontrivial_destructor())
+        return true;
+    /* [impl.clang]: a constexpr destructor with an empty body, of a class
+       with no base and no member that is destroyed, is no code: neither a
+       function, nor a call, nor a registration */
+    auto declared = c->destructor();
+    if (!declared || declared->constexpr_kind() != ConstexprKind::Constexpr ||
+        declared->is_virtual() || !declared->body())
+        return false;
+    if (!c->bases().empty() || !declared->body()->statements().empty())
+        return false;
+    for (Declaration d : c->members())
+        if (auto member = d.as_data_member();
+            member && !trivially_destructible(member->type()))
+            return false;
+    return true;
 }
 
 /* the initializer leaves nothing but zero bytes: elements it repeats are

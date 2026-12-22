@@ -520,8 +520,13 @@ Checked DeclarationRules::explicitly_instantiated_function(
             if (auto found = target.find(context.name(meaning->id)))
                 member = found->as_variable();
         if (member && member->instantiated_from() &&
-            member->type() == meaning->type)
+            member->type() == meaning->type) {
+            SymbolAttributes asked;
+            asked.visibility = specifiers.effects.symbol.visibility;
+            if (!(asked == SymbolAttributes()))
+                member->add_symbol_attributes(context, asked);
             return explicitly_instantiated_member(*member, definition);
+        }
         return context.not_yet(meaning->id, "temp.explicit",
                                "an explicit instantiation of a variable");
     }
@@ -557,6 +562,11 @@ Checked DeclarationRules::explicitly_instantiated_function(
     /* [temp.expl.spec]/7: one explicitly specialized is as it is */
     if (chosen->explicitly() == Explicitly::Specialized)
         return done;
+    /* [ext:gnu_attributes]: its visibility over the template's */
+    SymbolAttributes asked;
+    asked.visibility = specifiers.effects.symbol.visibility;
+    if (!(asked == SymbolAttributes()))
+        chosen->add_symbol_attributes(context, asked);
     TemplateRules templates(context);
     Specializations published(context);
     if (!definition) {

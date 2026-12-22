@@ -7,4 +7,5 @@ _ZL9leave_gnui local
 _ZN7Counted5leaveEv weak comdat
 _ZN7Counted5valueEv weak comdat
 _ZN7CountedD2Ev weak comdat
+__clang_call_terminate weak comdat hidden
 main global

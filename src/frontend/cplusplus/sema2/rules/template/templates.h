@@ -564,6 +564,7 @@ class Substitution
        error trapped, [temp.deduct]/8) */
     Analysed<Optional<Expression>> trapped(Expression pattern);
     Analysed<Statement> declaration_statement(Statement pattern);
+    Checked initialized(Variable instance, Expression value);
     Analysed<Expression> dependent_new(Expression pattern);
     Analysed<Optional<Statement>> optional(Optional<Statement> pattern);
     Analysed<Optional<Statement>> substatement(Optional<Statement> pattern,

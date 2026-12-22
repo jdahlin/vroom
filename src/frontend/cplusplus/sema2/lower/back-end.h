@@ -13,6 +13,7 @@
 #include "codegen/gen.h"
 #include "frontend/c/cc.h"
 #include "frontend/cplusplus/owned.h"
+#include "../model/declaration.h"
 
 namespace cc
 {
@@ -131,10 +132,10 @@ class BackEnd
        unit, held in `scalar` (an int, a float or double, or a pointer of
        null value), of value `value`, a value of the model
        ([dcl.init]/12, [basic.start.static]/2: zero when it has no
-       initializer) */
+       initializer); `read_only`: of a const type */
     Symbol defined_object(const char *name, size_t length,
                           codegen::gen::Scalar scalar, int64_t value,
-                          ObjectLinkage linkage);
+                          bool read_only, ObjectLinkage linkage);
     /* a static local ([stmt.dcl]/3): kept even if nothing reads it, as its
        function is */
     void keep(Symbol object);
@@ -159,6 +160,9 @@ class BackEnd
        though the code does not refer to it */
     void named(Symbol object);
     bool is_unoptimized() const;
+    /* -fvisibility=, -fvisibility-inlines-hidden */
+    SymbolVisibility default_visibility() const;
+    bool hides_inlines() const;
     void run_at(Symbol function, bool first, bool last, uint32_t priority);
     /* a variable of `size` bytes and `alignment` defined in another
        translation unit */

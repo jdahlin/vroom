@@ -652,6 +652,14 @@ Analysed<bool> OverloadResolution::any_viable()
     return false;
 }
 
+/* [impl.clang]: a specialization a call instantiates at once, for its return
+   type or its value; another is at the end of the translation unit */
+static bool defined_where_named(Function f)
+{
+    return f.declared_return_type().has_placeholder() ||
+           f.constexpr_kind() != ConstexprKind::None;
+}
+
 Analysed<Optional<Function>>
 OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
 {
@@ -720,6 +728,14 @@ OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
     if (Checked deduced = DeclarationRules(context).return_deduced(at, chosen);
         !deduced)
         return deduced.failure();
+    auto of = chosen.object_class();
+    auto in = context.enclosing_function();
+    bool in_deferred = in &&
+                       (in->specialization() || in->instantiated_from()) &&
+                       !defined_where_named(*in);
+    if (first && of && of->is_closure() && chosen.specialization() &&
+        defined_where_named(chosen) && !in_deferred)
+        context.named_early.append({.closure = of->index(), .at = at});
     return found;
 }
 

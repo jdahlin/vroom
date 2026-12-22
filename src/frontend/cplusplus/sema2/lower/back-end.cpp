@@ -15,6 +15,7 @@
 #include "frontend/c/ast-builder.h"
 #include "frontend/c/cc.h"
 #include "frontend/lex/lex.h"
+#include "obj/obj.h"
 
 namespace cplusplus::sema2
 {
@@ -329,6 +330,23 @@ void BackEnd::named(Symbol object)
         keep(object);
 }
 
+SymbolVisibility BackEnd::default_visibility() const
+{
+    switch (cc::ast_builder_options(&unit)->default_visibility) {
+    case obj::StvHidden:
+        return SymbolVisibility::Hidden;
+    case obj::StvProtected:
+        return SymbolVisibility::Protected;
+    default:
+        return SymbolVisibility::Default;
+    }
+}
+
+bool BackEnd::hides_inlines() const
+{
+    return cc::ast_builder_options(&unit)->inlines_hidden != 0;
+}
+
 bool BackEnd::is_unoptimized() const
 {
     return !cc::ast_builder_options(&unit)->opt;
@@ -357,14 +375,17 @@ Symbol BackEnd::declared_object(const char *name, size_t length,
 
 Symbol BackEnd::defined_object(const char *name, size_t length,
                                codegen::gen::Scalar scalar, int64_t value,
-                               ObjectLinkage linkage)
+                               bool read_only, ObjectLinkage linkage)
 {
+    cc::AstQualifiedType type = object_type(unit, scalar);
+    if (read_only)
+        type =
+            cc::ast_builder_type_qualified(&unit, type, cc::AstQualifierConst);
     int storage = 0;
     uint32_t flags = 0;
     object_linkage(linkage, storage, flags);
-    uint32_t s =
-        cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name, length,
-                               object_type(unit, scalar), storage, flags, 0);
+    uint32_t s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name,
+                                        length, type, storage, flags, 0);
     /* a float's bytes are its own 32 bits (the model keeps the double of
        the same value) */
     if (scalar == codegen::gen::Scalar::F32)

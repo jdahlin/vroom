@@ -138,6 +138,10 @@ Checked DeclarationRules::explicit_class_specialization(
         if (context.is_dependent(argument))
             return context.not_yet(id, "temp.spec.partial",
                                    "a partial specialization");
+    AttributeEffects effects;
+    if (written)
+        if (Checked checked = class_attributes(*written, effects); !checked)
+            return checked;
     Specializations published(context);
     if (auto earlier = published.find(*of, arguments.span())) {
         Class made = *earlier->declaration().as_class();
@@ -163,6 +167,7 @@ Checked DeclarationRules::explicit_class_specialization(
         if (!written)
             return done;
         made.defined_with(context, *key);
+        made.add_symbol_attributes(context, effects.symbol);
         auto defined = class_body(*written, made);
         if (!defined)
             return defined.failure();
@@ -175,6 +180,7 @@ Checked DeclarationRules::explicit_class_specialization(
     published.explicitly(made, Explicitly::Specialized);
     if (!written)
         return done;
+    made.add_symbol_attributes(context, effects.symbol);
     auto defined = class_body(*written, made);
     if (!defined)
         return defined.failure();

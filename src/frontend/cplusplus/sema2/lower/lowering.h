@@ -9,6 +9,7 @@
 #include "vtable-layout.h"
 #include "../context/evaluation/evaluator.h"
 #include "back-end.h"
+#include "visibility.h"
 
 namespace cplusplus::sema2
 {
@@ -50,7 +51,9 @@ class Lowering
         : context(context), back_end(back_end),
           folding(context, EvaluationPurpose::Folding),
           initialization(context, EvaluationPurpose::StaticObject),
-          conditions(context, EvaluationPurpose::Language)
+          conditions(context, EvaluationPurpose::Language),
+          visibilities(context, back_end.default_visibility(),
+                       back_end.hides_inlines())
     {
     }
     uint64_t constant_visits() const
@@ -285,11 +288,21 @@ class Lowering
     codegen::gen::Value logical(Expression e, codegen::gen::FunctionBuilder &b,
                                 bool only_tested = false);
     /* what is folded (folded-conditions.cpp) */
+    /* the const variables initialized with data whose value is no constant
+       expression's */
+    struct LateConstant {
+        Variable of;
+        int64_t value = 0;
+    };
+    OwnedArray<LateConstant> late_constants;
+    bool address_number(Variable v, Expression e, const OwnedBuffer &name,
+                        ObjectLinkage linkage);
     codegen::gen::Value no_value(Type type, codegen::gen::FunctionBuilder &b);
     Optional<int64_t> decided(Expression condition);
     codegen::gen::Value tested(Expression condition,
                                codegen::gen::FunctionBuilder &b);
     void address_named(uint64_t address);
+    void variable_named(Variable v);
     void object_named(Expression glvalue);
     void objects_named(Expression folded);
     /* [expr.cond]/1: the chosen operand's value, or of a glvalue its
@@ -421,6 +434,10 @@ class Lowering
     Evaluator folding;
     Evaluator initialization;
     Evaluator conditions;
+    SymbolVisibilities visibilities;
+    void give_visibility(Symbol made, SymbolVisibility v);
+    void type_symbol_visibility(Symbol made, Type type);
+    void variant_visibility(Symbol made, Optional<Function> f, Class c);
     /* by declaration index: a function's or global variable's symbol, a
        local variable's slot in the function being lowered */
     Table<DeclarationIndex, Optional<Symbol>> symbols;
@@ -440,6 +457,10 @@ class Lowering
     /* the function being lowered, and the names of its static locals so
        far ([abi:mangling-scope]'s discriminators) */
     Optional<Function> lowered;
+    uint32_t next_early = 0;
+    void number_closures(Function f);
+    /* set: only the objects defined after it are named */
+    Optional<Location> defined_after;
     /* [class.this]/1: of a member function, its object pointer */
     Optional<codegen::gen::Value> this_value;
     /* [dcl.inline]/6: inline functions used and not lowered yet (each is
@@ -543,6 +564,10 @@ class Lowering
     bool noop_defined = false;
     Symbol noop_coroutine(Location at);
     void noop_coroutine_body();
+    Optional<Symbol> terminating;
+    Optional<Location> terminating_at;
+    bool terminating_defined = false;
+    void terminating_body();
     /* a function of the prefix has its name; and those that got a number */
     bool array_destructors = false, variable_initializers = false;
     uint32_t renamed_functions = 0;
@@ -786,7 +811,7 @@ class Lowering
     /* a function's state above and the objects', made empty for the next */
     void begin_function(bool terminates);
     /* its landing pads and cleanups written, its last code */
-    void finish_unwinding(codegen::gen::FunctionBuilder &b);
+    void finish_unwinding(Location at, codegen::gen::FunctionBuilder &b);
     /* the next call may throw (or not): where it unwinds to */
     void before_call(bool may_throw, codegen::gen::FunctionBuilder &b);
     Optional<codegen::gen::Label> unwind_pad(codegen::gen::FunctionBuilder &b);

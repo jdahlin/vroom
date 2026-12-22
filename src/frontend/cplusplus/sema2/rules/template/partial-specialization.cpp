@@ -241,6 +241,10 @@ Checked DeclarationRules::partial_class_specialization(
     Class pattern = context.declare_hidden_class(
         context.scope(), context.location(id), name, *key);
     partial.set_pattern(context, pattern);
+    AttributeEffects effects;
+    if (Checked checked = class_attributes(written, effects); !checked)
+        return checked;
+    pattern.add_symbol_attributes(context, effects.symbol);
     auto defined = class_body(written, pattern);
     if (!defined)
         return defined.failure();

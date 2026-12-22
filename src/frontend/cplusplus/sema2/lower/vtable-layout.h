@@ -91,6 +91,9 @@ class VtableLayout
 
     OwnedArray<VtableComponent> components;
     OwnedArray<AddressPoint> points;
+    /* [impl.clang]: the class's functions that a function of its virtual
+       primary base has a thunk to, though no table of its own does */
+    OwnedArray<VtableComponent> beside;
 
   private:
     struct Occupant {
@@ -107,6 +110,7 @@ class VtableLayout
     void secondary(const SubobjectPlace &base, bool virtually);
     void functions(const SubobjectPlace &base);
     void occupy(const SubobjectPlace &base, OwnedArray<Occupant> &slots);
+    void add_beside(const VirtualMember &chosen, const Thunk &thunk);
     void find_primary_virtual_bases(const SubobjectPlace &base);
     void virtual_base_tables(Class of);
     bool is_used(const VirtualMember &chosen, const SubobjectPlace &holder,

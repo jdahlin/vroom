@@ -50,12 +50,19 @@ Optional<ClassKey> class_key(SyntaxElement keyword)
 Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
                                            AttributeEffects &effects)
 {
+    uint8_t limit = context.alignment_limit(written);
+    if (limit == SourceReader::other_layout_pragma)
+        return context.not_yet(written, "cpp.pragma",
+                               "a class in a region of a layout pragma other "
+                               "than #pragma pack");
+    effects.symbol.alignment_limit = limit;
     if (Checked checked =
             attributes(context, written.class_head().attribute_specifier_seq(),
                        AttributeSubject::Class, effects);
         !checked)
         return checked;
-    if (!(effects.symbol.without_alignment() == SymbolAttributes()))
+    if (!(effects.symbol.without_alignment().without_visibility() ==
+          SymbolAttributes()))
         return no_effects(context, effects);
     SyntaxElement among = class_among;
     class_among = {};
@@ -109,14 +116,8 @@ Analysed<Class>
 DeclarationRules::class_specifier(syntax::ClassSpecifier written,
                                   Optional<Template> pattern_of)
 {
-    uint8_t limit = context.alignment_limit(written);
-    if (limit == SourceReader::other_layout_pragma)
-        return context.not_yet(written, "cpp.pragma",
-                               "a class in a region of a layout pragma other "
-                               "than #pragma pack");
     syntax::ClassHead head = written.class_head();
     AttributeEffects effects;
-    effects.symbol.alignment_limit = limit;
     if (Checked checked = class_attributes(written, effects); !checked)
         return checked.failure();
     auto key = class_key(syntax::class_key(head));
@@ -375,12 +376,22 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
        member class, the elaborated-type-specifier in the declaration
        shall include a simple-template-id" */
     if (key && instantiating && written.simple_template_id() &&
-        !written.attribute_specifier_seq() &&
         !written.nested_name_specifier()) {
+        AttributeEffects effects;
+        if (Checked checked =
+                attributes(context, written.attribute_specifier_seq(),
+                           AttributeSubject::Class, effects);
+            !checked)
+            return checked.failure();
+        if (!(effects.symbol.without_visibility() == SymbolAttributes()))
+            if (Checked checked = no_effects(context, effects); !checked)
+                return checked.failure();
         auto type = template_id_type(written.simple_template_id());
         if (type && !type->as_class())
             return context.not_yet(written, "temp.explicit",
                                    "an explicit instantiation of this type");
+        if (type && !(effects.symbol == SymbolAttributes()))
+            type->as_class()->add_symbol_attributes(context, effects.symbol);
         return type;
     }
     if (!key || (written.attribute_specifier_seq() && !declaration_alone))
@@ -388,10 +399,14 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                "this elaborated-type-specifier");
     /* [dcl.type.elab]/1: of `class-key attribute-specifier-seq identifier
        ;` alone, they appertain to the class */
+    AttributeEffects effects;
     if (Checked checked = attributes(context, written.attribute_specifier_seq(),
-                                     AttributeSubject::Class);
+                                     AttributeSubject::Class, effects);
         !checked)
         return checked.failure();
+    if (!(effects.symbol.without_visibility() == SymbolAttributes()))
+        if (Checked checked = no_effects(context, effects); !checked)
+            return checked.failure();
     /* [dcl.type.elab]/1: "If an elaborated-type-specifier is the sole
        constituent of a declaration, the declaration is ill-formed unless it
        is an explicit specialization, an explicit instantiation or it has
@@ -411,6 +426,8 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                     written.identifier(), *key, false);
         if (!declared)
             return declared.failure();
+        if (!(effects.symbol == SymbolAttributes()))
+            declared->add_symbol_attributes(context, effects.symbol);
         return Type::of_class(*declared);
     }
     auto found = elaborated_class_found(written, *key);
@@ -1306,6 +1323,8 @@ void DeclarationRules::member_function_definition(
             *meaning, *context.scope().owner()->as_class(), specifiers);
         if (!befriended)
             return;
+        Function(*befriended)
+            .add_symbol_attributes(context, meaning->effects.symbol);
         if (befriended->is_defined()) {
             context.ill_formed(meaning->id, "basic.def.odr",
                                "redefinition of a function");

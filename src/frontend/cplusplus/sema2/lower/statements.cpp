@@ -181,6 +181,9 @@ void Lowering::goto_label(Label label, FunctionBuilder &b)
 void Lowering::unreached_variables(Statement s, FunctionBuilder &b)
 {
     for (Variable v : s.variables()) {
+        if (v.storage_duration() == StorageDuration::Static && !v.binding() &&
+            back_end.is_unoptimized())
+            static_local(v, b);
         if (v.storage_duration() == StorageDuration::Static ||
             v.initializer() || v.type().as_reference())
             continue;

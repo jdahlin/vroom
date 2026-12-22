@@ -1,0 +1,7 @@
+_ZN1AD2Ev weak comdat
+_ZN1DD2Ev weak comdat
+_ZN1MD2Ev weak comdat
+_ZN1ND2Ev weak comdat
+__clang_call_terminate weak comdat hidden
+main global
+order global

@@ -1019,8 +1019,11 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
             if (auto earlier = previous->as_variable();
                 earlier && earlier->is_constexpr() &&
                 (type.is_const() ||
-                 constexpr_.kind == ConstexprKind::Constexpr))
+                 constexpr_.kind == ConstexprKind::Constexpr)) {
+                if (!inline_)
+                    context.define_outside(*earlier, false);
                 return *earlier;
+            }
     /* [dcl.init]/7: "If a program calls for the
        default-initialization of an object of a const-qualified type T, T
        shall be a const-default-constructible class type" */
@@ -1077,15 +1080,6 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        [dcl.inline]) */
     bool const_internal = type.is_const() && !type.is_volatile() && !extern_ &&
                           !inline_ && !class_member;
-    /* [depr.static.constexpr]/1: "For compatibility with prior C++
-       International Standards, a constexpr static data member may be
-       redundantly redeclared outside the class with no initializer" */
-    if (class_member && !static_member_declaration && !initializer)
-        if (auto previous = context.scope().find(context.name(id)))
-            if (auto earlier = previous->as_variable();
-                earlier && earlier->is_constexpr() &&
-                constexpr_.kind == ConstexprKind::Constexpr)
-                return *earlier;
     if (Checked checked =
             constexpr_variable(id, type, constexpr_, initializer || in_class);
         !checked)
@@ -1178,6 +1172,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
             return again;
         if (constexpr_.kind == ConstexprKind::Constexpr)
             context.declare_constexpr(*again);
+        if (class_member && !inline_ && again->is_constexpr())
+            context.define_outside(*again, static_cast<bool>(initializer));
         defined = *again;
     } else {
         /* [basic.stc.static]/1: a variable of namespace scope, or one

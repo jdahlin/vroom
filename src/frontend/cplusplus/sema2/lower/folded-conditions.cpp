@@ -5,6 +5,7 @@
  * taken is not made, nor are the functions only it names); and the objects
  * that are emitted though the value read from them was folded.
  */
+#include "linkage.h"
 #include "lowering.h"
 
 namespace cplusplus::sema2
@@ -18,11 +19,32 @@ using codegen::gen::Value;
    [meta.const.eval]: it is not manifestly constant-evaluated */
 Optional<int64_t> Lowering::decided(Expression condition)
 {
-    if (auto known = constant(condition))
-        return known;
-    if (!scalar_of(condition.type()) || condition.type().as_pointer())
-        return none_value;
-    return modelled_value(condition, conditions.evaluate_condition(condition));
+    Optional<int64_t> known = constant(condition);
+    if (!known) {
+        if (!scalar_of(condition.type()) || condition.type().as_pointer())
+            return none_value;
+        known =
+            modelled_value(condition, conditions.evaluate_condition(condition));
+    }
+    /* (clang emits a function that is not inline when it is defined: what
+       is defined after it is not known there) */
+    if (known && !defined_after && lowered && !made_where_used(*lowered) &&
+        !has_local_symbol(*lowered)) {
+        Restore<Optional<Location>> after(defined_after, lowered->where());
+        objects_named(condition);
+    }
+    return known;
+}
+
+/* the object of a variable whose value was folded */
+void Lowering::variable_named(Variable v)
+{
+    if (defined_after &&
+        (!v.is_defined() ||
+         !SourceReader::precedes(*defined_after, v.definition_where())))
+        return;
+    if (auto symbol = variable_symbol(v))
+        back_end.named(*symbol);
 }
 
 /* a value that is only branched on: of && and || the right operand is left
@@ -47,9 +69,7 @@ void Lowering::address_named(uint64_t address)
     ConstantAddress at = ConstantAddress::from_value(address);
     if (at.base() != ConstantAddress::Base::Variable)
         return;
-    Variable v = *context.declaration(at.declaration()).as_variable();
-    if (auto symbol = variable_symbol(v))
-        back_end.named(*symbol);
+    variable_named(*context.declaration(at.declaration()).as_variable());
 }
 
 /* the object of static storage duration a folded expression's glvalue is
@@ -62,8 +82,7 @@ void Lowering::object_named(Expression glvalue)
         if (!variable || variable->binding())
             return;
         if (!variable->type().as_reference()) {
-            if (auto symbol = variable_symbol(*variable))
-                back_end.named(*symbol);
+            variable_named(*variable);
         } else if (variable->constant_state() == ConstantState::Constant) {
             address_named(variable->constant_value());
         }

@@ -197,6 +197,44 @@ Optional<uint64_t> Lowering::numbered_address(Expression e)
         .value;
 }
 
+/* [impl.clang]: a constant address converted to an integer as wide
+   ([expr.reinterpret.cast]/4) is data, a relocation, though no constant
+   expression */
+bool Lowering::address_number(Variable v, Expression e, const OwnedBuffer &name,
+                              ObjectLinkage linkage)
+{
+    while (e.kind() == ExpressionKind::Conversion &&
+           (e.conversion() == ConversionKind::Integral ||
+            e.conversion() == ConversionKind::Identity) &&
+           context.layout(e.type())->size == 8)
+        e = e.operand();
+    if (e.kind() != ExpressionKind::Conversion ||
+        e.conversion() != ConversionKind::PointerToIntegral ||
+        context.layout(e.type())->size != 8 ||
+        context.layout(v.type())->size != 8)
+        return false;
+    EvaluationResult result = initialization.evaluate(e.operand());
+    if (result.status != EvaluationStatus::Value)
+        return false;
+    ConstantAddress address = ConstantAddress::from_value(result.value);
+    if (address.is_null() || address.base() == ConstantAddress::Base::Object)
+        return false;
+    auto target = designated_symbol(address, e.where());
+    if (!target)
+        return false;
+    cc::RawRelocation relocation{.offset = 0,
+                                 .reference = target->reference(),
+                                 .addend = address.offset(),
+                                 .size = 8,
+                                 .image_relative = false};
+    std::array<uint8_t, 8> bytes{};
+    symbols[v.index()] =
+        back_end.object(name.data(), name.size(), 8, 8, false, linkage);
+    back_end.contents(*symbols[v.index()], bytes.data(), bytes.size(),
+                      CheckedSpan<const cc::RawRelocation>(&relocation, 1));
+    return true;
+}
+
 /* [basic.start.static]/2: "Constant initialization is performed if a
    variable or temporary object with static or thread storage duration is
    constant-initialized"; "If constant initialization is not performed, a
@@ -223,16 +261,17 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
     if (auto initializer = v.initializer();
         initializer && scalar && *scalar != Scalar::Ptr)
         if (auto known = constant(*initializer)) {
-            symbols[v.index()] = back_end.defined_object(
-                name.data(), name.size(), *scalar, *known, linkage);
+            symbols[v.index()] =
+                back_end.defined_object(name.data(), name.size(), *scalar,
+                                        *known, type.is_const(), linkage);
             return StaticInitialization::Constant;
         }
     auto initializer = v.initializer();
     if (initializer && scalar && *scalar == Scalar::Ptr && !type.as_reference())
         if (auto number = numbered_address(*initializer)) {
-            symbols[v.index()] =
-                back_end.defined_object(name.data(), name.size(), *scalar,
-                                        static_cast<int64_t>(*number), linkage);
+            symbols[v.index()] = back_end.defined_object(
+                name.data(), name.size(), *scalar,
+                static_cast<int64_t>(*number), type.is_const(), linkage);
             return StaticInitialization::Constant;
         }
     /* [dcl.init]/7: (an array of) a class whose default constructor is
@@ -260,6 +299,20 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
                                 "lowering this constexpr variable's object");
                 return StaticInitialization::Refused;
             }
+            if (scalar && *scalar != Scalar::Ptr) {
+                /* [impl.clang]: data, too, when it is constant to an
+                   evaluation that is not manifestly one ([meta.const.eval]) */
+                if (auto known = decided(*initializer)) {
+                    symbols[v.index()] = back_end.defined_object(
+                        name.data(), name.size(), *scalar, *known,
+                        type.is_const(), linkage);
+                    if (type.is_const() && !type.is_volatile())
+                        late_constants.append({.of = v, .value = *known});
+                    return StaticInitialization::Constant;
+                }
+                if (address_number(v, *initializer, name, linkage))
+                    return StaticInitialization::Constant;
+            }
             symbols[v.index()] =
                 back_end.object(name.data(), name.size(), layout.size,
                                 layout.alignment, false, linkage);
@@ -271,8 +324,8 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
         int64_t value = zero_value(type);
         if (initializer)
             value = held_value(type, v.constant_value());
-        symbols[v.index()] = back_end.defined_object(name.data(), name.size(),
-                                                     *scalar, value, linkage);
+        symbols[v.index()] = back_end.defined_object(
+            name.data(), name.size(), *scalar, value, type.is_const(), linkage);
         return StaticInitialization::Constant;
     }
     /* (the symbol first: the object may hold its own address) */

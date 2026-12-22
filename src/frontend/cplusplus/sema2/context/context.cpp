@@ -1679,6 +1679,12 @@ void Context::set_symbol_attributes(Declaration entity,
     else if (entity.kind() == DeclarationKind::Class)
         storage.classes[detail.class_record()].attributes =
             storage.symbol_attributes.append(asked);
+    else if (entity.kind() == DeclarationKind::Namespace)
+        storage.namespaces[detail.namespace_record()].attributes =
+            storage.symbol_attributes.append(asked);
+    if (asked.visibility != SymbolVisibility::Unsaid &&
+        asked.visibility != SymbolVisibility::Default)
+        visibility_asked = true;
 }
 
 Optional<ObjectLayout> Context::layout(Type type) const

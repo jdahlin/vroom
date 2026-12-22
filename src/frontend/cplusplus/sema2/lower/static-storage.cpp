@@ -106,7 +106,11 @@ void Lowering::variable(Variable v)
         v.is_constexpr() || (v.constant_state() == ConstantState::Constant &&
                              trivially_destructible(v.type()));
     ObjectLinkage linkage = object_linkage(v);
-    if (constant && !v.symbol_attributes().used &&
+    /* ([impl.clang]: an inline static data member declared at namespace
+       scope, too ([depr.static.constexpr]), is an object of every unit
+       with that declaration) */
+    bool outside = v.is_defined_outside() && !v.instantiated_from();
+    if (constant && !v.symbol_attributes().used && !outside &&
         linkage == ObjectLinkage::Vague)
         return;
     /* [dcl.pre]/11: an extern declaration defines nothing (its symbol is
@@ -115,9 +119,16 @@ void Lowering::variable(Variable v)
         return;
     /* (one of this unit alone gets its object where it is used, unless
        making it runs code) */
-    if (has_local_symbol(v) && constant_object(v))
+    if (has_local_symbol(v) && constant_object(v) && !outside)
         return;
     namespace_object(v);
+    auto made = symbols[v.index()];
+    if (!made || !outside || !constant)
+        return;
+    if (linkage == ObjectLinkage::Vague)
+        back_end.keep(*made);
+    else if (has_local_symbol(v))
+        back_end.named(*made);
 }
 
 /* `v`'s object needs no code run at start or exit */
@@ -190,7 +201,7 @@ bool Lowering::end_generated(Symbol symbol, vir::Function &built, Location at,
         return false;
     if (!b.is_terminated())
         b.return_void();
-    finish_unwinding(b);
+    finish_unwinding(at, b);
     if (failed)
         return false;
     if (!b.finish()) {
@@ -342,6 +353,9 @@ void Lowering::dynamic_initializer(uint32_t i)
        specialization's, once in the program ([abi:guards]) */
     if (d.guarded) {
         Symbol guarding = guard_variable(own_name, naming_linkage);
+        if (!visibilities.all_default())
+            give_visibility(guarding,
+                            visibilities.of_entity(d.of, asked_of(d.of)));
         if (back_end.elf())
             back_end.in_group(guarding, own_name.data(), own_name.size());
         Value guard = b.symbol_address(guarding.reference());
@@ -468,6 +482,9 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
     if (!earlier_body) {
         if (symbols[v.index()])
             return;
+        Restore<ObjectLinkage> linked(naming_linkage);
+        if (shared)
+            naming_linkage = ObjectLinkage::Vague;
         StaticInitialization made = static_object(v, name, linkage);
         if (made == StaticInitialization::Refused) {
             failed = true;
@@ -477,6 +494,9 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
         bool dynamic = made == StaticInitialization::Dynamic;
         if (!shared)
             back_end.keep(*symbols[v.index()]);
+        /* (no control reaches it: its object alone) */
+        if (b.is_terminated())
+            return;
         if (!dynamic && (trivially_destructible(v.type()) || v.is_constexpr()))
             return;
         if (v.is_thread_local()) {
@@ -517,6 +537,9 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
     {
         Restore<Optional<const OwnedBuffer &>> named(naming);
         Restore<uint32_t> counted(naming_count, 0);
+        Restore<ObjectLinkage> linked(naming_linkage, ObjectLinkage::Internal);
+        if (shared)
+            naming_linkage = ObjectLinkage::Vague;
         naming = name;
         initialize_static(v, *symbols[v.index()], local.initialize, b);
     }

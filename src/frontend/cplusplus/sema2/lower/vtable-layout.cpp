@@ -272,9 +272,26 @@ void VtableLayout::occupy(const SubobjectPlace &base,
             through = this_adjustment(slot.member, chosen);
             if (!through.this_entry || !same(chosen.at.of, asked.of))
                 through = {};
+            else
+                add_beside(chosen, through);
         }
         slot = {.given = true, .member = member, .through_primary = through};
     }
+}
+
+void VtableLayout::add_beside(const VirtualMember &chosen, const Thunk &thunk)
+{
+    VtableComponent entry{.kind = VtableComponent::Kind::Function,
+                          .offset = 0,
+                          .function = chosen.function,
+                          .of = chosen.at.of,
+                          .thunk = thunk};
+    if (chosen.destructor) {
+        entry.kind = VtableComponent::Kind::CompleteDestructor;
+        beside.append(entry);
+        entry.kind = VtableComponent::Kind::DeletingDestructor;
+    }
+    beside.append(entry);
 }
 
 void VtableLayout::functions(const SubobjectPlace &base)

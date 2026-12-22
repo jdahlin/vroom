@@ -116,6 +116,8 @@ struct SymbolAttributes {
     /* a call of it throws nothing (its type does not say so) */
     bool nothrow = false;
     SymbolVisibility visibility = SymbolVisibility::Unsaid;
+    /* type_visibility: of a class's virtual tables and type_info alone */
+    SymbolVisibility type_visibility = SymbolVisibility::Unsaid;
     /* [dcl.align], aligned(N): the strictest alignment asked for in bytes
        (0: none; also a class's or data member's), and whether alignas
        asked */
@@ -153,6 +155,8 @@ struct SymbolAttributes {
         nothrow = nothrow || other.nothrow;
         if (other.visibility != SymbolVisibility::Unsaid)
             visibility = other.visibility;
+        if (other.type_visibility != SymbolVisibility::Unsaid)
+            type_visibility = other.type_visibility;
         alignas_ = alignas_ || other.alignas_;
         alignment = std::max(alignment, other.alignment);
         if (other.dependent_alignment)
@@ -160,6 +164,14 @@ struct SymbolAttributes {
         packed = packed || other.packed;
         if (other.alignment_limit)
             alignment_limit = other.alignment_limit;
+    }
+    /* what it asks besides a visibility */
+    SymbolAttributes without_visibility() const
+    {
+        SymbolAttributes rest = *this;
+        rest.visibility = SymbolVisibility::Unsaid;
+        rest.type_visibility = SymbolVisibility::Unsaid;
+        return rest;
     }
     /* what it asks besides an alignment */
     SymbolAttributes without_alignment() const
