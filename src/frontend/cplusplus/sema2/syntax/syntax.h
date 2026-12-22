@@ -959,6 +959,19 @@ parameter_declaration_parts(ParameterDeclaration d)
     return parts;
 }
 
+/* the `this` of an explicit object parameter, before the
+   decl-specifier-seq ({} for none) */
+inline SyntaxElement explicit_object(ParameterDeclaration d)
+{
+    for (SyntaxElement e : d.elements()) {
+        if (e.is(StandardKeyword::This))
+            return e;
+        if (!e.is_token() && SyntaxRef(e) == d.decl_specifier_seq())
+            break;
+    }
+    return {};
+}
+
 /* the parameter-declarations written inside a declarator, each function's */
 template <typename Out>
 inline void parameters_inside(SyntaxElement declarator, Out *out)

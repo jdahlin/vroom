@@ -10,6 +10,7 @@
  *         = default ;
  *         = delete ;
  */
+#include "../class/abstract-classes.h"
 #include "declarations.h"
 #include "../../context/statement-nodes.h"
 #include "../class/special-members.h"
@@ -188,6 +189,24 @@ Checked DeclarationRules::parameters_complete(Function function)
         return context.ill_formed(parameter.where, "dcl.fct.def.general",
                                   "a parameter of an incomplete type");
     }
+    return done;
+}
+
+/* ... or abstract (a declaration that is no definition may name one) */
+Checked DeclarationRules::signature_not_abstract(Context &context,
+                                                 Function function)
+{
+    if (Checked checked =
+            not_abstract(context, function.where(), function.return_type(),
+                         AbstractUse::Return);
+        !checked)
+        return checked;
+    for (Parameter parameter : function.parameters())
+        if (Checked checked =
+                not_abstract(context, parameter.where, parameter.type,
+                             AbstractUse::Parameter);
+            !checked)
+            return checked;
     return done;
 }
 
@@ -382,6 +401,10 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     if (written.unparsed())
         return context.not_yet(written, "class.mem",
                                "a member function's body");
+    if (defined)
+        if (Checked checked = signature_not_abstract(context, *defined);
+            !checked)
+            return checked.failure();
     /* [class.dtor]/14, /15: a destructor invokes its members' and bases'
        destructors, which are accessible from it */
     if (defined && defined->name().is_destructor())

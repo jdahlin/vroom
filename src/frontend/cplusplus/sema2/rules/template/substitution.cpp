@@ -11,6 +11,7 @@
  * sema1 analysed the syntax again under a binding (sema/instantiation.cpp);
  * only its order and limits are kept (instantiation.cpp here).
  */
+#include "../class/abstract-classes.h"
 #include "../../context/statement-nodes.h"
 #include "../../context/specializations.h"
 #include "templates.h"
@@ -90,7 +91,7 @@ Substituted<Type> Substitution::type(Type pattern)
         if (!element)
             return element.failure();
         if (!*element || (*element)->as_reference() || (*element)->is_void() ||
-            (*element)->as_function_type())
+            (*element)->as_function_type() || abstract_class(**element))
             return invalid();
         if (array->has_dependent_bound()) {
             auto bound =

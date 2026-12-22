@@ -1,0 +1,4 @@
+sema2-explicit-object-parameter.cpp:4:12: error: explicit object parameters are incompatible with C++ standards before C++2b [dcl.fct]
+sema2-explicit-object-parameter.cpp:5:11: error: explicit object parameters are incompatible with C++ standards before C++2b [dcl.fct]
+sema2-explicit-object-parameter.cpp:6:31: error: explicit object parameters are incompatible with C++ standards before C++2b [dcl.fct]
+sema2-explicit-object-parameter.cpp:8:8: error: explicit object parameters are incompatible with C++ standards before C++2b [dcl.fct]

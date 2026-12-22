@@ -14,6 +14,7 @@
  * instantiation is analysed in the template's own scope, not the
  * user's.
  */
+#include "../class/abstract-classes.h"
 #include "../class/access.h"
 #include "../declaration/attributes.h"
 #include "../declaration/declarations.h"
@@ -287,6 +288,10 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
     if (!type.is_complete() && !(initializer && type.as_array()))
         return context.ill_formed(at, "basic.def",
                                   "variable has incomplete type '{}'", type);
+    if (Checked checked =
+            not_abstract(context, at, type, AbstractUse::Variable);
+        !checked)
+        return checked;
     context.complete_variable_type(used, type);
     context.define_variable(used, pattern.definition_where(), false);
     /* (one initialized in its class has its value from there) */
@@ -425,6 +430,10 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
        define it at the end of the translation unit) */
     if (!body)
         return done;
+    if (Checked checked =
+            DeclarationRules::signature_not_abstract(context, used);
+        !checked)
+        return checked;
     if (port::stack_guard_low())
         return context.not_yet(pattern.where(), "temp.inst",
                                "an instantiation nested deeper than the "
@@ -1181,6 +1190,10 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         /* [class.mem]/7: a non-static data member's type is complete */
         if (Checked complete_type = complete(*type); !complete_type)
             return complete_type.failure();
+        if (Checked checked =
+                not_abstract(context, at, *type, AbstractUse::DataMember);
+            !checked)
+            return checked;
         DataMember declared = context.declare_data_member(
             at, member.name(), *type, data->is_mutable());
         if (data->bit_width())
