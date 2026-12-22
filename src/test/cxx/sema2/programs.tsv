@@ -696,13 +696,13 @@ constrained-explicit-constructor	not-yet	class.mfct
 constrained-member-function	not-yet	class.mfct
 constrained-member-subsumption	not-yet	class.mfct
 constrained-member-templates	not-yet	over.call.object
-constrained-overload-order	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/constrained-overload-order.cpp:14:12: error: call to 'g' is ambiguous [over.match.best]
+constrained-overload-order	not-yet	dcl.init.ref
 constrained-pack	not-yet	temp.param
 constrained-parameter-defaulted-concept	compiles
 constrained-partial-after-instantiation	compiles
 constrained-partial-enum-definition	not-yet	dcl.enum
 constrained-partial-specialization-member	not-yet	temp.mem.func
-constrained-partial-specialization	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/constrained-partial-specialization.cpp:28:8: error: redefinition of 'pick<type-parameter-0-0 *, type-parameter-0-1>' [basic.def.odr]
+constrained-partial-specialization	compiles
 constrained-placeholder	not-yet	dcl.spec.auto
 constrained-special-member-declared	not-yet	class.mfct
 constraint-call-in-unevaluated-operand	not-yet	abi:mangle.template-arg
@@ -2170,8 +2170,8 @@ partial-specialization-outofline-ctor	not-yet	temp.dep.type
 partial-specialization-pack-position	not-yet	temp.variadic
 partial-specialization-parameter-of-another-type	not-yet	temp.dep.constexpr
 partial-specialization-qualified-declaration	not-yet	dcl.type.elab
-partial-specialization-subsumption	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/partial-specialization-subsumption.cpp:35:37: error: redefinition of 'C<type-parameter-0-0>' [basic.def.odr]
-partial-specialization-type-constraint	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/partial-specialization-type-constraint.cpp:10:27: error: redefinition of 'P<type-parameter-0-0 *>' [basic.def.odr]
+partial-specialization-subsumption	compiles
+partial-specialization-type-constraint	compiles
 partial-specialization-typed-parameter	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/partial-specialization-typed-parameter.cpp:8:64: error: in-class initializer for static data member of type 'const type-parameter-0-1' requires 'constexpr' specifier [class.static.data]
 partial_specialization_pack_pattern	not-yet	temp.variadic
 pass-object-size-leading-attribute	not-yet	dcl.attr.grammar
@@ -2601,7 +2601,7 @@ temp-mem-variable-template-out-of-class	not-yet	dcl.pre
 temp-member-template-return-names-template	not-yet	over.call.object
 temp-names-alias-template	compiles
 temp-names-class-template-id-base-member	not-yet	class.base.init
-temp-names-concept-id	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/temp-names-concept-id.cpp:7:36: error: call to 'f' is ambiguous [over.match.best]
+temp-names-concept-id	compiles
 temp-names-default-arg-alignof	compiles
 temp-names-dependent-template-id-type-name	not-yet	dcl.init
 temp-names-function-template-id-address	not-yet	temp.names
@@ -2653,7 +2653,7 @@ temp.class-declaration-message-attribute	not-yet	dcl.spec.auto
 temp.class.order-non-type-pack-elements	not-yet	dcl.decl
 temp.class.order-trailing-packs	not-yet	temp.variadic
 temp.class.order.function-parameter-pack	not-yet	dcl.init.list
-temp.class.spec-constraint-judged-early	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/temp.class.spec-constraint-judged-early.cpp:12:36: error: redefinition of 'Format<type-parameter-0-0, type-parameter-0-1, void>' [basic.def.odr]
+temp.class.spec-constraint-judged-early	compiles
 temp.class.spec-integral-parameter-of-another-type	rejects	/source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/temp.class.spec-integral-parameter-of-another-type.cpp:10:8: error: class template partial specialization does not specialize any template argument; to define the primary template, remove the template argument list [temp.class.spec]
 temp.class.spec-member-variable-template	not-yet	dcl.decl
 temp.class.spec-nested-argument	not-yet	temp.dep.constexpr
@@ -2830,7 +2830,7 @@ temp.over.link-non-type-in-pack-argument	not-yet	dcl.decl
 temp.over.link-renamed-parameters-before-definition	not-yet	basic.link
 temp.over.link-type-dependent-expressions-differ	not-yet	abi:expressions
 temp.over.link.friend-nontype-parameter-names	not-yet	temp.names
-temp.over.link.partial-constraint-parameter-position	not-yet	temp.class
+temp.over.link.partial-constraint-parameter-position	not-yet	temp.over.link
 temp.over.link.sfinae-return	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/lower/mangling.cpp:386: an expression the analysis lets into a signature has no production (compiling /source/vroom/.claude/worktrees/sema2-migration/src/test/cxx/run/temp.over.link.sfinae-return.cpp; this is a bug in vcc, not in the program)
 temp.param-function-type-substituted	not-yet	dcl.decl
 temp.param.ctad-nttp	not-yet	temp.dep.type

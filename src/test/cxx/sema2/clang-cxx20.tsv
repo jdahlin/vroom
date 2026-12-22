@@ -610,7 +610,7 @@ SemaTemplate/aggregate-deduction-candidate.cpp	not-yet	temp.names
 SemaTemplate/alias-template-nondependent.cpp	not-yet	dcl.spec.auto
 SemaTemplate/concepts-GH53354.cpp	not-yet	temp.param
 SemaTemplate/concepts-GH86757.cpp	not-parsed
-SemaTemplate/concepts-PR54629.cpp	not-yet	abi:mangle.template-arg
+SemaTemplate/concepts-PR54629.cpp	not-yet	temp.over.link
 SemaTemplate/concepts-friends.cpp	not-yet	class.mfct
 SemaTemplate/concepts-inherited-ctor.cpp	not-yet	namespace.udecl
 SemaTemplate/concepts-lambda.cpp	not-yet	dcl.spec.auto

@@ -10,6 +10,7 @@
  * function type, a braced list or a base class of A.
  */
 #include "templates.h"
+#include "constraint-order.h"
 #include "../../context/specializations.h"
 
 namespace cplusplus::sema2
@@ -530,6 +531,32 @@ bool TemplateRules::at_least_as_specialized(Template a, Template b,
             return false;
     }
     return true;
+}
+
+/* [temp.func.order]/2: "If both deductions succeed, the partial ordering
+   selects the more constrained template (if one exists)", of two whose
+   template parameters and function parameter types correspond
+   ([over.match.best]/2.5's templates "with the same template parameter
+   lists and function parameter types", as clang) */
+bool TemplateRules::more_specialized(Template a, Template b, uint32_t count)
+{
+    bool as_a = at_least_as_specialized(a, b, count);
+    bool as_b = at_least_as_specialized(b, a, count);
+    if (as_a != as_b)
+        return as_a;
+    if (!as_a || !equivalent_parameters(a, b))
+        return false;
+    ParameterList pa = a.pattern()->as_function()->parameters();
+    ParameterList pb = b.pattern()->as_function()->parameters();
+    if (pa.size() != pb.size() || pa.variadic() != pb.variadic())
+        return false;
+    auto other = pb.begin();
+    for (Parameter parameter : pa) {
+        if (equivalent(parameter.type, (*other).type) != Equivalence::Same)
+            return false;
+        ++other;
+    }
+    return ConstraintOrder(context).more_constrained(a, b);
 }
 
 /* [temp.spec]/4: "An instantiated template specialization can be either

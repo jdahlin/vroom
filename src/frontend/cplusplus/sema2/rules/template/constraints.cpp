@@ -20,6 +20,7 @@
  */
 
 #include "templates.h"
+#include "constraint-order.h"
 #include "../expression/decltype-type.h"
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
@@ -33,16 +34,7 @@
 namespace cplusplus::sema2
 {
 
-/* [temp.constr.op]/2: "A conjunction is a constraint taking two
-   operands"; /3 a disjunction: the && or || of a constraint-expression,
-   its operands, as Logical or (of a type-dependent operand) Dependent
-   nodes keep them */
-struct Connective {
-    bool and_;
-    Expression left, right;
-};
-
-static Optional<Connective> connective(Expression e)
+Optional<Connective> connective(Expression e)
 {
     if (e.kind() == ExpressionKind::Logical)
         return Connective{
