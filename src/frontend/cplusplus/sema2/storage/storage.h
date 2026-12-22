@@ -710,6 +710,7 @@ struct Storage {
         Optional<SpecializationIndex> specialization;
         /* [temp.param]/8: a template parameter object's value */
         Optional<SpecializationIndex> parameter_object;
+        Explicitly explicitly{};
         uint64_t value = 0;
     };
     Table<ExpressionIndex, ExpressionRecord> expressions;

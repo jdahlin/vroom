@@ -92,6 +92,8 @@ class Mangler
        its class's specialization has: its parameters are written with
        their levels ([abi:mangle.template-param]) */
     bool in_constraint = false;
+    /* the depth of the function template whose signature is written */
+    uint16_t signature_depth = 0;
     /* [impl.clang]: a type-constraint: <name> [<template-args>] */
     void concept_name(Expression constraint);
     void expr_primary(Type of, uint64_t value);

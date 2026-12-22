@@ -122,17 +122,35 @@ void Specializations::instantiation(Class c, Instantiation state)
 void Specializations::explicitly(Function f, Explicitly declared)
 {
     Storage &storage = context.storage;
-    Explicitly &kind =
+    declare_explicitly(
+        f,
         storage
             .functions[storage.declarations[f.index()].detail.function_record()]
-            .explicitly;
+            .explicitly,
+        declared);
+}
+
+void Specializations::explicitly(Variable v, Explicitly declared)
+{
+    Storage &storage = context.storage;
+    declare_explicitly(
+        v,
+        storage
+            .variables[storage.declarations[v.index()].detail.variable_record()]
+            .explicitly,
+        declared);
+}
+
+void Specializations::declare_explicitly(Declaration of, Explicitly &kind,
+                                         Explicitly declared)
+{
     bool defined_here = declared == Explicitly::Instantiated ||
                         declared == Explicitly::Specialized;
     bool was =
         kind == Explicitly::Instantiated || kind == Explicitly::Specialized;
     kind = declared;
     if (defined_here && !was)
-        context.explicit_instantiations.append(f.index());
+        context.explicit_instantiations.append(of.index());
 }
 
 void Specializations::explicitly(Class c, Explicitly declared)

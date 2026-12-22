@@ -148,7 +148,7 @@ Analysed<bool> Substitution::satisfied(Expression constraint)
         return value.failure();
     Type type = value->type().unqualified();
     if (!(type == Type::fundamental(FundamentalType::Bool)))
-        return context.ill_formed(point, "temp.constr.atomic",
+        return context.ill_formed(constraint.where(), "temp.constr.atomic",
                                   "atomic constraint must be of type 'bool' "
                                   "(found '{}')",
                                   type);

@@ -236,9 +236,15 @@ class Context : public Diagnostics
        parameter-declaration-clause is being read, in which an earlier
        parameter's name is in scope (not declared there yet) */
     bool after_first_parameter = false;
+    /* [temp.spec]/6: "The usual access checking rules do not apply to names
+       in a declaration of an explicit instantiation or explicit
+       specialization, with the exception of names appearing in a function
+       body, default argument, base-clause, member-specification,
+       enumerator-list" */
+    bool access_exempt = false;
     /* [temp.inst]/16: the instantiations being made, one inside another */
     uint32_t instantiation_depth = 0;
-    /* [temp.point]/7: the functions used (Instantiation::Used) whose
+    /* [temp.point]/7: the functions and variables used (Instantiation::Used) whose
        definitions are made at the end of the translation unit, each with
        the depth of the instantiation that used it */
     struct UsedInstantiation {
@@ -456,7 +462,7 @@ class Context : public Diagnostics
        and explicit specializations define, in the order declared (their
        state is the function's: Function::explicitly) */
     uint32_t explicit_instantiation_count() const;
-    Function explicit_instantiation(uint32_t i) const;
+    Declaration explicit_instantiation(uint32_t i) const;
     /* [temp.param]/13: a redeclaration's default template-arguments merged
        into the template's; [basic.def]: a definition of it */
     void redeclare_template(Template declared,

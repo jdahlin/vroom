@@ -302,7 +302,9 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
                                       values.span(), *to);
         }
     }
-    if (Checked made = TemplateRules(context).complete(*to); !made)
+    if (Checked made =
+            TemplateRules(context).complete(*to, context.location(at));
+        !made)
         return made.failure();
     if (auto c = to->as_class(); c && !to->is_complete()) {
         Failed failed = context.ill_formed(at, "expr.type.conv",
@@ -346,7 +348,9 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
        object is direct-initialized ([dcl.init]) with the initializer": of
        a class, by its constructors ([dcl.init]/17.6.2; one expression's
        cast notation is the same, [expr.static.cast]/4) */
-    if (Checked made = TemplateRules(context).complete(*to); !made)
+    if (Checked made =
+            TemplateRules(context).complete(*to, context.location(at));
+        !made)
         return made.failure();
     if (auto c = to->as_class()) {
         if (!to->is_complete()) {

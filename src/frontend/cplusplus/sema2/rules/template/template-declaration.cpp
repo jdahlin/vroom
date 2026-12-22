@@ -165,8 +165,7 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
             return none_value;
         }
         if (SyntaxElement one = d.member_declarator_list()) {
-            member_function_template_declaration(d, one, parameters,
-                                                 constraints);
+            member_template_declaration(d, one, parameters, constraints);
             return none_value;
         }
         if (syntax::has_friend_specifier(d.decl_specifier_seq())) {
@@ -213,15 +212,25 @@ Optional<MemberFunctionBody> DeclarationRules::member_function_template(
                               .body = d.function_body()};
 }
 
-/* [temp.mem]/1: a member function template declared without its body */
-void DeclarationRules::member_function_template_declaration(
+/* [temp.mem]/1: a member function template declared without its body, or
+   [temp.static]: a static data member template */
+void DeclarationRules::member_template_declaration(
     MemberSimpleDeclaration d, SyntaxElement one,
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
 {
-    (void)member_function_template_declared(d.attribute_specifier_seq(),
-                                            d.decl_specifier_seq(), one,
-                                            parameters, constraints, false);
+    SyntaxElement initializer;
+    if (!one.is_token() && MemberDeclaratorWithParts::accepts(one.kind())) {
+        syntax::MemberDeclaratorParts parts =
+            syntax::member_declarator_parts(MemberDeclaratorWithParts(one));
+        if (parts.initializer && parts.declarator && !parts.bit_field) {
+            one = parts.declarator;
+            initializer = parts.initializer;
+        }
+    }
+    (void)member_function_template_declared(
+        d.attribute_specifier_seq(), d.decl_specifier_seq(), one, parameters,
+        constraints, false, initializer);
 }
 
 Optional<MemberFunctionBody>
@@ -229,11 +238,12 @@ DeclarationRules::member_function_template_declared(
     SyntaxElement leading, syntax::DeclSpecifierSeq written_specifiers,
     SyntaxElement declarator_written,
     const ScratchFrame<TemplateParameter> &parameters,
-    const TemplateConstraints &constraints, bool definition)
+    const TemplateConstraints &constraints, bool definition,
+    SyntaxElement initializer)
 {
     /* [dcl.fct.def.general]/1: they appertain to the template's
        specializations, as to a function's */
-    if (!attributes(context, leading, AttributeSubject::Function))
+    if (!attributes(context, leading, AttributeSubject::Declared))
         return none_value;
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
@@ -241,9 +251,25 @@ DeclarationRules::member_function_template_declared(
         return_type = decl_specifier_seq(written_specifiers, true, specifiers);
     if (!return_type)
         return none_value;
+    Restore<bool> template_ids(instantiating, true);
     auto meaning = declarator(declarator_written, *return_type);
     if (!meaning || !return_placeholder(specifiers, *meaning))
         return none_value;
+    /* [temp.pre]/3: "A declaration introduced by a template declaration of
+       a variable is a variable template"; [temp.mem]: a static data member
+       template */
+    if (!meaning->function && !specifiers.typeless && !specifiers.typedef_ &&
+        !specifiers.friend_ && !specifiers.virtual_ && !specifiers.explicit_) {
+        Restore<bool> in_class(static_member_declaration, true);
+        (void)variable_template(*meaning, specifiers, initializer, parameters,
+                                constraints);
+        return none_value;
+    }
+    if (initializer) {
+        context.not_yet(initializer, "dcl.fct.def",
+                        "an initializer of a function declarator");
+        return none_value;
+    }
     /* [class.ctor]/1: a declarator of the class's name and no
        type-specifier declares a constructor */
     Restore<bool> constructor(constructor_declarator,
@@ -337,6 +363,7 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
                 return;
             }
             Restore<bool> template_ids(instantiating, true);
+            Restore<bool> exempt(context.access_exempt, true);
             SyntaxElement list = syntax::init_declarator_list(d);
             DeclSpecifiers specifiers;
             auto type = decl_specifier_seq(d.decl_specifier_seq(),
@@ -451,9 +478,12 @@ Checked DeclarationRules::explicitly_instantiated_function(
     if (!meaning)
         return meaning.failure();
     if (!meaning->function) {
-        context.drop_parameters(meaning->parameters);
-        return context.not_yet(meaning->id, "temp.explicit",
-                               "an explicit instantiation of a variable");
+        if (meaning->id.is_token() ||
+            meaning->id.kind() != SyntaxKind::SimpleTemplateId)
+            return context.not_yet(meaning->id, "temp.explicit",
+                                   "an explicit instantiation of a static "
+                                   "data member");
+        return explicitly_instantiated_variable(*meaning, definition);
     }
     auto named = named_specialization(*meaning, none_value, none_value);
     if (!named) {
@@ -815,6 +845,8 @@ void DeclarationRules::templated_simple_declaration(
         !trailing_constraint(RequiresClause(parts.requires_clause),
                              constraints))
         return;
+    /* ([temp.class.spec]/1: a template-id as the declarator-id) */
+    Restore<bool> template_ids(instantiating, true);
     auto meaning = declarator(parts.declarator, *type);
     if (!meaning || !return_placeholder(specifiers, *meaning))
         return;
@@ -822,6 +854,16 @@ void DeclarationRules::templated_simple_declaration(
                            meaning->declared(false, false)))
         return;
     if (meaning->function) {
+        /* [temp.pre]/4: "In a function template declaration, the last
+           component of the declarator-id shall not be a template-id" */
+        if (!meaning->id.is_token() &&
+            meaning->id.kind() == SyntaxKind::SimpleTemplateId) {
+            context.drop_parameters(meaning->parameters);
+            context.ill_formed(meaning->id, "temp.pre",
+                               "function template partial specialization is "
+                               "not allowed");
+            return;
+        }
         if (parts.initializer) {
             context.not_yet(parts.initializer, "dcl.fct.def",
                             "an initializer of a function declarator");
@@ -841,50 +883,8 @@ void DeclarationRules::templated_simple_declaration(
         (void)noreturn_declared(*meaning, leading.attributes, pattern, first);
         return;
     }
-    if (!defaults_in_order(parameters))
-        return;
-    /* (the declarator's type: an array's bound, a pointer) */
-    Type declared_type = meaning->type;
-    if (Checked made = TemplateRules(context).complete(declared_type); !made)
-        return;
-    if (!declared_type.is_complete()) {
-        context.ill_formed(meaning->id, "basic.def",
-                           "variable has incomplete type '{}'", declared_type);
-        return;
-    }
-    if (!constexpr_variable(meaning->id, declared_type, specifiers.constexpr_,
-                            static_cast<bool>(parts.initializer)))
-        return;
-    /* [temp.pre]/3: a variable template; its initializer analysed as far
-       as it depends on no parameter, the pattern's, which each
-       specialization's is substituted from ([temp.inst]/7) */
-    Optional<Expression> initial;
-    if (parts.initializer) {
-        InitializationRules initialization(
-            context, {.kind = InitializedEntity::Kind::Variable,
-                      .written = meaning->id});
-        auto made = initialization.initialize(declared_type, parts.initializer);
-        if (!made)
-            return;
-        initial = *made;
-    }
-    auto declared = template_named(meaning->id, DeclarationKind::Variable,
-                                   parameters, constraints, true);
-    if (!declared || declared->pattern())
-        return;
-    Variable pattern = context.declare_hidden_variable(
-        context.scope(), context.location(meaning->id),
-        context.name(meaning->id), declared_type,
-        {.duration = StorageDuration::Static,
-         .constexpr_ = specifiers.constexpr_.kind != ConstexprKind::None,
-         .internal = false,
-         .defined = true,
-         .inline_ = specifiers.inline_ ||
-                    specifiers.constexpr_.kind != ConstexprKind::None,
-         .constinit_ = static_cast<bool>(specifiers.constinit_)});
-    if (initial)
-        context.initialize_variable(pattern, *initial);
-    declared->set_pattern(context, pattern);
+    (void)variable_template(*meaning, specifiers, parts.initializer, parameters,
+                            constraints);
 }
 
 /* [temp.param]/14: "If a template-parameter of a class template, variable

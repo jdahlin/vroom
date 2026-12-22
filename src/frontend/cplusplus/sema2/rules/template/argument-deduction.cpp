@@ -668,6 +668,9 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         if (!argument.as_array() && !argument.as_reference()) {
             CvQualifiers p = parameter.qualifiers();
             CvQualifiers a = argument.qualifiers();
+            /* ([temp.deduct.partial]: no conversion there) */
+            if (ordering && !((a | p) == a))
+                return false;
             t = bare_argument.qualified(
                 {.const_ = a.const_ && !p.const_,
                  .volatile_ = a.volatile_ && !p.volatile_,
@@ -770,6 +773,12 @@ bool TemplateRules::at_least_as_specialized(Template a, Template b,
     for (Parameter parameter : as)
         if (theirs.size() < count)
             theirs.append(parameter.type);
+    /* [temp.deduct.partial]/3.3: "In other contexts the function template's
+       function type is used" */
+    if (count == whole_type &&
+        !order_parameter(pb->as_function()->return_type(),
+                         pa->as_function()->return_type(), deduced))
+        return false;
     uint32_t i = 0;
     for (Parameter parameter : bs) {
         auto repeated = parameter.type.as_pack_expansion();

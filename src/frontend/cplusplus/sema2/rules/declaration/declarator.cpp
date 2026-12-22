@@ -274,6 +274,12 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                                    "a conversion function");
         },
         [&](SimpleTemplateId d) -> Analysed<DeclaratorMeaning> {
+            /* (of a specialization: the declaration's rule reads it) */
+            if (instantiating)
+                return DeclaratorMeaning{.id = d,
+                                         .type = specified,
+                                         .function = false,
+                                         .parameters = {}};
             return context.not_yet(d, "temp.names", "a template-id");
         },
         [&](OperatorTemplateId d) -> Analysed<DeclaratorMeaning> {
@@ -814,7 +820,9 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
     for (Parameter parameter : context.parameter_list(list)) {
         if (!parameter.type.is_void())
             continue;
-        if (list.count == 1 && !variadic && names.empty()) {
+        /* (cv void is not that type) */
+        if (list.count == 1 && !variadic && names.empty() &&
+            !parameter.type.qualifiers().any()) {
             void_alone = true;
             continue;
         }

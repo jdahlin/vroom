@@ -22,4 +22,5 @@ char ch[2]; int main() {
   if (sz<nullptr>() != 1 || sz<ch>() != 0) return 7; if (call<tw>(4) != 8 || call<&tw>(1) != 2) return 8;
   if (K<int *, &g>::value != &g || *K<int *, &g>().get() != 7) return 9;
   if (K<S, cs>::value.b[0] != 2) return 10; if (un<U{4}>() != 4) return 11;
+  const S *own = &cs; if (own == addr<cs>()) return 12;
 }

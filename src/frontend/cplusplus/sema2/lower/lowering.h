@@ -77,6 +77,7 @@ class Lowering
     void initialize_object(Expression initializer, codegen::gen::Value at,
                            codegen::gen::FunctionBuilder &b);
     void scope(Scope region, bool functions);
+    void explicit_variables();
     void function(Function f, Optional<Symbol> as = none_value);
     /* [class.base.init]/13: the bases, then the members, of the object of
        class `c` at `at`, initialized by `constructor`'s mem-initializers

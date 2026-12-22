@@ -1078,6 +1078,14 @@ Substitution::dependent(Expression pattern,
             return context.ill_formed(at, "temp.inst",
                                       "a type invalid with the template's "
                                       "arguments");
+        /* [expr.type.conv]/2: an object of the type: a complete one */
+        if (Checked made = TemplateRules(context).complete(*destination, at);
+            !made)
+            return made.failure();
+        if (destination->as_class() && !destination->is_complete())
+            return context.ill_formed(at, "expr.type.conv",
+                                      "'{}' is an incomplete type",
+                                      *destination);
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Variable, .place = at});
         ScratchFrame<Expression> given(context.scratch);

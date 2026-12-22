@@ -58,8 +58,11 @@ class Specializations
        functions defined in the order declared, once */
     void explicitly(Function f, Explicitly declared);
     void explicitly(Class c, Explicitly declared);
+    void explicitly(Variable v, Explicitly declared);
 
   private:
+    void declare_explicitly(Declaration of, Explicitly &kind,
+                            Explicitly declared);
     Context &context;
 };
 

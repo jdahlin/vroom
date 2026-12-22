@@ -7,6 +7,7 @@
 
 #include "declaration.h"
 #include "expression.h"
+#include "instantiation.h"
 
 namespace cplusplus::sema2
 {
@@ -67,6 +68,8 @@ class Variable : public Declaration
     /* [temp.spec]/4: of a variable template's specialization, which it
        is */
     Optional<Specialization> specialization() const;
+    /* [temp.expl.spec], [temp.explicit]: declared so */
+    Explicitly explicitly() const;
     /* [temp.param]/8: of a template parameter object, its value: a pack of
        its type, then its scalar subobjects' values in order, bases before
        members; before a union's, the position of its active member (0:

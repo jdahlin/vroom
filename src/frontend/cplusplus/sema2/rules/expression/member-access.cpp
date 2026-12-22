@@ -286,6 +286,12 @@ Analysed<Expression> ExpressionRules::implicit_object(Location at,
             return context.ill_formed(at, "class.mfct.non-static",
                                       "call to non-static member function "
                                       "without an object argument");
+        /* [expr.prim.id]/2.3: "if that id-expression denotes a non-static
+           data member and it appears in an unevaluated operand" */
+        if (context.unevaluated)
+            return context.not_yet(at, "expr.prim.id",
+                                   "a non-static data member named without "
+                                   "an object in an unevaluated operand");
         return context.ill_formed(at, "class.mfct.non-static",
                                   "invalid use of non-static data member "
                                   "'{}'",

@@ -489,8 +489,11 @@ void Mangler::measured(Expression e)
        parameter pack", "::= sZ <function-param>" */
     if (e.counts_pack()) {
         writer.write(itanium::Terminal::SZSizeofPack);
+        /* (the <template-param> itself, no substitution candidate) */
         if (operand)
             expression(*operand);
+        else if (auto position = e.measured_type().as_template_parameter())
+            write_parameter(*position);
         else
             type(e.measured_type());
         return;

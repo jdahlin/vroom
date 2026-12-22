@@ -184,6 +184,10 @@ class TemplateRules
     variable_specialization(Template of,
                             CheckedSpan<const TemplateArgument> arguments,
                             Location at);
+    /* its initializer checked and kept, or its default-initialization
+       ([dcl.init]/12) */
+    Checked initialized(Variable made, Expression value, Location at);
+    Checked default_initialized(Variable made, Location at);
     /* [temp.inst]/2: a class template specialization's definition, made
        where the program needs the class complete: of `type`'s class (or
        its arrays' element's; which classes a conversion inspects is
@@ -251,6 +255,8 @@ class TemplateRules
        specialized than `b` for a call of `count` arguments: by its types,
        then by its constraints */
     bool more_specialized(Template a, Template b, uint32_t count);
+    /* (... for no call, the whole function types) */
+    static constexpr uint32_t whole_type = UINT32_MAX;
 
     /* [temp.mem]/1: `of` a member template of a class template's
        specialization: the class's arguments added to `substitution`
@@ -318,6 +324,9 @@ class TemplateRules
     Checked instantiate_member(Substitution &substitution, Class made,
                                Declaration member);
     Checked instantiate_definition(Function used);
+    Checked initialize_instance(Variable made, Variable pattern,
+                                Substitution &substitution, Location at);
+    Checked define_specialization(Variable used);
     /* [temp.inst]/3, [temp.friend] */
     Checked instantiate_friends(Substitution &substitution, Class pattern,
                                 Class made);
@@ -333,20 +342,20 @@ class TemplateRules
     /* [temp.class.spec.match]: deducing a partial specialization's */
     bool matching_partial = false;
     Optional<Location> needed_at;
-    /* [temp.class.spec.match]/2: whether `partial` matches `actual`,
-       substituted to `target`; its deduced arguments in `deduced` */
+    /* [temp.class.spec.match]/2: whether `partial` matches `actual`; its
+       deduced arguments in `deduced` */
     Analysed<bool> partial_matches(Template of, Template partial,
                                    CheckedSpan<const TemplateArgument> actual,
-                                   Type target,
                                    OwnedArray<TemplateArgument> &deduced);
     /* [temp.class.order]: `a` more specialized than `b` */
     Analysed<bool> more_specialized(Template a, Template b);
-    /* [temp.class.spec.match]/1: the partial specialization `made` is
-       instantiated from (none: the primary), its deduced arguments */
+    /* [temp.class.spec.match]/1: the partial specialization that `of`'s
+       specialization for `arguments`, needed at `at`, is instantiated from
+       (none: the primary), its deduced arguments */
     Analysed<Optional<Template>>
-    instantiated_from(Template of, Class made,
+    instantiated_from(Template of,
                       CheckedSpan<const TemplateArgument> arguments,
-                      OwnedArray<TemplateArgument> &deduced);
+                      Location at, OwnedArray<TemplateArgument> &deduced);
     /* [temp.deduct.call]/2-/4: P against A, of a call's argument */
     Optional<bool>
     agrees_with_specified(Expression p, TemplateArgument a,

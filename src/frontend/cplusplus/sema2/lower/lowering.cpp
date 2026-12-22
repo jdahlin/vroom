@@ -110,8 +110,10 @@ void Lowering::translation_unit()
     /* [temp.explicit]/2: an explicit instantiation definition's
        specializations, used or not (first: a use finds the symbol) */
     for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++)
-        explicit_instantiation(context.explicit_instantiation(i));
+        if (auto f = context.explicit_instantiation(i).as_function())
+            explicit_instantiation(*f);
     scope(context.global_scope(), false);
+    explicit_variables();
     scope(context.global_scope(), true);
     /* (a function lowered may use another inline one: the list grows as
        it is walked) */
@@ -131,6 +133,19 @@ void Lowering::translation_unit()
             ImplicitMember member = implicit_members[next_implicit++];
             implicit_member_body(member);
         }
+    }
+}
+
+/* the explicit specializations and instantiations of variables, which are
+   in no scope */
+void Lowering::explicit_variables()
+{
+    for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++) {
+        auto v = context.explicit_instantiation(i).as_variable();
+        bool where_used = v && v->explicitly() == Explicitly::Specialized &&
+                          is_inline_variable(*v);
+        if (v && v->is_defined() && !where_used && !symbols[v->index()])
+            variable(*v);
     }
 }
 
@@ -417,7 +432,10 @@ static ObjectLinkage object_linkage(const Context &context, Variable v)
         return ObjectLinkage::Internal;
     /* ([abi:vague]: a variable template's implicit specialization, in
        each unit that uses it) */
-    if (is_inline_variable(v) || v.specialization())
+    if (v.explicitly() == Explicitly::Instantiated)
+        return ObjectLinkage::Instantiated;
+    if (is_inline_variable(v) ||
+        (v.specialization() && v.explicitly() == Explicitly::No))
         return ObjectLinkage::Vague;
     return ObjectLinkage::External;
 }
@@ -1548,10 +1566,12 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
        variable template's specialization, "implicitly instantiated when
        ... referenced"; a static local, where its declaration is) */
     ScopeKind region = v.scope().kind();
-    if (v.is_defined() && (region == ScopeKind::Namespace ||
-                           region == ScopeKind::Class || v.specialization()))
+    bool defined =
+        v.is_defined() && v.explicitly() != Explicitly::InstantiatedElsewhere;
+    if (defined && (region == ScopeKind::Namespace ||
+                    region == ScopeKind::Class || v.specialization()))
         variable(v);
-    if (v.is_defined())
+    if (defined)
         return symbols[v.index()];
     OwnedBuffer name;
     Mangler(context, name.get()).symbol(v);

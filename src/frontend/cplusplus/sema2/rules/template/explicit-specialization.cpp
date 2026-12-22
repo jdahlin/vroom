@@ -57,6 +57,10 @@ DeclarationRules::explicit_specialization(ExplicitSpecialization written)
                         }
                     },
                 });
+            if (!id && syntax::init_declarator_list(d)) {
+                result = explicit_variable_specialization(d);
+                return;
+            }
             if (!id) {
                 result = context.not_yet(d, "temp.expl.spec",
                                          "this explicit-specialization");
@@ -96,29 +100,20 @@ Checked DeclarationRules::explicit_class_specialization(
     /* /3: "in any scope in which the corresponding primary template may
        be defined": a namespace enclosing its template's ([namespace.memdef]
        /2), checked before anything is published */
-    bool enclosed = false;
-    for (Optional<Scope> region = of->scope(); region && !enclosed;
-         region = region->enclosing())
-        enclosed = *region == context.scope();
-    if (!enclosed && !of->scope().enclosing())
-        return context.ill_formed(name_written, "temp.expl.spec",
-                                  "class template specialization of '{}' "
-                                  "must occur at global scope",
-                                  name);
-    if (!enclosed)
-        return context.ill_formed(name_written, "temp.expl.spec",
-                                  "class template specialization of '{}' "
-                                  "not in a namespace enclosing '{}'",
-                                  name, *of->scope().owner());
+    if (Checked checked = specialized_in_scope(*of, name_written); !checked)
+        return checked;
     auto key = class_key(class_keyword);
     if (!key)
         return context.not_yet(id, "class.pre", "this class-head");
     ScratchFrame<SyntaxElement> items(context.scratch);
     template_argument_items(id.template_id().arguments(), &items);
     ScratchFrame<TemplateArgument> arguments(context.scratch);
-    if (Checked checked = template_arguments(*of, items, id, &arguments);
-        !checked)
-        return checked.failure();
+    {
+        Restore<bool> exempt(context.access_exempt, true);
+        if (Checked checked = template_arguments(*of, items, id, &arguments);
+            !checked)
+            return checked.failure();
+    }
     for (TemplateArgument argument : arguments)
         if (context.is_dependent(argument))
             return context.not_yet(id, "temp.spec.partial",
@@ -163,6 +158,41 @@ Checked DeclarationRules::explicit_class_specialization(
     return done;
 }
 
+/* [temp.expl.spec]/1: a variable template's */
+Checked
+DeclarationRules::explicit_variable_specialization(SimpleDeclaration written)
+{
+    ScratchFrame<SyntaxElement> declarators(context.scratch);
+    syntax::init_declarators(syntax::init_declarator_list(written),
+                             &declarators);
+    syntax::InitDeclaratorParts parts =
+        syntax::init_declarator_parts(declarators[0]);
+    if (declarators.size() != 1 || parts.requires_clause ||
+        written.attribute_specifier_seq() ||
+        syntax::qualified_declarator_id(parts.declarator))
+        return context.not_yet(written, "temp.expl.spec",
+                               "this explicit-specialization");
+    Restore<bool> template_ids(instantiating, true);
+    Restore<bool> exempt(context.access_exempt, true);
+    DeclSpecifiers specifiers{.placeholder_allowed = true};
+    auto type =
+        decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    if (!type)
+        return type.failure();
+    auto meaning = declarator(parts.declarator, *type);
+    if (!meaning)
+        return meaning.failure();
+    if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
+        return checked;
+    if (meaning->function || specifiers.typedef_ || specifiers.friend_ ||
+        specifiers.typeless)
+        return context.not_yet(written, "temp.expl.spec",
+                               "this explicit-specialization");
+    context.access_exempt = false;
+    return explicit_variable_specialization(*meaning, specifiers,
+                                            parts.initializer);
+}
+
 /* [temp.expl.spec]/1: an explicit specialization of a function template,
    the specialization deduced from its declaration's type
    ([temp.deduct.decl]) or named by a template-id; /14: "Whether an
@@ -178,6 +208,7 @@ DeclarationRules::explicit_function_specialization(FunctionDefinition written)
         return context.not_yet(written, "temp.expl.spec",
                                "this explicit specialization");
     Restore<bool> template_ids(instantiating, true);
+    Restore<bool> exempt(context.access_exempt, true);
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     auto returns =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
@@ -237,6 +268,7 @@ DeclarationRules::explicit_function_specialization(FunctionDefinition written)
         return context.not_yet(id, "temp.expl.spec",
                                "an explicit specialization of a "
                                "specialization declared before");
+    context.access_exempt = false;
     auto body = function_body(written.function_body(), meaning->type,
                               meaning->parameters, *chosen);
     if (!body)
@@ -283,24 +315,49 @@ DeclarationRules::named_specialization(const DeclaratorMeaning &meaning,
                 SimpleTemplateId(*specified).template_id().arguments())
             template_argument_items(list, &items);
     TemplateRules templates(context);
+    OwnedArray<Template> left;
     for (Declaration d : *found) {
         auto t = d.as_template();
-        if (!t || (here && !in_namespace_of(*here, *t)))
+        if (t && t->templated() == DeclarationKind::Function &&
+            (!here || in_namespace_of(*here, *t)))
+            left.append(*t);
+    }
+    /* [temp.deduct.decl]/2: of several that match, the one partial ordering
+       selects: the most specialized are tried first, and after a match only
+       those it is not more specialized than (a specialization is made with
+       `own` of the one chosen alone) */
+    constexpr uint32_t whole = TemplateRules::whole_type;
+    Optional<Template> best;
+    while (!left.empty()) {
+        uint32_t next = 0;
+        for (uint32_t i = 1; i < left.size(); i++)
+            if (templates.more_specialized(left[i], left[next], whole))
+                next = i;
+        Template t = left[next];
+        left[next] = left[left.size() - 1];
+        left.resize(left.size() - 1);
+        if (best && templates.more_specialized(*best, t, whole))
             continue;
         ScratchFrame<TemplateArgument> given(context.scratch);
         if (specified)
             if (Checked checked =
-                    template_arguments(*t, items, *specified, &given, true);
+                    template_arguments(t, items, *specified, &given, true);
                 !checked)
                 return checked.failure();
-        auto made = templates.declared_specialization(
-            *t, meaning.type, declared, given.span(), own);
+        Optional<SpecializationDeclared> with;
+        if (!best)
+            with = own;
+        auto made = templates.declared_specialization(t, meaning.type, declared,
+                                                      given.span(), with);
         if (!made)
             return made.failure();
-        if (*made) {
+        if (!*made)
+            continue;
+        if (!best) {
             named.chosen = *made;
-            named.matches++;
+            best = t;
         }
+        named.matches++;
     }
     /* [temp.explicit]/4: or a member function of a class template
        specialization, of the declared parameter types */

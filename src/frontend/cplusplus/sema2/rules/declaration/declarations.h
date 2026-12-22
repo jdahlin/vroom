@@ -508,6 +508,36 @@ class DeclarationRules
         syntax::ClassSpecifier written, SimpleTemplateId id,
         const ScratchFrame<TemplateParameter> &parameters,
         const TemplateConstraints &constraints);
+    Analysed<Template> specialized_template(SimpleTemplateId id,
+                                            DeclarationKind kind);
+    Analysed<Template>
+    partial_specialization(Template of, SimpleTemplateId id,
+                           const ScratchFrame<TemplateParameter> &parameters,
+                           const TemplateConstraints &constraints);
+    /* variable-template.cpp: [temp.pre]/3 a variable template or static
+       data member template, a partial specialization of one ([temp.class.
+       spec]), an explicit specialization ([temp.expl.spec]) and an
+       explicit instantiation ([temp.explicit]) */
+    Checked variable_template(const DeclaratorMeaning &meaning,
+                              const DeclSpecifiers &specifiers,
+                              SyntaxElement initializer,
+                              const ScratchFrame<TemplateParameter> &parameters,
+                              const TemplateConstraints &constraints);
+    Checked template_variable_type(const DeclaratorMeaning &meaning,
+                                   const DeclSpecifiers &specifiers,
+                                   bool initialized, bool defines, Type &type);
+    Checked explicit_variable_specialization(const DeclaratorMeaning &meaning,
+                                             const DeclSpecifiers &specifiers,
+                                             SyntaxElement initializer);
+    Checked explicit_variable(Template of,
+                              CheckedSpan<const TemplateArgument> arguments,
+                              const DeclaratorMeaning &meaning,
+                              const DeclSpecifiers &specifiers,
+                              SyntaxElement initializer);
+    Checked explicit_variable_specialization(SimpleDeclaration written);
+    Checked explicitly_instantiated_variable(const DeclaratorMeaning &meaning,
+                                             bool definition);
+    Checked specialized_in_scope(Template of, SyntaxElement name);
     Checked explicitly_instantiated_class(Class c, SyntaxElement at,
                                           bool definition);
     Checked explicitly_instantiated_function(SimpleDeclaration written,
@@ -536,7 +566,7 @@ class DeclarationRules
     member_function_template(syntax::FunctionDefinition d,
                              const ScratchFrame<TemplateParameter> &parameters,
                              const TemplateConstraints &constraints);
-    void member_function_template_declaration(
+    void member_template_declaration(
         syntax::MemberSimpleDeclaration d, SyntaxElement one,
         const ScratchFrame<TemplateParameter> &parameters,
         const TemplateConstraints &constraints);
@@ -544,7 +574,8 @@ class DeclarationRules
         SyntaxElement leading, syntax::DeclSpecifierSeq specifiers,
         SyntaxElement declarator,
         const ScratchFrame<TemplateParameter> &parameters,
-        const TemplateConstraints &constraints, bool definition);
+        const TemplateConstraints &constraints, bool definition,
+        SyntaxElement initializer = SyntaxElement());
     void member_function_definition(syntax::FunctionDefinition written,
                                     ScratchFrame<MemberFunctionBody> *bodies);
     Checked function_template_alone(const DeclaratorMeaning &meaning,

@@ -1419,6 +1419,11 @@ Optional<Specialization> Function::specialization() const
     return Specialization(*home, *s);
 }
 
+Explicitly Variable::explicitly() const
+{
+    return record().explicitly;
+}
+
 Optional<Specialization> Variable::specialization() const
 {
     auto s = home->variables[home->declarations[slot].detail.variable_record()]

@@ -4,6 +4,8 @@
  */
 #include "access.h"
 
+#include "../template/templates.h"
+
 #include <algorithm>
 
 namespace cplusplus::sema2
@@ -216,6 +218,8 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
     if (declared == MemberAccess::Public &&
         Declaration(naming) == Declaration(owner))
         return done;
+    if (context.access_exempt)
+        return done;
     /* [class.protected]/1: of a non-static member through its object */
     Optional<Class> object;
     if (!member.as_class() && !member.as_enumerator())
@@ -316,6 +320,9 @@ Checked AccessRules::destructor_access(At at, Class c, Destroyed what)
     Optional<Class> object;
     if (what != Destroyed::Base)
         object = c;
+    if (auto provided = c.provided_destructor())
+        if (Checked used = TemplateRules(context).use(*provided); !used)
+            return used;
     if (!destructor || named_accessible(here(), *destructor, c, object))
         return done;
     MemberAccess access = destructor->member_access();

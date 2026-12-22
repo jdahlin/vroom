@@ -195,6 +195,7 @@ void Mangler::specialization_encoding(Specialization specialization)
 {
     Template of = specialization.of();
     Function pattern = *of.pattern()->as_function();
+    Restore<uint16_t> signature(signature_depth, of.depth());
     Scope region = of.scope();
     bool nested = !region.is_global() && !is_std(region);
     if (nested) {
@@ -328,12 +329,23 @@ void Mangler::template_name(Template of)
 void Mangler::template_parameter(TemplateParameterPosition position)
 {
     TemplateParameterPosition encoded = encoded_position(position);
+    /* [abi:mangling-compression]: a pack of an enclosing class template in
+       an expansion of the function template's own packs too, which its
+       class's arguments do not expand (an extension of clang's and GCC's:
+       _SUBSTPACK_) */
+    bool enclosing =
+        !in_constraint && position.pack && position.depth < signature_depth;
+    if (enclosing)
+        encoded = position;
     for (uint32_t i = 0; i < candidates.size(); i++)
         if (candidates[i].parameter == encoded) {
             writer.substitution(i);
             return;
         }
-    write_parameter(position);
+    if (enclosing)
+        writer.write(itanium::Terminal::UnderscoreSUBSTPACKSubstitutedPack);
+    else
+        write_parameter(position);
     candidates.append({.parameter = encoded});
 }
 

@@ -104,7 +104,11 @@ void TemplateRules::define_used()
     while (next < context.used_instantiations.size()) {
         Context::UsedInstantiation used = context.used_instantiations[next++];
         Restore<uint32_t> deeper(context.instantiation_depth, used.depth);
-        (void)define(*context.declaration(used.function).as_function());
+        Declaration entity = context.declaration(used.function);
+        if (auto variable = entity.as_variable())
+            (void)define_specialization(*variable);
+        else
+            (void)define(*entity.as_function());
     }
 }
 
@@ -131,6 +135,7 @@ TemplateRules::function_default_argument(Function used, Expression pattern)
    template's member's */
 Checked TemplateRules::instantiate_definition(Function used)
 {
+    Restore<bool> checked_access(context.access_exempt, false);
     Optional<Specialization> specialization = used.specialization();
     Optional<Declaration> member = used.instantiated_from();
     if (specialization) {
@@ -366,50 +371,6 @@ TemplateRules::default_argument(Template of, uint32_t i,
     return Optional<TemplateArgument>(*converted);
 }
 
-bool TemplateRules::own_arguments(
-    uint16_t of_depth, uint32_t count,
-    CheckedSpan<const TemplateArgument> arguments) const
-{
-    if (arguments.size() != count)
-        return false;
-    for (uint32_t i = 0; i < arguments.size(); i++) {
-        TemplateArgument argument = arguments[i];
-        /* (a pack's parameter is the expansion of its name) */
-        bool pack = argument.kind == TemplateArgumentKind::Pack;
-        if (pack) {
-            Specialization elements = context.elements(argument);
-            if (elements.argument_count() != 1 ||
-                !elements.argument(0).expansion)
-                return false;
-            argument = elements.argument(0);
-        }
-        TemplateParameterPosition position{
-            .depth = of_depth, .index = static_cast<uint16_t>(i), .pack = pack};
-        if (argument.kind == TemplateArgumentKind::Template) {
-            if (!(context.named_template(argument).parameter_position() ==
-                  position))
-                return false;
-            continue;
-        }
-        if (argument.kind == TemplateArgumentKind::Type) {
-            /* (the parameter itself: `const T` is another type) */
-            Type type = context.bound_type(argument.type);
-            auto named = type.as_template_parameter();
-            if (!named || !(*named == position) ||
-                !(type.qualifiers() == CvQualifiers{}))
-                return false;
-            continue;
-        }
-        if (argument.kind != TemplateArgumentKind::Expression)
-            return false;
-        Expression e = context.expression(*argument.dependent);
-        if (e.kind() != ExpressionKind::TemplateParameterValue ||
-            !(e.template_parameter() == position))
-            return false;
-    }
-    return true;
-}
-
 Type TemplateRules::dependent_class(
     Template of, CheckedSpan<const TemplateArgument> arguments)
 {
@@ -435,76 +396,6 @@ Type TemplateRules::dependent_class(
     if (inside)
         return Type::of_class(*pattern->as_class());
     return Specializations(context).written(of, arguments);
-}
-
-/* [temp.spec]/4, [temp.inst]/7: the specialization of the variable
-   template `of` for `arguments`: its type substituted, and its
-   initializer, copy-initialized ([dcl.init]/17) */
-Analysed<Variable> TemplateRules::variable_specialization(
-    Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
-{
-    OwnedArray<TemplateArgument> copied;
-    for (TemplateArgument argument : arguments)
-        copied.append(argument);
-    CheckedSpan<const TemplateArgument> kept(copied.data(), copied.size());
-    Specializations published(context);
-    if (auto made = published.find(of, kept))
-        return *made->declaration().as_variable();
-    if (origin(of).first_partial())
-        return context.not_yet(at, "temp.class.spec",
-                               "a partial specialization of a variable "
-                               "template");
-    if (Checked checked = constraints_hold(of, kept, at); !checked)
-        return checked.failure();
-    Optional<Declaration> declared = of.pattern();
-    if (!declared || !declared->as_variable())
-        return context.not_yet(at, "temp.pre",
-                               "a variable template declared without its "
-                               "type");
-    Variable pattern = *declared->as_variable();
-    Substitution substitution(context, pattern.where(), of.depth(), kept);
-    (void)enclose(of, substitution);
-    auto type_substituted = substitution.type(pattern.type());
-    if (!type_substituted)
-        return type_substituted.failure();
-    if (!*type_substituted)
-        return context.ill_formed(at, "temp.inst",
-                                  "a variable template's type invalid with "
-                                  "its arguments");
-    Type type = **type_substituted;
-    Variable made =
-        context.declare_hidden_variable(of.scope(), at, pattern.name(), type,
-                                        {.duration = StorageDuration::Static,
-                                         .constexpr_ = pattern.is_constexpr(),
-                                         .internal = false,
-                                         .defined = true,
-                                         .inline_ = pattern.is_inline(),
-                                         .constinit_ = pattern.is_constinit()});
-    published.add(of, kept, made);
-    context.instantiated_from(made, pattern);
-    Optional<Expression> initializer = pattern.initializer();
-    if (!initializer)
-        return made;
-    auto value = substitution.expression(*initializer);
-    if (!value)
-        return value.failure();
-    Expression initial = *value;
-    InitializationRules initialization(
-        context, {.kind = InitializedEntity::Kind::Variable, .place = at});
-    if (!(initial.type() == type)) {
-        auto converted = initialization.copy_initialize(type, initial);
-        if (!converted)
-            return converted.failure();
-        initial = *converted;
-    }
-    if (Checked checked = initialization.check_constexpr(at, made, initial);
-        !checked)
-        return checked.failure();
-    if (Checked checked = initialization.check_constinit(at, made, initial);
-        !checked)
-        return checked.failure();
-    context.initialize_variable(made, initial);
-    return made;
 }
 
 Analysed<Class> TemplateRules::class_specialization(
@@ -604,9 +495,16 @@ Checked TemplateRules::complete(Class c)
         OwnedArray<TemplateArgument> given;
         for (TemplateArgument argument : specialization->arguments())
             given.append(argument);
-        auto partial =
-            instantiated_from(of, c, {given.data(), given.size()}, deduced);
+        auto partial = instantiated_from(of, {given.data(), given.size()},
+                                         c.where(), deduced);
         matching.instantiation(c, Instantiation::NotBegun);
+        if (!partial && partial.failure().why == Failure::Diagnosed) {
+            matching.instantiation(c, Instantiation::Diagnosed);
+            context.note(needed_at.value_or(c.where()),
+                         "in instantiation of template class '{}' requested "
+                         "here",
+                         Type::of_class(c));
+        }
         if (!partial)
             return partial.failure();
         Template from = of;
@@ -626,6 +524,11 @@ Checked TemplateRules::complete(Class c)
     if (!pattern || !Type::of_class(*pattern).is_complete())
         return done;
     Diagnostics::Reported outside_immediate_context(context);
+    /* (its members' names are no part of the operand or declaration that
+       needs it) */
+    Restore<bool> checked_access(context.access_exempt, false);
+    uint32_t operand = context.unevaluated;
+    Restore<uint32_t> evaluated(context.unevaluated, 0);
     Specializations published(context);
     published.instantiation(c, Instantiation::Defining);
     Class(c).instantiate_from(context, *pattern, with);
@@ -637,6 +540,12 @@ Checked TemplateRules::complete(Class c)
         return checked.failure();
     }
     published.instantiation(c, Instantiation::Defined);
+    /* (the destructor's body too: nothing chooses it where it is called,
+       [class.dtor]/14; of a class an unevaluated operand needs, where an
+       object of it is declared) */
+    if (auto destructor = Class(c).provided_destructor();
+        destructor && operand == 0)
+        return use(*destructor);
     return done;
 }
 
@@ -826,11 +735,6 @@ Checked TemplateRules::instantiate_class(Class pattern, Class made)
             return value.failure();
         context.default_member_initializer(*data, *value);
     }
-    /* (the destructor's body now: nothing chooses it where it is called,
-       [class.dtor]/14) */
-    if (auto destructor = made.provided_destructor())
-        if (Checked defined = use(*destructor); !defined)
-            return defined.failure();
     return done;
 }
 
