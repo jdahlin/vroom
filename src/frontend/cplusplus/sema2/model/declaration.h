@@ -118,6 +118,9 @@ class Declaration : public Handle<DeclarationIndex>
     Optional<Type> as_type_alias() const;
     /* [temp.param]: the kind of the template-parameter it is */
     Optional<TemplateParameterKind> as_template_parameter() const;
+    /* [namespace.memdef]/3: declared by a friend alone, so no lookup
+       finds it */
+    bool is_hidden() const;
     /* [temp.param]: where the template-parameter it is stands */
     Optional<TemplateParameterPosition> template_parameter_position() const;
     /* [temp.param]: the template-parameter it is, of a template

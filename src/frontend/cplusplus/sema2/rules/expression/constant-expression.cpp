@@ -333,7 +333,8 @@ Analysed<Expression> ConstantExpressionRules::immediate_construction(
 
 Checked ConstantExpressionRules::addressed(Location at, Expression named)
 {
-    if (named.kind() != ExpressionKind::Name || context.unevaluated)
+    if (named.kind() != ExpressionKind::Name || context.unevaluated ||
+        context.constant_condition)
         return done;
     auto f = named.named().as_function();
     if (!f || f->constexpr_kind() != ConstexprKind::Consteval)

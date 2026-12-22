@@ -21,6 +21,7 @@
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../statement/statements.h"
 
 namespace cplusplus::sema2
 {
@@ -211,6 +212,13 @@ Substitution::substituted_arguments(SpecializationIndex written,
          context.specialization(written).arguments()) {
         if (i++ < from)
             continue;
+        /* [temp.variadic]/7: an expansion, one argument for each of the
+           pack's */
+        if (argument.expansion) {
+            auto pattern = context.bound_type(argument.type);
+            if (expand(*pattern.as_template_parameter(), made))
+                continue;
+        }
         if (argument.kind == TemplateArgumentKind::Value) {
             made.append(argument);
             continue;
@@ -227,6 +235,12 @@ Substitution::substituted_arguments(SpecializationIndex written,
         auto value = expression(context.expression(*argument.dependent));
         if (!value)
             return value.failure();
+        if (value->is_type_dependent() || value->is_value_dependent() ||
+            (*substituted)->is_dependent()) {
+            made.append(
+                TemplateArgument::of_expression(**substituted, value->index()));
+            continue;
+        }
         auto constant = InitializationRules(context).converted_constant(
             **substituted, *value, "non-type template argument");
         if (!constant)
@@ -279,9 +293,12 @@ Substituted<FunctionParameters> Substitution::parameters(Function pattern)
                 return substituted.failure();
             return Optional<FunctionParameters>();
         }
-        context.add_parameter(made, {.type = **substituted,
-                                     .where = parameter.where,
-                                     .name = parameter.name});
+        context.add_parameter(made,
+                              {.type = **substituted,
+                               .where = parameter.where,
+                               .name = parameter.name,
+                               .has_default = parameter.has_default,
+                               .default_argument = parameter.default_argument});
     }
     return Optional<FunctionParameters>(made);
 }
@@ -339,6 +356,9 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         if (!found)
             return pattern;
         const TemplateArgument &argument = *found;
+        /* (still value-dependent: an enclosing template's expression) */
+        if (argument.kind == TemplateArgumentKind::Expression)
+            return context.expression(*argument.dependent);
         if (argument.kind != TemplateArgumentKind::Value)
             return context.ill_formed(at, "temp.arg.nontype",
                                       "a type for a non-type parameter");
@@ -473,8 +493,9 @@ Analysed<Expression> Substitution::expression(Expression pattern)
                 pattern.dependent_form() == DependentForm::Call;
     for (Expression child : pattern.operands()) {
         if (child.kind() == ExpressionKind::UnresolvedName ||
-            (child.kind() == ExpressionKind::DependentMember && call &&
-             substituted.empty())) {
+            ((child.kind() == ExpressionKind::DependentMember ||
+              child.kind() == ExpressionKind::DependentScopeName) &&
+             call && substituted.empty())) {
             substituted.append(child);
             continue;
         }
@@ -516,6 +537,49 @@ Analysed<Expression> Substitution::expression(Expression pattern)
 
 /* [temp.dep.expr]/3: Q::name with Q substituted: the static data member
    or enumerator the class Q names (a member function not yet) */
+/* [temp.dep.expr]/3: a call of a member of a dependent qualifier: the
+   static member functions the substituted class has by the name */
+Analysed<Expression>
+Substitution::scoped_call(Expression callee, Location at,
+                          const ScratchFrame<Expression> &operands)
+{
+    Name name = callee.unresolved_name();
+    auto enclosing = type(callee.scoped_qualifier());
+    if (!enclosing)
+        return enclosing.failure();
+    if (!*enclosing)
+        return context.ill_formed(at, "temp.inst",
+                                  "a nested-name-specifier invalid with the "
+                                  "template's arguments");
+    auto c = (*enclosing)->as_class();
+    if (!c)
+        return context.not_yet(at, "temp.dep.expr",
+                               "a call of a dependent callee");
+    if (Checked complete = TemplateRules(context).complete(*c); !complete)
+        return complete.failure();
+    auto found = QualifiedNameRules(context).lookup(
+        QualifiedRegion::of_class(*c), name, SyntaxElement());
+    if (!found)
+        return found.failure();
+    if (found->empty())
+        return context.ill_formed(at, "basic.lookup.qual",
+                                  "no member named '{}' in '{}'", name,
+                                  Declaration(*c));
+    for (Declaration d : *found) {
+        auto f = d.as_function();
+        if (!f || f->object_class())
+            return context.not_yet(at, "class.qual",
+                                   "a qualified call of a non-static "
+                                   "member of a class");
+    }
+    ScratchFrame<Expression> call_arguments(context.scratch);
+    for (uint32_t i = 1; i < operands.size(); i++)
+        call_arguments.append(operands[i]);
+    ScratchFrame<SyntaxElement> written(context.scratch);
+    return ExpressionRules(context).named_call(
+        SyntaxElement(), at, name, *found, false, call_arguments, written);
+}
+
 Analysed<Expression> Substitution::scoped_name(Expression pattern)
 {
     Location at = pattern.where();
@@ -718,6 +782,8 @@ Substitution::dependent(Expression pattern,
                 SyntaxElement(), at, member->name, member->object,
                 member->found, call_arguments, written, at);
         }
+        if (callee.kind() == ExpressionKind::DependentScopeName)
+            return scoped_call(callee, at, operands);
         if (callee.kind() != ExpressionKind::UnresolvedName)
             return context.not_yet(at, "temp.dep.expr",
                                    "a call of a dependent callee");
@@ -879,14 +945,30 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         auto condition_made = condition(pattern.condition());
         if (!condition_made)
             return condition_made.failure();
+        /* [temp.inst]/1, [stmt.if]/2: the discarded substatement is not
+           instantiated */
+        if (pattern.is_constexpr_if() &&
+            !condition_made->is_value_dependent()) {
+            StatementRules statements(context);
+            auto held = statements.constexpr_if_value(*condition_made);
+            if (!held)
+                return held.failure();
+            Optional<Statement> written = pattern.else_statement();
+            if (*held)
+                written = pattern.then_statement();
+            auto taken = optional(written);
+            if (!taken)
+                return taken.failure();
+            return statements.constexpr_if_taken(at, *init, *taken);
+        }
         auto then = statement(pattern.then_statement());
         if (!then)
             return then.failure();
         auto otherwise = optional(pattern.else_statement());
         if (!otherwise)
             return otherwise.failure();
-        return new (context)
-            IfNode(at, *init, *condition_made, *then, *otherwise);
+        return new (context) IfNode(at, *init, *condition_made, *then,
+                                    *otherwise, pattern.is_constexpr_if());
     }
     case StatementKind::While:
     case StatementKind::Do:

@@ -504,6 +504,12 @@ Statement Statement::then_statement() const
     return {*home, home->statements[slot].of(StatementKind::If).selection.then};
 }
 
+bool Statement::is_constexpr_if() const
+{
+    const auto &record = home->statements[slot];
+    return record.kind == StatementKind::If && record.constant;
+}
+
 Optional<Statement> Statement::else_statement() const
 {
     return handle<Statement>(
@@ -640,9 +646,22 @@ Optional<Scope> Function::parameter_scope() const
 Parameter ParameterList::Iterator::operator*() const
 {
     const ParameterRecord &stored = home->parameters[at];
-    return {.type = Type::bound(*home, stored.type),
-            .where = stored.where,
-            .name = stored.name};
+    Parameter parameter{.type = Type::bound(*home, stored.type),
+                        .where = stored.where,
+                        .name = stored.name,
+                        .has_default = stored.has_default};
+    if (stored.default_argument)
+        parameter.default_argument =
+            Expression(*home, *stored.default_argument);
+    return parameter;
+}
+
+uint32_t ParameterList::required() const
+{
+    uint32_t n = list.count;
+    while (n && home->parameters[list.first.after(n - 1)].has_default)
+        n--;
+    return n;
 }
 
 bool operator==(ParameterList a, ParameterList b)
@@ -669,6 +688,8 @@ Optional<Class> Function::member_of() const
 {
     /* [temp.mem]/1: a member function template's pattern is in its
        parameters' region, within the class */
+    if (record().befriended_pattern)
+        return none_value;
     Scope region = scope();
     if (region.is_template_parameters() && region.enclosing())
         region = *region.enclosing();
@@ -739,6 +760,14 @@ Optional<Expression> Function::member_initializer(Declaration target) const
         if (variable == target.index())
             return Expression(*home, initializer);
     return none_value;
+}
+
+Optional<Class> Function::friend_of_instance() const
+{
+    auto found = record().friend_of_instance;
+    if (!found)
+        return none_value;
+    return Declaration(*home, *found).as_class();
 }
 
 Optional<Class> Function::object_class() const
@@ -1130,6 +1159,14 @@ DeclarationKind Template::templated() const
     return template_record(*home, slot).templated;
 }
 
+Optional<uint32_t> Template::trailing_pack() const
+{
+    uint32_t count = parameter_count();
+    if (!count || !parameter(count - 1).pack)
+        return none_value;
+    return count - 1;
+}
+
 uint32_t Template::parameter_count() const
 {
     return template_record(*home, slot).count;
@@ -1201,13 +1238,51 @@ Optional<FriendIndex> Class::first_friend() const
     return record().friends;
 }
 
+/* [temp.friend]/1: whether `d` is what the friend `t` stands for: the
+   template itself or its pattern.  A friend declaration that is no
+   definition records a template of the name alone (its signature is not
+   compared), in the namespace */
+static bool befriended_template(Template t, Declaration d)
+{
+    if (t.pattern() && *t.pattern() == d)
+        return true;
+    if (!(d.name() == t.name()))
+        return false;
+    /* (a pattern is in its parameters' region, and a template's only once
+       its body is analysed) */
+    auto other = d.as_template();
+    Scope scope = d.scope();
+    if (!other) {
+        if (!scope.is_template_parameters())
+            return false;
+        scope = *scope.enclosing();
+    }
+    if (!(scope == t.scope()))
+        return false;
+    if (other)
+        return other->templated() == t.templated() &&
+               other->parameter_count() == t.parameter_count();
+    return (t.templated() == DeclarationKind::Class) ==
+           static_cast<bool>(d.as_class());
+}
+
 bool Class::is_friend(Declaration d) const
 {
     for (Optional<FriendIndex> f = first_friend(); f;
-         f = home->friends[*f].next)
-        if (home->friends[*f].friend_ == d.index())
+         f = home->friends[*f].next) {
+        DeclarationIndex friend_ = home->friends[*f].friend_;
+        if (friend_ == d.index())
             return true;
+        auto t = Declaration(*home, friend_).as_template();
+        if (t && befriended_template(*t, d))
+            return true;
+    }
     return false;
+}
+
+bool Declaration::is_hidden() const
+{
+    return home->declarations[index()].hidden;
 }
 
 Optional<Class> Class::instantiation_pattern() const
@@ -1362,6 +1437,30 @@ Optional<Type> Template::partial_of() const
     if (!t.partial)
         return none_value;
     return Type::bound(*home, t.partial_of);
+}
+
+uint32_t Template::obligation_count() const
+{
+    uint32_t count = 0;
+    for (const Storage::Obligation &o : home->obligations)
+        count += static_cast<uint32_t>(o.partial == index());
+    return count;
+}
+
+Type Template::obligation(uint32_t i) const
+{
+    for (const Storage::Obligation &o : home->obligations)
+        if (o.partial == index() && i-- == 0)
+            return Type::bound(*home, o.type);
+    VBUG("no such obligation");
+}
+
+Optional<uint32_t> Template::obligation_default(uint32_t i) const
+{
+    for (const Storage::Obligation &o : home->obligations)
+        if (o.partial == index() && i-- == 0)
+            return o.default_of;
+    VBUG("no such obligation");
 }
 
 uint16_t Template::depth() const

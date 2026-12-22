@@ -496,6 +496,10 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
                                       "non-static one");
         /* [basic.def]/1: a redeclaration of the function (its parameters
            are kept: a definition's names are its own) */
+        if (Checked merged =
+                merge_default_arguments(*function, meaning.parameters);
+            !merged)
+            return merged.failure();
         return *function;
     }
     /* [namespace.memdef]/3: a function a friend declaration first
@@ -517,9 +521,43 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
         context.reveal(*hidden);
         return *hidden;
     }
-    return context.declare_function(context.location(id), name, returns,
-                                    meaning.parameters, is_main,
-                                    constexpr_.kind, static_);
+    Function declared = context.declare_function(
+        context.location(id), name, returns, meaning.parameters, is_main,
+        constexpr_.kind, static_);
+    if (Checked merged = merge_default_arguments(declared, meaning.parameters);
+        !merged)
+        return merged.failure();
+    return declared;
+}
+
+Checked DeclarationRules::merge_default_arguments(Function function,
+                                                  FunctionParameters redeclared)
+{
+    ParameterList kept = function.parameters();
+    ParameterList added = context.parameter_list(redeclared);
+    auto given = added.begin();
+    uint32_t i = 0;
+    for (Parameter parameter : kept) {
+        Parameter later = *given;
+        ++given;
+        uint32_t at = i++;
+        /* (the function's own list: nothing to add) */
+        if (!later.has_default ||
+            later.default_argument == parameter.default_argument)
+            continue;
+        if (parameter.has_default)
+            return context.ill_formed(later.where, "dcl.fct.default",
+                                      "redefinition of default argument");
+        context.set_default_argument(function, at, later.default_argument);
+    }
+    bool defaulted = false;
+    for (Parameter parameter : function.parameters()) {
+        if (defaulted && !parameter.has_default)
+            return context.ill_formed(parameter.where, "dcl.fct.default",
+                                      "missing default argument on parameter");
+        defaulted = parameter.has_default;
+    }
+    return done;
 }
 
 /* an unnamed class or enumeration that no typedef names for linkage, of

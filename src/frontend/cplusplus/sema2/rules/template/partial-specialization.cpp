@@ -119,9 +119,12 @@ Checked DeclarationRules::partial_class_specialization(
                                       "default template argument in a "
                                       "class template partial "
                                       "specialization");
-        if (parameter.pack)
+        if (parameter.pack &&
+            (parameter.kind != TemplateParameterKind::Type ||
+             static_cast<uint32_t>(parameter.position.index) + 1 !=
+                 parameters.size()))
             return context.not_yet(parameter.where, "temp.variadic",
-                                   "a partial specialization of a "
+                                   "a partial specialization of this "
                                    "template parameter pack");
         if (parameter.kind == TemplateParameterKind::Template)
             return context.not_yet(parameter.where, "temp.param",
@@ -130,15 +133,24 @@ Checked DeclarationRules::partial_class_specialization(
     ScratchFrame<SyntaxElement> items(context.scratch);
     template_argument_items(id.template_id().arguments(), &items);
     ScratchFrame<TemplateArgument> arguments(context.scratch);
-    if (Checked checked = template_arguments(*of, items, id, &arguments);
-        !checked)
-        return checked.failure();
+    {
+        Restore<bool> collecting(context.collecting_obligations, true);
+        context.obligations.clear();
+        if (Checked checked = template_arguments(*of, items, id, &arguments);
+            !checked)
+            return checked.failure();
+    }
     /* [temp.class.spec]/8.3 (C++20's /9 bullet 3 as clang words it): the
        primary template's own arguments in order specialize nothing */
     uint16_t depth = 0;
     if (!parameters.empty())
         depth = parameters[0].position.depth;
-    if (TemplateRules(context).own_arguments(depth, parameters.size(),
+    /* (the primary's own list names its pack where the primary has it) */
+    /* (a constrained one is more specialized by its constraints) */
+    if (parameters.size() == of->parameter_count() && !constraints.joined &&
+        static_cast<bool>(of->trailing_pack()) ==
+            (!arguments.empty() && arguments.back().expansion) &&
+        TemplateRules(context).own_arguments(depth, parameters.size(),
                                              arguments.span()))
         return context.ill_formed(id, "temp.class.spec",
                                   "class template partial specialization "
@@ -192,6 +204,7 @@ Checked DeclarationRules::partial_class_specialization(
     /* [temp.constr.decl]/3: its own template-head's constraints, which a
        match satisfies ([temp.class.spec.match]/2) */
     partial.constrain(context, constraints);
+    context.set_obligations(partial);
     /* [temp.class.spec]/2: a distinct template, defined by the
        class-specifier, in the parameters' region */
     Class pattern = context.declare_hidden_class(
@@ -222,15 +235,22 @@ Analysed<bool> TemplateRules::partial_matches(
     ScratchFrame<Deduced> found(context.scratch);
     for (uint32_t i = 0; i < partial.parameter_count(); i++)
         found.append({});
-    for (uint32_t i = 0; i < pattern.argument_count(); i++)
-        if (!deduce_argument(pattern.argument(i), actual[i], found))
-            return false;
+    pack.clear();
+    pack_deduced = false;
+    if (!deduce_list(pattern, actual, found))
+        return false;
     /* [temp.class.spec.match]/3: a parameter left undeduced matches
        nothing (ill-formed when no list could deduce it: not checked) */
-    for (Deduced parameter : found) {
-        if (!parameter.found)
+    for (uint32_t i = 0; i < partial.parameter_count(); i++) {
+        if (partial.parameter(i).pack) {
+            /* (none written for it: it expanded nothing) */
+            for (TemplateArgument element : pack)
+                deduced.append(element);
+            continue;
+        }
+        if (!found[i].found)
             return false;
-        deduced.append(parameter.argument);
+        deduced.append(found[i].argument);
     }
     Substitution substitution(context, partial.where(), partial.depth(),
                               arguments_of(deduced));
@@ -239,6 +259,13 @@ Analysed<bool> TemplateRules::partial_matches(
         return substituted.failure();
     if (!*substituted || !(**substituted == target))
         return false;
+    for (uint32_t i = 0; i < partial.obligation_count(); i++) {
+        auto valid = substitution.type(partial.obligation(i));
+        if (!valid)
+            return valid.failure();
+        if (!*valid)
+            return false;
+    }
     /* [temp.class.spec.match]/2: "and the deduced template arguments
        satisfy the associated constraints of the partial specialization,
        if any" */
@@ -286,6 +313,7 @@ TemplateRules::instantiated_from(Template of, Class made,
     /* (the matches' deduced arguments, one after another) */
     OwnedArray<Template> matched;
     OwnedArray<TemplateArgument> all;
+    OwnedArray<uint32_t> counts;
     for (Optional<Template> partial = of.first_partial(); partial;
          partial = partial->next_partial()) {
         OwnedArray<TemplateArgument> mine;
@@ -296,6 +324,7 @@ TemplateRules::instantiated_from(Template of, Class made,
         if (!*matches)
             continue;
         matched.append(*partial);
+        counts.append(mine.size());
         for (TemplateArgument argument : mine)
             all.append(argument);
     }
@@ -315,9 +344,9 @@ TemplateRules::instantiated_from(Template of, Class made,
                                   Type::of_class(made));
     uint32_t first = 0;
     for (uint32_t i = 0; i < *choice->best; i++)
-        first += matched[i].parameter_count();
+        first += counts[i];
     Template chosen = matched[*choice->best];
-    for (uint32_t i = 0; i < chosen.parameter_count(); i++)
+    for (uint32_t i = 0; i < counts[*choice->best]; i++)
         deduced.append(all[first + i]);
     return Optional<Template>(chosen);
 }
@@ -334,6 +363,10 @@ Analysed<bool> TemplateRules::more_specialized(Template a, Template b)
         context.specialization(*written.as_dependent_specialization());
     OwnedArray<TemplateArgument> mine;
     for (TemplateArgument argument : arguments.arguments()) {
+        if (argument.expansion)
+            return context.not_yet(a.where(), "temp.class.order",
+                                   "partial ordering of partial "
+                                   "specializations with packs");
         if (argument.kind != TemplateArgumentKind::Type)
             return context.not_yet(a.where(), "temp.class.order",
                                    "partial ordering of partial "

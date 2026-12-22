@@ -6,11 +6,13 @@
 #include "constant-expression.h"
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
+#include "../../context/restore.h"
 #include "../basic/argument-dependent-lookup.h"
 #include "../basic/name-lookup.h"
 #include "../class/access.h"
 #include "../class/member-lookup.h"
 #include "../overload/overload-resolution.h"
+#include "../template/templates.h"
 
 namespace cplusplus::sema2
 {
@@ -25,6 +27,25 @@ called_operator(Context &context, Location at, Expression call, Function f)
     if (!value)
         return value.failure();
     return Optional<Expression>(*value);
+}
+
+/* [over.match.oper]/3.2: a non-member candidate: a function, or
+   ([temp.over]/1) a template's specialization of the operands */
+Checked
+ExpressionRules::consider_operator(OverloadResolution &resolution,
+                                   TemplateRules &templates, Declaration d,
+                                   const ScratchFrame<Expression> &operands)
+{
+    if (auto t = d.as_template()) {
+        auto candidate = templates.call_candidate(*t, operands);
+        if (!candidate)
+            return candidate.failure();
+        if (*candidate)
+            resolution.consider(**candidate);
+        return done;
+    }
+    resolution.consider(*d.as_function());
+    return done;
 }
 
 /* [over.match.oper]/3: "If T1 is a complete class type or a class
@@ -80,11 +101,22 @@ ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
             return found.failure();
         unqualified = *found;
     }
+    /* (member functions ignored: looked up again from the namespace
+       around the classes that declare them) */
+    bool members_found = false;
     for (Declaration d : unqualified)
-        if (d.as_function() && d.as_function()->member_of())
-            return context.not_yet(at, "over.match.oper",
-                                   "an operator function's lookup that finds "
-                                   "a member function");
+        members_found =
+            members_found || (d.as_function() && d.as_function()->member_of());
+    if (members_found) {
+        Scope outer = context.scope();
+        while (outer.kind() != ScopeKind::Namespace && outer.enclosing())
+            outer = *outer.enclosing();
+        EnteredScope around(context, outer);
+        auto found = NameLookup(context).unqualified(name, at);
+        if (!found)
+            return found.failure();
+        unqualified = *found;
+    }
     ArgumentDependentLookup dependent(context, name, unqualified, operands,
                                       !simple_assignment);
     OverloadResolution resolution(context, context.location(at), name,
@@ -96,17 +128,18 @@ ExpressionRules::overloaded_operator(SyntaxElement at, PreprocessingOpOrPunc op,
                                    "an operator function template");
         resolution.consider(*d.as_function());
     }
+    TemplateRules templates(context);
     for (Declaration d : unqualified) {
-        if (!d.as_function())
-            return context.not_yet(at, "temp.over",
-                                   "an operator function template");
-        resolution.consider(*d.as_function());
+        if (Checked considered =
+                consider_operator(resolution, templates, d, operands);
+            !considered)
+            return considered.failure();
     }
     while (Optional<Declaration> d = dependent.next()) {
-        if (!d->as_function())
-            return context.not_yet(at, "temp.over",
-                                   "an operator function template");
-        resolution.consider(*d->as_function());
+        if (Checked considered =
+                consider_operator(resolution, templates, *d, operands);
+            !considered)
+            return considered.failure();
     }
     if (!resolution.has_candidates())
         return Optional<Expression>();

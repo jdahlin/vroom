@@ -164,6 +164,13 @@ struct DeferredInitializer {
     syntax::BraceOrEqualInitializer initializer;
 };
 
+/* [class.mem]/7: a member's default argument, analysed once its class is
+   complete; `where` its parameter's */
+struct DeferredDefault {
+    Location where;
+    SyntaxElement initializer;
+};
+
 class DeclarationRules
 {
   public:
@@ -230,7 +237,11 @@ class DeclarationRules
                               ParameterList parameters, bool member,
                               bool static_);
     /* [dcl.fct.def.general] */
-    Analysed<Function> function_definition(syntax::FunctionDefinition written);
+    /* `head`: the parameters of the template-head of a class template's
+       member defined outside it ([temp.mem.func]/1), else none */
+    Analysed<Function> function_definition(
+        syntax::FunctionDefinition written,
+        Optional<const ScratchFrame<TemplateParameter> &> head = none_value);
     /* [namespace.def] */
     void named_namespace_definition(syntax::NamedNamespaceDefinition written);
     void nested_namespace_definition(syntax::NestedNamespaceDefinition written);
@@ -424,6 +435,9 @@ class DeclarationRules
                               const DeclaratorMeaning &meaning,
                               ConstexprKind constexpr_kind, bool definition);
     Analysed<Class> class_specifier(syntax::ClassSpecifier written);
+    /* [class.nest]/3: `class X::Y { ... }` */
+    Analysed<Class> member_class_definition(syntax::ClassSpecifier written,
+                                            ClassKey key);
     Analysed<Class> elaborated_class(syntax::ElaboratedClassSpecifier written,
                                      bool declaration_alone);
     /* [dcl.enum]: the enumeration an enum-specifier defines, an
@@ -458,8 +472,10 @@ class DeclarationRules
     Checked explicit_instantiation(ExplicitInstantiation written);
     Analysed<Class> class_body(syntax::ClassSpecifier written, Class defined);
     Checked explicit_specialization(ExplicitSpecialization written);
-    Checked explicit_class_specialization(syntax::ClassSpecifier written,
-                                          SimpleTemplateId id);
+    Checked
+    explicit_class_specialization(SyntaxElement class_keyword,
+                                  Optional<syntax::ClassSpecifier> written,
+                                  SimpleTemplateId id);
     Checked explicit_function_specialization(FunctionDefinition written);
     Failed using_conflict(SyntaxElement id, LookupEntry using_);
     Checked using_declarator(UsingDeclarator written, bool typename_);
@@ -497,6 +513,15 @@ class DeclarationRules
     member_function_template(syntax::FunctionDefinition d,
                              const ScratchFrame<TemplateParameter> &parameters,
                              const TemplateConstraints &constraints);
+    void member_function_template_declaration(
+        syntax::MemberSimpleDeclaration d, SyntaxElement one,
+        const ScratchFrame<TemplateParameter> &parameters,
+        const TemplateConstraints &constraints);
+    Optional<MemberFunctionBody> member_function_template_declared(
+        SyntaxElement leading, syntax::DeclSpecifierSeq specifiers,
+        SyntaxElement declarator,
+        const ScratchFrame<TemplateParameter> &parameters,
+        const TemplateConstraints &constraints, bool definition);
     void member_function_definition(syntax::FunctionDefinition written,
                                     ScratchFrame<MemberFunctionBody> *bodies);
     Checked function_template_alone(const DeclaratorMeaning &meaning,
@@ -522,6 +547,21 @@ class DeclarationRules
                                        Class befriending,
                                        const DeclSpecifiers &flags);
     Analysed<Class> friend_class(syntax::ElaboratedClassSpecifier written);
+    /* [temp.friend]: `template<...> friend class X;`, X a class template
+       declared before */
+    void
+    friend_class_template(syntax::DeclSpecifierSeq specifiers,
+                          const ScratchFrame<TemplateParameter> &parameters);
+    void
+    record_friend_template(Name name, Location at, DeclarationKind templated,
+                           const ScratchFrame<TemplateParameter> &parameters);
+    /* [temp.friend]: a friend function template; its body to analyse when
+       it defines one */
+    Optional<MemberFunctionBody>
+    friend_function_template(const DeclaratorMeaning &meaning,
+                             const ScratchFrame<TemplateParameter> &parameters,
+                             const TemplateConstraints &constraints,
+                             const DeclSpecifiers &specifiers, bool definition);
     /* [class.dtor]/15: the destructors a destructor of `c` invokes are
        accessible */
     Checked subobject_destructors(Class c);
@@ -536,6 +576,9 @@ class DeclarationRules
     Analysed<DataMember> data_member(SyntaxElement id, Type type,
                                      bool mutable_);
     /* [temp.param] */
+    Checked pack_expansion(SyntaxElement ellipsis,
+                           Optional<SyntaxElement> pattern,
+                           ScratchFrame<TemplateArgument> &out);
     Checked default_arguments(syntax::TemplateHead written,
                               ScratchFrame<TemplateParameter> *parameters);
     Checked template_head(syntax::TemplateHead written,
@@ -624,7 +667,8 @@ class DeclarationRules
                             OwnedArray<Declaration> &initialized,
                             OwnedArray<Expression> &initializers);
     Analysed<Expression>
-    subobject_initializer(Type type, const syntax::MemInitializerParts &parts);
+    subobject_initializer(Type type, const syntax::MemInitializerParts &parts,
+                          bool base);
     /* the variable being analysed is a static data member declared in its
        class ([class.static.data]/3) */
     bool static_member_declaration = false;
@@ -632,6 +676,17 @@ class DeclarationRules
     /* (an array of its own: they are found under the scratch frames of
        the declarations that give them) */
     Optional<OwnedArray<DeferredInitializer> &> deferred_initializers;
+    Optional<OwnedArray<DeferredDefault> &> deferred_defaults;
+    Optional<OwnedArray<MemberFunctionBody> &> deferred_bodies;
+    void member_body(const MemberFunctionBody &deferred, Scope around);
+    Analysed<Expression> default_argument(SyntaxElement written, Type type);
+    void
+    deferred_default_arguments(Class of,
+                               const OwnedArray<DeferredDefault> &deferred);
+    /* [dcl.fct.default]/4: a redeclaration's default arguments added to
+       `function`'s */
+    Checked merge_default_arguments(Function function,
+                                    FunctionParameters redeclared);
 };
 
 } // namespace cplusplus::sema2

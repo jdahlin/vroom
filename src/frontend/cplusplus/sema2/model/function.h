@@ -40,6 +40,11 @@ struct Parameter {
     Type type;
     Location where;
     Optional<Name> name;
+    /* [dcl.fct.default]/1: it has a default argument, and the expression
+       once analysed (a member's: when its class is complete), converted
+       where a call uses it (/5) */
+    bool has_default = false;
+    Optional<Expression> default_argument;
 };
 
 /* [dcl.fct]/3: where a function's parameters are, in the storage's list of
@@ -124,6 +129,9 @@ class ParameterList
     {
         return list.noexcept_written;
     }
+    /* [over.match.viable]/2.3: the arguments a call must give: those
+       before the trailing default arguments */
+    [[nodiscard]] uint32_t required() const;
     /* "... with the ellipsis" */
     [[nodiscard]] bool variadic() const
     {
@@ -257,6 +265,17 @@ class Function : public Declaration
     void mark_deleted(Context &context);
     /* [class.ctor]: a constructor of `of` */
     void mark_constructor_of(Context &context, Class of);
+    /* [temp.mem]: the pattern of a constructor template of `of`, a
+       user-declared constructor that is never a default, copy or move
+       constructor of the model ([class.copy.ctor]/1) */
+    void mark_constructor_template_of(Context &context, Class of);
+    /* [temp.spec]: a specialization of a constructor template */
+    void mark_constructor_specialization(Context &context);
+    /* [temp.friend]/2: a friend function template definition's pattern */
+    void mark_befriended_pattern(Context &context);
+    /* [temp.inst]/1: a friend definition made with `made`'s arguments */
+    void mark_friend_of_instance(Context &context, Class made);
+    Optional<Class> friend_of_instance() const;
     /* [class.dtor]: the destructor of `of` */
     void mark_destructor_of(Context &context, Class of);
     /* [dcl.fct.def.default]/5: the default constructor or destructor of

@@ -147,6 +147,8 @@ struct ParameterRecord {
     StoredType type;
     Location where;
     Optional<Name> name;
+    bool has_default = false;
+    Optional<ExpressionIndex> default_argument;
 };
 
 /* [class.derived]/2: a direct base class, in its class's run */
@@ -364,6 +366,9 @@ struct Storage {
     /* the same for statements */
     struct StatementRecord {
         StatementKind kind{};
+        /* If: [stmt.if]/2's constexpr if, its condition still
+           value-dependent */
+        bool constant{};
         Location where;
         /* Binary: the operands and the operator */
         struct Operands {
@@ -630,6 +635,12 @@ struct Storage {
         /* [dcl.fct.def.default]/1: explicitly defaulted on its first
            declaration, so not user-provided (/5) */
         bool defaulted = false;
+        /* [temp.friend]/2: a friend definition's template pattern, in its
+           parameters' region within the class and no member of it */
+        bool befriended_pattern = false;
+        /* [temp.inst]/1: of a friend definition of a class template, the
+           specialization it was made with */
+        Optional<DeclarationIndex> friend_of_instance;
         /* [temp.spec]/4: the specialization it is, if one */
         Optional<SpecializationIndex> specialization;
         /* [temp.inst]/3: a member of a class template specialization: the
@@ -691,6 +702,16 @@ struct Storage {
     List<StoredType> trait_arguments;
     Table<TemplateParameterIndex, TemplateParameter> template_parameters;
     List<TemplateArgument> template_arguments;
+    /* [temp.deduct]/8: a partial specialization's or function template's
+       alias template arguments the alias leaves out of the type, which must
+       still be valid with the deduced arguments (void_t's) */
+    struct Obligation {
+        DeclarationIndex partial;
+        StoredType type;
+        /* the parameter whose default template argument has it */
+        Optional<uint32_t> default_of;
+    };
+    List<Obligation> obligations;
     Table<SpecializationIndex, SpecializationRecord> specializations;
     /* [temp.spec]/4: the specializations by template and arguments
        (storage/specialization-keys.h), open hashing: the first record of

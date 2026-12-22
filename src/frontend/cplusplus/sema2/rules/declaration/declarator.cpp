@@ -16,6 +16,7 @@
  * ([dcl.meaning] is the meaning of a declarator)
  */
 #include "declarations.h"
+#include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../expression/expressions.h"
 #include "../basic/qualified-lookup.h"
@@ -54,6 +55,16 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
         nested_name_specifier(context, written.nested_name_specifier());
     if (!region)
         return region.failure();
+    /* (in a templated definition, the parameters' scope is around it) */
+    Scope here = context.scope();
+    while (here.kind() == ScopeKind::TemplateParameters)
+        here = *here.enclosing();
+    /* [temp.inst]/2: a specialization's member named needs it complete */
+    if (region->kind() == QualifiedRegion::Kind::Class)
+        if (Checked made = TemplateRules(context).complete(
+                *region->members().owner()->as_class());
+            !made)
+            return made.failure();
     /* [class.mfct]/2: "a member function definition that appears outside
        of the class definition shall appear in a namespace scope enclosing
        the class definition" (the loop below); [dcl.meaning]/1: the class
@@ -69,7 +80,6 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
                                "a qualified declarator-id naming an "
                                "enumerator");
     Scope nominated = region->members();
-    Scope here = context.scope();
     if (here.kind() != ScopeKind::Namespace)
         return context.not_yet(written, "dcl.meaning",
                                "a qualified declarator-id outside namespace "
@@ -800,6 +810,26 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
  *
  * one parameter, added to `list`; its name, if it has one, to `names`
  */
+/* [dcl.fct.default]/5: "The default argument has the semantic constraints
+   of the initializer in a declaration of a variable of the parameter type":
+   analysed where it is written, checked here and converted by each call
+   that uses it */
+Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
+                                                        Type type)
+{
+    auto value = ExpressionRules(context).expression(written);
+    if (!value || type.is_dependent() || value->is_type_dependent())
+        return value;
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Parameter,
+                  .written = written,
+                  .place = context.location(written)});
+    if (auto converted = initialization.copy_initialize(type, *value);
+        !converted)
+        return converted.failure();
+    return value;
+}
+
 Checked
 DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
                                         FunctionParameters &list,
@@ -822,10 +852,6 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
                             SyntaxRef(written.decl_specifier_seq()))};
     syntax::ParameterDeclarationParts parts =
         syntax::parameter_declaration_parts(written);
-    if (parts.equal) {
-        return context.not_yet(parts.equal, "dcl.fct.default",
-                               "a default argument");
-    }
     if (parts.ellipsis) {
         return context.not_yet(parts.ellipsis, "temp.variadic",
                                "a function parameter pack");
@@ -893,6 +919,20 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
        be 'pointer to T'.  After producing the list of parameter types, any
        top-level cv-qualifiers modifying a parameter type are deleted":
        neither is analysed yet (refused above) */
+    if (parts.equal) {
+        parameter.has_default = true;
+        /* [class.mem]/7: a member's is a complete-class context */
+        if (deferred_defaults)
+            deferred_defaults->append({.where = parameter.where,
+                                       .initializer = parts.default_argument});
+        else {
+            auto value =
+                default_argument(parts.default_argument, parameter.type);
+            if (!value)
+                return value.failure();
+            parameter.default_argument = *value;
+        }
+    }
     context.add_parameter(list, parameter);
     return done;
 }

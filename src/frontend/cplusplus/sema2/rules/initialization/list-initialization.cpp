@@ -94,6 +94,9 @@ Analysed<Expression> InitializationRules::class_list_initialize(
     Function called = made->called();
     ParameterList parameters = called.parameters();
     for (Parameter parameter : parameters) {
+        /* (the rest take their default arguments) */
+        if (i == arguments.size())
+            break;
         Expression argument = arguments[i++];
         if (!parameter.type.is_arithmetic() || !argument.type().is_arithmetic())
             continue;

@@ -34,9 +34,8 @@ TemplateRules::call_candidate(Template of,
        (one without an argument would need its default argument) */
     if (arguments.size() > parameters.size() && !parameters.variadic())
         return Optional<Function>();
-    if (arguments.size() < parameters.size())
-        return context.not_yet(of.where(), "temp.deduct.call",
-                               "a function template's default argument");
+    if (arguments.size() < parameters.required())
+        return Optional<Function>();
     for (TemplateParameter parameter : of.parameters())
         if (parameter.pack)
             return context.not_yet(of.where(), "temp.variadic",
@@ -63,6 +62,10 @@ TemplateRules::call_candidate(Template of,
     depth = of.depth();
     uint32_t i = 0;
     for (Parameter parameter : parameters) {
+        /* [temp.deduct.type]/1: nothing is deduced from a default
+           argument */
+        if (i == arguments.size())
+            break;
         if (!deduce_from_argument(parameter.type, arguments[i], deduced))
             return Optional<Function>();
         i++;
@@ -106,10 +109,54 @@ TemplateRules::deduced_specialization(Template of,
         if (!*satisfied)
             return Optional<Function>();
     }
+    auto valid = obligations_hold(of, deduced, found.span());
+    if (!valid)
+        return valid.failure();
+    if (!*valid)
+        return Optional<Function>();
     auto made = function_specialization(of, found.span(), own);
     if (!made)
         return made.failure();
     return *made;
+}
+
+/* [temp.deduct]/8: the alias arguments the signature leaves out, with the
+   arguments in place; a default template argument's when it is used */
+Analysed<bool>
+TemplateRules::obligations_hold(Template of,
+                                const ScratchFrame<Deduced> &deduced,
+                                CheckedSpan<const TemplateArgument> arguments)
+{
+    /* (a member template of a class template specialization's is its
+       pattern's) */
+    Template from = of;
+    if (auto origin = Declaration(of).instantiated_from())
+        if (auto t = origin->as_template())
+            from = *t;
+    if (from.obligation_count() == 0)
+        return true;
+    /* (the lists are copied: the substitution moves the scratch frames) */
+    OwnedArray<TemplateArgument> copied;
+    for (TemplateArgument argument : arguments)
+        copied.append(argument);
+    OwnedArray<bool> given;
+    for (Deduced d : deduced)
+        given.append(d.found);
+    for (uint32_t i = 0; i < from.obligation_count(); i++) {
+        Optional<uint32_t> default_of = from.obligation_default(i);
+        if (default_of && given[*default_of])
+            continue;
+        Substitution substitution(
+            context, of.where(), of.depth(),
+            CheckedSpan<const TemplateArgument>(copied.data(), copied.size()));
+        (void)enclose(of, substitution);
+        auto valid = substitution.type(from.obligation(i));
+        if (!valid)
+            return valid.failure();
+        if (!*valid)
+            return false;
+    }
+    return true;
 }
 
 Analysed<Optional<Function>> TemplateRules::declared_specialization(
@@ -244,6 +291,43 @@ bool TemplateRules::deduce_argument(TemplateArgument p, TemplateArgument a,
    from, matched against A; /5: a non-deduced context (P that does not
    depend, or of a form not deduced from) deduces nothing and fails
    nothing here (the conversion overload resolution checks) */
+bool TemplateRules::deduce_list(Specialization pattern,
+                                CheckedSpan<const TemplateArgument> actual,
+                                ScratchFrame<Deduced> &deduced)
+{
+    uint32_t count = pattern.argument_count();
+    bool expands = count && pattern.argument(count - 1).expansion;
+    if (expands)
+        count--;
+    if (actual.size() < count || (!expands && actual.size() != count))
+        return false;
+    for (uint32_t i = 0; i < count; i++)
+        if (!deduce_argument(pattern.argument(i), actual[i], deduced))
+            return false;
+    if (!expands)
+        return true;
+    Type expanded = context.bound_type(pattern.argument(count).type);
+    auto position = expanded.as_template_parameter();
+    if (!position || position->depth != depth)
+        return true;
+    uint32_t elements = actual.size() - count;
+    if (pack_deduced) {
+        if (pack.size() != elements)
+            return false;
+        for (uint32_t i = 0; i < elements; i++)
+            if (!(pack[i] == actual[count + i]))
+                return false;
+        return true;
+    }
+    for (uint32_t i = 0; i < elements; i++)
+        pack.append(actual[count + i]);
+    pack_deduced = true;
+    deduced.set(
+        position->index,
+        {.argument = TemplateArgument::of_type(expanded), .found = true});
+    return true;
+}
+
 bool TemplateRules::deduce_type(Type parameter, Type argument,
                                 ScratchFrame<Deduced> &deduced)
 {
@@ -321,10 +405,10 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         Specialization ps = context.specialization(*written);
         if (!as || !(Declaration(as->of()) == Declaration(ps.of())))
             return false;
-        for (uint32_t i = 0; i < ps.argument_count(); i++)
-            if (!deduce_argument(ps.argument(i), as->argument(i), deduced))
-                return false;
-        return true;
+        ScratchFrame<TemplateArgument> actual(context.scratch);
+        for (uint32_t i = 0; i < as->argument_count(); i++)
+            actual.append(as->argument(i));
+        return deduce_list(ps, actual.span(), deduced);
     }
     /* /8: T*, T&, T&&, T[i] */
     if (auto pointer = parameter.as_pointer()) {
@@ -497,6 +581,10 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
        specializations are static members */
     if (pattern.is_static_member())
         made.mark_static_member(context);
+    if (pattern.is_constructor())
+        made.mark_constructor_specialization(context);
+    if (pattern.is_explicit())
+        made.mark_explicit(context);
     published.add(of, kept, made);
     if (own)
         published.explicitly(made, Explicitly::Specialized);

@@ -32,6 +32,19 @@ AccessRules::Site AccessRules::here() const
     return {.scope = context.scope(), .function = context.enclosing_function()};
 }
 
+/* [temp.friend]/1: a friend template befriends its specializations */
+static bool befriends(Class n, Declaration d)
+{
+    if (n.is_friend(d))
+        return true;
+    Optional<Specialization> made;
+    if (auto c = d.as_class())
+        made = c->specialization();
+    else if (auto f = d.as_function())
+        made = f->specialization();
+    return made && n.is_friend(made->of());
+}
+
 /* [class.access]/1: "A member of a class can be private; that is, its
    name can be used only by members and friends of the class in which it is
    declared."  Used by a member: from within the class's region (a member
@@ -45,10 +58,10 @@ bool AccessRules::in_member_or_friend(const Site &r, Class n) const
     for (Optional<Scope> s = r.scope; s; s = s->enclosing()) {
         if (*s == region)
             return true;
-        if (auto owner = s->owner(); owner && n.is_friend(*owner))
+        if (auto owner = s->owner(); owner && befriends(n, *owner))
             return true;
     }
-    return r.function && n.is_friend(*r.function);
+    return r.function && befriends(n, *r.function);
 }
 
 /* [class.access.base]/1: "If a class is declared to be a base class

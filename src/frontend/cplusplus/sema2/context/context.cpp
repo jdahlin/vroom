@@ -325,15 +325,34 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
         }
         list.first = moved;
     }
-    storage.parameters.append({.type = parameter.type.stored(),
-                               .where = parameter.where,
-                               .name = parameter.name});
+    ParameterRecord record{.type = parameter.type.stored(),
+                           .where = parameter.where,
+                           .name = parameter.name,
+                           .has_default = parameter.has_default};
+    if (parameter.default_argument)
+        record.default_argument = parameter.default_argument->index();
+    storage.parameters.append(record);
     list.count++;
+}
+
+void Context::set_default_argument(Function function, uint32_t i,
+                                   Optional<Expression> value)
+{
+    check_element(i < function.parameters().size());
+    const Storage::DeclarationRecord &d =
+        storage.declarations[function.index()];
+    ParameterRecord &record =
+        storage.parameters[storage.functions[d.detail.function_record()]
+                               .parameters.first.after(i)];
+    record.has_default = true;
+    if (value)
+        record.default_argument = value->index();
 }
 
 void Context::drop_parameters(FunctionParameters list)
 {
-    if (list.first.after(list.count) == storage.parameters.next())
+    /* (an empty list may have no first record) */
+    if (list.count && list.first.after(list.count) == storage.parameters.next())
         storage.parameters.truncate(list.first);
 }
 
@@ -430,6 +449,13 @@ void Context::befriend(Class of, Declaration friend_)
         {.of = of.index(), .friend_ = friend_.index(), .next = c.friends});
 }
 
+Declaration Context::next_friend(Optional<FriendIndex> &cursor) const
+{
+    const FriendRecord &f = storage.friends[*cursor];
+    cursor = f.next;
+    return {storage, f.friend_};
+}
+
 Optional<Function> Context::hidden_friend(Scope target, Name name,
                                           ParameterList parameters) const
 {
@@ -480,16 +506,19 @@ void Context::reveal(Declaration hidden)
     publish(made);
 }
 
-Optional<Function>
+Optional<Declaration>
 Context::next_hidden_friend(Name name, Optional<FriendIndex> &cursor) const
 {
     while (cursor) {
         const FriendRecord &f = storage.friends[*cursor];
         cursor = f.next;
         const Storage::DeclarationRecord &d = storage.declarations[f.friend_];
-        if (d.hidden && d.name == name)
-            if (auto function = Declaration(storage, f.friend_).as_function())
-                return function;
+        Declaration friend_(storage, f.friend_);
+        /* (a template with no pattern only records a friendship) */
+        auto t = friend_.as_template();
+        if (d.hidden && d.name == name &&
+            (friend_.as_function() || (t && t->pattern())))
+            return friend_;
     }
     return none_value;
 }
@@ -628,6 +657,21 @@ Context::declare_template(Location at, Name name, DeclarationKind templated,
     return {storage, declared};
 }
 
+Template Context::declare_hidden_template(
+    Scope target, Location at, Name name, DeclarationKind templated,
+    const ScratchFrame<TemplateParameter> &parameters)
+{
+    TemplateParameterIndex first = storage.template_parameters.next();
+    for (TemplateParameter parameter : parameters)
+        storage.template_parameters.append(parameter);
+    TemplateRecordIndex record = storage.templates.append(
+        {.templated = templated, .first = first, .count = parameters.size()});
+    DeclarationIndex declared = create(
+        name, at, {.detail = DeclarationDetail::template_(record)}, target);
+    hide(declared);
+    return {storage, declared};
+}
+
 Scope Context::template_parameter_scope(
     const ScratchFrame<TemplateParameter> &parameters)
 {
@@ -642,6 +686,14 @@ Scope Context::template_parameter_scope(
                      .defined = true,
                      .internal = false});
     return region;
+}
+
+void Context::set_obligations(Template of)
+{
+    for (const Obliged &o : obligations)
+        storage.obligations.append({.partial = of.index(),
+                                    .type = o.type.stored(),
+                                    .default_of = o.default_of});
 }
 
 Template Context::declare_partial_specialization(

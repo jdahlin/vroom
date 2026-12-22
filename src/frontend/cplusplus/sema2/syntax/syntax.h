@@ -709,6 +709,42 @@ parameter_declaration_parts(ParameterDeclaration d)
     return parts;
 }
 
+/* [expr.prim.id.qual]/1: a qualified-id's template-id, where it ends in
+   one */
+inline SyntaxElement template_of_qualified_id(QualifiedId written)
+{
+    SyntaxElement found;
+    for (SyntaxElement e : written.elements())
+        if (!e.is_token() && SimpleTemplateId::accepts(e.kind()))
+            found = e;
+    return found;
+}
+
+/* [temp.variadic]/5: a template-argument's type-id that is a pack
+   expansion: its `...`, the last part (none: no expansion), and the
+   pattern, a name when the type-id is a name and `...` alone */
+struct ExpandedTypeId {
+    SyntaxElement ellipsis, name;
+};
+inline ExpandedTypeId expanded_type_id(SyntaxElement type_id)
+{
+    ExpandedTypeId expanded{};
+    if (type_id.is_token())
+        return expanded;
+    uint32_t parts = 0;
+    for (SyntaxElement part : SyntaxRef(type_id).elements()) {
+        if (part.is(PreprocessingOpOrPunc::Ellipsis))
+            expanded.ellipsis = part;
+        else if (parts == 0 && !part.is_token())
+            for (SyntaxElement name : SyntaxRef(part).elements())
+                expanded.name = name;
+        parts++;
+    }
+    if (parts != 2)
+        expanded.name = SyntaxElement();
+    return expanded;
+}
+
 /*
  * [namespace.udecl]/1:
  *
@@ -1660,6 +1696,33 @@ void abstract_declarator_suffixes(NoptrAbstractDeclarator d, Out *out)
 inline SyntaxElements decl_specifiers(SyntaxRef seq)
 {
     return seq.elements();
+}
+/* [class.pre]/1: class-head-name: nested-name-specifier class-name (an
+   identifier, or a template-id) */
+struct QualifiedClassHeadName {
+    NestedNameSpecifier nested_name_specifier;
+    SyntaxElement class_name;
+};
+inline QualifiedClassHeadName qualified_class_head_name(ClassHeadName written)
+{
+    QualifiedClassHeadName parts;
+    for (SyntaxElement element : SyntaxRef(written).elements()) {
+        if (!element.is_token() && NestedNameSpecifier::accepts(element.kind()))
+            parts.nested_name_specifier = NestedNameSpecifier(element);
+        else
+            parts.class_name = element;
+    }
+    return parts;
+}
+
+/* [dcl.spec]: `friend` among them */
+inline bool has_friend_specifier(DeclSpecifierSeq seq)
+{
+    bool found = false;
+    for (SyntaxElement specifier : decl_specifiers(seq))
+        found = found || (specifier.is_token() &&
+                          specifier.keyword() == StandardKeyword::Friend);
+    return found;
 }
 /* its decl-specifier when it has exactly one (none otherwise) */
 inline SyntaxElement only_decl_specifier(DeclSpecifierSeq seq)

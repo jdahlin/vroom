@@ -14,13 +14,16 @@
 #include "../template/templates.h"
 #include "../statement/statements.h"
 #include "../class/access.h"
+#include "../basic/qualified-lookup.h"
+#include "../../model/template.h"
 #include "../expression/constant-expression.h"
 
 namespace cplusplus::sema2
 {
 
-Analysed<Function>
-DeclarationRules::function_definition(syntax::FunctionDefinition written)
+Analysed<Function> DeclarationRules::function_definition(
+    syntax::FunctionDefinition written,
+    Optional<const ScratchFrame<TemplateParameter> &> head)
 {
     /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a
        function-definition appertains to the function" */
@@ -37,6 +40,20 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
     /* [class.ctor]/1: a constructor's declarator has no decl-specifiers
        (its function-specifiers are not analysed yet); [class.ctor]/7: "A
        return type shall not be specified for a constructor" */
+    QualifiedId qualified_id =
+        syntax::qualified_declarator_id(syntax::function_declarator(written));
+    Restore<Optional<Declaration>> member(context.nesting.member_defined,
+                                          context.nesting.member_defined);
+    if (head) {
+        auto named = qualifier(context, qualified_id.nested_name_specifier());
+        if (!named)
+            return named.failure();
+        Optional<Specialization> of;
+        if (named->dependent)
+            of = named->dependent->dependent_specialization();
+        if (of)
+            context.nesting.member_defined = of->of().pattern();
+    }
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written.decl_specifier_seq())
@@ -47,8 +64,6 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
     /* [dcl.meaning]/1: a qualified declarator-id's definition is analysed
        in the namespace it names, its parameters and body among it */
     Scope target = context.scope();
-    QualifiedId qualified_id =
-        syntax::qualified_declarator_id(syntax::function_declarator(written));
     /* [dcl.fct.spec]/2: "The virtual specifier shall be used only in the
        initial declaration of a non-static class member function" (clang: of a
        member's definition outside its class, its own message) */
@@ -77,14 +92,29 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
     EnteredScope entered(context, target);
     Restore<bool> qualified(qualified_declarator,
                             static_cast<bool>(qualified_id));
-    auto meaning =
-        declarator(syntax::function_declarator(written), *return_type);
+    /* [temp.mem.func]/1: the template-head's names are the definition's,
+       which may differ from the class's; [temp.local]/7: a member of the
+       class hides one */
+    Scope named = target;
+    if (head) {
+        ScratchFrame<TemplateParameter> visible(context.scratch);
+        for (TemplateParameter parameter : *head) {
+            if (parameter.name && target.find(*parameter.name))
+                parameter.name = none_value;
+            visible.append(parameter);
+        }
+        named = context.template_parameter_scope(visible);
+    }
+    Restore<bool> constructor(constructor_declarator,
+                              !written.decl_specifier_seq());
+    Analysed<DeclaratorMeaning> meaning = [&] {
+        EnteredScope in_head(context, named);
+        return declarator(syntax::function_declarator(written), *return_type);
+    }();
     if (!meaning)
         return meaning.failure();
     if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
         return checked.failure();
-    Restore<bool> constructor(constructor_declarator,
-                              !written.decl_specifier_seq());
     if (constructor_declarator && !names_constructor(*meaning))
         return context.not_yet(written, "class.ctor",
                                "a function definition without "
@@ -122,8 +152,11 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
     if (written.function_body().deleted())
         return deleted_definition(written.function_body(), *function,
                                   redeclared);
-    if (Checked checked = parameters_complete(*function); !checked)
-        return checked.failure();
+    /* (a pattern's parameters are dependent: its specializations') */
+    if (!head)
+        if (Checked checked = parameters_complete(*function); !checked)
+            return checked.failure();
+    EnteredScope in_head(context, named);
 
     auto body = function_body(written.function_body(), meaning->type,
                               meaning->parameters, *function);

@@ -199,6 +199,9 @@ class Context : public Diagnostics
            controlled statement, which the controlling statement's own
            block scope encloses */
         Optional<Scope> controlled;
+        /* [temp.dep.type]/1: the class template whose member is being
+           defined outside it */
+        Optional<Declaration> member_defined;
     };
     Nesting nesting;
     /* [basic.scope.pdecl]/1: a variable whose placeholder type its
@@ -215,6 +218,21 @@ class Context : public Diagnostics
     bool after_first_parameter = false;
     /* [temp.inst]/16: the instantiations being made, one inside another */
     uint32_t instantiation_depth = 0;
+    /* [temp.constr.atomic]: the satisfaction checks under way */
+    uint32_t constraint_depth = 0;
+    /* [expr.const]: a condition that is manifestly constant-evaluated is
+       being analysed */
+    bool constant_condition = false;
+    /* [temp.alias]/3: while a partial specialization's template-id or a
+       function template's signature is analysed, the dependent arguments
+       of its alias templates: `default_of` the parameter whose default
+       template argument has one */
+    bool collecting_obligations = false;
+    struct Obliged {
+        Type type;
+        Optional<uint32_t> default_of;
+    };
+    OwnedArray<Obliged> obligations;
     /* [dcl.fct]: a new function, declared (not defined) in the current
        scope */
     Function declare_function(Location at, Name name, Type returns,
@@ -225,6 +243,10 @@ class Context : public Diagnostics
        redeclaration's) back to `first` */
     FunctionParameters parameters_start() const;
     void add_parameter(FunctionParameters &list, Parameter parameter);
+    /* [dcl.fct.default]/4: `function`'s i-th parameter given a default
+       argument, its expression when analysed */
+    void set_default_argument(Function function, uint32_t i,
+                              Optional<Expression> value);
     void drop_parameters(FunctionParameters list);
     ParameterList parameter_list(FunctionParameters list) const
     {
@@ -264,11 +286,20 @@ class Context : public Diagnostics
     /* ... declared in its namespace: ordinary lookup finds it from here
        on */
     void reveal(Declaration hidden);
-    /* [basic.lookup.argdep]/4.3: the hidden friend functions of a class
-       named `name`: `cursor` starts at first_friend(the class), and each
+    /* [namespace.memdef]/3: a function template a friend definition first
+       declares: in `target`, found by argument-dependent lookup alone */
+    Template
+    declare_hidden_template(Scope target, Location at, Name name,
+                            DeclarationKind templated,
+                            const ScratchFrame<TemplateParameter> &parameters);
+    /* the friend at `cursor` (from first_friend(a class)), which moves
+       past it */
+    Declaration next_friend(Optional<FriendIndex> &cursor) const;
+    /* [basic.lookup.argdep]/4.3: the hidden friend functions and function
+       templates of a class named `name`: `cursor` starts at first_friend(the class), and each
        call returns the next one and moves `cursor` past it */
-    Optional<Function> next_hidden_friend(Name name,
-                                          Optional<FriendIndex> &cursor) const;
+    Optional<Declaration>
+    next_hidden_friend(Name name, Optional<FriendIndex> &cursor) const;
     /* [class.pre]/5: `c` is marked final */
     void make_final(Class c);
     /* a variable's record, for either declaration below */
@@ -310,6 +341,9 @@ class Context : public Diagnostics
     /* [temp.class.spec]/1: a partial specialization of `primary`,
        `written` its template-id, with these parameters; no lookup finds
        it (the primary is found), its pattern is set as a template's */
+    /* a partial specialization's or function template's, from
+       `obligations` */
+    void set_obligations(Template of);
     Template declare_partial_specialization(
         Template primary, Location at, Type written,
         const ScratchFrame<TemplateParameter> &parameters);

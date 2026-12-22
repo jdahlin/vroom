@@ -109,7 +109,7 @@ Checked DeclarationRules::mem_initializer(
     if (auto member = target->as_data_member(); member && member->bit_width())
         return context.not_yet(parts.at, "class.base.init",
                                "a bit-field's mem-initializer");
-    auto value = subobject_initializer(type, parts);
+    auto value = subobject_initializer(type, parts, !target->as_data_member());
     if (!value)
         return value.failure();
     initialized.append(*target);
@@ -123,14 +123,16 @@ Checked DeclarationRules::mem_initializer(
    according to the initialization rules of [dcl.init] for
    direct-initialization." */
 Analysed<Expression> DeclarationRules::subobject_initializer(
-    Type type, const syntax::MemInitializerParts &parts)
+    Type type, const syntax::MemInitializerParts &parts, bool base)
 {
     if (!parts.parenthesized)
         return context.not_yet(parts.braced, "class.base.init",
                                "a braced-init-list mem-initializer");
+    InitializedEntity::Kind kind = InitializedEntity::Kind::Variable;
+    if (base)
+        kind = InitializedEntity::Kind::Base;
     InitializationRules initialization(
-        context, {.kind = InitializedEntity::Kind::Variable,
-                  .written = parts.identifier});
+        context, {.kind = kind, .written = parts.identifier});
     ScratchFrame<SyntaxElement> items(context.scratch);
     syntax::expression_list_items(parts.arguments, &items);
     /* [temp.dep.expr]: a subobject of a dependent type, initialized at

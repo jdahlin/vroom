@@ -54,9 +54,7 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
         return context.not_yet(head, "class.pre", "this class-head");
     }
     if (head.class_head_name())
-        return context.not_yet(head, "class.pre",
-                               "a class-head-name with a "
-                               "nested-name-specifier");
+        return member_class_definition(written, *key);
     /* [class.pre]/1: "A class-specifier whose class-head omits the
        class-head-name defines an unnamed class"; a typedef may name it for
        linkage ([dcl.typedef]/9) */
@@ -70,6 +68,70 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
     if (!defined)
         return defined.failure();
     return class_body(written, *defined);
+}
+
+/* [class.nest]/3: "If class X is defined in a namespace scope, a nested
+   class Y may be declared in class X and later defined in the definition of
+   class X or be later defined in a namespace scope enclosing the definition
+   of class X" (and [class.local]/[dcl.meaning] so of a namespace's) */
+Analysed<Class>
+DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
+                                          ClassKey key)
+{
+    syntax::QualifiedClassHeadName qualified =
+        syntax::qualified_class_head_name(
+            ClassHeadName(written.class_head().class_head_name()));
+    SyntaxElement id = qualified.class_name;
+    if (!id || !id.is_identifier())
+        return context.not_yet(written.class_head(), "class.pre",
+                               "this class-head-name");
+    auto region =
+        nested_name_specifier(context, qualified.nested_name_specifier);
+    if (!region)
+        return region.failure();
+    if (region->kind() == QualifiedRegion::Kind::Enumeration)
+        return context.not_yet(written.class_head(), "class.pre",
+                               "this class-head-name");
+    Name name = context.name(id);
+    auto found = QualifiedNameRules(context).lookup(*region, name, id);
+    if (!found)
+        return found.failure();
+    Optional<Class> declared;
+    if (auto first = found->first())
+        declared = first->as_class();
+    if (!declared)
+        return context.ill_formed(
+            id, "class.pre", "no class named '{}' is declared there", name);
+    if (declared->is_defined()) {
+        Failed failed = context.ill_formed(id, "basic.def.odr",
+                                           "redefinition of '{}'", name);
+        context.note(declared->where(), "previous definition is here");
+        return failed;
+    }
+    if ((key == ClassKey::Union) != (declared->key() == ClassKey::Union))
+        return context.ill_formed(id, "dcl.type.elab",
+                                  "a class-key that does not agree with the "
+                                  "class's declaration");
+    /* [basic.scope.class]/1: its definition is in the region that declares
+       it */
+    EnteredScope in(context, declared->scope());
+    return class_body(written, *declared);
+}
+
+/* (a recovery point: a body that fails is reported, and the next is
+   analysed; the class stays defined) */
+void DeclarationRules::member_body(const MemberFunctionBody &deferred,
+                                   Scope around)
+{
+    if (!parameters_complete(deferred.function))
+        return;
+    /* [temp.local]/6: a member template's pattern in its parameters'
+       region */
+    if (deferred.function.scope().is_template_parameters())
+        around = deferred.function.scope();
+    EnteredScope in(context, around);
+    (void)function_body(deferred.body, deferred.function.return_type(),
+                        deferred.parameters, deferred.function);
 }
 
 /* [class.mem]: the class-specifier's base-clause and members, of the class
@@ -92,7 +154,23 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     EnteredScope body(context, defined.members());
     ScratchFrame<MemberFunctionBody> bodies(context.scratch);
     OwnedArray<DeferredInitializer> initializers;
+    OwnedArray<DeferredDefault> defaults;
+    OwnedArray<MemberFunctionBody> nested_bodies;
+    /* [class.mem]/6: the default arguments and bodies of a nested class
+       are complete-class contexts of the enclosing class too: they wait for
+       the outermost class (not in a template yet) */
+    bool nested = deferred_bodies && !Type::of_class(defined).is_dependent();
     {
+        Optional<OwnedArray<DeferredDefault> &> outer_defaults = defaults;
+        Optional<OwnedArray<MemberFunctionBody> &> outer_bodies = nested_bodies;
+        if (nested) {
+            outer_defaults = deferred_defaults;
+            outer_bodies = deferred_bodies;
+        }
+        Restore<Optional<OwnedArray<DeferredDefault> &>> pending(
+            deferred_defaults, *outer_defaults);
+        Restore<Optional<OwnedArray<MemberFunctionBody> &>> later(
+            deferred_bodies, *outer_bodies);
         Restore<Optional<OwnedArray<DeferredInitializer> &>> deferred(
             deferred_initializers, initializers);
         if (written.member_specification())
@@ -110,22 +188,18 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
                                   "initializing multiple members of union");
     for (DeferredInitializer deferred : initializers)
         (void)default_member_initializer(defined, deferred);
+    if (nested) {
+        for (MemberFunctionBody deferred : bodies)
+            deferred_bodies->append(deferred);
+        return defined;
+    }
+    deferred_default_arguments(defined, defaults);
     /* [class.mem]/6: a function body is a complete-class context: analysed
        once the class is complete */
-    /* (a recovery point: a body that fails is reported, and the next is
-       analysed; the class stays defined) */
-    for (MemberFunctionBody deferred : bodies) {
-        if (!parameters_complete(deferred.function))
-            continue;
-        /* [temp.local]/6: a member template's pattern in its parameters'
-           region */
-        Scope around = context.scope();
-        if (deferred.function.scope().is_template_parameters())
-            around = deferred.function.scope();
-        EnteredScope in(context, around);
-        (void)function_body(deferred.body, deferred.function.return_type(),
-                            deferred.parameters, deferred.function);
-    }
+    for (MemberFunctionBody deferred : nested_bodies)
+        member_body(deferred, deferred.function.scope());
+    for (MemberFunctionBody deferred : bodies)
+        member_body(deferred, context.scope());
     return defined;
 }
 
@@ -1007,6 +1081,10 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
         auto function = previous.as_function();
         if (function && !(function->parameters() == parameters))
             continue;
+        /* [over.load]/1: a function template of the name is overloaded */
+        if (auto t = previous.as_template();
+            t && t->templated() == DeclarationKind::Function)
+            continue;
         context.drop_parameters(meaning.parameters);
         return context.ill_formed(id, "class.mem", "a member declared twice");
     }
@@ -1039,7 +1117,12 @@ Name DeclarationRules::declared_name(SyntaxElement id)
    [class.dtor]/1: or ~ followed by it */
 bool DeclarationRules::names_constructor(const DeclaratorMeaning &meaning)
 {
-    auto owner = context.scope().owner();
+    /* ([temp.mem]: a constructor template's declarator is in its
+       parameters' region, inside the class) */
+    Scope around = context.scope();
+    if (around.is_template_parameters())
+        around = *around.enclosing();
+    auto owner = around.owner();
     if (!meaning.function || !owner || !owner->as_class())
         return false;
     SyntaxElement id = meaning.id;
@@ -1153,6 +1236,51 @@ DeclarationRules::constructor_specifiers(const DeclSpecifiers &specifiers,
         return context.not_yet(meaning.id, "dcl.type",
                                "a declaration without a type-specifier");
     return done;
+}
+
+void DeclarationRules::deferred_default_arguments(
+    Class of, const OwnedArray<DeferredDefault> &deferred)
+{
+    if (deferred.empty())
+        return;
+    /* (a nested class's are resolved with the outermost class) */
+    for (Declaration member : of.members())
+        if (auto inner = member.as_class();
+            inner && inner->is_defined() && inner->scope() == of.members())
+            deferred_default_arguments(*inner, deferred);
+    ScratchFrame<Function> members(context.scratch);
+    for (Declaration member : of.members()) {
+        if (auto function = member.as_function())
+            members.append(*function);
+        else if (auto template_ = member.as_template()) {
+            auto pattern = template_->pattern();
+            if (pattern && pattern->as_function())
+                members.append(*pattern->as_function());
+        }
+    }
+    for (Function function : members) {
+        uint32_t i = 0;
+        for (Parameter parameter : function.parameters()) {
+            uint32_t at = i++;
+            if (!parameter.has_default || parameter.default_argument)
+                continue;
+            for (const DeferredDefault &pending : deferred) {
+                if (!(pending.where == parameter.where))
+                    continue;
+                /* [temp.local]/6: a member template's in its parameters'
+                   region */
+                Scope around = of.members();
+                if (function.scope().is_template_parameters())
+                    around = function.scope();
+                EnteredScope in(context, around);
+                /* (a recovery point) */
+                if (auto value =
+                        default_argument(pending.initializer, parameter.type))
+                    context.set_default_argument(function, at, *value);
+                break;
+            }
+        }
+    }
 }
 
 } // namespace cplusplus::sema2

@@ -160,6 +160,11 @@ class TemplateRules
     Analysed<Optional<TemplateArgument>>
     default_argument(Template of, uint32_t i,
                      CheckedSpan<const TemplateArgument> earlier);
+    /* [temp.inst]/2: a default argument `pattern` of `used`, a
+       specialization's or a class specialization's member's, substituted
+       where a call uses it */
+    Analysed<Expression> function_default_argument(Function used,
+                                                   Expression pattern);
     /* [temp.dep.type]/1, /9.6: `of`'s simple-template-id with dependent
        `arguments`: the current instantiation when they are its own
        parameters in order, else a dependent type */
@@ -185,12 +190,24 @@ class TemplateRules
                            const TemplateConstraints &b);
     Equivalence equivalent(Optional<Expression> a, Optional<Expression> b);
 
-  private:
-    Equivalence equivalent_operands(Expression a, Expression b);
     /* [temp.mem]/1: `of` a member template of a class template's
        specialization: the class's arguments added to `substitution`
        (false: of no such class) */
     bool enclose(Template of, Substitution &substitution);
+
+  private:
+    Equivalence equivalent_operands(Expression a, Expression b);
+    /* [temp.deduct.type]/9: the arguments of the specialization `pattern`
+       against `actual`, a trailing `T...` taking the rest as its pack */
+    bool deduce_list(Specialization pattern,
+                     CheckedSpan<const TemplateArgument> actual,
+                     ScratchFrame<Deduced> &deduced);
+    /* the elements of the pack deduced, once it has been */
+    OwnedArray<TemplateArgument> pack;
+    bool pack_deduced = false;
+    Analysed<bool>
+    obligations_hold(Template of, const ScratchFrame<Deduced> &deduced,
+                     CheckedSpan<const TemplateArgument> arguments);
     /* [temp.deduct]/5: `deduced` completed from the defaults, then
        substituted into `of`'s declaration */
     Analysed<Optional<Function>>
@@ -202,6 +219,9 @@ class TemplateRules
     Checked instantiate_member(Substitution &substitution, Class made,
                                Declaration member);
     Checked instantiate_definition(Function used);
+    /* [temp.inst]/3, [temp.friend] */
+    Checked instantiate_friends(Substitution &substitution, Class pattern,
+                                Class made);
     /* [temp.inst]/4: a function's body from its pattern's */
     Checked instantiate_body(Substitution &substitution, Function used,
                              Function pattern);
@@ -317,11 +337,26 @@ class Substitution
     Optional<TemplateArgument>
     argument(TemplateParameterPosition position) const
     {
-        if (position.depth == depth)
+        /* (past the end: an empty pack's) */
+        if (position.depth == depth && position.index < arguments.size())
             return arguments[position.index];
-        if (outer && position.depth == *outer)
+        if (outer && position.depth == *outer && position.index < outers.size())
             return outers[position.index];
         return none_value;
+    }
+    /* [temp.variadic]/7: the arguments of the pack at `position` appended
+       to `made` (false: a pack this substitution leaves) */
+    bool expand(TemplateParameterPosition position,
+                ScratchFrame<TemplateArgument> &made) const
+    {
+        const SubstitutedArguments *list = &arguments;
+        if (outer && position.depth == *outer)
+            list = &outers;
+        else if (position.depth != depth)
+            return false;
+        for (uint32_t i = position.index; i < list->size(); i++)
+            made.append((*list)[i]);
+        return true;
     }
 
   private:
@@ -345,6 +380,8 @@ class Substitution
     Analysed<Expression> condition(Expression pattern);
     Substituted<Type> specialization_type(SpecializationIndex written);
     Substituted<Type> member_type(Type qualifier, Name name);
+    Analysed<Expression> scoped_call(Expression callee, Location at,
+                                     const ScratchFrame<Expression> &operands);
     Analysed<Expression> scoped_name(Expression pattern);
     /* [temp.dep.type]/9.6: a dependent specialization's arguments,
        substituted (false: one invalid, [temp.deduct]/8) */

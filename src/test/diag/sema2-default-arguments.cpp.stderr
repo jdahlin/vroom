@@ -1,0 +1,11 @@
+sema2-default-arguments.cpp:4:23: error: missing default argument on parameter [dcl.fct.default]
+sema2-default-arguments.cpp:6:19: error: redefinition of default argument [dcl.fct.default]
+sema2-default-arguments.cpp:8:14: error: cannot initialize a parameter of type 'E' with an rvalue of type 'int' [dcl.init]
+sema2-default-arguments.cpp:12:5: error: no matching function for call to 'd' [over.match.viable]
+sema2-default-arguments.cpp:9:6: note: candidate function not viable: requires at least argument 'x', but no arguments were provided
+sema2-default-arguments.cpp:13:5: error: no matching function for call to 'd' [over.match.viable]
+sema2-default-arguments.cpp:9:6: note: candidate function not viable: requires at most 2 arguments, but 3 were provided
+sema2-default-arguments.cpp:14:9: error: too few arguments to function call, at least argument 'x' must be specified [over.match.viable]
+sema2-default-arguments.cpp:10:17: note: 'm' declared here
+sema2-default-arguments.cpp:15:15: error: too many arguments to function call, expected at most 2, have 3 [over.match.viable]
+sema2-default-arguments.cpp:10:17: note: 'm' declared here

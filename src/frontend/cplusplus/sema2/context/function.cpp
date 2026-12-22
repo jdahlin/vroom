@@ -93,6 +93,27 @@ void Function::mark_deleted(Context &context)
     record.deleted = true;
 }
 
+void Function::mark_constructor_template_of(Context &context, Class of)
+{
+    mutable_record(context).constructor = true;
+    context.get_record(of).constructors++;
+}
+
+void Function::mark_constructor_specialization(Context &context)
+{
+    mutable_record(context).constructor = true;
+}
+
+void Function::mark_befriended_pattern(Context &context)
+{
+    mutable_record(context).befriended_pattern = true;
+}
+
+void Function::mark_friend_of_instance(Context &context, Class made)
+{
+    mutable_record(context).friend_of_instance = made.index();
+}
+
 void Function::mark_constructor_of(Context &context, Class of)
 {
     /* [class.default.ctor]/1: "If there is no user-declared constructor for
@@ -100,7 +121,7 @@ void Function::mark_constructor_of(Context &context, Class of)
        implicitly declared as defaulted"; a declared one is not trivial
        (/3: "not user-provided"; mark_defaulted_in's is) */
     ParameterList declared = parameters();
-    bool default_ = declared.empty() && !declared.variadic();
+    bool default_ = declared.required() == 0 && !declared.variadic();
     /* [class.copy.ctor]/1, /2: "A non-template constructor for class X is
        a copy constructor if its first parameter is of type X&, const X&,
        volatile X& or const volatile X&, and either there are no other

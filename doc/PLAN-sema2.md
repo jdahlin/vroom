@@ -1315,10 +1315,21 @@ Steps:
   refused), with [over.match.best]/2.4-/2.5 and [temp.func.order] (types
   of a call's arguments, /9's references); left: packs in ordering,
   non-deduced contexts, and expressions of forms the comparison lacks.
+- Function default arguments ([dcl.fct.default]): done for functions,
+  members (analysed when the class is complete), constructors and templates
+  (substituted where used); left: naming an earlier parameter (refused),
+  ones added by a redeclared function template.
+- Variadic templates ([temp.variadic]), in part: template-ids of class
+  templates with a trailing type or integral pack, `T...` of a pack's name
+  in a type argument list, and their mangling.  Left: function parameter
+  packs, other expansion patterns, `sizeof...`, non-type pack
+  declarators (`int... N`), partial specializations and function templates
+  with packs.
 - **TS9** (in part: member templates and member class templates of
   class templates done; alias templates, dependent bases, static data
   members of class templates, `typename` and dependent qualified-ids
-  done; static member function templates done; variable templates done:
+  done; static member function templates done; member functions, constructors and
+  destructors of a class template defined outside it done; variable templates done:
   a hidden pattern variable, specializations made at a non-dependent
   template-id, a `VariableTemplateId` expression for a dependent one;
   `static_assert` and type traits that depend on a parameter wait for the

@@ -2,8 +2,10 @@
  * constructor-call.cpp: [dcl.init]/17.6.2 and [over.match.ctor]: an object
  * of class type initialized by a constructor.
  */
+#include "../template/templates.h"
 #include "../expression/constant-expression.h"
 #include "initialization.h"
+#include "../expression/expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../class/access.h"
 #include "../class/special-members.h"
@@ -19,6 +21,42 @@ static bool of_class(Type type, Class c)
 {
     auto named = type.as_class();
     return named && Type::of_class(*named) == Type::of_class(c);
+}
+
+Analysed<bool> InitializationRules::template_beats_implicit_copy(
+    Class c, const ScratchFrame<Expression> &arguments)
+{
+    Expression argument = arguments[0];
+    if (argument.category() != ValueCategory::Lvalue ||
+        argument.type().is_const())
+        return false;
+    TemplateRules templates(context);
+    bool better = false;
+    for (Declaration d : context.lookup_in(
+             c.members(), Name::constructor_of(Declaration(c).name()))) {
+        auto t = d.as_template();
+        if (!t)
+            continue;
+        auto candidate = templates.call_candidate(*t, arguments);
+        if (!candidate)
+            return candidate.failure();
+        if (!*candidate || (*candidate)->parameters().required() > 1 ||
+            (*candidate)->parameters().empty())
+            continue;
+        auto reference =
+            (*(*candidate)->parameters().begin()).type.as_reference();
+        better = better || (reference && !reference->referred().is_const() &&
+                            of_class(reference->referred(), c));
+    }
+    return better;
+}
+
+static bool takes_itself_by_value(Function constructor, Class c)
+{
+    ParameterList parameters = constructor.parameters();
+    if (parameters.size() != 1)
+        return false;
+    return (*parameters.begin()).type.unqualified() == Type::of_class(c);
 }
 
 /* [dcl.init]/17.6.2: "Otherwise, if the initialization is
@@ -83,15 +121,37 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
        constructors of the class of the object being initialized" */
     Name name = Name::constructor_of(Declaration(c).name());
     OverloadResolution resolution(context, at, name, arguments);
-    for (Declaration d : context.lookup_in(c.members(), name))
-        resolution.consider(*d.as_function());
+    TemplateRules templates(context);
+    for (Declaration d : context.lookup_in(c.members(), name)) {
+        if (auto t = d.as_template()) {
+            /* [temp.over]/1: its specialization of the arguments */
+            auto candidate = templates.call_candidate(*t, arguments);
+            if (!candidate)
+                return candidate.failure();
+            /* [class.copy.ctor]/5: "A member function template is never
+               instantiated to produce a constructor signature of the form
+               X(X)" */
+            if (*candidate && !takes_itself_by_value(**candidate, c))
+                resolution.consider(**candidate);
+            continue;
+        }
+        /* (a class template's A(A<V, T>), instantiated as X(X): ill-formed,
+           [class.copy.ctor]/4; choosing it would never end) */
+        if (!takes_itself_by_value(*d.as_function(), c))
+            resolution.consider(*d.as_function());
+    }
     ScratchFrame<ConversionSequence> sequences(context.scratch);
     auto best = resolution.best_viable_function(sequences);
     if (!best)
         return best.failure();
-    /* [class.access]/4: "access control is applied to it" */
-    if (Checked checked = AccessRules(context).accessible(at, *best); !checked)
-        return checked.failure();
+    /* [class.access]/4: "access control is applied to it";
+       [class.protected]/1: a protected constructor of a base is called for
+       the base subobject of the derived class's constructor */
+    if (entity.kind != InitializedEntity::Kind::Base ||
+        best->member_access() != MemberAccess::Protected)
+        if (Checked checked = AccessRules(context).accessible(at, *best);
+            !checked)
+            return checked.failure();
     /* [class.copy.ctor]/14: a defaulted copy or move constructor (the
        default constructor's is handled above) copies as the implicit one:
        a trivial one, the object's bytes */
@@ -116,10 +176,17 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     ScratchFrame<Expression> converted(context.scratch);
     for (auto [i, parameter] :
          std::views::zip(std::views::iota(0u), best->parameters())) {
-        Analysed<Expression> value = arguments[i];
-        if (sequences.empty())
-            value =
-                initialization.copy_initialize(parameter.type, arguments[i]);
+        /* [dcl.fct.default]/1: the rest are default arguments */
+        bool given = i < arguments.size();
+        Analysed<Expression> value = Failed{Failure::Diagnosed};
+        if (given)
+            value = arguments[i];
+        else
+            value = ExpressionRules(context).default_argument_of(*best, i);
+        if (!value)
+            return value.failure();
+        if (sequences.empty() || !given)
+            value = initialization.copy_initialize(parameter.type, *value);
         else
             value = initialization.convert_argument(parameter.type,
                                                     arguments[i], sequences[i]);

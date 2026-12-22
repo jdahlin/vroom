@@ -13,6 +13,7 @@ namespace cplusplus::sema2
 /* [ext:clang_type_traits] the keyword of a TypeTrait's trait */
 
 class OverloadResolution;
+class TemplateRules;
 struct ConversionSequence;
 
 /* [expr.ref]: E1.E2 or E1->E2 looked up: the object glvalue (of E1->E2,
@@ -174,6 +175,9 @@ class ExpressionRules
                                          BinaryOperands parts);
     /* [expr.cond] */
     Analysed<Expression> conditional_operation(ConditionalOperation written);
+    Checked consider_operator(OverloadResolution &resolution,
+                              TemplateRules &templates, Declaration d,
+                              const ScratchFrame<Expression> &operands);
     /* [over.match.oper]: the operator `op` written at `at`, of an operand
        of class type, as the call of the operator function overload
        resolution chooses; none when there is no candidate */
@@ -297,7 +301,8 @@ class ExpressionRules
     /* [temp.arg.explicit]/3: a template-id's explicit arguments, analysed
        once for each template of its lookup (explicit_arguments) */
     struct ExplicitArguments {
-        CheckedSpan<const TemplateArgument> given;
+        /* (the frame, not its span: the scratch may move) */
+        Optional<const ScratchFrame<TemplateArgument> &> given;
         ExplicitEnds ends;
     };
     Checked
@@ -328,6 +333,11 @@ class ExpressionRules
        [temp.dep.candidate]) */
     /* (`specified`: a template-id's templates' explicit arguments,
        [temp.arg.explicit]) */
+    Analysed<Expression>
+    template_id_call(PostfixOperationCall written, SyntaxElement template_id,
+                     LookupResult found, bool argument_dependent, Scope scope,
+                     const ScratchFrame<Expression> &arguments,
+                     const ScratchFrame<SyntaxElement> &written_arguments);
     Analysed<Expression> named_call(
         SyntaxElement callee, Location place, Name name, LookupResult found,
         bool argument_dependent, const ScratchFrame<Expression> &arguments,
@@ -360,17 +370,28 @@ class ExpressionRules
                    const ScratchFrame<Expression> &arguments,
                    const ScratchFrame<SyntaxElement> &written,
                    const ScratchFrame<ConversionSequence> &chosen,
-                   uint32_t first, ScratchFrame<Expression> *converted);
+                   uint32_t first, ScratchFrame<Expression> *converted,
+                   Optional<Function> called = none_value);
     Analysed<bool>
     pass_arguments(SyntaxElement callee, const ScratchFrame<Type> &parameters,
                    const ScratchFrame<Expression> &arguments,
                    const ScratchFrame<SyntaxElement> &written,
                    const ScratchFrame<ConversionSequence> &chosen,
-                   uint32_t first, ScratchFrame<Expression> *converted)
+                   uint32_t first, ScratchFrame<Expression> *converted,
+                   Optional<Function> called = none_value)
     {
         return pass_arguments(callee, context.location(callee), parameters,
-                              arguments, written, chosen, first, converted);
+                              arguments, written, chosen, first, converted,
+                              called);
     }
+
+  public:
+    /* [expr.call]/7, [dcl.fct.default]/1: the argument of `called`'s
+       parameter `i`, which the call does not give: its default, before
+       the conversion to the parameter's type */
+    Analysed<Expression> default_argument_of(Function called, uint32_t i);
+
+  private:
     /* [expr.prim.literal] */
     Analysed<Expression> literal(SyntaxElement token);
     /* [lex.icon], [lex.ccon], [lex.bool]: a literal of integral type */
