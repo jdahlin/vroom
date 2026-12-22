@@ -2516,6 +2516,7 @@ sema2-qualified-names	compiles
 sema2-qualified-template-id	compiles
 sema2-range-for-dependent-bound	compiles
 sema2-recorded-choices	compiles
+sema2-redeclared-functions	compiles
 sema2-reference-members	compiles
 sema2-requires	compiles
 sema2-restrict	compiles
