@@ -112,6 +112,7 @@ subclauses or rejected in its rules, and `sema2-run` passes at `-O0` and
 | with M3 | 11.5% | 1,214 of 3,269 | 18 | 231 of 978 | 6,868 |
 | with M8, M9 | | 1,646 of 3,281 | 7 | 286 of 978 | 5,698 |
 | M3, second round | | 1,796 of 3,292 | 7 | 303 of 978 | |
+| with M5 | 14.5% | 2,002 of 3,310 | 7 | 382 of 978 | |
 
 M10's coroutines came after M5 (`rules/declaration/coroutine-definition.cpp`):
 the analysis only, as in the old one; lowering refuses a coroutine's code, and
