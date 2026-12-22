@@ -39,6 +39,13 @@ ConstantExpressionRules::evaluate(Expression prvalue, Report report)
     return Optional<uint64_t>();
 }
 
+bool ConstantExpressionRules::probe(Expression operand)
+{
+    EvaluationResult result = evaluator.probe_operand(operand);
+    refused = refused || result.status == EvaluationStatus::Unsupported;
+    return result.status == EvaluationStatus::Value;
+}
+
 void ConstantExpressionRules::explain(Expression prvalue,
                                       Optional<Type> declared)
 {
@@ -279,6 +286,21 @@ ConstantExpressionRules::immediate(Location place, Expression call, Function f)
     return invoked(place, call, f);
 }
 
+/* P2564R3, a defect report clang applies to C++20: "An
+   immediate-escalating function" is, of the model's, one instantiated from
+   a constexpr template; an immediate-escalating expression in it makes it
+   an immediate function, whose own invocations must be constant */
+bool ConstantExpressionRules::escalates()
+{
+    auto enclosing = context.enclosing_function();
+    if (!enclosing || enclosing->constexpr_kind() != ConstexprKind::Constexpr ||
+        (!enclosing->specialization() && !enclosing->instantiated_from()))
+        return false;
+    Function escalated = *enclosing;
+    escalated.mark_immediate(context);
+    return true;
+}
+
 /* the value of the immediate invocation `call`, in its place */
 Analysed<Expression>
 ConstantExpressionRules::invoked(Location place, Expression call, Function f)
@@ -301,6 +323,12 @@ ConstantExpressionRules::invoked(Location place, Expression call, Function f)
     if (result.status == EvaluationStatus::Unsupported)
         return context.not_yet(result.unsupported_at.value_or(place),
                                result.subclause, result.what);
+    /* (after an error a callee without a body may be the ill-formed one:
+       its call is no more than that) */
+    bool ill_formed_callee =
+        result.violation == Violation::UndefinedFunction && context.errors();
+    if (!ill_formed_callee && escalates())
+        return call;
     /* (in a default member initializer, where and whether it is evaluated
        is its class's use's) */
     if (context.enclosing_initializer_class())
@@ -345,6 +373,8 @@ Checked ConstantExpressionRules::addressed(Location at, Expression named)
         return done;
     auto enclosing = context.enclosing_function();
     if (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval)
+        return done;
+    if (escalates())
         return done;
     return context.ill_formed(
         at, "expr.prim.id",

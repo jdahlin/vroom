@@ -241,6 +241,8 @@ class Function : public Declaration
        clause's rule to decide): */
     /* [dcl.inline]/2: inline */
     void mark_inline(Context &context);
+    /* P2564R3: an immediate-escalating function found to be immediate */
+    void mark_immediate(Context &context);
     /* [dcl.fct.spec]/3 */
     void mark_explicit(Context &context);
     bool is_explicit() const;

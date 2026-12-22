@@ -286,7 +286,7 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
     bool reference = static_cast<bool>(variable.type().as_reference());
     /* (a const floating one is no constant in the language; clang folds a
        read of it all the same) */
-    bool folded = folding() && variable.type().is_const() &&
+    bool folded = (folding() || reads_floating) && variable.type().is_const() &&
                   !variable.type().is_volatile() &&
                   variable.type().is_floating_point();
     if (!reference && !folded && !variable.is_potentially_constant())
@@ -325,6 +325,9 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
         Restore<EvaluationPurpose> as(purpose);
         if (variable.is_constexpr())
             purpose = EvaluationPurpose::Language;
+        Restore<bool> dynamic(dynamic_initializer,
+                              folded && variable.storage_duration() ==
+                                            StorageDuration::Automatic);
         result = initialize_variable(variable, *initializer);
     }
     if (result.status == EvaluationStatus::Value)

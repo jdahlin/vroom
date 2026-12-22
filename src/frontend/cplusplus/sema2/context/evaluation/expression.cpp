@@ -339,7 +339,7 @@ Evaluated Evaluator::node(Expression e)
         if (e.trait() == TypeTraitKind::IsConstantEvaluated) {
             if (folding())
                 return violated(Violation::None, e);
-            return value(1);
+            return value(static_cast<uint64_t>(!dynamic_initializer));
         }
         return value(e.value());
     case ExpressionKind::ConstantProbe:
@@ -376,6 +376,14 @@ Evaluated Evaluator::node(Expression e)
         Evaluated condition = prvalue(e.condition());
         if (!condition)
             return condition;
+        /* [impl.clang]: `__builtin_constant_p(e) ? e : other` folds e as
+           the probe did */
+        Expression chooses = e.condition();
+        while (chooses.kind() == ExpressionKind::Conversion)
+            chooses = chooses.operand();
+        Restore<bool> reads(
+            reads_floating,
+            reads_floating || chooses.kind() == ExpressionKind::ConstantProbe);
         if (condition.value)
             return prvalue(e.if_true());
         return prvalue(e.if_false());

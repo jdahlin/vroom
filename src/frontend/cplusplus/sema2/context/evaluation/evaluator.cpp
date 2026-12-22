@@ -135,6 +135,12 @@ EvaluationResult Evaluator::evaluate(Expression e)
     });
 }
 
+EvaluationResult Evaluator::probe_operand(Expression prvalue)
+{
+    Restore<bool> reads(reads_floating, true);
+    return evaluate(prvalue);
+}
+
 EvaluationResult Evaluator::definition(Function f, Statement body)
 {
     return outermost([&] {

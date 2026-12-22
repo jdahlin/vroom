@@ -103,6 +103,9 @@ class Evaluator
     /* a prvalue's value (one of class type: none, only whether it has
        one) */
     EvaluationResult evaluate(Expression prvalue);
+    /* [impl.clang]: does __builtin_constant_p's operand have a value, the
+       const floating variables read too */
+    EvaluationResult probe_operand(Expression prvalue);
     /* [dcl.constexpr]/6: the one evaluation of a function without
        parameters, at its definition */
     EvaluationResult definition(Function f, Statement body);
@@ -338,6 +341,12 @@ class Evaluator
     uint32_t steps = 0;
     /* inside a __builtin_constant_p probe: the first object it may write */
     uint32_t probe_floor = 0;
+    /* [impl.clang]: a const variable of floating type is read (in what
+       __builtin_constant_p probes and chooses) */
+    bool reads_floating = false;
+    /* [meta.const.eval]: in the initializer of an automatic variable that
+       is not usable in constant expressions: evaluated when it runs */
+    bool dynamic_initializer = false;
     Optional<Assignment> assigning;
     Optional<Initializing> initializing;
     /* (clang's -fconstexpr-depth and -fconstexpr-steps defaults) */

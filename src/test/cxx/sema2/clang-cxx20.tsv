@@ -816,9 +816,9 @@ src/test/cxx/sema/gram/expr.const-dynamic-cast-empty-base.cpp	not-yet	expr.dynam
 src/test/cxx/sema/gram/expr.const-dynamic-cast-private-base.cpp	not-yet	expr.dynamic.cast
 src/test/cxx/sema/gram/expr.const-enum-out-of-range.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-float-infinity.cpp	agree
-src/test/cxx/sema/gram/expr.const-fold-cyclic-initializer.cpp	not-yet	expr.const
-src/test/cxx/sema/gram/expr.const-fold-local-const-float.cpp	not-yet	expr.const
-src/test/cxx/sema/gram/expr.const-folding-const-float.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-fold-cyclic-initializer.cpp	agree
+src/test/cxx/sema/gram/expr.const-fold-local-const-float.cpp	agree
+src/test/cxx/sema/gram/expr.const-folding-const-float.cpp	agree
 src/test/cxx/sema/gram/expr.const-gnu-conditional-once.cpp	not-yet	expr.pre
 src/test/cxx/sema/gram/expr.const-gnu-conditional-weak.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/expr.const-immediate-non-constant-class.cpp	agree
