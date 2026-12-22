@@ -43,8 +43,8 @@ StatementRules::compound_statement(syntax::CompoundStatement written)
     if (failed) {
         /* (a switch's body, whose end the switch does not check now) */
         Optional<Scope> outer = context.scope().enclosing();
-        if (context.nesting.switch_outer && outer &&
-            *outer == *context.nesting.switch_outer && last)
+        if (last && outer && context.nesting.switch_outer &&
+            outer->enclosing() == context.nesting.switch_outer)
             (void)fallthrough_not_last(*last);
         return *failed;
     }

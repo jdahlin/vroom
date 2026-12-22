@@ -80,7 +80,7 @@ CXX/drs/cwg22xx.cpp	not-yet	expr.prim.lambda
 CXX/drs/cwg2335.cpp	not-yet	dcl.spec.auto
 CXX/drs/cwg2353.cpp	not-yet	expr.ref
 CXX/drs/cwg23xx.cpp	not-parsed
-CXX/drs/cwg2406.cpp	wrong
+CXX/drs/cwg2406.cpp	agree
 CXX/drs/cwg24xx.cpp	not-yet	class.conv.fct
 CXX/drs/cwg2504.cpp	not-yet	class.mi
 CXX/drs/cwg25xx.cpp	not-yet	dcl.type.simple
