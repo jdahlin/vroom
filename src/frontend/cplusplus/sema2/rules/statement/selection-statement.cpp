@@ -48,25 +48,31 @@ StatementRules::selection_statement(SelectionStatement written)
         return consteval_if(written, parts);
     BlockScope block(context);
     Optional<Statement> init;
+    Optional<Failed> failed;
     if (parts.init) {
         auto analysed = statement(syntax::Statement(parts.init));
-        if (!analysed)
-            return analysed.failure();
-        init = *analysed;
+        if (analysed)
+            init = *analysed;
+        else
+            failed = analysed.failure();
     }
     Restore<bool> constant(context.constant_condition,
                            static_cast<bool>(parts.qualifier));
     auto analysed = condition(parts.condition);
     if (!analysed) {
-        /* (the substatements for their own refusals, unless which of them
-           is discarded, or what the condition declares, is unknown) */
-        if (analysed.unsupported() && !parts.qualifier &&
-            !parts.condition.is(SyntaxKind::Condition)) {
-            (void)substatement(parts.then);
+        if (parts.condition.is(SyntaxKind::Condition))
+            context.declarator_refused(
+                ConditionDeclaration(parts.condition).declarator());
+        if (!failed || analysed.unsupported())
+            failed = analysed.failure();
+        /* (the substatements all the same, unless which of them is
+           discarded is unknown) */
+        if (!parts.qualifier) {
+            failed = worse(*failed, substatement(parts.then));
             if (parts.otherwise)
-                (void)substatement(parts.otherwise);
+                failed = worse(*failed, substatement(parts.otherwise));
         }
-        return analysed.failure();
+        return *failed;
     }
     Expression tested = (*analysed).value;
     /* /3: the condition's variable, as the init-statement's, is made once:
@@ -96,20 +102,19 @@ StatementRules::selection_statement(SelectionStatement written)
     inner.discarded = discarded || (taken_first && !*taken_first);
     Restore<Context::Nesting> nesting(context.nesting, inner);
     auto then = substatement(parts.then, entry);
-    if (!then && !then.unsupported())
-        return then.failure();
+    if (!then && (!failed || then.unsupported()))
+        failed = then.failure();
     Optional<Statement> otherwise;
     context.nesting.discarded = discarded || (taken_first && *taken_first);
     if (parts.otherwise) {
         auto second = substatement(parts.otherwise, entry);
-        /* (a refused first substatement decides how the if failed) */
-        if (!second && then)
-            return second.failure();
         if (second)
             otherwise = *second;
+        else if (!failed || second.unsupported())
+            failed = second.failure();
     }
-    if (!then)
-        return then.failure();
+    if (failed)
+        return *failed;
     Location at = context.location(written);
     if (!parts.qualifier)
         return after(at, outer,

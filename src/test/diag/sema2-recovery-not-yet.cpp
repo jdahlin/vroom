@@ -118,3 +118,32 @@ void mixed()
     break;
     typedef float B __attribute__((matrix_type(2, 2)));
 }
+
+/* refused heads: the rest of the head and the body all the same, and what
+   they declare is not reported as undeclared */
+void heads(int (&a)[2])
+{
+    switch (REFUSED) {
+    case 1:
+        typedef float A __attribute__((matrix_type(2, 2)));
+    }
+    switch (int s = REFUSED) {
+    default:
+        s++;
+    }
+    if (int t = REFUSED)
+        t++;
+    while (int w = REFUSED)
+        w++;
+    for (typedef float B __attribute__((matrix_type(2, 2))); REFUSED;
+         (void)REFUSED) {
+        typedef float C __attribute__((matrix_type(2, 2)));
+    }
+    do {
+        typedef float D __attribute__((matrix_type(2, 2)));
+    } while (REFUSED);
+    for (auto x : (REFUSED, a))
+        x++;
+    for (auto [y, z] : (REFUSED, a))
+        y++;
+}

@@ -9,6 +9,15 @@
 namespace cplusplus::sema2
 {
 
+/* `so_far`, or `next`'s failure when that is a refusal: a refusal is never
+   hidden behind a diagnosed error */
+template <class T> Failed worse(Failed so_far, const Analysed<T> &next)
+{
+    if (next.unsupported())
+        return next.failure();
+    return so_far;
+}
+
 class StatementRules
 {
   public:
@@ -116,6 +125,10 @@ class StatementRules
     /* [stmt.iter] */
     Analysed<Statement> iteration_statement(IterationStatement written);
     Analysed<Statement> loop_body(SyntaxElement written);
+    Failed without_condition(SyntaxElement condition, SyntaxElement body,
+                             Failed failed);
+    Failed without_range(ForRangeDeclaration declaration, SyntaxElement body,
+                         Failed failed);
     Analysed<Statement>
     range_for_statement(IterationStatement written,
                         const syntax::IterationParts &parts);

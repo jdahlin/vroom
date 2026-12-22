@@ -10,22 +10,6 @@
 namespace cplusplus::sema2
 {
 
-/* (after an ill-formed statement of these the ones after it are analysed
-   for their errors: a name a declaration did not declare is refused.  Once
-   a statement is refused, every kind is: the block fails whatever follows,
-   and the diagnosed errors after a refusal are not trusted
-   (doc/PLAN-sema2-recovery.md, SR1)) */
-static bool keeps_going(syntax::Statement s)
-{
-    return ExpressionStatement::accepts(s.kind()) ||
-           SimpleDeclaration::accepts(s.kind()) ||
-           LabeledStatement::accepts(s.kind()) ||
-           IterationStatement::accepts(s.kind()) ||
-           SelectionStatement::accepts(s.kind()) ||
-           syntax::CompoundStatement::accepts(s.kind()) ||
-           TryBlock::accepts(s.kind());
-}
-
 /* the block-declarations that declare names, which a failed one did not
    (static_assert and using-directive declare none; the enumerators a
    using-enum-declaration brings in are not recorded) */
@@ -39,6 +23,9 @@ static bool declares_names(syntax::Statement s)
            UsingDeclaration::accepts(s.kind()) ||
            NamespaceAliasDefinition::accepts(s.kind());
 }
+
+/* (the statements after a failed one are analysed for their own errors and
+   refusals: a name a declaration did not declare is refused) */
 
 /* [stmt.block]/1: "A compound statement (also known as a block) groups a
    sequence of statements"; [basic.scope.block]/1: it is a block scope */
@@ -68,8 +55,6 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
             if (!failed || analysed.unsupported())
                 failed = analysed.failure();
             previous = none_value;
-            if (failed->why == Failure::Diagnosed && !keeps_going(s))
-                break;
             if (declares_names(s))
                 context.names_refused(s);
             continue;
