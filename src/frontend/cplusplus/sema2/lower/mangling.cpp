@@ -333,11 +333,11 @@ void Mangler::specialization_encoding(Specialization specialization,
 {
     Template of = specialization.of();
     Function pattern = *of.pattern()->as_function();
-    /* [impl.clang]: a generic closure type's static __invoke is written as
-       a specialization of its operator() */
-    bool invoker = !(made.name() == pattern.name());
+    /* [impl.clang]: a generic closure type's static __invoke and its
+       conversion function are written as specializations of its
+       operator() */
     Function named = pattern;
-    if (invoker)
+    if (!(made.name() == pattern.name()))
         named = made;
     Scope region = of.scope();
     /* (a generic lambda's operator() in a function) */
@@ -348,8 +348,8 @@ void Mangler::specialization_encoding(Specialization specialization,
         writer.write(itanium::Terminal::NNestedName);
         /* [abi:mangle.name]: a member function template's
            <CV-qualifiers> */
-        if (pattern.object_class() && !invoker) {
-            CvQualifiers cv = pattern.object_qualifiers();
+        if (named.object_class()) {
+            CvQualifiers cv = named.object_qualifiers();
             if (cv.volatile_)
                 writer.write(itanium::Terminal::VVolatileQualifier);
             if (cv.const_)
@@ -372,7 +372,11 @@ void Mangler::specialization_encoding(Specialization specialization,
     if (nested)
         writer.write(itanium::Terminal::EEnd);
     /* [abi:mangling-type]: a constructor template's specialization
-       encodes no return type */
+       or a conversion function's encodes no return type */
+    if (named.name().is_conversion()) {
+        bare_function_type(named);
+        return;
+    }
     if (!pattern.is_constructor())
         type(pattern.declared_return_type());
     bare_function_type(pattern);
@@ -904,6 +908,12 @@ void Mangler::unqualified_name(Declaration entity)
         writer.write(name);
         return;
     }
+    /* "::= cv <type>  # (cast)", a conversion function's */
+    if (entity.name().is_conversion()) {
+        writer.write(itanium::Terminal::CvCast);
+        type(converted_type(*entity.as_function()));
+        return;
+    }
     if (entity.name().is_operator()) {
         writer.write(operator_name(*entity.as_function()));
         return;
@@ -933,6 +943,18 @@ void Mangler::unqualified_name(Declaration entity)
         return;
     }
     source_name(entity.name());
+}
+
+/* the <type> of a conversion function's name; a generic closure type's: of
+   its operator()'s template */
+Type Mangler::converted_type(Function f)
+{
+    auto specialization = f.specialization();
+    if (!specialization)
+        return f.return_type();
+    Function pattern = *specialization->of().pattern()->as_function();
+    return context.pointer_to(context.function_type(
+        pattern.declared_return_type(), pattern.declared_parameters()));
 }
 
 /* the <operator-name> of the operator function `f`: the row of

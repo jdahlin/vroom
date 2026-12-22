@@ -83,7 +83,8 @@ static Value constant_value(Scalar scalar, int64_t value, FunctionBuilder &b)
    where it is used ([dcl.inline]/6) */
 static bool defined_where_used(Function f)
 {
-    return f.is_inline() || f.constexpr_kind() != ConstexprKind::None;
+    return f.is_inline() || f.constexpr_kind() != ConstexprKind::None ||
+           f.has_internal_linkage();
 }
 
 /* ... and an implicit instantiation likewise ([abi:vague]) */
@@ -98,9 +99,6 @@ void Lowering::translation_unit(const char *main_path)
 {
     /* (the analysis is done: every declaration is made) */
     symbols.resize_zeroed(context.next_declaration());
-    /* (every variable's object first: a function's body may name one of
-       a namespace declared after the function, [dcl.meaning]/1's
-       out-of-line definition) */
     /* [temp.explicit]/2: an explicit instantiation definition's
        specializations, used or not (first: a use finds the symbol) */
     for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++)
@@ -111,12 +109,9 @@ void Lowering::translation_unit(const char *main_path)
         context.characters(text, characters.get());
         back_end.file_assembly({characters.data(), characters.size()});
     }
-    scope(context.global_scope(), false);
+    scope(context.global_scope());
     for (Class c : context.explicit_classes)
-        scope(c.members(), false);
-    scope(context.global_scope(), true);
-    for (Class c : context.explicit_classes)
-        scope(c.members(), true);
+        scope(c.members());
     /* (a function lowered may use another inline one: the list grows as
        it is walked) */
     uint32_t next = 0;
@@ -220,7 +215,10 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     back_end.function_body(member.symbol, built, named);
 }
 
-void Lowering::scope(Scope region, bool functions)
+/* [impl.clang]: in the order of the declarations, which numbers the closure
+   types without a function ($_0); a variable defined after a function that
+   names it has its object at that use (variable_symbol()) */
+void Lowering::scope(Scope region)
 {
     for (Declaration d : region) {
         if (auto f = d.as_function()) {
@@ -228,15 +226,15 @@ void Lowering::scope(Scope region, bool functions)
                member: emitted where used, or as its explicit declaration
                says) */
             bool instantiated = f->specialization() || f->instantiated_from();
-            if (functions && !defined_where_used(*f) && !instantiated)
+            if (!defined_where_used(*f) && !instantiated)
                 function(*f);
         } else if (auto v = d.as_variable()) {
-            if (!functions)
-                variable(*v);
+            variable(*v);
+            initialize_dynamically(*v);
         } else if (auto n = d.as_namespace()) {
-            scope(n->members(), functions);
+            scope(n->members());
         } else if (auto c = d.as_class()) {
-            scope(c->members(), functions);
+            scope(c->members());
         }
     }
 }
@@ -1377,11 +1375,13 @@ Symbol Lowering::function_symbol(Function f)
        emitted where it is used ([dcl.inline]/6); [abi:vague]: an implicit
        instantiation likewise, in each unit that uses it */
     if (f.body() && made_where_used(f)) {
-        made = used_function(name, mangler);
+        if (f.has_internal_linkage())
+            made = back_end.defined_function(name.data(), name.size(), true);
+        else
+            made = used_function(name, mangler);
         inline_used.append(f);
     } else if (f.body()) {
-        made = back_end.defined_function(name.data(), name.size(),
-                                         f.has_internal_linkage());
+        made = back_end.defined_function(name.data(), name.size(), false);
     }
     symbols[f.index()] = made;
     return made;

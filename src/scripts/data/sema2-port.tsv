@@ -2110,9 +2110,9 @@ sema/expression/cast-expression.cpp:SemanticAnalysis::pointer_conversion	98	expr
 sema/expression/cast-expression.cpp:SemanticAnalysis::reference_by_conversion_function	37	expressions	unclassified
 sema/expression/cast-expression.cpp:SemanticAnalysis::reference_cast	279	expressions	unclassified
 sema/expression/cast-expression.cpp:cast_rule_of	21	expressions	unclassified
-sema/expression/closure-type.cpp:SemanticAnalysis::closure_class	39	lambdas	partial	rules/expression/closure-conversion.cpp	the conversion function itself is not emitted; variadic refused
-sema/expression/closure-type.cpp:SemanticAnalysis::closure_conversion	201	lambdas	partial	rules/expression/closure-conversion.cpp	the conversion function itself is not emitted; variadic refused
-sema/expression/closure-type.cpp:SemanticAnalysis::generic_closure_conversion	122	lambdas	partial	rules/expression/closure-conversion.cpp	the conversion function itself is not emitted; variadic refused
+sema/expression/closure-type.cpp:SemanticAnalysis::closure_class	39	lambdas	partial	rules/expression/closure-conversion.cpp	variadic refused
+sema/expression/closure-type.cpp:SemanticAnalysis::closure_conversion	201	lambdas	partial	rules/expression/closure-conversion.cpp	variadic refused
+sema/expression/closure-type.cpp:SemanticAnalysis::generic_closure_conversion	122	lambdas	partial	rules/expression/closure-conversion.cpp	variadic refused
 sema/expression/constant-evaluation.cpp:FoldingRead::FoldingRead	10	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
 sema/expression/constant-evaluation.cpp:FoldingRead::~FoldingRead	5	constant-evaluation	replaced	context/evaluation/evaluator.h	one evaluation answers: a value is its bytes, an address or an integer
 sema/expression/constant-evaluation.cpp:SemanticAnalysis::accessed_member	34	constant-evaluation	ported	context/evaluation/object.cpp

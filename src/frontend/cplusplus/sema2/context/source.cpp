@@ -54,6 +54,11 @@ static const char *operator_spelling(PreprocessingOpOrPunc op)
 
 const char *SourceReader::spelling(Name name, size_t *length) const
 {
+    if (name.is_conversion()) {
+        const char *text = "operator";
+        *length = strlen(text);
+        return text;
+    }
     if (name.is_allocation()) {
         const char *text = "operator new";
         if (name.is_deallocation() && name.is_array_allocation())

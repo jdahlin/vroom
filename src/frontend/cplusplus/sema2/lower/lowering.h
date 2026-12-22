@@ -131,7 +131,7 @@ class Lowering
                                       codegen::gen::FunctionBuilder &b);
     static void end_elements(const ElementLoop &loop,
                              codegen::gen::FunctionBuilder &b);
-    void scope(Scope region, bool functions);
+    void scope(Scope region);
     void function(Function f, Optional<Symbol> as = none_value);
     /* [class.base.init]/13: the bases, then the members, of the object of
        class `c` at `at`, initialized by `constructor`'s mem-initializers
@@ -269,6 +269,8 @@ class Lowering
     void initialize_static(Variable v, Symbol object, bool initialize_it,
                            codegen::gen::FunctionBuilder &b);
     Symbol guard_variable(const OwnedBuffer &name, ObjectLinkage linkage);
+    void initialize_dynamically(Variable v);
+    void dynamic_initializer(uint32_t index);
     void dynamic_initialization(const char *main_path);
     void refuse(Location at, const char *subclause, const char *what);
 
@@ -363,8 +365,12 @@ class Lowering
         Symbol object;
         bool initialize = false;
         bool guarded = false;
+        bool lowered = false;
+        /* its __cxx_global_var_init, once lowered */
+        Optional<Symbol> function;
     };
     OwnedArray<DynamicInitializer> dynamic_initializers;
+    uint32_t first_not_lowered = 0;
     struct StaticLocal {
         Variable of;
         Symbol guard;

@@ -108,6 +108,7 @@ class Mangler
     void entity_name(Declaration entity,
                      Optional<Specialization> dependent = none_value);
     /* [abi:mangling-operator] */
+    Type converted_type(Function f);
     itanium::OperatorName operator_name(Function f);
     void source_name(Name identifier);
     /* a DependentName's qualifier as a <prefix>: a template parameter, a

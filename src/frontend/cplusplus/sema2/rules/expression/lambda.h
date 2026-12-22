@@ -70,6 +70,7 @@ class LambdaRules
 
   private:
     Analysed<Function> invoker(Closure closure, Function call);
+    Function conversion(Closure closure, Function call, Function invoker);
     Checked captures(LambdaIntroducer written, LambdaBody &lambda);
     Checked explicit_capture(const syntax::CaptureParts &parts,
                              LambdaBody &lambda);

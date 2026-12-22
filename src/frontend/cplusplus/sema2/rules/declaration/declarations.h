@@ -180,8 +180,7 @@ struct DeferredDefault {
 TemplateParameterPosition
 next_template_position(Scope current,
                        const ScratchFrame<TemplateParameter> &parameters);
-/* [dcl.type.auto.deduct]/4: `declared` with `replacement` in the place of
-   its placeholder */
+/* [dcl.type.auto.deduct]/4: `p` with `u` in the place of its placeholder */
 Type with_placeholder(Context &context, Location at, Type p, Type u);
 
 /* [stmt.ranged]/1: what a for-range-declaration declares */

@@ -82,6 +82,16 @@ class Name
     {
         return is_allocation() && (identifier & 1) != 0;
     }
+    /* [class.conv.fct]/1: the name of the conversion functions of a class,
+       which differ in the type converted to, their return type */
+    static constexpr Name conversion()
+    {
+        return Name(conversion_bit);
+    }
+    constexpr bool is_conversion() const
+    {
+        return (identifier & conversion_bit) != 0;
+    }
     /* the class name a constructor's or destructor's name is made from,
        or itself */
     constexpr Name identifier_name() const
@@ -107,6 +117,7 @@ class Name
     static constexpr uint32_t destructor_bit = 0x40000000U;
     static constexpr uint32_t operator_bit = 0x20000000U;
     static constexpr uint32_t allocation_bit = 0x10000000U;
+    static constexpr uint32_t conversion_bit = 0x08000000U;
     static constexpr uint32_t delete_bit = 2;
     uint32_t identifier = 0;
 };

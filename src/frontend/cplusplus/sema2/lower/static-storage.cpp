@@ -247,6 +247,65 @@ Symbol Lowering::guard_variable(const OwnedBuffer &name, ObjectLinkage linkage)
     return back_end.object(guard.data(), guard.size(), 8, 8, false, linkage);
 }
 
+/* the function that initializes `v`, where its definition is (an inline
+   variable's or a specialization's: after the unit's own functions) */
+void Lowering::initialize_dynamically(Variable v)
+{
+    while (first_not_lowered < dynamic_initializers.size() &&
+           (dynamic_initializers[first_not_lowered].lowered ||
+            dynamic_initializers[first_not_lowered].guarded))
+        first_not_lowered++;
+    for (uint32_t i = first_not_lowered; i < dynamic_initializers.size(); i++) {
+        const DynamicInitializer &d = dynamic_initializers[i];
+        if (d.of == v && !d.guarded && !d.lowered) {
+            dynamic_initializer(i);
+            return;
+        }
+    }
+}
+
+void Lowering::dynamic_initializer(uint32_t i)
+{
+    /* (a copy: the code may name another variable, which appends) */
+    DynamicInitializer d = dynamic_initializers[i];
+    dynamic_initializers[i].lowered = true;
+    Symbol symbol =
+        generated_function("__cxx_global_var_init", variable_initializers);
+    vir::Function built{};
+    codegen::gen::Signature own;
+    FunctionBuilder b(&built, back_end.target(), symbol.reference(), own,
+                      back_end.windows());
+    begin_generated();
+    OwnedBuffer own_name;
+    Mangler(context, own_name.get()).symbol(d.of);
+    Restore<Optional<const OwnedBuffer &>> named(naming);
+    Restore<uint32_t> counted(naming_count, 0);
+    naming = own_name;
+    Restore<ObjectLinkage> linked(naming_linkage, ObjectLinkage::Internal);
+    if (d.guarded)
+        naming_linkage = ObjectLinkage::Vague;
+    /* [basic.start.dynamic]/1: an inline variable's or a
+       specialization's, once in the program ([abi:guards]) */
+    if (d.guarded) {
+        Value guard = b.symbol_address(
+            guard_variable(own_name, ObjectLinkage::Vague).reference());
+        const codegen::gen::Place first = {
+            .address = guard, .scalar = Scalar::U8, .align = 8};
+        BlockLabel done_ = b.label();
+        BlockLabel mine = b.label();
+        b.branch_if(b.load(first), done_, mine);
+        b.place(mine);
+        b.store(first, b.integer(vir::Type::I32, 1));
+        initialize_static(d.of, d.object, d.initialize, b);
+        b.branch(done_);
+        b.place(done_);
+    } else {
+        initialize_static(d.of, d.object, d.initialize, b);
+    }
+    if (end_generated(symbol, built, d.of.where(), b))
+        dynamic_initializers[i].function = symbol;
+}
+
 /* [basic.start.dynamic]/2: "the initialization of ... variables with
    ordered initialization is sequenced before ... the variables defined
    later in the translation unit"; [impl.clang] a __cxx_global_var_init
@@ -265,42 +324,11 @@ void Lowering::dynamic_initialization(const char *main_path)
                   return context.precedes(x.of.definition_where(),
                                           y.of.definition_where());
               });
-    for (DynamicInitializer d : dynamic_initializers) {
-        Symbol symbol =
-            generated_function("__cxx_global_var_init", variable_initializers);
-        vir::Function built{};
-        codegen::gen::Signature own;
-        FunctionBuilder b(&built, back_end.target(), symbol.reference(), own,
-                          back_end.windows());
-        begin_generated();
-        OwnedBuffer own_name;
-        Mangler(context, own_name.get()).symbol(d.of);
-        Restore<Optional<const OwnedBuffer &>> named(naming);
-        Restore<uint32_t> counted(naming_count, 0);
-        naming = own_name;
-        Restore<ObjectLinkage> linked(naming_linkage, ObjectLinkage::Internal);
-        if (d.guarded)
-            naming_linkage = ObjectLinkage::Vague;
-        /* [basic.start.dynamic]/1: an inline variable's or a
-           specialization's, once in the program ([abi:guards]) */
-        if (d.guarded) {
-            Value guard = b.symbol_address(
-                guard_variable(own_name, ObjectLinkage::Vague).reference());
-            const codegen::gen::Place first = {
-                .address = guard, .scalar = Scalar::U8, .align = 8};
-            BlockLabel done_ = b.label();
-            BlockLabel mine = b.label();
-            b.branch_if(b.load(first), done_, mine);
-            b.place(mine);
-            b.store(first, b.integer(vir::Type::I32, 1));
-            initialize_static(d.of, d.object, d.initialize, b);
-            b.branch(done_);
-            b.place(done_);
-        } else {
-            initialize_static(d.of, d.object, d.initialize, b);
-        }
-        if (end_generated(symbol, built, d.of.where(), b))
-            calls.append(symbol);
+    for (uint32_t i = 0; i < dynamic_initializers.size(); i++) {
+        if (!dynamic_initializers[i].lowered)
+            dynamic_initializer(i);
+        if (auto function = dynamic_initializers[i].function)
+            calls.append(*function);
     }
     OwnedBuffer name;
     common::buffer_string_append(name.get(), "_GLOBAL__sub_I_");

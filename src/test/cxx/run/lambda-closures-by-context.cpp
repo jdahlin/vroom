@@ -26,6 +26,7 @@ struct A { int x = 1; int f = [] { return 5; }(); int h = [this] { return x + 1;
 inline int iv = [] { return 7; }();
 int sv = [] { return 8; }();
 int fd(int a, int d = [] { return 9; }()) { return a + d; }
+int fd1() { return fd(1); }
 template <class F> int call(F f) { return f(); }
 template <class F> int call1(const F &f, int v) { return f(v); }
 static int sf() { return [] { return 3; }(); }
@@ -47,7 +48,7 @@ constexpr auto gl = [](int v) { return v + 1; };
 static_assert(gl(2) == 3);
 int gu = gl(4);
 int main() {
-  A a; P("A", a.f, a.h); P("g", a.g()); P("iv", iv, sv); P("fd", fd(1));
+  A a; P("A", a.f, a.h); P("g", a.g()); P("iv", iv, sv); P("fd", fd1());
   P("call", call([] { return 21; }), call([&] { return a.x; }));
   int k = 5; P("call1", call1([k](int v) { return v + k; }, 3), call1([&k](int v) { return k = v; }, 4)); P("k", k);
   P("sf", sf(), sif()); P("two", two(), two2()); P("N", N::q, N::r()); N::Z z; P("z", z.w());

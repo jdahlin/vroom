@@ -7,9 +7,7 @@
  * closure type's function call operator."
  *
  * The pointer is ([impl.clang]) to a static member function __invoke of the
- * closure type, which calls the operator on an object of its own; the
- * conversion function itself, which only gives the pointer, is not made: a
- * conversion is the pointer.
+ * closure type, which calls the operator on an object of its own.
  */
 #include "lambda.h"
 #include "../../context/expression-nodes.h"
@@ -106,6 +104,41 @@ Analysed<Function> LambdaRules::invoker(Closure closure, Function call)
     return made;
 }
 
+/* /11: "The conversion function or conversion function template is public,
+   constexpr, non-virtual, non-explicit, const, and has a non-throwing
+   exception specification": it returns `invoker`'s address */
+Function LambdaRules::conversion(Closure closure, Function call,
+                                 Function invoker)
+{
+    Location at = call.where();
+    Expression name = new (context) FunctionName(at, invoker);
+    Type pointer = context.pointer_to(name.type());
+    Class of = closure.type();
+    for (Declaration member : of.members())
+        if (auto function = member.as_function();
+            function && function->name().is_conversion() &&
+            function->return_type() == pointer)
+            return *function;
+    FunctionParameters list = context.parameters_start();
+    list.non_throwing = true;
+    list.noexcept_written = true;
+    list.object_cv = {.const_ = true};
+    EnteredScope members(context, of.members());
+    Function made =
+        context.declare_function(at, Name::conversion(), pointer, list, false,
+                                 ConstexprKind::Constexpr, false);
+    context.closure_invoker(made, call);
+    made.mark_inline(context);
+    FunctionScope scope(context, pointer, made.parameters(), made);
+    ScratchFrame<Statement> body(context.scratch);
+    Expression converted = new (context)
+        ConversionExpression(name, pointer, ConversionKind::FunctionToPointer);
+    body.append(new (context) ReturnNode(at, converted));
+    made.define(context, new (context) CompoundNode(at, body), list,
+                context.scope());
+    return made;
+}
+
 Analysed<Optional<Expression>>
 LambdaRules::function_pointer(Expression e, Optional<Type> target)
 {
@@ -150,16 +183,13 @@ LambdaRules::function_pointer(Expression e, Optional<Type> target)
     auto function = invoker(closure, *call);
     if (!function)
         return function.failure();
-    Expression name = new (context) FunctionName(at, *function);
-    Expression pointer = new (context)
-        ConversionExpression(name, context.pointer_to(name.type()),
-                             ConversionKind::FunctionToPointer);
-    /* (the object, evaluated for its effects: a name or a
-       lambda-expression has none) */
-    if (e.kind() == ExpressionKind::Name ||
-        e.kind() == ExpressionKind::Aggregate)
-        return Optional<Expression>(pointer);
-    return Optional<Expression>(new (context) CommaResult(at, e, pointer));
+    Expression object = e;
+    if (e.is_prvalue())
+        object = new (context) Materialize(e);
+    ScratchFrame<Expression> nothing(context.scratch);
+    return Optional<Expression>(
+        new (context) MemberCall(at, conversion(closure, *call, *function),
+                                 new (context) AddressOf(at, object), nothing));
 }
 
 Analysed<Expression> LambdaRules::operand(Expression e)
