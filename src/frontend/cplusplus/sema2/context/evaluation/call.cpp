@@ -206,6 +206,14 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
             flow = failed();
         else
             flow = execute(*body);
+        if (flow.jump == Jump::Failed && failure.violation != Violation::None) {
+            /* (with temporaries between them, they are not in a row) */
+            uint32_t shown = given;
+            if (temporaries)
+                shown = 0;
+            failed_in(call, f, first, shown);
+            trace[trace.size() - 1].spelled &= !temporaries;
+        }
         if (!temporaries)
             flow = leave(first, flow);
     }

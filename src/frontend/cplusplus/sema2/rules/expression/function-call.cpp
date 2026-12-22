@@ -205,24 +205,23 @@ Analysed<Expression> ExpressionRules::template_id_call(
     if (SyntaxElement list = written_id.template_id().arguments())
         template_argument_items(list, &items);
     ScratchFrame<TemplateArgument> given(context.scratch);
-    ExplicitArguments specified{};
-    if (Checked checked =
-            explicit_arguments(context.location(id), template_id, found, items,
-                               given, specified.ends);
+    ExplicitEnds ends{};
+    if (Checked checked = explicit_arguments(context.location(id), template_id,
+                                             found, items, given, ends);
         !checked)
         return checked.failure();
-    specified.given = given.span();
     for (TemplateArgument argument : given)
         dependent = dependent || context.is_dependent(argument);
     if (dependent) {
         Type unresolved_id = Specializations(context).written(
-            *first, explicit_of(specified.given, specified.ends, 0));
+            *first, explicit_of(given.span(), ends, 0));
         Expression unresolved = new (context) UnresolvedNameNode(
             id, name, scope, context.next_declaration(), unresolved_id);
         return dependent_call(written.node, unresolved, arguments);
     }
     return named_call(id, context.location(id), name, found, argument_dependent,
-                      arguments, written_arguments, specified);
+                      arguments, written_arguments,
+                      ExplicitArguments{.given = given, .ends = ends});
 }
 
 Analysed<Expression>
@@ -580,7 +579,7 @@ Checked ExpressionRules::consider_found(
        deduction may move: copied before the first) */
     OwnedArray<TemplateArgument> written;
     if (specified)
-        for (TemplateArgument argument : specified->given)
+        for (TemplateArgument argument : *specified->given)
             written.append(argument);
     if (substituted)
         for (TemplateArgument argument : *substituted)
@@ -707,7 +706,7 @@ Analysed<Expression> ExpressionRules::member_function_call(
        function template's */
     Optional<ExplicitArguments> explicit_;
     if (specified)
-        explicit_ = ExplicitArguments{.given = given.span(), .ends = ends};
+        explicit_ = ExplicitArguments{.given = given, .ends = ends};
     if (Checked considered = consider_found(resolution, found, arguments,
                                             explicit_, substituted);
         !considered)

@@ -1,6 +1,6 @@
 /* diag-vxx-flags: -std=c++20 -fsema2 */
-/* sema2: [ext:gnu_int128] the declarations clang accepts, and what is
-   not analysed or lowered yet: constants beyond 64 bits, objects */
+/* sema2: [ext:gnu_int128] the declarations and constants clang
+   accepts */
 __int128 a;
 unsigned __int128 b;
 signed __int128 c;
