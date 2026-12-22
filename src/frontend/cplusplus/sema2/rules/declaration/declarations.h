@@ -7,6 +7,9 @@
 #include "../../model/template.h"
 #include "../../syntax/syntax.h"
 #include "attributes.h"
+#include "decl-specifiers.h"
+#include "declarator-meaning.h"
+#include "simple-type-keywords.h"
 
 namespace cplusplus::sema2
 {
@@ -19,85 +22,6 @@ struct Qualifier;
 
 class InitializationRules;
 
-/* [dcl.meaning]: what a declarator declares, so far a name or "D1 ( )", a
-   function of no parameters */
-struct DeclaratorMeaning {
-    SyntaxElement id; /* [dcl.meaning]/1: the declarator-id */
-    /* [dcl.meaning]/4: the type the declarator gives its declarator-id;
-       a function's return type when `function` */
-    Type type;
-    bool function = false; /* [dcl.fct]/1 */
-    /* [dcl.fct]/3: a function's parameter-type-list */
-    FunctionParameters parameters;
-    /* [dcl.fct]/1: its cv-qualifier-seq, or its ref-qualifier without
-       one, as written */
-    SyntaxElement object_cv_written;
-    /* [dcl.meaning]/1: the attribute-specifier-seq after a declarator-id
-       that no parameters-and-qualifiers follows: of the entity, whose
-       kind its declaration decides (entity_attributes) */
-    SyntaxElement attributes;
-    /* [ext:gnu_attributes]: what the declarator's attributes, and once
-       entity_attributes has read them the declaration's, ask of it */
-    AttributeEffects effects;
-
-    /* [dcl.attr.grammar]/5: what the declaration's leading attributes
-       appertain to for this declarator: a function, or a variable (of a
-       class: `member`, a data member when not static) */
-    AttributeSubject declared(bool member, bool static_) const
-    {
-        if (function || type.as_function_type())
-            return AttributeSubject::Function;
-        if (member && !static_)
-            return AttributeSubject::DataMember;
-        return AttributeSubject::Variable;
-    }
-    /* [dcl.fct]/2: `type` is a trailing-return-type's */
-    bool trailing_return = false;
-    /* [dcl.fct]/21, [temp.param]/17: it declares a parameter pack */
-    bool pack = false;
-    /* [dcl.decl]/4: a function's trailing requires-clause */
-    Optional<Expression> trailing_requires_clause;
-};
-
-/* [dcl.attr.grammar]/5: the attributes of the entity a declarator
-   declares: its declaration's `leading` ones, those among the
-   decl-specifiers (`specified`), those after its declarator-id and those
-   after its declarator, `gnu`: `meaning` with what they ask for in its
-   effects, and a machine mode's type */
-Analysed<DeclaratorMeaning>
-entity_attributes(Context &context, SyntaxElement leading,
-                  const AttributeEffects &specified, SyntaxElement gnu,
-                  DeclaratorMeaning meaning, AttributeSubject subject);
-
-/* [dcl.type.simple]/3: the simple-type-specifier keywords of a
-   decl-specifier-seq as a multiset ("freely intermixed ... in any order":
-   only how often each keyword appears matters) */
-class SimpleTypeKeywords
-{
-  public:
-    /* false: a keyword no row of Table 14 has */
-    bool add(StandardKeyword keyword);
-    /* [ext:gnu_int128] __int128 (a row's keyword), [ext:clang_float16]
-       _Float16 and __bf16 (each a type alone); false: another */
-    bool add(ExtensionKeyword keyword);
-    /* [ext:gnu_complex]: _Complex is among them, type() the type of its
-       parts */
-    bool is_complex() const
-    {
-        return complexes != 0;
-    }
-    /* Table 14: the type of the row the keywords are, if one is */
-    Optional<FundamentalType> type() const;
-
-  private:
-    /* each keyword's count in a 2-bit field (long long: two) */
-    uint32_t key = 0;
-    /* the keywords that are a type alone, and how many were written */
-    FundamentalType alone = FundamentalType::None;
-    uint8_t alone_count = 0;
-    uint8_t complexes = 0;
-};
-
 /* [dcl.enum]/5: an enumerator's value and the type it has before the
    closing brace, the value kept as the model keeps one of that type (a
    signed one sign-extended) */
@@ -108,80 +32,6 @@ struct EnumeratorValue {
        instantiation finds it from (none: the previous one's) */
     bool dependent = false;
     Optional<Expression> initializer = none_value;
-};
-
-/* [dcl.constexpr]: constexpr or consteval, or neither, and where it is
-   written */
-struct ConstexprSpecifier {
-    ConstexprKind kind = ConstexprKind::None;
-    SyntaxElement at;
-};
-
-/* [dcl.stc]/1: the storage-class-specifier, or none (thread_local is
-   refused), and where it is written */
-enum class StorageClass : uint8_t { None, Static, Extern, Mutable };
-struct StorageClassSpecifier {
-    StorageClass kind = StorageClass::None;
-    SyntaxElement at;
-};
-
-/* [dcl.spec]: the decl-specifiers that are no type-specifier and that
-   analysis has rules for */
-struct DeclSpecifiers {
-    /* [dcl.typedef] */
-    bool typedef_ = false;
-    /* [dcl.constexpr] */
-    ConstexprSpecifier constexpr_;
-    /* [dcl.constinit]: constinit, where it is written */
-    SyntaxElement constinit_;
-    /* [dcl.stc] */
-    StorageClassSpecifier storage;
-    /* [dcl.pre]/2: the declaration's attribute-specifier-seq, which
-       appertains to each entity its declarators declare (checked with
-       each) */
-    SyntaxElement attributes;
-    /* [dcl.inline]/1: inline, where it is written */
-    SyntaxElement inline_;
-    /* [dcl.fct.spec]/2: virtual, where it is written */
-    SyntaxElement virtual_;
-    /* [class.friend]: friend, where it is written */
-    SyntaxElement friend_;
-    /* no type-specifier, only function-specifiers: a constructor's or
-       destructor's ([class.ctor]/1, [class.dtor]/1) */
-    bool typeless = false;
-    /* [dcl.fct.spec]/3: explicit, where it is written */
-    SyntaxElement explicit_;
-    /* [dcl.fct.spec]/4: explicit ( constant-expression ): false, or
-       value-dependent */
-    bool explicit_false = false;
-    Optional<Expression> explicit_condition;
-    /* [dcl.spec.auto]/1: where auto was written, when the
-       declaration may have one (a simple-declaration's variables) */
-    bool placeholder_allowed = false;
-    /* [dcl.type.class.deduct]/1: `placeholder` may be a class template's
-       name (a variable's type, a new-expression's) */
-    bool class_template_allowed = false;
-    /* [basic.stc.thread]: thread_local, __thread or _Thread_local, where it
-       is written, in a declaration that may have it */
-    bool thread_allowed = false;
-    SyntaxElement thread_;
-    ThreadStorage thread_storage() const;
-    SyntaxElement placeholder;
-    /* [dcl.type.auto.deduct]/6: its type-constraint, if any */
-    SyntaxElement type_constraint;
-    /* [dcl.spec.auto]/7: the type the first declarator deduced
-       (each declarator is analysed through a const view of these) */
-    mutable Optional<Type> first_deduced;
-    mutable SyntaxElement first_id;
-    /* [ext:gnu_attributes]: what GNU's attributes among the specifiers ask
-       of each entity declared */
-    AttributeEffects effects;
-    /* ... aligned of the typedef-name the type is */
-    uint32_t alias_alignment = 0;
-    /* [class.union.anon]: a declaration that may be one of an anonymous
-       union, and the class-specifier when it is */
-    bool anonymous_allowed = false;
-    SyntaxElement anonymous;
 };
 
 /* [class.virtual]: what a member function's declaration says of its

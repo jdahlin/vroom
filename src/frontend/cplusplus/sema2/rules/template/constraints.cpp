@@ -23,7 +23,6 @@
 #include "constraint-order.h"
 #include "../overload/overloaded-address.h"
 #include "../expression/decltype-type.h"
-#include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../../context/expression-nodes.h"
