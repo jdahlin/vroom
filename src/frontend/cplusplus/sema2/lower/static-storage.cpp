@@ -1,0 +1,464 @@
+/*
+ * static-storage.cpp: [basic.start] variables of static storage duration:
+ * their objects' bytes where the initializer is constant
+ * ([basic.start.static]), else a function that initializes them before
+ * main ([basic.start.dynamic]) or where control first passes through their
+ * declaration ([stmt.dcl]/3), and their destruction at exit
+ * ([basic.start.term]).  Ported from emit/static-storage.cpp,
+ * emit/constant-data.cpp and vir-build/declarations.cpp.
+ */
+#include "lowering.h"
+#include "mangling.h"
+#include "../model/class.h"
+#include "../context/restore.h"
+#include <algorithm>
+#include <bit>
+
+namespace cplusplus::sema2
+{
+
+using codegen::gen::Binary;
+using codegen::gen::FunctionBuilder;
+using BlockLabel = codegen::gen::Label;
+using codegen::gen::Scalar;
+using codegen::gen::Value;
+
+/* the name of the next temporary of the static being initialized: _ZGR,
+   the variable's name and _ ([abi:mangling-special-ctor-dtor]) */
+const OwnedBuffer &Lowering::temporary_name()
+{
+    static_temporary_name.clear();
+    common::Buffer *out = static_temporary_name.get();
+    common::buffer_string_append(out, "_ZGR");
+    const OwnedBuffer &name = *naming;
+    size_t skip = 0;
+    if (name.size() > 2 && !memcmp(name.data(), "_Z", 2))
+        skip = 2;
+    if (!skip) {
+        std::array<char, 16> length{};
+        int n = snprintf(length.data(), length.size(), "%zu", name.size());
+        common::buffer_append(out, length.data(), static_cast<size_t>(n));
+    }
+    common::buffer_append(out, name.data() + skip, name.size() - skip);
+    /* <seq-id>: none, 0, 1, ... in base 36 */
+    uint32_t k = naming_count++;
+    if (k) {
+        std::array<char, 8> digits{};
+        uint32_t n = 0;
+        uint32_t rest = k - 1;
+        do {
+            digits[n++] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[rest % 36];
+            rest /= 36;
+        } while (rest);
+        while (n)
+            common::buffer_append(out, &digits[--n], 1);
+    }
+    common::buffer_string_append(out, "_");
+    return static_temporary_name;
+}
+
+/* [class.temporary]/6: a temporary a reference of static storage duration
+   extends, initialized by code: its object, destroyed at exit */
+Value Lowering::static_temporary(Expression materialized, FunctionBuilder &b)
+{
+    Type type = materialized.type();
+    ObjectLayout layout = *context.layout(type);
+    const OwnedBuffer &name = temporary_name();
+    Symbol object = back_end.object(name.data(), name.size(), layout.size,
+                                    layout.alignment, false, naming_linkage);
+    Value at = b.symbol_address(object.reference());
+    initialize(type, materialized.operand(), at, true, b);
+    register_destruction(type, materialized.where(), at, b);
+    return at;
+}
+
+ObjectLinkage Lowering::object_linkage(Variable v)
+{
+    if (v.has_internal_linkage())
+        return ObjectLinkage::Internal;
+    /* ([abi:vague]: a variable template's implicit specialization, a class
+       template's static data member, in each unit that uses it) */
+    /* [dcl.constexpr]/1: "A function or static data member declared with the
+       constexpr or consteval specifier is implicitly an inline function or
+       variable" */
+    bool member = v.scope().owner() && v.scope().owner()->as_class();
+    if (v.is_inline() || v.specialization() || v.instantiated_from() ||
+        (member && v.is_constexpr()))
+        return ObjectLinkage::Vague;
+    return ObjectLinkage::External;
+}
+
+/* [basic.start.static]/1: a namespace-scope variable or static data member
+   defined here */
+void Lowering::variable(Variable v)
+{
+    /* [dcl.constexpr]/10: a constexpr variable's uses are its value: its
+       object is made where one is needed (variable_symbol) */
+    if (v.is_constexpr() && !v.specialization() &&
+        object_linkage(v) != ObjectLinkage::External)
+        return;
+    /* [dcl.pre]/11: an extern declaration defines nothing (its symbol is
+       made when it is read) */
+    if (!v.is_defined() || v.binding() || symbols[v.index()])
+        return;
+    namespace_object(v);
+}
+
+/* the object of `v`, and its initialization or destruction by the code
+   that runs before main when it has one */
+void Lowering::namespace_object(Variable v)
+{
+    OwnedBuffer name;
+    Mangler(context, name.get()).symbol(v);
+    ObjectLinkage linkage = object_linkage(v);
+    StaticInitialization made = static_object(v, name, linkage);
+    if (made == StaticInitialization::Refused)
+        return;
+    bool dynamic = made == StaticInitialization::Dynamic;
+    if (!dynamic && (trivially_destructible(v.type()) || v.is_constexpr()))
+        return;
+    dynamic_initializers.append({.of = v,
+                                 .object = *symbols[v.index()],
+                                 .initialize = dynamic,
+                                 .guarded = linkage == ObjectLinkage::Vague});
+}
+
+/* a function `void name()` of the back end's, local to the object file:
+   its lowering's state is reset as function() does */
+void Lowering::begin_generated()
+{
+    locals.clear();
+    locals.resize_zeroed(context.next_declaration());
+    lowered = none_value;
+    result_object = none_value;
+    static_locals.resize(0);
+    live.resize(0);
+    pending_gotos.resize(0);
+    function_serial++;
+    failed = false;
+    this_value = none_value;
+}
+
+bool Lowering::end_generated(Symbol symbol, vir::Function &built, Location at,
+                             FunctionBuilder &b)
+{
+    if (failed)
+        return false;
+    if (!b.is_terminated())
+        b.return_void();
+    if (!b.finish()) {
+        context.not_yet(at, "implimits", "a function past a VIR limit");
+        return false;
+    }
+    codegen::gen::NamedBlocks named;
+    b.take_named_blocks(named);
+    back_end.function_body(symbol, built, named);
+    return true;
+}
+
+/* [impl.clang]: `prefix`, the next `prefix`.1, .2, ... */
+Symbol Lowering::generated_function(const char *prefix, uint32_t &made)
+{
+    std::array<char, 64> name{};
+    int length = 0;
+    if (made)
+        length = snprintf(name.data(), name.size(), "%s.%u", prefix, made);
+    else
+        length = snprintf(name.data(), name.size(), "%s", prefix);
+    made++;
+    return back_end.defined_function(name.data(), static_cast<size_t>(length),
+                                     true);
+}
+
+/* [basic.start.term]/3, [abi:dso-dtor]: the object of type `type` at `at`
+   destroyed at exit: __cxa_atexit(destructor, object, &__dso_handle) */
+void Lowering::register_destruction(Type type, Location where, Value at,
+                                    FunctionBuilder &b)
+{
+    if (trivially_destructible(type))
+        return;
+    Symbol destructor;
+    if (auto c = type.as_class()) {
+        destructor = destructor_symbol(*c, true);
+    } else {
+        /* [impl.clang] __cxx_global_array_dtor: the elements' */
+        destructor =
+            generated_function("__cxx_global_array_dtor", array_destructors);
+        array_destroyers.append(
+            {.symbol = destructor, .type = type, .at = where});
+    }
+    codegen::gen::Signature signature;
+    signature.result(Scalar::I32);
+    for (uint32_t i = 0; i < 3; i++)
+        signature.parameter(Scalar::Ptr);
+    if (!dso_handle)
+        dso_handle = back_end.declared_object("__dso_handle", 12, Scalar::Ptr);
+    std::array<Value, 3> arguments = {
+        b.symbol_address(destructor.reference()), at,
+        b.symbol_address(dso_handle->reference())};
+    (void)b.call(
+        b.symbol_address(runtime_function(RuntimeFunction::AtExit).reference()),
+        signature, arguments.data(), 3, Scalar::I32, true);
+}
+
+Symbol Lowering::runtime_function(RuntimeFunction which)
+{
+    auto &slot = runtime_functions[static_cast<size_t>(which)];
+    if (slot)
+        return *slot;
+    const char *name = "__cxa_atexit";
+    if (which == RuntimeFunction::GuardAcquire)
+        name = "__cxa_guard_acquire";
+    else if (which == RuntimeFunction::GuardRelease)
+        name = "__cxa_guard_release";
+    slot = back_end.declared_function(name, strlen(name));
+    return *slot;
+}
+
+/* the function of an array's destruction, given to __cxa_atexit */
+void Lowering::array_destroyer(const ArrayDestroyer &d)
+{
+    AbiSignature abi;
+    abi_signature(Type::fundamental(FundamentalType::Void), {}, false, true,
+                  abi);
+    vir::Function built{};
+    FunctionBuilder b(&built, back_end.target(), d.symbol.reference(),
+                      abi.signature, back_end.windows());
+    begin_generated();
+    Value at = b.parameter(0, Scalar::Ptr);
+    destroy(d.type, at, b);
+    (void)end_generated(d.symbol, built, d.at, b);
+}
+
+/* the object of `v` initialized and its destruction registered */
+void Lowering::initialize_static(Variable v, Symbol object, bool initialize_it,
+                                 FunctionBuilder &b)
+{
+    Value at = b.symbol_address(object.reference());
+    if (initialize_it) {
+        uint32_t mark = live.size();
+        if (auto initializer = v.initializer())
+            initialize(v.type(), *initializer, at, true, b);
+        else
+            default_initialize(v.type(), at, b);
+        end_full_expression(mark, b);
+    }
+    register_destruction(v.type(), v.where(), at, b);
+}
+
+/* [abi:guards]: `v`'s guard variable, eight bytes */
+Symbol Lowering::guard_variable(const OwnedBuffer &name, ObjectLinkage linkage)
+{
+    OwnedBuffer guard;
+    common::buffer_string_append(guard.get(), "_ZGV");
+    size_t skip = 0;
+    if (name.size() > 2 && !memcmp(name.data(), "_Z", 2))
+        skip = 2;
+    if (!skip) {
+        std::array<char, 16> length{};
+        int n = snprintf(length.data(), length.size(), "%zu", name.size());
+        common::buffer_append(guard.get(), length.data(),
+                              static_cast<size_t>(n));
+    }
+    common::buffer_append(guard.get(), name.data() + skip, name.size() - skip);
+    return back_end.object(guard.data(), guard.size(), 8, 8, false, linkage);
+}
+
+/* [basic.start.dynamic]/2: "the initialization of ... variables with
+   ordered initialization is sequenced before ... the variables defined
+   later in the translation unit"; [impl.clang] a __cxx_global_var_init
+   each, called in order by _GLOBAL__sub_I_<the source file's name>, which
+   .init_array runs before main (/5 allows it) */
+void Lowering::dynamic_initialization(const char *main_path)
+{
+    if (dynamic_initializers.empty())
+        return;
+    codegen::gen::Signature signature;
+    OwnedArray<Symbol> calls;
+    /* [basic.start.dynamic]/3: in the order of the definitions (a
+       namespace's members are visited together) */
+    std::sort(dynamic_initializers.begin(), dynamic_initializers.end(),
+              [&](const DynamicInitializer &x, const DynamicInitializer &y) {
+                  return context.precedes(x.of.definition_where(),
+                                          y.of.definition_where());
+              });
+    for (DynamicInitializer d : dynamic_initializers) {
+        Symbol symbol =
+            generated_function("__cxx_global_var_init", variable_initializers);
+        vir::Function built{};
+        codegen::gen::Signature own;
+        FunctionBuilder b(&built, back_end.target(), symbol.reference(), own,
+                          back_end.windows());
+        begin_generated();
+        OwnedBuffer own_name;
+        Mangler(context, own_name.get()).symbol(d.of);
+        Restore<Optional<const OwnedBuffer &>> named(naming);
+        Restore<uint32_t> counted(naming_count, 0);
+        naming = own_name;
+        Restore<ObjectLinkage> linked(naming_linkage, ObjectLinkage::Internal);
+        if (d.guarded)
+            naming_linkage = ObjectLinkage::Vague;
+        /* [basic.start.dynamic]/1: an inline variable's or a
+           specialization's, once in the program ([abi:guards]) */
+        if (d.guarded) {
+            Value guard = b.symbol_address(
+                guard_variable(own_name, ObjectLinkage::Vague).reference());
+            const codegen::gen::Place first = {
+                .address = guard, .scalar = Scalar::U8, .align = 8};
+            BlockLabel done_ = b.label();
+            BlockLabel mine = b.label();
+            b.branch_if(b.load(first), done_, mine);
+            b.place(mine);
+            b.store(first, b.integer(vir::Type::I32, 1));
+            initialize_static(d.of, d.object, d.initialize, b);
+            b.branch(done_);
+            b.place(done_);
+        } else {
+            initialize_static(d.of, d.object, d.initialize, b);
+        }
+        if (end_generated(symbol, built, d.of.where(), b))
+            calls.append(symbol);
+    }
+    OwnedBuffer name;
+    common::buffer_string_append(name.get(), "_GLOBAL__sub_I_");
+    const char *base = main_path;
+    for (const char *p = base; *p; p++)
+        if (*p == '/')
+            base = p + 1;
+    /* [impl.clang]: each character that cannot continue a pp-number
+       ([lex.ppnumber]) replaced by _ */
+    for (const char *p = base; *p; p++) {
+        char k = *p;
+        if (!((k >= 'a' && k <= 'z') || (k >= 'A' && k <= 'Z') ||
+              (k >= '0' && k <= '9') || k == '_' || k == '.'))
+            k = '_';
+        common::buffer_append(name.get(), &k, 1);
+    }
+    Symbol start = back_end.start_function(name.data(), name.size());
+    vir::Function built{};
+    FunctionBuilder b(&built, back_end.target(), start.reference(), signature,
+                      back_end.windows());
+    begin_generated();
+    for (Symbol s : calls) {
+        codegen::gen::Signature none;
+        Value nothing;
+        (void)b.call(b.symbol_address(s.reference()), none, &nothing, 0,
+                     Scalar::I32, false);
+    }
+    (void)end_generated(start, built, dynamic_initializers[0].of.where(), b);
+}
+
+/* [stmt.dcl]/3: a block variable of static storage duration "is
+   initialized the first time control passes through its declaration"; a
+   constant initialization ([basic.start.static]/2) is done before, so it
+   needs no guard.  [abi:guards]: the guard's first byte read with acquire
+   semantics, then __cxa_guard_acquire, the initialization, the
+   destructor's registration and __cxa_guard_release */
+void Lowering::static_local(Variable v, FunctionBuilder &b)
+{
+    if (!context.layout(v.type())) {
+        refuse(v.where(), "stmt.dcl", "lowering a static local of this type");
+        return;
+    }
+    /* [abi:mangling-scope]: the static locals of its name before it in
+       the function */
+    uint32_t earlier = 0;
+    for (Name seen : static_locals)
+        if (seen == v.name())
+            earlier++;
+    static_locals.append(v.name());
+    OwnedBuffer name;
+    if (lowered)
+        Mangler(context, name.get()).local_symbol(*lowered, v, earlier);
+    /* ([abi:vague]: an inline function's is one object in the program) */
+    ObjectLinkage linkage = ObjectLinkage::Internal;
+    if (lowered && made_where_used(*lowered) &&
+        !lowered->has_internal_linkage())
+        linkage = ObjectLinkage::Vague;
+    /* (a constructor's body is lowered twice, C1 and C2: one object) */
+    Optional<StaticLocal> earlier_body;
+    for (const StaticLocal &made : guarded_locals)
+        if (made.of == v)
+            earlier_body = made;
+    if (!earlier_body) {
+        if (symbols[v.index()])
+            return;
+        StaticInitialization made = static_object(v, name, linkage);
+        if (made == StaticInitialization::Refused) {
+            failed = true;
+            return;
+        }
+        bool dynamic = made == StaticInitialization::Dynamic;
+        if (linkage == ObjectLinkage::Internal)
+            back_end.keep(*symbols[v.index()]);
+        if (!dynamic && (trivially_destructible(v.type()) || v.is_constexpr()))
+            return;
+        earlier_body = StaticLocal{.of = v,
+                                   .guard = guard_variable(name, linkage),
+                                   .initialize = dynamic};
+        guarded_locals.append(*earlier_body);
+    }
+    StaticLocal local = *earlier_body;
+    Value guard = b.symbol_address(local.guard.reference());
+    /* (the four bytes the first is in: the targets are little-endian) */
+    Value seen =
+        b.atomic_load({.address = guard, .scalar = Scalar::I32, .align = 4});
+    Value first = b.binary(Binary::And, seen, b.integer(vir::Type::I32, 0xff),
+                           false, false);
+    BlockLabel unmade = b.label();
+    BlockLabel mine = b.label();
+    BlockLabel done_ = b.label();
+    b.branch_if(first, done_, unmade);
+    b.place(unmade);
+    codegen::gen::Signature acquire;
+    acquire.result(Scalar::I32);
+    acquire.parameter(Scalar::Ptr);
+    Value acquired =
+        b.call(b.symbol_address(
+                   runtime_function(RuntimeFunction::GuardAcquire).reference()),
+               acquire, &guard, 1, Scalar::I32, true);
+    b.branch_if(acquired, mine, done_);
+    b.place(mine);
+    {
+        Restore<Optional<const OwnedBuffer &>> named(naming);
+        Restore<uint32_t> counted(naming_count, 0);
+        naming = name;
+        initialize_static(v, *symbols[v.index()], local.initialize, b);
+    }
+    codegen::gen::Signature release;
+    release.parameter(Scalar::Ptr);
+    (void)b.call(
+        b.symbol_address(
+            runtime_function(RuntimeFunction::GuardRelease).reference()),
+        release, &guard, 1, Scalar::I32, false);
+    b.branch(done_);
+    b.place(done_);
+}
+
+/* a variable of static storage duration's symbol: made by variable() or
+   static_local(), or at its first use: an extern declaration's, a
+   constexpr variable's, or one defined later; none for another variable */
+Optional<Symbol> Lowering::variable_symbol(Variable v)
+{
+    if (auto made = symbols[v.index()])
+        return made;
+    if (v.storage_duration() != StorageDuration::Static)
+        return none_value;
+    if (!v.is_defined()) {
+        auto layout = context.layout(v.type());
+        if (!layout)
+            return none_value;
+        OwnedBuffer name;
+        Mangler(context, name.get()).symbol(v);
+        symbols[v.index()] = back_end.declared_bytes(
+            name.data(), name.size(), layout->size, layout->alignment);
+        return symbols[v.index()];
+    }
+    /* (a block's: its declaration is lowered before its uses) */
+    if (v.scope().owner() && v.scope().owner()->as_function())
+        return none_value;
+    namespace_object(v);
+    return symbols[v.index()];
+}
+
+} // namespace cplusplus::sema2

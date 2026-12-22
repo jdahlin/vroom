@@ -186,6 +186,8 @@ enum class CompoundKind : uint8_t {
     /* [temp.dep.expr]/1: the type of a type-dependent expression whose
        type is not known before instantiation (one record) */
     Dependent,
+    /* [dcl.spec.auto]/1: the placeholder decltype(auto) (one record) */
+    DecltypeAuto,
     /* [temp.dep.type]/9.6: a simple-template-id of a class template with
        a dependent argument: `bound` its specialization record's position
        (one record per template and argument list, so equal ids are one
@@ -223,6 +225,11 @@ class Type
         return stored_.form == TypeForm::Fundamental &&
                stored_.which == FundamentalType::None;
     }
+    /* [dcl.spec.auto]/1: the placeholder decltype(auto) */
+    static Type decltype_auto(Storage &storage);
+    bool is_decltype_auto() const;
+    /* whether either placeholder is in the type */
+    bool has_placeholder() const;
     /* [basic.fundamental]: the fundamental type `which` */
     static constexpr Type fundamental(FundamentalType which)
     {

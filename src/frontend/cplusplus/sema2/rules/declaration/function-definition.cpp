@@ -418,6 +418,8 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
        and its parameters' names */
     if (body && defined) {
         Function f(*defined);
+        if (Checked deduced = finish_return_deduction(f); !deduced)
+            return deduced.failure();
         SpecialMemberRules(context).prepare_calls(f);
         f.define(context, *body, parameters, parameter_scope);
         if (f.constexpr_kind() == ConstexprKind::Constexpr &&

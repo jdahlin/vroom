@@ -118,8 +118,16 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
            member-declaration, each using-declarator shall either name an
            enumerator or have a nested-name-specifier naming a base class of
            the class being defined." (an enumerator's: not analysed yet) */
-        if (auto owner = named->region->owner();
-            owner && owner->as_enumeration())
+        bool enumerator = false;
+        if (!base) {
+            auto found =
+                QualifiedNameRules(context).lookup(*named->region, name, id);
+            if (!found)
+                return found.failure();
+            for (Declaration d : *found)
+                enumerator = enumerator || d.as_enumerator();
+        }
+        if (enumerator)
             return context.not_yet(nested, "namespace.udecl",
                                    "a member using-declaration of an "
                                    "enumerator");

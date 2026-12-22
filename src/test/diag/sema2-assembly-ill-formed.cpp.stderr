@@ -1,0 +1,19 @@
+sema2-assembly-ill-formed.cpp:8:18: error: invalid output constraint 'r' in asm [ext:gnu_asm_statements]
+sema2-assembly-ill-formed.cpp:12:21: error: invalid lvalue in asm output [ext:gnu_asm_statements]
+sema2-assembly-ill-formed.cpp:16:19: error: invalid lvalue in asm output [ext:gnu_asm_statements]
+sema2-assembly-ill-formed.cpp:20:21: error: reference to a bit-field in asm output with a memory constraint '=m' [ext:gnu_asm_statements]
+sema2-assembly-ill-formed.cpp:24:21: error: invalid input constraint '=r' in asm [ext:gnu_asm_statements]
+sema2-assembly-ill-formed.cpp:28:22: error: invalid lvalue in asm input for constraint 'm' [ext:gnu_asm_statements]
+sema2-assembly-ill-formed.cpp:32:26: error: invalid type 'void' in asm input for constraint 'r' [ext:gnu_asm_statements]
+sema2-assembly-ill-formed.cpp:36:36: error: duplicate use of asm operand name "a" [ext:gnu_asm_statements]
+sema2-assembly-ill-formed.cpp:36:23: note: asm operand name "a" first referenced here
+sema2-assembly-ill-formed.cpp:40:25: error: use of undeclared label 'nowhere' [stmt.goto]
+sema2-assembly-ill-formed.cpp:44:19: error: invalid lvalue in asm output [ext:gnu_asm_statements]
+sema2-assembly-ill-formed.cpp:49:5: error: cannot jump from this asm goto statement to one of its possible targets [stmt.dcl]
+sema2-assembly-ill-formed.cpp:51:1: note: possible target of asm goto statement
+sema2-assembly-ill-formed.cpp:50:9: note: jump bypasses variable with a non-trivial destructor
+sema2-assembly-ill-formed.cpp:53:51: error: invalid lvalue in asm output [ext:gnu_asm_statements]
+sema2-assembly-ill-formed.cpp:54:15: note: in instantiation of function template specialization 't' requested here
+sema2-assembly-ill-formed.cpp:58:15: error: constexpr variable 'c1' must be initialized by a constant expression [dcl.constexpr]
+sema2-assembly-ill-formed.cpp:58:20: note: subexpression not valid in a constant expression
+sema2-assembly-ill-formed.cpp:58:20: note: in call to 'c()'

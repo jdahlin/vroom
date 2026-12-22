@@ -8,6 +8,7 @@
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "special-members.h"
+#include "../basic/name-lookup.h"
 
 namespace cplusplus::sema2
 {
@@ -38,46 +39,41 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
                 !checked)
                 return checked;
     }
-    /* /6: "If a mem-initializer-id designates the constructor's class, it
-       shall be the only mem-initializer; the constructor is a delegating
-       constructor" (nothing else is initialized) */
-    bool delegating = false;
-    for (uint32_t i = 0; i < initialized.size(); i++)
-        delegating =
-            delegating || (initialized[i] == Declaration(of) &&
-                           initializers[i].type() == Type::of_class(of));
-    if (delegating && initialized.size() > 1)
-        return context.ill_formed(written, "class.base.init",
-                                  "an initializer for a delegating "
-                                  "constructor must appear alone");
-    if (delegating) {
-        constructor.set_member_initializers(
-            context,
-            CheckedSpan<const Declaration>(initialized.data(),
-                                           initialized.size()),
-            CheckedSpan<const Expression>(initializers.data(),
-                                          initializers.size()));
-        return done;
-    }
     /* /9: "otherwise, the entity is default-initialized ([dcl.init])",
        which must be possible (a reference or a const member is not;
        [class.default.ctor]/2 asks the same of the implicit constructor) */
+    bool delegates = false;
+    for (Declaration d : initialized)
+        delegates = delegates || d == Declaration(of);
+    /* /6: "If a mem-initializer-id designates the constructor's class, it
+       shall be the only mem-initializer" */
+    if (delegates && initialized.size() != 1)
+        return context.ill_formed(constructor.where(), "class.base.init",
+                                  "an initializer for a delegating "
+                                  "constructor must appear alone");
     SpecialMemberRules special(context);
-    if (auto missing = special.uninitialized_subobject(
+    /* (the constructor it delegates to initializes them all; a dependent
+       base is judged at instantiation) */
+    bool judged = !delegates && !of.dependent_base_count();
+    Optional<UninitializedSubobject> missing;
+    if (judged)
+        missing = special.uninitialized_subobject(
             of,
             CheckedSpan<const Declaration>(initialized.data(),
                                            initialized.size()),
-            false))
+            false);
+    if (missing)
         return special.must_initialize(
             definition_at.value_or(constructor.where()), of, *missing);
-    if (Checked used =
-            InitializationRules(context).default_initialize_subobjects(
-                of,
-                CheckedSpan<const Declaration>(initialized.data(),
-                                               initialized.size()),
-                constructor.where());
-        !used)
-        return used;
+    if (judged)
+        if (Checked used =
+                InitializationRules(context).default_initialize_subobjects(
+                    of,
+                    CheckedSpan<const Declaration>(initialized.data(),
+                                                   initialized.size()),
+                    constructor.where());
+            !used)
+            return used;
     /* (the members left to their default member initializers) */
     if (!context.pending_invocations.empty())
         for (Declaration d : of.members()) {
@@ -98,7 +94,19 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
         CheckedSpan<const Declaration>(initialized.data(), initialized.size()),
         CheckedSpan<const Expression>(initializers.data(),
                                       initializers.size()));
+    if (delegates)
+        return delegation_ends(constructor, of);
     return done;
+}
+
+/* clang's message of a mem-initializer-id that names no subobject */
+static Failed unknown_subobject(Context &context,
+                                const syntax::MemInitializerParts &parts)
+{
+    return context.ill_formed(parts.id, "class.base.init",
+                              "member initializer '{}' does not name a "
+                              "non-static data member or base class",
+                              context.name(parts.identifier));
 }
 
 /* [class.base.init]/2: "In a mem-initializer-id an initial unqualified
@@ -106,131 +114,141 @@ Checked DeclarationRules::ctor_initializer(Function constructor,
    not found in that scope, in the scope containing the constructor's
    definition. ... Unless the mem-initializer-id names the constructor's
    class, a non-static data member of the constructor's class, or a direct
-   or virtual base of that class, the mem-initializer is ill-formed."  The
-   type a mem-initializer-id that is no member's names */
-Analysed<Type> DeclarationRules::mem_initializer_class(
+   or virtual base of that class, the mem-initializer is ill-formed."
+   The subobject, a base class or data member (of a dependent base, a
+   type alias made for it), or the class itself */
+Analysed<Declaration> DeclarationRules::initialized_subobject(
     Class of, const syntax::MemInitializerParts &parts)
 {
-    /* [temp.param]: a constructor template's own parameter */
-    if (parts.identifier) {
-        auto parameter = NameLookup(context).unqualified(
-            context.name(parts.identifier), parts.identifier);
-        if (!parameter)
-            return parameter.failure();
-        if (!parameter->empty() && parameter->first()->as_template_parameter())
-            return base_class_type(
-                {.at = parts.at, .identifier = parts.identifier});
-    }
-    /* (the constructor's parameters are not in that scope) */
-    EnteredScope region(context, of.members());
+    Optional<Type> named;
     if (parts.identifier) {
         Name name = context.name(parts.identifier);
-        if (Declaration(of).name() == name)
-            return Type::of_class(of);
-        for (BaseClass base : of.bases())
-            if (Declaration(base.base).name() == name)
-                return Type::of_class(base.base);
-        for (BaseClass base : of.virtual_bases())
-            if (Declaration(base.base).name() == name)
-                return Type::of_class(base.base);
-        auto looked_up =
-            NameLookup(context).unqualified(name, parts.identifier);
+        auto found = context.lookup_in(of.members(), name).first();
+        if (found && found->as_data_member())
+            return *found;
+        auto looked_up = NameLookup(context).unqualified(name, parts.id);
         if (!looked_up)
             return looked_up.failure();
-        auto found = looked_up->first();
+        found = looked_up->first();
         if (found && found->as_type_alias())
-            return *found->as_type_alias();
-        if (found && !found->as_class() && !found->as_template_parameter())
-            return Type::fundamental(FundamentalType::Void);
-        if (!found)
-            return Type::fundamental(FundamentalType::Void);
-        return base_class_type(
-            {.at = parts.at, .identifier = parts.identifier});
+            named = found->as_type_alias();
+        else if (found && found->as_class())
+            named = Type::of_class(*found);
+        else if (found &&
+                 found->as_template_parameter() == TemplateParameterKind::Type)
+            named = context.template_parameter_type(
+                *found->template_parameter_position());
+        if (!named)
+            return unknown_subobject(context, parts);
+    } else {
+        auto type = base_class_type(syntax::base_specifier_parts(parts.id));
+        if (!type)
+            return type.failure();
+        named = *type;
     }
-    syntax::BaseSpecifierParts named =
-        syntax::base_specifier_parts(parts.class_or_decltype);
-    if (named.other || (!named.identifier && !named.template_id))
-        return context.not_yet(parts.at, "class.base.init",
-                               "this mem-initializer");
-    return base_class_type(named);
+    if (auto c = named->as_class()) {
+        if (*c == of)
+            return Declaration(*c);
+        for (BaseClass base : of.bases())
+            if (base.base == *c)
+                return Declaration(*c);
+        if (of.virtual_base(*c))
+            return Declaration(*c);
+    }
+    for (uint32_t i = 0; i < of.dependent_base_count(); i++)
+        if (of.dependent_base(i).type == context.unqualified(*named))
+            return context.declare_type_alias(context.location(parts.id),
+                                              Name(0), *named);
+    /* (a virtual base of a dependent base, or none: judged in each
+       specialization) */
+    if (named->is_dependent())
+        return context.declare_type_alias(context.location(parts.id), Name(0),
+                                          *named);
+    if (parts.identifier && !named->as_class())
+        return unknown_subobject(context, parts);
+    return context.ill_formed(parts.id, "class.base.init",
+                              "type '{}' is not a direct or virtual base of "
+                              "'{}'",
+                              *named, Declaration(of));
 }
 
-/* the subobject the mem-initializer designates: a data member, a base
-   class, or `of` itself: of a delegating constructor, or in a template of
-   a base of a dependent type, which the initializer's type then is */
+/* whether two mem-initializers designate one subobject (the aliases of a
+   dependent base are of one type) */
+static bool same_subobject(Declaration a, Declaration b)
+{
+    auto x = a.as_type_alias();
+    auto y = b.as_type_alias();
+    if (x && y)
+        return *x == *y;
+    return a == b;
+}
+
 Checked DeclarationRules::mem_initializer(
     Class of, const syntax::MemInitializerParts &parts,
     OwnedArray<Declaration> &initialized, OwnedArray<Expression> &initializers)
 {
+    if (parts.expansion)
+        return context.not_yet(parts.at, "temp.variadic",
+                               "a pack expansion of a mem-initializer");
     if (parts.other)
         return context.not_yet(parts.at, "class.base.init",
                                "this mem-initializer");
-    SyntaxElement at = parts.identifier;
-    if (!at)
-        at = parts.class_or_decltype;
-    Optional<Declaration> target;
-    if (parts.identifier) {
-        Optional<Declaration> found =
-            context.lookup_in(of.members(), context.name(parts.identifier))
-                .first();
-        if (found && found->as_data_member())
-            target = found;
-    }
-    Type type = Type::fundamental(FundamentalType::Void);
-    if (target) {
-        type = target->as_data_member()->type();
-    } else {
-        auto named = mem_initializer_class(of, parts);
-        if (!named)
-            return named.failure();
-        type = named->unqualified();
-        auto class_ = type.as_class();
-        bool base = class_ && of.virtual_base(*class_);
-        if (class_)
-            for (BaseClass direct : of.bases())
-                base = base || Declaration(direct.base) == Declaration(*class_);
-        for (uint32_t i = 0; i < of.dependent_base_count(); i++)
-            base = base || of.dependent_base(i).type == type;
-        bool delegating = class_ && Declaration(*class_) == Declaration(of);
-        if (class_ && base)
-            target = Declaration(*class_);
-        else if (base || delegating || type.is_dependent())
-            target = Declaration(of);
-    }
-    if (!target && parts.identifier)
-        return context.ill_formed(at, "class.base.init",
-                                  "member initializer '{}' does not name a "
-                                  "non-static data member or base class",
-                                  context.name(parts.identifier));
+    auto target = initialized_subobject(of, parts);
     if (!target)
-        return context.ill_formed(at, "class.base.init",
-                                  "type '{}' is not a direct or virtual base "
-                                  "of '{}'",
-                                  type, Declaration(of));
+        return target.failure();
     /* /3: "If a mem-initializer-id is ambiguous because it designates
        both a direct non-virtual base class and an indirect virtual base
        class" (a class that is both is not analysed yet); /4: "A mem-initializer-list can
        initialize a base class using any class-or-decltype that denotes that
        base class type"; "the program is ill-formed if" one is initialized
        twice */
-    bool whole = *target == Declaration(of);
     for (Declaration earlier : initialized)
-        if (earlier == *target && !whole) {
+        if (same_subobject(earlier, *target)) {
             if (target->as_data_member())
-                return context.ill_formed(at, "class.base.init",
+                return context.ill_formed(parts.id, "class.base.init",
                                           "multiple initializations given "
                                           "for non-static member '{}'",
                                           target->name());
-            return context.ill_formed(at, "class.base.init",
+            return context.ill_formed(parts.id, "class.base.init",
                                       "multiple initializations given for "
                                       "base '{}'",
                                       *target);
         }
+    Type type = Type::fundamental(FundamentalType::Void);
+    if (auto member = target->as_data_member())
+        type = member->type();
+    else if (auto alias = target->as_type_alias())
+        type = *alias;
+    else
+        type = Type::of_class(*target->as_class());
     auto value = subobject_initializer(type, parts, !target->as_data_member());
     if (!value)
         return value.failure();
     initialized.append(*target);
     initializers.append(*value);
+    return done;
+}
+
+/* [class.base.init]/6: "If a constructor delegates to itself directly or
+   indirectly, the program is ill-formed, no diagnostic required" (clang
+   reports it): the constructors `constructor` delegates to */
+Checked DeclarationRules::delegation_ends(Function constructor, Class of)
+{
+    Optional<Function> next = constructor;
+    /* (each is another constructor of the class, until one comes again) */
+    for (uint32_t steps = 0; next; steps++) {
+        auto delegated = next->member_initializer(of);
+        if (!delegated || delegated->kind() != ExpressionKind::Construct)
+            return done;
+        next = delegated->called();
+        if (*next == constructor)
+            return context.ill_formed(constructor.where(), "class.base.init",
+                                      "constructor for '{}' creates a "
+                                      "delegation cycle",
+                                      Declaration(of));
+        if (steps == 1000)
+            return done;
+    }
     return done;
 }
 
@@ -245,54 +263,20 @@ Analysed<Expression> DeclarationRules::subobject_initializer(
     InitializedEntity::Kind kind = InitializedEntity::Kind::Variable;
     if (base)
         kind = InitializedEntity::Kind::Base;
-    SyntaxElement at = parts.identifier;
-    if (!at)
-        at = parts.class_or_decltype;
-    InitializationRules initialization(context, {.kind = kind, .written = at});
-    if (!parts.parenthesized) {
-        if (type.is_dependent())
-            return context.not_yet(parts.braced, "class.base.init",
-                                   "a braced-init-list mem-initializer of a "
-                                   "dependent type");
+    InitializationRules initialization(context,
+                                       {.kind = kind, .written = parts.id});
+    if (!parts.parenthesized)
         return initialization.list_initialize(type,
                                               BracedInitList(parts.braced));
-    }
     ScratchFrame<SyntaxElement> items(context.scratch);
     syntax::expression_list_items(parts.arguments, &items);
-    /* [temp.dep.expr]: a subobject of a dependent type, or of class type
-       and dependent arguments, initialized at instantiation */
     ScratchFrame<Expression> arguments(context.scratch);
-    bool dependent = type.is_dependent();
-    if (dependent || type.as_class())
-        if (Checked analysed =
-                ExpressionRules(context).call_arguments(items, &arguments);
-            !analysed)
-            return analysed.failure();
-    for (Expression argument : arguments)
-        dependent = dependent || argument.type().is_dependent();
-    if (dependent) {
-        DependentConstruct form = DependentConstruct::Parenthesized;
-        if (base)
-            form = DependentConstruct::Subobject;
-        return ExpressionRules(context).made_dependent(
-            context.location(parts.at), DependentForm::Construct,
-            static_cast<uint8_t>(form), arguments.span(), type);
-    }
-    if (auto c = type.as_class())
-        return initialization.construct(at, *c, arguments);
-    /* /8 of a scalar: "if the expression-list of the mem-initializer is
-       omitted, the entity is value-initialized" */
-    if (items.empty())
-        return initialization.value_initialize(type,
-                                               context.location(parts.at));
-    if (items.size() != 1)
-        return context.ill_formed(items[1], "dcl.init",
-                                  "excess elements in scalar initializer");
-    ExpressionRules expressions(context);
-    auto value = expressions.expression(items[0]);
-    if (!value)
-        return value.failure();
-    return initialization.copy_initialize(type, *value);
+    if (Checked analysed =
+            ExpressionRules(context).call_arguments(items, &arguments);
+        !analysed)
+        return analysed.failure();
+    return initialization.direct_initialize(type, context.location(parts.at),
+                                            arguments);
 }
 
 } // namespace cplusplus::sema2

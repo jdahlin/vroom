@@ -644,7 +644,7 @@ Symbol Lowering::thunk_symbol(const VtableComponent &entry)
     return symbol;
 }
 
-/* [abi:vcall-thunk]: a pointer to another subobject: `this`, by a constant
+/* [abi:vcall.implementation]: a pointer to another subobject: `this`, by a constant
    and then what its virtual table says; a result, in the other order */
 Value Lowering::adjusted(Value pointer, int64_t constant, int64_t entry,
                          bool result, FunctionBuilder &b)

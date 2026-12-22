@@ -104,6 +104,13 @@ subclauses or rejected in its rules, and `sema2-run` passes at `-O0` and
 |---|---|---|---|---|---|
 | 2026-12-22, start (`c96e85c7ed`) | 0% | 300 of 3,204 | 116 | 108 of 978 | 9,493 |
 | with #1522 | 0% | 390 of 3,228 | 126 | | |
+| M10 on M4's base (443 of 3,231) | statements and coroutines all, 40% of the statements ported | 467 of 3,235 | 90 | 152 of 978 | 8,394 |
+
+M10 left out: coroutines (`missing`: they need M5's `new`, exceptions and
+captures), conditions and range iterators of class type that need conversion
+functions or overloaded operators, structured bindings and implicit move
+(M2), braced-init-list ranges, variable length arrays outside a local's own
+type, `clang::musttail`, `clang::code_align`, register variables.
 
 ## Switching
 

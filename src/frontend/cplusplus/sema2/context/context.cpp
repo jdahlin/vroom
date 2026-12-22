@@ -215,9 +215,81 @@ DeclarationIndex Context::next_declaration() const
     return storage.declarations.next();
 }
 
+LabelIndex Context::next_label() const
+{
+    return storage.labels.next();
+}
+
 void Context::enter_block()
 {
     current = Scope(storage, region(none_value, ScopeKind::Block));
+}
+
+/* [stmt.label]/1: a label's scope is its function, from the function's
+   parameter scope inwards, unless a block declares it */
+Optional<Label> Context::find_label(Name name) const
+{
+    for (Optional<Scope> s = current; s; s = s->enclosing()) {
+        if (auto found = storage.label_names.first(s->index(), name))
+            return Label(storage, *found);
+        if (s->kind() != ScopeKind::Block)
+            return none_value;
+    }
+    return none_value;
+}
+
+Label Context::make_label(Name name, Location at, bool local)
+{
+    Scope region = current;
+    if (!local)
+        while (region.kind() == ScopeKind::Block)
+            region = *region.enclosing();
+    Label made(storage, storage.labels.append({.name = name,
+                                               .where = at,
+                                               .scope = none_value,
+                                               .before = none_value}));
+    storage.label_names.add(region.index(), name, made.index());
+    function_labels.append(made);
+    return made;
+}
+
+void Context::place_label(Label label, Location at)
+{
+    Storage::LabelRecord &record = storage.labels[label.index()];
+    record.where = at;
+    record.scope = current.index();
+    record.before = storage.declarations.next();
+}
+
+Assembly Context::make_assembly(const AssemblyForm &form,
+                                const ScratchFrame<AssemblyPart> &parts)
+{
+    AssemblyPartIndex first = storage.assembly_parts.next();
+    for (AssemblyPart part : parts) {
+        Storage::AssemblyPartRecord record{.kind = part.kind,
+                                           .name = part.name,
+                                           .constraint = part.constraint,
+                                           .operand = none_value,
+                                           .label = none_value};
+        if (part.operand)
+            record.operand = part.operand->index();
+        if (part.label)
+            record.label = part.label->index();
+        storage.assembly_parts.append(record);
+    }
+    return {storage,
+            storage.assemblies.append(
+                {.form = form, .first = first, .count = parts.size()})};
+}
+
+void Context::take_address(Label label)
+{
+    storage.labels[label.index()].address_taken = true;
+}
+
+void Context::restrict_entry(ScopeEntry entry)
+{
+    storage.scopes[current.index()].entry = entry;
 }
 
 Context::Context(TokenStream &tokens, int errfd)
@@ -419,8 +491,14 @@ Function Context::declare_hidden_function(Scope target, Location at, Name name,
                                           FunctionParameters parameters,
                                           ConstexprKind constexpr_kind)
 {
+    /* [basic.start.main]/1: "a global function called main", befriended
+       before its definition */
+    size_t length = 0;
+    const char *spelled = spelling(name, &length);
+    bool main =
+        target.is_global() && length == 4 && !memcmp(spelled, "main", 4);
     FunctionRecordIndex record =
-        function_record(returns, parameters, false, constexpr_kind);
+        function_record(returns, parameters, main, constexpr_kind);
     DeclarationIndex made = create(
         name, at, {.detail = DeclarationDetail::function(record)}, target);
     hide(made);
@@ -663,9 +741,38 @@ void Context::end_constant(Variable variable,
         .constant = ConstantState::Unknown;
 }
 
-void Context::define_variable(Variable variable)
+void Context::define_variable(Variable variable, Location at, bool inline_)
 {
+    auto &record = storage.variables[storage.declarations[variable.index()]
+                                         .detail.variable_record()];
+    record.defined_at = at;
+    record.inline_ = record.inline_ || inline_;
     storage.declarations[variable.index()].defined = true;
+}
+
+void Context::bind_variable(Variable variable, Expression lvalue)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .binding = lvalue.index();
+}
+
+void Context::deduced_when_instantiated(Variable variable, Type declared)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .placeholder = declared.stored();
+}
+
+void Context::deduce_return_type(Function function, Type deduced)
+{
+    auto &record = storage.functions[storage.declarations[function.index()]
+                                         .detail.function_record()];
+    record.declared_return = record.return_type;
+    record.return_type = deduced.stored();
+    return_type = deduced;
 }
 
 void Context::complete_variable_type(Variable variable, Type completed)
@@ -788,6 +895,24 @@ void Context::instantiated_from(Declaration made, Declaration pattern)
             pattern.index();
 }
 
+Type Context::unqualified(Type type)
+{
+    auto array = type.as_array();
+    if (!array)
+        return type.unqualified();
+    if (!type.qualifiers().any())
+        return type;
+    Type element = unqualified(array->element());
+    if (array->has_bound())
+        return array_of(element, array->bound());
+    if (array->is_variable())
+        return variable_array_of(element, expression(array->variable_bound()));
+    if (array->has_dependent_bound())
+        return dependent_array_of(element,
+                                  expression(array->dependent_bound()));
+    return array_of(element, none_value);
+}
+
 /* (the children's places in a record of each kind, in their order) */
 Expression Context::rebuilt(Expression e,
                             CheckedSpan<const Expression> operands, Type type,
@@ -810,6 +935,13 @@ Expression Context::rebuilt(Expression e,
             *shape.list = listed(tail);
     } else {
         check_element(operands.size() == shape.field_count);
+    }
+    /* (a list is dependent as long as a clause is) */
+    if (r.kind == ExpressionKind::BracedList) {
+        r.type = Type::fundamental(FundamentalType::Void).stored();
+        for (Expression clause : operands)
+            if (clause.is_type_dependent())
+                r.type = dependent_type().stored();
     }
     return {storage, storage.expressions.append(r)};
 }
@@ -1362,10 +1494,7 @@ Optional<ObjectLayout> Context::layout(Type type) const
     }
     if (type.as_function_type())
         return none_value;
-    /* [dcl.enum]/7: "its underlying type"'s */
-    if (type.is_enumeration())
-        return fundamental_layout(type.representation());
-    return fundamental_layout(type.fundamental_type());
+    return fundamental_layout(type.representation());
 }
 
 void Context::member_accessed(Declaration member, MemberAccess access,

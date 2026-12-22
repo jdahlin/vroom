@@ -132,12 +132,7 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
            object, which has no value kept */
         if (place.base() != Base::Variable)
             return uninitialized(at, place);
-        if (at.kind() != ExpressionKind::Member)
-            return stated(at, "read of mutable member is not allowed in a "
-                              "constant expression");
-        (void)violated(Violation::MutableMember, at);
-        failure.member = at.accessed_member();
-        return {};
+        return mutable_read(at);
     }
     FundamentalType which = type.representation();
     if (which == FundamentalType::Float)
@@ -272,6 +267,8 @@ Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
         if (!known ||
             (is_scalar_value(variable.type()) && !is_wide(variable.type())))
             return known;
+        if (reads_mutable(context, variable.type(), from.offset(), type))
+            return mutable_read(glvalue);
         return load_bytes(glvalue,
                           memory.kept(static_cast<uint32_t>(known.value)), from,
                           type, bit_field);
@@ -283,6 +280,9 @@ Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
                           "read of temporary is not allowed in a constant "
                           "expression outside the expression that created "
                           "the temporary");
+        if (reads_mutable(context, context.bound_type(kept.type), from.offset(),
+                          type))
+            return mutable_read(glvalue);
         return load_bytes(glvalue, kept, from, type, bit_field);
     }
     case Base::StringLiteral: {
@@ -296,9 +296,21 @@ Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
     case Base::Null:
     case Base::Function:
     case Base::VirtualTable:
+    case Base::Label:
         break;
     }
     return violated(Violation::None, glvalue);
+}
+
+Evaluated Evaluator::mutable_read(Expression at)
+{
+    if (at.kind() != ExpressionKind::Member ||
+        !at.accessed_member().is_mutable())
+        return stated(at, "read of mutable member is not allowed in a "
+                          "constant expression");
+    (void)violated(Violation::MutableMember, at);
+    failure.member = at.accessed_member();
+    return {};
 }
 
 bool Evaluator::store(Expression at, ConstantAddress to, Type type,
@@ -406,6 +418,8 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
 
 Evaluated Evaluator::locate_name(Expression name)
 {
+    if (auto bound = structured_binding(name))
+        return locate(*bound);
     Declaration named = name.named();
     if (auto f = named.as_function())
         return value(ConstantAddress::of_function(f->index()));
@@ -768,6 +782,7 @@ Evaluated Evaluator::constant_address(uint64_t bits, Expression at,
     case Base::StringLiteral:
     case Base::Temporary:
     case Base::VirtualTable:
+    case Base::Label:
         return value(a);
     case Base::Object: {
         if (self && a.same_object(object))
@@ -816,6 +831,8 @@ Evaluated Evaluator::kept_value(ConstantAddress place, Type type, Expression at,
     if (memory[object].kept)
         return value(memory[object].kept - 1);
     uint32_t block = memory.keep(object);
+    if (initializing)
+        memory.own(block, initializing->variable);
     /* (the walk reads the stack's copy, which nothing here moves) */
     ConstantView from = memory.view(object);
     auto bytes = static_cast<uint32_t>(context.pointer_layout().size);

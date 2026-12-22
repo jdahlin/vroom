@@ -22,6 +22,9 @@ Evaluated Evaluator::prvalue(Expression e)
 /* [conv.lval]: the value of the object a glvalue designates */
 Evaluated Evaluator::read(Expression glvalue)
 {
+    /* [dcl.struct.bind]: the lvalue a structured binding refers to */
+    if (auto bound = structured_binding(glvalue))
+        return read(*bound);
     if (glvalue.kind() == ExpressionKind::Name)
         if (Evaluated local = local_value(glvalue))
             return local;
@@ -92,6 +95,7 @@ Evaluated Evaluator::conversion(Expression e)
     /* [conv.array]/1: "a pointer to the first element of the array";
        [conv.func]/1 */
     case ConversionKind::ArrayToPointer:
+    case ConversionKind::BackingArray:
     case ConversionKind::FunctionToPointer:
         return locate(e.operand());
     /* [conv.ptr]/3: the base class subobject's address, "The null pointer
@@ -427,7 +431,15 @@ Evaluated Evaluator::node(Expression e)
     case ExpressionKind::ValueInitialize:
     case ExpressionKind::Aggregate:
         return discard(e);
-    /* (glvalues: locate()) */
+    case ExpressionKind::StatementExpression:
+        if (e.type().as_class())
+            return discard(e);
+        return statement_expression(e);
+    case ExpressionKind::LabelAddress:
+        return value(ConstantAddress::of_label(e.label().index()));
+    /* (a list is converted before it is evaluated; glvalues: locate()) */
+    case ExpressionKind::BracedList:
+    case ExpressionKind::Designated:
     case ExpressionKind::StringLiteral:
     case ExpressionKind::Name:
     case ExpressionKind::Materialize:

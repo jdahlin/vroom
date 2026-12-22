@@ -129,13 +129,15 @@ class EnumerationDefinition
         return done;
     }
     Checked declare(SyntaxElement written);
-    /* the enumerator `name`, of the initializer analysed, if one */
+    /* the enumerator `name`, of the initializer analysed, if one, which
+       starts at `at` */
     Analysed<Enumerator> declare(Location id, Name name,
-                                 Optional<Expression> initializer);
+                                 Optional<Expression> initializer, Location at);
     void finish();
 
   private:
-    Analysed<EnumeratorValue> initialized(Expression analysed) const;
+    Analysed<EnumeratorValue> initialized(Expression analysed,
+                                          Location initializer) const;
     Analysed<EnumeratorValue> increment(Location id,
                                         EnumeratorValue before) const;
     /* the bits the values need: of a non-negative value its active bits,
@@ -214,14 +216,16 @@ Checked DeclarationRules::instantiated_enumeration(Substitution &substitution,
     EnteredScope list(context, region);
     for (Enumerator from : pattern.enumerators()) {
         Optional<Expression> initializer;
+        Location at = from.where();
         if (auto written = from.initializer()) {
+            at = written->where();
             auto value = substitution.expression(*written);
             if (!value)
                 return value.failure();
             initializer = *value;
         }
         auto declared =
-            definition.declare(from.where(), from.name(), initializer);
+            definition.declare(from.where(), from.name(), initializer, at);
         if (!declared)
             return declared.failure();
         if (!made.is_scoped())
@@ -264,13 +268,15 @@ Checked EnumerationDefinition::declare(SyntaxElement written)
         id = with.identifier();
     }
     Optional<Expression> value;
+    Location at = context.location(id);
     if (initializer) {
+        at = context.location(initializer);
         auto analysed = ExpressionRules(context).expression(initializer);
         if (!analysed)
             return analysed.failure();
         value = *analysed;
     }
-    auto declared = declare(context.location(id), context.name(id), value);
+    auto declared = declare(context.location(id), context.name(id), value, at);
     if (!declared)
         return declared.failure();
     return done;
@@ -278,7 +284,7 @@ Checked EnumerationDefinition::declare(SyntaxElement written)
 
 Analysed<Enumerator>
 EnumerationDefinition::declare(Location id, Name name,
-                               Optional<Expression> initializer)
+                               Optional<Expression> initializer, Location at)
 {
     EnumeratorValue value;
     if (fixed)
@@ -287,7 +293,7 @@ EnumerationDefinition::declare(Location id, Name name,
         dependent = initializer->is_type_dependent() ||
                     initializer->is_value_dependent();
     if (initializer && !dependent) {
-        auto found = initialized(*initializer);
+        auto found = initialized(*initializer, at);
         if (!found)
             return found.failure();
         value = *found;
@@ -377,9 +383,9 @@ EnumerationDefinition::increment(Location id, EnumeratorValue before) const
    type, the enumerator has the underlying type of that enumeration type,
    otherwise it has the same type as the expression." */
 Analysed<EnumeratorValue>
-EnumerationDefinition::initialized(Expression analysed) const
+EnumerationDefinition::initialized(Expression analysed,
+                                   Location initializer) const
 {
-    Location initializer = analysed.where();
     Expression prvalue = analysed;
     if (!prvalue.is_prvalue())
         prvalue = new (context) LvalueToRvalue{prvalue};
@@ -825,6 +831,14 @@ DeclarationRules::using_enum_declaration(UsingEnumDeclaration written,
         context.note(named->where(), "declared here");
         return failed;
     }
+    /* (an instantiation declares no introduction again) */
+    if (member)
+        for (Optional<Scope> around = context.scope(); around;
+             around = around->enclosing())
+            if (around->is_template_parameters())
+                return context.not_yet(id, "enum.udecl",
+                                       "a using-enum-declaration in a class "
+                                       "template");
     for (Enumerator e : named->enumerators()) {
         /* [namespace.udecl]/12: a using-declarator's target conflicts with
            another declaration of its name in the scope (clang's words; the

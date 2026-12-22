@@ -43,6 +43,19 @@ Expression declared_value(Context &context, Location at, Type t)
     return {new (context) DeclaredValue(at, t, category)};
 }
 
+/* [meta.unary.prop]/9: well-formed or not, and "Access checking is performed
+   as if in a context unrelated to" the types */
+template <typename Analyse>
+Analysed<Optional<Expression>> unrelated(Context &context, Analyse analyse)
+{
+    Scope global = context.scope();
+    while (auto around = global.enclosing())
+        global = *around;
+    EnteredScope outside(context, global);
+    OutsideFunction no_member(context);
+    return well_formed(context, analyse);
+}
+
 /* a stand-in's initialization: a diagnostic of it (trapped) names no
    syntax, only `at` */
 InitializationRules hypothetical(Context &context, Location at)
@@ -63,7 +76,8 @@ bool calls_only_trivial(Expression e)
     case ExpressionKind::Construct:
         return false;
     case ExpressionKind::ValueInitialize:
-        return e.type().as_class()->has_trivial_default_constructor();
+        return !e.type().as_class() ||
+               e.type().as_class()->has_trivial_default_constructor();
     default:
         break;
     }
@@ -139,12 +153,7 @@ ExpressionRules::direct_initialization(Location at,
     for (uint32_t i = 1; i <= given; i++)
         arguments.append(declared_value(context, at, types[i]));
     if (c)
-        return well_formed(context, [&]() -> Analysed<Expression> {
-            /* (a copy of its own class or a derived one's object) */
-            if (arguments.size() == 1 && arguments[0].type().as_class() &&
-                !c->has_constructors())
-                return initialization.copy_initialize(unqualified(destination),
-                                                      arguments[0]);
+        return unrelated(context, [&]() -> Analysed<Expression> {
             return initialization.construct(SyntaxElement{}, at, *c, arguments);
         });
     if (given > 1 || (given == 0 && destination.as_reference()))
@@ -157,7 +166,7 @@ ExpressionRules::direct_initialization(Location at,
     if (destination.unqualified() == Type::fundamental(FundamentalType::Bool) &&
         arguments[0].type().fundamental_type() == FundamentalType::StdNullptrT)
         return Optional<Expression>(arguments[0]);
-    return well_formed(context, [&] {
+    return unrelated(context, [&] {
         return initialization.copy_initialize(destination, arguments[0]);
     });
 }
@@ -172,13 +181,13 @@ ExpressionRules::assignment_of(Location at, Type to, Type from)
     Expression right = declared_value(context, at, from);
     Type type = left.type();
     if (auto c = type.as_class()) {
-        return well_formed(context,
-                           [&] { return class_assignment(at, left, right); });
+        return unrelated(context,
+                         [&] { return class_assignment(at, left, right); });
     }
     if (!left.is_lvalue() || type.is_const() || type.as_array() ||
         type.as_function_type())
         return Optional<Expression>(none_value);
-    return well_formed(context, [&] {
+    return unrelated(context, [&] {
         return hypothetical(context, at)
             .copy_initialize(type.unqualified(), right);
     });
@@ -196,7 +205,7 @@ ExpressionRules::conversion_of(Location at, Type from, Type to)
         return Optional<Expression>(none_value);
     }
     Expression value = declared_value(context, at, from);
-    return well_formed(context, [&] {
+    return unrelated(context, [&] {
         return hypothetical(context, at).copy_initialize(to, value);
     });
 }

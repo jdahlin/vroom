@@ -252,6 +252,10 @@ Checked DeclarationRules::virtual_function(SyntaxElement id, Function f,
                                   f.name());
     if (!virtual_)
         return done;
+    if (f.declared_return_type().has_placeholder())
+        return context.ill_formed(id, "dcl.spec.auto",
+                                  "function with deduced return type cannot "
+                                  "be virtual");
     if (Checked checked = overrides(context, f, of); !checked)
         return checked;
     f.mark_virtual(context, of, static_cast<bool>(virtuals.final_),

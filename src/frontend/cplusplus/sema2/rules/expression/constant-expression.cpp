@@ -326,7 +326,8 @@ void ConstantExpressionRules::note_not_constant(const EvaluationResult &result)
 Checked ConstantExpressionRules::definition(Function f, Statement body)
 {
     /* (a template's: each specialization's own) */
-    if (f.scope().is_templated())
+    if (f.scope().is_templated() ||
+        !context.is_error(DiagnosticId::SemaConstexprNeverConstant, f.where()))
         return done;
     failed = none_value;
     EvaluationResult result = evaluator.definition(f, body);
@@ -368,7 +369,8 @@ ConstantExpressionRules::immediate(Location place, Expression call, Function f)
     /* /13: a subexpression of an immediate function context is none; a
        dependent one is made again at instantiation ([temp.inst]) */
     auto enclosing = context.enclosing_function();
-    if (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval)
+    if (context.nesting.immediate ||
+        (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval))
         return call;
     if (call.is_value_dependent())
         return call;
@@ -428,6 +430,11 @@ ConstantExpressionRules::invoked(Location place, Expression call, Function f)
             {.call = call.index(), .member = {}});
         return call;
     }
+    /* (/13: of an immediate function's parameter it need not be one) */
+    if (context.in_default_argument)
+        return context.not_yet(place, "expr.const",
+                               "an immediate invocation in a default argument "
+                               "without a constant value");
     return not_constant(place, f, result);
 }
 
@@ -494,7 +501,8 @@ Checked ConstantExpressionRules::addressed(Location at, Expression named)
     if (!f || f->constexpr_kind() != ConstexprKind::Consteval)
         return done;
     auto enclosing = context.enclosing_function();
-    if (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval)
+    if (context.nesting.immediate ||
+        (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval))
         return done;
     if (escalates(context.enclosing_function()))
         return done;

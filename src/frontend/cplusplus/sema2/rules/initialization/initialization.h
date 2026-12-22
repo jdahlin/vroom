@@ -44,6 +44,33 @@ struct InitializedEntity {
     bool from_list = false;
 };
 
+/* [dcl.init.aggr]: the clauses of a BracedList given to an aggregate's
+   elements in order, a subaggregate whose braces are elided (/16) taking
+   its own from it */
+struct ListCursor {
+    Expression list;
+    uint32_t next = 0;
+    bool done() const
+    {
+        return next == list.argument_count();
+    }
+    Expression clause() const
+    {
+        return list.argument(next);
+    }
+};
+
+/* [over.match.copy], [over.match.list]/1.1: the constructor of one
+   argument overload resolution chooses, if one is viable */
+struct OneArgumentConstructor {
+    Optional<Function> best;
+    bool ambiguous = false;
+};
+enum class OneArgument : uint8_t {
+    Converting,     /* [class.conv.ctor]/1: declared without explicit */
+    InitializerList /* [dcl.init.list]/2: an initializer-list constructor */
+};
+
 class InitializationRules
 {
   public:
@@ -54,12 +81,13 @@ class InitializationRules
         : context(context), constants(context)
     {
     }
-    /* where a diagnostic of the entity is */
-    Location entity_place() const
+    /* where a diagnostic of the entity is: of one no declaration names (an
+       operand, a parameter bound), the initializer */
+    Location entity_place(Expression initializer) const
     {
         if (entity.written)
             return context.location(entity.written);
-        return *entity.place;
+        return entity.place.value_or(initializer.where());
     }
     /* [stmt.return]/2: the result of type `returns`, initialized from a
        return statement's operand */
@@ -162,51 +190,108 @@ class InitializationRules
        [dcl.init.list] */
     Analysed<Expression> list_initialize(Type destination, BracedInitList list,
                                          bool copy = false);
+    /* ... from `list`, a BracedList: by copy-list-initialization when
+       `copy` */
+    Analysed<Expression> list_initialize(Type destination, Expression list,
+                                         bool copy);
+    /* [dcl.init]/1: a braced-init-list's clauses analysed, a BracedList;
+       an initializer-clause, that or an expression */
+    Analysed<Expression> braced_list(BracedInitList list);
+    Analysed<Expression> clause(SyntaxElement written);
+    /* [support.initlist]: E of std::initializer_list<E> */
+    Optional<Type> initializer_list_element(Type type) const;
+    /* [dcl.init]/7: an object of type `type`, a class's or an array's */
+    Analysed<Optional<Expression>> default_initialize(SyntaxElement written,
+                                                      Location at, Type type);
+    /* the constructor of `c` chosen for `argument` alone */
+    Analysed<OneArgumentConstructor>
+    one_argument_constructor(Class c, Expression argument, OneArgument which);
+    /* [over.best.ics]: the initialization is only tried, to know whether
+       there is a conversion: a narrowing one is one
+       ([over.ics.list]) */
+    bool tried = false;
+
+    /* [dcl.init]/16.2, /17: an object of type `destination` from the
+       parenthesized expression-list `values` at `at` */
+    Analysed<Expression>
+    direct_initialize(Type destination, Location at,
+                      const ScratchFrame<Expression> &values);
+
+    /* [dcl.init.string]/1: a string literal initializes an array of its
+       character type */
+    static bool initializes_from_string(Type destination,
+                                        Expression initializer);
+    /* [expr.type.conv]/2: "the expression is a prvalue of the specified
+       type": the prvalue `made` of a class, with `type`'s cv-qualifiers */
+    Analysed<Expression> of_type(Analysed<Expression> made, Type type);
 
     /* [conv.ptr]/3, [dcl.init.ref]/4: a conversion from `derived` to its
        base class `base` a program necessitates, at `at` */
     Checked base_conversion(Location at, Class derived, Class base);
     /* [basic.def.odr]/7: `constructor` is called: its definition */
     Checked use_constructor(Function constructor);
-    Analysed<Expression>
-    constructor_call(SyntaxElement written, Location at, Class c, Function best,
-                     const ScratchFrame<Expression> &arguments,
-                     const ScratchFrame<ConversionSequence> &sequences,
-                     bool list_arguments);
+    /* `constructor` called for `arguments`, converted by `sequences` when
+       there are some */
+    Analysed<Expression> constructor_call(
+        SyntaxElement written, Location at, Class c, Function constructor,
+        const ScratchFrame<Expression> &arguments,
+        const ScratchFrame<ConversionSequence> &sequences, bool list_arguments);
 
   private:
     Checked use_default_constructor(Class c, Location at);
-    /* [dcl.init.list]/3: a class's object from the braced-init-list's
-       `items` (written at `at`) */
-    Analysed<Expression>
-    class_list_initialize(Type destination, Class c,
-                          const ScratchFrame<SyntaxElement> &items,
-                          SyntaxElement at, bool copy);
-    /* [dcl.init.aggr]: an aggregate's, the first element already
-       analysed when `first` is given */
-    Analysed<Expression>
-    aggregate_initialize(Class c, const ScratchFrame<SyntaxElement> &items,
-                         SyntaxElement at, Optional<Expression> first);
-    /* [dcl.init.aggr]/5, /19: a union's: its one element */
-    Analysed<Expression>
-    union_initialize(Class c, const ScratchFrame<SyntaxElement> &items,
-                     SyntaxElement at, Optional<Expression> first);
-    /* [dcl.init.aggr]/4.2, /5: the member initialized by the i-th element
-       (`analysed` if it is), or, past them, by its default member
-       initializer or an empty initializer list */
-    Analysed<Expression> aggregate_element(DataMember member,
-                                           SyntaxElement item,
-                                           Optional<Expression> analysed);
-    Analysed<Expression>
-    aggregate_member(DataMember member, SyntaxElement at, uint32_t i,
-                     const ScratchFrame<SyntaxElement> &items,
-                     Optional<Expression> analysed);
+    /* [temp.inst]/2: the class `type` is (of) needs to be complete */
+    Checked complete(Type type);
+    Analysed<Expression> designated_clause(SyntaxElement designation,
+                                           Expression clause);
+    Analysed<uint32_t> designator_index(SyntaxElement written);
+    Analysed<uint32_t>
+    designated_member(Class c, const ScratchFrame<Declaration> &elements,
+                      Expression clause);
+    Analysed<Expression> string_initialize(Type destination,
+                                           Expression literal);
+    Analysed<Expression> aggregate_element(Type type, ListCursor &cursor);
+    Analysed<bool> keeps_wide_value(Expression source, Type to);
+    Checked overridden(Expression earlier, Expression clause);
+    Checked reordered(Name before, Name member, Expression earlier,
+                      Expression clause);
+    Analysed<Expression> omitted_element(Declaration element, Location at);
+    Analysed<Expression> empty_list_initialize(Type type, Location at);
+    Analysed<Expression> aggregate_class(Class c, ListCursor &cursor,
+                                         bool elided);
+    Analysed<Expression> aggregate_union(Class c, ListCursor &cursor,
+                                         bool elided);
+    Analysed<Expression> aggregate_array(Type type, ListCursor &cursor,
+                                         bool elided);
+    Analysed<Expression> reference_list_initialize(Type destination,
+                                                   Expression list,
+                                                   Optional<Expression> single,
+                                                   bool copy);
+    Analysed<Expression> initializer_list_object(Class c, Type element,
+                                                 Expression list);
+    /* [dcl.init]/17.6.3: an object of class `c` from an expression of
+       another type, by a converting constructor */
+    Analysed<Expression> user_converted(Class c, Type destination,
+                                        Expression initializer);
+    Analysed<Expression> temporary_bound(Type referred, Expression initializer);
+    /* [dcl.init.list]/3.5, /3.7: a class's object by a constructor */
+    Analysed<Expression> class_list_initialize(Class c, Expression list,
+                                               bool copy);
     /* [dcl.init.list]/3.9: an object from a list's single element,
        narrowing checked */
     Analysed<Expression> list_element(Type destination, Expression value);
     /* [dcl.init]/16.3, /17.6.3: a parenthesized expression-list */
     Analysed<Expression> direct_initialize(Type destination,
                                            ParenthesizedInitializer list);
+    Analysed<Expression>
+    parenthesized_array(Type type, Location at,
+                        const ScratchFrame<Expression> &values);
+    Analysed<Expression>
+    parenthesized_aggregate(Class c, Location at,
+                            const ScratchFrame<Expression> &values);
+    /* [dcl.init.aggr]/2: the elements of an aggregate class, and the type
+       of one */
+    static void class_elements(Class c, ScratchFrame<Declaration> *out);
+    static Type element_type(Declaration element);
     /* [dcl.init.list]/7: a narrowing conversion of `source`, a prvalue,
        to `destination` is an error (clang's, which analysis goes on
        after); refused only where whether `source` is a constant
@@ -214,7 +299,7 @@ class InitializationRules
     Checked check_narrowing(Type destination, Expression source);
     /* [dcl.init]/16, clang: "excess elements in scalar initializer", at
        what is initialized */
-    [[gnu::cold, gnu::noinline]] Failed excess_elements();
+    [[gnu::cold, gnu::noinline]] Failed excess_elements(Location at);
     Analysed<Expression> prvalue(Expression e);
     /* [class.copy.ctor]/14: a prvalue of class type copied from `glvalue` */
     Analysed<Expression> class_copy(Class c, Expression from);

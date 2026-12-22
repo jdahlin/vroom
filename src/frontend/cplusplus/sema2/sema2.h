@@ -28,14 +28,14 @@ class Analysis
 {
   public:
     Analysis(const SyntaxTree &tree, TokenStream &tokens, const Parser &parser,
-             int errfd, bool statistics);
+             DiagnosticConsumer &diagnostics, int errfd, bool statistics);
     ~Analysis();
     Analysis(const Analysis &) = delete;
     Analysis &operator=(const Analysis &) = delete;
     /* the translation unit's declarations in order, then, with a back
        end's unit and no error, lowering into it (lower/).  The number of
        errors */
-    uint32_t finish(Optional<cc::Context &> unit);
+    uint32_t finish(Optional<cc::Context &> unit, const char *main_path);
 
     /* after finish, with errors or not: the claims -fcxx-dump asks for
        (context/claims.cpp), each part's after a line `#cxx-dump NAME` */

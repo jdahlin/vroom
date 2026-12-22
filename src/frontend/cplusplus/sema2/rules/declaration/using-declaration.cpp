@@ -58,12 +58,6 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
         nested_name_specifier(context, written.nested_name_specifier());
     if (!region)
         return region.failure();
-    /* [namespace.udecl]/8: "A using-declaration for a class member shall
-       be a member-declaration" */
-    if (region->kind() == QualifiedRegion::Kind::Class)
-        return context.ill_formed(id, "namespace.udecl",
-                                  "using declaration cannot refer to class "
-                                  "member");
     Name name = context.name(id);
     auto found = QualifiedNameRules(context).lookup(*region, name, id);
     if (!found)
@@ -85,6 +79,13 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
                                   "no member named '{}' in '{}'", name,
                                   *region->members().owner());
     }
+    /* [namespace.udecl]/7: "A using-declaration that names a class member
+       other than an enumerator shall be a member-declaration." */
+    if (region->kind() == QualifiedRegion::Kind::Class &&
+        !found->first()->as_enumerator())
+        return context.ill_formed(id, "namespace.udecl",
+                                  "using declaration cannot refer to class "
+                                  "member");
     for (Declaration target : *found) {
         /* [namespace.udecl]/3's note: "a using-declaration cannot name a
            namespace" (clang's words) */

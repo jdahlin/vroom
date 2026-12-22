@@ -163,6 +163,9 @@ Checked DeclarationRules::template_arguments(
                template-parameter shall be a converted constant
                expression ([expr.const]) of the type of the
                template-parameter" */
+            if (type.as_class())
+                return context.not_yet(argument, "temp.arg.nontype",
+                                       "a template argument of class type");
             auto constant = InitializationRules(context).converted_constant(
                 type, *value, "non-type template argument");
             if (!constant)

@@ -133,6 +133,8 @@ struct DeclSpecifiers {
        declaration may have one (a simple-declaration's variables) */
     bool placeholder_allowed = false;
     SyntaxElement placeholder;
+    /* [dcl.type.auto.deduct]/6: its type-constraint, if any */
+    SyntaxElement type_constraint;
     /* [dcl.spec.auto]/7: the type the first declarator deduced
        (each declarator is analysed through a const view of these) */
     mutable Optional<Type> first_deduced;
@@ -177,6 +179,27 @@ struct DeferredDefault {
 
 class Substitution;
 
+/* [stmt.ranged]/1: what a for-range-declaration declares */
+struct RangeDeclaration {
+    SyntaxElement id;
+    Type type;
+    /* the type has a placeholder to deduce */
+    bool placeholder = false;
+    bool constexpr_ = false;
+};
+
+/* a variable a statement declares with an initializer it has analysed
+   already (`id` its declarator-id, empty for an instantiation's and one
+   for exposition only) */
+struct NamedDeclaration {
+    Location at;
+    SyntaxElement id;
+    Name name;
+    Type type;
+    bool placeholder = false;
+    bool constexpr_ = false;
+};
+
 class DeclarationRules
 {
   public:
@@ -187,6 +210,13 @@ class DeclarationRules
     /* [temp.inst]/3: a class template's member enumeration, instantiated */
     Checked instantiated_enumeration(Substitution &substitution,
                                      Enumeration pattern);
+    /* [stmt.pre]/4: the variable a condition declares, in the current
+       scope */
+    Analysed<Variable> condition_variable(ConditionDeclaration written);
+    Analysed<RangeDeclaration>
+    range_declaration(cplusplus::ForRangeDeclaration written);
+    Analysed<Variable> initialized_variable(const NamedDeclaration &declared,
+                                            Expression element);
     explicit DeclarationRules(Context &context) : context(context)
     {
     }
@@ -219,7 +249,7 @@ class DeclarationRules
     Checked head_constraints(syntax::TemplateHead written,
                              ScratchFrame<TemplateParameter> &parameters,
                              TemplateConstraints &constraints);
-    Checked trailing_constraint(RequiresClause clause,
+    Checked trailing_constraint(RequiresClause clause, SyntaxElement declarator,
                                 TemplateConstraints &constraints);
     Analysed<Expression> clause_expression(SyntaxElement written);
     Checked conjoin(TemplateConstraints &constraints, Expression constraint);
@@ -270,7 +300,34 @@ class DeclarationRules
     /* [temp.pre] */
     void template_declaration(syntax::TemplateDeclaration written);
     /* [dcl.name]/1: the type a type-id names */
-    Analysed<Type> type_id(SyntaxElement written);
+    /* [dcl.struct.bind]/1: a name of the identifier-list, and the bindings
+       of `names` to `initial` of the declared type (`cv auto`, or a
+       reference to it) */
+    struct BoundName {
+        Name name;
+        Location where;
+    };
+    Analysed<Type> range_bindings(cplusplus::ForRangeDeclaration written,
+                                  ScratchFrame<BoundName> *names);
+    Checked bind(Location at, Type declared, Expression initial,
+                 const VariableSpecifics &specifics,
+                 const ScratchFrame<BoundName> &names);
+    /* [dcl.type.auto.deduct]/4: U, the type that replaces the
+       placeholder, and T', the variable's type: T with U for it */
+    struct Deduction {
+        Type replacement, completed;
+    };
+    Analysed<Deduction> deduced_type(Location at, Optional<Name> variable,
+                                     Type declared, Expression initial);
+    /* [dcl.spec.auto]/3: a function's return type, deduced */
+    Analysed<Type> deduce_return(Function f, Location at,
+                                 Optional<Expression> operand);
+    Checked finish_return_deduction(Function f);
+    Checked return_deduced(Location at, Function f);
+    /* [dcl.type.decltype]/1 */
+    Type decltype_of(Expression e);
+    /* (placeholder: a trailing-return-type may have one) */
+    Analysed<Type> type_id(SyntaxElement written, bool placeholder = false);
     /* [temp.arg]: the template-arguments `written` (of
        template_argument_items) for `of`'s parameters, appended to `out`
        (`first`: the count of the first parameters' arguments, already its last) */
@@ -301,8 +358,12 @@ class DeclarationRules
                                bool composed);
     Checked return_placeholder(const DeclSpecifiers &specifiers,
                                const DeclaratorMeaning &meaning);
+    Checked placeholder_of_virtual(const DeclSpecifiers &specifiers,
+                                   const DeclaratorMeaning &meaning);
 
   private:
+    Checked only_type_specifiers(const DeclSpecifiers &specifiers,
+                                 const char *what);
     /* [dcl.spec]: the type the decl-specifier-seq specifies */
     /* (specifiers: where typedef, constexpr or consteval may appear, set
        from them) */
@@ -344,7 +405,8 @@ class DeclarationRules
     Failed exception_specification_mismatch(SyntaxElement id, Function earlier);
     Checked parameter_declaration(syntax::ParameterDeclaration written,
                                   FunctionParameters &list,
-                                  ScratchFrame<Name> &names);
+                                  ScratchFrame<Name> &names,
+                                  ParameterNames &in_scope);
     /* [dcl.fct.def.general]/2: a definition's parameters are complete */
     Checked parameters_complete(Function function);
     /* [dcl.decl]/3: one init-declarator of a declaration whose
@@ -402,21 +464,57 @@ class DeclarationRules
                                        SyntaxElement initializer);
     /* [dcl.type.decltype]/1 */
     Analysed<Type> decltype_specifier(DecltypeSpecifier written);
+    /* [ext:gnu_typeof] */
+    Analysed<Type> typeof_specifier(SyntaxElement written);
     /* [dcl.type.auto.deduct]/2.2: E, a deduced variable's initializer */
     Analysed<Expression> placeholder_initializer(SyntaxElement id,
                                                  SyntaxElement placeholder,
                                                  SyntaxElement initializer);
-    /* [dcl.type.auto.deduct]/4: U, the type that replaces the
-       placeholder, and T', the variable's type: T with U for it */
-    struct Deduction {
-        Type replacement, completed;
-    };
+    /* [dcl.struct.bind] (structured-binding.cpp) */
+    Checked structured_binding(syntax::SimpleDeclaration written);
+    template <class Written>
+    Analysed<Type> bound_names(Written written, Type type, bool constrained,
+                               ScratchFrame<BoundName> *names);
+    Variable unnamed_variable(Location at, Type type,
+                              const VariableSpecifics &specifics);
+    Analysed<Variable> array_binding_object(Location at, Type declared,
+                                            Expression initial,
+                                            const VariableSpecifics &specifics);
+    Analysed<Expression> element_of(Expression array, uint32_t i);
+    void declare_binding(BoundName name, Type type, Expression lvalue,
+                         const VariableSpecifics &specifics);
+    Checked as_many_names(Location at, Type type, uint64_t count,
+                          uint32_t names);
+    Checked bind_elements(Variable e, const VariableSpecifics &specifics,
+                          const ScratchFrame<BoundName> &names);
+    static Optional<Class> class_of_members(Class c, Optional<Class> &other);
+    Checked bind_members(Variable e, Class c,
+                         const VariableSpecifics &specifics,
+                         const ScratchFrame<BoundName> &names);
+    Checked bind_tuple(Variable e, Type type,
+                       const VariableSpecifics &specifics,
+                       const ScratchFrame<BoundName> &names);
+    Optional<Template> std_class_template(const char *name);
+    Analysed<Optional<Declaration>>
+    trait_member(Location at, const char *trait, const char *name,
+                 CheckedSpan<const TemplateArgument> arguments);
+    Analysed<Optional<uint64_t>> tuple_size(Location at, Type type);
+    Analysed<Expression> tuple_get(Expression e, uint32_t i);
+    Analysed<Type> deduced_list_type(Location at, Expression list);
+    [[gnu::cold]] Failed not_deduced(Location at, Optional<Name> variable,
+                                     Type declared, Expression initial);
+    Checked constraint_of_placeholder(SyntaxElement written, Type deduced);
     Analysed<Deduction> deduced_type(SyntaxElement id, Type declared,
-                                     Expression initial);
+                                     Expression initial)
+    {
+        return deduced_type(context.location(id), context.name(id), declared,
+                            initial);
+    }
     /* [dcl.stc]: a redeclaration of a variable */
     Analysed<Variable> variable_redeclaration(SyntaxElement id,
                                               Variable earlier, Type type,
-                                              bool static_, bool defines);
+                                              bool static_, bool defines,
+                                              bool constexpr_);
     /* [dcl.stc]/5, /8: a member's (false: refused or ill-formed) */
     Checked member_storage(StorageClassSpecifier storage, bool function);
     /* [dcl.stc]/1 */
@@ -660,8 +758,9 @@ class DeclarationRules
                         const ScratchFrame<TemplateParameter> &parameters,
                         const TemplateConstraints &constraints);
     /* [temp.over.link]/6 */
-    bool same_template_head(Template earlier,
-                            const ScratchFrame<TemplateParameter> &parameters);
+    Equivalence
+    same_template_head(Template earlier,
+                       const ScratchFrame<TemplateParameter> &parameters);
 
     /* [dcl.meaning]/1, [namespace.memdef]/2: the scope of the namespace a
        qualified declarator-id's nested-name-specifier nominates, which
@@ -703,8 +802,9 @@ class DeclarationRules
                                 FunctionParameters parameters);
     /* [class.base.init]: a constructor's ctor-initializer, if written */
     Checked ctor_initializer(Function constructor, CtorInitializer written);
-    Analysed<Type>
-    mem_initializer_class(Class of, const syntax::MemInitializerParts &parts);
+    Analysed<Declaration>
+    initialized_subobject(Class of, const syntax::MemInitializerParts &parts);
+    Checked delegation_ends(Function constructor, Class of);
     Checked mem_initializer(Class of, const syntax::MemInitializerParts &parts,
                             OwnedArray<Declaration> &initialized,
                             OwnedArray<Expression> &initializers);
@@ -721,6 +821,8 @@ class DeclarationRules
     Optional<OwnedArray<DeferredDefault> &> deferred_defaults;
     Optional<OwnedArray<MemberFunctionBody> &> deferred_bodies;
     void member_body(const MemberFunctionBody &deferred, Scope around);
+    Analysed<Type> type_of_function(Type returns,
+                                    const FunctionParameters &parameters);
     Analysed<Expression> default_argument(SyntaxElement written, Type type);
     void
     deferred_default_arguments(Class of,

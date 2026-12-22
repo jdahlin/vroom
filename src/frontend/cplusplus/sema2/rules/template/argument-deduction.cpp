@@ -11,6 +11,7 @@
  */
 #include "templates.h"
 #include "constraint-order.h"
+#include <string.h>
 #include "../../context/specializations.h"
 
 namespace cplusplus::sema2
@@ -67,6 +68,15 @@ TemplateRules::call_candidate(Template of,
            argument */
         if (i == arguments.size())
             break;
+        /* [temp.arg.explicit]/7: "Implicit conversions will be performed
+           on a function argument to convert it to the type of the
+           corresponding function parameter if the parameter type contains
+           no template-parameters that participate in template argument
+           deduction." */
+        if (!given.empty() && !participates(parameter.type, deduced)) {
+            i++;
+            continue;
+        }
         if (!deduce_from_argument(parameter.type, arguments[i], deduced))
             return Optional<Function>();
         i++;
@@ -91,9 +101,10 @@ TemplateRules::deduced_specialization(Template of,
             found.append(d.argument);
             continue;
         }
-        /* [temp.deduct]/8: invalid with the arguments before it, a
-           failure of the deduction */
+        /* [temp.deduct]/8: "If a substitution results in an invalid type
+           or expression, type deduction fails." */
         Diagnostics::Trap trap(context);
+        Restore<bool> tried(deducing, true);
         auto given = default_argument(of, k, found.span());
         if (!given && given.failure().why == Failure::Diagnosed &&
             trap.sprung()) {
@@ -206,7 +217,7 @@ Analysed<Optional<Function>> TemplateRules::declared_specialization(
        the declaration" (each parameter's type and the return type) */
     ParameterList::Iterator a = declared.begin();
     for (Parameter parameter : parameters) {
-        if (!deduce_type(parameter.type, (*a).type, deduced))
+        if (!deduce_parameter(parameter.type, (*a).type, deduced))
             return Optional<Function>();
         ++a;
     }
@@ -229,10 +240,126 @@ Analysed<Optional<Function>> TemplateRules::declared_specialization(
     return made;
 }
 
+/* [temp.deduct.call]/1: "If removing references and cv-qualifiers from P
+   gives std::initializer_list<P'> or P'[N] for some P' and N and the
+   argument is a non-empty initializer list ([dcl.init.list]), then
+   deduction is performed instead for each element of the initializer list
+   independently, taking P' as separate function template parameter types
+   P'i and the ith initializer element as the corresponding argument.  In
+   the P'[N] case, if N is a non-type template parameter, N is deduced
+   from the length of the initializer list.  Otherwise, an initializer
+   list argument causes the parameter to be considered a non-deduced
+   context" */
+bool TemplateRules::deduce_from_list(Type parameter, Expression list,
+                                     ScratchFrame<Deduced> &deduced)
+{
+    Type p = parameter;
+    if (auto reference = p.as_reference())
+        p = reference->referred();
+    Optional<Type> element;
+    if (auto array = p.as_array()) {
+        element = array->element();
+        if (array->has_dependent_bound()) {
+            /* (deduce_type's P[N] of an array of as many elements) */
+            Type of = Type::fundamental(FundamentalType::Int);
+            if (!element->is_dependent())
+                of = *element;
+            if (!list.argument_count() ||
+                !deduce_bound(*array,
+                              context.array_of(of, list.argument_count()),
+                              deduced))
+                return false;
+        }
+    } else if (auto written = p.unqualified().as_dependent_specialization()) {
+        Specialization ps = context.specialization(*written);
+        size_t length = 0;
+        const char *spelled =
+            context.spelling(Declaration(ps.of()).name(), &length);
+        if (length == 16 && !memcmp(spelled, "initializer_list", 16) &&
+            ps.argument_count() == 1 &&
+            ps.argument(0).kind == TemplateArgumentKind::Type)
+            element = context.bound_type(ps.argument(0).type);
+    }
+    if (!element)
+        return true;
+    for (Expression clause : list.arguments()) {
+        if (clause.kind() == ExpressionKind::Designated)
+            return true;
+        if (!deduce_from_argument(*element, clause, deduced))
+            return false;
+    }
+    return true;
+}
+
+/* [temp.arg.explicit]/7: whether `parameter` names a template parameter
+   that is not specified explicitly (true of a form not looked into) */
+bool TemplateRules::participates(Type parameter,
+                                 const ScratchFrame<Deduced> &deduced)
+{
+    if (!parameter.is_dependent())
+        return false;
+    if (auto array = parameter.as_array())
+        return array->has_dependent_bound() ||
+               participates(array->element(), deduced);
+    Type bare = parameter.unqualified();
+    if (auto position = bare.as_template_parameter())
+        return position->depth == depth && !deduced[position->index].explicit_;
+    if (auto pointer = bare.as_pointer())
+        return participates(pointer->pointee(), deduced);
+    if (auto reference = bare.as_reference())
+        return participates(reference->referred(), deduced);
+    if (auto name = bare.as_dependent_name())
+        return participates(name->qualifier, deduced);
+    if (auto function = bare.as_function_type()) {
+        for (Type p : function->parameter_types())
+            if (participates(p, deduced))
+                return true;
+        return participates(function->return_type(), deduced);
+    }
+    auto written = bare.as_dependent_specialization();
+    if (!written)
+        return true;
+    Specialization of = context.specialization(*written);
+    for (uint32_t i = 0; i < of.argument_count(); i++) {
+        TemplateArgument argument = of.argument(i);
+        if (argument.kind == TemplateArgumentKind::Value)
+            continue;
+        if (argument.kind == TemplateArgumentKind::Type &&
+            !participates(context.bound_type(argument.type), deduced))
+            continue;
+        if (argument.kind == TemplateArgumentKind::Expression) {
+            Expression e = context.expression(*argument.dependent);
+            if (e.kind() == ExpressionKind::TemplateParameterValue &&
+                (e.template_parameter().depth != depth ||
+                 deduced[e.template_parameter().index].explicit_))
+                continue;
+        }
+        return true;
+    }
+    return false;
+}
+
+/* [temp.deduct.type]/10: of a function declaration, a parameter type T&& (a
+   forwarding reference) where A's is an lvalue reference is adjusted to be
+   T (the function type of [temp.deduct.decl] too) */
+bool TemplateRules::deduce_parameter(Type parameter, Type argument,
+                                     ScratchFrame<Deduced> &deduced)
+{
+    auto p = parameter.as_reference();
+    auto a = argument.as_reference();
+    if (p && a && !p->is_lvalue() && a->is_lvalue() &&
+        p->referred().as_template_parameter() &&
+        p->referred().qualifiers() == CvQualifiers{})
+        return deduce_type(p->referred(), argument, deduced);
+    return deduce_type(parameter, argument, deduced);
+}
+
 /* [temp.deduct.call]/2-/4: P and A adjusted, then matched */
 bool TemplateRules::deduce_from_argument(Type parameter, Expression argument,
                                          ScratchFrame<Deduced> &deduced)
 {
+    if (argument.kind() == ExpressionKind::BracedList)
+        return deduce_from_list(parameter, argument, deduced);
     Type p = parameter;
     Type a = argument.type();
     if (auto reference = p.as_reference()) {
@@ -260,8 +387,8 @@ bool TemplateRules::deduce_from_argument(Type parameter, Expression argument,
             a = context.pointer_to(array->element());
         else if (a.as_function_type())
             a = context.pointer_to(a);
-        a = a.unqualified();
-        p = p.unqualified();
+        a = context.unqualified(a);
+        p = context.unqualified(p);
     }
     return deduce_type(p, a, deduced);
 }
@@ -341,6 +468,30 @@ bool TemplateRules::deduce_list(Specialization pattern,
     return true;
 }
 
+/* [temp.deduct.type]/8: T[i], i a non-type parameter */
+bool TemplateRules::deduce_bound(ArrayType array, Type argument,
+                                 ScratchFrame<Deduced> &deduced)
+{
+    ArrayType a = *argument.as_array();
+    if (!array.has_dependent_bound() || !a.has_bound())
+        return true;
+    Expression bound = context.expression(array.dependent_bound());
+    if (bound.kind() != ExpressionKind::TemplateParameterValue)
+        return true;
+    TemplateParameterPosition position = bound.template_parameter();
+    if (position.depth != depth)
+        return true;
+    TemplateArgument found =
+        TemplateArgument::of_value(bound.type(), a.bound());
+    Deduced earlier = deduced[position.index];
+    if (earlier.explicit_)
+        return true;
+    if (earlier.found)
+        return earlier.argument == found;
+    deduced.set(position.index, {.argument = found, .found = true});
+    return true;
+}
+
 bool TemplateRules::deduce_type(Type parameter, Type argument,
                                 ScratchFrame<Deduced> &deduced)
 {
@@ -366,6 +517,13 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         Type t = argument;
         /* (an array's cv-qualifiers are its elements', [basic.type.qualifier]/3:
            T is the array) */
+        if (argument.as_array() && parameter.qualifiers().any()) {
+            CvQualifiers p = parameter.qualifiers();
+            CvQualifiers a = argument.qualifiers();
+            t = context.qualified(context.unqualified(argument),
+                                  {.const_ = a.const_ && !p.const_,
+                                   .volatile_ = a.volatile_ && !p.volatile_});
+        }
         if (!argument.as_array() && !argument.as_reference()) {
             CvQualifiers p = parameter.qualifiers();
             CvQualifiers a = argument.qualifiers();
@@ -381,6 +539,11 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         /* /2: "if a template parameter is used only in non-deduced
            contexts ..."; [temp.deduct.call]/1: each deduction of one
            parameter must give the same argument */
+        /* (partial ordering's are dependent: each T[N] written is a type of
+           its own, [temp.over.link]/5) */
+        if (earlier.found && ordering &&
+            earlier.argument.kind == TemplateArgumentKind::Type)
+            return equivalent(earlier.argument, found) == Equivalence::Same;
         if (earlier.found)
             return earlier.argument == found;
         deduced.set(position->index, {.argument = found, .found = true});
@@ -442,24 +605,7 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
             return false;
         if (!deduce_type(array->element(), a->element(), deduced))
             return false;
-        /* [temp.deduct.type]/8: T[i], i a non-type parameter */
-        if (!array->has_dependent_bound() || !a->has_bound())
-            return true;
-        Expression bound = context.expression(array->dependent_bound());
-        if (bound.kind() != ExpressionKind::TemplateParameterValue)
-            return true;
-        TemplateParameterPosition position = bound.template_parameter();
-        if (position.depth != depth)
-            return true;
-        TemplateArgument found =
-            TemplateArgument::of_value(bound.type(), a->bound());
-        Deduced earlier = deduced[position.index];
-        if (earlier.explicit_)
-            return true;
-        if (earlier.found)
-            return earlier.argument == found;
-        deduced.set(position.index, {.argument = found, .found = true});
-        return true;
+        return deduce_bound(*array, argument, deduced);
     }
     /* /8: T(P1, ..., Pn) */
     if (auto function = bare_parameter.as_function_type()) {
@@ -507,7 +653,7 @@ bool TemplateRules::at_least_as_specialized(Template a, Template b,
     ScratchFrame<Deduced> deduced(context.scratch);
     for (uint32_t i = 0; i < b.parameter_count(); i++)
         deduced.append({});
-    Restore<uint16_t> deducing(depth, b.depth());
+    Restore<uint16_t> of_b(depth, b.depth());
     Restore<bool> partial(ordering, true);
     auto ai = as.begin();
     auto bi = bs.begin();

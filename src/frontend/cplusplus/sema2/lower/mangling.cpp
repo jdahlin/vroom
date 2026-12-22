@@ -30,6 +30,15 @@ bool Mangler::is_exempt(Declaration entity) const
     if (auto variable = entity.as_variable();
         variable && variable->specialization())
         return false;
+    /* (a structured binding declaration's variable has no name) */
+    if (auto variable = entity.as_variable();
+        variable && !variable->binding()) {
+        auto after = entity.scope().members_after(entity);
+        if (!(after.begin() == after.end()))
+            if (auto next = (*after.begin()).as_variable();
+                next && next->binding())
+                return false;
+    }
     return entity.scope().is_global() && !entity.has_internal_linkage();
 }
 
@@ -102,19 +111,6 @@ void Mangler::special_symbol(itanium::Terminal which, Class c)
     type(Type::of_class(c));
 }
 
-void Mangler::reference_temporary_symbol(Variable extending, uint32_t earlier)
-{
-    writer.write(itanium::Terminal::UnderscoreZMangledName);
-    writer.write(itanium::Terminal::GRReferenceTemporary);
-    if (auto specialization = extending.specialization())
-        name(specialization->of(), *specialization);
-    else
-        name(extending);
-    if (earlier)
-        writer.seq_id(earlier - 1);
-    writer.write(itanium::Terminal::Underscore);
-}
-
 void Mangler::type_name(Class c)
 {
     type(Type::of_class(c));
@@ -153,7 +149,7 @@ void Mangler::local_symbol(Function function, Declaration entity,
     else
         encoding(function);
     writer.write(itanium::Terminal::EEnd);
-    source_name(entity.name());
+    unqualified_name(entity);
     if (earlier)
         writer.discriminator(earlier - 1);
 }
@@ -239,7 +235,7 @@ void Mangler::specialization_encoding(Specialization specialization)
     /* [abi:mangling-type]: a constructor template's specialization
        encodes no return type */
     if (!pattern.is_constructor())
-        type(pattern.return_type());
+        type(pattern.declared_return_type());
     bare_function_type(pattern);
     /* [impl.clang]: a trailing requires-clause, Q <expression> after the
        function's type */
@@ -435,9 +431,11 @@ void Mangler::expression(Expression e)
         expression(e.operand());
         return;
     }
-    if (!encodable_expression(e) && !encodable_constraint(context, e))
-        VBUG("an expression the analysis lets into a signature has no "
-             "production");
+    if (!encodable_expression(e) && !encodable_constraint(context, e)) {
+        context.not_yet(e.where(), "abi:mangle.expression",
+                        "this expression in a mangled name");
+        return;
+    }
     static constexpr auto binary = std::to_array<itanium::OperatorName>({
         itanium::OperatorName::MlMultiply,
         itanium::OperatorName::DvDivide,
@@ -577,7 +575,13 @@ void Mangler::nested_name(Declaration entity,
         if (cv.const_)
             writer.write(itanium::Terminal::KConstQualifier);
     }
-    prefix(*entity.scope().owner());
+    auto owner = entity.scope().owner();
+    if (!owner) {
+        context.not_yet(entity.where(), "abi:mangling-scope",
+                        "a local class or enumeration in a mangled name");
+        return;
+    }
+    prefix(*owner);
     entity_name(entity, dependent);
     writer.write(itanium::Terminal::EEnd);
 }
@@ -603,6 +607,11 @@ void Mangler::prefix(Declaration enclosing)
     }
     if (substitution(enclosing))
         return;
+    if (!region.is_global() && !region.owner()) {
+        context.not_yet(enclosing.where(), "abi:mangling-scope",
+                        "a local class in a mangled name");
+        return;
+    }
     if (!region.is_global())
         prefix(*region.owner());
     entity_name(enclosing);
@@ -719,6 +728,30 @@ void Mangler::unqualified_name(Declaration entity)
        name, by its operator and (of + - * &) whether it is unary */
     if (entity.name().is_operator()) {
         writer.write(operator_name(*entity.as_function()));
+        return;
+    }
+    /* [abi:mangle.name]: "<unqualified-name> ::= DC <source-name>+ E", the
+       variable of a structured binding declaration: its bindings' names,
+       declared after it */
+    if (entity.as_variable() && !entity.as_variable()->binding()) {
+        bool bindings = false;
+        for (Declaration next : entity.scope().members_after(entity)) {
+            auto variable = next.as_variable();
+            if (!variable || !variable->binding())
+                break;
+            if (!bindings)
+                writer.write(itanium::Terminal::DCStructuredBinding);
+            bindings = true;
+            source_name(next.name());
+        }
+        if (bindings) {
+            writer.write(itanium::Terminal::EEnd);
+            return;
+        }
+    }
+    if (entity.name() == Name(0)) {
+        context.not_yet(entity.where(), "abi:mangling-unnamed",
+                        "an unnamed class or enumeration in a mangled name");
         return;
     }
     source_name(entity.name());
@@ -901,6 +934,15 @@ void Mangler::type(Type written)
 {
     CvQualifiers cv = written.qualifiers();
     bool qualified = cv.any() && !written.as_array();
+    /* [abi:mangling-builtin]: Da is auto, Dc is decltype(auto) */
+    if (written.is_placeholder() && !qualified) {
+        writer.write(itanium::Terminal::DaAutoType);
+        return;
+    }
+    if (written.is_decltype_auto() && !qualified) {
+        writer.write(itanium::Terminal::DcDecltypeAutoType);
+        return;
+    }
     if (written.form() == TypeForm::Fundamental && !qualified) {
         writer.write(builtin(written.fundamental_type()));
         return;

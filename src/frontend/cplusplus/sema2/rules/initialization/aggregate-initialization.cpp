@@ -1,0 +1,456 @@
+/*
+ * aggregate-initialization.cpp: [dcl.init.aggr] an array's or an aggregate
+ * class's elements from the clauses of a braced-init-list, in braces of
+ * their own or elided (/16), and [dcl.init.string].  Ported from
+ * sema/declaration/initializer.cpp's aggregate_elements,
+ * aggregate_class_elements and designated_elements.
+ */
+#include "initialization.h"
+#include "../../context/expression-nodes.h"
+#include "../overload/implicit-conversion-sequence.h"
+
+namespace cplusplus::sema2
+{
+
+/* an array element's position past which [ext:gnu_designated_initializers]
+   `[ index ] =` is refused: each element before it is one expression */
+static constexpr uint32_t designated_limit = 65536;
+
+/* [dcl.init.aggr]/2: the elements of a class: its direct base classes,
+   then its non-static data members, in declaration order; not its unnamed
+   bit-fields ([class.bit]/2: no members) */
+void InitializationRules::class_elements(Class c,
+                                         ScratchFrame<Declaration> *out)
+{
+    for (BaseClass base : c.bases())
+        out->append(Declaration(base.base));
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member();
+            member && !(member->bit_width() && member->name() == Name(0)))
+            out->append(d);
+}
+
+Type InitializationRules::element_type(Declaration element)
+{
+    if (auto member = element.as_data_member())
+        return member->type();
+    return Type::of_class(*element.as_class());
+}
+
+/* [dcl.init.string]/1: "An array of ordinary character type
+   ([basic.fundamental]), char8_t array, char16_t array, char32_t array,
+   or wchar_t array can be initialized by an ordinary string literal,
+   UTF-8 string literal, UTF-16 string literal, UTF-32 string literal, or
+   wide string literal, respectively" */
+bool InitializationRules::initializes_from_string(Type destination,
+                                                  Expression initializer)
+{
+    auto array = destination.as_array();
+    if (!array || initializer.kind() != ExpressionKind::StringLiteral)
+        return false;
+    Type element = array->element();
+    Type unit = initializer.type().as_array()->element();
+    if (!element.is_integral() || element.is_enumeration())
+        return false;
+    FundamentalType from = unit.unqualified().fundamental_type();
+    FundamentalType to = element.unqualified().fundamental_type();
+    if (from != FundamentalType::Char)
+        return from == to;
+    return to == FundamentalType::Char || to == FundamentalType::SignedChar ||
+           to == FundamentalType::UnsignedChar;
+}
+
+/* /1: "successive characters of the value of the string-literal
+   initialize the elements of the array"; /2: "There shall not be more
+   initializers than there are array elements"; /3: "If there are fewer
+   initializers than there are array elements, each element not explicitly
+   initialized shall be zero-initialized" */
+Analysed<Expression> InitializationRules::string_initialize(Type destination,
+                                                            Expression literal)
+{
+    ArrayType array = *destination.as_array();
+    uint32_t units = literal.type().as_array()->bound();
+    if (!array.has_bound())
+        destination = context.array_of(array.element(), units);
+    else if (units > array.bound())
+        return context.ill_formed(literal.where(), "dcl.init.string",
+                                  "initializer-string for char array is too "
+                                  "long, array size is {} but initializer has "
+                                  "size {} (including the null terminating "
+                                  "character)",
+                                  common::Int128{array.bound()},
+                                  common::Int128{units});
+    return new (context) ArrayCopy(literal, destination);
+}
+
+/* /16: "Braces can be elided in an initializer-list as follows.  If the
+   initializer-list begins with a left brace, then the succeeding
+   comma-separated list of initializer-clauses initializes the elements of
+   a subaggregate; ... If, however, the initializer-list for a subaggregate
+   does not begin with a left brace, then only enough initializer-clauses
+   from the list are taken to initialize the elements of the subaggregate;
+   any remaining initializer-clauses are left to initialize the next
+   element of the aggregate of which the current subaggregate is an
+   element."; /4.2: "Otherwise, the element is copy-initialized from the
+   corresponding initializer-clause" */
+Analysed<Expression> InitializationRules::aggregate_element(Type type,
+                                                            ListCursor &cursor)
+{
+    Expression clause = cursor.clause();
+    if (clause.kind() == ExpressionKind::Designated)
+        clause = clause.operand();
+    if (clause.kind() == ExpressionKind::BracedList) {
+        cursor.next++;
+        return list_initialize(type, clause, true);
+    }
+    if (initializes_from_string(type, clause)) {
+        cursor.next++;
+        return string_initialize(type, clause);
+    }
+    bool designated = cursor.clause().kind() == ExpressionKind::Designated;
+    auto c = type.as_class();
+    /* /16: "if the assignment-expression can initialize an element, the
+       element is initialized.  Otherwise, if the element is itself a
+       subaggregate, brace elision is assumed" */
+    bool elided = static_cast<bool>(type.as_array());
+    if (c) {
+        if (Checked made = complete(type); !made)
+            return made.failure();
+        Type source = clause.type();
+        elided = c->is_aggregate() &&
+                 !(context.unqualified(source) == Type::of_class(*c)) &&
+                 !derived_to_base(source, type);
+    }
+    if (elided && designated)
+        return context.not_yet(clause.where(), "dcl.init.aggr",
+                               "brace elision after a designator");
+    if (elided && c)
+        return aggregate_class(*c, cursor, true);
+    if (elided)
+        return aggregate_array(type, cursor, true);
+    cursor.next++;
+    if (c)
+        return copy_initialize(type, clause);
+    return list_element(type, clause);
+}
+
+/* /5: "For a non-union aggregate, each element that is not an explicitly
+   initialized element is initialized as follows: If the element has a
+   default member initializer ([class.mem]), the element is initialized
+   from that initializer.  Otherwise, if the element is not a reference,
+   the element is copy-initialized from an empty initializer list
+   ([dcl.init.list]).  Otherwise, the program is ill-formed." */
+Analysed<Expression> InitializationRules::omitted_element(Declaration element,
+                                                          Location at)
+{
+    Type type = element_type(element);
+    if (auto member = element.as_data_member()) {
+        if (auto initializer = member->default_initializer()) {
+            if (Checked used =
+                    ConstantExpressionRules(context).default_initialized(
+                        *member, context.enclosing_function());
+                !used)
+                return used.failure();
+            return *initializer;
+        }
+        if (type.as_reference()) {
+            Failed failed = context.ill_formed(
+                at, "dcl.init.aggr",
+                "reference member of type '{}' uninitialized", type);
+            context.note(member->where(), "uninitialized reference member is "
+                                          "here");
+            return failed;
+        }
+    }
+    return empty_list_initialize(type, at);
+}
+
+Analysed<Expression> InitializationRules::empty_list_initialize(Type type,
+                                                                Location at)
+{
+    ScratchFrame<Expression> none(context.scratch);
+    return list_initialize(type, new (context) BracedListNode(at, none), true);
+}
+
+/* the element of `elements` a designator names: /3.1: "the identifier in
+   each designator shall name a direct non-static data member of the
+   class" */
+Analysed<uint32_t> InitializationRules::designated_member(
+    Class c, const ScratchFrame<Declaration> &elements, Expression clause)
+{
+    DesignatedElement designator = clause.designator();
+    if (designator.array)
+        return context.ill_formed(clause.where(), "dcl.init.aggr",
+                                  "array designator cannot initialize "
+                                  "non-array type '{}'",
+                                  Type::of_class(c));
+    for (uint32_t i = 0; i < elements.size(); i++)
+        if (elements[i].as_data_member() &&
+            elements[i].name() == designator.member)
+            return i;
+    return context.ill_formed(clause.where(), "dcl.init.aggr",
+                              "field designator '{}' does not refer to any "
+                              "field in type '{}'",
+                              designator.member, Type::of_class(c));
+}
+
+/* [ext:gnu_designated_initializers] a designator names an element already
+   initialized: the later initializer is the element's, the earlier one not
+   evaluated (-Winitializer-overrides) */
+Checked InitializationRules::overridden(Expression earlier, Expression clause)
+{
+    static constexpr const char *message =
+        "initializer overrides prior initialization of this subobject";
+    if (context.is_error(DiagnosticId::SemaInitializerRepeated,
+                         clause.where())) {
+        Failed failed =
+            context.ill_formed(clause.where(), "dcl.init.aggr", message);
+        context.note(earlier.where(), "previous initialization is here");
+        return failed;
+    }
+    context.warning(clause.where(), "initializer-overrides", message);
+    context.note(earlier.where(), "previous initialization is here");
+    return done;
+}
+
+/* /3.1: "the ordered identifiers in the designators of the
+   designated-initializer-list shall form a subsequence of the ordered
+   identifiers in the direct non-static data members of T": [impl.clang] a
+   warning unless -Werror (-Wreorder-init-list), `member` being designated
+   after the later `before` */
+Checked InitializationRules::reordered(Name before, Name member,
+                                       Expression earlier, Expression clause)
+{
+    /* (clang: a substitution failure, which an overload candidate's
+       conversion is not) */
+    if (context.errors_trapped())
+        return context.not_yet(clause.where(), "dcl.init.aggr",
+                               "designators out of order in a substitution");
+    static constexpr const char *message =
+        "ISO C++ requires field designators to be specified in declaration "
+        "order; field '{}' will be initialized after field '{}'";
+    static constexpr const char *previous =
+        "previous initialization for field '{}' is here";
+    if (context.is_error(DiagnosticId::SemaDesignatorsReordered,
+                         clause.where())) {
+        Failed failed = context.ill_formed(clause.where(), "dcl.init.aggr",
+                                           message, before, member);
+        context.note(earlier.where(), previous, before);
+        return failed;
+    }
+    context.warning(clause.where(), "reorder-init-list", message, before,
+                    member);
+    context.note(earlier.where(), previous, before);
+    return done;
+}
+
+/* /3: the elements of a class from the clauses at `cursor`, in braces of
+   their own (`elided`: only as many clauses as they take) */
+Analysed<Expression>
+InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
+{
+    if (c.key() == ClassKey::Union)
+        return aggregate_union(c, cursor, elided);
+    Location at = cursor.list.where();
+    ScratchFrame<Declaration> elements(context.scratch);
+    class_elements(c, &elements);
+    /* (clang's words) */
+    if (elided && elements.empty())
+        return context.ill_formed(cursor.clause().where(), "dcl.init.aggr",
+                                  "initializer for aggregate with no elements "
+                                  "requires explicit braces");
+    ScratchFrame<Optional<Expression>> given(context.scratch);
+    for (uint32_t i = 0; i < elements.size(); i++)
+        given.append(none_value);
+    uint32_t position = 0;
+    while (!cursor.done()) {
+        Expression clause = cursor.clause();
+        if (clause.kind() == ExpressionKind::Designated) {
+            if (elided)
+                break;
+            auto named = designated_member(c, elements, clause);
+            if (!named)
+                return named.failure();
+            /* (`position` is past the clause before's) */
+            if (*named + 1 < position && given[position - 1])
+                if (Checked ordered = reordered(elements[position - 1].name(),
+                                                elements[*named].name(),
+                                                *given[position - 1], clause);
+                    !ordered)
+                    return ordered.failure();
+            position = *named;
+        }
+        if (position == elements.size())
+            break;
+        if (given[position])
+            if (Checked replaced = overridden(*given[position], clause);
+                !replaced)
+                return replaced.failure();
+        auto value =
+            aggregate_element(element_type(elements[position]), cursor);
+        if (!value)
+            return value.failure();
+        given.set(position++, Optional<Expression>(*value));
+    }
+    /* /7: "An initializer-list is ill-formed if the number of
+       initializer-clauses exceeds the number of elements of the
+       aggregate." (clang's words) */
+    if (!elided && !cursor.done())
+        return context.ill_formed(cursor.clause().where(), "dcl.init.aggr",
+                                  "excess elements in struct initializer");
+    for (uint32_t i = 0; i < elements.size(); i++) {
+        if (given[i])
+            continue;
+        auto value = omitted_element(elements[i], at);
+        if (!value)
+            return value.failure();
+        given.set(i, Optional<Expression>(*value));
+    }
+    ScratchFrame<Expression> listed(context.scratch);
+    for (uint32_t i = 0; i < elements.size(); i++)
+        listed.append(*given[i]);
+    return new (context) AggregateInitialization(at, c, listed);
+}
+
+/* /19: "When a union is initialized with an initializer list, there shall
+   not be more than one explicitly initialized element."; /5.2: "If the
+   aggregate is a union and the initializer list is empty, then if any
+   variant member has a default member initializer, that member is
+   initialized from its default member initializer; otherwise, the first
+   member of the union (if any) is copy-initialized from an empty
+   initializer list" */
+Analysed<Expression>
+InitializationRules::aggregate_union(Class c, ListCursor &cursor, bool elided)
+{
+    Location at = cursor.list.where();
+    ScratchFrame<Declaration> elements(context.scratch);
+    class_elements(c, &elements);
+    Optional<DataMember> member;
+    for (Declaration d : elements) {
+        if (!member)
+            member = d.as_data_member();
+        if (cursor.done() && d.as_data_member()->default_initializer()) {
+            member = d.as_data_member();
+            break;
+        }
+    }
+    ScratchFrame<Expression> listed(context.scratch);
+    if (cursor.done()) {
+        if (!member)
+            return new (context) AggregateInitialization(at, c, listed);
+        auto value = omitted_element(*member, at);
+        if (!value)
+            return value.failure();
+        listed.append(*value);
+        return new (context) AggregateInitialization(at, c, *member, listed);
+    }
+    Expression clause = cursor.clause();
+    if (clause.kind() == ExpressionKind::Designated) {
+        auto named = designated_member(c, elements, clause);
+        if (!named)
+            return named.failure();
+        member = elements[*named].as_data_member();
+    }
+    if (!member)
+        return context.ill_formed(clause.where(), "dcl.init.aggr",
+                                  "excess elements in union initializer");
+    auto value = aggregate_element(member->type(), cursor);
+    if (!value)
+        return value.failure();
+    if (!elided && !cursor.done())
+        return context.ill_formed(cursor.clause().where(), "dcl.init.aggr",
+                                  "excess elements in union initializer");
+    listed.append(*value);
+    return new (context) AggregateInitialization(at, c, *member, listed);
+}
+
+/* /3, /6: "An array of unknown bound initialized with a brace-enclosed
+   initializer-list containing n initializer-clauses is defined as having
+   n elements" (n of them after brace elision) */
+Analysed<Expression>
+InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
+{
+    ArrayType array = *type.as_array();
+    Type element = array.element();
+    Location at = cursor.list.where();
+    if (array.is_variable())
+        return context.not_yet(at, "ext:clang_vla",
+                               "an initialized variable length array");
+    /* (none: as many as the clauses initialize) */
+    Optional<uint32_t> bound;
+    if (array.has_bound())
+        bound = array.bound();
+    ScratchFrame<Optional<Expression>> given(context.scratch);
+    uint32_t position = 0;
+    while (!cursor.done()) {
+        Expression clause = cursor.clause();
+        uint32_t last = position;
+        if (clause.kind() == ExpressionKind::Designated) {
+            if (elided)
+                break;
+            DesignatedElement designator = clause.designator();
+            if (!designator.array)
+                return context.ill_formed(clause.where(), "dcl.init.aggr",
+                                          "field designator cannot initialize "
+                                          "a non-struct, non-union type '{}'",
+                                          type);
+            position = designator.first;
+            last = designator.last;
+            if (bound && last >= *bound)
+                return context.ill_formed(
+                    clause.where(), "dcl.init.aggr",
+                    "array designator index ({}) exceeds array bounds ({})",
+                    common::Int128{last}, common::Int128{*bound});
+            if (last >= designated_limit)
+                return context.not_yet(clause.where(), "dcl.init.aggr",
+                                       "an array designator this large");
+            /* ([ext:gnu_designated_initializers] evaluates a range's
+               initializer once) */
+            if (last > position &&
+                clause.operand().kind() != ExpressionKind::Literal)
+                return context.not_yet(clause.where(), "dcl.init.aggr",
+                                       "a range designator of an initializer "
+                                       "other than a literal");
+        }
+        if (bound && position >= *bound)
+            break;
+        auto value = aggregate_element(element, cursor);
+        if (!value)
+            return value.failure();
+        while (given.size() <= last)
+            given.append(none_value);
+        for (; position <= last; position++) {
+            if (given[position])
+                if (Checked replaced = overridden(*given[position], clause);
+                    !replaced)
+                    return replaced.failure();
+            given.set(position, Optional<Expression>(*value));
+        }
+    }
+    if (!elided && !cursor.done())
+        return context.ill_formed(cursor.clause().where(), "dcl.init.aggr",
+                                  "excess elements in array initializer");
+    if (!bound && given.empty())
+        return context.not_yet(at, "dcl.init.aggr", "an array of no elements");
+    if (!bound)
+        type = context.array_of(element, given.size());
+    /* /5: the others, each from an empty initializer list: one initializer
+       for them all */
+    bool rest = bound && given.size() < *bound;
+    bool hole = rest;
+    for (Optional<Expression> element_given : given)
+        hole = hole || !element_given;
+    Analysed<Expression> omitted(cursor.list);
+    if (hole)
+        omitted = empty_list_initialize(element, at);
+    if (!omitted)
+        return omitted.failure();
+    ScratchFrame<Expression> listed(context.scratch);
+    for (Optional<Expression> element_given : given)
+        listed.append(element_given.value_or(*omitted));
+    if (rest)
+        listed.append(*omitted);
+    return new (context) ArrayInitialization(at, type, listed);
+}
+
+} // namespace cplusplus::sema2

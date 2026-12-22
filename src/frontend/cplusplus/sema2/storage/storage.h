@@ -348,6 +348,17 @@ struct Storage {
             RequirementKind kind;
             bool noexcept_, constrained;
         };
+        /* Designated: the clause and its designator */
+        struct DesignatedClause {
+            ExpressionIndex clause;
+            DesignatedElement element;
+        };
+        /* StatementExpression: its block, and whether it is in a template
+           (whose instantiation makes it again) */
+        struct Block {
+            StatementIndex body;
+            bool templated;
+        };
         /* TemplateParameterValue: the parameter's position, packed */
         struct ParameterValue {
             uint32_t position;
@@ -358,8 +369,12 @@ struct Storage {
             StringUnits string;
             DependentOperation dependent;
             Unresolved unresolved;
+            DesignatedClause designated;
             ScopedName scoped;
             ParameterValue parameter;
+            Block block;
+            /* LabelAddress */
+            LabelIndex label;
             Requirements requires_;
             Required requirement;
             Sequenced sequenced;
@@ -393,6 +408,9 @@ struct Storage {
         /* If: [stmt.if]/2's constexpr if, its condition still
            value-dependent */
         bool constant{};
+        /* While, For: the init-statement is the condition's declaration,
+           made anew by each iteration ([stmt.while]/2) */
+        bool condition_declared{};
         Location where;
         /* Binary: the operands and the operator */
         struct Operands {
@@ -424,12 +442,28 @@ struct Storage {
                 Optional<ExpressionIndex> condition, increment;
                 StatementIndex body;
             } loop;
-            /* Case: its value in two halves, unless it is default */
+            /* Case: its value (none: default), the last of a range's, each
+               a Literal of the switch's type unless it is dependent */
             struct Labeled {
-                uint32_t low, high;
-                bool is_default;
+                Optional<ExpressionIndex> value, last;
                 StatementIndex statement;
             } labeled;
+            /* Assembly */
+            AssemblyIndex assembly;
+            /* Label, Goto, LocalLabel: the label, and the statement after
+               it */
+            struct Marked {
+                LabelIndex label;
+                Optional<StatementIndex> statement;
+            } marked;
+            /* RangeFor: the for-range-initializer, the declared variable,
+               a DeclaredValue of its type as written, and the statement */
+            struct Ranged {
+                ExpressionIndex range;
+                DeclarationIndex variable;
+                ExpressionIndex declared;
+                StatementIndex body;
+            } ranged;
             /* StaticAssert: the condition, and the node of the
                static_assert-declaration its messages are made from */
             struct Assertion {
@@ -437,16 +471,11 @@ struct Storage {
                 uint32_t written;
             } assertion;
         } payload;
-        const Payload &of(StatementKind expected) const
+        /* (of any of the kinds that share a payload) */
+        template <typename... Kinds>
+        const Payload &of(StatementKind expected, Kinds... others) const
         {
-            if (kind != expected) [[unlikely]]
-                VBUG("a statement's payload read as another kind's");
-            return payload;
-        }
-        /* of either of two kinds that share a payload */
-        const Payload &of(StatementKind expected, StatementKind or_) const
-        {
-            if (kind != expected && kind != or_) [[unlikely]]
+            if (kind != expected && (... && (kind != others))) [[unlikely]]
                 VBUG("a statement's payload read as another kind's");
             return payload;
         }
@@ -491,6 +520,32 @@ struct Storage {
         /* [namespace.def]/7: one of them is an inline namespace (its
            inline namespace set is searched with it) */
         bool inline_namespaces = false;
+        /* whether a jump may enter it */
+        ScopeEntry entry{};
+    };
+    /* [stmt.label]: a label of a function, or of a block that declares it
+       with __label__ */
+    struct LabelRecord {
+        Name name;
+        Location where;
+        /* its labeled statement's scope, and the first declaration made
+           after it; none: not met yet */
+        Optional<ScopeIndex> scope;
+        Optional<DeclarationIndex> before;
+        bool address_taken = false;
+    };
+    /* [ext:gnu_asm_statements]: AssemblyPart's */
+    struct AssemblyPartRecord {
+        AssemblyPartKind kind{};
+        Name name{0};
+        StringUnits constraint{};
+        Optional<ExpressionIndex> operand;
+        Optional<LabelIndex> label;
+    };
+    struct AssemblyRecord {
+        AssemblyForm form;
+        AssemblyPartIndex first;
+        uint32_t count = 0;
     };
     struct NamespaceRecord {
         ScopeIndex members;
@@ -507,6 +562,9 @@ struct Storage {
         Explicitly explicitly{};
         /* [class.friend]: its friends, a list through FriendRecord::next */
         Optional<FriendIndex> friends;
+        /* a member-declaration was diagnosed or refused: a member may be
+           missing */
+        bool lost_members = false;
         ClassKey key{};
         /* the MemberAccess bits of its non-static data members */
         uint8_t data_member_access = 0;
@@ -684,6 +742,9 @@ struct Storage {
     };
     struct FunctionRecord {
         StoredType return_type;
+        /* [dcl.spec.auto]/3: the declared one, with a placeholder, once
+           return_type is deduced */
+        Optional<StoredType> declared_return;
         FunctionParameters parameters, definition_parameters;
         Optional<ScopeIndex> parameter_scope;
         ConstexprKind constexpr_kind{};
@@ -768,6 +829,14 @@ struct Storage {
         /* [temp.spec]/4: of a variable template's specialization */
         Optional<SpecializationIndex> specialization;
         uint64_t value = 0;
+        /* [dcl.spec.auto]/1: the declared type of a templated variable that
+           each instantiation deduces (`type` is dependent) */
+        Optional<StoredType> placeholder;
+        /* [dcl.struct.bind]: of a structured binding, the lvalue its name
+           is (it has no object) */
+        Optional<ExpressionIndex> binding;
+        /* [basic.def]: where it is defined, when declared before */
+        Optional<Location> defined_at;
     };
     Table<ExpressionIndex, ExpressionRecord> expressions;
     Table<StatementIndex, StatementRecord> statements;
@@ -776,6 +845,10 @@ struct Storage {
     List<ExpressionIndex> expression_lists;
     Table<DeclarationIndex, DeclarationRecord> declarations;
     NameIndex names;
+    Table<LabelIndex, LabelRecord> labels;
+    Table<AssemblyIndex, AssemblyRecord> assemblies;
+    Table<AssemblyPartIndex, AssemblyPartRecord> assembly_parts;
+    LabelNames label_names;
     Table<FunctionRecordIndex, FunctionRecord> functions;
     Table<ParameterIndex, ParameterRecord> parameters;
     Table<VariableRecordIndex, VariableRecord> variables;

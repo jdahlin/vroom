@@ -188,6 +188,9 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     if (defined.key() == ClassKey::Union && initializers.size() > 1)
         return context.ill_formed(initializers[1].initializer, "class.union",
                                   "initializing multiple members of union");
+    /* (before the initializers and bodies, whose calls use them) */
+    if (!nested)
+        deferred_default_arguments(defined, defaults);
     for (DeferredInitializer deferred : initializers)
         (void)default_member_initializer(defined, deferred);
     if (nested) {
@@ -195,7 +198,6 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
             deferred_bodies->append(deferred);
         return defined;
     }
-    deferred_default_arguments(defined, defaults);
     /* [class.mem]/6: a function body is a complete-class context: analysed
        once the class is complete */
     for (MemberFunctionBody deferred : nested_bodies)
@@ -264,6 +266,13 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                 return *named;
             }
     }
+    /* [basic.scope.pdecl]/7.2: "the identifier is declared in the smallest
+       namespace or block scope that contains the declaration" */
+    Scope region = context.scope();
+    while (!declaration_alone && region.kind() != ScopeKind::Namespace &&
+           !region.is_block())
+        region = *region.enclosing();
+    EnteredScope declared_in(context, region);
     return class_named(syntax::class_key(written), written.identifier(), *key,
                        false);
 }
@@ -509,7 +518,11 @@ void DeclarationRules::member_specification(
     if (defined.key() == ClassKey::Class)
         access = MemberAccess::Private;
     bool access_written = false;
-    for (SyntaxElement e : syntax::member_specification_items(written)) {
+    for (SyntaxElement item : syntax::member_specification_items(written)) {
+        SyntaxElement e = item;
+        /* [ext:gnu_extension_keyword]: the member-declaration alone */
+        while (!e.is_token() && GnuExtensionDeclaration::accepts(e.kind()))
+            e = syntax::extended(e);
         /* (an access-specifier and its colon) */
         if (e.is_token()) {
             access_written = true;
@@ -611,8 +624,13 @@ void DeclarationRules::member_declaration(
                          .placeholder_allowed = true};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    !declarators.empty(), flags);
-    if (!type)
+    if (!type) {
+        Class of = *context.scope().owner()->as_class();
+        context.lose_member(of);
+        if (syntax::may_change_layout(written))
+            context.member_refused(of);
         return;
+    }
     /* [class.mem]/13: "The optional attribute-specifier-seq in a
        member-declaration appertains to each of the entities declared by
        the member-declarators" (none: checked here) */
@@ -746,6 +764,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         if (!not_constinit(flags))
             return;
     if (meaning->function) {
+        if (!placeholder_of_virtual(flags, *meaning))
+            return;
         auto declared = member_function(*meaning, type, flags.constexpr_,
                                         static_, virtuals);
         if (declared &&
@@ -775,6 +795,13 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
         context.ill_formed(flags.inline_, "dcl.inline",
                            "'inline' can only appear on functions and "
                            "non-local variables");
+        return;
+    }
+    /* [dcl.spec.auto]/6: "A program that uses a placeholder type in a context not
+       explicitly allowed in this subclause is ill-formed." */
+    if (type.has_placeholder()) {
+        context.ill_formed(flags.placeholder, "dcl.spec.auto",
+                           "'auto' not allowed in non-static class member");
         return;
     }
     auto member_declared = data_member(
@@ -1241,8 +1268,15 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
        user-declared constructor: none is analysed yet) */
     /* [class.mem]/5: "A member shall not be declared twice in the
        member-specification" */
-    if (context.scope().find(name))
+    if (auto previous = context.scope().find(name)) {
+        /* [basic.scope.hiding]/2: the class or enumeration of the name is
+           hidden */
+        if (previous->as_class() || previous->as_enumeration())
+            return context.not_yet(id, "basic.scope.hiding",
+                                   "a data member that hides a class or "
+                                   "enumeration of its name");
         return context.ill_formed(id, "class.mem", "a member declared twice");
+    }
     return context.declare_data_member(context.location(id), name, type,
                                        mutable_);
 }
@@ -1288,6 +1322,13 @@ void DeclarationRules::deferred_default_arguments(
                 members.append(*pattern->as_function());
         }
     }
+    /* (a friend definition's are in the class's complete-class context,
+       too) */
+    Optional<FriendIndex> cursor = of.first_friend();
+    while (auto befriended = of.next_friend(cursor))
+        if (auto function = befriended->as_function();
+            function && !function->member_of())
+            members.append(*function);
     for (Function function : members) {
         uint32_t i = 0;
         for (Parameter parameter : function.parameters()) {
@@ -1303,6 +1344,12 @@ void DeclarationRules::deferred_default_arguments(
                 if (function.scope().is_template_parameters())
                     around = function.scope();
                 EnteredScope in(context, around);
+                ParameterNames in_scope(context);
+                /* (the ones before it and its own, [basic.scope.pdecl]/1) */
+                uint32_t before = 0;
+                for (Parameter earlier : function.parameters())
+                    if (before++ <= at && earlier.name)
+                        in_scope.append(*earlier.name);
                 /* (a recovery point) */
                 if (auto value =
                         default_argument(pending.initializer, parameter.type))

@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include "../basic/qualified-lookup.h"
 #include "../../context/context.h"
 #include "../../syntax/syntax.h"
 #include <array>
@@ -74,7 +75,9 @@ class ExpressionRules
     {
         return contextually_converted(context.location(at), e);
     }
-    Failed not_contextually_bool(SyntaxElement at, Expression e);
+    Failed not_contextually_bool(Location at, Expression e);
+    /* [impl.clang]: `e` has a side effect or calls a function, which may */
+    static bool may_have_side_effects(Expression e);
 
     /* [temp.dep.expr]: the operation `form` (`op`) of `operands`, kept
        for instantiation when one of them is type-dependent; none when
@@ -99,6 +102,8 @@ class ExpressionRules
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
     friend class SpecialMemberRules;
     friend class Substitution;
+    /* [stmt.ranged]: the operators and calls it is written with */
+    friend class RangeForRules;
     /* (a constructor's call passes its arguments as a call does) */
     friend class InitializationRules;
     friend class DeclarationRules;
@@ -183,9 +188,18 @@ class ExpressionRules
                                          BinaryOperands parts);
     /* [expr.cond] */
     Analysed<Expression> conditional_operation(ConditionalOperation written);
+    Analysed<Expression> conditional_values(Location at, Location question,
+                                            Expression condition,
+                                            Expression if_true,
+                                            Expression if_false);
     Checked consider_operator(OverloadResolution &resolution,
                               TemplateRules &templates, Declaration d,
                               const ScratchFrame<Expression> &operands);
+    /* [over.match.oper]/3: whether lookup of operator@ of the operands
+       finds a function */
+    Analysed<bool>
+    has_operator_function(SyntaxElement at, PreprocessingOpOrPunc op,
+                          const ScratchFrame<Expression> &operands);
     /* [over.match.oper]: the operator `op` written at `at`, of an operand
        of class type, as the call of the operator function overload
        resolution chooses; none when there is no candidate */
@@ -262,6 +276,10 @@ class ExpressionRules
                                                 Expression operand, Type to);
     /* [expr.call] */
     Analysed<Expression> function_call(PostfixOperationCall written);
+    Expression
+    dependent_qualified_call(SyntaxElement at, SyntaxElement identifier,
+                             Name name, const QualifiedRegion &region,
+                             const ScratchFrame<Expression> &arguments);
     Expression dependent_call(SyntaxElement at, Expression callee,
                               const ScratchFrame<Expression> &arguments);
     Analysed<MemberLookup> member_lookup(PostfixOperationMemberAccess written);
@@ -286,7 +304,9 @@ class ExpressionRules
         SyntaxElement callee, Location place, Name name, Expression object,
         LookupResult found, const ScratchFrame<Expression> &arguments,
         const ScratchFrame<SyntaxElement> &written, Location closing,
-        Optional<SyntaxElement> specified = none_value, bool qualified = false);
+        Optional<SyntaxElement> specified = none_value,
+        Optional<CheckedSpan<const TemplateArgument>> substituted = none_value,
+        bool qualified = false);
     using ExplicitEnds = std::array<uint32_t, 16>;
     /* [ext:clang_type_traits]: the traits of two or more types
        (type-relations.cpp) */

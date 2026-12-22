@@ -1,0 +1,387 @@
+/*
+ * statements.cpp: the control flow of statements in the lowering
+ * (doc/PLAN-sema2.md, "Lowering"): scopes and what leaves them, labels and
+ * gotos ([stmt.label], [stmt.goto]), loops ([stmt.iter]) and switches
+ * ([stmt.switch]).
+ */
+#include "lowering.h"
+
+#include <algorithm>
+#include <ranges>
+#include "../context/restore.h"
+
+namespace cplusplus::sema2
+{
+
+using codegen::gen::FunctionBuilder;
+using codegen::gen::Scalar;
+using codegen::gen::SwitchArm;
+using codegen::gen::Value;
+
+/* the objects from `first` to `last` destroyed, the last made first, but the
+   function's result when it is returned (`result_made`) */
+void Lowering::destroy_live(uint32_t first, uint32_t last, FunctionBuilder &b,
+                            bool result_made)
+{
+    for (uint32_t i = last; i > first; i--) {
+        LiveObject object = live[i - 1];
+        if (!result_made || !object.is_result)
+            destroy_object(object, b);
+    }
+}
+
+/* [stmt.jump]/2: "On exit from a scope (however accomplished), objects with
+   automatic storage duration ... that have been constructed in that scope
+   are destroyed in the reverse order of their construction."  The scope of
+   the objects made since `mark` ends: so does it for each goto out of it to
+   a label not reached yet, which destroys them on a path of its own */
+void Lowering::end_scope(uint32_t mark, FunctionBuilder &b)
+{
+    using codegen::gen::Label;
+    if (!b.is_terminated())
+        destroy_live(mark, live.size(), b);
+    /* (each goto's mark is at most the live objects', so they are in the
+       order of their marks) */
+    if (!pending_gotos.empty() &&
+        pending_gotos[pending_gotos.size() - 1].mark > mark) {
+        Label rest = b.label();
+        bool reached = !b.is_terminated();
+        if (reached)
+            b.branch(rest);
+        for (PendingGoto &jump : std::views::reverse(pending_gotos)) {
+            if (jump.mark <= mark)
+                break;
+            b.place(jump.at);
+            destroy_live(mark, jump.mark, b);
+            jump.at = b.label();
+            jump.mark = mark;
+            b.branch(jump.at);
+        }
+        if (reached)
+            b.place(rest);
+    }
+    live.resize(mark);
+}
+
+/* (a function's body is lowered once for each of its symbols, its labels
+   new each time) */
+Lowering::LoweredLabel &Lowering::lowered_label(Label label)
+{
+    labels.resize_zeroed(context.next_label());
+    LoweredLabel &entry = labels[label.index()];
+    if (entry.function != function_serial)
+        entry = {.function = function_serial};
+    return entry;
+}
+
+/* [ext:gnu_labels_as_values]: the symbol of `label`'s address, of this
+   copy of the function */
+Symbol Lowering::label_symbol(Label label, Location at)
+{
+    /* (the two symbols of a constructor or destructor are two copies here:
+       a static table would lead from one into the other) */
+    if (lowered && lowered->is_constructor())
+        refuse(at, "ext:gnu_labels_as_values",
+               "lowering a label's address in a constructor");
+    if (lowered && lowered->name().is_destructor())
+        refuse(at, "ext:gnu_labels_as_values",
+               "lowering a label's address in a destructor");
+    return back_end.label_address(label_number(label));
+}
+
+/* the code generator's label for it, of this copy of the function */
+uint32_t Lowering::label_number(Label label)
+{
+    LoweredLabel &entry = lowered_label(label);
+    if (!entry.number) {
+        size_t length = 0;
+        const char *name = context.spelling(label.name(), &length);
+        entry.number = back_end.label(name, length);
+    }
+    return *entry.number;
+}
+
+/* [ext:gnu_statement_expressions]: the statements, then the last one's
+   value (of class type: the object `into`), and what the block made
+   destroyed after it */
+Value Lowering::statement_expression(Expression e, FunctionBuilder &b,
+                                     Optional<Value> into)
+{
+    uint32_t mark = live.size();
+    Restore<bool> inside(in_statement_expression, true);
+    Value result{};
+    Optional<Statement> last;
+    for (Statement s : e.body().statements()) {
+        if (last)
+            statement(*last, b);
+        last = s;
+    }
+    if (last && e.type().is_void())
+        statement(*last, b);
+    else if (last && into)
+        initialize_object(*last->operand(), *into, false, b);
+    else if (last)
+        result = expression(*last->operand(), b);
+    end_scope(mark, b);
+    return result;
+}
+
+/* [stmt.label]: the gotos before it that are still to reach it do; those
+   after it go to its own block */
+void Lowering::place_label(Label label, FunctionBuilder &b)
+{
+    LoweredLabel &entry = lowered_label(label);
+    entry.at = b.label();
+    entry.mark = live.size();
+    entry.placed = true;
+    uint32_t kept = 0;
+    for (PendingGoto jump : pending_gotos) {
+        if (!(jump.to == label)) {
+            pending_gotos[kept++] = jump;
+            continue;
+        }
+        /* ([stmt.dcl]/3: no jump passes an object with a destructor) */
+        if (jump.mark != live.size())
+            refuse(label.where(), "stmt.dcl",
+                   "a label past an object with a destructor");
+        b.place(jump.at);
+    }
+    pending_gotos.resize(kept);
+    b.place(entry.at);
+    /* (its address may be taken before or after here, or by a table) */
+    if (label.address_taken())
+        b.named_label(entry.at, label_symbol(label, label.where()).reference());
+}
+
+/* [stmt.goto]; [stmt.jump]/2: "Transfer out of a loop, out of a block, or
+   back past an initialized variable with automatic storage duration
+   involves the destruction of objects with automatic storage duration that
+   are in scope at the point transferred from but not at the point
+   transferred to." */
+void Lowering::goto_label(Label label, FunctionBuilder &b)
+{
+    const LoweredLabel &entry = lowered_label(label);
+    if (entry.placed) {
+        destroy_live(entry.mark, live.size(), b);
+        b.branch(entry.at);
+        return;
+    }
+    PendingGoto jump{.to = label, .at = b.label(), .mark = live.size()};
+    pending_gotos.append(jump);
+    b.branch(jump.at);
+}
+
+/* [stmt.dcl]/3: the variables of a declaration no control reaches, which a
+   jump may pass when they are not initialized: their objects alone */
+void Lowering::unreached_variables(Statement s, FunctionBuilder &b)
+{
+    for (Variable v : s.variables()) {
+        if (v.storage_duration() == StorageDuration::Static ||
+            v.initializer() || v.type().as_reference())
+            continue;
+        if (context.layout(v.type()))
+            locals[v.index()] = temporary(v.type(), b);
+    }
+}
+
+/* the value of a condition, a full-expression ([intro.execution]/5) */
+Value Lowering::condition_value(Expression condition, FunctionBuilder &b)
+{
+    uint32_t mark = live.size();
+    Value value = expression(condition, b);
+    end_full_expression(mark, b);
+    /* (one that does not return, and what follows is reached by a label) */
+    if (b.is_terminated())
+        return b.integer(vir::Type::I32, 0);
+    return value;
+}
+
+/* [stmt.while]/1, [stmt.do]/2, [stmt.for]/1: the condition tested before
+   each execution of the body (after it, of a do), a for's expression
+   evaluated after the body and before the next test; continue jumps to
+   that test or expression, break past the loop ([stmt.cont]/1,
+   [stmt.break]/1).  [stmt.while]/2: "The variable created in the condition
+   is destroyed and created with each iteration of the loop." */
+void Lowering::loop(Statement s, FunctionBuilder &b)
+{
+    using codegen::gen::Label;
+    uint32_t mark = live.size();
+    if (auto init = s.init_statement())
+        statement(*init, b);
+    uint32_t iteration = live.size();
+    Label test = b.label();
+    Label body = b.label();
+    Label advance = b.label();
+    Label exit = b.label();
+    if (s.kind() == StatementKind::Do)
+        b.branch(body);
+    b.place(test);
+    if (auto declared = s.condition_declaration())
+        statement(*declared, b);
+    if (auto condition = s.loop_condition()) {
+        Value value = condition_value(*condition, b);
+        if (failed)
+            return;
+        Label ended = exit;
+        if (live.size() > iteration)
+            ended = b.label();
+        b.branch_if(value, body, ended);
+        if (live.size() > iteration) {
+            b.place(ended);
+            destroy_live(iteration, live.size(), b);
+            b.branch(exit);
+        }
+    }
+    b.place(body);
+    jump_targets.append({.break_to = exit,
+                         .continue_to = advance,
+                         .continues = true,
+                         .break_mark = iteration,
+                         .mark = live.size()});
+    substatement(s.body(), b);
+    jump_targets.resize(jump_targets.size() - 1);
+    b.place(advance);
+    if (auto increment = s.increment()) {
+        uint32_t increment_mark = live.size();
+        discarded(*increment, b);
+        end_full_expression(increment_mark, b);
+    }
+    end_scope(iteration, b);
+    if (!b.is_terminated())
+        b.branch(test);
+    b.place(exit);
+    end_scope(mark, b);
+}
+
+/* [stmt.switch]/5: the condition evaluated, then a jump to the matching
+   case label, else to the default label, else past the statement */
+void Lowering::switch_statement(Statement s, FunctionBuilder &b)
+{
+    using codegen::gen::Label;
+    uint32_t mark = live.size();
+    if (auto init = s.init_statement())
+        statement(*init, b);
+    Expression condition = *s.loop_condition();
+    Optional<Scalar> scalar = scalar_of(condition.type());
+    if (!scalar) {
+        refuse(condition.where(), "stmt.switch", "a condition of this type");
+        return;
+    }
+    Value value = condition_value(condition, b);
+    if (failed)
+        return;
+    uint32_t bytes = codegen::gen::scalar_size(*scalar);
+    bool is_signed = codegen::gen::scalar_is_signed(*scalar);
+    Scalar selector_scalar = Scalar::I32;
+    if (bytes == 8)
+        selector_scalar = Scalar::I64;
+    Value selector = value;
+    if (*scalar != selector_scalar)
+        selector = b.convert(value, *scalar, selector_scalar);
+    uint64_t mask = ~uint64_t{0};
+    if (bytes < 8)
+        mask = (uint64_t{1} << 32) - 1;
+    Restore<uint32_t> outer_base(case_base, case_labels.size());
+    Restore<uint32_t> outer_next(case_next, case_labels.size());
+    Restore<uint32_t> outer_mark(switch_mark, live.size());
+    Label exit = b.label();
+    Label fallback = exit;
+    struct Collect {
+        OwnedArray<CaseLabel> &labels;
+        FunctionBuilder &b;
+        Label *fallback;
+        void operator()(Statement label)
+        {
+            Label at = b.label();
+            labels.append({.label = label, .at = at});
+            if (label.is_default())
+                *fallback = at;
+        }
+    };
+    Collect collect{.labels = case_labels, .b = b, .fallback = &fallback};
+    each_case(s.body(), collect);
+    OwnedArray<SwitchArm> arms;
+    for (uint32_t i = case_base; i < case_labels.size(); i++) {
+        auto first = case_labels[i].label.case_value();
+        if (!first)
+            continue;
+        uint64_t last = case_labels[i].label.case_last().value_or(*first);
+        Label target = case_labels[i].at;
+        bool is_empty = last < *first;
+        if (is_signed)
+            is_empty =
+                static_cast<int64_t>(last) < static_cast<int64_t>(*first);
+        if (is_empty)
+            continue;
+        /* (an arm's values are unsigned: a range over zero is two) */
+        uint64_t low = *first & mask;
+        uint64_t high = last & mask;
+        if (low > high) {
+            arms.append({.lo = low, .hi = mask, .target = target});
+            low = 0;
+        }
+        arms.append({.lo = low, .hi = high, .target = target});
+    }
+    std::sort(
+        arms.begin(), arms.end(),
+        [](const SwitchArm &x, const SwitchArm &y) { return x.lo < y.lo; });
+    b.switch_on(selector, fallback, arms.begin(), arms.size());
+    /* (continue is the enclosing loop's: jump_out passes this one over) */
+    jump_targets.append({.break_to = exit,
+                         .continue_to = exit,
+                         .continues = false,
+                         .break_mark = live.size(),
+                         .mark = live.size()});
+    substatement(s.body(), b);
+    jump_targets.resize(jump_targets.size() - 1);
+    case_labels.resize(case_base);
+    b.place(exit);
+    end_scope(mark, b);
+}
+
+/* [stmt.switch]/5: "control is passed to the statement following the
+   matched case label" */
+void Lowering::case_label(Statement s, FunctionBuilder &b)
+{
+    /* (a jump past the declaration of an object with a destructor would
+       destroy one never made: [stmt.dcl]/3 allows it of none) */
+    if (live.size() != switch_mark)
+        refuse(s.where(), "stmt.dcl",
+               "a case label past an object with a destructor");
+    /* (each_case collected the labels in the order they are lowered in) */
+    if (case_next >= case_labels.size() || !(case_labels[case_next].label == s))
+        VBUG("a case label out of its switch's order");
+    b.place(case_labels[case_next].at);
+    case_next++;
+    statement(s.labeled(), b);
+}
+
+/* [stmt.jump]/2: on exit from the loop's or switch's scopes, their live
+   objects are destroyed; then the jump */
+void Lowering::jump_out(bool is_break, FunctionBuilder &b)
+{
+    for (const JumpTarget &target : std::views::reverse(jump_targets)) {
+        if (!is_break && !target.continues)
+            continue;
+        if (is_break) {
+            destroy_live(target.break_mark, live.size(), b);
+            b.branch(target.break_to);
+        } else {
+            destroy_live(target.mark, live.size(), b);
+            b.branch(target.continue_to);
+        }
+        return;
+    }
+}
+
+/* [stmt.select]/2: "The substatement in a selection-statement (each
+   substatement, in the else form of the if statement) implicitly defines
+   a block scope": its objects end with it */
+void Lowering::substatement(Statement s, FunctionBuilder &b)
+{
+    uint32_t mark = live.size();
+    statement(s, b);
+    end_scope(mark, b);
+}
+
+} // namespace cplusplus::sema2

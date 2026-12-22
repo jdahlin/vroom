@@ -166,6 +166,14 @@ class Function : public Declaration
     /* [dcl.fct]/1: "function of (parameter-type-list) ... returning T":
        its return type T (no parameters yet) */
     Type return_type() const;
+    /* [dcl.spec.auto]/3, /13: the declared return type, with the
+       placeholder return_type() was deduced for; and whether it still is
+       to be deduced */
+    Type declared_return_type() const;
+    bool has_undeduced_return() const;
+    /* [temp.res]/8: a template's pattern, or a member of one's: made again
+       by each instantiation */
+    bool is_templated() const;
     /* [temp.spec]/4: the specialization it is, if one */
     Optional<Specialization> specialization() const;
     /* [temp.inst]/4: its instantiated definition's state (of a

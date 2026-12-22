@@ -75,6 +75,9 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
         return false;
     out.aggregate = true;
     if (*nontrivial) {
+        /* (Microsoft's rules not yet) */
+        if (back_end.windows())
+            return false;
         out.by_address = !result;
         out.passing = {.kind = Passing::Kind::Memory,
                        .size = layout->size,
@@ -171,18 +174,19 @@ Value Lowering::temporary(Type type, FunctionBuilder &b)
    the destination object" (a call's result is made there, [stmt.return]);
    a glvalue's copy is its bytes ([class.copy.ctor]/14: trivial) */
 void Lowering::initialize_object(Expression initializer, Value at,
-                                 FunctionBuilder &b,
+                                 bool extended, FunctionBuilder &b,
                                  Optional<BaseSubobject> base)
 {
-    ObjectLayout layout = *context.layout(initializer.type());
+    Type type = initializer.type();
+    ObjectLayout layout = *context.layout(type);
     if (initializer.kind() == ExpressionKind::Construct) {
         (void)call(initializer, b, at, base);
         return;
     }
-    Class c = *initializer.type().as_class();
+    auto c = type.as_class();
     /* [class.mi]/4: any other expression makes a complete object, whose
        virtual bases are not where the most derived object's are */
-    if (base && c.has_virtual_bases()) {
+    if (base && c->has_virtual_bases()) {
         refuse(initializer.where(), "class.base.init",
                "lowering this initializer of a base class with virtual bases");
         return;
@@ -190,22 +194,28 @@ void Lowering::initialize_object(Expression initializer, Value at,
     /* a base's tail padding may hold what comes after it
        ([abi:class-types], its nvsize) */
     if (base)
-        layout.size = c.nonvirtual_size();
+        layout.size = c->nonvirtual_size();
     if (initializer.is_call()) {
+
         (void)call(initializer, b, at);
         return;
     }
     switch (initializer.kind()) {
     case ExpressionKind::Aggregate:
-        initialize_aggregate(initializer, at, b);
+        if (type.as_array())
+            initialize_array(initializer, at, extended, b);
+        else
+            initialize_aggregate(initializer, at, extended, b);
         return;
     /* [dcl.init]/8.2: zero-initialized ([dcl.init]/6.2: each member and
        base, padding as zero bits), then default-initialized */
-    case ExpressionKind::ValueInitialize: {
+    case ExpressionKind::ValueInitialize:
         b.fill(at, layout.alignment, 0, layout.size);
-        default_initialize(c, at, b, base);
+        if (base)
+            default_initialize(*c, at, b, base);
+        else
+            default_initialize(type, at, b);
         return;
-    }
     case ExpressionKind::BitCast:
         bit_cast_object(initializer, at, b);
         return;
@@ -214,13 +224,33 @@ void Lowering::initialize_object(Expression initializer, Value at,
         copy_constant(static_cast<uint32_t>(initializer.constant()), at,
                       initializer.where(), b);
         return;
+    case ExpressionKind::StatementExpression:
+        (void)statement_expression(initializer, b, at);
+        return;
     case ExpressionKind::LvalueToRvalue: {
+        if (type.as_array()) {
+            copy_array(initializer, at, b);
+            return;
+        }
         Value from = address(initializer.operand(), b);
         /* (an empty one's byte may be another subobject's) */
-        if (!c.is_empty())
+        if (!c || !c->is_empty())
             b.copy(at, layout.alignment, from, layout.alignment, layout.size);
+        /* [class.copy.ctor]/14: the subobjects are copied; the virtual
+           table pointer is the new object's class's */
+        if (c && !base && c->is_polymorphic())
+            store_vtable_pointers(*c, at, none_value, b);
         return;
     }
+    /* [expr.comma]/1: "The type and value of the result are the type and
+       value of the right operand" */
+    case ExpressionKind::Comma:
+        discarded(initializer.left(), b);
+        initialize_object(initializer.right(), at, false, b);
+        return;
+    case ExpressionKind::Conditional:
+        initialize_conditional(initializer, at, b);
+        return;
     default:
         refuse(initializer.where(), "dcl.init",
                "lowering this initializer of an object of class type");

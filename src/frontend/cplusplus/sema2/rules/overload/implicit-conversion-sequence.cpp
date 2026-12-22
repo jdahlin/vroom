@@ -12,13 +12,12 @@
  * implicit conversion sequence is the standard conversion sequence
  * consisting of the identity conversion".
  *
- * Of the model's types: a class converts only to itself (it has no bases,
- * converting constructors or conversion functions yet, which are refused
- * where they are declared), and there are no member pointers or
- * list-initialization sequences yet.
+ * Conversion functions are refused where they are declared: a class
+ * converts to itself, its bases and by the target's constructors.
  */
 #include "implicit-conversion-sequence.h"
 #include "../class/special-members.h"
+#include "../initialization/initialization.h"
 #include "../template/templates.h"
 #include "../conversion/standard-conversions.h"
 
@@ -54,7 +53,7 @@ int form_order(Sequence::Form form)
 {
     if (form == Sequence::Form::Standard)
         return 0;
-    if (form == Sequence::Form::UserDefined)
+    if (form == Sequence::Form::User)
         return 1;
     return 2;
 }
@@ -121,6 +120,15 @@ Checked ConversionSequenceRules::complete_inspected(Type from, Type to)
         target = reference->referred().as_class();
     else
         target = to.as_class();
+    /* (a non-const lvalue reference is bound to no temporary of its class:
+       whether the argument is of a derived one is all that is asked) */
+    if (auto reference = to.as_reference(); reference &&
+                                            reference->is_lvalue() &&
+                                            !reference->referred().is_const()) {
+        if (auto source = from.as_class())
+            return TemplateRules(context).complete(*source);
+        return done;
+    }
     Optional<Class> source;
     /* (`from` may be an array, before its decay: no unqualified()) */
     if (!through_pointer)
@@ -129,13 +137,6 @@ Checked ConversionSequenceRules::complete_inspected(Type from, Type to)
         source = pointer->pointee().as_class();
     if (target && source && *target == *source)
         return done;
-    /* (no temporary is bound to a reference to a non-const class: its
-       constructors are not looked at, and a class derived from it, complete,
-       has completed it) */
-    if (auto reference = to.as_reference(); reference &&
-                                            reference->is_lvalue() &&
-                                            !reference->referred().is_const())
-        target = none_value;
     TemplateRules templates(context);
     if (target && (source || !through_pointer))
         if (Checked made = templates.complete(*target); !made)
@@ -163,17 +164,26 @@ Analysed<Sequence> ConversionSequenceRules::implicit(Expression argument,
    sequence is a derived-to-base conversion from the derived class to the
    base class" ([over.ics.scs]/3: of Conversion rank); of another type, a sequence that converts
    to a class is user-defined ([over.ics.user]: by a converting
-   constructor, not ranked yet; sema2 declares no conversion function, so
-   none converts from one).  Otherwise it is the standard conversion
+   constructor; sema2 declares no conversion function, so none converts
+   from one).  Otherwise it is the standard conversion
    sequence the conversion rules classify ([over.ics.scs]) */
 Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
                                                      Type to)
 {
     Sequence s;
     s.form = Sequence::Form::Standard;
-    to = to.unqualified();
+    to = context.unqualified(to);
     s.target = to;
+    if (argument.kind() == ExpressionKind::BracedList)
+        return list(argument, to);
     Type from = argument.type();
+    /* (an array: an element of a list's; no conversion makes one) */
+    if (to.as_array()) {
+        if (context.unqualified(from) == to ||
+            InitializationRules::initializes_from_string(to, argument))
+            return s;
+        return bad();
+    }
     if (!from.as_array())
         from = from.unqualified();
     if (from.as_class() || to.as_class()) {
@@ -184,15 +194,9 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
             s.conversion.rank = ConversionRank::Conversion;
             return s;
         }
-        if (!to.as_class())
-            return bad();
-        auto converts = has_converting_constructor(argument, *to.as_class());
-        if (!converts)
-            return converts.failure();
-        if (!*converts)
-            return bad();
-        s.form = Sequence::Form::UserDefined;
-        return s;
+        if (to.as_class() && to.as_class()->has_constructors() && user_defined)
+            return user(argument, to);
+        return bad();
     }
     if (writable_string(argument, to))
         return context.not_yet(argument.where(), "conv.qual",
@@ -220,19 +224,6 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
 {
     Type t1 = reference.referred();
     Type t2 = argument.type();
-    /* [dcl.init.ref]/5.1: bound directly (an array's so far only to the
-       same type) */
-    if (t1.as_array() && t1 == t2 && reference.is_lvalue() &&
-        argument.is_lvalue()) {
-        Sequence identity;
-        identity.form = Sequence::Form::Standard;
-        identity.reference = true;
-        identity.target = t1;
-        return identity;
-    }
-    if (t1.as_array() || t2.as_array())
-        return context.not_yet(argument.where(), "dcl.init.ref",
-                               "binding a reference to an array");
     bool rvalue_reference = !reference.is_lvalue();
     bool lvalue = argument.category() == ValueCategory::Lvalue;
     CvQualifiers cv1 = t1.qualifiers();
@@ -242,7 +233,8 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
     bool binds_rvalues = rvalue_reference || (cv1.const_ && !cv1.volatile_);
     /* [dcl.init.ref]/4: reference-related and reference-compatible (the
        same type but for cv, or T1 a base class of T2) */
-    bool related = t1.unqualified() == t2.unqualified();
+    bool related = context.unqualified(t1) == context.unqualified(t2) ||
+                   similar_arrays(context, t1, t2);
     bool to_base = !related && derived_to_base(t2, t1);
     related = related || to_base;
     bool compatible = related && within(cv2, cv1);
@@ -264,21 +256,19 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
         s.function_lvalue = function_lvalue;
     } else {
         s = {};
-        /* [dcl.init.ref]/5.4.1: a class's temporary would be made by a
-           user-defined conversion, which the model's classes have none
-           of */
-        if (binds_rvalues && !related && t1.as_class()) {
-            auto converts =
-                has_converting_constructor(argument, *t1.as_class());
-            if (!converts)
-                return converts.failure();
-            if (*converts) {
-                s.form = Sequence::Form::UserDefined;
-                return s;
-            }
+        bool from_list = argument.kind() == ExpressionKind::BracedList;
+        /* [dcl.init.list]/3.9: bound to the list's single element when that
+           is reference-related, not to a temporary */
+        if (from_list && argument.argument_count() == 1) {
+            Expression one = argument.argument(0);
+            if (one.kind() != ExpressionKind::Designated &&
+                one.kind() != ExpressionKind::BracedList &&
+                (context.unqualified(t1) == context.unqualified(one.type()) ||
+                 derived_to_base(one.type(), t1)))
+                return this->reference(one, reference);
         }
-        if (!binds_rvalues || t1.as_function_type() || t1.as_class() ||
-            t2.as_class())
+        if (!binds_rvalues || t1.as_function_type() ||
+            (t1.as_array() && !from_list))
             return bad();
         if (related && (!within(cv2, cv1) || (rvalue_reference && lvalue)))
             return bad();
@@ -290,7 +280,7 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
         if (!converted)
             return converted.failure();
         s = *converted;
-        if (s.form != Sequence::Form::Standard)
+        if (s.form == Sequence::Form::Bad)
             return s;
         s.temporary = true;
         lvalue = false;
@@ -300,57 +290,6 @@ Analysed<Sequence> ConversionSequenceRules::reference(Expression argument,
     s.binds_rvalue = !lvalue;
     s.target = t1;
     return s;
-}
-
-/* [over.match.copy]/1.1, [class.conv.ctor]/1: a constructor of `c`, not
-   explicit, takes `argument` alone, converted by no user-defined
-   conversion ([over.best.ics]/4) */
-Analysed<bool>
-ConversionSequenceRules::has_converting_constructor(Expression argument,
-                                                    Class c)
-{
-    if (nested || !c.has_constructors())
-        return false;
-    ScratchFrame<Expression> arguments(context.scratch);
-    arguments.append(argument);
-    ConversionSequenceRules ranking(context);
-    ranking.nested = true;
-    OwnedArray<Function> considered;
-    if (Checked found = SpecialMemberRules(context).inherited_specializations(
-            c, arguments, considered);
-        !found)
-        return found.failure();
-    for (Declaration d : context.lookup_in(
-             c.members(), Name::constructor_of(Declaration(c).name()))) {
-        Optional<Function> f = d.as_function();
-        if (f && SpecialMemberRules::is_inherited_specialization(*f))
-            continue;
-        if (auto t = d.as_template()) {
-            auto candidate =
-                TemplateRules(context).call_candidate(*t, arguments);
-            if (!candidate)
-                return candidate.failure();
-            f = *candidate;
-        }
-        if (f)
-            considered.append(*f);
-    }
-    for (Function f : considered) {
-        if (f.is_explicit() || f.parameters().required() > 1)
-            continue;
-        if (f.parameters().empty()) {
-            if (f.parameters().variadic())
-                return true;
-            continue;
-        }
-        auto sequence =
-            ranking.implicit(argument, (*f.parameters().begin()).type);
-        if (!sequence)
-            return sequence.failure();
-        if (sequence->form != Sequence::Form::Bad)
-            return true;
-    }
-    return false;
 }
 
 /* [dcl.init.ref]/4: "T1 is a base class of T2": class `to` a base class of
@@ -412,7 +351,36 @@ int ConversionSequenceRules::compare(const Sequence &a, const Sequence &b)
     int fb = form_order(b.form);
     if (fa != fb)
         return prefer(fa < fb, fb < fa);
-    if (a.form != Sequence::Form::Standard)
+    /* /3.1: "L1 converts to std::initializer_list<X> for some X and L2 does
+       not", "even if one of the other rules in this paragraph would
+       otherwise apply" */
+    if (a.to_initializer_list != b.to_initializer_list)
+        return prefer(a.to_initializer_list, b.to_initializer_list);
+    /* "or, if not that, L1 and L2 convert to arrays of the same element
+       type, and either the number of elements n1 initialized by L1 is less
+       than the number of elements n2 initialized by L2, or n1 = n2 and L2
+       converts to an array of unknown bound and L1 does not" */
+    auto xa = a.target.as_array();
+    auto xb = b.target.as_array();
+    if (a.listed && b.listed && xa && xb &&
+        context.unqualified(xa->element()) ==
+            context.unqualified(xb->element())) {
+        if (*a.listed != *b.listed)
+            return prefer(*a.listed < *b.listed, *b.listed < *a.listed);
+        if (xa->has_bound() != xb->has_bound())
+            return prefer(xa->has_bound(), xb->has_bound());
+    }
+    if (a.form == Sequence::Form::Standard)
+        return compare_standard(a, b);
+    /* /3.3: "User-defined conversion sequence U1 is a better conversion
+       sequence than another user-defined conversion sequence U2 if they
+       contain the same user-defined conversion function or constructor or
+       they initialize the same class in an aggregate initialization and in
+       either case the second standard conversion sequence of U1 is better
+       than the second standard conversion sequence of U2." */
+    if (a.form != Sequence::Form::User || a.ambiguous || b.ambiguous ||
+        !(a.by == b.by) ||
+        !(context.unqualified(a.target) == context.unqualified(b.target)))
         return 0;
     return compare_standard(a, b);
 }
@@ -423,9 +391,7 @@ int ConversionSequenceRules::compare(const Sequence &a, const Sequence &b)
  * "Standard conversion sequences are ordered by their ranks: an Exact Match
  * is a better conversion than a Promotion, which is a better conversion
  * than a Conversion.  Two conversion sequences with the same rank are
- * indistinguishable unless one of the following rules applies".  (The
- * rules of enumerations, /4.2, and of derived classes, /4.3 and /4.4,
- * have nothing to order in the model yet.)
+ * indistinguishable unless one of the following rules applies".
  */
 int ConversionSequenceRules::compare_standard(const Sequence &a,
                                               const Sequence &b)
@@ -438,8 +404,8 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
        (a reference binding's: the type it refers to), as since CWG2352 one
        may bind directly to a more qualified pointer type; others are told
        apart by /3.2.5 below */
-    Type ta = a.target.unqualified();
-    Type tb = b.target.unqualified();
+    Type ta = context.unqualified(a.target);
+    Type tb = context.unqualified(b.target);
     Type kept = tb;
     if (a.identity())
         kept = ta;
@@ -498,8 +464,7 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
        which the references refer are the same type except for top-level
        cv-qualifiers, and the type to which the reference initialized by
        S2 refers is more cv-qualified than the type to which the reference
-       initialized by S1 refers" (no reference to an array is bound yet,
-       whose cv-qualifiers would be its elements') */
+       initialized by S1 refers" */
     if (a.reference && b.reference && ta == tb) {
         CvQualifiers x = a.target.qualifiers();
         CvQualifiers y = b.target.qualifiers();
@@ -547,6 +512,11 @@ int ConversionSequenceRules::compare_standard(const Sequence &a,
         Type pb = tb.as_pointer()->pointee().unqualified();
         return prefer(derived_to_base(pa, pb), derived_to_base(pb, pa));
     }
+    /* /4.5: likewise the binding of a reference to B or A to an
+       expression of type C, and the conversion of C to B or A */
+    if (ka == ConversionKind::DerivedToBase &&
+        kb == ConversionKind::DerivedToBase && ta.as_class() && tb.as_class())
+        return prefer(derived_to_base(ta, tb), derived_to_base(tb, ta));
     return 0;
 }
 

@@ -199,7 +199,7 @@ ExpressionRules::member_lookup(Location op, SyntaxElement written,
                      Declaration(*class_));
         return failed;
     }
-    /* [expr.ref]/8, [class.access.base]/5: the object as one of the class
+    /* [expr.ref]/7, [class.access.base]/5: the object as one of the class
        that names the member */
     if (naming && !(Declaration(*naming) == Declaration(*class_))) {
         if (!class_->derives_from(*naming))
@@ -234,6 +234,8 @@ ExpressionRules::member_lookup(Location op, SyntaxElement written,
        id-expression does not find a member" */
     if ((found.empty() && class_->dependent_base_count()) || found.base_using())
         return dependent;
+    if (found.empty() && class_->has_lost_members())
+        return Failed{Failure::Diagnosed};
     if (found.empty())
         return context.ill_formed(member, "expr.ref",
                                   "no member named '{}' in '{}'", name,
@@ -270,6 +272,35 @@ ExpressionRules::member_expression(const MemberLookup &member)
                 member.place, *data_member, *member.object.type().as_class());
             !checked)
             return checked.failure();
+    /* /6.1: "If E2 is a static data member and the type of E2 is
+       T, then E1.E2 is an lvalue; the expression designates the named
+       member of the class"; /6.5: "If E2 is a member enumerator and the
+       type of E2 is T, the expression E1.E2 is a prvalue" (E1 evaluated
+       all the same, /1) */
+    Optional<Expression> named;
+    if (auto variable = member.found.first()->as_variable())
+        named = Expression(new (context) VariableName(member.place, *variable));
+    else if (auto enumerator = member.found.first()->as_enumerator())
+        named =
+            Expression(new (context) EnumeratorName(member.place, *enumerator));
+    if (named) {
+        /* (in an instantiation its definition's access held, [temp.res]) */
+        if (member.member)
+            if (Checked checked = AccessRules(context).accessible_found(
+                    member.member, member.found);
+                !checked)
+                return checked.failure();
+        /* (an object named, or *this, has nothing to evaluate) */
+        Expression object = member.object;
+        while (object.kind() == ExpressionKind::Member &&
+               !object.type().is_volatile())
+            object = object.object();
+        if (object.kind() == ExpressionKind::Name ||
+            (object.kind() == ExpressionKind::Indirection &&
+             object.operand().kind() == ExpressionKind::This))
+            return *named;
+        return new (context) CommaResult(member.place, member.object, *named);
+    }
     if (!data_member)
         return context.not_yet(member.place, "expr.ref",
                                "a member other than a non-static data "

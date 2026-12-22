@@ -17,6 +17,10 @@ namespace cplusplus::sema2
    class `from` */
 bool derived_to_base(Type from, Type to);
 
+/* [dcl.init.ref]/4: `t1` an array of unknown bound and `t2` an array of the
+   same elements but for cv */
+bool similar_arrays(Context &context, Type t1, Type t2);
+
 /* [impl.clang]: a string-literal converted to a pointer to
    its character type without const, which no standard conversion does and
    clang allows with a warning */
@@ -25,10 +29,10 @@ bool writable_string(Expression argument, Type to);
 struct ConversionSequence {
     /* [over.best.ics]: none (the candidate is not viable,
        [over.match.viable]/3), a standard conversion sequence, a
-       user-defined one ([over.ics.user]: by a converting constructor,
-       ranked against the others but not applied yet) or an ellipsis
-       conversion sequence ([over.ics.ellipsis]) */
-    enum class Form : uint8_t { Bad, Standard, UserDefined, Ellipsis };
+       user-defined one ([over.ics.user]: by a constructor or an
+       aggregate's initialization; the ambiguous conversion sequence too)
+       or an ellipsis conversion sequence ([over.ics.ellipsis]) */
+    enum class Form : uint8_t { Bad, Standard, User, Ellipsis };
     Form form = Form::Bad;
     /* the conversion the sequence makes and its rank, as the conversion
        rules classified it: what initialization applies to the argument
@@ -43,6 +47,14 @@ struct ConversionSequence {
     /* [dcl.init.ref]/5.4.2: the reference is bound to a temporary of the
        converted argument, not directly to it */
     bool temporary = false;
+    /* [over.ics.user]/1: the constructor (none: an aggregate initialized,
+       or an ambiguous conversion sequence) */
+    Optional<Function> by;
+    bool ambiguous = false;
+    /* [over.ics.rank]/3.1: a list converted to a std::initializer_list */
+    bool to_initializer_list = false;
+    /* ... converted to an array: how many elements it initializes */
+    Optional<uint32_t> listed;
     /* the type converted to: the parameter's, cv-unqualified, or the
        type a reference refers to */
     Type target = Type::fundamental(FundamentalType::Void);
@@ -75,8 +87,18 @@ class ConversionSequenceRules
     /* [over.ics.rank]: -1 when `a` is the better conversion sequence, 1
        when `b` is, 0 when they are indistinguishable */
     int compare(const ConversionSequence &a, const ConversionSequence &b);
+    /* [over.best.ics]/4: user-defined conversion sequences are considered */
+    bool user_defined = true;
 
   private:
+    /* [over.ics.list]: `list`, a BracedList, to `to`, no reference
+       (list-conversion-sequence.cpp) */
+    Analysed<ConversionSequence> list(Expression list, Type to);
+    Analysed<ConversionSequence> list_elements(Expression list, Type to,
+                                               Type element, bool with_empty);
+    Analysed<ConversionSequence> list_object(Expression list, Type to);
+    /* [over.ics.user]: `argument` to the class `to` by a constructor */
+    Analysed<ConversionSequence> user(Expression argument, Type to);
     Analysed<ConversionSequence> standard(Expression argument, Type to);
     Analysed<ConversionSequence> reference(Expression argument,
                                            ReferenceType reference);
@@ -85,7 +107,6 @@ class ConversionSequenceRules
     /* [conv.fctptr]/1: `from` is a pointer to a noexcept function and
        `to` the pointer to the potentially-throwing one */
     bool function_pointer_convertible(Type from, Type to);
-    Analysed<bool> has_converting_constructor(Expression argument, Class c);
     Context &context;
     /* [over.best.ics]/4: inside a user-defined conversion, where another
        is not considered */
