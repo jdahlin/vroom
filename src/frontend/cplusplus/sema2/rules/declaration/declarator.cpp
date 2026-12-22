@@ -690,7 +690,8 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     if (!constant)
         return constant.failure();
     if (!*constant)
-        return variable_length_array(context, bound, prvalue, element, declared);
+        return variable_length_array(context, bound, prvalue, element,
+                                     declared);
     common::Int128 asked =
         context.integer_of(**constant, prvalue.type().representation());
     /* [impl.clang]
