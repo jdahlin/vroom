@@ -43,6 +43,16 @@ bool BackEnd::exceptions() const
            !cc::ast_builder_exceptions_ms(&unit);
 }
 
+bool BackEnd::instruments_functions() const
+{
+    return cc::ast_builder_options(&unit)->instrument != 0;
+}
+
+bool BackEnd::zeroes_variables() const
+{
+    return cc::ast_builder_options(&unit)->autozero != 0;
+}
+
 BackEnd::ExceptionSymbols BackEnd::exception_symbols()
 {
     cc::ast_builder_exceptions_ready(&unit, true);

@@ -69,6 +69,7 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
             return checked;
     SymbolAttributes rest = effects.symbol.without_alignment();
     rest.trivial_abi = false;
+    rest.take_back(SymbolRequest::Excluded);
     if (!(rest == SymbolAttributes()))
         return no_effects(context, effects);
     SyntaxElement among = class_among;
@@ -147,6 +148,8 @@ Checked DeclarationRules::template_attributes(SyntaxElement at, Template of,
         context.set_symbol_attributes(of, asked);
     effects.symbol.no_specializations = false;
     effects.symbol.no_specializations_message = none_value;
+    /* (no explicit instantiation names a class template with its class) */
+    effects.symbol.take_back(SymbolRequest::Excluded);
     return done;
 }
 

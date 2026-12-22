@@ -365,8 +365,15 @@ Checked DeclarationRules::variable_effects(Variable variable,
                                   "thread-local variables");
     /* (an automatic variable has no symbol; register's asm label names a
        machine register) */
-    if (variable.storage_duration() != StorageDuration::Static &&
-        !(asked.without_alignment() == SymbolAttributes()))
+    bool automatic = variable.storage_duration() != StorageDuration::Static;
+    SymbolAttributes of_symbol = asked.without_alignment();
+    if (automatic)
+        of_symbol.take_back(SymbolRequest::Uninitialized);
+    else if (asked.asks(SymbolRequest::Uninitialized))
+        context.warning(context.location(effects.at), "ignored-attributes",
+                        "'uninitialized' attribute only applies to local "
+                        "variables");
+    if (automatic && !(of_symbol == SymbolAttributes()))
         return no_effects(context, effects);
     if (asked.asks_alignment()) {
         if (auto array = variable.type().as_array();

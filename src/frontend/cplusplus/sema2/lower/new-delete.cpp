@@ -497,6 +497,10 @@ void Lowering::destructor_body(const DestructorBody &body)
     Class c = body.of;
     begin_function(!destruction_throws(c));
     Value object = b.parameter(0, Scalar::Ptr);
+    lowered = none_value;
+    if (auto declared = c.destructor())
+        lowered = *declared;
+    instrument(body.symbol, b);
     vtt_value = none_value;
     if (body.deleting)
         free_object(c, object, b);

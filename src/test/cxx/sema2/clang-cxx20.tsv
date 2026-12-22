@@ -244,7 +244,7 @@ SemaCXX/atomic-auto.cpp	not-yet	dcl.type.simple
 SemaCXX/atomic-constexpr.cpp	not-yet	ext.clang
 SemaCXX/attr-annotate-ast.cpp	agree
 SemaCXX/attr-annotate.cpp	not-yet	dcl.attr.grammar
-SemaCXX/attr-exclude_from_explicit_instantiation.local-class.cpp	not-yet	dcl.attr.grammar
+SemaCXX/attr-exclude_from_explicit_instantiation.local-class.cpp	not-yet	class.local
 SemaCXX/attr-malloc_span.cpp	agree
 SemaCXX/attribute-pack-expansion.cpp	not-yet	dcl.decl
 SemaCXX/bug149071318.cpp	agree

@@ -198,9 +198,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
     /* vtable pointers stored though novtable says nobody reads them */
     hint("novtable"),
     /* Out of an instrumentation or hardening the driver refuses or vcc
-       does not have (-fsanitize, -fsplit-stack, coverage, CFI, LTO's);
-       no_instrument_function and uninitialized likewise: -fsema2 refuses
-       -finstrument-functions and -ftrivial-auto-var-init */
+       does not have (-fsanitize, -fsplit-stack, coverage, CFI, LTO's) */
     hint("no_sanitize"),
     hint("no_sanitize_address"),
     hint("no_sanitize_undefined"),
@@ -208,8 +206,6 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("no_sanitize_thread"),
     hint("no_split_stack"),
     hint("no_profile_instrument_function"),
-    hint("no_instrument_function"),
-    hint("uninitialized"),
     hint("speculative_load_hardening"),
     hint("no_speculative_load_hardening"),
     hint("cfi_canonical_jump_table"),
@@ -295,6 +291,9 @@ constexpr auto rules = std::to_array<AttributeRule>({
     request("error", SymbolRequest::CallDiagnosed),
     request("warning", SymbolRequest::CallDiagnosed),
     request("retain", SymbolRequest::Retain),
+    request("no_instrument_function", SymbolRequest::NoInstrument),
+    request("uninitialized", SymbolRequest::Uninitialized),
+    request("exclude_from_explicit_instantiation", SymbolRequest::Excluded),
     rule("tls_model", AttributeMeaning::TlsModel, vendor, anything, "",
          "ext:gnu_attributes", true),
     rule("no_specializations", AttributeMeaning::NoSpecializations, vendor,

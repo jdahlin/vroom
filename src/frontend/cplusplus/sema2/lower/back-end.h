@@ -148,6 +148,9 @@ class BackEnd
     /* [except]: exceptions unwind through this unit's functions (the
        Itanium C++ ABI's; Microsoft's are not lowered) */
     bool exceptions() const;
+    /* -finstrument-functions, -ftrivial-auto-var-init=zero */
+    bool instruments_functions() const;
+    bool zeroes_variables() const;
     /* the personality routine, __cxa_begin_catch and std::terminate */
     struct ExceptionSymbols {
         Symbol personality, begin_catch, terminate;

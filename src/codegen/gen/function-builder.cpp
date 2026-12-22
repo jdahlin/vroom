@@ -1731,6 +1731,8 @@ void FunctionBuilder::store_pieces(const Passing &p, Value address,
 
 void FunctionBuilder::return_pieces(const Passing &p, const Value *pieces)
 {
+    if (exit_hook)
+        hook(exit_hook, hooked);
     std::array<uint32_t, 5> words = {0, 0, 0, 0, 0};
     uint32_t n = 0;
     if (p.kind == Passing::Kind::Registers) {

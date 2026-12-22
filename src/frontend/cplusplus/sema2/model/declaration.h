@@ -119,10 +119,19 @@ enum class SymbolRequest : uint16_t {
     Retain = 128,
     /* Windows: defined in a DLL */
     Imported = 256,
+    /* exclude_from_explicit_instantiation: an explicit instantiation of
+       its class leaves it implicit (a class's too) */
+    Excluded = 512,
+    /* no hooks under -finstrument-functions */
+    NoInstrument = 1024,
+    /* uninitialized: a local variable -ftrivial-auto-var-init leaves alone */
+    Uninitialized = 2048,
 };
 /* those only a function takes */
-inline constexpr uint16_t function_requests =
-    static_cast<uint16_t>(~static_cast<unsigned>(SymbolRequest::Retain));
+inline constexpr uint16_t function_requests = static_cast<uint16_t>(
+    ~(static_cast<unsigned>(SymbolRequest::Retain) |
+      static_cast<unsigned>(SymbolRequest::Excluded) |
+      static_cast<unsigned>(SymbolRequest::Uninitialized)));
 
 /* [ext:gnu_attributes], [ext:gnu_asm_labels]: what a function's or
    variable's declarations ask of its symbol beyond the standard */
@@ -185,6 +194,10 @@ struct SymbolAttributes {
     bool asks(SymbolRequest request) const
     {
         return requests & static_cast<uint16_t>(request);
+    }
+    void take_back(SymbolRequest request)
+    {
+        requests &= static_cast<uint16_t>(~static_cast<unsigned>(request));
     }
     /* the attributes of another declaration of the entity added */
     void merge(const SymbolAttributes &other)
@@ -281,6 +294,8 @@ class Declaration : public Handle<DeclarationIndex>
     /* [ext:gnu_attributes]: what is asked of a function's or variable's
        symbol */
     SymbolAttributes symbol_attributes() const;
+    /* ... of it or of what it is instantiated from */
+    bool asks(SymbolRequest request) const;
     /* ... `added` to it (context/function.cpp) */
     void add_symbol_attributes(Context &context,
                                const SymbolAttributes &added) const;

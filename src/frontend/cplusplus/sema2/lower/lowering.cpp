@@ -302,6 +302,7 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     vtt_value = none_value;
     if (!parameters.empty())
         vtt_value = b.parameter(1, Scalar::Ptr);
+    instrument(member.symbol, b);
     /* [class.cdtor]/4: the destructor's own class's virtual functions */
     if (member.destructor) {
         store_vtable_pointers(member.of, *this_value, vtt_value, b);
@@ -441,6 +442,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
         vtt_value = b.parameter(1, Scalar::Ptr);
     if (passed_parameters)
         parameter_slots(f, passed, first_parameter, b);
+    instrument(symbol, b);
     /* [class.base.init]/13: a constructor initializes the bases, then the
        members, before its compound-statement */
     bool function_try = body->kind() == StatementKind::Try && member;
@@ -828,6 +830,25 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
     }
 }
 
+/* -ftrivial-auto-var-init=zero: an automatic variable whose value is not a
+   constant is zeros before its initialization, as clang does it */
+bool Lowering::zeroed_first(Variable v) const
+{
+    return back_end.zeroes_variables() &&
+           !asked_of(v).asks(SymbolRequest::Uninitialized);
+}
+
+/* ... `bytes` taken from the stack */
+Value Lowering::zeroed_allocation(Value bytes, FunctionBuilder &b)
+{
+    Value at = b.stack_allocate(bytes);
+    if (!back_end.zeroes_variables())
+        return at;
+    std::array<Value, 3> given = {at, b.integer(vir::Type::I32, 0), bytes};
+    (void)runtime_call("memset", {given.data(), 3}, Scalar::Ptr, false, b);
+    return at;
+}
+
 /* [basic.stc.auto]: a local variable's object, a slot of the frame */
 void Lowering::local_variable(Variable v, FunctionBuilder &b)
 {
@@ -860,6 +881,9 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
         else
             object = object_slot(v, b);
         locals[v.index()] = object;
+        if (auto layout = context.layout(v.type());
+            layout->size && zeroed_first(v))
+            b.fill(object, layout->alignment, 0, layout->size);
         /* [dcl.init]/7: default-initialized by the default constructor, or
            of an indeterminate value (/12) */
         if (auto initializer = v.initializer())
@@ -877,6 +901,8 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
         return;
     }
     Value slot = local_slot(v, *scalar, b);
+    if (zeroed_first(v))
+        b.fill(slot, scalar_bytes(*scalar), 0, scalar_bytes(*scalar));
     if (auto initializer = v.initializer())
         initialize(v.type(), *initializer, slot, true, b);
     end_full_expression(mark, b);
@@ -1246,7 +1272,10 @@ void Lowering::variable_length_array(Variable v, ArrayType array,
     /* ([ext:clang_vla]: the array ends with its block, or a jump past
        it) */
     live.append({.of = none_value, .at = b.stack_save()});
-    locals[v.index()] = b.stack_allocate(bytes);
+    if (zeroed_first(v))
+        locals[v.index()] = zeroed_allocation(bytes, b);
+    else
+        locals[v.index()] = b.stack_allocate(bytes);
 }
 
 /* the value an object of `type` is initialized with: a reference's is

@@ -95,6 +95,8 @@ void Specializations::explicitly(Variable v, Explicitly declared)
 
 void Specializations::instantiated_elsewhere(Declaration member)
 {
+    if (member.asks(SymbolRequest::Excluded))
+        return;
     auto from = member.instantiated_from();
     auto f = member.as_function();
     if (f && from && from->as_function() && from->as_function()->body() &&

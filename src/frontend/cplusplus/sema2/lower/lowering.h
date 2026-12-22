@@ -253,6 +253,9 @@ class Lowering
     void default_initialize(Class c, codegen::gen::Value at,
                             codegen::gen::FunctionBuilder &b,
                             Optional<BaseSubobject> base = none_value);
+    bool zeroed_first(Variable v) const;
+    codegen::gen::Value zeroed_allocation(codegen::gen::Value bytes,
+                                          codegen::gen::FunctionBuilder &b);
     void local_variable(Variable v, codegen::gen::FunctionBuilder &b);
     void variable_length_array(Variable v, ArrayType array,
                                codegen::gen::FunctionBuilder &b);
@@ -825,6 +828,9 @@ class Lowering
     Optional<BackEnd::ExceptionSymbols> exception_symbols;
     /* a function's state above and the objects', made empty for the next */
     void begin_function(bool terminates);
+    /* -finstrument-functions: the hooks around the body begun, of symbol
+       `self` */
+    void instrument(Symbol self, codegen::gen::FunctionBuilder &b);
     /* its landing pads and cleanups written, its last code */
     void finish_unwinding(codegen::gen::FunctionBuilder &b);
     /* the next call may throw (or not): where it unwinds to */

@@ -177,7 +177,7 @@ atomic-signal-fence	compiles
 atomic-type-layout	not-yet	ext.clang
 atomics.types.operations-scoped-enum	not-yet	ext.clang
 attr-assume	compiles
-attribute-clang-scoped-member	not-yet	dcl.attr.grammar
+attribute-clang-scoped-member	compiles
 attribute-lifetimebound-declarator	compiles
 attribute-minsize	compiles
 attribute-no-destroy-redeclaration	not-yet	dcl.attr.grammar
@@ -1076,7 +1076,7 @@ except.throw-pointer-and-dynamic	compiles
 except.throw-unwind	compiles
 except.throw-virtual-bases	compiles
 exception-typeinfo-without-rtti	compiles
-exclude-from-explicit-instantiation	not-yet	dcl.attr.grammar
+exclude-from-explicit-instantiation	compiles
 expl-spec-attributes	compiles
 explicit-args-pack-expansion	not-yet	expr.unary
 explicit-arguments-cover-pack	not-yet	dcl.decl
@@ -1095,7 +1095,7 @@ explicit-instantiation-member-pack	not-yet	dcl.decl
 explicit-instantiation-member-trailing-pack	not-yet	dcl.decl
 explicit-instantiation-non-deduced-parameter	compiles
 explicit-instantiation-omits-noexcept	compiles
-explicit-instantiation-virtual	not-yet	dcl.attr.grammar
+explicit-instantiation-virtual	compiles
 explicit-list-init	compiles
 explicit-operator-call-on-pointers	compiles
 explicit-operator-template	not-yet	temp.names
@@ -1276,7 +1276,7 @@ ext.gnu.overloadable-static-redecl	not-yet	dcl.attr.grammar
 ext.gnu.packed-members-and-pragma-pack	compiles
 ext.gnu.ptr-cv-attribute	compiles
 ext.gnu.scoped-attributes	not-yet	ext:gnu_attributes
-ext.gnu.static-member-visibility	not-yet	dcl.attr.grammar
+ext.gnu.static-member-visibility	compiles
 ext.gnu.tls-model-assume-aligned	compiles
 ext.gnu.typedef-lower-alignment	not-yet	ext:gnu_attributes
 ext.type-transformations-dependent	compiles
@@ -1412,7 +1412,7 @@ gnu-fallthrough	compiles
 gnu-inline-attribute	compiles
 gnu-internal-linkage-empty-parentheses	not-yet	dcl.attr.grammar
 gnu-labels-always-inline	compiles
-gnu-libcxx-attributes	not-yet	dcl.attr.grammar
+gnu-libcxx-attributes	not-yet	abi:mangle.abi-tag
 gnu-library-builtin-noexcept	compiles
 gnu-local-labels	compiles
 gnu-null	not-yet	expr.prim
@@ -1547,7 +1547,7 @@ landing-pad-callee-saved	compiles
 late-overload-after-template	compiles
 lazy-base-specialization-order	compiles
 lazy-class-instantiation	compiles
-leading-attributes	not-yet	dcl.attr.grammar
+leading-attributes	compiles
 lex.ext-floating-literal-long-double	not-yet	over.literal
 lex.ext-literal-operators-of-several-namespaces	not-yet	over.literal
 lex.ext-raw-literal-operator	not-yet	over.literal
@@ -1665,7 +1665,7 @@ member-class-template	compiles
 member-constexpr-on-demand	compiles
 member-default-arguments	compiles
 member-definition-attributes	not-yet	abi:mangle.abi-tag
-member-definition-exclude-attribute	not-yet	dcl.attr.grammar
+member-definition-exclude-attribute	compiles
 member-definition-renamed-parameters	compiles
 member-function-auto-return	compiles
 member-function-pointer-call-with-cleanup	compiles
@@ -2306,6 +2306,7 @@ sema2-anonymous-member-pointers	compiles
 sema2-anonymous-unions	compiles
 sema2-assignment	compiles
 sema2-attributes	compiles
+sema2-auto-var-init	compiles
 sema2-auto	compiles
 sema2-base-classes	compiles
 sema2-base-conversions	compiles
@@ -2375,6 +2376,7 @@ sema2-destructors	compiles
 sema2-empty-subobjects	compiles
 sema2-enumeration-ranking	compiles
 sema2-enumerations	compiles
+sema2-excluded-from-explicit-instantiation	compiles
 sema2-explicit-instantiation	compiles
 sema2-explicit-specialization-state	compiles
 sema2-explicit-specialization	compiles
@@ -2398,6 +2400,7 @@ sema2-immediate	compiles
 sema2-indirect-calls	compiles
 sema2-inline-assembly	compiles
 sema2-inline	compiles
+sema2-instrument-functions	compiles
 sema2-int128	compiles
 sema2-integer-widths	compiles
 sema2-integral-conversions	compiles
@@ -3160,8 +3163,7 @@ vir-direct-atomic-bits	compiles
 vir-direct-atomic-bool	not-yet	ext.clang
 vir-direct-atomic-complex	not-yet	dcl.type.simple
 vir-direct-attributed-calls	not-yet	dcl.attr.grammar
-vir-direct-auto-var-init	not-yet	fsema2 does not analyse -ftrivial-auto-var-init yet
-
+vir-direct-auto-var-init	compiles
 vir-direct-avx-class	compiles
 vir-direct-avx-values	compiles
 vir-direct-bit-counts	compiles
@@ -3212,8 +3214,7 @@ vir-direct-half-union	not-yet	conv.double
 vir-direct-handlers	compiles
 vir-direct-initializer-conditional	compiles
 vir-direct-inlined-labels	compiles
-vir-direct-instrument	not-yet	fsema2 does not analyse -finstrument-functions yet
-
+vir-direct-instrument	compiles
 vir-direct-ldexp-builtins	not-yet	conv.double
 vir-direct-library-calls	compiles
 vir-direct-long-double-unsigned	not-yet	conv.double

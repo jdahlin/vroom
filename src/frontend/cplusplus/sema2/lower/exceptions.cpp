@@ -59,6 +59,17 @@ void Lowering::begin_function(bool terminates)
     failed = false;
 }
 
+/* ([impl.clang]: of every function with a declaration, implicit ones too) */
+void Lowering::instrument(Symbol self, FunctionBuilder &b)
+{
+    if (!back_end.instruments_functions() ||
+        (lowered && asked_of(*lowered).asks(SymbolRequest::NoInstrument)))
+        return;
+    b.instrument(runtime_function("__cyg_profile_func_enter").reference(),
+                 runtime_function("__cyg_profile_func_exit").reference(),
+                 self.reference());
+}
+
 Symbol Lowering::runtime_function(const char *name)
 {
     for (const RuntimeSymbol &made : runtime_symbols)

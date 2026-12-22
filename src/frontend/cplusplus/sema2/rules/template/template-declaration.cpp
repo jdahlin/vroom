@@ -407,6 +407,16 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
     }
     Specializations published(context);
     for (Declaration member : c.members()) {
+        /* [ext:gnu_attributes]: left implicit; a virtual one the class's
+           table needs */
+        if (member.asks(SymbolRequest::Excluded)) {
+            auto f = member.as_function();
+            if (!definition || !f || !f->is_virtual() || f->is_pure())
+                continue;
+            if (Checked defined = templates.define(*f); !defined)
+                return defined.failure();
+            continue;
+        }
         if (auto v = member.as_variable())
             if (Checked made = explicitly_instantiated_member(*v, definition);
                 !made)

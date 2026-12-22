@@ -1210,6 +1210,14 @@ SymbolAttributes Declaration::symbol_attributes() const
     return home->symbol_attributes[*asked];
 }
 
+bool Declaration::asks(SymbolRequest request) const
+{
+    bool asked = symbol_attributes().asks(request);
+    if (auto from = instantiated_from())
+        asked = asked || from->symbol_attributes().asks(request);
+    return asked;
+}
+
 bool Function::is_noreturn() const
 {
     return record().noreturn_;
