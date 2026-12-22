@@ -794,8 +794,9 @@ class Context : public Diagnostics
        its declaration with the class's arguments substituted */
     Template declare_member_template(Location at, Name name, Template from,
                                      Optional<Declaration> pattern);
-    /* ... its own `parameters`, where their types name the class's */
-    void member_template_parameters(
+    /* ... its own `parameters`, where their types name the class's; a
+       template a friend declared first takes its declaration's */
+    void replace_template_parameters(
         Template declared, const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.explicit]/2: the functions explicit instantiation definitions
        and explicit specializations define, and the classes explicit

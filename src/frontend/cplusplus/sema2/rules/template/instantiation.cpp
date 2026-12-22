@@ -2025,7 +2025,7 @@ Checked TemplateRules::member_parameters(Substitution &substitution,
         }
         parameters.append(parameter);
     }
-    context.member_template_parameters(declared, parameters);
+    context.replace_template_parameters(declared, parameters);
     return done;
 }
 

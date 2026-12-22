@@ -1265,7 +1265,7 @@ Optional<Template> Context::friend_template(Scope region, Name name,
     return found;
 }
 
-void Context::member_template_parameters(
+void Context::replace_template_parameters(
     Template declared, const ScratchFrame<TemplateParameter> &parameters)
 {
     storage

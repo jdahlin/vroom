@@ -1970,11 +1970,13 @@ Analysed<Template> DeclarationRules::template_named(
     Scope around = *context.scope().enclosing();
     auto previous = around.find(name);
     /* (declared by a friend declaration only: visible from here) */
+    bool was_hidden = false;
     if (!previous)
         if (auto befriended =
                 context.friend_template(around, name, templated)) {
             context.reveal(*befriended);
             previous = Declaration(*befriended);
+            was_hidden = true;
         }
     if (!previous) {
         if (Checked checked = defaults_in_order(parameters); !checked)
@@ -2032,6 +2034,11 @@ Analysed<Template> DeclarationRules::template_named(
     }
     if (Checked checked = defaults_in_order(parameters, *earlier); !checked)
         return checked.failure();
+    /* [temp.friend]/1: a friend declaration in a class template wrote its
+       parameters at that template's depth: the ones written here are the
+       template's */
+    if (was_hidden)
+        context.replace_template_parameters(*earlier, parameters);
     context.redeclare_template(*earlier, parameters, definition);
     context.access_as = *earlier;
     return *earlier;
