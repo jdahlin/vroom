@@ -1297,46 +1297,46 @@ sema/basic/literal-types.cpp:SemanticAnalysis::literal_class	116	declarations-lo
 sema/basic/literal-types.cpp:SemanticAnalysis::literal_type	15	declarations-lookup	unclassified
 sema/basic/literal-types.cpp:SemanticAnalysis::subobject_default_constexpr	26	declarations-lookup	unclassified
 sema/basic/literal-types.cpp:both	8	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::all_past_horizon	10	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::ambiguous_member_name	9	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::argument_dependent_lookup	102	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::associated_namespaces	22	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::associated_with	163	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::common_namespace	7	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::declaration_visible	17	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::declared_around	13	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::declared_in	48	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::declared_in_scope_of	9	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::declaring_token	8	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::found_also	46	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::hide_type_by_using	15	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::in_hidden_code	6	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::is_namespace	4	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::lookup	4	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::lookup_in_namespace	68	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::lookup_qualified	9	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::lookup_unqualified	8	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::lookup_unqualified_chain	354	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::make_held_name	8	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::mark_unknown	9	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::named_by_elaborated_specifier	37	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::nested_name_specifier	406	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::note_binding	45	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::note_chosen	32	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::note_held	10	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::note_hidden	16	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::note_unknown_scope	9	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::note_visibility	25	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::proven_member_ambiguity	10	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::qualified_found	65	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::renamed_parameter	34	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::std_scope	9	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::undefined_specialization	15	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::unknown_name_subclause(Optional<sema::Declared>, const char *)	13	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::unknown_name_subclause(const LookupResult &, const char *)	8	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::unknown_scope_subclause	6	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::unqualified_found	8	declarations-lookup	unclassified
-sema/basic/name-lookup.cpp:SemanticAnalysis::using_hidden_type_of	13	declarations-lookup	unclassified
+sema/basic/name-lookup.cpp:SemanticAnalysis::all_past_horizon	10	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::ambiguous_member_name	9	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::argument_dependent_lookup	102	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::associated_namespaces	22	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::associated_with	163	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::common_namespace	7	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::declaration_visible	17	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::declared_around	13	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::declared_in	48	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::declared_in_scope_of	9	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::declaring_token	8	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::found_also	46	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::hide_type_by_using	15	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::in_hidden_code	6	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::is_namespace	4	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::lookup	4	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::lookup_in_namespace	68	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::lookup_qualified	9	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::lookup_unqualified	8	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::lookup_unqualified_chain	354	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::make_held_name	8	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::mark_unknown	9	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::named_by_elaborated_specifier	37	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::nested_name_specifier	406	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::note_binding	45	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::note_chosen	32	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::note_held	10	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::note_hidden	16	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::note_unknown_scope	9	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::note_visibility	25	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::proven_member_ambiguity	10	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::qualified_found	65	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::renamed_parameter	34	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::std_scope	9	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::undefined_specialization	15	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::unknown_name_subclause(Optional<sema::Declared>, const char *)	13	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::unknown_name_subclause(const LookupResult &, const char *)	8	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::unknown_scope_subclause	6	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::unqualified_found	8	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
+sema/basic/name-lookup.cpp:SemanticAnalysis::using_hidden_type_of	13	declarations-lookup	partial	rules/basic/name-lookup.cpp	also qualified-lookup.cpp and argument-dependent-lookup.cpp, some names and qualifiers refused; judged by file, not by function
 sema/basic/translation-unit.cpp:SemanticAnalysis::UnitLocalQuery::UnitLocalQuery	5	declarations-lookup	unclassified
 sema/basic/translation-unit.cpp:SemanticAnalysis::UnitLocalQuery::~UnitLocalQuery	8	declarations-lookup	unclassified
 sema/basic/translation-unit.cpp:SemanticAnalysis::another_function_version	26	declarations-lookup	unclassified
