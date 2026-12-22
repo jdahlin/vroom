@@ -415,8 +415,8 @@ class TemplateRules
        arguments */
     Checked instantiate_explicit(Substitution &substitution, Function pattern,
                                  Function made);
+    Checked instantiate_using_enums(Class pattern);
     /* [dcl.align]: `made`, an entity of `type`, aligned as `pattern` */
-    Checked instantiate_using_enums(Substitution &substitution, Class pattern);
     Checked instantiate_alignment(Substitution &substitution,
                                   Declaration pattern, Declaration made,
                                   Type type);

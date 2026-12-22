@@ -625,7 +625,6 @@ void Mangler::template_arg(TemplateArgument argument, bool exact)
     case TemplateArgumentKind::Template:
         template_name(context.named_template(argument));
         return;
-    /* (its <nested-name>) */
     /* [impl.clang]: an <unresolved-name>, sr <type> <source-name> */
     case TemplateArgumentKind::DependentTemplate: {
         Type member = context.bound_type(argument.type);

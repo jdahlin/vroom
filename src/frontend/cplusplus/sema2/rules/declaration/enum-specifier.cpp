@@ -326,6 +326,8 @@ Checked DeclarationRules::instantiated_enumerators(Substitution &substitution,
         }
         auto declared =
             definition.declare(from.where(), from.name(), initializer, at);
+        if (!declared)
+            return declared.failure();
         if (!made.is_scoped())
             context.member_accessed(*declared, member.member_access(),
                                     member.access_written());
@@ -1061,6 +1063,12 @@ DeclarationRules::using_enum_declaration(UsingEnumDeclaration written,
     SyntaxElement id = syntax::elaborated_enum_parts(specifier).identifier;
     if (!id)
         id = SyntaxElement(specifier);
+    /* [enum.udecl]/1: "The elaborated-enum-specifier shall not name a
+       dependent type": a template's own enumeration is one,
+       [temp.dep.type]/9 */
+    if (Declaration(*named).scope().is_templated())
+        return context.ill_formed(id, "enum.udecl",
+                                  "using-enum cannot name a dependent type");
     if (Checked made = TemplateRules(context).define(*named); !made)
         return made;
     if (!named->is_defined()) {

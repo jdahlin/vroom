@@ -18,3 +18,6 @@ sema2-enum-ill-formed.cpp:32:12: error: enumeration 'Opaque' is incomplete [enum
 sema2-enum-ill-formed.cpp:31:6: note: declared here
 sema2-enum-ill-formed.cpp:33:12: error: 'T' (aka 'int') is not an enumerated type [enum.udecl]
 sema2-enum-ill-formed.cpp:36:28: error: conversion from 'double' to 'int' is not allowed in a converted constant expression [expr.const]
+sema2-enum-ill-formed.cpp:43:16: error: using-enum cannot name a dependent type [enum.udecl]
+sema2-enum-ill-formed.cpp:48:16: error: using-enum cannot name a dependent type [enum.udecl]
+sema2-enum-ill-formed.cpp:53:30: error: enumerator value evaluates to 300, which cannot be narrowed to type 'unsigned char' [dcl.init.list]

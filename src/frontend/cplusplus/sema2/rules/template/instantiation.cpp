@@ -1468,9 +1468,8 @@ Checked TemplateRules::destructor_selected(Substitution &substitution,
 }
 
 /* [temp.inst]/3, [enum.udecl]/2: the class's using-enum-declarations, of
-   the specialization's enumerations */
-Checked TemplateRules::instantiate_using_enums(Substitution &substitution,
-                                               Class pattern)
+   enumerations outside the template ([enum.udecl]/1) */
+Checked TemplateRules::instantiate_using_enums(Class pattern)
 {
     DeclarationIndex of = pattern.members().owner()->index();
     /* (copied: an instantiation may append) */
@@ -1479,11 +1478,7 @@ Checked TemplateRules::instantiate_using_enums(Substitution &substitution,
         if (written.of == of)
             own.append(written);
     for (const Context::ClassUsingEnum &written : own) {
-        auto mapped =
-            substitution.declaration(context.declaration(written.enumeration));
-        /* (none: an enumeration of outside the template) */
-        Declaration enumeration =
-            mapped.value_or(context.declaration(written.enumeration));
+        Declaration enumeration = context.declaration(written.enumeration);
         if (Checked used = DeclarationRules(context).enumerators_used(
                 *enumeration.as_enumeration(), written.at,
                 DeclarationRules::MemberAccessGiven{
@@ -1600,8 +1595,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
                 !checked)
                 return checked.failure();
         }
-        if (Checked used = instantiate_using_enums(substitution, pattern);
-            !used)
+        if (Checked used = instantiate_using_enums(pattern); !used)
             return used.failure();
     }
     if (pattern.destructor())

@@ -882,10 +882,10 @@ class Context : public Diagnostics
     void pattern_enumerator(Enumerator declared,
                             Optional<Expression> initializer, bool dependent,
                             bool fixed);
-    /* [dcl.enum]/5: the enumeration is complete at its closing brace, of
-       what `completed` says */
     /* [dcl.enum]/5: a fixed underlying type that depends */
     void depend_on_base(Enumeration of, Type base);
+    /* [dcl.enum]/5: the enumeration is complete at its closing brace, of
+       what `completed` says */
     void define_enumeration(Enumeration defined,
                             const EnumerationCompletion &completed);
     /* [class.mem]: a non-static data member of the current class */
