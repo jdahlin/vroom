@@ -252,7 +252,9 @@ void Lowering::scope(Scope region, bool functions)
                             v->constant_state() == ConstantState::Constant;
             bool where_used =
                 v->has_internal_linkage() ||
-                (constant && (is_inline_variable(*v) || v->specialization()));
+                (constant && (is_inline_variable(*v) || v->specialization() ||
+                              (v->instantiated_from() &&
+                               v->explicitly() == Explicitly::No)));
             if (where_used && v->symbol_attributes().used)
                 where_used = false;
             if (!functions && !where_used)
