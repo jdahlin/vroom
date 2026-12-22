@@ -14,11 +14,6 @@
 namespace cplusplus::sema2
 {
 
-static bool is_template_id(SyntaxElement id)
-{
-    return !id.is_token() && id.kind() == SyntaxKind::SimpleTemplateId;
-}
-
 /* the type `meaning` declares, complete where its definition needs it
    ([basic.def]/5) and const of a constexpr one ([dcl.constexpr]/10) */
 Checked DeclarationRules::template_variable_type(

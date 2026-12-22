@@ -125,7 +125,7 @@ CXX/drs/cwg787.cpp	agree
 CXX/drs/cwg7xx.cpp	not-yet	temp.expl.spec
 CXX/drs/cwg8xx.cpp	not-yet	module.interface
 CXX/drs/cwg98.cpp	agree
-CXX/drs/cwg9xx.cpp	not-yet	temp.expl.spec
+CXX/drs/cwg9xx.cpp	not-yet	dcl.meaning
 CXX/except/except.spec/p11-2a.cpp	not-yet	class.compare.default
 CXX/except/except.spec/p11-2a.cpp#2	not-yet	class.compare.default
 CXX/expr/expr.arith.conv/p2.cpp	agree
@@ -306,11 +306,11 @@ SemaCXX/constrained-special-member-functions.cpp	agree
 SemaCXX/conversion-function.cpp	not-parsed
 SemaCXX/copy-initialization.cpp	not-yet	over.match.copy
 SemaCXX/coreturn-eh.cpp	agree
-SemaCXX/coreturn.cpp	not-yet	temp.expl.spec
+SemaCXX/coreturn.cpp	not-yet	dcl.fct.def.coroutine
 SemaCXX/coro-lifetimebound.cpp	not-yet	dcl.attr.grammar
 SemaCXX/coro-return-type-and-wrapper.cpp	not-yet	dcl.attr.grammar
-SemaCXX/coroutine-alloc-2.cpp	not-yet	temp.expl.spec
-SemaCXX/coroutine-alloc-3.cpp	not-yet	temp.expl.spec
+SemaCXX/coroutine-alloc-2.cpp	agree
+SemaCXX/coroutine-alloc-3.cpp	agree
 SemaCXX/coroutine-alloc-4.cpp	agree
 SemaCXX/coroutine-allocs.cpp	agree
 SemaCXX/coroutine-builtins.cpp	not-yet	lex.name
@@ -323,7 +323,7 @@ SemaCXX/coroutine-no-valid-dealloc.cpp	agree
 SemaCXX/coroutine-noreturn.cpp	agree
 SemaCXX/coroutine-promise-ctor.cpp	agree
 SemaCXX/coroutine-rvo.cpp	agree
-SemaCXX/coroutine-seh.cpp	not-yet	temp.expl.spec
+SemaCXX/coroutine-seh.cpp	not-yet	stmt.block
 SemaCXX/coroutine-traits-undefined-template.cpp	agree
 SemaCXX/coroutine-unevaluate.cpp	not-yet	stmt.pre
 SemaCXX/coroutine-unhandled_exception-warning.cpp	not-parsed
@@ -331,7 +331,7 @@ SemaCXX/coroutine-unhandled_exception-warning.cpp#2	not-parsed
 SemaCXX/coroutine-uninitialized-warning-crash.cpp	not-yet	dcl.fct.def.coroutine
 SemaCXX/coroutine-unreachable-warning.cpp	agree
 SemaCXX/coroutine-vla.cpp	agree
-SemaCXX/coroutine-win32x86.cpp	not-yet	temp.expl.spec
+SemaCXX/coroutine-win32x86.cpp	agree
 SemaCXX/coroutine_handle-address-return-type.cpp	agree
 SemaCXX/coroutines.cpp	not-parsed
 SemaCXX/coroutines.cpp#2	not-parsed
@@ -373,7 +373,7 @@ SemaCXX/cxx2a-consteval-default-params.cpp	not-yet	expr.const
 SemaCXX/cxx2a-consteval.cpp	not-parsed
 SemaCXX/cxx2a-constexpr-dynalloc-limits.cpp	not-yet	expr.const
 SemaCXX/cxx2a-constexpr-dynalloc.cpp	not-yet	lex.name
-SemaCXX/cxx2a-constexpr-dynalloc.cpp#2	not-yet	temp.expl.spec
+SemaCXX/cxx2a-constexpr-dynalloc.cpp#2	not-yet	expr.const
 SemaCXX/cxx2a-destroying-delete.cpp	not-yet	namespace.udecl
 SemaCXX/cxx2a-explicit-bool-deferred.cpp	not-yet	dcl.fct.spec
 SemaCXX/cxx2a-explicit-bool.cpp	not-parsed
@@ -640,7 +640,7 @@ SemaTemplate/fun-template-def.cpp	not-yet	ext:gnu_alignof_expression
 SemaTemplate/generic-lambda.cpp	not-yet	dcl.spec.auto
 SemaTemplate/gh57362.cpp	agree
 SemaTemplate/gh57943.cpp	agree
-SemaTemplate/gh61159.cpp	not-yet	temp.expl.spec
+SemaTemplate/gh61159.cpp	agree
 SemaTemplate/instantiate-abbreviated-template.cpp	agree
 SemaTemplate/instantiate-expanded-type-constraint.cpp	agree
 SemaTemplate/instantiate-local-class.cpp	not-yet	stmt.block
@@ -924,7 +924,7 @@ src/test/cxx/sema/gram/temp.class.order-template-template-ambiguous.cpp	agree
 src/test/cxx/sema/gram/temp.class.spec.default-argument.cpp	agree
 src/test/cxx/sema/gram/temp.class.spec.member-template-outside.cpp	agree
 src/test/cxx/sema/gram/temp.class.spec.permuted.cpp	agree
-src/test/cxx/sema/gram/temp.class.spec.qualified-head.cpp	not-yet	temp.expl.spec
+src/test/cxx/sema/gram/temp.class.spec.qualified-head.cpp	agree
 src/test/cxx/sema/gram/temp.class.spec.variable-declaration.cpp	not-yet	dcl.meaning
 src/test/cxx/sema/gram/temp.constr.order-equivalent-template-arguments.cpp	agree
 src/test/cxx/sema/gram/temp.deduct-friend-access.cpp	agree
@@ -935,14 +935,14 @@ src/test/cxx/sema/gram/temp.dep.constexpr-array-bound-expression.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.in-class.cpp	not-yet	temp.expl.spec
 src/test/cxx/sema/gram/temp.expl.spec.inline-namespace.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.member-class-template-of-specialization.cpp	not-yet	temp.expl.spec
-src/test/cxx/sema/gram/temp.expl.spec.member-class.cpp	not-yet	temp.expl.spec
+src/test/cxx/sema/gram/temp.expl.spec.member-class.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.member-of-specialized-class.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.member-partial-of-specialization.cpp	not-yet	temp.expl.spec
 src/test/cxx/sema/gram/temp.expl.spec.member-template-declaration.cpp	not-yet	temp.expl.spec
 src/test/cxx/sema/gram/temp.expl.spec.member-variable-template-of-specialization.cpp	not-yet	temp.expl.spec
 src/test/cxx/sema/gram/temp.expl.spec.overloaded-unique.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.placeholder-declarator.cpp	agree
-src/test/cxx/sema/gram/temp.expl.spec.qualified-declaration.cpp	not-yet	temp.expl.spec
+src/test/cxx/sema/gram/temp.expl.spec.qualified-declaration.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.qualified-variable-declaration.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.static-member-declaration.cpp	agree
 src/test/cxx/sema/gram/temp.expl.spec.variable-declaration.cpp	agree

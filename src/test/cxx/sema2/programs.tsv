@@ -2395,6 +2395,7 @@ sema2-enumeration-ranking	compiles
 sema2-enumerations	compiles
 sema2-excluded-from-explicit-instantiation	compiles
 sema2-explicit-instantiation	compiles
+sema2-explicit-specialization-qualified	compiles
 sema2-explicit-specialization-state	compiles
 sema2-explicit-specialization	compiles
 sema2-explicit-template-arguments	compiles
@@ -2700,7 +2701,7 @@ temp-mem-qualified-member-access	compiles
 temp-mem-qualified-this-call	compiles
 temp-mem-sibling-explicit-specialization	compiles
 temp-mem-sibling-overload	compiles
-temp-mem-specialization-member-class	not-yet	temp.expl.spec
+temp-mem-specialization-member-class	compiles
 temp-mem-specialization-member-of-class-template	not-yet	temp.expl.spec
 temp-mem-specialization-member-of-class	compiles
 temp-mem-static-call-contexts	compiles
@@ -2842,7 +2843,7 @@ temp.expl.spec-constexpr-member-inline	compiles
 temp.expl.spec-constructor	compiles
 temp.expl.spec-deleted-function-template	compiles
 temp.expl.spec-member-by-alias	compiles
-temp.expl.spec-member-class-after-instantiation	not-yet	temp.expl.spec
+temp.expl.spec-member-class-after-instantiation	compiles
 temp.expl.spec-member-definition-other-qualifiers	compiles
 temp.expl.spec-member-enumeration	not-yet	dcl.enum
 temp.expl.spec-member-function-before-generic-definition	compiles
@@ -2863,7 +2864,7 @@ temp.explicit-class-static-members	compiles
 temp.explicit-conversion-template	not-yet	temp.expl.spec
 temp.explicit-extern-class-members-wait-for-complete-type	compiles
 temp.explicit-extern-inline-member-emitted	compiles
-temp.explicit-extern-member-class-specialization	not-yet	temp.expl.spec
+temp.explicit-extern-member-class-specialization	compiles
 temp.explicit-extern-member-class-template	compiles
 temp.explicit-extern-static-member	compiles
 temp.explicit-extern-vtables	compiles
@@ -2927,7 +2928,7 @@ temp.inst-unused-friend-body	compiles
 temp.inst-unused-return-type-never-instantiated	compiles
 temp.inst.array-is-first-use	compiles
 temp.inst.crtp-member-class-data	compiles
-temp.inst.friend-simple-template-id	not-yet	temp.expl.spec
+temp.inst.friend-simple-template-id	compiles
 temp.inst.member-class-of-crtp-base	compiles
 temp.inst.member-classes-and-enumerations	compiles
 temp.inst.nested-member-class-argument	compiles

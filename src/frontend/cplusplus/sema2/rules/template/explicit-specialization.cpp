@@ -3,6 +3,7 @@
  * templates.
  */
 #include "../basic/name-lookup.h"
+#include "../basic/qualified-lookup.h"
 #include "../class/access.h"
 #include "../declaration/declarations.h"
 #include "constraint-order.h"
@@ -39,13 +40,30 @@ DeclarationRules::explicit_specialization(ExplicitSpecialization written)
             Optional<SimpleTemplateId> id;
             Optional<syntax::ClassSpecifier> specifier;
             Optional<SyntaxElement> class_keyword;
+            /* (a class named qualified: a specialization of a namespace's
+               template, or a member class of one) */
+            NestedNameSpecifier qualifier{SyntaxElement()};
+            SyntaxElement member;
             if (only && !only.is_token() && !syntax::init_declarator_list(d) &&
                 !d.attribute_specifier_seq())
                 DeclSpecifier(only).visit(Overloaded{
                     [&](DeclSpecifier) {},
                     [&](syntax::ClassSpecifier s) {
                         s.class_head().class_head_name().visit(Overloaded{
-                            [&](ClassHeadName) {},
+                            [&](ClassHeadName h) {
+                                auto parts =
+                                    syntax::qualified_class_head_name(h);
+                                if (!parts.nested_name_specifier)
+                                    return;
+                                qualifier = parts.nested_name_specifier;
+                                specifier = s;
+                                class_keyword =
+                                    syntax::class_key(s.class_head());
+                                if (is_template_id(parts.class_name))
+                                    id = SimpleTemplateId(parts.class_name);
+                                else
+                                    member = parts.class_name;
+                            },
                             [&](SimpleTemplateId t) {
                                 id = t;
                                 specifier = s;
@@ -56,17 +74,23 @@ DeclarationRules::explicit_specialization(ExplicitSpecialization written)
                     },
                     /* (declared, not defined) */
                     [&](syntax::ElaboratedClassSpecifier s) {
-                        if (s.nested_name_specifier() ||
-                            s.attribute_specifier_seq())
+                        if (s.attribute_specifier_seq())
                             return;
-                        if (SimpleTemplateId named = s.simple_template_id()) {
+                        qualifier = s.nested_name_specifier();
+                        if (SimpleTemplateId named = s.simple_template_id())
                             id = named;
-                            class_keyword = syntax::class_key(s);
-                        }
+                        else if (qualifier)
+                            member = s.identifier();
+                        class_keyword = syntax::class_key(s);
                     },
                 });
             if (!id && syntax::init_declarator_list(d)) {
                 result = explicit_specialization_declaration(d);
+                return;
+            }
+            if (member && member.is_identifier()) {
+                result = explicit_member_class_specialization(
+                    *class_keyword, specifier, qualifier, member);
                 return;
             }
             if (!id) {
@@ -74,8 +98,8 @@ DeclarationRules::explicit_specialization(ExplicitSpecialization written)
                                          "this explicit-specialization");
                 return;
             }
-            result =
-                explicit_class_specialization(*class_keyword, specifier, *id);
+            result = explicit_class_specialization(*class_keyword, specifier,
+                                                   qualifier, *id);
         },
         [&](FunctionDefinition d) {
             result = explicit_function_specialization(d);
@@ -91,11 +115,11 @@ DeclarationRules::explicit_specialization(ExplicitSpecialization written)
    specialization is, defined by the class-specifier (none: declared) */
 Checked DeclarationRules::explicit_class_specialization(
     SyntaxElement class_keyword, Optional<syntax::ClassSpecifier> written,
-    SimpleTemplateId id)
+    NestedNameSpecifier qualifier, SimpleTemplateId id)
 {
     SyntaxElement name_written = id.template_id().name();
     Name name = context.name(name_written);
-    auto found = NameLookup(context).unqualified(name, name_written);
+    auto found = class_specialized(qualifier, name, name_written);
     if (!found)
         return found.failure();
     Optional<Template> of;
@@ -171,6 +195,87 @@ Checked DeclarationRules::explicit_class_specialization(
     if (!written)
         return done;
     made.add_symbol_attributes(context, effects.symbol);
+    auto defined = class_body(*written, made);
+    if (!defined)
+        return defined.failure();
+    return done;
+}
+
+/* the declarations of `name`, looked up where the nested-name-specifier
+   nominates, if there is one ([basic.lookup.qual]) */
+Analysed<LookupResult>
+DeclarationRules::class_specialized(NestedNameSpecifier qualifier, Name name,
+                                    SyntaxElement at)
+{
+    if (!qualifier)
+        return NameLookup(context).unqualified(name, at);
+    DeferredAccessCheck access(context);
+    auto region = nested_name_specifier(context, qualifier);
+    if (!region)
+        return region.failure();
+    if (region->kind() == QualifiedRegion::Kind::Enumeration)
+        return context.not_yet(at, "temp.expl.spec",
+                               "this explicit-specialization");
+    auto found = QualifiedNameRules(context).lookup(*region, name, at);
+    access.waived();
+    return found;
+}
+
+/* [temp.expl.spec]/1: a member class of a class template, specialized for
+   one implicitly instantiated specialization: its definition is its own
+   ([temp.expl.spec]/7) */
+Checked DeclarationRules::explicit_member_class_specialization(
+    SyntaxElement class_keyword, Optional<syntax::ClassSpecifier> written,
+    NestedNameSpecifier qualifier, SyntaxElement id)
+{
+    Name name = context.name(id);
+    auto found = class_specialized(qualifier, name, id);
+    if (!found)
+        return found.failure();
+    Optional<Class> declared;
+    if (auto first = found->first())
+        declared = first->as_class();
+    if (!declared || !declared->instantiated_from())
+        return context.ill_formed(id, "temp.expl.spec",
+                                  "'{}' is not a member class of a class "
+                                  "template specialization",
+                                  name);
+    bool enclosed = false;
+    for (Optional<Scope> region = declared->scope(); region && !enclosed;
+         region = region->enclosing())
+        enclosed = *region == context.scope();
+    if (!enclosed)
+        return context.ill_formed(id, "temp.expl.spec",
+                                  "specialization of '{}' not in a namespace "
+                                  "enclosing its class",
+                                  name);
+    auto key = class_key(class_keyword);
+    if (!key)
+        return context.not_yet(id, "class.pre", "this class-head");
+    Specializations published(context);
+    if (declared->explicitly() == Explicitly::Specialized) {
+        if (written && declared->is_defined())
+            return context.ill_formed(id, "basic.def.odr",
+                                      "redefinition of '{}'", name);
+    } else if (declared->is_defined()) {
+        /* /7: before the first use that would instantiate it */
+        return context.ill_formed(id, "temp.expl.spec",
+                                  "explicit specialization of '{}' after "
+                                  "instantiation",
+                                  Declaration(*declared));
+    }
+    published.explicitly(*declared, Explicitly::Specialized);
+    if (!written)
+        return done;
+    AttributeEffects effects;
+    if (Checked checked = class_attributes(*written, effects, none_value);
+        !checked)
+        return checked;
+    Class made = *declared;
+    context.access_from = made.members();
+    made.defined_with(context, *key);
+    made.add_symbol_attributes(context, effects.symbol);
+    EnteredScope in(context, made.scope());
     auto defined = class_body(*written, made);
     if (!defined)
         return defined.failure();

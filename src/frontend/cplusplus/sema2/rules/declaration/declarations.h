@@ -276,6 +276,12 @@ struct NamedDeclaration {
     bool constexpr_ = false;
 };
 
+/* a name with template arguments */
+inline bool is_template_id(SyntaxElement id)
+{
+    return !id.is_token() && id.kind() == SyntaxKind::SimpleTemplateId;
+}
+
 class DeclarationRules
 {
   public:
@@ -957,10 +963,14 @@ class DeclarationRules
     Checked explicit_instantiation(ExplicitInstantiation written);
     Analysed<Class> class_body(syntax::ClassSpecifier written, Class defined);
     Checked explicit_specialization(ExplicitSpecialization written);
-    Checked
-    explicit_class_specialization(SyntaxElement class_keyword,
-                                  Optional<syntax::ClassSpecifier> written,
-                                  SimpleTemplateId id);
+    Checked explicit_class_specialization(
+        SyntaxElement class_keyword, Optional<syntax::ClassSpecifier> written,
+        NestedNameSpecifier qualifier, SimpleTemplateId id);
+    Checked explicit_member_class_specialization(
+        SyntaxElement class_keyword, Optional<syntax::ClassSpecifier> written,
+        NestedNameSpecifier qualifier, SyntaxElement id);
+    Analysed<LookupResult> class_specialized(NestedNameSpecifier qualifier,
+                                             Name name, SyntaxElement at);
     Checked explicit_function_specialization(FunctionDefinition written);
     Checked explicit_specialization_declaration(SimpleDeclaration written);
     Analysed<Scope> specialized_in(SyntaxElement declarator);
