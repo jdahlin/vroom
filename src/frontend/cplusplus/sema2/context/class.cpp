@@ -14,6 +14,11 @@ void Context::member_refused(Class c)
     get_record(c).member_refused = true;
 }
 
+void Context::member_failed(Class c)
+{
+    get_record(c).member_failed = true;
+}
+
 void DataMember::mark_overlapping(Context &context) const
 {
     SymbolAttributes asked;

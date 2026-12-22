@@ -2584,6 +2584,11 @@ Scope Class::members() const
     return {*home, record().members};
 }
 
+bool Class::has_failed_member() const
+{
+    return record().member_failed;
+}
+
 bool Class::has_lost_members() const
 {
     return record().lost_members;
@@ -2651,6 +2656,24 @@ Optional<BaseClass> Class::virtual_base(Class base) const
         if (Declaration(each.base) == Declaration(base))
             return each;
     return none_value;
+}
+
+/* [class.base.init]/13.1: "virtual base classes are initialized in the
+   order they appear on a depth-first left-to-right traversal of the
+   directed acyclic graph of base classes", each after its own bases */
+void construction_order(Class c, OwnedArray<Class> &out)
+{
+    for (BaseClass base : c.bases()) {
+        if (base.base.has_virtual_bases())
+            construction_order(base.base, out);
+        if (!base.virtual_)
+            continue;
+        bool known = false;
+        for (const Class &earlier : out)
+            known = known || Declaration(earlier) == Declaration(base.base);
+        if (!known)
+            out.append(base.base);
+    }
 }
 
 /* the subobjects of class `base` in `c`'s non-virtual part */

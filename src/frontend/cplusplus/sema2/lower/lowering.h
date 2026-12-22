@@ -1004,8 +1004,4 @@ class Lowering
     bool failed = false;
 };
 
-/* the virtual bases of `c` in the order its complete object constructor
-   initializes them ([class.base.init]/13.1) */
-void construction_order(Class c, OwnedArray<Class> &out);
-
 } // namespace cplusplus::sema2

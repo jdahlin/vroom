@@ -1008,6 +1008,7 @@ void DeclarationRules::member_specification(
             context.errors() != errors && context.scope().last() == before;
         if (context.refusals() != refusals || failed) {
             context.names_refused(e);
+            context.member_failed(defined);
             if (MemberSimpleDeclaration::accepts(e.kind()) &&
                 syntax::may_change_layout(MemberSimpleDeclaration(e)))
                 context.member_refused(defined);

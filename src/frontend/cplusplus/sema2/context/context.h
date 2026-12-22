@@ -900,6 +900,8 @@ class Context : public Diagnostics
     void bases_complete(Class derived);
     /* [impl.sema2]: a member of `c` was refused: it gets no layout */
     void member_refused(Class c);
+    /* ... and one of its member-declarations failed, whatever it was */
+    void member_failed(Class c);
     /* [abi:vtable-components]: the slots of the virtual functions of
        `defined`, laid out: its primary base's first, then one for each
        function that overrides none of those, or whose result needs an

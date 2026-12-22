@@ -424,11 +424,9 @@ void ClassLayout::place_overlapping(DataMember member, ObjectLayout layout)
         data_bits = data_bytes() * 8;
         return;
     }
-    /* (data_size() counts an empty virtual base past the data, [impl.clang]
-       which does not here) */
-    uint64_t own = type.data_size();
-    if (type.has_virtual_bases())
-        own = type.nonvirtual_size();
+    /* ([impl.clang]: what is past an empty subobject that raised the size,
+       whatever the data size is) */
+    uint64_t own = type.nonvirtual_size();
     for (BaseClass base : type.virtual_bases())
         if (!base.base.is_empty())
             own = std::max(own, base.offset + base.base.nonvirtual_size());
@@ -489,14 +487,18 @@ void ClassLayout::place_bit_field(DataMember member, ObjectLayout natural)
    not reused */
 void ClassLayout::finalize()
 {
-    uint64_t data_size = std::max(size, data_bytes());
-    uint64_t total = aligned(std::max(data_size, padded_size), alignment);
+    /* (an empty base raises sizeof(C) and leaves dsize(C) where it was) */
+    uint64_t covered = std::max(size, data_bytes());
+    uint64_t total = aligned(std::max(covered, padded_size), alignment);
     if (!total)
         total = alignment;
-    if (pod)
+    uint64_t data_size = data_bytes();
+    if (pod) {
         data_size = total;
+        covered = total;
+    }
     if (!c.has_virtual_bases())
-        nonvirtual_size = data_size;
+        nonvirtual_size = covered;
     c.record_layout(context, {.size = total,
                               .alignment = alignment,
                               .data_size = data_size,

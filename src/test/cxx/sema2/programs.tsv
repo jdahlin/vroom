@@ -2326,6 +2326,7 @@ sema2-builtins-core	compiles
 sema2-builtins-memory	compiles
 sema2-calls	compiles
 sema2-captured-packs	compiles
+sema2-cast-notation-private-member	compiles
 sema2-casts	compiles
 sema2-class-assignment-order	compiles
 sema2-class-large-arguments	compiles
@@ -2386,6 +2387,8 @@ sema2-dependent-template-id-key	compiles
 sema2-dependent-template-ids	compiles
 sema2-designator-order	compiles
 sema2-destructors	compiles
+sema2-empty-pack-substitution	compiles
+sema2-empty-subobject-data-size	compiles
 sema2-empty-subobjects	compiles
 sema2-enable-if	compiles
 sema2-enumeration-ranking	compiles
@@ -2517,6 +2520,7 @@ sema2-vla	compiles
 sema2-void-function	compiles
 sema2-void-t-function	compiles
 sema2-void-t	compiles
+sema2-x86-header-signature	compiles
 sema2-x86-vector-builtins	compiles
 setjmp-in-try	compiles
 setjmp-invoke-dtor	compiles

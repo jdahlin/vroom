@@ -15,3 +15,11 @@ src/test/cxx/run/ext.gnu.typedef-lower-alignment.cpp:5:9	size 32 dsize 32 align 
 # A cast is a target ([over.over]/1) that no function whose enable_if may be false matches: the template is chosen; clang's own test asserts so (A == AExplicit).
 work/testsuites/llvm/clang/test/SemaCXX/enable_if.cpp:356:32 foo	work/testsuites/llvm/clang/test/SemaCXX/enable_if.cpp:336:28	[over.over]/1
 work/testsuites/llvm/clang/test/SemaCXX/enable_if.cpp:361:33 foo	work/testsuites/llvm/clang/test/SemaCXX/enable_if.cpp:336:28	[over.over]/1
+# An ill-formed destructor is still user-provided, so its class is no POD for layout; the old analysis drops it.
+work/testsuites/llvm/clang/test/CXX/drs/cwg28xx.cpp:12 cwg2807::s	size 1 dsize 0 align 1	[class.dtor]
+# [ext:clang_enable_if] an enable_if condition naming a parameter is never true where the address is taken: the template.
+work/testsuites/llvm/clang/test/SemaCXX/enable_if.cpp:357 foo	work/testsuites/llvm/clang/test/SemaCXX/enable_if.cpp:336:28	[over.over]/1
+work/testsuites/llvm/clang/test/SemaCXX/enable_if.cpp:362 foo	work/testsuites/llvm/clang/test/SemaCXX/enable_if.cpp:336:28	[over.over]/1
+# One entity, two declarations: the old analysis names the later, sema2 the first.
+src/test/cxx/run/gnu-library-builtin-noexcept.cpp:8:12 __builtin_fabs	src/test/cxx/run/gnu-library-builtin-noexcept.cpp:8:12	[basic.link]/8
+work/testsuites/llvm/clang/test/SemaCXX/self-comparison.cpp:28:23 x	work/testsuites/llvm/clang/test/SemaCXX/self-comparison.cpp:27:31	[dcl.link]/7

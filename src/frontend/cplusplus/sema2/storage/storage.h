@@ -787,6 +787,8 @@ struct Storage {
         bool holds_empty : 1 = false;
         /* a member's declaration was refused: its layout is not known */
         bool member_refused : 1 = false;
+        /* a member-declaration declared nothing, or not all it says */
+        bool member_failed : 1 = false;
         /* [over.ass]/1: it declares an operator= (or a template of one) */
         bool assignment_declared : 1 = false;
         /* [special]/1: its implicit copy and move members are declared,

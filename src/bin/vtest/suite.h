@@ -43,6 +43,7 @@ enum class Opt {
     Pie,
     Pic,
     Why,
+    Observations,
     Bless,
     MsvcRoot,
     Keep,
@@ -306,6 +307,8 @@ struct Options {
     bool why = false, list = false, bless = false, keep = false, quiet = false;
     bool by_std =
         false; /* --by-std: cxx-sema's verdicts per -std, as a table */
+    bool observations =
+        false; /* --observations: sema2-claims lists by file what one analysis alone says */
     const char *junit = nullptr;
     const char *record =
         nullptr; /* --record DIR: the run archive, DIR/run.jsonl (run-record.h) */

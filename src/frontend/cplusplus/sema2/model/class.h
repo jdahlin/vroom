@@ -158,6 +158,9 @@ class Class : public Declaration
     /* whether a member-declaration failed: a name not found in the class may
        be its (no second error then) */
     bool has_lost_members() const;
+    /* ... or declared not all it says: what was computed of the class may
+       differ from the program's */
+    bool has_failed_member() const;
     /* [class.access]: the accesses its non-static data members have, as
        MemberAccess bits */
     uint8_t data_member_access() const;
@@ -370,6 +373,10 @@ struct BaseClass {
        (context/class.cpp) */
     void place(Context &context, uint64_t at) const;
 };
+
+/* the virtual bases of `c` in the order its complete object constructor
+   initializes them ([class.base.init]/13.1) */
+void construction_order(Class c, OwnedArray<Class> &out);
 
 /* [class.mem]/3: a non-static data member */
 /* [dcl.pre]/6: a static_assert kept in a class template: its condition and

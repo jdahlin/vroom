@@ -1131,24 +1131,6 @@ Lowering::BaseSubobject Lowering::base_subobject(Class c, Class base,
     return {.vtt = b.offset(vtt, int64_t{8} * index)};
 }
 
-/* [class.base.init]/13.1: "virtual base classes are initialized in the
-   order they appear on a depth-first left-to-right traversal of the
-   directed acyclic graph of base classes", each after its own bases */
-void construction_order(Class c, OwnedArray<Class> &out)
-{
-    for (BaseClass base : c.bases()) {
-        if (base.base.has_virtual_bases())
-            construction_order(base.base, out);
-        if (!base.virtual_)
-            continue;
-        bool known = false;
-        for (const Class &earlier : out)
-            known = known || Declaration(earlier) == Declaration(base.base);
-        if (!known)
-            out.append(base.base);
-    }
-}
-
 void Lowering::initialize_base(Class base, Value at,
                                const BaseSubobject &subobject,
                                Optional<Function> constructor,
