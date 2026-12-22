@@ -30,54 +30,72 @@ DeclarationRules::new_type_id(NewTypeId written)
                               .class_template_allowed = true};
     auto type =
         decl_specifier_seq(written.type_specifier_seq(), false, specifiers);
-    if (!type)
-        return type.failure();
     using Part = syntax::NewDeclaratorPart;
     ScratchFrame<Part> parts(context.scratch);
     syntax::new_declarator_parts(written, &parts);
-    NewType made{.type = *type,
-                 .placeholder = specifiers.placeholder,
-                 .array = false,
-                 .bracket = {},
-                 .bound = {}};
+    Failures failures;
+    failures.add(type);
+    /* the type as far as it is built; absent after a failed specifier */
+    Optional<Type> built;
+    if (type)
+        built = *type;
+    bool array = false;
+    SyntaxElement bracket, bound;
     uint32_t first_bracket = 0;
     for (uint32_t i = 0; i < parts.size(); i++) {
         Part part = parts[i];
-        if (part.kind == Part::Kind::Operator) {
+        if (part.kind == Part::Kind::Operator && !failures) {
             auto pointer =
-                ptr_operator(PtrOperator(part.written), made.type, false);
+                ptr_operator(PtrOperator(part.written), *built, false);
             if (!pointer)
-                return pointer.failure();
-            made.type = *pointer;
+                failures.add(pointer.failure());
+            else
+                built = *pointer;
         }
         /* [expr.new]/7: "The attribute-specifier-seq in a
            noptr-new-declarator appertains to the associated array type." */
         if (part.kind == Part::Kind::Attributes)
-            if (Checked checked =
-                    attributes(context, part.written, AttributeSubject::Type);
-                !checked)
-                return checked.failure();
-        if (part.kind == Part::Kind::Bracket && !made.array) {
-            made.array = true;
+            failures.add(
+                attributes(context, part.written, AttributeSubject::Type));
+        if (part.kind == Part::Kind::Bracket && !array) {
+            array = true;
             first_bracket = i;
-            made.bracket = part.written;
-            made.bound = part.bound;
+            bracket = part.written;
+            bound = part.bound;
         }
     }
     /* /8: "Every constant-expression in a noptr-new-declarator shall be a
        converted constant expression ... of type std::size_t"; the first
-       `[ ]` alone holds an expression */
+       `[ ]` alone holds an expression.  After a failure there is no array
+       to make, but each bound is still analysed */
+    ExpressionRules expressions(context);
     for (uint32_t i = parts.size(); i-- > 0;) {
         Part part = parts[i];
         if (part.kind != Part::Kind::Bracket || i == first_bracket)
             continue;
-        auto array =
-            array_suffix(part.written, part.bound, made.type, SyntaxElement());
-        if (!array)
-            return array.failure();
-        made.type = *array;
+        if (failures) {
+            if (part.bound)
+                failures.add(expressions.expression(part.bound));
+            continue;
+        }
+        auto made =
+            array_suffix(part.written, part.bound, *built, SyntaxElement());
+        if (!made)
+            failures.add(made.failure());
+        else
+            built = *made;
     }
-    return made;
+    if (failures) {
+        /* the first bound, which new_expression analyses otherwise */
+        if (bound)
+            failures.add(expressions.expression(bound));
+        return failures.failed();
+    }
+    return NewType{.type = *built,
+                   .placeholder = specifiers.placeholder,
+                   .array = array,
+                   .bracket = bracket,
+                   .bound = bound};
 }
 
 Analysed<DeclarationRules::NewType>
@@ -130,8 +148,17 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
         else
             named = declarations.new_parenthesized_type(syntax_parts.type_id);
     }
-    if (!named)
-        return named.failure();
+    if (!named) {
+        ScratchFrame<SyntaxElement> rest(context.scratch);
+        if (syntax_parts.placement)
+            syntax::parenthesized_items(syntax_parts.placement, &rest);
+        if (syntax_parts.parenthesized)
+            syntax::parenthesized_items(syntax_parts.parenthesized, &rest);
+        Failed failed = also_each(named.failure(), rest);
+        if (syntax_parts.braced)
+            return also(failed, syntax_parts.braced);
+        return failed;
+    }
     NewParts parts{.written = written,
                    .at = context.location(SyntaxElement(written)),
                    .global = syntax_parts.global,
@@ -160,8 +187,12 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
     if (syntax_parts.placement)
         syntax::parenthesized_items(syntax_parts.placement, &items);
     ScratchFrame<Expression> placement(context.scratch);
-    if (Checked analysed = call_arguments(items, &placement); !analysed)
-        return analysed.failure();
+    if (Checked analysed = call_arguments(items, &placement); !analysed) {
+        ScratchFrame<SyntaxElement> rest(context.scratch);
+        if (syntax_parts.parenthesized)
+            syntax::parenthesized_items(syntax_parts.parenthesized, &rest);
+        return also_each(analysed.failure(), rest);
+    }
     if (placement.size() > UINT8_MAX)
         return context.not_yet(written, "expr.new",
                                "a new-placement of so many arguments");

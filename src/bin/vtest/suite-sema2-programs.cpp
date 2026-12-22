@@ -19,6 +19,7 @@
 #include "collector.h"
 #include "cxx-programs.h"
 #include "sema2-corpus.h"
+#include "sema2-inventory.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -38,12 +39,15 @@ struct Program {
     const char *name = nullptr; /* without the suite */
     Fate fate = Fate::Compiles;
     char *detail = nullptr;
+    Array<InventoryUnit *> units; /* its C++20 sources' compiles */
 };
 
 struct Programs {
     Array<Program> list;
     char *expectation = nullptr; /* the file's text, "\n" first */
     char *sources = nullptr;     /* the checkout's src/, "/" last */
+    const char *root = nullptr;  /* the checkout */
+    bool inventory = false;      /* every source is compiled */
 };
 Programs programs;
 
@@ -59,6 +63,7 @@ void expectation_load(const Host &h)
     const char *text = text_or_empty(file_text(path, &length));
     programs.expectation = text_format("\n%s", text);
     programs.sources = text_format("%s/src/", h.source_root);
+    programs.root = h.source_root;
     free(path);
 }
 
@@ -80,19 +85,6 @@ bool is_cxx20(const Compile &c)
         if (!strncmp(c.argv[i], "-std=", 5))
             last = c.argv[i] + 5;
     return last && (!strcmp(last, "c++20") || !strcmp(last, "gnu++20"));
-}
-
-/* the subclause a refusal names last: "... yet [LABEL]" */
-char *subclause_of(const char *line)
-{
-    const char *end = strchr(line, '\n');
-    if (!end)
-        end = line + strlen(line);
-    const char *open = end;
-    while (open > line && *open != '[')
-        open--;
-    return text_format("%.*s", static_cast<int>(strcspn(open + 1, "]")),
-                       open + 1);
 }
 
 /* the first line of `text` with `what` in it, null when there is none */
@@ -135,7 +127,8 @@ Array<char *> driver_arguments(const Compile &c)
     return args;
 }
 
-void compile_one(Program &p, const Compile &c)
+/* compiles source `at` of `p`; its fate is the first one that fails */
+void compile_one(Program &p, const Compile &c, int at)
 {
     Array<char *> args = driver_arguments(c);
     for (const char *option :
@@ -143,19 +136,32 @@ void compile_one(Program &p, const Compile &c)
         args.add() = text_dup(option);
     char *diagnostics = nullptr;
     int status = compile_capture(p.built->cwd, args.v, args.n, &diagnostics);
-    if (!status)
+    auto *unit = static_cast<InventoryUnit *>(calloc(1, sizeof(InventoryUnit)));
+    unit->program = p.name;
+    unit->name = p.name;
+    if (at)
+        unit->name = text_format("%s#%d", p.name, at + 1);
+    refusals_read(diagnostics, p.built->cwd, programs.root, &unit->refusals);
+    unit->status = unit_status(status, diagnostics, unit->refusals.n != 0);
+    p.units.add() = unit;
+    if (!status || p.fate != Fate::Compiles)
         return;
-    if (const char *refusal = strstr(diagnostics, "-fsema2 does not analyse")) {
-        p.fate = Fate::NotYet;
-        p.detail = subclause_of(refusal);
-        return;
-    }
     char *internal = from_sources(line_with(diagnostics, "(compiling "));
-    if (status != 1 || internal) {
+    if (unit->status == UnitStatus::Internal) {
         p.fate = Fate::Crash;
         p.detail = internal;
         if (!internal)
             p.detail = text_format("status %d", status);
+        return;
+    }
+    if (unit->refusals.n) {
+        p.fate = Fate::NotYet;
+        p.detail = unit->refusals.v[0].subclause;
+        return;
+    }
+    if (status != 1) {
+        p.fate = Fate::Crash;
+        p.detail = text_format("status %d", status);
         return;
     }
     p.fate = Fate::Rejects;
@@ -167,9 +173,10 @@ void compile_one(Program &p, const Compile &c)
 char *judge_program(void *, const Instance &instance)
 {
     Program &p = programs.list.v[instance.index];
-    for (int i = 0; i < p.built->sources.n && p.fate == Fate::Compiles; i++)
-        if (is_cxx20(p.built->sources.v[i]))
-            compile_one(p, p.built->sources.v[i]);
+    for (int i = 0; i < p.built->sources.n; i++)
+        if ((p.fate == Fate::Compiles || programs.inventory) &&
+            is_cxx20(p.built->sources.v[i]))
+            compile_one(p, p.built->sources.v[i], i);
     if (expected(p.name, p.fate))
         return nullptr;
     switch (p.fate) {
@@ -229,6 +236,7 @@ int programs_bless(const Host &h)
 int run_sema2_programs(const Host &h, const Options &o)
 {
     expectation_load(h);
+    programs.inventory = o.inventory != nullptr;
     /* (every program, whatever -k selects: the summary and the file need no selection of their own) */
     static Collected all;
     cxx_run_collect("sema2-programs", h, o, nullptr, &all);
@@ -259,6 +267,16 @@ int run_sema2_programs(const Host &h, const Options &o)
         printf("sema2-programs: %d C++20 programs: %d compile, %d not yet, %d "
                "rejected, %d crash\n",
                programs.list.n, counts[0], counts[1], counts[2], counts[3]);
+    if (o.inventory) {
+        Array<const InventoryUnit *> units;
+        for (const Program &p : programs.list)
+            for (const InventoryUnit *u : p.units)
+                units.add() = u;
+        bool partial =
+            o.filters.n || o.nodes.n || o.markers || o.failed_only || o.replay;
+        if (inventory_write(o.inventory, "sema2-programs", units, partial))
+            return 1;
+    }
     if (!o.bless)
         return status;
     if (o.filters.n) {

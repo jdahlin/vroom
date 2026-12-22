@@ -39,13 +39,16 @@ Analysed<Statement> StatementRules::try_block(TryBlock written)
         if (analysed) {
             body = *analysed;
         } else {
-            /* (the handlers of an ill-formed one are read for their errors) */
-            if (analysed.failure().why == Failure::Diagnosed)
-                (void)guarded(context.location(written),
-                              new (context) CompoundNode(
-                                  context.location(written),
-                                  ScratchFrame<Statement>(context.scratch)),
-                              written.handler_seq());
+            /* (the handlers of a failed one are read for their errors and
+               refusals) */
+            auto rest = guarded(context.location(written),
+                                new (context) CompoundNode(
+                                    context.location(written),
+                                    ScratchFrame<Statement>(context.scratch)),
+                                written.handler_seq());
+            /* (a refusal is never hidden behind a diagnosed error) */
+            if (!rest && rest.unsupported())
+                return rest.failure();
             return analysed.failure();
         }
     }
@@ -53,20 +56,27 @@ Analysed<Statement> StatementRules::try_block(TryBlock written)
 }
 
 Analysed<Statement> StatementRules::guarded(Location at, Statement body,
-                                            SyntaxElement handler_seq)
+                                            SyntaxElement handler_seq,
+                                            bool complete)
 {
     ScratchFrame<SyntaxElement> written(context.scratch);
     syntax::handlers(handler_seq, &written);
     ScratchFrame<Statement> handlers(context.scratch);
     uint32_t i = 0;
+    Failures failed;
     for (SyntaxElement one : written) {
         auto analysed = handler(syntax::Handler(one), ++i == written.size());
-        if (!analysed)
-            return analysed.failure();
+        if (!analysed) {
+            /* (after a failed handler the others, for their own) */
+            failed.add(analysed);
+            continue;
+        }
         handlers.append(*analysed);
     }
+    if (failed)
+        return failed.failed();
     /* (the function's body: its handlers' jumps too) */
-    if (context.scope().kind() == ScopeKind::FunctionParameters)
+    if (complete && context.scope().kind() == ScopeKind::FunctionParameters)
         if (Checked checked = check_jumps(true); !checked)
             return checked.failure();
     return new (context) TryNode(at, body, handlers);

@@ -15,7 +15,7 @@ namespace cplusplus::sema2
 
 /* the parameter-declarations of a clause that have a placeholder */
 struct PlaceholderList {
-    ScratchFrame<DeclarationRules::PlaceholderParameter> *found;
+    ScratchFrame<DeclarationRules::PlaceholderParameter> *found{};
     /* the clause's last parameter has one */
     bool last = false;
     void append(syntax::ParameterDeclaration one)
@@ -81,6 +81,8 @@ Checked DeclarationRules::invented_constraints(
     ScratchFrame<TemplateParameter> &parameters,
     TemplateConstraints &constraints)
 {
+    /* (each part's errors are its own) */
+    Failures failed;
     uint32_t i = parameters.size() - placeholders.size();
     for (PlaceholderParameter one : placeholders) {
         uint32_t at = i++;
@@ -92,9 +94,13 @@ Checked DeclarationRules::invented_constraints(
             continue;
         if (Checked checked =
                 parameter_constraint(written, at, parameters, constraints);
-            !checked)
-            return checked.failure();
+            !checked) {
+            failed.add(checked.failure());
+            continue;
+        }
     }
+    if (failed)
+        return failed.failed();
     return done;
 }
 

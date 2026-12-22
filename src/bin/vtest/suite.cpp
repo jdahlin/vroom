@@ -1063,6 +1063,9 @@ int suite_main(int argc, char **argv)
         case Opt::Pic:
             o.pic = "-fPIC";
             break;
+        case Opt::Inventory:
+            o.inventory = value;
+            break;
         case Opt::ByStd:
             o.by_std = true;
             break;

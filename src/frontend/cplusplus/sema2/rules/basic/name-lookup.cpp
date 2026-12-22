@@ -125,26 +125,27 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
             return together(found, name, at);
     }
     /* [impl.sema2]: a name whose declaration was refused */
-    bool held = false;
-    for (Optional<Scope> region = context.scope(); region;
+    Optional<uint32_t> held;
+    for (Optional<Scope> region = context.scope(); region && !held;
          region = region->enclosing())
-        held = held || refused(*region, name);
+        held = refused(*region, name);
     for (Nominated n : nominated)
-        held = held || refused(n.region, name);
+        if (!held)
+            held = refused(n.region, name);
     if (held)
-        return context.refused_quietly();
+        return context.refused_quietly(*held);
     return LookupResult();
 }
 
-bool NameLookup::refused(Scope region, Name name) const
+Optional<uint32_t> NameLookup::refused(Scope region, Name name) const
 {
-    if (context.refused(region, name))
-        return true;
+    if (auto origin = context.refused(region, name))
+        return origin;
     for (auto inner = region.first_inline_namespace(); inner;
          inner = inner->next_inline())
-        if (refused(inner->members(), name))
-            return true;
-    return false;
+        if (auto origin = refused(inner->members(), name))
+            return origin;
+    return none_value;
 }
 
 /* [namespace.def]/7: "Members of an inline namespace can be used in most
@@ -215,14 +216,15 @@ Analysed<LookupResult> NameLookup::in_namespace(Scope region, Name name,
             search(context.next_directive(cursor).members(), searched);
     }
     ScratchFrame<Declaration> found(context.scratch);
-    bool held = false;
+    Optional<uint32_t> held;
     for (Searched s : searched) {
-        held = held || context.refused(s.region, name);
+        if (!held)
+            held = context.refused(s.region, name);
         if (s.declares)
             collect(s.region, name, found);
     }
     if (found.empty() && held)
-        return context.refused_quietly();
+        return context.refused_quietly(*held);
     return together(found, name, at);
 }
 

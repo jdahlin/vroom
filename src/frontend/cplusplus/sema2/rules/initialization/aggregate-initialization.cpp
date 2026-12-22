@@ -306,6 +306,7 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
     for (uint32_t i = 0; i < elements.size(); i++)
         given.append(none_value);
     uint32_t position = 0;
+    Failures failures;
     while (!cursor.done()) {
         Expression clause = cursor.clause();
         if (clause.kind() == ExpressionKind::Designated) {
@@ -343,10 +344,22 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
             if (Checked replaced = overridden(*given[position], clause);
                 !replaced)
                 return replaced.failure();
-        auto value =
-            aggregate_element(element_type(elements[position]), cursor);
-        if (!value)
-            return value.failure();
+        Type element = element_type(elements[position]);
+        uint32_t before = cursor.next;
+        /* where the next element's clauses start is known after a failure
+           only of an element of one clause: braces of its own, or a scalar */
+        bool one_clause =
+            cursor.clause().kind() == ExpressionKind::BracedList ||
+            element.is_scalar();
+        auto value = aggregate_element(element, cursor);
+        if (!value) {
+            if (!goes_on(value.failure()) || !one_clause ||
+                cursor.next != before + 1)
+                return value.failure();
+            failures.add(value);
+            position++;
+            continue;
+        }
         given.set(position++, Optional<Expression>(*value));
     }
     /* /7: "An initializer-list is ill-formed if the number of
@@ -359,10 +372,16 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
         if (given[i])
             continue;
         auto value = omitted_element(elements[i], at);
-        if (!value)
-            return value.failure();
+        if (!value) {
+            failures.add(value);
+            if (!goes_on(value.failure()))
+                return failures.failed();
+            continue;
+        }
         given.set(i, Optional<Expression>(*value));
     }
+    if (failures)
+        return failures.failed();
     if (Checked destroyed = elements_destructible(elements, at); !destroyed)
         return destroyed.failure();
     ScratchFrame<Expression> listed(context.scratch);
@@ -501,6 +520,7 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
         bound = array.bound();
     ScratchFrame<Optional<Expression>> given(context.scratch);
     uint32_t position = 0;
+    Failures failures;
     while (!cursor.done()) {
         Expression clause = cursor.clause();
         uint32_t last = position;
@@ -533,9 +553,20 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
         }
         if (bound && position >= *bound)
             break;
+        /* as a class's elements: after a failed one of one clause */
+        uint32_t before = cursor.next;
+        bool one_clause =
+            cursor.clause().kind() == ExpressionKind::BracedList ||
+            element.is_scalar();
         auto value = aggregate_element(element, cursor);
-        if (!value)
-            return value.failure();
+        if (!value) {
+            if (!goes_on(value.failure()) || !one_clause ||
+                cursor.next != before + 1)
+                return value.failure();
+            failures.add(value);
+            position = last + 1;
+            continue;
+        }
         while (given.size() <= last)
             given.append(none_value);
         for (; position <= last; position++) {
@@ -546,6 +577,8 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
             given.set(position, Optional<Expression>(*value));
         }
     }
+    if (failures)
+        return failures.failed();
     if (!elided && !cursor.done())
         return context.ill_formed(cursor.clause().where(), "dcl.init.aggr",
                                   "excess elements in array initializer");

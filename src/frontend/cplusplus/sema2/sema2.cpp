@@ -65,9 +65,8 @@ uint32_t Analysis::finish(Optional<cc::Context &> unit, const char *main_path)
     Measurement analysis(s.statistics);
     s.declarations.translation_unit(
         syntax::TranslationUnit(SyntaxRef(s.tree.root)));
-    if (auto unread = s.parser.unread_attribute)
-        s.context.not_yet(SyntaxElement::from_token(*unread),
-                          "dcl.attr.grammar",
+    for (TokenIndex unread : s.parser.unread_attributes)
+        s.context.not_yet(SyntaxElement::from_token(unread), "dcl.attr.grammar",
                           "the arguments of an attribute the parser passes "
                           "over");
     analysis.stop();

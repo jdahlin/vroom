@@ -155,12 +155,15 @@ Analysed<bool> DeclarationRules::own_head(QualifiedRegion region,
                                           "of '{}'",
                                           c);
             /* [temp.param]/12 */
+            Failures defaulted;
             for (TemplateParameter parameter : head->parameters)
                 if (parameter.default_argument)
-                    return context.ill_formed(parameter.where, "temp.param",
-                                              "cannot add a default template "
-                                              "argument to the definition of "
-                                              "a member of a class template");
+                    defaulted.add(context.ill_formed(
+                        parameter.where, "temp.param",
+                        "cannot add a default template argument to the "
+                        "definition of a member of a class template"));
+            if (defaulted)
+                return defaulted.failed();
             head = head->outer;
         }
         Optional<Declaration> owner = c.scope().owner();

@@ -26,11 +26,13 @@ namespace cplusplus::sema2
 {
 
 /* [impl.sema2]: `name` was refused as a member of `c` or of a base */
-static bool refused_member(const Context &context, Class c, Name name)
+static Optional<uint32_t> refused_member(const Context &context, Class c,
+                                         Name name)
 {
-    bool refused = context.refused(c.members(), name);
+    Optional<uint32_t> refused = context.refused(c.members(), name);
     for (BaseClass base : c.bases())
-        refused = refused || refused_member(context, base.base, name);
+        if (!refused)
+            refused = refused_member(context, base.base, name);
     return refused;
 }
 
@@ -300,8 +302,9 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
         found = looked_up->found;
     }
     /* [impl.sema2]: a member whose declaration was refused */
-    if (found.empty() && refused_member(context, *class_, name))
-        return context.refused_quietly();
+    if (found.empty())
+        if (auto origin = refused_member(context, *class_, name))
+            return context.refused_quietly(*origin);
     /* [temp.dep.type]/6: "A name is a member of an unknown specialization
        if it is ... An id-expression denoting the member in a class member
        access expression in which either ... the type of the object

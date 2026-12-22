@@ -21,6 +21,15 @@
 namespace cplusplus::sema2
 {
 
+/* [impl.sema2] one failure as it was reported (doc/PLAN-sema2-recovery.md,
+   SR2); `trapped`: a Trap was open, the path speculative */
+struct FailureRecord {
+    Location at;
+    const char *subclause;
+    Failure why;
+    bool trapped;
+};
+
 /* clang: a data member by its name, an anonymous union or struct by its
    class: "(anonymous struct at FILE:LINE:COL)" */
 struct FieldName {
@@ -135,10 +144,21 @@ class Diagnostics : public SourceReader
     }
     /* [impl.sema2] a refusal that follows from an earlier one (a name
        whose declaration was refused): counted, not reported again */
-    Failed refused_quietly()
+    Failed refused_quietly(uint32_t origin = 0)
     {
         refusal_count++;
-        return {Failure::Unsupported};
+        return {Failure::Unsupported, origin};
+    }
+    /* the origin of the refusal reported last, 0 before one */
+    uint32_t last_refusal() const
+    {
+        return refusal_origin;
+    }
+    /* the report `origin` names (not 0) */
+    const FailureRecord &failure_record(uint32_t origin) const
+    {
+        VCHECK(origin != 0 && origin <= records.size());
+        return records[origin - 1];
     }
     /* an error now is a Trap's */
     bool errors_trapped() const
@@ -163,6 +183,22 @@ class Diagnostics : public SourceReader
     {
         return refusal_count;
     }
+    /* a Trap is open and something failed in it: what is analysed now
+       cannot change its answer, and [temp.deduct]/7 has the substitution
+       stop there, in lexical order.  A traversal asks this once, on entry
+       (operand_of_target), so that no rule does */
+    bool doomed() const
+    {
+        return trapping != 0 && (trapped_count != innermost_trapped ||
+                                 refusal_count != innermost_refused);
+    }
+    /* the failure that doomed it, again: nothing is reported */
+    Failed doomed_failure() const
+    {
+        if (refusal_count != innermost_refused)
+            return {Failure::Unsupported, refusal_origin};
+        return {Failure::Diagnosed};
+    }
     /* [temp.constr.atomic]/3, [temp.deduct]/8: while one lives, an error
        is not reported but counted (trapped()); a refusal still is */
     /* (a Trap is open: what is reported now is a substitution's) */
@@ -173,13 +209,19 @@ class Diagnostics : public SourceReader
     class Trap
     {
       public:
-        explicit Trap(Diagnostics &d) : d(d), before(d.trapped_count)
+        explicit Trap(Diagnostics &d)
+            : d(d), before(d.trapped_count), outer_trapped(d.innermost_trapped),
+              outer_refused(d.innermost_refused)
         {
+            d.innermost_trapped = d.trapped_count;
+            d.innermost_refused = d.refusal_count;
             d.trapping++;
         }
         ~Trap()
         {
             d.trapping--;
+            d.innermost_trapped = outer_trapped;
+            d.innermost_refused = outer_refused;
         }
         Trap(const Trap &) = delete;
         Trap &operator=(const Trap &) = delete;
@@ -212,6 +254,8 @@ class Diagnostics : public SourceReader
       private:
         Diagnostics &d;
         uint32_t before;
+        uint32_t outer_trapped;
+        uint32_t outer_refused;
     };
 
     /* [temp.deduct]/8: "invalid types and expressions ... in the immediate
@@ -314,8 +358,24 @@ class Diagnostics : public SourceReader
        (the nesting is at most include_nesting_limit) */
     void include_stack(Location at);
     void include_stack_from(SourceLocation from);
+    Failed record(Location at, const char *subclause, Failure why)
+    {
+        records.append({.at = at,
+                        .subclause = subclause,
+                        .why = why,
+                        .trapped = trapping != 0});
+        uint32_t origin = records.size();
+        if (why == Failure::Unsupported)
+            refusal_origin = origin;
+        return {why, origin};
+    }
     int errfd;
+    OwnedArray<FailureRecord> records;
+    uint32_t refusal_origin = 0;
     uint32_t trapping = 0;
+    /* the counts when the innermost Trap opened */
+    uint32_t innermost_trapped = 0;
+    uint32_t innermost_refused = 0;
     uint32_t trapped_count = 0;
     uint32_t deleted_error = 0;
     uint32_t unchosen_error = 0;

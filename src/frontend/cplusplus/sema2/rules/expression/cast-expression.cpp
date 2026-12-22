@@ -357,7 +357,7 @@ Analysed<Expression> ExpressionRules::cast_notation(CastNotation written)
     auto cast = written.cast();
     auto to = DeclarationRules(context).type_id(cast.type());
     if (!to)
-        return to.failure();
+        return also(to.failure(), cast.operand());
     auto operand = operand_of_target(cast.operand());
     if (!operand)
         return operand.failure();
@@ -385,7 +385,7 @@ ExpressionRules::named_cast(PostfixOperation at,
         return DeclarationRules(context).type_id(written.type_id());
     }();
     if (!to)
-        return to.failure();
+        return also(to.failure(), written.operand());
     auto operand = operand_of_target(written.operand());
     if (!operand)
         return operand.failure();
@@ -402,7 +402,7 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
 {
     auto to = DeclarationRules(context).converted_type(type);
     if (!to)
-        return to.failure();
+        return also(to.failure(), list);
     if (to->is_void())
         return context.not_yet(at, "expr.type.conv", "void{}");
     if (Checked made =
@@ -441,7 +441,7 @@ ExpressionRules::compound_literal(GnuCompoundLiteral written)
     auto parts = syntax::compound_literal(written);
     auto to = DeclarationRules(context).type_id(parts.type);
     if (!to)
-        return to.failure();
+        return also(to.failure(), parts.list);
     if (Checked made = TemplateRules(context).complete(*to); !made)
         return made.failure();
     /* (an array's is an lvalue at namespace scope alone) */
@@ -467,7 +467,7 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
 {
     auto to = DeclarationRules(context).converted_type(type);
     if (!to)
-        return to.failure();
+        return also_items(to.failure(), list);
     ScratchFrame<SyntaxElement> arguments(context.scratch);
     syntax::expression_list_items(list, &arguments);
     bool expands = false;

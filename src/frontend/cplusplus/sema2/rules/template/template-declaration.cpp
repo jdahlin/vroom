@@ -661,6 +661,69 @@ Checked DeclarationRules::may_instantiate(SyntaxElement at, Declaration named,
                               named);
 }
 
+/* [temp.explicit]/10, /11: `member` of an explicitly instantiated class */
+Checked DeclarationRules::explicitly_instantiated_of(Declaration member,
+                                                     SyntaxElement at,
+                                                     bool definition)
+{
+    TemplateRules templates(context);
+    Specializations published(context);
+    /* [ext:gnu_attributes]: left implicit; a virtual one the class's
+       table needs */
+    if (member.asks(SymbolRequest::Excluded)) {
+        auto f = member.as_function();
+        if (!definition || !f || !f->is_virtual() || f->is_pure())
+            return done;
+        if (Checked defined = templates.define(*f); !defined)
+            return defined.failure();
+        return done;
+    }
+    if (auto e = member.as_enumeration(); e && definition)
+        if (Checked made = templates.define(*e); !made)
+            return made.failure();
+    if (auto v = member.as_variable())
+        if (Checked made = explicitly_instantiated_member(*v, definition);
+            !made)
+            return made.failure();
+    Optional<Declaration> from = member.instantiated_from();
+    /* [temp.explicit]/11: "is also an explicit instantiation of the same
+       kind (declaration or definition) of each of its members" */
+    if (auto nested = member.as_class();
+        nested && from && from->as_class() && from->as_class()->is_defined() &&
+        nested->explicitly() != Explicitly::Specialized) {
+        if (Checked made =
+                explicitly_instantiated_class(*nested, at, definition);
+            !made)
+            return made.failure();
+        return done;
+    }
+    auto f = member.as_function();
+    if (!f || f->explicitly() == Explicitly::Specialized)
+        return done;
+    if (!from || !from->as_function() || !from->as_function()->body())
+        return done;
+    /* [temp.explicit]/10: "... those members that ... satisfy the
+       constraints" */
+    auto satisfied = templates.satisfies(*f, context.location(at));
+    if (!satisfied)
+        return satisfied.failure();
+    if (!*satisfied)
+        return done;
+    if (!definition) {
+        published.instantiated_elsewhere(member);
+        return done;
+    }
+    published.explicitly(*f, Explicitly::Instantiated);
+    if (Checked defined = templates.define(*f); !defined) {
+        context.note(context.location(at),
+                     "in instantiation of member function '{}' "
+                     "requested here",
+                     member);
+        return defined.failure();
+    }
+    return done;
+}
+
 /* [temp.explicit]/12: "An explicit instantiation definition that names a
    class template specialization explicitly instantiates the class
    template specialization and is an explicit instantiation definition of
@@ -701,69 +764,19 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
                                             Explicitly::InstantiatedElsewhere);
         return done;
     }
+    /* (each member's errors are its own) */
+    Failures failed;
+    for (Declaration member : c.members())
+        failed.add(explicitly_instantiated_of(member, at, definition));
     Specializations published(context);
-    for (Declaration member : c.members()) {
-        /* [ext:gnu_attributes]: left implicit; a virtual one the class's
-           table needs */
-        if (member.asks(SymbolRequest::Excluded)) {
-            auto f = member.as_function();
-            if (!definition || !f || !f->is_virtual() || f->is_pure())
-                continue;
-            if (Checked defined = templates.define(*f); !defined)
-                return defined.failure();
-            continue;
-        }
-        if (auto e = member.as_enumeration(); e && definition)
-            if (Checked made = templates.define(*e); !made)
-                return made.failure();
-        if (auto v = member.as_variable())
-            if (Checked made = explicitly_instantiated_member(*v, definition);
-                !made)
-                return made.failure();
-        Optional<Declaration> from = member.instantiated_from();
-        /* [temp.explicit]/11: "is also an explicit instantiation of the same
-           kind (declaration or definition) of each of its members" */
-        if (auto nested = member.as_class();
-            nested && from && from->as_class() &&
-            from->as_class()->is_defined() &&
-            nested->explicitly() != Explicitly::Specialized) {
-            if (Checked made =
-                    explicitly_instantiated_class(*nested, at, definition);
-                !made)
-                return made.failure();
-            continue;
-        }
-        auto f = member.as_function();
-        if (!f || f->explicitly() == Explicitly::Specialized)
-            continue;
-        if (!from || !from->as_function() || !from->as_function()->body())
-            continue;
-        /* [temp.explicit]/10: "... those members that ... satisfy the
-           constraints" */
-        auto satisfied = templates.satisfies(*f, context.location(at));
-        if (!satisfied)
-            return satisfied.failure();
-        if (!*satisfied)
-            continue;
-        if (!definition) {
-            published.instantiated_elsewhere(member);
-            continue;
-        }
-        published.explicitly(*f, Explicitly::Instantiated);
-        if (Checked defined = templates.define(*f); !defined) {
-            context.note(context.location(at),
-                         "in instantiation of member function '{}' "
-                         "requested here",
-                         member);
-            return defined.failure();
-        }
-    }
     Explicitly declared = Explicitly::InstantiatedElsewhere;
     if (definition)
         declared = Explicitly::Instantiated;
     if (c.explicitly() != Explicitly::Specialized &&
         c.explicitly() != Explicitly::Instantiated)
         published.explicitly(c, declared);
+    if (failed)
+        return failed.failed();
     return done;
 }
 
@@ -954,14 +967,18 @@ DeclarationRules::template_head(syntax::TemplateHead written,
 Checked DeclarationRules::parameters_distinct(
     const ScratchFrame<TemplateParameter> &parameters)
 {
+    /* (each part's errors are its own) */
+    Failures failed;
     for (uint32_t i = 0; i < parameters.size(); i++) {
         TemplateParameter parameter = parameters[i];
         for (TemplateParameter earlier : std::views::take(parameters, i))
             if (parameter.name && earlier.name &&
-                *parameter.name == *earlier.name)
-                return context.ill_formed(
+                *parameter.name == *earlier.name) {
+                failed.add(context.ill_formed(
                     parameter.where, "temp.local",
-                    "redeclaration of a template parameter");
+                    "redeclaration of a template parameter"));
+                break;
+            }
         if (!parameter.name)
             continue;
         for (Optional<Scope> around = context.scope().enclosing(); around;
@@ -969,13 +986,17 @@ Checked DeclarationRules::parameters_distinct(
             if (!around->is_template_parameters())
                 continue;
             auto outer = around->find(*parameter.name);
-            if (outer && outer->as_template_parameter())
-                return context.ill_formed(
+            if (outer && outer->as_template_parameter()) {
+                failed.add(context.ill_formed(
                     parameter.where, "temp.local",
                     "declaration of '{}' shadows template parameter",
-                    *parameter.name);
+                    *parameter.name));
+                break;
+            }
         }
     }
+    if (failed)
+        return failed.failed();
     return done;
 }
 
@@ -988,6 +1009,7 @@ DeclarationRules::default_arguments(TemplateParameterList written,
                                     ScratchFrame<TemplateParameter> *parameters)
 {
     uint32_t i = 0;
+    Failures failed;
     for (syntax::TemplateParameter p : written.template_parameters()) {
         TemplateParameter parameter = (*parameters)[i];
         uint32_t obliged = context.obligations.size();
@@ -1045,13 +1067,19 @@ DeclarationRules::default_arguments(TemplateParameterList written,
                 return done;
             },
         });
-        if (!analysed)
-            return analysed.failure();
+        /* (the other default arguments all the same) */
+        if (!analysed) {
+            failed.add(analysed);
+            i++;
+            continue;
+        }
         for (uint32_t k = obliged; k < context.obligations.size(); k++)
             context.obligations[k].default_of = i;
         parameters->set(i, parameter);
         i++;
     }
+    if (failed)
+        return failed.failed();
     return done;
 }
 
@@ -1481,6 +1509,8 @@ Checked DeclarationRules::defaults_in_order(
     const ScratchFrame<TemplateParameter> &parameters,
     Optional<Template> earlier)
 {
+    /* (each part's errors are its own) */
+    Failures failed;
     bool defaulted = false;
     uint32_t next = 0;
     for (TemplateParameter parameter : parameters) {
@@ -1492,19 +1522,26 @@ Checked DeclarationRules::defaults_in_order(
             i < earlier->parameter_count())
             parameter.default_argument = earlier->parameter(i).default_argument;
         if (defaulted && !parameter.default_argument && !parameter.pack) {
-            return context.ill_formed(parameter.where, "temp.param",
-                                      "a template parameter missing a default "
-                                      "argument after one that has one");
+            failed.add(
+                context.ill_formed(parameter.where, "temp.param",
+                                   "a template parameter missing a default "
+                                   "argument after one that has one"));
+            continue;
         }
         defaulted = defaulted || parameter.default_argument;
         /* /14: "If a template-parameter of a primary class template ... is
            a template parameter pack, it shall be the last
            template-parameter." */
-        if (parameter.pack && next != parameters.size())
-            return context.ill_formed(parameter.where, "temp.param",
-                                      "a template parameter pack that is not "
-                                      "the last template parameter");
+        if (parameter.pack && next != parameters.size()) {
+            failed.add(
+                context.ill_formed(parameter.where, "temp.param",
+                                   "a template parameter pack that is not "
+                                   "the last template parameter"));
+            continue;
+        }
     }
+    if (failed)
+        return failed.failed();
     return done;
 }
 

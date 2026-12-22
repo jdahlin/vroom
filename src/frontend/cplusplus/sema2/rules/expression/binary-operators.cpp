@@ -115,11 +115,9 @@ Analysed<Expression> ExpressionRules::binary_operation(SyntaxElement written,
     if (!op)
         return context.not_yet(written, "expr.compound", "this operator");
     auto left = operand_of_target(parts.left);
-    if (!left)
-        return left.failure();
     auto right = operand_of_target(parts.right);
-    if (!right)
-        return right.failure();
+    if (auto poison = poisoned(left, right))
+        return *poison;
     if (auto dependent =
             dependent_operation(parts.op, DependentForm::Binary,
                                 static_cast<uint8_t>(*op), *left, *right))

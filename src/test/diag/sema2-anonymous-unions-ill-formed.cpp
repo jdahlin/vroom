@@ -49,7 +49,7 @@ extern union { int g8; };
 namespace N { static union { int n1; }; int n1; }
 int h1; static union { int h1; };
 void f1() { union { int a; const char *p; }; a = 1; p = "J"; }
-void f2() { static union { int a; }; a = 1; }
+void f2() { static union { int a; }; a = 1; } /* SR4: 'a' propagates the refusal */
 void f3() { struct { int a; }; }
 void f4() { union { int a; private: int b; }; }
 void f5() { int a; union { int a; }; }

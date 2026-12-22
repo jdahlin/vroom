@@ -476,13 +476,23 @@ Analysed<Type> DeclarationRules::array_suffixes(
     SyntaxElement declared, Type element)
 {
     Type type = element;
+    Failures failures;
     for (uint32_t i = suffixes.size(); i-- > 0;) {
         syntax::DeclaratorSuffix suffix = suffixes[i];
+        /* (no type after a failed suffix: the bounds are written all the
+           same) */
+        if (failures) {
+            if (suffix.bound)
+                failures.add(ExpressionRules(context).expression(suffix.bound));
+            continue;
+        }
         auto array = array_suffix(suffix.start, suffix.bound, type, declared);
-        if (!array)
-            return array.failure();
-        type = *array;
+        failures.add(array);
+        if (array)
+            type = *array;
     }
+    if (failures)
+        return failures.failed();
     return type;
 }
 
@@ -577,9 +587,8 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
 }
 
 /* [dcl.array]/1: "array of N T" (or /4, of unknown bound) */
-Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
-                                              SyntaxElement bound, Type element,
-                                              SyntaxElement declared)
+/* [dcl.array]/1: what no array is made of */
+Checked DeclarationRules::array_element(SyntaxElement bracket, Type element)
 {
     /* [dcl.array]/1: "T is called the array element type; this type shall
        not be a placeholder type, a reference type, a function type, an
@@ -600,6 +609,20 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
                                          !inner->is_variable())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of arrays of unknown bound");
+    return done;
+}
+
+Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
+                                              SyntaxElement bound, Type element,
+                                              SyntaxElement declared)
+{
+    if (Checked checked = array_element(bracket, element); !checked) {
+        /* the bound is written all the same */
+        if (bound)
+            return worse(checked.failure(),
+                         ExpressionRules(context).expression(bound));
+        return checked.failure();
+    }
     /* [class.abstract]/2: no object of an abstract class is an element */
     SyntaxElement at = bracket;
     if (declared)
@@ -1183,6 +1206,9 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
     uint32_t left = declarations.size();
     /* [basic.scope.param]: the parameters' names, one region */
     ScratchFrame<Name> names(context.scratch);
+    /* (each is analysed, after a failure too: a later one naming a refused_one
+       one finds it refused) */
+    Failures refused_one;
     for (syntax::ParameterDeclaration declaration : declarations) {
         /* [dcl.fct]/22: an ellipsis at the end without a comma "is parsed
            as part of the abstract-declarator if the type of the parameter
@@ -1193,11 +1219,21 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
             pack = static_cast<bool>(adjoining);
         auto declared = parameter_declaration(declaration, list, names, pack);
         if (!declared) {
-            context.drop_parameters(list);
-            return declared.failure();
+            refused_one.add(declared);
+            syntax::ParameterDeclarationParts parts =
+                syntax::parameter_declaration_parts(declaration);
+            SyntaxElement named = parts.identifier;
+            if (parts.declarator)
+                named = parts.declarator;
+            context.declarator_refused(named);
+            continue;
         }
         if (pack && *declared)
             list.variadic = false;
+    }
+    if (refused_one) {
+        context.drop_parameters(list);
+        return refused_one.failed();
     }
     /* (the function's own clause alone invents template parameters) */
     invented = none_value;

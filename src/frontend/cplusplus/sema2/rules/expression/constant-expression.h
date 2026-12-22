@@ -65,6 +65,7 @@ class ConstantExpressionRules
   private:
     Analysed<Optional<ConstantValue>>
     answered(Expression e, const EvaluationResult &result, Report report);
+    Optional<uint32_t> lost_initializer(const EvaluationResult &result) const;
     Failed not_constant(Location place, Function f,
                         const EvaluationResult &result);
     /* the function `enclosing` takes an immediate-escalating expression,

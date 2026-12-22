@@ -292,15 +292,17 @@ Analysed<Template> DeclarationRules::partial_specialization(
     /* [temp.class.spec]/9: "The template parameter list of a
        specialization shall not contain default template argument
        values." */
+    Failures defaulted;
     for (TemplateParameter parameter : parameters) {
         if (parameter.default_argument)
-            return context.ill_formed(*parameter.default_argument,
-                                      "temp.class.spec",
-                                      "default template argument in a "
-                                      "{} template partial "
-                                      "specialization",
-                                      kind);
+            defaulted.add(context.ill_formed(
+                *parameter.default_argument, "temp.class.spec",
+                "default template argument in a {} template partial "
+                "specialization",
+                kind));
     }
+    if (defaulted)
+        return defaulted.failed();
     ScratchFrame<SyntaxElement> items(context.scratch);
     template_argument_items(id.template_id().arguments(), &items);
     ScratchFrame<TemplateArgument> arguments(context.scratch);

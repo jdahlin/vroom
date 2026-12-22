@@ -41,6 +41,7 @@ sema2-anonymous-unions-ill-formed.cpp:49:45: error: redefinition as a different 
 sema2-anonymous-unions-ill-formed.cpp:50:28: error: member of anonymous union redeclares 'h1' [class.union.anon]
 sema2-anonymous-unions-ill-formed.cpp:50:5: note: previous declaration is here
 sema2-anonymous-unions-ill-formed.cpp:52:20: error: -fsema2 does not analyse an anonymous union of a block with a storage class yet [class.union.anon]
+sema2-anonymous-unions-ill-formed.cpp:52:38: error: use of undeclared identifier 'a' [basic.lookup.unqual]
 sema2-anonymous-unions-ill-formed.cpp:53:13: error: anonymous structs and classes must be class members [class.union.anon]
 sema2-anonymous-unions-ill-formed.cpp:54:41: error: anonymous union cannot contain a private data member [class.union.anon]
 sema2-anonymous-unions-ill-formed.cpp:55:32: error: member of anonymous union redeclares 'a' [class.union.anon]

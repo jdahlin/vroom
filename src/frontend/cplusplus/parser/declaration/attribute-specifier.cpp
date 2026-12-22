@@ -124,8 +124,8 @@ bool Parser::at_ignored_attribute_specifier()
     }
     any = any && at(PreprocessingOpOrPunc::RightBracket, i) &&
           at(PreprocessingOpOrPunc::RightBracket, i + 1);
-    if (any && unread && !unread_attribute)
-        unread_attribute = position;
+    if (any && unread)
+        unread_attributes.append_unique(position);
     return any;
 }
 

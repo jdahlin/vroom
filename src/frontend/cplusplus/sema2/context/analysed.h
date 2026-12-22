@@ -23,9 +23,17 @@ namespace cplusplus::sema2
 
 enum class Failure : uint8_t { Diagnosed, Unsupported };
 
-/* a failure, reported; it makes an Analysed of any type */
+/* [impl.sema2] a failure, reported; it makes an Analysed of any type.
+   `origin` names the report it stems from (Diagnostics::record), 0 for one
+   without: passing a Failed on keeps it */
 struct Failed {
+    // NOLINTNEXTLINE(google-explicit-constructor): a kind alone is a failure
+    constexpr Failed(Failure why = Failure::Diagnosed, uint32_t origin = 0)
+        : why(why), origin(origin)
+    {
+    }
     Failure why;
+    uint32_t origin;
 };
 
 template <class T> class [[nodiscard]] Analysed
@@ -43,7 +51,7 @@ template <class T> class [[nodiscard]] Analysed
     Analysed(Node *made) : result(T(made))
     {
     }
-    constexpr Analysed(Failed failed) : why(failed.why)
+    constexpr Analysed(Failed failed) : how(failed)
     {
     }
     explicit constexpr operator bool() const
@@ -68,21 +76,79 @@ template <class T> class [[nodiscard]] Analysed
     constexpr Failed failure() const
     {
         VCHECK(!result);
-        return {why};
+        return how;
     }
     constexpr bool diagnosed() const
     {
-        return !result && why == Failure::Diagnosed;
+        return !result && how.why == Failure::Diagnosed;
     }
     constexpr bool unsupported() const
     {
-        return !result && why == Failure::Unsupported;
+        return !result && how.why == Failure::Unsupported;
     }
 
   private:
     Optional<T> result;
-    Failure why = Failure::Diagnosed;
+    Failed how{Failure::Diagnosed};
 };
+
+/* the failures of parts analysed independently of each other
+   (doc/PLAN-sema2-recovery.md, "Recovery boundaries"): a refusal before a
+   diagnosed error, which the suites leave a unit with a refusal unjudged by.
+   A rule goes on to the next part only when no Trap is open
+   ([temp.deduct]/7: substitution stops at the first failure) */
+class Failures
+{
+  public:
+    void add(Failed failed)
+    {
+        /* (the first of the worst kind: its origin stands for all) */
+        if (!any || (failed.why == Failure::Unsupported &&
+                     how.why != Failure::Unsupported))
+            how = failed;
+        any = true;
+    }
+    /* a part's result, failed or not */
+    template <class T> void add(const Analysed<T> &part)
+    {
+        if (!part)
+            add(part.failure());
+    }
+    explicit operator bool() const
+    {
+        return any;
+    }
+    Failed failed() const
+    {
+        VCHECK(any);
+        return how;
+    }
+
+  private:
+    bool any = false;
+    Failed how{Failure::Diagnosed};
+};
+
+/* an earlier failure and a part analysed after it, merged */
+template <class T> Failed worse(Failed so_far, const Analysed<T> &next)
+{
+    Failures failures;
+    failures.add(so_far);
+    failures.add(next);
+    return failures.failed();
+}
+
+/* the poison of an operation's operands: none when all of them are there,
+   else the failure the operation passes on in place of a result */
+template <class... Parts>
+Optional<Failed> poisoned(const Analysed<Parts> &...parts)
+{
+    Failures failures;
+    (failures.add(parts), ...);
+    if (failures)
+        return failures.failed();
+    return none_value;
+}
 
 /* what a rule that only checks returns: done, or how it failed */
 struct Done {};

@@ -297,6 +297,17 @@ class InitializationRules
     Analysed<Expression> string_initialize(Type destination,
                                            Expression literal);
     Analysed<Expression> aggregate_element(Type type, ListCursor &cursor);
+    /* recovery (doc/PLAN-sema2-recovery.md, SR5): the other elements are
+       initialized after one that failed so.  Not under a Trap, and not
+       after a diagnosed one of a call's argument, whose function is then
+       not viable, reported once ([over.match.viable]/4) */
+    bool goes_on(Failed failed) const
+    {
+        return !context.is_trapping() &&
+               !(failed.why == Failure::Diagnosed &&
+                 (entity.kind == InitializedEntity::Kind::Argument ||
+                  entity.kind == InitializedEntity::Kind::ConstructorArgument));
+    }
     Checked overridden(Expression earlier, Expression clause);
     Checked reordered(Name before, Name member, Expression earlier,
                       Expression clause);

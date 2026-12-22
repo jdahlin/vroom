@@ -183,6 +183,35 @@ static bool is_pointer_size_keyword(const char *s, size_t n)
     return false;
 }
 
+/* `id [] ... initializer`: the initializer completes the bound, so a bound
+   still unknown is of one that was refused */
+static bool initialized_array(TokenStream &tokens, TokenIndex id,
+                              TokenIndex end)
+{
+    OwnedBuffer spelled;
+    auto spelling = [&](TokenIndex t) {
+        spelled.clear();
+        tokens.spelling(t, spelled.get());
+        if (spelled.size() != 1)
+            return '\0';
+        return spelled.data()[0];
+    };
+    TokenIndex t = id + 1;
+    while (t < end && spelling(t) == '[') {
+        for (uint32_t open = 0; t < end; t++) {
+            if (spelling(t) == '[')
+                open++;
+            else if (spelling(t) == ']' && --open == 0)
+                break;
+        }
+        t++;
+    }
+    if (t >= end)
+        return false;
+    char next = spelling(t);
+    return next == '=' || next == '(' || next == '{';
+}
+
 /*
  * declaration-claims: per declared name
  *
@@ -236,12 +265,16 @@ static void dump_declaration_claims(const SyntaxTree &tree, TokenStream &tokens,
         if (from_macro || pointer_size ||
             !write_type_claim(analysis.type_table, d.type, claim.get()))
             continue;
+        const Type &record = analysis.type_table[d.type.unqualified()];
+        if (d.kind != Entity::Kind::TypedefName &&
+            record.kind == Type::Kind::Array && !record.bound_known &&
+            initialized_array(tokens, d.id, node.end_token))
+            continue;
         SourcePosition end = tokens.position(node.end_token - 1);
         uint32_t extent = tokens.preprocessing(node.end_token - 1).extent;
         print(out, end.file_name, "\t", tokens.position(node.first_token).line,
               "-", tokens.position(last).line, "\t", end.line, ":",
               end.column + extent, "\t");
-        const Type &record = analysis.type_table[d.type.unqualified()];
         if (d.kind == Entity::Kind::TypedefName)
             common::buffer_string_append(out, "type");
         else if (d.kind == Entity::Kind::Function)

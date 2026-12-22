@@ -518,6 +518,8 @@ Analysed<Type> DeclarationRules::specified_type(
 Analysed<Type> DeclarationRules::type_id(SyntaxElement written,
                                          bool placeholder)
 {
+    if (context.doomed())
+        return context.doomed_failure();
     cplusplus::TypeId view(written);
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Optional<DeclSpecifiers &> allowed;

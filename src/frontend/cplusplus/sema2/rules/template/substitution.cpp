@@ -38,6 +38,30 @@
 namespace cplusplus::sema2
 {
 
+/* whether no statement after one of this kind names what it declares: a
+   failed statement's declarations have no counterpart to be substituted
+   for, so only past such a one does an instantiated block go on */
+static bool declares_nothing_after(StatementKind kind)
+{
+    switch (kind) {
+    case StatementKind::Compound:
+    case StatementKind::Return:
+    case StatementKind::Expression:
+    case StatementKind::If:
+    case StatementKind::While:
+    case StatementKind::Do:
+    case StatementKind::For:
+    case StatementKind::RangeFor:
+    case StatementKind::Switch:
+    case StatementKind::Try:
+    case StatementKind::Assembly:
+    case StatementKind::StaticAssert:
+        return true;
+    default:
+        return false;
+    }
+}
+
 /* a substituted type: `t` */
 static Substituted<Type> made(Type t)
 {
@@ -252,7 +276,8 @@ Substituted<Type> Substitution::type(Type pattern)
         Diagnostics::Trap trap(context);
         auto transformed = TypeTransformationRules(context).transformed(
             point, transformation->which, **operand);
-        if (!transformed && trap.sprung())
+        /* (a refusal is no substitution failure) */
+        if (!transformed && !transformed.unsupported() && trap.sprung())
             return invalid();
         if (!transformed)
             return transformed.failure();
@@ -437,7 +462,8 @@ Substituted<Type> Substitution::member_type(Type written)
     } else {
         Diagnostics::Trap trap(context);
         Checked checked = AccessRules(context).accessible_found(point, *found);
-        if (!checked && trap.sprung())
+        /* (a refusal is no substitution failure) */
+        if (!checked && !checked.unsupported() && trap.sprung())
             return invalid();
         if (!checked)
             return checked.failure();
@@ -816,7 +842,8 @@ Substituted<Type> Substitution::vector_type(VectorType pattern, CvQualifiers cv)
             context.vector_of(of, pattern.lanes(), extended).qualified(cv));
     Diagnostics::Trap trap(context);
     auto lanes = vector_lanes(context, point, of, *size, extended);
-    if (!lanes && trap.sprung())
+    /* (a refusal is no substitution failure) */
+    if (!lanes && !lanes.unsupported() && trap.sprung())
         return invalid();
     if (!lanes)
         return lanes.failure();
@@ -999,14 +1026,22 @@ Analysed<Expression> Substitution::statement_expression(Expression pattern)
     BlockScope block(context);
     ScratchFrame<Statement> made(context.scratch);
     Optional<Statement> last;
+    Failures failed;
     for (Statement s : pattern.body().statements()) {
         if (last)
             made.append(*last);
+        last = none_value;
         auto one = statement(s);
-        if (!one)
-            return one.failure();
+        if (!one) {
+            failed.add(one.failure());
+            if (!declares_nothing_after(s.kind()))
+                break;
+            continue;
+        }
         last = *one;
     }
+    if (failed)
+        return failed.failed();
     if (last && last->kind() == StatementKind::Expression && last->operand()) {
         auto value = statements.block_value(*last->operand());
         if (!value)
@@ -2691,12 +2726,19 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         /* [basic.scope.block]: its own block scope */
         BlockScope block(context);
         ScratchFrame<Statement> made(context.scratch);
+        Failures failed;
         for (Statement s : pattern.statements()) {
             auto one = statement(s);
-            if (!one)
-                return one.failure();
+            if (!one) {
+                failed.add(one.failure());
+                if (!declares_nothing_after(s.kind()))
+                    break;
+                continue;
+            }
             made.append(*one);
         }
+        if (failed)
+            return failed.failed();
         Statement compound = new (context) CompoundNode(at, made);
         /* ([stmt.goto], [stmt.dcl]/3: the function's body) */
         if (context.scope().enclosing()->kind() ==
@@ -2834,12 +2876,18 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         if (!body)
             return body.failure();
         ScratchFrame<Statement> handlers(context.scratch);
+        /* (each handler's errors are its own) */
+        Failures failed;
         for (Statement one : pattern.handlers()) {
             auto made = statement(one);
-            if (!made)
-                return made.failure();
+            if (!made) {
+                failed.add(made.failure());
+                continue;
+            }
             handlers.append(*made);
         }
+        if (failed)
+            return failed.failed();
         if (context.scope().kind() == ScopeKind::FunctionParameters)
             if (Checked checked = StatementRules(context).check_jumps(true);
                 !checked)
@@ -2932,11 +2980,14 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         StatementRules statements(context);
         Assembly assembly = pattern.assembly();
         ScratchFrame<AssemblyPart> parts(context.scratch);
+        Failures failed;
         for (AssemblyPart part : assembly.parts()) {
             if (part.operand) {
                 auto operand = expression(*part.operand);
-                if (!operand)
-                    return operand.failure();
+                if (!operand) {
+                    failed.add(operand.failure());
+                    continue;
+                }
                 part.operand = *operand;
             }
             if (part.label)
@@ -2944,6 +2995,8 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                     statements.label_named(part.label->name(), at, false);
             parts.append(part);
         }
+        if (failed)
+            return failed.failed();
         return statements.assembly(at, assembly.form(), parts);
     }
     case StatementKind::ComputedGoto: {

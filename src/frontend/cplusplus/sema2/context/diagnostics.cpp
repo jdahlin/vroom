@@ -56,7 +56,7 @@ Failed Diagnostics::not_yet(Location at, const char *subclause,
             p.file_name, p.line, p.column, what, subclause);
     error_count++;
     refusal_count++;
-    return {Failure::Unsupported};
+    return record(at, subclause, Failure::Unsupported);
 }
 
 Failed Diagnostics::ill_formed(SyntaxElement at, const char *rule,
@@ -77,7 +77,7 @@ Failed Diagnostics::ill_formed(Location at, const char *rule,
     dprintf(errfd, "%s:%u:%u: error: %s [%s]\n", p.file_name, p.line, p.column,
             message, rule);
     error_count++;
-    return {Failure::Diagnosed};
+    return record(at, rule, Failure::Diagnosed);
 }
 
 void Diagnostics::warning(Location at, const char *group, const char *message)

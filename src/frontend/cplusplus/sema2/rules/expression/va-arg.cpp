@@ -55,11 +55,9 @@ ExpressionRules::va_arg_expression(GnuVaArgExpression written)
 {
     syntax::GnuVaArgParts parts = syntax::va_arg_parts(written);
     auto list = expression(parts.list);
-    if (!list)
-        return list.failure();
     auto named = DeclarationRules(context).type_id(parts.type);
-    if (!named)
-        return named.failure();
+    if (auto poison = poisoned(list, named))
+        return *poison;
     return va_arg_value(context.location(written), parts.list, *list, *named);
 }
 

@@ -57,15 +57,18 @@ class StatementRules
     Checked check_jumps(bool complete);
     /* [ext:clang_later_edition_features] (attributed-statement.cpp): [[assume(operand)]]; */
     Analysed<Statement> assume(Location at, Expression operand, bool gnu);
-    /* [ext:gnu_asm_statements] (assembly-statement.cpp): a statement of `parts`, the
+    /* [ext:gnu_asm_statements] (assembly-statement.cpp): a statement of `written`, the
        operands as written or substituted */
     Analysed<Statement> assembly(Location at, const AssemblyForm &form,
-                                 const ScratchFrame<AssemblyPart> &parts);
+                                 const ScratchFrame<AssemblyPart> &written);
 
     /* [except.pre]/1: the handlers of `handler_seq` for `body`, a
        try-block's or a function-try-block's */
+    /* (`complete`: every statement of `body` was analysed, so the jumps of
+       a function's are checked) */
     Analysed<Statement> guarded(Location at, Statement body,
-                                SyntaxElement handler_seq);
+                                SyntaxElement handler_seq,
+                                bool complete = true);
 
     /* [except.handle]/1: what a handler catches (none: ...), a dependent
        type as written, and the variable it declares */
@@ -116,6 +119,10 @@ class StatementRules
     /* [stmt.iter] */
     Analysed<Statement> iteration_statement(IterationStatement written);
     Analysed<Statement> loop_body(SyntaxElement written);
+    Failed without_condition(SyntaxElement condition, SyntaxElement body,
+                             Failed failed);
+    Failed without_range(ForRangeDeclaration declaration, SyntaxElement body,
+                         Failed failed);
     Analysed<Statement>
     range_for_statement(IterationStatement written,
                         const syntax::IterationParts &parts);

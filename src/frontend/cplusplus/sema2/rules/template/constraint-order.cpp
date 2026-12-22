@@ -73,6 +73,9 @@ Optional<uint32_t> ConstraintOrder::map(Expression e, uint16_t depth,
                                                 outer.count));
         auto valid =
             substitution.substituted_arguments(e.written_variable(), made);
+        /* (refused, and reported: no second refusal for the arguments) */
+        if (!valid && valid.unsupported())
+            return none_value;
         invalid = !valid || !*valid;
     } else {
         for (TemplateArgument argument :

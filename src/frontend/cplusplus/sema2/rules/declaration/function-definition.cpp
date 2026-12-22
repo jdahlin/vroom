@@ -50,28 +50,57 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
             decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!return_type)
         return return_type.failure();
-    /* [dcl.meaning]/1: a qualified declarator-id's definition is analysed
-       in the namespace it names, its parameters and body among it */
-    Scope target = context.scope();
+    /* (the declaration analysed without a misplaced specifier) */
+    Optional<Failed> misplaced =
+        misplaced_specifiers(specifiers, static_cast<bool>(qualified_id));
+    auto defined = function_defined(written, head, qualified_id, specifiers,
+                                    *return_type, access);
+    if (misplaced && (defined || defined.failure().why == Failure::Diagnosed))
+        return *misplaced;
+    return defined;
+}
+
+/* [class.friend]/1, [dcl.fct.spec]: the specifiers of a definition outside
+   a class that only one inside it may have, diagnosed and dropped */
+Optional<Failed>
+DeclarationRules::misplaced_specifiers(DeclSpecifiers &specifiers,
+                                       bool qualified)
+{
+    Failures failed;
+    /* (clang: a definition out of a class) */
+    if (specifiers.friend_)
+        failed.add(context.ill_formed(specifiers.friend_, "class.friend",
+                                      "'friend' used outside of class"));
+    if (specifiers.explicit_)
+        failed.add(context.ill_formed(specifiers.explicit_, "dcl.fct.spec",
+                                      "'explicit' can only be specified "
+                                      "inside the class definition"));
     /* [dcl.fct.spec]/2: "The virtual specifier shall be used only in the
        initial declaration of a non-static class member function" (clang: of a
        member's definition outside its class, its own message) */
-    /* [class.friend]/1 (clang: a definition out of a class) */
-    if (specifiers.friend_)
-        return context.ill_formed(specifiers.friend_, "class.friend",
-                                  "'friend' used outside of class");
-    if (specifiers.explicit_)
-        return context.ill_formed(specifiers.explicit_, "dcl.fct.spec",
-                                  "'explicit' can only be specified inside "
-                                  "the class definition");
-    if (specifiers.virtual_ && qualified_id)
-        return context.ill_formed(specifiers.virtual_, "dcl.fct.spec",
-                                  "'virtual' can only be specified inside "
-                                  "the class definition");
-    if (specifiers.virtual_)
-        return context.ill_formed(specifiers.virtual_, "dcl.fct.spec",
-                                  "'virtual' can only appear on non-static "
-                                  "member functions");
+    if (specifiers.virtual_ && qualified)
+        failed.add(context.ill_formed(specifiers.virtual_, "dcl.fct.spec",
+                                      "'virtual' can only be specified inside "
+                                      "the class definition"));
+    else if (specifiers.virtual_)
+        failed.add(context.ill_formed(specifiers.virtual_, "dcl.fct.spec",
+                                      "'virtual' can only appear on non-static "
+                                      "member functions"));
+    specifiers.friend_ = {};
+    specifiers.explicit_ = {};
+    specifiers.virtual_ = {};
+    if (!failed)
+        return none_value;
+    return failed.failed();
+}
+
+Analysed<Function> DeclarationRules::function_defined(
+    syntax::FunctionDefinition written, bool head, QualifiedId qualified_id,
+    DeclSpecifiers &specifiers, Type return_type, DeferredAccessCheck &access)
+{
+    /* [dcl.meaning]/1: a qualified declarator-id's definition is analysed
+       in the namespace it names, its parameters and body among it */
+    Scope target = context.scope();
     if (qualified_id) {
         auto nominated = declarator_qualifier(qualified_id);
         if (!nominated)
@@ -97,7 +126,7 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
     Analysed<DeclaratorMeaning> meaning = [&] {
         EnteredScope in_head(context, named);
         auto declared =
-            declarator(syntax::function_declarator(written), *return_type);
+            declarator(syntax::function_declarator(written), return_type);
         if (declared)
             declared = constrained(written.requires_clause(), *declared);
         return declared;
@@ -238,15 +267,21 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
    function is deleted" */
 Checked DeclarationRules::parameters_complete(Function function)
 {
+    /* (each part's errors are its own) */
+    Failures failed;
     for (Parameter parameter : function.parameters()) {
         if (Checked made = TemplateRules(context).complete(parameter.type);
-            !made)
-            return made.failure();
+            !made) {
+            failed.add(made.failure());
+            continue;
+        }
         if (parameter.type.is_complete())
             continue;
-        return context.ill_formed(parameter.where, "dcl.fct.def.general",
-                                  "a parameter of an incomplete type");
+        failed.add(context.ill_formed(parameter.where, "dcl.fct.def.general",
+                                      "a parameter of an incomplete type"));
     }
+    if (failed)
+        return failed.failed();
     return done;
 }
 
@@ -797,10 +832,11 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
     Scope parameter_scope = context.scope();
     /* [class.base.init]/9: what the ctor-initializer does not name is
        default-initialized, which must be possible */
+    Optional<Failed> uninitialized;
     if (constructor)
         if (Checked initialized = ctor_initializer(*defined, initializers);
             !initialized)
-            return initialized.failure();
+            uninitialized = initialized.failure();
     StatementRules statements(context);
     ScopeEntry entry = ScopeEntry::Free;
     if (written.try_handlers())
@@ -810,11 +846,25 @@ DeclarationRules::function_body(syntax::FunctionBody written, Type return_type,
         entry);
     /* [except.pre]/4: the handlers of a function-try-block, in the scope of
        the parameters ([except.handle]/11) */
-    if (SyntaxElement handlers = written.try_handlers(); handlers && body) {
+    if (SyntaxElement handlers = written.try_handlers()) {
         Restore<bool> of_constructor(context.nesting.constructor_handler,
                                      constructor);
-        body = statements.guarded(context.location(written), *body, handlers);
+        /* (of a failed body, the handlers for their own failures) */
+        Analysed<Statement> handled = body;
+        if (!body)
+            handled = Statement(new (context) CompoundNode(
+                context.location(written),
+                ScratchFrame<Statement>(context.scratch)));
+        handled = statements.guarded(context.location(written), *handled,
+                                     handlers, body && !uninitialized);
+        if (body)
+            body = handled;
+        else if (!handled && handled.unsupported())
+            body = handled.failure();
     }
+    /* (the mem-initializers' failure, unless the body's is a refusal) */
+    if (uninitialized && (body || !body.unsupported()))
+        body = *uninitialized;
     /* (one without a return statement is defined all the same) */
     bool returns = true;
     if (defined)

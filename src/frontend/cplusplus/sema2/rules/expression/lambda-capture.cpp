@@ -294,6 +294,7 @@ Checked LambdaRules::constant_names_captured(LambdaBody &lambda,
     if (context.constant_names.size() == lambda.constants)
         return done;
     context.find_value_reads(body_start, lambda.constants);
+    Failures failures;
     for (uint32_t i = lambda.constants; i < context.constant_names.size();
          i++) {
         Context::ConstantName constant = context.constant_names[i];
@@ -301,11 +302,15 @@ Checked LambdaRules::constant_names_captured(LambdaBody &lambda,
             continue;
         Expression name = constant.name;
         auto as = captured(name.where(), name.named(), lambda);
-        if (!as)
-            return as.failure();
-        context.name_captured(name, *as);
+        failures.add(as);
+        if (as)
+            context.name_captured(name, *as);
+        else if (context.is_trapping())
+            break;
     }
     context.constant_names.truncate(lambda.constants);
+    if (failures)
+        return failures.failed();
     return done;
 }
 
@@ -562,40 +567,52 @@ Checked LambdaRules::captures(LambdaIntroducer written, LambdaBody &lambda)
     if (capture_default || !list.empty())
         context.closure_written_captures(*lambda.closure.closure(),
                                          lambda.capture_default);
+    /* each capture is read whatever another's was; the body is not after a
+       failed one, whose names it would miss */
+    Failures failures;
     for (syntax::CaptureParts parts : list) {
+        if (failures && context.is_trapping())
+            break;
         if (parts.initializer) {
-            if (Checked checked = init_capture(parts, lambda); !checked)
-                return checked.failure();
+            failures.add(init_capture(parts, lambda));
             continue;
         }
-        if (!local && !parts.this_)
-            return context.ill_formed(parts.written, "expr.prim.lambda.capture",
-                                      "non-local lambda expression cannot have "
-                                      "a capture-default");
+        if (!local && !parts.this_) {
+            failures.add(
+                context.ill_formed(parts.written, "expr.prim.lambda.capture",
+                                   "non-local lambda expression cannot have "
+                                   "a capture-default"));
+            continue;
+        }
         /* /2: "If a lambda-capture includes a capture-default that is &, no
            identifier in a simple-capture of that lambda-capture shall be
            preceded by &.  If a lambda-capture includes a capture-default
            that is =, each simple-capture of that lambda-capture shall be of
            the form "& identifier ...opt", "this", or "* this"." */
         if (lambda.capture_default == CaptureDefault::Reference &&
-            parts.reference)
-            return context.ill_formed(
+            parts.reference) {
+            failures.add(context.ill_formed(
                 parts.identifier, "expr.prim.lambda.capture",
                 "'&' cannot precede a capture when the capture default is "
-                "'&'");
+                "'&'"));
+            continue;
+        }
         if (lambda.capture_default == CaptureDefault::Copy &&
-            !parts.reference && !parts.this_)
-            return context.ill_formed(
+            !parts.reference && !parts.this_) {
+            failures.add(context.ill_formed(
                 parts.identifier, "expr.prim.lambda.capture",
-                "'&' must precede a capture when the capture default is '='");
+                "'&' must precede a capture when the capture default is '='"));
+            continue;
+        }
         Checked checked = done;
         if (parts.this_)
             checked = explicit_this(parts, lambda);
         else
             checked = explicit_capture(parts, lambda);
-        if (!checked)
-            return checked.failure();
+        failures.add(checked);
     }
+    if (failures)
+        return failures.failed();
     return done;
 }
 

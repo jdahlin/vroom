@@ -21,6 +21,8 @@ namespace cplusplus::sema2
    braced-init-list */
 Analysed<Expression> InitializationRules::clause(SyntaxElement written)
 {
+    if (context.doomed())
+        return context.doomed_failure();
     if (!written.is_token() && BracedInitList::accepts(written.kind()))
         return braced_list(BracedInitList(written));
     return ExpressionRules(context).operand_of_target(written);
@@ -71,15 +73,14 @@ InitializationRules::designated_clause(SyntaxElement designation,
     }
     element.array = true;
     auto first = designator_index(one.first);
-    if (!first)
-        return first.failure();
+    Analysed<uint32_t> last = first;
+    if (one.last)
+        last = designator_index(one.last);
+    if (auto poison = poisoned(first, last))
+        return *poison;
     element.first = *first;
-    element.last = *first;
+    element.last = *last;
     if (one.last) {
-        auto last = designator_index(one.last);
-        if (!last)
-            return last.failure();
-        element.last = *last;
         if (element.last < element.first)
             return context.ill_formed(designation, "dcl.init.aggr",
                                       "array designator range [{}, {}] is "
@@ -95,24 +96,26 @@ Analysed<Expression> InitializationRules::braced_list(BracedInitList list)
     ScratchFrame<syntax::ListClause> written(context.scratch);
     syntax::list_clauses(SyntaxRef(list), &written);
     ScratchFrame<Expression> clauses(context.scratch);
+    /* the clauses are independent of each other */
+    Failures failures;
     for (syntax::ListClause one : written) {
         auto value = clause(one.item);
-        if (!value)
-            return value.failure();
         /* [temp.variadic]/5 */
-        if (one.expansion) {
+        if (value && one.expansion)
             value =
                 ExpressionRules(context).pack_expansion(one.expansion, *value);
-            if (!value)
-                return value.failure();
-        }
-        if (one.designation) {
+        if (value && one.designation)
             value = designated_clause(one.designation, *value);
-            if (!value)
-                return value.failure();
+        if (value) {
+            clauses.append(*value);
+            continue;
         }
-        clauses.append(*value);
+        if (context.is_trapping())
+            return value.failure();
+        failures.add(value);
     }
+    if (failures)
+        return failures.failed();
     return new (context) BracedListNode(list, clauses);
 }
 
@@ -380,6 +383,7 @@ InitializationRules::initializer_list_object(Class c, Type element,
                                "a pointer and a length");
     uint32_t count = list.argument_count();
     ScratchFrame<Expression> elements(context.scratch);
+    Failures failures;
     for (uint32_t i = 0; i < count; i++) {
         Expression clause = list.argument(i);
         Analysed<Expression> value(clause);
@@ -387,10 +391,16 @@ InitializationRules::initializer_list_object(Class c, Type element,
             value = list_initialize(element, clause, true);
         else
             value = list_element(element, clause);
-        if (!value)
-            return value.failure();
+        if (!value) {
+            failures.add(value);
+            if (!goes_on(value.failure()))
+                return failures.failed();
+            continue;
+        }
         elements.append(*value);
     }
+    if (failures)
+        return failures.failed();
     Type pointer = begin->type().unqualified();
     Type length = members[1].as_data_member()->type().unqualified();
     ScratchFrame<Expression> listed(context.scratch);

@@ -160,6 +160,8 @@ Checked DeclarationRules::template_attributes(SyntaxElement at, Template of,
    alignment ([ext:gnu_attributes] packed, #pragma pack) */
 Checked DeclarationRules::close_layout(Class defined)
 {
+    /* (each part's errors are its own) */
+    Failures failed;
     SymbolAttributes of_class = defined.symbol_attributes();
     if (of_class.alignment_limit && defined.is_polymorphic())
         return context.not_yet(defined.where(), "cpp.pragma",
@@ -178,17 +180,21 @@ Checked DeclarationRules::close_layout(Class defined)
         auto member = d.as_data_member();
         if (!member)
             continue;
-        if (other_layout && member->bit_width())
-            return context.not_yet(member->where(), "class.bit",
-                                   "a bit-field of Microsoft's layout in a "
-                                   "class with virtual bases");
+        if (other_layout && member->bit_width()) {
+            failed.add(context.not_yet(member->where(), "class.bit",
+                                       "a bit-field of Microsoft's layout in "
+                                       "a class with virtual bases"));
+            continue;
+        }
         /* (a packed class gives its members the alignment 1 whatever their
            types') */
         if (member->symbol_attributes().alias_alignment && !of_class.packed)
-            return context.not_yet(member->where(), "ext:gnu_attributes",
-                                   "a data member whose type has another "
-                                   "alignment");
+            failed.add(context.not_yet(member->where(), "ext:gnu_attributes",
+                                       "a data member whose type has another "
+                                       "alignment"));
     }
+    if (failed)
+        return failed.failed();
     return done;
 }
 
@@ -753,6 +759,88 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
     return *earlier;
 }
 
+/* one base-specifier of `derived`, made a base of it; `written_before`
+   counts those before it */
+Checked DeclarationRules::base_specifier(
+    Class derived, const syntax::BaseSpecifierParts &parts,
+    OwnedArray<DependentBaseRecord> &dependent, uint32_t &written_before)
+{
+    if (parts.other ||
+        (!parts.identifier && !parts.template_id && !parts.decltype_specifier))
+        return context.not_yet(parts.at, "class.derived",
+                               "this base-specifier");
+    SyntaxElement named_at = parts.identifier;
+    if (parts.template_id)
+        named_at = parts.template_id;
+    else if (parts.decltype_specifier)
+        named_at = parts.decltype_specifier;
+    MemberAccess access = MemberAccess::Public;
+    if (derived.key() == ClassKey::Class)
+        access = MemberAccess::Private;
+    if (parts.access) {
+        switch (parts.access.keyword()) {
+        case StandardKeyword::Protected:
+            access = MemberAccess::Protected;
+            break;
+        case StandardKeyword::Private:
+            access = MemberAccess::Private;
+            break;
+        default:
+            access = MemberAccess::Public;
+            break;
+        }
+    }
+    auto base_type = base_class_type(parts);
+    if (!base_type)
+        return base_type.failure();
+    /* [temp.variadic]/5.2: "In a base-specifier-list; the pattern is a
+       base-specifier." */
+    bool packs = has_unexpanded_pack(context, *base_type);
+    if (parts.ellipsis && !packs)
+        return context.ill_formed(parts.ellipsis, "temp.variadic",
+                                  "pack expansion does not contain any "
+                                  "unexpanded parameter packs");
+    if (!parts.ellipsis && packs)
+        return context.ill_formed(named_at, "temp.variadic",
+                                  "base type contains an unexpanded "
+                                  "parameter pack");
+    if (parts.ellipsis)
+        base_type = context.pack_expansion(*base_type);
+    if (base_type->is_dependent()) {
+        dependent.append({.type = base_type->stored(),
+                          .where = context.location(parts.at),
+                          .access = access,
+                          .virtual_ = parts.virtual_,
+                          .position = written_before++});
+        return done;
+    }
+    written_before++;
+    Optional<Class> base = base_type->as_class();
+    if (!base)
+        return context.ill_formed(named_at, "class.derived",
+                                  "expected class name");
+    /* [class.derived]/2: "A class-or-decltype shall denote a (possibly
+       cv-qualified) class type that is not an incompletely defined
+       class" */
+    if (Checked made = TemplateRules(context).complete(*base); !made) {
+        if (made.failure().why == Failure::Diagnosed)
+            context.note(context.location(named_at),
+                         "in instantiation of template class '{}' "
+                         "requested here",
+                         Declaration(*base));
+        return made.failure();
+    }
+    if (!base->is_defined())
+        return context.ill_formed(named_at, "class.derived",
+                                  "base class has incomplete type");
+    if (Checked may = direct_base(derived, *base, context.location(named_at));
+        !may)
+        return may.failure();
+    context.add_base(derived, *base, access, context.location(parts.at),
+                     parts.virtual_);
+    return done;
+}
+
 /*
  * [class.derived]/1:
  *
@@ -769,82 +857,12 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
        at instantiation (their members not found before: [temp.dep]/3) */
     OwnedArray<DependentBaseRecord> dependent;
     uint32_t written_before = 0;
-    for (syntax::BaseSpecifierParts parts : specifiers) {
-        if (parts.other || (!parts.identifier && !parts.template_id &&
-                            !parts.decltype_specifier))
-            return context.not_yet(parts.at, "class.derived",
-                                   "this base-specifier");
-        SyntaxElement named_at = parts.identifier;
-        if (parts.template_id)
-            named_at = parts.template_id;
-        else if (parts.decltype_specifier)
-            named_at = parts.decltype_specifier;
-        MemberAccess access = MemberAccess::Public;
-        if (derived.key() == ClassKey::Class)
-            access = MemberAccess::Private;
-        if (parts.access) {
-            switch (parts.access.keyword()) {
-            case StandardKeyword::Protected:
-                access = MemberAccess::Protected;
-                break;
-            case StandardKeyword::Private:
-                access = MemberAccess::Private;
-                break;
-            default:
-                access = MemberAccess::Public;
-                break;
-            }
-        }
-        auto base_type = base_class_type(parts);
-        if (!base_type)
-            return base_type.failure();
-        /* [temp.variadic]/5.2: "In a base-specifier-list; the pattern is a
-           base-specifier." */
-        bool packs = has_unexpanded_pack(context, *base_type);
-        if (parts.ellipsis && !packs)
-            return context.ill_formed(parts.ellipsis, "temp.variadic",
-                                      "pack expansion does not contain any "
-                                      "unexpanded parameter packs");
-        if (!parts.ellipsis && packs)
-            return context.ill_formed(named_at, "temp.variadic",
-                                      "base type contains an unexpanded "
-                                      "parameter pack");
-        if (parts.ellipsis)
-            base_type = context.pack_expansion(*base_type);
-        if (base_type->is_dependent()) {
-            dependent.append({.type = base_type->stored(),
-                              .where = context.location(parts.at),
-                              .access = access,
-                              .virtual_ = parts.virtual_,
-                              .position = written_before++});
-            continue;
-        }
-        written_before++;
-        Optional<Class> base = base_type->as_class();
-        if (!base)
-            return context.ill_formed(named_at, "class.derived",
-                                      "expected class name");
-        /* [class.derived]/2: "A class-or-decltype shall denote a (possibly
-           cv-qualified) class type that is not an incompletely defined
-           class" */
-        if (Checked made = TemplateRules(context).complete(*base); !made) {
-            if (made.failure().why == Failure::Diagnosed)
-                context.note(context.location(named_at),
-                             "in instantiation of template class '{}' "
-                             "requested here",
-                             Declaration(*base));
-            return made.failure();
-        }
-        if (!base->is_defined())
-            return context.ill_formed(named_at, "class.derived",
-                                      "base class has incomplete type");
-        if (Checked may =
-                direct_base(derived, *base, context.location(named_at));
-            !may)
-            return may;
-        context.add_base(derived, *base, access, context.location(parts.at),
-                         parts.virtual_);
-    }
+    /* (each specifier's errors are its own) */
+    Failures failed;
+    for (syntax::BaseSpecifierParts parts : specifiers)
+        failed.add(base_specifier(derived, parts, dependent, written_before));
+    if (failed)
+        return failed.failed();
     context.bases_complete(derived);
     if (!dependent.empty()) {
         ScratchFrame<DependentBaseRecord> made(context.scratch);

@@ -121,6 +121,44 @@ Analysed<Statement> StatementRules::loop_body(SyntaxElement written)
     return *body;
 }
 
+namespace
+{
+
+/* records the names of a structured binding as refused */
+struct RefusedBindings {
+    Context &context;
+    void append(SyntaxElement identifier)
+    {
+        context.declarator_refused(identifier);
+    }
+};
+
+} // namespace
+
+/* a loop whose condition failed: the body all the same, the condition's
+   name refused */
+Failed StatementRules::without_condition(SyntaxElement condition,
+                                         SyntaxElement body, Failed failed)
+{
+    if (condition && condition.is(SyntaxKind::Condition))
+        context.declarator_refused(
+            ConditionDeclaration(condition).declarator());
+    return worse(failed, loop_body(body));
+}
+
+/* ... and a range-for whose head failed */
+Failed StatementRules::without_range(ForRangeDeclaration declaration,
+                                     SyntaxElement body, Failed failed)
+{
+    SyntaxElement declared = declaration.identifier();
+    if (cplusplus::Declarator d = declaration.declarator())
+        declared = d;
+    context.declarator_refused(declared);
+    RefusedBindings bindings{context};
+    (void)syntax::structured_binding_parts(declaration, &bindings);
+    return worse(failed, loop_body(body));
+}
+
 /* [stmt.while]/1: "the substatement is executed repeatedly until the value
    of the condition ([stmt.select]) becomes false.  The test takes place
    before each execution of the substatement."  [stmt.do]/1: "The
@@ -142,7 +180,7 @@ StatementRules::iteration_statement(IterationStatement written)
         BlockScope block(context);
         auto body = loop_body(parts.body);
         if (!body)
-            return body.failure();
+            return worse(body.failure(), bool_condition(parts.condition));
         auto condition = bool_condition(parts.condition);
         if (!condition)
             return condition.failure();
@@ -153,7 +191,8 @@ StatementRules::iteration_statement(IterationStatement written)
         BlockScope block(context);
         auto tested = condition(parts.condition);
         if (!tested)
-            return tested.failure();
+            return without_condition(parts.condition, parts.body,
+                                     tested.failure());
         auto body = loop_body(parts.body);
         if (!body)
             return body.failure();
@@ -167,26 +206,37 @@ StatementRules::iteration_statement(IterationStatement written)
     /* [stmt.for]/1: the init-statement's names are in scope to the end of
        the statement */
     BlockScope block(context);
+    Failures failed;
     auto init = statement(syntax::Statement(parts.init));
     if (!init)
-        return init.failure();
+        failed.add(init);
     Optional<Expression> tested;
     Optional<Statement> declared;
     if (parts.condition) {
         auto analysed = condition(parts.condition);
-        if (!analysed)
-            return analysed.failure();
-        tested = (*analysed).value;
-        declared = (*analysed).declaration;
+        if (analysed) {
+            tested = (*analysed).value;
+            declared = (*analysed).declaration;
+        } else {
+            if (parts.condition.is(SyntaxKind::Condition))
+                context.declarator_refused(
+                    ConditionDeclaration(parts.condition).declarator());
+            failed.add(analysed);
+        }
     }
     Optional<Expression> increment;
     if (parts.increment) {
         auto analysed = ExpressionRules(context).expression(parts.increment);
-        if (!analysed)
-            return analysed.failure();
-        increment = *analysed;
+        if (analysed)
+            increment = *analysed;
+        else
+            failed.add(analysed);
     }
     auto body = loop_body(parts.body);
+    if (failed) {
+        failed.add(body);
+        return failed.failed();
+    }
     if (!body)
         return body.failure();
     /* (its variable made by each iteration, the init-statement's once) */
@@ -209,22 +259,23 @@ StatementRules::range_for_statement(IterationStatement written,
     Location at = context.location(written);
     BlockScope block(context);
     Optional<Statement> init;
+    ForRangeDeclaration declaration(parts.range_declaration);
     if (parts.init) {
         auto analysed = statement(syntax::Statement(parts.init));
         if (!analysed)
-            return analysed.failure();
+            return without_range(declaration, parts.body, analysed.failure());
         init = *analysed;
     }
     DeclarationRules declarations(context);
-    ForRangeDeclaration declaration(parts.range_declaration);
     if (declaration.identifier_list())
         return bound_range_for(at, init, declaration, parts);
     auto declared = declarations.range_declaration(declaration);
-    if (!declared)
-        return declared.failure();
     auto range = InitializationRules(context).clause(parts.range_initializer);
+    if (!declared)
+        return without_range(declaration, parts.body,
+                             worse(declared.failure(), range));
     if (!range)
-        return range.failure();
+        return without_range(declaration, parts.body, range.failure());
     const RangeDeclaration &d = *declared;
     NamedDeclaration variable{.at = context.location(d.id),
                               .id = d.id,
@@ -253,11 +304,11 @@ StatementRules::range_for_statement(IterationStatement written,
     }
     RangeForRules loop(context, range->where());
     if (Checked begun = loop.begin(*range); !begun)
-        return begun.failure();
+        return without_range(declaration, parts.body, begun.failure());
     BlockScope iteration(context);
     auto element = loop.element(variable);
     if (!element)
-        return element.failure();
+        return without_range(declaration, parts.body, element.failure());
     auto body = loop_body(parts.body);
     if (!body)
         return body.failure();
@@ -389,29 +440,46 @@ StatementRules::switch_statement(SelectionStatement written,
     BlockScope block(context);
     Location at = context.location(written);
     Optional<Statement> init;
+    Failures failed;
     if (parts.init) {
         auto analysed = statement(syntax::Statement(parts.init));
-        if (!analysed)
-            return analysed.failure();
-        init = *analysed;
+        if (analysed)
+            init = *analysed;
+        else
+            failed.add(analysed);
     }
     Optional<Statement> declared;
     Optional<Expression> given;
     if (parts.condition.is(SyntaxKind::Condition)) {
         auto variable = condition_variable(parts.condition);
-        if (!variable)
-            return variable.failure();
-        declared = (*variable).declaration;
-        given = (*variable).named;
+        if (variable) {
+            declared = (*variable).declaration;
+            given = (*variable).named;
+        } else {
+            context.declarator_refused(
+                ConditionDeclaration(parts.condition).declarator());
+            failed.add(variable);
+        }
     } else {
         auto analysed = ExpressionRules(context).expression(parts.condition);
-        if (!analysed)
-            return analysed.failure();
-        given = *analysed;
+        if (analysed)
+            given = *analysed;
+        else
+            failed.add(analysed);
     }
-    auto promoted = switch_condition(at, *given);
-    if (!promoted)
-        return promoted.failure();
+    Analysed<Expression> promoted = Failed{Failure::Diagnosed};
+    if (given) {
+        promoted = switch_condition(at, *given);
+        failed.add(promoted);
+    }
+    if (failed) {
+        /* (the body all the same: its labels of an unknown type are kept
+           unchecked) */
+        Restore<Context::Nesting> nesting(
+            context.nesting, switch_nesting(context.dependent_type()));
+        failed.add(substatement(parts.then));
+        return failed.failed();
+    }
     Type type = promoted->type().unqualified();
     Restore<Context::Nesting> nesting(context.nesting, switch_nesting(type));
     uint32_t ill_formed = context.ill_formed_cases;

@@ -48,17 +48,31 @@ StatementRules::selection_statement(SelectionStatement written)
         return consteval_if(written, parts);
     BlockScope block(context);
     Optional<Statement> init;
+    Failures failed;
     if (parts.init) {
         auto analysed = statement(syntax::Statement(parts.init));
-        if (!analysed)
-            return analysed.failure();
-        init = *analysed;
+        if (analysed)
+            init = *analysed;
+        else
+            failed.add(analysed);
     }
     Restore<bool> constant(context.constant_condition,
                            static_cast<bool>(parts.qualifier));
     auto analysed = condition(parts.condition);
-    if (!analysed)
-        return analysed.failure();
+    if (!analysed) {
+        if (parts.condition.is(SyntaxKind::Condition))
+            context.declarator_refused(
+                ConditionDeclaration(parts.condition).declarator());
+        failed.add(analysed);
+        /* (the substatements all the same, unless which of them is
+           discarded is unknown) */
+        if (!parts.qualifier) {
+            failed.add(substatement(parts.then));
+            if (parts.otherwise)
+                failed.add(substatement(parts.otherwise));
+        }
+        return failed.failed();
+    }
     Expression tested = (*analysed).value;
     /* /3: the condition's variable, as the init-statement's, is made once:
        the init-statement is then in a block around the statement */
@@ -87,16 +101,18 @@ StatementRules::selection_statement(SelectionStatement written)
     inner.discarded = discarded || (taken_first && !*taken_first);
     Restore<Context::Nesting> nesting(context.nesting, inner);
     auto then = substatement(parts.then, entry);
-    if (!then)
-        return then.failure();
+    failed.add(then);
     Optional<Statement> otherwise;
     context.nesting.discarded = discarded || (taken_first && *taken_first);
     if (parts.otherwise) {
         auto second = substatement(parts.otherwise, entry);
-        if (!second)
-            return second.failure();
-        otherwise = *second;
+        if (second)
+            otherwise = *second;
+        else
+            failed.add(second);
     }
+    if (failed)
+        return failed.failed();
     Location at = context.location(written);
     if (!parts.qualifier)
         return after(at, outer,
@@ -123,6 +139,8 @@ StatementRules::consteval_if(SelectionStatement written,
     BlockScope block(context);
     std::array<Optional<Statement>, 2> made;
     std::array<SyntaxElement, 2> substatements = {parts.then, parts.otherwise};
+    /* (each substatement's errors are its own) */
+    Failures failed;
     for (uint32_t i = 0; i < 2; i++) {
         if (!substatements[i])
             continue;
@@ -132,10 +150,14 @@ StatementRules::consteval_if(SelectionStatement written,
         inner.immediate = inner.immediate || (i == 0) != negated;
         Restore<Context::Nesting> nesting(context.nesting, inner);
         auto analysed = substatement(substatements[i], ScopeEntry::ConstexprIf);
-        if (!analysed)
-            return analysed.failure();
+        if (!analysed) {
+            failed.add(analysed.failure());
+            continue;
+        }
         made[i] = *analysed;
     }
+    if (failed)
+        return failed.failed();
     if (negated)
         std::swap(made[0], made[1]);
     if (!made[0])

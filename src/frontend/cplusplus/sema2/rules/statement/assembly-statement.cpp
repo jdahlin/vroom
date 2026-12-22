@@ -54,6 +54,8 @@ Analysed<Statement> StatementRules::assembly_statement(GnuAsmStatement written)
                       .inline_ = words.inline_,
                       .extended = words.extended};
     ScratchFrame<AssemblyPart> parts(context.scratch);
+    /* (each operand's errors are its own) */
+    Failures failed;
     for (syntax::AssemblyItem item : items) {
         AssemblyPart part;
         if (item.string)
@@ -78,13 +80,19 @@ Analysed<Statement> StatementRules::assembly_statement(GnuAsmStatement written)
         }
         if (item.expression) {
             auto operand = ExpressionRules(context).expression(item.expression);
-            if (!operand)
-                return operand.failure();
+            if (!operand) {
+                failed.add(operand.failure());
+                continue;
+            }
             part.operand = *operand;
         }
         parts.append(part);
     }
-    return assembly(context.location(written), form, parts);
+    auto made = assembly(context.location(written), form, parts);
+    failed.add(made);
+    if (failed)
+        return failed.failed();
+    return made;
 }
 
 /* an output is a modifiable lvalue; an input a prvalue, or, in memory, an
@@ -154,6 +162,7 @@ StatementRules::assembly(Location at, const AssemblyForm &form,
                          const ScratchFrame<AssemblyPart> &written)
 {
     ScratchFrame<AssemblyPart> parts(context.scratch);
+    Failures failed;
     for (AssemblyPart part : written) {
         /* asm goto: a jump from here to each of its labels
            ([stmt.dcl]/3) */
@@ -167,22 +176,26 @@ StatementRules::assembly(Location at, const AssemblyForm &form,
             /* (a list of a few, each compared with those before it) */
             for (AssemblyPart other : parts)
                 if (!(part.name == Name(0)) && other.name == part.name) {
-                    Failed failed = context.ill_formed(
+                    failed.add(context.ill_formed(
                         part.operand->where(), "ext:gnu_asm_statements",
-                        "duplicate use of asm operand name \"{}\"", part.name);
+                        "duplicate use of asm operand name \"{}\"", part.name));
                     context.note(other.operand->where(),
                                  "asm operand name \"{}\" first referenced "
                                  "here",
                                  part.name);
-                    return failed;
+                    break;
                 }
             auto operand = assembly_operand(part);
-            if (!operand)
-                return operand.failure();
+            if (!operand) {
+                failed.add(operand.failure());
+                continue;
+            }
             part.operand = *operand;
         }
         parts.append(part);
     }
+    if (failed)
+        return failed.failed();
     return new (context) AssemblyNode(at, context.make_assembly(form, parts));
 }
 

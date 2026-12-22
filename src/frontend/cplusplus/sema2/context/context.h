@@ -966,6 +966,11 @@ class Context : public Diagnostics
     void bases_complete(Class derived);
     /* [impl.sema2]: a member of `c` was refused: it gets no layout */
     void member_refused(Class c);
+    /* ... and whether one was: `c` has no layout */
+    bool member_was_refused(Class c);
+    /* [impl.sema2] the names lost in `members`, an anonymous union's,
+       refused in the current scope too */
+    void names_lost_in(Scope members);
     /* ... and one of its member-declarations failed, whatever it was */
     void member_failed(Class c);
     /* [abi:vtable-components]: the slots of the virtual functions of
@@ -1037,9 +1042,23 @@ class Context : public Diagnostics
     void names_refused(SyntaxElement e);
     /* ... and a class whose definition was, never complete */
     void definition_refused(Class c);
+    /* a member of `of`, a specialization, that could not be made: its name
+       refused in the class */
+    void member_name_refused(Class of, Name name)
+    {
+        refused_names.append({.scope = of.scope().index(),
+                              .name = name,
+                              .origin = last_refusal()});
+    }
+    /* the name of `declarator`, of a declaration that failed where no
+       declaration-statement records it (a condition's, a for-range's) */
+    void declarator_refused(SyntaxElement declarator)
+    {
+        name_refused(declarator);
+    }
     /* `name` was so refused in `region` (or, of a class template
        specialization's scope, in its pattern's) */
-    bool refused(Scope region, Name name) const;
+    Optional<uint32_t> refused(Scope region, Name name) const;
 
     /* ---- where analysis is ---- */
 
@@ -1231,6 +1250,8 @@ class Context : public Diagnostics
     struct RefusedName {
         ScopeIndex scope;
         Name name;
+        /* the refusal that lost it (Diagnostics::failure_record) */
+        uint32_t origin;
     };
     OwnedArray<RefusedName> refused_names;
     bool name_refused(SyntaxElement d);

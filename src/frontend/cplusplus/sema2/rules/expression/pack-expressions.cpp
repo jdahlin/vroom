@@ -10,6 +10,7 @@
 #include "../../context/unexpanded.h"
 #include "../basic/name-lookup.h"
 #include "lambda.h"
+#include <array>
 
 namespace cplusplus::sema2
 {
@@ -24,9 +25,9 @@ Analysed<Expression> ExpressionRules::pack_expansion(SyntaxElement ellipsis,
         return context.ill_formed(ellipsis, "temp.variadic",
                                   "pack expansion does not contain any "
                                   "unexpanded parameter packs");
-    const Expression operand[] = {pattern};
-    return made_dependent(pattern.where(), DependentForm::Expansion, 0, operand,
-                          none_value);
+    const std::array operand = {pattern};
+    return made_dependent(pattern.where(), DependentForm::Expansion, 0,
+                          {operand.data(), operand.size()}, none_value);
 }
 
 /* [expr.prim.fold]/1: a fold-operator (none: not analysed) */
@@ -73,12 +74,15 @@ Analysed<Expression> ExpressionRules::fold_expression(FoldExpression written)
                                "this fold-expression");
     FoldOperator operation = *found;
     ScratchFrame<Expression> values(context.scratch);
+    Failures failures;
     for (SyntaxElement operand : operands) {
         auto value = expression(operand);
-        if (!value)
-            return value.failure();
-        values.append(*value);
+        failures.add(value);
+        if (value)
+            values.append(*value);
     }
+    if (failures)
+        return failures.failed();
     /* /3: "In a binary fold, op1 and op2 shall be the same fold-operator,
        and either e1 shall contain an unexpanded pack or e2 shall contain
        an unexpanded pack, but not both.  If e2 contains an unexpanded
