@@ -1,0 +1,131 @@
+/*
+ * block-declaration.cpp: [basic.link]/6: a function or an extern variable
+ * declared in a block.
+ *
+ * "The name of a function declared in block scope and the name of a variable
+ * declared by a block scope extern declaration have linkage.  If there is a
+ * visible declaration of an entity with linkage having the same name and
+ * type, ignoring entities declared outside the innermost enclosing namespace
+ * scope, the block scope declaration declares that same entity and receives
+ * the linkage of the previous declaration."; /7: "When a block scope
+ * declaration of an entity with linkage is not found to refer to some other
+ * declaration, then that entity is a member of the innermost enclosing
+ * namespace.  However such a declaration does not introduce the member name
+ * in its namespace scope."
+ */
+#include "declarations.h"
+#include "../basic/name-lookup.h"
+
+namespace cplusplus::sema2
+{
+
+static Scope innermost_namespace(Scope region)
+{
+    while (region.kind() != ScopeKind::Namespace)
+        region = *region.enclosing();
+    return region;
+}
+
+/* the name of `entity` introduced in the block; [basic.scope.declarative]/4:
+   another entity's name there */
+Checked DeclarationRules::block_name(SyntaxElement id, Declaration entity)
+{
+    LookupResult here = context.declarations_here(entity.name());
+    for (Declaration earlier : here) {
+        if (earlier == entity)
+            return done;
+        if (earlier.as_function() && entity.as_function())
+            continue;
+        if (NameLookup::hides(entity, earlier))
+            continue;
+        Failed failed = context.ill_formed(
+            id, "basic.scope.declarative",
+            "redefinition of '{}' as different kind of symbol", entity.name());
+        context.note(earlier.where(), "previous definition is here");
+        return failed;
+    }
+    context.declare_in_block(context.location(id), entity);
+    return done;
+}
+
+Analysed<Function>
+DeclarationRules::block_function(const DeclaratorMeaning &meaning, Type returns,
+                                 const DeclSpecifiers &specifiers)
+{
+    SyntaxElement id = meaning.id;
+    if (specifiers.inline_)
+        return context.ill_formed(specifiers.inline_, "dcl.inline",
+                                  "inline declaration of '{}' not allowed in "
+                                  "block scope",
+                                  context.name(id));
+    if (meaning.parameters.object_cv.any())
+        return context.ill_formed(meaning.object_cv_written, "dcl.fct",
+                                  "non-member function cannot have '{}' "
+                                  "qualifier",
+                                  cv_spelling(meaning.parameters.object_cv));
+    ParameterList parameters = context.parameter_list(meaning.parameters);
+    for (Parameter parameter : parameters)
+        if (parameter.has_default)
+            return context.not_yet(id, "dcl.fct.default",
+                                   "a default argument of a block-scope "
+                                   "function declaration");
+    if (Checked named = named_types(id, returns, parameters); !named)
+        return named.failure();
+    Scope target = innermost_namespace(context.scope());
+    Name name = declared_name(id);
+    Optional<Function> earlier;
+    for (Declaration previous : context.lookup_in(target, name))
+        if (auto function = previous.as_function();
+            function && function->parameters() == parameters)
+            earlier = function;
+    if (!earlier)
+        earlier = context.hidden_friend(target, name, parameters);
+    if (!earlier)
+        earlier = context.declare_hidden_function(
+            target, context.location(id), name, returns, meaning.parameters,
+            specifiers.constexpr_.kind);
+    /* [over.load]/2.1: "Function declarations that differ only in the
+       return type ... cannot be overloaded" */
+    if (!(earlier->return_type() == returns)) {
+        Failed failed = context.ill_formed(
+            id, "over.load",
+            "functions that differ only in their return type cannot be "
+            "overloaded");
+        context.note(earlier->where(), "previous declaration is here");
+        return failed;
+    }
+    if (Checked introduced = block_name(id, *earlier); !introduced)
+        return introduced.failure();
+    return *earlier;
+}
+
+Analysed<Variable> DeclarationRules::block_variable(SyntaxElement id, Type type)
+{
+    Name name = context.name(id);
+    Scope target = innermost_namespace(context.scope());
+    if (Checked checked = parameter_not_redeclared(id); !checked)
+        return checked.failure();
+    Optional<Variable> earlier;
+    if (auto previous = context.lookup_in(target, name).first())
+        earlier = previous->as_variable();
+    if (!earlier)
+        earlier = context.hidden_variable(target, name);
+    if (earlier) {
+        auto again = variable_redeclaration(id, *earlier, type, false, false);
+        if (!again)
+            return again;
+    } else {
+        earlier = context.declare_hidden_variable(
+            target, context.location(id), name, type,
+            {.duration = StorageDuration::Static,
+             .constexpr_ = false,
+             .internal = false,
+             .defined = false,
+             .inline_ = false});
+    }
+    if (Checked introduced = block_name(id, *earlier); !introduced)
+        return introduced.failure();
+    return *earlier;
+}
+
+} // namespace cplusplus::sema2

@@ -27,8 +27,8 @@ ArgumentDependentLookup::ArgumentDependentLookup(
 {
     if (!performed)
         return;
-    for (Declaration d : unqualified)
-        if (d.scope().is_block())
+    for (auto entry = unqualified.begin(); entry != unqualified.end(); ++entry)
+        if (entry.entry().is_block_declaration())
             return;
     for (Expression argument : arguments)
         associate(argument.type());
@@ -38,7 +38,7 @@ ArgumentDependentLookup::ArgumentDependentLookup(
    associated entities are: the class itself; the class of which it is a
    member, if any; and its direct and indirect base classes.  Its associated
    namespaces are the innermost enclosing namespaces of its associated
-   entities." (a class has no bases yet); "If T is an enumeration type, its
+   entities."; "If T is an enumeration type, its
    associated namespace is the innermost enclosing namespace of its
    declaration"; "If T is a pointer to U or an array of U, its associated
    namespaces and entities are those associated with U."; "If T is a
@@ -68,19 +68,10 @@ void ArgumentDependentLookup::associate(Type type)
         associate(function->return_type());
         return;
     }
-    Optional<Declaration> declared;
-    if (auto class_ = type.as_class()) {
+    if (auto class_ = type.as_class())
         associate_class(*class_);
-        return;
-    }
     if (auto enumeration = type.as_enumeration())
-        declared = *enumeration;
-    if (!declared)
-        return;
-    Scope region = declared->scope();
-    while (region.kind() != ScopeKind::Namespace)
-        region = *region.enclosing();
-    NameLookup::associated_namespace(region, namespaces);
+        associate_namespace_of(*enumeration);
 }
 
 /* [basic.lookup.argdep]/4: "Any using-directives in N are ignored." and
@@ -91,17 +82,57 @@ void ArgumentDependentLookup::associate_class(Class c)
     /* [temp.inst]/2: its bases and friends are associated (a failure is
        reported there; the lookup goes on without them) */
     (void)TemplateRules(context).complete(c);
-    Scope members = c.members();
-    for (Scope known : namespaces)
-        if (known == members)
+    /* (known, with its bases, unless as the class of a member alone) */
+    if (associate_members(c)) {
+        bool bases = true;
+        for (BaseClass base : c.bases())
+            bases = bases && namespaces.contains(base.base.members());
+        if (bases)
             return;
-    namespaces.append(members);
+    }
     for (BaseClass base : c.bases())
         associate_class(base.base);
-    Scope region = c.scope();
+    associate_namespace_of(c);
+    /* "if T is a class template specialization, its associated namespaces
+       and entities also include those associated with the types of the
+       template type arguments provided for template type parameters" */
+    if (auto specialization = c.specialization())
+        for (uint32_t i = 0; i < specialization->argument_count(); i++)
+            if (specialization->argument(i).kind == TemplateArgumentKind::Type)
+                associate(specialization->argument_type(i));
+}
+
+bool ArgumentDependentLookup::associate_members(Class c)
+{
+    Scope members = c.members();
+    if (namespaces.contains(members))
+        return true;
+    namespaces.append(members);
+    return false;
+}
+
+/* the innermost enclosing namespace of an associated entity; the class of
+   which it is a member, if any, is associated too (its friends are
+   visible, its bases are not associated) */
+void ArgumentDependentLookup::associate_namespace_of(Declaration entity)
+{
+    Scope region = entity.scope();
+    if (auto owner = region.owner())
+        if (auto member_of = owner->as_class())
+            (void)associate_members(*member_of);
     while (region.kind() != ScopeKind::Namespace)
         region = *region.enclosing();
     NameLookup::associated_namespace(region, namespaces);
+}
+
+bool ArgumentDependentLookup::found_before(Declaration d) const
+{
+    for (uint32_t i = 0; i + 1 < searched; i++)
+        if (namespaces[i].kind() == ScopeKind::Namespace)
+            for (Declaration earlier : context.lookup_in(namespaces[i], name))
+                if (earlier == d)
+                    return true;
+    return false;
 }
 
 Optional<Declaration> ArgumentDependentLookup::next()
@@ -136,8 +167,8 @@ Optional<Declaration> ArgumentDependentLookup::next()
             continue;
         bool seen = false;
         for (Declaration earlier : unqualified)
-            seen = seen || earlier == d;
-        if (!seen)
+            seen = seen || NameLookup::same_entity(earlier, d);
+        if (!seen && !found_before(d))
             return d;
     }
 }

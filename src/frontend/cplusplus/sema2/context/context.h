@@ -286,6 +286,9 @@ class Context : public Diagnostics
        of these parameters, if a friend declaration declared one */
     Optional<Function> hidden_friend(Scope target, Name name,
                                      ParameterList parameters) const;
+    /* [basic.link]/6: ... the variable a block-scope extern declaration
+       first declared */
+    Optional<Variable> hidden_variable(Scope target, Name name) const;
     /* ... a class a friend declaration first declared */
     Class declare_hidden_class(Scope target, Location at, Name name,
                                ClassKey key);
@@ -298,6 +301,14 @@ class Context : public Diagnostics
     declare_hidden_template(Scope target, Location at, Name name,
                             DeclarationKind templated,
                             const ScratchFrame<TemplateParameter> &parameters);
+    /* [namespace.udir]/1: a using-directive in the current scope */
+    void nominate(Namespace nominated);
+    /* the namespace the using-directive at `cursor` (from
+       Scope::first_directive) nominates; `cursor` moves to the next */
+    Namespace next_directive(Optional<UsingDirectiveIndex> &cursor) const;
+    /* a lookup's result of declarations found in several namespaces
+       (introductions, two or more) */
+    LookupResult found_together(CheckedSpan<const Declaration> found);
     /* the friend at `cursor` (from first_friend(a class)), which moves
        past it */
     Declaration next_friend(Optional<FriendIndex> &cursor) const;
@@ -395,6 +406,10 @@ class Context : public Diagnostics
     void redeclare_template(Template declared,
                             const ScratchFrame<TemplateParameter> &parameters,
                             bool definition);
+    /* [impl.clang]: the number of an unnamed class or enumeration of a
+       namespace among those a symbol names, in the order they are asked
+       for ($_0, $_1, ...) */
+    uint32_t unit_number(Declaration unnamed) const;
     /* [class.pre]: a class declared, not yet defined, a member of the
        current scope, with its region */
     Class declare_class(Location at, Name name, ClassKey key);
@@ -414,6 +429,11 @@ class Context : public Diagnostics
     /* [namespace.udecl]/1: `target`'s name in the current scope, which
        lookup finds as `target` */
     Declaration declare_using(Location at, Declaration target);
+    /* [namespace.alias]/1: `name` a synonym for the namespace `target` */
+    Declaration declare_using(Location at, Declaration target, Name name);
+    /* [basic.link]/6: `target`, a member of the innermost enclosing
+       namespace, named by a block-scope declaration in the current scope */
+    Declaration declare_in_block(Location at, Declaration target);
     Enumerator declare_enumerator(Location at, Name name, Enumeration of,
                                   FundamentalType initial, uint64_t value);
     /* [dcl.enum]/5: the enumeration is complete at its closing brace, of
@@ -585,6 +605,8 @@ class Context : public Diagnostics
     /* ... or kept from lookup on its scope's hidden list */
     void hide(DeclarationIndex made);
     void chain_name(ScopeIndex in, Name name, DeclarationIndex made);
+    bool names_type(DeclarationIndex introduction) const;
+    bool hides_types(DeclarationIndex introduction) const;
     FunctionRecordIndex function_record(Type returns,
                                         FunctionParameters parameters,
                                         bool main,
@@ -615,7 +637,19 @@ class Context : public Diagnostics
        std reveals it */
     Optional<Namespace> implicit_std;
     Class declare_va_list_class(Location at, VaListForm form);
+    /* (mutable: a cache of the order the lowering's symbols ask in) */
+    mutable OwnedArray<DeclarationIndex> unit_numbers;
     uint32_t binaries = 0;
+
+  public:
+    /* [temp.spec]/6: "The usual access checking rules do not apply to names
+       in a declaration of an explicit instantiation or explicit
+       specialization, with the exception of names appearing in a function
+       body, default argument, base-clause, member-specification,
+       enumerator-list" */
+    bool access_exempt = false;
+
+  private:
     bool c_language = false;
     bool linkage_direct = false;
 };

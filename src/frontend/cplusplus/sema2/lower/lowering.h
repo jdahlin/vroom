@@ -75,6 +75,7 @@ class Lowering
                                codegen::gen::FunctionBuilder &b);
     void call_default_constructor(Class c, codegen::gen::Value at,
                                   codegen::gen::FunctionBuilder &b);
+    bool constant_object(Variable v);
     void variable(Variable v);
     void statement(Statement s, codegen::gen::FunctionBuilder &b);
     void substatement(Statement s, codegen::gen::FunctionBuilder &b);

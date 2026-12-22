@@ -78,6 +78,7 @@ class Mangler
     void nested_name(Declaration entity, Optional<Specialization> dependent);
     void prefix(Declaration enclosing);
     void unqualified_name(Declaration entity);
+    void unnamed_type_name(Declaration entity);
     void entity_name(Declaration entity,
                      Optional<Specialization> dependent = none_value);
     /* [abi:mangling-operator] */

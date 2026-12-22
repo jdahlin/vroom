@@ -275,6 +275,10 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
     }
     /* clang: an unnamed class or enumeration is "(unnamed struct at
        FILE:LINE:COL)" */
+    if (d.name() == Name(0) && d.as_namespace()) {
+        out.append("(anonymous namespace)");
+        return;
+    }
     if (d.name() == Name(0)) {
         const char *kind = "enum";
         if (auto class_ = d.as_class()) {

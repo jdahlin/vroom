@@ -69,18 +69,12 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
         },
         [&](LinkageSpecification d) { linkage_specification(d); },
         [&](NamedNamespaceDefinition d) { named_namespace_definition(d); },
-        [&](UnnamedNamespaceDefinition d) {
-            context.not_yet(d, "namespace.unnamed",
-                            "an unnamed-namespace-definition");
-        },
+        [&](UnnamedNamespaceDefinition d) { unnamed_namespace_definition(d); },
         [&](NestedNamespaceDefinition d) { nested_namespace_definition(d); },
         [&](NamespaceAliasDefinition d) {
-            context.not_yet(d, "namespace.alias",
-                            "a namespace-alias-definition");
+            (void)namespace_alias_definition(d);
         },
-        [&](UsingDirective d) {
-            context.not_yet(d, "namespace.udir", "a using-directive");
-        },
+        [&](UsingDirective d) { (void)using_directive(d); },
         [&](UsingDeclaration d) { (void)using_declaration(d); },
         [&](TemplateDeclaration d) { template_declaration(d); },
         [&](ExplicitInstantiation d) { (void)explicit_instantiation(d); },

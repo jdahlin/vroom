@@ -116,9 +116,12 @@ Checked DeclarationRules::explicit_class_specialization(
     ScratchFrame<SyntaxElement> items(context.scratch);
     template_argument_items(id.template_id().arguments(), &items);
     ScratchFrame<TemplateArgument> arguments(context.scratch);
-    if (Checked checked = template_arguments(*of, items, id, &arguments);
-        !checked)
-        return checked.failure();
+    {
+        Restore<bool> exempt(context.access_exempt, true);
+        if (Checked checked = template_arguments(*of, items, id, &arguments);
+            !checked)
+            return checked.failure();
+    }
     for (TemplateArgument argument : arguments)
         if (context.is_dependent(argument))
             return context.not_yet(id, "temp.spec.partial",

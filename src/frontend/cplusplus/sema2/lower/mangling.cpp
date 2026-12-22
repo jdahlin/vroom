@@ -7,10 +7,13 @@
 
 #include "common/fail.h"
 
+#include <array>
 #include <string.h>
 
 namespace cplusplus::sema2
 {
+
+static constexpr std::array<char, 13> unnamed_namespace = {"_GLOBAL__N_1"};
 
 /*
  * [abi:mangling-structure]: the section exempts the names of entities with
@@ -30,7 +33,7 @@ bool Mangler::is_exempt(Declaration entity) const
     if (auto variable = entity.as_variable();
         variable && variable->specialization())
         return false;
-    return entity.scope().is_global() && !entity.has_internal_linkage();
+    return entity.scope().is_global() && !entity.declared_internal();
 }
 
 void Mangler::implicit_member_symbol(Class c, bool destructor)
@@ -606,6 +609,8 @@ bool Mangler::is_std(Declaration entity) const
     if (!entity.as_namespace() || !entity.scope().is_global())
         return false;
     size_t length = 0;
+    if (entity.name() == Name(0))
+        return false;
     const char *spelled = context.spelling(entity.name(), &length);
     return length == 3 && !memcmp(spelled, "std", 3);
 }
@@ -645,7 +650,20 @@ void Mangler::unqualified_name(Declaration entity)
             writer.write(itanium::Terminal::D2BaseDestructor);
         return;
     }
-    if (entity.has_internal_linkage())
+    /* [abi:mangle.name], [impl.clang]: an unnamed namespace's name */
+    if (entity.as_namespace() && entity.name() == Name(0)) {
+        writer.source_name(unnamed_namespace.data(),
+                           unnamed_namespace.size() - 1);
+        return;
+    }
+    if ((entity.as_class() || entity.as_enumeration()) &&
+        entity.name() == Name(0)) {
+        unnamed_type_name(entity);
+        return;
+    }
+    /* [impl.clang]: L for one declared so, not for a member of an unnamed
+       namespace */
+    if (entity.declared_internal() && !entity.scope().in_unnamed_namespace())
         writer.write(itanium::Terminal::LInternalLinkage);
     /* [abi:mangling-operator]: "<operator-name>": an operator function's
        name, by its operator and (of + - * &) whether it is unary */
@@ -654,6 +672,37 @@ void Mangler::unqualified_name(Declaration entity)
         return;
     }
     source_name(entity.name());
+}
+
+/* [abi:mangling.named]: "<unnamed-type-name> ::= Ut [ <nonnegative number> ]
+   _", numbered in its class; [impl.clang]: one of a namespace is unique to
+   the translation unit, $_N in the order symbols name them */
+void Mangler::unnamed_type_name(Declaration entity)
+{
+    Scope in = entity.scope();
+    if (in.kind() == ScopeKind::Namespace) {
+        /* (`$_` and at most ten digits) */
+        std::array<char, 16> spelled{'$', '_'};
+        size_t length = 2;
+        uint32_t number = context.unit_number(entity);
+        uint32_t scale = 1;
+        while (number / scale >= 10)
+            scale *= 10;
+        for (; scale; scale /= 10)
+            spelled[length++] = static_cast<char>('0' + number / scale % 10);
+        writer.source_name(spelled.data(), length);
+        return;
+    }
+    uint64_t before = 0;
+    for (Declaration other : in) {
+        if (other == entity)
+            break;
+        if (other.name() == Name(0) &&
+            (other.as_class() || other.as_enumeration()))
+            before++;
+    }
+    writer.write(itanium::Terminal::UtUnnamedType);
+    writer.ordinal_underscore(before);
 }
 
 /* the <operator-name> of the operator function `f`: the row of

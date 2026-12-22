@@ -11,6 +11,7 @@
  *         = delete ;
  */
 #include "declarations.h"
+#include "../../context/specializations.h"
 #include "../template/templates.h"
 #include "../statement/statements.h"
 #include "../class/access.h"
@@ -105,8 +106,10 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
         }
         named = context.template_parameter_scope(visible);
     }
+    /* (constexpr or inline alone gives no type) */
     Restore<bool> constructor(constructor_declarator,
-                              !written.decl_specifier_seq());
+                              !written.decl_specifier_seq() ||
+                                  specifiers.typeless);
     Analysed<DeclaratorMeaning> meaning = [&] {
         EnteredScope in_head(context, named);
         return declarator(syntax::function_declarator(written), *return_type);
@@ -130,6 +133,17 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
                                "dcl.fct.def.general",
                                "a function definition whose declarator "
                                "declares no function");
+
+    /* [temp.mem]/1: "A template can be declared within a class or class
+       template; such a template is called a member template", defined
+       outside it with a head of its own */
+    if (!head.empty())
+        for (Declaration d :
+             context.lookup_in(context.scope(), declared_name(meaning->id)))
+            if (d.as_template())
+                return context.not_yet(meaning->id, "temp.mem",
+                                       "a member template defined outside its "
+                                       "class");
 
     /* the function, perhaps declared before */
     Optional<Declaration> last = context.scope().last();
@@ -162,6 +176,16 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
                               meaning->parameters, *function);
     if (!body)
         return body.failure();
+    /* [temp.expl.spec]/7: a member of an explicitly specialized class,
+       defined out of it as a member of a normal class: emitted whatever
+       uses it */
+    bool specialized = false;
+    for (Optional<Scope> s = target; s && s->kind() == ScopeKind::Class;
+         s = s->enclosing())
+        specialized = specialized || s->owner()->as_class()->explicitly() ==
+                                         Explicitly::Specialized;
+    if (specialized && !function->is_inline())
+        Specializations(context).explicitly(*function, Explicitly::Specialized);
     return *function;
 }
 

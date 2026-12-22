@@ -64,23 +64,27 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
                     DeclarationRules(context).opaque_enum_declaration(s);
                 !checked)
                 return checked.failure();
-            ScratchFrame<Variable> none(context.scratch);
-            return new (context) DeclarationNode(context.location(s), none);
+            return declares_no_variable(s);
         },
         [&](UsingEnumDeclaration s) -> Result {
             if (Checked checked =
                     DeclarationRules(context).using_enum_declaration(s);
                 !checked)
                 return checked.failure();
-            ScratchFrame<Variable> none(context.scratch);
-            return new (context) DeclarationNode(context.location(s), none);
+            return declares_no_variable(s);
         },
         [&](NamespaceAliasDefinition s) -> Result {
-            return context.not_yet(s, "namespace.alias",
-                                   "a namespace-alias-definition");
+            if (Checked checked =
+                    DeclarationRules(context).namespace_alias_definition(s);
+                !checked)
+                return checked.failure();
+            return declares_no_variable(s);
         },
         [&](UsingDirective s) -> Result {
-            return context.not_yet(s, "namespace.udir", "a using-directive");
+            if (Checked checked = DeclarationRules(context).using_directive(s);
+                !checked)
+                return checked.failure();
+            return declares_no_variable(s);
         },
         /* [stmt.dcl]/1: a block-declaration; [namespace.udecl]/1: its
            names introduced in the block */
@@ -89,8 +93,7 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
                     DeclarationRules(context).using_declaration(s);
                 !checked)
                 return checked.failure();
-            ScratchFrame<Variable> none(context.scratch);
-            return new (context) DeclarationNode(context.location(s), none);
+            return declares_no_variable(s);
         },
         [&](AsmDeclaration s) -> Result {
             return context.not_yet(s, "dcl.asm", "an asm-declaration");

@@ -213,6 +213,8 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
     if (declared == MemberAccess::Public &&
         Declaration(naming) == Declaration(owner))
         return done;
+    if (context.access_exempt)
+        return done;
     /* [class.protected]/1: of a non-static member through its object */
     Optional<Class> object;
     if (!member.as_class() && !member.as_enumerator())

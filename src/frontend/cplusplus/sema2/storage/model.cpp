@@ -842,6 +842,22 @@ bool Declaration::access_written() const
 
 bool Declaration::has_internal_linkage() const
 {
+    if (declared_internal())
+        return true;
+    /* [basic.link]/4: "a name having namespace scope ... has its linkage
+       determined as follows: if the enclosing namespace has internal
+       linkage, the name has internal linkage" ([impl.clang]: but for a C
+       language linkage's) */
+    if (scope().in_unnamed_namespace() && !has_c_language_linkage())
+        return true;
+    /* [basic.link]/5: a class member's linkage is its class's */
+    if (auto owner = scope().owner(); owner && owner->as_class())
+        return owner->has_internal_linkage();
+    return false;
+}
+
+bool Declaration::declared_internal() const
+{
     return home->declarations[slot].internal;
 }
 
@@ -978,6 +994,17 @@ Type Expression::trait_argument(uint32_t i) const
     return Type::bound(*home, home->trait_arguments[run.first.after(i)]);
 }
 
+/* the declaration a name in a scope stands for: a using-declaration's,
+   its target's */
+static DeclarationIndex through_using(const Storage &storage,
+                                      DeclarationIndex at)
+{
+    const DeclarationDetail &detail = storage.declarations[at].detail;
+    if (detail.kind() == DeclarationKind::Using)
+        return detail.using_target();
+    return at;
+}
+
 bool Scope::is_global() const
 {
     return !home->scopes[slot].enclosing;
@@ -985,7 +1012,47 @@ bool Scope::is_global() const
 
 bool Scope::has_inline_namespaces() const
 {
-    return home->scopes[slot].inline_namespaces;
+    return static_cast<bool>(home->scopes[slot].inline_namespaces);
+}
+
+Optional<Namespace> Scope::first_inline_namespace() const
+{
+    return handle<Namespace>(*home, home->scopes[slot].inline_namespaces);
+}
+
+Optional<Namespace> Namespace::next_inline() const
+{
+    return handle<Namespace>(
+        *home,
+        home->namespaces[home->declarations[slot].detail.namespace_record()]
+            .next_inline);
+}
+
+bool Scope::in_unnamed_namespace() const
+{
+    return home->scopes[slot].unnamed;
+}
+
+Optional<UsingDirectiveIndex> Scope::first_directive() const
+{
+    return home->scopes[slot].directives;
+}
+
+Optional<Declaration> Scope::class_or_enumeration(Name name) const
+{
+    if (auto found = find(name))
+        if (found->as_class() || found->as_enumeration())
+            return found;
+    for (Optional<DeclarationIndex> d = home->scopes[slot].hidden_types; d;
+         d = home->declarations[*d].same_name)
+        if (home->declarations[*d].name == name)
+            return Declaration(*home, through_using(*home, *d));
+    return none_value;
+}
+
+bool LookupEntry::is_block_declaration() const
+{
+    return home->declarations[at].block_declaration;
 }
 
 bool Scope::is_template_parameters() const
@@ -1012,17 +1079,6 @@ Optional<Scope> Scope::enclosing() const
 Optional<Declaration> Scope::owner() const
 {
     return handle<Declaration>(*home, home->scopes[slot].owner);
-}
-
-/* the declaration a name in a scope stands for: a using-declaration's,
-   its target's */
-static DeclarationIndex through_using(const Storage &storage,
-                                      DeclarationIndex at)
-{
-    const DeclarationDetail &detail = storage.declarations[at].detail;
-    if (detail.kind() == DeclarationKind::Using)
-        return detail.using_target();
-    return at;
 }
 
 Optional<Declaration> Scope::introduction(Name name) const
@@ -1064,7 +1120,7 @@ LookupResult::Iterator LookupResult::begin() const
 {
     if (!found)
         return end();
-    return {found->home, found->index(), bound};
+    return {found->home, found->index(), bound, others, several};
 }
 
 Optional<Scope> LookupResult::scope() const
@@ -1086,6 +1142,18 @@ LookupEntry LookupResult::Iterator::entry() const
 
 LookupResult::Iterator &LookupResult::Iterator::operator++()
 {
+    /* (listed: each namespace's own, in declaration order) */
+    if (listed) {
+        at = none_value;
+        while (!at && rest.count) {
+            DeclarationIndex next = home->found_together[rest.first];
+            rest.first = rest.first.after(1);
+            rest.count--;
+            if (!bound || next.precedes(*bound))
+                at = next;
+        }
+        return *this;
+    }
     at = home->declarations[*at].same_name;
     /* (a name's declarations are chained in declaration order) */
     if (at && bound && !(*at).precedes(*bound))
@@ -1095,6 +1163,19 @@ LookupResult::Iterator &LookupResult::Iterator::operator++()
 
 LookupResult LookupResult::declared_before(DeclarationIndex limit) const
 {
+    /* (of several namespaces: the first declared before it, and the
+       others) */
+    if (several) {
+        Iterator earlier = begin();
+        earlier.bound = limit;
+        if (!(*earlier.at).precedes(limit))
+            ++earlier;
+        if (!earlier.at)
+            return {};
+        LookupResult made(earlier.entry().introduction(), earlier.rest);
+        made.bound = limit;
+        return made;
+    }
     if (!found || !found->index().precedes(limit))
         return {};
     LookupResult made(found);

@@ -34,6 +34,9 @@ Analysed<bool> DeclarationRules::noexcept_specifier(SyntaxElement written)
     SyntaxElement argument = syntax::noexcept_argument(written);
     if (!argument)
         return true;
+    /* [basic.scope.param]/1: it may name a parameter, which this analysis
+       does not declare before the body */
+    Restore<bool> later(context.after_first_parameter, true);
     auto analysed = ExpressionRules(context).expression(argument);
     if (!analysed)
         return analysed.failure();

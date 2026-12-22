@@ -228,6 +228,8 @@ class DeclarationRules
     };
     /* [namespace.udecl]: a using-declaration outside a class */
     Checked using_declaration(UsingDeclaration written);
+    Checked using_directive(UsingDirective written);
+    Checked namespace_alias_definition(NamespaceAliasDefinition written);
     Checked using_enum_declaration(UsingEnumDeclaration written,
                                    Optional<MemberAccessGiven> member = {});
     Checked named_types(SyntaxElement id, Type returns,
@@ -416,6 +418,18 @@ class DeclarationRules
     Checked parameter_not_redeclared(SyntaxElement id);
     Checked controlling_not_redeclared(SyntaxElement id);
 
+    /* [namespace.udir], [namespace.alias], [namespace.unnamed]
+       (using-directive.cpp) */
+    Analysed<Namespace> namespace_name(NestedNameSpecifier qualifier,
+                                       SyntaxElement identifier);
+    void unnamed_namespace_definition(UnnamedNamespaceDefinition written);
+    /* [basic.link]/6: the member of the innermost enclosing namespace a
+       block-scope declaration names (block-declaration.cpp) */
+    Analysed<Function> block_function(const DeclaratorMeaning &meaning,
+                                      Type returns,
+                                      const DeclSpecifiers &specifiers);
+    Analysed<Variable> block_variable(SyntaxElement id, Type type);
+    Checked block_name(SyntaxElement id, Declaration entity);
     /* [namespace.def]/2, /5: the namespace a definition of this name
        extends, or a new one */
     Analysed<Namespace> namespace_named(SyntaxElement identifier, bool inline_);
@@ -438,8 +452,11 @@ class DeclarationRules
     /* [class.nest]/3: `class X::Y { ... }` */
     Analysed<Class> member_class_definition(syntax::ClassSpecifier written,
                                             ClassKey key);
-    Analysed<Class> elaborated_class(syntax::ElaboratedClassSpecifier written,
-                                     bool declaration_alone);
+    Analysed<Type> elaborated_class(syntax::ElaboratedClassSpecifier written,
+                                    bool declaration_alone);
+    Analysed<Optional<Type>>
+    elaborated_class_found(syntax::ElaboratedClassSpecifier written,
+                           ClassKey key);
     /* [dcl.enum]: the enumeration an enum-specifier defines, an
        opaque-enum-declaration declares or an elaborated-enum-specifier
        names */

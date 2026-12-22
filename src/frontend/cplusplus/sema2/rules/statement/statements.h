@@ -57,6 +57,7 @@ class StatementRules
     Analysed<Statement>
     declaration_statement(syntax::SimpleDeclaration written);
     Analysed<Statement> alias_statement(syntax::AliasDeclaration written);
+    Statement declares_no_variable(SyntaxElement written);
 
     Context &context;
 };

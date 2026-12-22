@@ -269,7 +269,24 @@ class ExpressionRules
         LookupResult found, const ScratchFrame<Expression> &arguments,
         const ScratchFrame<SyntaxElement> &written, Location closing,
         Optional<SyntaxElement> specified = none_value);
-    using ExplicitEnds = std::array<uint32_t, 16>;
+    /* each template's explicit arguments' end in the list of them all; bit
+       i of `left_out`: the i-th cannot take the arguments as written */
+    struct ExplicitEnds {
+        std::array<uint32_t, 16> end;
+        uint32_t left_out;
+    };
+    /* [temp.arg.explicit]/3, [temp.deduct]/2: "The specified template
+       arguments must match the template parameters in kind (i.e., type,
+       non-type, template).  There must not be more arguments than there are
+       parameters": no candidate otherwise */
+    Analysed<bool> could_take(Template t,
+                              const ScratchFrame<SyntaxElement> &items);
+    /* a function template argument-dependent lookup finds, called by a
+       template-id or an instantiation's explicit arguments */
+    Analysed<Optional<Function>>
+    argument_dependent_template(Template t,
+                                const ScratchFrame<Expression> &arguments,
+                                Optional<SyntaxElement> template_id);
     /* [ext:clang_type_traits]: the traits of two or more types
        (type-relations.cpp) */
     Analysed<bool> type_relation(Location at, TypeTraitKind trait,
@@ -303,6 +320,9 @@ class ExpressionRules
     struct ExplicitArguments {
         CheckedSpan<const TemplateArgument> given;
         ExplicitEnds ends;
+        /* the template-id, read again for a template of
+           argument-dependent lookup */
+        SyntaxElement written;
     };
     Checked
     consider_found(OverloadResolution &resolution, const LookupResult &found,

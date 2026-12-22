@@ -6,6 +6,7 @@
  */
 
 #include "lowering.h"
+#include "linkage.h"
 
 #include "../model/class.h"
 #include "mangling.h"
@@ -82,6 +83,17 @@ Symbol Lowering::base_destructor(Class c)
     return implicit_member(c, true);
 }
 
+/* [abi:vague-vtable]: of a class with a key function in the unit that
+   defines that; else in each unit that uses it */
+static ObjectLinkage table_linkage(Class c, Optional<Function> key)
+{
+    if (has_local_symbol(c))
+        return ObjectLinkage::Internal;
+    if (key)
+        return ObjectLinkage::External;
+    return ObjectLinkage::Vague;
+}
+
 /* [abi:vtable-components]: offset to top (0: a primary base's table is
    the class's own), the typeinfo pointer, then one pointer per virtual
    function: a destructor's complete object (D1, the base object one
@@ -134,7 +146,7 @@ Symbol Lowering::vtable_symbol(Class c)
         back_end.defined_data(name.data(), name.size(), bytes.data(), size, 8,
                               CheckedSpan<const cc::RawRelocation>(
                                   relocations.data(), relocations.size()),
-                              !key);
+                              table_linkage(c, key));
     symbols_of(c).vtable = made;
     return made;
 }
@@ -184,9 +196,9 @@ Symbol Lowering::typeinfo_symbol(Class c)
     OwnedBuffer name_symbol;
     Mangler(context, name_symbol.get())
         .special_symbol(itanium::Terminal::TSTypeinfoName, c);
-    Symbol name_made =
-        back_end.defined_data(name_symbol.data(), name_symbol.size(),
-                              text.data(), text.size(), 1, {}, !key);
+    Symbol name_made = back_end.defined_data(
+        name_symbol.data(), name_symbol.size(), text.data(), text.size(), 1, {},
+        table_linkage(c, key));
     /* the type_info class's virtual table, defined by the C++ library */
     const char *library = "_ZTVN10__cxxabiv117__class_type_infoE";
     if (only)
@@ -215,7 +227,7 @@ Symbol Lowering::typeinfo_symbol(Class c)
         back_end.defined_data(name.data(), name.size(), bytes.data(), size, 8,
                               CheckedSpan<const cc::RawRelocation>(
                                   relocations.data(), relocations.size()),
-                              !key);
+                              table_linkage(c, key));
     symbols_of(c).typeinfo = made;
     return made;
 }
@@ -264,10 +276,11 @@ Symbol Lowering::deleting_destructor(Class c)
             .implicit_member_symbol(c, itanium::Terminal::D0DeletingDestructor);
     Symbol made = back_end.declared_function(name.data(), name.size());
     if (!declared || (declared->body() && declared->is_inline()))
-        made = back_end.inline_function(name.data(), name.size());
+        made = back_end.inline_function(name.data(), name.size(),
+                                        has_local_symbol(c));
     else if (declared->body())
         made = back_end.defined_function(name.data(), name.size(),
-                                         declared->has_internal_linkage());
+                                         has_local_symbol(c));
     symbols_of(c).deleting = made;
     if (!declared || declared->body())
         deleting_bodies.append({.of = c, .symbol = made});

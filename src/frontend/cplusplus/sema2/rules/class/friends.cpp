@@ -248,23 +248,41 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
 Analysed<Class>
 DeclarationRules::friend_class(syntax::ElaboratedClassSpecifier written)
 {
-    if (written.attribute_specifier_seq() || written.nested_name_specifier() ||
-        written.simple_template_id() || !written.identifier())
+    if (written.attribute_specifier_seq())
         return context.not_yet(written, "dcl.type.elab",
                                "this elaborated-type-specifier");
+    auto key = ClassKey::Struct;
+    if (syntax::class_key(written).keyword() == StandardKeyword::Class)
+        key = ClassKey::Class;
+    else if (syntax::class_key(written).keyword() == StandardKeyword::Union)
+        key = ClassKey::Union;
+    /* (a qualified name or a template-id names a class declared before) */
+    if (written.nested_name_specifier() || written.simple_template_id()) {
+        /* (its arguments may name the class being defined, whose
+           specialization's default arguments wait for it) */
+        for (Optional<Scope> s = context.scope(); s; s = s->enclosing())
+            if (written.simple_template_id() && s->is_template_parameters())
+                return context.not_yet(written, "temp.friend",
+                                       "a friend template-id in a template");
+        auto found = elaborated_class_found(written, key);
+        if (!found)
+            return found.failure();
+        if (!(*found)->as_class())
+            return context.not_yet(written, "temp.friend",
+                                   "a friend class of dependent type");
+        return *(*found)->as_class();
+    }
     Name name = context.name(written.identifier());
-    auto looked_up =
-        NameLookup(context).unqualified(name, written.identifier());
-    if (!looked_up)
-        return looked_up.failure();
     /* [namespace.memdef]/3: "the lookup to determine whether the entity
        has been previously declared shall not consider any scopes outside
        the innermost enclosing namespace" */
     Scope target = enclosing_namespace(context.scope());
-    auto found_in = looked_up->scope();
-    bool outside = found_in && found_in->kind() == ScopeKind::Namespace &&
-                   !(*found_in == target);
-    if (auto found = looked_up->first(); found && !outside)
+    auto looked_up =
+        NameLookup(context, LookupFor::Type)
+            .unqualified_within(target, name, written.identifier());
+    if (!looked_up)
+        return looked_up.failure();
+    if (auto found = looked_up->first())
         if (auto named = found->as_class()) {
             /* [dcl.type.elab]/3: the class-key agrees with the class's
                (refused: a union named by struct or class) */
@@ -278,11 +296,6 @@ DeclarationRules::friend_class(syntax::ElaboratedClassSpecifier written)
     /* [namespace.memdef]/3: first declared, a member of the namespace
        (one declared before, hidden, again) */
     Class befriending = *context.scope().owner()->as_class();
-    auto key = ClassKey::Struct;
-    if (syntax::class_key(written).keyword() == StandardKeyword::Class)
-        key = ClassKey::Class;
-    else if (syntax::class_key(written).keyword() == StandardKeyword::Union)
-        key = ClassKey::Union;
     Optional<Class> declared = target.hidden_class(name);
     if (!declared)
         declared = context.declare_hidden_class(

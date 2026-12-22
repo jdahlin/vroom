@@ -1065,6 +1065,25 @@ inline bool namespace_is_inline(SyntaxRef definition)
 {
     return definition[0].is(StandardKeyword::Inline);
 }
+/* [namespace.unnamed]/1: its attribute-specifier-seq (none: {}) */
+inline SyntaxElement
+unnamed_namespace_attributes(UnnamedNamespaceDefinition definition)
+{
+    SyntaxElement found;
+    for (SyntaxElement e : definition.elements())
+        if (!e.is_token() && AttributeSpecifierSeq::accepts(e.kind()))
+            found = e;
+    return found;
+}
+/* [namespace.alias]/1: the identifier a namespace-alias-definition declares */
+inline SyntaxElement namespace_alias(NamespaceAliasDefinition definition)
+{
+    SyntaxElement first;
+    for (SyntaxElement e : definition.elements())
+        if (e.is_identifier() && !first)
+            first = e;
+    return first;
+}
 /* (a namespace-body is a declaration-seq: one of its kinds) */
 template <class Definition>
 inline Optional<DeclarationSeq> namespace_declarations(Definition definition)

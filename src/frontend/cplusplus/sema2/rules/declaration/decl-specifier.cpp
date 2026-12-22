@@ -101,10 +101,7 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                             return befriended.failure();
                         return Type::of_class(*befriended);
                     }
-                    auto c = elaborated_class(s, !declarators);
-                    if (!c)
-                        return c.failure();
-                    return Type::of_class(*c);
+                    return elaborated_class(s, !declarators && specifiers);
                 },
                 [&](EnumSpecifier s) -> Analysed<Type> {
                     return enum_specifier(s);

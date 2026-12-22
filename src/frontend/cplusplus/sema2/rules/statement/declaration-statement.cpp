@@ -43,6 +43,12 @@ StatementRules::alias_statement(syntax::AliasDeclaration written)
     DeclarationRules declarations(context);
     if (Checked declared = declarations.alias_declaration(written); !declared)
         return declared.failure();
+    return declares_no_variable(written);
+}
+
+/* [stmt.dcl]/1: a block-declaration that introduces only names */
+Statement StatementRules::declares_no_variable(SyntaxElement written)
+{
     ScratchFrame<Variable> none(context.scratch);
     return new (context) DeclarationNode(context.location(written), none);
 }

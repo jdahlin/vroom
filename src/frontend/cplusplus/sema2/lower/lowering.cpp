@@ -2,6 +2,7 @@
  * lowering.cpp: sema2's model to VIR and the back end's symbols.
  */
 #include "lowering.h"
+#include "linkage.h"
 #include "mangling.h"
 
 #include <array>
@@ -85,9 +86,12 @@ static uint32_t scalar_bytes(Scalar s)
 
 /* [dcl.constexpr]/1: a constexpr function is inline, its definition emitted
    where it is used ([dcl.inline]/6) */
+/* ... and so is a function of this translation unit alone
+   ([basic.def.odr]/10: none is required of one not odr-used) */
 static bool defined_where_used(Function f)
 {
-    return f.is_inline() || f.constexpr_kind() != ConstexprKind::None;
+    return f.is_inline() || f.constexpr_kind() != ConstexprKind::None ||
+           has_local_symbol(f);
 }
 
 void Lowering::translation_unit()
@@ -137,7 +141,8 @@ Symbol Lowering::implicit_member(Class c, bool destructor)
             return made.symbol;
     OwnedBuffer name;
     Mangler(context, name.get()).implicit_member_symbol(c, destructor);
-    Symbol made = back_end.inline_function(name.data(), name.size());
+    Symbol made =
+        back_end.inline_function(name.data(), name.size(), has_local_symbol(c));
     implicit_members.append(
         {.of = c, .destructor = destructor, .symbol = made});
     return made;
@@ -191,7 +196,8 @@ void Lowering::scope(Scope region, bool functions)
             if (functions && !defined_where_used(*f) && !instantiated)
                 function(*f);
         } else if (auto v = d.as_variable()) {
-            if (!functions)
+            /* (one of this translation unit alone: at its first use) */
+            if (!functions && (!has_local_symbol(*v) || !constant_object(*v)))
                 variable(*v);
         } else if (auto n = d.as_namespace()) {
             scope(n->members(), functions);
@@ -311,7 +317,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
         OwnedBuffer name;
         Mangler(context, name.get()).complete_constructor_symbol(f);
         function(f, back_end.defined_function(name.data(), name.size(),
-                                              f.has_internal_linkage()));
+                                              has_local_symbol(f)));
     }
 }
 
@@ -409,7 +415,7 @@ static bool trivially_destructible(Type type)
 
 static ObjectLinkage object_linkage(Variable v)
 {
-    if (v.has_internal_linkage())
+    if (has_local_symbol(v))
         return ObjectLinkage::Internal;
     /* ([abi:vague]: a variable template's implicit specialization, in
        each unit that uses it) */
@@ -431,6 +437,18 @@ static Optional<Expression> string_pointer(Expression e)
         e.operand().kind() == ExpressionKind::StringLiteral)
         return e.operand();
     return none_value;
+}
+
+/* `v`'s object needs no code run at start or exit */
+bool Lowering::constant_object(Variable v)
+{
+    if (!trivially_destructible(v.type()))
+        return false;
+    auto initializer = v.initializer();
+    if (!initializer)
+        return trivially_default_constructible(v.type());
+    return scalar_of(v.type()) &&
+           (string_pointer(*initializer) || static_value(*initializer));
 }
 
 /* [basic.start.static]/2: an int with a constant initializer, or none
@@ -1576,11 +1594,11 @@ Symbol Lowering::function_symbol(Function f)
     bool instantiated = f.explicitly() == Explicitly::No &&
                         (f.specialization() || f.instantiated_from());
     if (f.body() && (defined_where_used(f) || instantiated)) {
-        made = back_end.inline_function(name.data(), name.size());
+        made = back_end.inline_function(name.data(), name.size(),
+                                        has_local_symbol(f));
         inline_used.append(f);
     } else if (f.body()) {
-        made = back_end.defined_function(name.data(), name.size(),
-                                         f.has_internal_linkage());
+        made = back_end.defined_function(name.data(), name.size(), false);
     }
     symbols[f.index()] = made;
     return made;
@@ -1596,6 +1614,11 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
     /* [temp.inst]/7: a variable template's specialization is defined
        where its object is first used */
     if (v.specialization()) {
+        variable(v);
+        return symbols[v.index()];
+    }
+    if (v.storage_duration() == StorageDuration::Static && v.is_defined() &&
+        has_local_symbol(v)) {
         variable(v);
         return symbols[v.index()];
     }

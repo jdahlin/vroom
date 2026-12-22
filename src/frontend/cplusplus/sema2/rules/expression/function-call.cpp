@@ -162,7 +162,13 @@ Analysed<Expression> ExpressionRules::template_id_call(
     for (Declaration d : found)
         if (!first)
             first = d.as_template();
-    if (!first)
+    /* [temp.names]/2.3: "the terminal name of ... an unqualified-id that
+       ... finds one or more functions or finds nothing" names a template
+       argument-dependent lookup finds */
+    bool functions = true;
+    for (Declaration d : found)
+        functions = functions && d.as_function();
+    if (!first && !(functions && argument_dependent))
         return context.ill_formed(id, "temp.names",
                                   "'{}' does not name a template", name);
     /* [temp.dep.candidate]: called with a type-dependent argument, or
@@ -187,6 +193,14 @@ Analysed<Expression> ExpressionRules::template_id_call(
     specified.given = given.span();
     for (TemplateArgument argument : given)
         dependent = dependent || context.is_dependent(argument);
+    if (dependent && !first)
+        return context.not_yet(id, "temp.dep.candidate",
+                               "a dependent call of a template-id only "
+                               "argument-dependent lookup finds");
+    specified.written = template_id;
+    if (!first &&
+        !ArgumentDependentLookup(context, name, found, arguments).next())
+        return undeclared(id, name);
     if (dependent) {
         Type unresolved_id = Specializations(context).written(
             *first, explicit_of(specified.given, specified.ends, 0));
@@ -480,15 +494,21 @@ Checked ExpressionRules::explicit_arguments(
         auto t = d.as_template();
         if (!t)
             continue;
-        if (templates_given == ends.size())
+        if (templates_given == ends.end.size())
             return context.not_yet(place, "temp.arg.explicit",
                                    "explicit arguments of this many "
                                    "templates");
-        if (Checked checked = DeclarationRules(context).template_arguments(
-                *t, items, *specified, &given, true);
-            !checked)
-            return checked.failure();
-        ends[templates_given++] = given.size();
+        auto fits = could_take(*t, items);
+        if (!fits)
+            return fits.failure();
+        if (!*fits)
+            ends.left_out |= 1u << templates_given;
+        if (*fits)
+            if (Checked checked = DeclarationRules(context).template_arguments(
+                    *t, items, *specified, &given, true);
+                !checked)
+                return checked.failure();
+        ends.end[templates_given++] = given.size();
     }
     return done;
 }
@@ -500,8 +520,79 @@ ExpressionRules::explicit_of(CheckedSpan<const TemplateArgument> given,
 {
     uint32_t start = 0;
     if (i > 0)
-        start = ends[i - 1];
-    return {given.data() + start, ends[i] - start};
+        start = ends.end[i - 1];
+    return {given.data() + start, ends.end[i] - start};
+}
+
+Analysed<bool>
+ExpressionRules::could_take(Template t,
+                            const ScratchFrame<SyntaxElement> &items)
+{
+    Optional<uint32_t> pack = t.trailing_pack();
+    uint32_t position = 0;
+    for (SyntaxElement item : items) {
+        if (item.is(PreprocessingOpOrPunc::Ellipsis))
+            continue;
+        uint32_t at = position++;
+        if (pack && at > *pack)
+            at = *pack;
+        if (at >= t.parameter_count())
+            return false;
+        /* [temp.arg]/2: "an ambiguity between a type-id and an expression
+           is resolved to a type-id" (the parse's; of an identifier, what
+           it names) */
+        bool type = !item.is_token() && TypeId::accepts(item.kind());
+        if (item.is_token() && !item.is_identifier())
+            type = item.keyword() != StandardKeyword::None &&
+                   item.keyword() != StandardKeyword::True &&
+                   item.keyword() != StandardKeyword::False &&
+                   item.keyword() != StandardKeyword::Nullptr &&
+                   item.keyword() != StandardKeyword::This;
+        if (item.is_identifier()) {
+            auto named =
+                NameLookup(context).unqualified(context.name(item), item);
+            if (!named)
+                return named.failure();
+            if (auto first = named->first())
+                type = first->as_class() || first->as_enumeration() ||
+                       first->as_type_alias() ||
+                       first->as_template_parameter() ==
+                           TemplateParameterKind::Type;
+        }
+        TemplateParameterKind kind = t.parameter(at).kind;
+        if (kind != TemplateParameterKind::Template &&
+            type != (kind == TemplateParameterKind::Type))
+            return false;
+    }
+    return true;
+}
+
+Analysed<Optional<Function>> ExpressionRules::argument_dependent_template(
+    Template t, const ScratchFrame<Expression> &arguments,
+    Optional<SyntaxElement> template_id)
+{
+    /* (copied: the candidate's deduction may move the scratch frames) */
+    OwnedArray<TemplateArgument> given;
+    if (template_id) {
+        ScratchFrame<SyntaxElement> items(context.scratch);
+        if (SyntaxElement list =
+                SimpleTemplateId(*template_id).template_id().arguments())
+            template_argument_items(list, &items);
+        auto fits = could_take(t, items);
+        if (!fits)
+            return fits.failure();
+        if (!*fits)
+            return Optional<Function>();
+        ScratchFrame<TemplateArgument> read(context.scratch);
+        if (Checked checked = DeclarationRules(context).template_arguments(
+                t, items, *template_id, &read, true);
+            !checked)
+            return checked.failure();
+        for (TemplateArgument argument : read)
+            given.append(argument);
+    }
+    return TemplateRules(context).call_candidate(t, arguments,
+                                                 {given.data(), given.size()});
 }
 
 /* [over.match.funcs]/7, [temp.over]/1: the candidates of `found`: each
@@ -532,6 +623,10 @@ Checked ExpressionRules::consider_found(
             CheckedSpan<const TemplateArgument> mine;
             if (substituted)
                 mine = {written.data(), written.size()};
+            if (specified && (specified->ends.left_out >> next_given & 1)) {
+                next_given++;
+                continue;
+            }
             if (specified)
                 mine = explicit_of({written.data(), written.size()},
                                    specified->ends, next_given++);
@@ -560,24 +655,30 @@ Analysed<Expression> ExpressionRules::named_call(
     ArgumentDependentLookup dependent(context, name, found, arguments,
                                       argument_dependent);
     OverloadResolution resolution(context, place, name, arguments);
-    TemplateRules templates(context);
     if (Checked considered = consider_found(resolution, found, arguments,
                                             specified, substituted);
         !considered)
         return considered.failure();
     while (Optional<Declaration> d = dependent.next()) {
-        if (specified || substituted)
-            return context.not_yet(place, "temp.arg.explicit",
-                                   "a template-id's templates found by "
-                                   "argument-dependent lookup");
         if (auto t = d->as_template()) {
-            auto candidate = templates.call_candidate(*t, arguments);
+            if (substituted)
+                return context.not_yet(place, "temp.arg.explicit",
+                                       "an instantiated template-id's "
+                                       "templates found by "
+                                       "argument-dependent lookup");
+            Optional<SyntaxElement> template_id;
+            if (specified)
+                template_id = specified->written;
+            auto candidate =
+                argument_dependent_template(*t, arguments, template_id);
             if (!candidate)
                 return candidate.failure();
             if (*candidate)
                 resolution.consider(**candidate);
             continue;
         }
+        if (specified || substituted)
+            continue;
         resolution.consider(*d->as_function());
     }
     ScratchFrame<ConversionSequence> sequences(context.scratch);
