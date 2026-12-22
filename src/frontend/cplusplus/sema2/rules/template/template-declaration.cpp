@@ -260,15 +260,16 @@ Optional<MemberFunctionBody> DeclarationRules::templated_member(
         SyntaxElement one = d.member_declarator_list();
         if (!one)
             one = d.identifier();
-        if (d.attribute_specifier_seq() || (!d.decl_specifier_seq() && !one)) {
+        /* (a declarator takes the leading attributes with it) */
+        if (one) {
+            member_template_declaration(d, one, parameters, constraints);
+            return none_value;
+        }
+        if (d.attribute_specifier_seq() || !d.decl_specifier_seq()) {
             context.not_yet(d, "temp.mem",
                             "a member template other than a member function "
                             "template's definition or a member class "
                             "template");
-            return none_value;
-        }
-        if (one) {
-            member_template_declaration(d, one, parameters, constraints);
             return none_value;
         }
         if (syntax::has_friend_specifier(d.decl_specifier_seq())) {
