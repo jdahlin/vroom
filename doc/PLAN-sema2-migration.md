@@ -114,6 +114,7 @@ subclauses or rejected in its rules, and `sema2-run` passes at `-O0` and
 | M3, second round | | 1,796 of 3,292 | 7 | 303 of 978 | |
 | with M5 | 14.5% | 2,002 of 3,310 | 7 | 382 of 978 | |
 | with vector types | | 2,067 of 3,315 | 7 | 382 of 978 | |
+| with classes, lambdas, templates and names (thread_local, attributes) | | 2,790 of 3,356 | 2 | 503 of 978 | 3,191 |
 
 M10's coroutines came after M5 (`rules/declaration/coroutine-definition.cpp`):
 the analysis only, as in the old one; lowering refuses a coroutine's code, and
@@ -139,9 +140,17 @@ default.
 - For the same target a class with virtual bases has the Itanium layout, not
   vbptr and vtordisp (sema1 too, TODO.md).
 
-- About 140 attributes are accepted as hints (`rules/declaration/attributes.cpp`)
-  though some change the program or must be diagnosed: `noinline`, `optnone`,
-  `returns_twice`, `error`, `disable_tail_calls`, `tls_model`, ...
+- A call that is a constant expression is folded where clang keeps it at `-O0`
+  (`sema2-packed-bit-fields`): the function it calls is then not emitted.
+  30 programs' symbols differ from clang's at `-O0`, most in the mangling
+  of closures, member aliases and constraints; `vtest sema2-run -O 0`
+  lists them.
+
+Two programs are rejected.  `address_of_temporary` takes the address of an
+rvalue, an error clang lets a flag turn into a warning.
+`nested-default-member-initializer-later-member` is valid, and refusing it a
+bug: a nested class's default member initializers are analysed at the end of
+that class, not of the outermost one ([class.mem]/6).
 
 What the back ends read from C's types and symbols, not from the VIR, is a
 trap: sema2 gives them none.  Found so: variadic, the 32-bit result, arm64's
