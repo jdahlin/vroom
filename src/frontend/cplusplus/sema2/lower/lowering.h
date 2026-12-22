@@ -237,6 +237,46 @@ class Lowering
                             codegen::gen::FunctionBuilder &b);
     bool constant_object(Variable v);
     /* (constants.cpp) */
+    /* (wide.cpp: __int128, whose value is an object of two words) */
+    struct WideOperand {
+        bool wide = false;
+        codegen::gen::Value value;
+        codegen::gen::Scalar scalar = codegen::gen::Scalar::I64;
+    };
+    codegen::gen::Passing wide_passing(bool result) const;
+    codegen::gen::Value wide_word(codegen::gen::Value at, uint32_t i,
+                                  bool is_volatile,
+                                  codegen::gen::FunctionBuilder &b);
+    void store_wide(codegen::gen::Value at, codegen::gen::Value low,
+                    codegen::gen::Value high, bool is_volatile,
+                    codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value wide_address(Expression e,
+                                     codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value wide_call(codegen::gen::Runtime helper,
+                                  CheckedSpan<const WideOperand> given,
+                                  Optional<codegen::gen::Value> out,
+                                  codegen::gen::Scalar scalar,
+                                  codegen::gen::FunctionBuilder &b);
+    void wide_from_scalar(codegen::gen::Value value, codegen::gen::Scalar from,
+                          codegen::gen::Value at, bool to_signed,
+                          codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value wide_to_scalar(codegen::gen::Value from,
+                                       bool from_signed,
+                                       codegen::gen::Scalar to,
+                                       codegen::gen::FunctionBuilder &b);
+    void wide_shift(codegen::gen::Value out, bool left, bool is_signed,
+                    codegen::gen::Value x, codegen::gen::Value count,
+                    codegen::gen::FunctionBuilder &b);
+    void wide_binary(Expression e, codegen::gen::Value out,
+                     codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value wide_compare(codegen::gen::Compare c,
+                                     codegen::gen::Value x,
+                                     codegen::gen::Value y, bool is_signed,
+                                     codegen::gen::FunctionBuilder &b);
+    bool wide_value(Expression e, codegen::gen::Value at,
+                    codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value assign_wide(Expression e,
+                                    codegen::gen::FunctionBuilder &b);
     bool relocate(const StaticData &made,
                   OwnedArray<cc::RawRelocation> &relocations);
     void initialize_base(Class base, codegen::gen::Value at,

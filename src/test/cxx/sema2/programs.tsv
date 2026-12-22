@@ -1378,7 +1378,7 @@ global-init	compiles
 gnu-attr-qualified-namespace-fn	compiles
 gnu-attr-retain-optnone	compiles
 gnu-attribute-sequence	compiles
-gnu-attributes	not-yet	abi:calls
+gnu-attributes	compiles
 gnu-builtin-addc	compiles
 gnu-builtin-assume-aligned	compiles
 gnu-builtin-assume-separate-storage	compiles
@@ -1427,7 +1427,7 @@ gnu-symbol-attributes	compiles
 gnu-typeof	compiles
 gnu-va-arg-class	compiles
 gnu-va-arg	compiles
-gnu-vector-casts	not-yet	basic.stc.auto
+gnu-vector-casts	not-yet	conv
 gnu-vector-conditional	compiles
 gnu-vector-init	compiles
 gnu-vector-operators	compiles
@@ -1489,10 +1489,10 @@ inlined-noexcept-in-try	compiles
 instantiated-member-unused-ill-formed	compiles
 instantiation-depth-1000	compiles
 int128-constant-arithmetic	compiles
-int128-constant-array-initializer	not-yet	basic.stc.auto
+int128-constant-array-initializer	compiles
 int128-overflow	not-yet	expr.call
-int128-switch	not-yet	stmt.switch
-int128	not-yet	abi:calls
+int128-switch	compiles
+int128	compiles
 internal-const-pointer-folded	compiles
 internal-linkage-templates	compiles
 intro.object-empty-base-this-in-static-constexpr	compiles
@@ -2615,7 +2615,7 @@ static-member-explicit-specialization	compiles
 static-member-inline-definition	compiles
 static-member-no-init	compiles
 static-member-of-template-defined-outside	compiles
-static-member-specialization-before-definition	not-yet	expr
+static-member-specialization-before-definition	compiles
 static-member-template-destructor	compiles
 static-members	compiles
 static-nullptr-t-member	compiles
@@ -3215,7 +3215,7 @@ vir-direct-array-temporary	compiles
 vir-direct-asm-reference-operand	compiles
 vir-direct-asm-temporary-operand	compiles
 vir-direct-asm	compiles
-vir-direct-assigned-value	not-yet	expr.ass
+vir-direct-assigned-value	compiles
 vir-direct-assignment-order	compiles
 vir-direct-atomic-bits	compiles
 vir-direct-atomic-bool	not-yet	ext.clang

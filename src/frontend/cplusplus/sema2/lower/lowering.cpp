@@ -1910,6 +1910,15 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         member_function_pointer(e, object, b);
         return object;
     }
+    /* (a __int128's value is the address of an object holding it) */
+    if (is_wide(e.type())) {
+        if (assignment && assignment->old_left &&
+            e.kind() == ExpressionKind::Assigned)
+            return *assignment->old_left;
+        Value object = temporary(e.type(), b);
+        initialize_object(e, object, false, b);
+        return object;
+    }
     if (e.type().as_vector()) {
         if (assignment && assignment->old_left &&
             e.kind() == ExpressionKind::Assigned)
@@ -2419,7 +2428,8 @@ Value Lowering::three_way(Expression e, FunctionBuilder &b)
     using codegen::gen::Binary;
     using codegen::gen::Compare;
     Type operands = e.left().type().unqualified();
-    if (!scalar_of(operands) || !scalar_of(e.type())) {
+    bool wide = is_wide(operands);
+    if ((!wide && !scalar_of(operands)) || !scalar_of(e.type())) {
         refuse(e.where(), "expr", "lowering an operator of this type");
         return b.integer(vir::Type::I32, 0);
     }
@@ -2427,8 +2437,15 @@ Value Lowering::three_way(Expression e, FunctionBuilder &b)
         !operands.as_pointer() && context.is_signed(operands.representation());
     Value left = expression(e.left(), b);
     Value right = expression(e.right(), b);
-    Value greater = b.compare(Compare::Gt, left, right, is_signed);
-    Value less = b.compare(Compare::Lt, left, right, is_signed);
+    Value greater;
+    Value less;
+    if (wide) {
+        greater = wide_compare(Compare::Gt, left, right, is_signed, b);
+        less = wide_compare(Compare::Lt, left, right, is_signed, b);
+    } else {
+        greater = b.compare(Compare::Gt, left, right, is_signed);
+        less = b.compare(Compare::Lt, left, right, is_signed);
+    }
     Value order = b.binary(Binary::Sub, greater, less, true, false);
     if (operands.is_floating_point()) {
         /* (0 of equal operands and of unordered ones: the unordered value
@@ -2500,7 +2517,10 @@ Value Lowering::binary(Expression e, FunctionBuilder &b)
     if (e.left().type().as_member_pointer() && !back_end.windows())
         return member_pointers_compared(e, b);
     Type operands = e.left().type().unqualified();
-    if (!scalar_of(operands) || !scalar_of(e.right().type()) ||
+    bool wide = is_wide(operands);
+    bool count_is_wide = is_wide(e.right().type());
+    if ((!wide && !scalar_of(operands)) ||
+        (!count_is_wide && !scalar_of(e.right().type())) ||
         !scalar_of(e.type())) {
         refuse(e.where(), "expr", "lowering an operator of this type");
         return b.integer(vir::Type::I32, 0);
@@ -2508,6 +2528,9 @@ Value Lowering::binary(Expression e, FunctionBuilder &b)
     bool is_signed = context.is_signed(operands.representation());
     Value left = expression(e.left(), b);
     Value right = expression(e.right(), b);
+    /* (a wide shift count: its low word) */
+    if (!wide && count_is_wide)
+        right = wide_to_scalar(right, false, Scalar::I32, b);
     struct Operation {
         bool compares;
         Binary binary;
@@ -2564,12 +2587,18 @@ Value Lowering::binary(Expression e, FunctionBuilder &b)
                   .compare = Compare::Eq}, /* BitOr */
     };
     const Operation &o = operations[static_cast<size_t>(e.binary_operator())];
+    if (o.compares && wide)
+        return b.convert(wide_compare(o.compare, left, right, is_signed, b),
+                         Scalar::I32, *scalar_of(e.type()));
     if (o.compares)
         return b.compare(o.compare, left, right, is_signed);
     /* a shift's right operand has its own type: the left one's width */
-    if (o.binary == Binary::Shl || o.binary == Binary::Shr)
-        right = b.convert(right, *scalar_of(e.right().type()),
-                          *scalar_of(operands));
+    if (o.binary == Binary::Shl || o.binary == Binary::Shr) {
+        Scalar from = Scalar::I32;
+        if (!count_is_wide)
+            from = *scalar_of(e.right().type());
+        right = b.convert(right, from, *scalar_of(operands));
+    }
     /* [expr.pre]/4: a signed result out of its type's range is undefined
        (no signed wrap); a shift's is defined ([expr.shift]/2) */
     bool no_signed_wrap =
@@ -2588,6 +2617,10 @@ Value Lowering::arithmetic_conversion(Expression e, FunctionBuilder &b)
         return member_pointer_test(e.operand(), b);
     Optional<Scalar> from = scalar_of(e.operand().type());
     Optional<Scalar> to = scalar_of(e.type());
+    if (is_wide(e.operand().type()) && to) {
+        bool is_signed = context.is_signed(e.operand().type().representation());
+        return wide_to_scalar(expression(e.operand(), b), is_signed, *to, b);
+    }
     /* a constant of a type with no scalar (__int128) converted to one
        that has: its value */
     if (!from && to) {
@@ -2937,6 +2970,8 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
     }
     if (object.type().as_vector())
         return assign_vector(e, b);
+    if (is_wide(object.type()))
+        return assign_wide(e, b);
     /* (two words: the right operand's kept apart until the object is
        known, as a scalar's value is) */
     if (points_to_member_function(object.type()) &&

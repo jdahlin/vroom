@@ -520,6 +520,11 @@ void Lowering::initialize_member(DataMember member, Expression initializer,
                    alignment_in(member, 16), member.is_overlapping());
         return;
     }
+    if (is_wide(member.type())) {
+        refuse(initializer.where(), "class.bit",
+               "lowering a bit-field of an __int128");
+        return;
+    }
     store_bit_field(member, at, expression(initializer, b),
                     member.type().is_volatile(), b);
 }

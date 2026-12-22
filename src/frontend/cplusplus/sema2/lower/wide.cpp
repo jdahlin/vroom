@@ -1,0 +1,487 @@
+/*
+ * wide.cpp: [ext:gnu_int128] lowering of __int128 and its unsigned type.
+ * VIR has no 128-bit integer: a value is an object of two words, and the
+ * value of an expression of the type is such an object's address.  The
+ * calls pass it in two integer registers (Microsoft's: an argument by the
+ * address of a copy, a result in xmm0); division and the floating-point
+ * conversions are compiler-rt's (libgcc's) functions.
+ */
+#include "lowering.h"
+
+namespace cplusplus::sema2
+{
+
+using codegen::gen::Binary;
+using codegen::gen::Compare;
+using codegen::gen::FunctionBuilder;
+using codegen::gen::Passing;
+using codegen::gen::Runtime;
+using codegen::gen::Scalar;
+using codegen::gen::Value;
+
+Passing Lowering::wide_passing(bool result) const
+{
+    Passing out;
+    out.kind = Passing::Kind::Registers;
+    out.size = 16;
+    out.align = 16;
+    if (back_end.windows()) {
+        if (result) {
+            out.pieces = 1;
+            out.classes[0] = vir::VirClassV128;
+        } else {
+            out.kind = Passing::Kind::Memory;
+            out.pieces = 0;
+        }
+        return out;
+    }
+    out.pieces = 2;
+    out.classes[0] = out.classes[1] = vir::VirClassInt;
+    out.offsets[1] = 8;
+    return out;
+}
+
+/* the word `i` of the object at `at` */
+Value Lowering::wide_word(Value at, uint32_t i, bool is_volatile,
+                          FunctionBuilder &b)
+{
+    return b.load({.address = b.offset(at, int64_t{i} * 8),
+                   .scalar = Scalar::U64,
+                   .align = 8,
+                   .is_volatile = is_volatile});
+}
+
+void Lowering::store_wide(Value at, Value low, Value high, bool is_volatile,
+                          FunctionBuilder &b)
+{
+    b.store({.address = at,
+             .scalar = Scalar::U64,
+             .align = 8,
+             .is_volatile = is_volatile},
+            low);
+    b.store({.address = b.offset(at, 8),
+             .scalar = Scalar::U64,
+             .align = 8,
+             .is_volatile = is_volatile},
+            high);
+}
+
+/* the address of an object holding the value of `e`, a glvalue's own */
+Value Lowering::wide_address(Expression e, FunctionBuilder &b)
+{
+    if (!e.is_prvalue())
+        return address(e, b);
+    return expression(e, b);
+}
+
+/* a run-time helper of one wide or two arguments and a wide result at
+   `out` (none: a scalar result of `scalar`) */
+Value Lowering::wide_call(Runtime helper, CheckedSpan<const WideOperand> given,
+                          Optional<Value> out, Scalar scalar,
+                          FunctionBuilder &b)
+{
+    codegen::gen::Signature call_shape;
+    if (back_end.windows())
+        call_shape.microsoft();
+    Passing whole = wide_passing(true);
+    if (out)
+        call_shape.result(whole);
+    else
+        call_shape.result(scalar);
+    OwnedArray<Value> words;
+    for (const WideOperand &operand : given) {
+        if (!operand.wide) {
+            call_shape.parameter(operand.scalar);
+            words.append(b.to_piece(operand.value, operand.scalar));
+            continue;
+        }
+        Passing p = wide_passing(false);
+        call_shape.parameter(p);
+        if (p.kind == Passing::Kind::Memory) {
+            words.append(operand.value);
+            continue;
+        }
+        std::array<Value, 4> pieces;
+        b.load_pieces(p, operand.value, 16, pieces.data());
+        for (uint32_t i = 0; i < p.pieces; i++)
+            words.append(pieces[i]);
+    }
+    Value callee = b.symbol_address(codegen::gen::runtime_reference(helper));
+    if (!out)
+        return b.call(callee, call_shape, words.data(), words.size(), scalar,
+                      true);
+    std::array<Value, 4> pieces;
+    b.call(callee, call_shape, words.data(), words.size(), &whole,
+           pieces.data());
+    b.store_pieces(whole, *out, 16, pieces.data());
+    return *out;
+}
+
+/* [conv.integral], [conv.fpint], [conv.bool]: `value` of the scalar `from`
+   as the wide object at `at` */
+void Lowering::wide_from_scalar(Value value, Scalar from, Value at,
+                                bool to_signed, FunctionBuilder &b)
+{
+    if (codegen::gen::scalar_is_float(from)) {
+        Runtime helper = Runtime::Fixunsdfti;
+        if (to_signed && from == Scalar::F64)
+            helper = Runtime::Fixdfti;
+        else if (to_signed)
+            helper = Runtime::Fixsfti;
+        else if (from == Scalar::F32)
+            helper = Runtime::Fixunssfti;
+        std::array given = {WideOperand{.value = value, .scalar = from}};
+        (void)wide_call(helper, {given.data(), 1}, at, from, b);
+        return;
+    }
+    Scalar extended = Scalar::U64;
+    bool is_signed = codegen::gen::scalar_is_signed(from);
+    if (is_signed)
+        extended = Scalar::I64;
+    Value low = b.convert(value, from, extended);
+    Value high = b.integer(vir::Type::I64, 0);
+    if (is_signed)
+        high = b.binary(Binary::Shr, low, b.integer(vir::Type::I64, 63), true,
+                        false);
+    store_wide(at, low, high, false, b);
+}
+
+/* ... a wide object's value as the scalar `to`: the low word of an
+   integral conversion, whether any bit is set for bool, the helper's
+   rounding for a floating-point type */
+Value Lowering::wide_to_scalar(Value from, bool from_signed, Scalar to,
+                               FunctionBuilder &b)
+{
+    if (codegen::gen::scalar_is_float(to)) {
+        Runtime helper = Runtime::Floatuntidf;
+        if (from_signed && to == Scalar::F64)
+            helper = Runtime::Floattidf;
+        else if (from_signed)
+            helper = Runtime::Floattisf;
+        else if (to == Scalar::F32)
+            helper = Runtime::Floatuntisf;
+        std::array given = {WideOperand{.wide = true, .value = from}};
+        return wide_call(helper, {given.data(), 1}, none_value, to, b);
+    }
+    Value low = wide_word(from, 0, false, b);
+    if (to != Scalar::Bool)
+        return b.convert(low, Scalar::U64, to);
+    Value any =
+        b.binary(Binary::Or, low, wide_word(from, 1, false, b), false, false);
+    return b.compare(Compare::Ne, any, b.integer(vir::Type::I64, 0), false);
+}
+
+/* [expr.shift]: the object at `x` shifted by `count` (an i32 of 0 to 127),
+   without branches */
+void Lowering::wide_shift(Value out, bool left, bool is_signed, Value x,
+                          Value count, FunctionBuilder &b)
+{
+    auto word = [&](uint64_t value) {
+        return b.integer(vir::Type::I64, static_cast<int64_t>(value));
+    };
+    auto op = [&](Binary o, Value l, Value r) {
+        return b.binary(o, l, r, false, false);
+    };
+    Value low = wide_word(x, 0, false, b);
+    Value high = wide_word(x, 1, false, b);
+    Value by = b.convert(count, Scalar::I32, Scalar::U64);
+    Value within = op(Binary::And, by, word(63));
+    Value whole =
+        b.compare(Compare::Ne, op(Binary::And, by, word(64)), word(0), false);
+    Value rest = op(Binary::Sub, word(63), within);
+    auto choose = [&](Value set, Value otherwise) {
+        /* (all ones when whole) */
+        Value mask = op(Binary::Sub, word(0),
+                        b.convert(whole, Scalar::U32, Scalar::U64));
+        return op(Binary::Or, op(Binary::And, set, mask),
+                  op(Binary::And, otherwise,
+                     op(Binary::Xor, mask, word(UINT64_MAX))));
+    };
+    if (left) {
+        Value carried = op(Binary::Shr, op(Binary::Shr, low, word(1)), rest);
+        Value shifted = op(Binary::Shl, low, within);
+        Value upper = op(Binary::Or, op(Binary::Shl, high, within), carried);
+        store_wide(out, choose(word(0), shifted), choose(shifted, upper), false,
+                   b);
+        return;
+    }
+    auto right = [&](Value v, Value n) {
+        return b.binary(Binary::Shr, v, n, is_signed, false);
+    };
+    Value carried = op(Binary::Shl, op(Binary::Shl, high, word(1)), rest);
+    Value shifted = right(high, within);
+    Value lower = op(Binary::Or, op(Binary::Shr, low, within), carried);
+    Value filled = word(0);
+    if (is_signed)
+        filled = right(high, word(63));
+    store_wide(out, choose(shifted, lower), choose(filled, shifted), false, b);
+}
+
+/* [expr.mul] to [expr.or] of wide operands (the right one of a shift has
+   its own type) */
+void Lowering::wide_binary(Expression e, Value out, FunctionBuilder &b)
+{
+    BinaryOperator op = e.binary_operator();
+    bool is_signed = context.is_signed(e.type().representation());
+    Value x = wide_address(e.left(), b);
+    if (op == BinaryOperator::ShiftLeft || op == BinaryOperator::ShiftRight) {
+        Value count;
+        Type type = e.right().type();
+        if (is_wide(type))
+            count = wide_to_scalar(wide_address(e.right(), b), false,
+                                   Scalar::I32, b);
+        else
+            count = b.convert(expression(e.right(), b), *scalar_of(type),
+                              Scalar::I32);
+        wide_shift(out, op == BinaryOperator::ShiftLeft, is_signed, x, count,
+                   b);
+        return;
+    }
+    Value y = wide_address(e.right(), b);
+    if (op == BinaryOperator::Divide || op == BinaryOperator::Remainder) {
+        Runtime helper = Runtime::Umodti3;
+        if (op == BinaryOperator::Divide && is_signed)
+            helper = Runtime::Divti3;
+        else if (op == BinaryOperator::Divide)
+            helper = Runtime::Udivti3;
+        else if (is_signed)
+            helper = Runtime::Modti3;
+        std::array given = {WideOperand{.wide = true, .value = x},
+                            WideOperand{.wide = true, .value = y}};
+        (void)wide_call(helper, {given.data(), 2}, out, Scalar::I64, b);
+        return;
+    }
+    auto apply = [&](Binary o, Value l, Value r) {
+        return b.binary(o, l, r, false, false);
+    };
+    auto carried = [&](Value l, Value than) {
+        return b.convert(b.compare(Compare::Lt, l, than, false), Scalar::U32,
+                         Scalar::U64);
+    };
+    Value xl = wide_word(x, 0, false, b), xh = wide_word(x, 1, false, b);
+    Value yl = wide_word(y, 0, false, b), yh = wide_word(y, 1, false, b);
+    Value low, high;
+    switch (op) {
+    case BinaryOperator::Add:
+        low = apply(Binary::Add, xl, yl);
+        high = apply(Binary::Add, apply(Binary::Add, xh, yh), carried(low, xl));
+        break;
+    case BinaryOperator::Subtract:
+        low = apply(Binary::Sub, xl, yl);
+        high = apply(Binary::Sub, apply(Binary::Sub, xh, yh), carried(xl, yl));
+        break;
+    case BinaryOperator::Multiply:
+        low = apply(Binary::Mul, xl, yl);
+        high = apply(Binary::Add, b.multiply_high(xl, yl, false),
+                     apply(Binary::Add, apply(Binary::Mul, xl, yh),
+                           apply(Binary::Mul, xh, yl)));
+        break;
+    case BinaryOperator::BitAnd:
+        low = apply(Binary::And, xl, yl);
+        high = apply(Binary::And, xh, yh);
+        break;
+    case BinaryOperator::BitOr:
+        low = apply(Binary::Or, xl, yl);
+        high = apply(Binary::Or, xh, yh);
+        break;
+    case BinaryOperator::BitXor:
+        low = apply(Binary::Xor, xl, yl);
+        high = apply(Binary::Xor, xh, yh);
+        break;
+    default:
+        refuse(e.where(), "expr", "lowering this operator of an __int128");
+        return;
+    }
+    store_wide(out, low, high, false, b);
+}
+
+/* [expr.rel], [expr.eq]: a comparison of two wide operands */
+Value Lowering::wide_compare(Compare c, Value x, Value y, bool is_signed,
+                             FunctionBuilder &b)
+{
+    auto apply = [&](Binary o, Value l, Value r) {
+        return b.binary(o, l, r, false, false);
+    };
+    Value xl = wide_word(x, 0, false, b), xh = wide_word(x, 1, false, b);
+    Value yl = wide_word(y, 0, false, b), yh = wide_word(y, 1, false, b);
+    if (c == Compare::Eq || c == Compare::Ne) {
+        Value differs = apply(Binary::Or, apply(Binary::Xor, xl, yl),
+                              apply(Binary::Xor, xh, yh));
+        return b.compare(c, differs, b.integer(vir::Type::I64, 0), false);
+    }
+    Compare strict = Compare::Gt;
+    if (c == Compare::Lt || c == Compare::Le)
+        strict = Compare::Lt;
+    Value above = b.compare(strict, xh, yh, is_signed);
+    Value level = b.compare(Compare::Eq, xh, yh, false);
+    Value below = b.compare(c, xl, yl, false);
+    return apply(Binary::Or, above, apply(Binary::And, level, below));
+}
+
+/* [expr.ass]/1, /6: the right operand, then the object, then of E1 op= E2
+   E1's value and the operation, made apart from the object until whole */
+Value Lowering::assign_wide(Expression e, FunctionBuilder &b)
+{
+    Expression object = e.assigned_object();
+    bool is_volatile = object.type().is_volatile();
+    if (designates_bit_field(object)) {
+        refuse(e.where(), "class.bit", "lowering a bit-field of an __int128");
+        return b.integer(vir::Type::Ptr, 0);
+    }
+    Value right = expression(e.assigned_operand(), b);
+    Value left = address(object, b);
+    auto copy = [&](Value to, Value from, bool to_volatile,
+                    bool from_volatile) {
+        if (!to_volatile && !from_volatile) {
+            b.copy(to, 16, from, 16, 16);
+            return;
+        }
+        Value low = wide_word(from, 0, from_volatile, b);
+        Value high = wide_word(from, 1, from_volatile, b);
+        store_wide(to, low, high, to_volatile, b);
+    };
+    Optional<Value> old_left;
+    if (e.compound_operator()) {
+        old_left = temporary(object.type(), b);
+        copy(*old_left, left, false, is_volatile);
+    }
+    Value made = temporary(object.type(), b);
+    {
+        Restore<Optional<AssignmentState>> active(
+            assignment, AssignmentState{.operand = e.assigned_operand(),
+                                        .right = right,
+                                        .old_left = old_left});
+        initialize_object(e.assigned_value(), made, false, b);
+    }
+    copy(left, made, is_volatile, false);
+    last_old_left = old_left;
+    return left;
+}
+
+/* the value of the wide prvalue `e` made in the object at `at`; false: one
+   any object is made by (initialize_object) */
+bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
+{
+    /* (an assignment's operand and old value, held as objects) */
+    Optional<Value> held;
+    if (assignment && assignment->operand == e)
+        held = assignment->right;
+    else if (e.kind() == ExpressionKind::Assigned && assignment &&
+             assignment->old_left)
+        held = *assignment->old_left;
+    else if (common && common->operand == e)
+        held = common->value;
+    if (held) {
+        b.copy(at, 16, *held, 16, 16);
+        return true;
+    }
+    bool to_signed = context.is_signed(e.type().representation());
+    switch (e.kind()) {
+    case ExpressionKind::Literal:
+    case ExpressionKind::Enumerator:
+    case ExpressionKind::SizeOf: {
+        uint64_t low = e.value();
+        uint64_t high = 0;
+        if (to_signed && static_cast<int64_t>(low) < 0)
+            high = UINT64_MAX;
+        store_wide(at, b.integer(vir::Type::I64, static_cast<int64_t>(low)),
+                   b.integer(vir::Type::I64, static_cast<int64_t>(high)), false,
+                   b);
+        return true;
+    }
+    case ExpressionKind::Conversion: {
+        Expression operand = e.operand();
+        Type from = operand.type();
+        switch (e.conversion()) {
+        case ConversionKind::Identity:
+        case ConversionKind::Qualification:
+            return wide_value(operand, at, b);
+        case ConversionKind::IntegralPromotion:
+        case ConversionKind::Integral:
+        case ConversionKind::FloatingIntegral: {
+            if (is_wide(from)) {
+                b.copy(at, 16, wide_address(operand, b), 16, 16);
+                return true;
+            }
+            Optional<Scalar> scalar = scalar_of(from);
+            if (!scalar)
+                break;
+            wide_from_scalar(expression(operand, b), *scalar, at, to_signed, b);
+            return true;
+        }
+        default:
+            break;
+        }
+        break;
+    }
+    case ExpressionKind::LvalueToRvalue: {
+        if (designates_bit_field(e.operand())) {
+            refuse(e.where(), "class.bit",
+                   "lowering a bit-field of an __int128");
+            return true;
+        }
+        bool is_volatile = e.operand().type().is_volatile();
+        /* (a constexpr variable's value needs no object) */
+        if (e.operand().kind() == ExpressionKind::Name)
+            if (auto variable = e.operand().named().as_variable();
+                variable && variable->is_constexpr() &&
+                !variable->type().as_reference() && !is_volatile &&
+                variable->constant_state() == ConstantState::Constant) {
+                copy_constant(static_cast<uint32_t>(variable->constant_value()),
+                              at, e.where(), b, 16);
+                return true;
+            }
+        if (!is_volatile)
+            return false;
+        Value from = address(e.operand(), b);
+        Value low = wide_word(from, 0, true, b);
+        Value high = wide_word(from, 1, true, b);
+        store_wide(at, low, high, false, b);
+        return true;
+    }
+    case ExpressionKind::Binary:
+        wide_binary(e, at, b);
+        return true;
+    case ExpressionKind::Unary: {
+        Value x = wide_address(e.operand(), b);
+        Value low = wide_word(x, 0, false, b);
+        Value high = wide_word(x, 1, false, b);
+        Value ones = b.integer(vir::Type::I64, -1);
+        switch (e.unary_operator()) {
+        case UnaryOperator::Plus:
+            break;
+        case UnaryOperator::Complement:
+            low = b.binary(Binary::Xor, low, ones, false, false);
+            high = b.binary(Binary::Xor, high, ones, false, false);
+            break;
+        case UnaryOperator::Minus: {
+            Value zero = b.integer(vir::Type::I64, 0);
+            Value borrow = b.convert(b.compare(Compare::Ne, low, zero, false),
+                                     Scalar::U32, Scalar::U64);
+            low = b.binary(Binary::Sub, zero, low, false, false);
+            high = b.binary(Binary::Sub,
+                            b.binary(Binary::Sub, zero, high, false, false),
+                            borrow, false, false);
+            break;
+        }
+        case UnaryOperator::Not:
+            refuse(e.where(), "expr.unary.op",
+                   "lowering this operator of an __int128");
+            return true;
+        }
+        store_wide(at, low, high, false, b);
+        return true;
+    }
+    /* [expr.post.incr]/1: the value before */
+    case ExpressionKind::PostIncrement:
+        (void)assign(e.operand(), b);
+        b.copy(at, 16, *last_old_left, 16, 16);
+        return true;
+    default:
+        return false;
+    }
+    refuse(e.where(), "conv", "lowering this conversion to an __int128");
+    return true;
+}
+
+} // namespace cplusplus::sema2

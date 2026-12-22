@@ -279,8 +279,8 @@ void Lowering::decided_switch(Statement s, uint64_t known, uint32_t mark,
 {
     using codegen::gen::Label;
     struct Match {
-        uint64_t known;
-        bool is_signed;
+        uint64_t known = 0;
+        bool is_signed = false;
         Optional<Statement> matched, fallback;
         bool within(uint64_t first, uint64_t last) const
         {
@@ -338,6 +338,12 @@ void Lowering::switch_statement(Statement s, FunctionBuilder &b)
         statement(*init, b);
     Expression condition = *s.loop_condition();
     Optional<Scalar> scalar = scalar_of(condition.type());
+    bool wide = is_wide(condition.type());
+    if (wide) {
+        scalar = Scalar::U64;
+        if (context.is_signed(condition.type().representation()))
+            scalar = Scalar::I64;
+    }
     if (!scalar) {
         refuse(condition.where(), "stmt.switch", "a condition of this type");
         return;
@@ -360,7 +366,9 @@ void Lowering::switch_statement(Statement s, FunctionBuilder &b)
     if (bytes == 8)
         selector_scalar = Scalar::I64;
     Value selector = value;
-    if (*scalar != selector_scalar)
+    if (wide)
+        selector = wide_word(value, 0, false, b);
+    else if (*scalar != selector_scalar)
         selector = b.convert(value, *scalar, selector_scalar);
     uint64_t mask = ~uint64_t{0};
     if (bytes < 8)
@@ -370,6 +378,7 @@ void Lowering::switch_statement(Statement s, FunctionBuilder &b)
     Restore<uint32_t> outer_mark(switch_mark, live.size());
     Label exit = b.label();
     Label fallback = exit;
+    Label in_range = b.label();
     struct Collect {
         OwnedArray<CaseLabel> &labels;
         FunctionBuilder &b;
@@ -409,6 +418,19 @@ void Lowering::switch_statement(Statement s, FunctionBuilder &b)
     std::sort(
         arms.begin(), arms.end(),
         [](const SwitchArm &x, const SwitchArm &y) { return x.lo < y.lo; });
+    /* (a __int128's value is no case's unless its high word only extends
+       the low one) */
+    if (wide) {
+        Value high = wide_word(value, 1, false, b);
+        Value extension = b.integer(vir::Type::I64, 0);
+        if (is_signed)
+            extension = b.binary(codegen::gen::Binary::Shr, selector,
+                                 b.integer(vir::Type::I64, 63), true, false);
+        b.branch_if(
+            b.compare(codegen::gen::Compare::Eq, high, extension, false),
+            in_range, fallback);
+        b.place(in_range);
+    }
     b.switch_on(selector, fallback, arms.begin(), arms.size());
     /* (continue is the enclosing loop's: jump_out passes this one over) */
     jump_targets.append({.break_to = exit,

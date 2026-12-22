@@ -31,6 +31,12 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         out.append({.offset = base, .scalar = *scalar});
         return true;
     }
+    /* (two words) */
+    if (is_wide(type)) {
+        out.append({.offset = base, .scalar = Scalar::I64});
+        out.append({.offset = base + 8, .scalar = Scalar::I64});
+        return true;
+    }
     /* [abi:member-pointers]: {ptr, adj} */
     if (points_to_member_function(type) && held_in_memory(type)) {
         out.append({.offset = base, .scalar = Scalar::I64});
@@ -94,6 +100,11 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
     }
     if (!held_in_memory(type))
         return false;
+    if (is_wide(type)) {
+        out.aggregate = true;
+        out.passing = wide_passing(result);
+        return true;
+    }
     /* [abi:non-trivial-parameters]: a class non-trivial for the purposes of
        calls is passed by the address of the caller's temporary, returned in
        an object the caller provides (known: the analysis asked of each
@@ -241,6 +252,9 @@ void Lowering::initialize_object(Expression initializer, Value at,
         return;
     }
     Type type = initializer.type();
+    if (is_wide(type) && !initializer.is_call() &&
+        wide_value(initializer, at, b))
+        return;
     if (type.as_vector()) {
         /* (an assignment's operands, emitted before its object) */
         Optional<Value> held;
