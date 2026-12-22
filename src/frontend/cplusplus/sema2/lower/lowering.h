@@ -12,6 +12,8 @@
 namespace cplusplus::sema2
 {
 
+class BuiltinCode;
+
 class Lowering
 {
   public:
@@ -146,7 +148,19 @@ class Lowering
     void discarded(Expression e, codegen::gen::FunctionBuilder &b);
     /* (a result of class type into `into`, or a temporary: its address) */
     codegen::gen::Value builtin_call(Expression e,
-                                     codegen::gen::FunctionBuilder &b);
+                                     codegen::gen::FunctionBuilder &b,
+                                     Optional<codegen::gen::Value> into);
+    codegen::gen::Value variadic_argument(Expression e,
+                                          codegen::gen::FunctionBuilder &b,
+                                          Optional<codegen::gen::Value> into);
+    codegen::gen::Value
+    atomic_call(Expression e,
+                const ScratchFrame<codegen::gen::Value> &arguments,
+                BuiltinCode &code, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value nan(Expression e, codegen::gen::Value text,
+                            codegen::gen::FunctionBuilder &b);
+    bool clear_padding(Type type, codegen::gen::Value at,
+                       codegen::gen::FunctionBuilder &b);
     codegen::gen::Value call(Expression e, codegen::gen::FunctionBuilder &b,
                              Optional<codegen::gen::Value> into = none_value);
     Symbol function_symbol(Function f);

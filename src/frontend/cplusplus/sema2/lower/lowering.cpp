@@ -1356,77 +1356,6 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
 
 /* [expr.call]: a call of a function, named or through a pointer, whose
    parameters and result are scalars: the result's value, if it has one */
-/* [impl.clang]: the operation of a builtin function's call */
-Value Lowering::builtin_call(Expression e, FunctionBuilder &b)
-{
-    if (e.called().builtin() == BuiltinId::Fabsl) {
-        refuse(e.where(), "basic.fundamental", "lowering a long double");
-        return b.integer(vir::Type::I32, 0);
-    }
-    ScratchFrame<Value> arguments(context.scratch);
-    for (Expression argument : e.arguments())
-        arguments.append(expression(argument, b));
-    switch (e.called().builtin()) {
-    case BuiltinId::Expect:
-        return arguments[0];
-    case BuiltinId::Popcountg: {
-        Scalar from = *scalar_of((*e.arguments().begin()).type());
-        Scalar word = Scalar::U32;
-        if (codegen::gen::scalar_size(from) == 8)
-            word = Scalar::U64;
-        Value x = b.convert(arguments[0], from, word);
-        return b.convert(b.population(x, popcount_instruction), word,
-                         Scalar::I32);
-    }
-    case BuiltinId::MulOverflow: {
-        auto next = e.arguments().begin();
-        std::array<codegen::gen::Signed, 2> operands;
-        for (uint32_t i = 0; i < 2; i++, ++next) {
-            Scalar from = *scalar_of((*next).type());
-            operands[i] = {.value = b.convert(arguments[i], from, Scalar::I64),
-                           .is_signed = codegen::gen::scalar_is_signed(from)};
-        }
-        Scalar to = *scalar_of((*next).type().as_pointer()->pointee());
-        Value stored{};
-        Value over = b.mixed_overflow(codegen::gen::Binary::Mul, operands[0],
-                                      operands[1], to, stored);
-        b.store(
-            {.address = arguments[2], .scalar = to, .align = scalar_bytes(to)},
-            b.convert(stored, Scalar::I64, to));
-        return b.convert(over, Scalar::U32, Scalar::Bool);
-    }
-    case BuiltinId::Fabs:
-    case BuiltinId::Fabsf:
-        return b.absolute(arguments[0]);
-    case BuiltinId::Alloca:
-        /* [ext:clang_vla]: a variable length array's end gives the stack
-           back, a later alloca's block with it */
-        if (block_stack || enclosing_block_stack)
-            refuse(e.where(), "expr",
-                   "lowering __builtin_alloca where a variable length array "
-                   "is in scope");
-        return b.stack_allocate(arguments[0]);
-    case BuiltinId::MemCmp:
-    case BuiltinId::MemChr:
-    case BuiltinId::MemCpy:
-    case BuiltinId::MemMove:
-    case BuiltinId::MemSet:
-    case BuiltinId::StrCmp:
-    case BuiltinId::StrLen:
-    case BuiltinId::LAbs:
-    case BuiltinId::LLAbs:
-    case BuiltinId::None:
-    case BuiltinId::AddressOf:
-    case BuiltinId::ConstantP:
-    case BuiltinId::IsConstantEvaluated:
-        break;
-    case BuiltinId::Fabsl:
-        refuse(e.where(), "basic.fundamental", "lowering a long double");
-        return b.integer(vir::Type::I32, 0);
-    }
-    VBUG("a call of no builtin function lowered as one");
-}
-
 Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
 {
     Optional<Function> named;
@@ -1435,9 +1364,8 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into)
     OwnedArray<Type> parameter_types;
     if (e.kind() == ExpressionKind::Call &&
         e.called().builtin() != BuiltinId::None &&
-        !*builtin_table[static_cast<uint32_t>(e.called().builtin()) - 1]
-              .library)
-        return builtin_call(e, b);
+        !*e.called().builtin_descriptor()->library)
+        return builtin_call(e, b, into);
     if (e.kind() != ExpressionKind::IndirectCall) {
         Function f = e.called();
         /* [expr.const]/13: an immediate invocation is a constant, not a
@@ -1584,9 +1512,8 @@ Symbol Lowering::function_symbol(Function f)
     if (auto made = symbols[f.index()])
         return *made;
     /* a builtin of the C library's is a call of its function */
-    if (f.builtin() != BuiltinId::None) {
-        const char *library =
-            builtin_table[static_cast<uint32_t>(f.builtin()) - 1].library;
+    if (auto builtin = f.builtin_descriptor()) {
+        const char *library = builtin->library;
         Symbol made = back_end.declared_function(library, strlen(library));
         symbols[f.index()] = made;
         return made;

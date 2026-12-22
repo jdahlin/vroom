@@ -919,6 +919,18 @@ Analysed<bool> ExpressionRules::pass_arguments(
     for (; at < arguments.size(); at++) {
         Expression argument = arguments[at];
         Type type = argument.type();
+        /* [expr.call]/12: an object of class type as a parameter of its
+           type is; one that copies or destroys itself is conditionally
+           supported */
+        if (auto of = type.as_class(); of && !of->has_nontrivial_copy() &&
+                                       !of->has_nontrivial_destructor()) {
+            auto value =
+                initialization.copy_initialize(type.unqualified(), argument);
+            if (!value)
+                return value.failure();
+            converted->append(*value);
+            continue;
+        }
         if (!type.is_arithmetic() && !type.as_pointer() && !type.as_array() &&
             !type.as_function_type())
             return context.not_yet(place, "expr.call",

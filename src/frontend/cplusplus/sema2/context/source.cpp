@@ -317,11 +317,51 @@ ObjectLayout SourceReader::pointer_layout() const
 
 /* [basic.fundamental]/1: the signed integer types; /7: whether char is
    signed is the implementation's; /8: wchar_t's underlying type */
+Optional<uint64_t> SourceReader::nan_payload(StringUnits units) const
+{
+    uint64_t base = 10;
+    uint64_t value = 0;
+    uint32_t digits = 0;
+    uint32_t i = 0;
+    if (units.count != 0 && code_unit(units, 0) == '0') {
+        base = 8;
+        digits = 1;
+        i = 1;
+        if (units.count > 1 && (code_unit(units, 1) | 0x20) == 'x') {
+            base = 16;
+            digits = 0;
+            i = 2;
+        }
+    }
+    for (; i < units.count; i++, digits++) {
+        uint32_t unit = code_unit(units, i);
+        uint64_t digit = base;
+        if (unit >= '0' && unit <= '9')
+            digit = unit - '0';
+        else if ((unit | 0x20) >= 'a' && (unit | 0x20) <= 'f')
+            digit = (unit | 0x20) - 'a' + 10;
+        if (digit >= base)
+            return none_value;
+        value = value * base + digit;
+    }
+    if (units.count != 0 && digits == 0)
+        return none_value;
+    return value;
+}
+
 FundamentalType SourceReader::size_type() const
 {
     if (width(FundamentalType::UnsignedLongInt) < 64)
         return FundamentalType::UnsignedLongLongInt;
     return FundamentalType::UnsignedLongInt;
+}
+
+/* (Apple's is unsigned long long, though its long has 64 bits) */
+FundamentalType SourceReader::uint64_type() const
+{
+    if (tokens.files.behavior.va_list_is_pointer)
+        return FundamentalType::UnsignedLongLongInt;
+    return size_type();
 }
 
 FundamentalType SourceReader::difference_type() const

@@ -491,8 +491,8 @@ Function Context::builtin_function(const BuiltinDescriptor &builtin,
                 static_cast<uint32_t>(parameter.type != parameters[i++]);
         return different == 0;
     };
-    Optional<Function> &first =
-        builtin_functions[static_cast<uint32_t>(builtin.id)];
+    auto row = static_cast<uint32_t>(&builtin - builtin_table.data());
+    Optional<Function> &first = builtin_functions[row];
     if (first && declared_as(*first))
         return *first;
     for (Function other : builtin_overloads)
@@ -500,6 +500,7 @@ Function Context::builtin_function(const BuiltinDescriptor &builtin,
             return other;
     FunctionParameters list = parameters_start();
     list.non_throwing = builtin.nothrow;
+    list.variadic = builtin.most > parameters.size() && !builtin.custom_checked;
     for (Type parameter : parameters)
         add_parameter(list,
                       {.type = parameter, .where = at, .name = none_value});
@@ -510,7 +511,9 @@ Function Context::builtin_function(const BuiltinDescriptor &builtin,
                                             constexpr_kind);
     storage
         .functions[storage.declarations[made.index()].detail.function_record()]
-        .builtin = builtin.id;
+        .builtin = static_cast<uint16_t>(row + 1);
+    if (builtin.noreturn_)
+        made.mark_noreturn(*this);
     if (!first)
         first = made;
     else

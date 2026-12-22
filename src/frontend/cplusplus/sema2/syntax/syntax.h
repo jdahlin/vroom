@@ -988,6 +988,15 @@ inline SyntaxElement extended(SyntaxElement written)
     return written[1];
 }
 
+/* [ext:gnu_va_arg]: __builtin_va_arg ( assignment-expression , type-id ) */
+struct GnuVaArgParts {
+    SyntaxElement list, type;
+};
+inline GnuVaArgParts va_arg_parts(SyntaxElement written)
+{
+    return {.list = written[2], .type = written[4]};
+}
+
 /* [temp.explicit]/2: "An explicit instantiation declaration begins with
    the extern keyword" */
 inline bool explicit_instantiation_declaration(ExplicitInstantiation written)

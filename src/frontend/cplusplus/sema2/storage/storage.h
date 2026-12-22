@@ -632,7 +632,9 @@ struct Storage {
         ConstexprKind constexpr_kind{};
         Optional<StatementIndex> body;
         bool main = false;
-        BuiltinId builtin{};
+        /* the compiler-declared builtin it is: its row of builtin_table,
+           counted from 1 (0: none) */
+        uint16_t builtin = 0;
         bool inline_ = false;
         bool static_member = false;
         /* [dcl.fct.spec]/3: a constructor declared explicit */

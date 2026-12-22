@@ -248,11 +248,11 @@ SemaCXX/attr-exclude_from_explicit_instantiation.local-class.cpp	not-yet	dcl.att
 SemaCXX/attr-malloc_span.cpp	not-yet	dcl.attr.grammar
 SemaCXX/attribute-pack-expansion.cpp	not-yet	dcl.decl
 SemaCXX/bug149071318.cpp	not-yet	class.conv.fct
-SemaCXX/builtin-assume-separate-storage.cpp	not-yet	lex.name
+SemaCXX/builtin-assume-separate-storage.cpp	not-yet	expr.const
 SemaCXX/builtin-bit-cast.cpp	not-yet	ext:clang_bit_cast
 SemaCXX/builtin-constant-p.cpp	not-yet	expr.cond
 SemaCXX/builtin-dump-struct.cpp	not-yet	class.base.init
-SemaCXX/builtin-get-vtable-pointer.cpp	not-yet	lex.name
+SemaCXX/builtin-get-vtable-pointer.cpp	not-yet	expr.prim.id.unqual
 SemaCXX/builtin-is-constant-evaluated.cpp	not-yet	temp.res
 SemaCXX/builtin-is-within-lifetime.cpp	not-yet	over.oper
 SemaCXX/builtin-object-size-cxx14.cpp	not-yet	dcl.init.aggr
@@ -585,7 +585,7 @@ SemaCXX/warn-unsafe-buffer-usage-string-view.cpp	not-yet	dcl.fct
 SemaCXX/warn-unsafe-buffer-usage-suggestions-crashes.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-suggestions-flag.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-template-instantiation-notes.cpp	agree
-SemaCXX/warn-unsafe-buffer-usage-test-unreachable.cpp	not-yet	lex.name
+SemaCXX/warn-unsafe-buffer-usage-test-unreachable.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-unique-ptr.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-warning-data-invocation.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-warning-data-invocation.cpp#2	agree
@@ -684,7 +684,7 @@ src/test/cxx/sema/gram/clang-aggregate-bases.cpp	not-yet	class.mi
 src/test/cxx/sema/gram/clang-array-extent.cpp	not-yet	ext:clang_type_traits
 src/test/cxx/sema/gram/clang-assignable-traits.cpp	not-yet	dcl.fct
 src/test/cxx/sema/gram/clang-base-of.cpp	not-yet	class.mi
-src/test/cxx/sema/gram/clang-builtin-align.cpp	not-yet	lex.name
+src/test/cxx/sema/gram/clang-builtin-align.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/clang-builtin-get-vtable-pointer.cpp	not-yet	class.mi
 src/test/cxx/sema/gram/clang-class-traits.cpp	not-yet	class.mem
 src/test/cxx/sema/gram/clang-complete-type.cpp	not-yet	ext:clang_type_traits
@@ -782,14 +782,14 @@ src/test/cxx/sema/gram/expr.const-array-delete-first-element.cpp	not-yet	expr.de
 src/test/cxx/sema/gram/expr.const-array-delete-lifetime.cpp	not-yet	expr.new
 src/test/cxx/sema/gram/expr.const-array-new-init.cpp	not-yet	expr.new
 src/test/cxx/sema/gram/expr.const-array-unknown-bound.ill-formed.cpp	not-yet	expr.const
-src/test/cxx/sema/gram/expr.const-assume-aligned-arguments.cpp	not-yet	lex.name
-src/test/cxx/sema/gram/expr.const-assume-aligned.cpp	not-yet	lex.name
+src/test/cxx/sema/gram/expr.const-assume-aligned-arguments.cpp	not-yet	expr.const
+src/test/cxx/sema/gram/expr.const-assume-aligned.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-bit-cast-bool-vector.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/expr.const-bit-cast-indeterminate.cpp	not-yet	ext:clang_bit_cast
 src/test/cxx/sema/gram/expr.const-bitcast-bool-range.cpp	not-yet	ext:clang_bit_cast
 src/test/cxx/sema/gram/expr.const-bitcast-dst-and-array-ref.cpp	not-yet	ext:clang_bit_cast
 src/test/cxx/sema/gram/expr.const-bitint-conv-and-bitcount.cpp	not-yet	ext.clang
-src/test/cxx/sema/gram/expr.const-builtin-object-size-unevaluated.cpp	not-yet	lex.name
+src/test/cxx/sema/gram/expr.const-builtin-object-size-unevaluated.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-cast-from-void-pointer.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-const-cast-volatile.ill-formed.cpp	not-yet	dcl.constexpr
 src/test/cxx/sema/gram/expr.const-consteval-copy-non-constexpr-local.cpp	not-yet	expr.const
@@ -881,7 +881,7 @@ src/test/cxx/sema/gram/expr.static.cast-enum-range.cpp	agree
 src/test/cxx/sema/gram/expr.typeid-incomplete-type-info.cpp	not-yet	expr.post
 src/test/cxx/sema/gram/expr.typeid.nested-noexcept.cpp	not-yet	dcl.fct.def.delete
 src/test/cxx/sema/gram/expr.unary.noexcept.variable-length-array.cpp	not-yet	expr.sizeof
-src/test/cxx/sema/gram/ext.clang-stdc-bits.cpp	not-yet	lex.name
+src/test/cxx/sema/gram/ext.clang-stdc-bits.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/ext.clang.is-trivial-deleted-default.cpp	not-yet	dcl.fct.def.delete
 src/test/cxx/sema/gram/ext.gnu-asm.cpp	not-yet	ext:gnu_asm
 src/test/cxx/sema/gram/ext.gnu-attributes-no-effect.cpp	not-yet	dcl.attr.grammar

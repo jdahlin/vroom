@@ -407,6 +407,16 @@ class ExpressionRules
     builtin_call(SyntaxElement callee, Location place, Name name,
                  const ScratchFrame<Expression> &arguments,
                  const ScratchFrame<SyntaxElement> &written);
+    /* [ext:gnu_va_arg] */
+    Analysed<Expression> va_arg_expression(GnuVaArgExpression written);
+    /* ... of a builtin that is a constant, whatever its arguments are;
+       none: this call is not */
+    Analysed<Optional<Expression>>
+    constant_builtin(const BuiltinDescriptor &builtin, Location place,
+                     const ScratchFrame<Expression> &arguments);
+    /* `argument` shall be a constant expression, at most `most` */
+    Checked constant_argument(const BuiltinDescriptor &builtin, Location place,
+                              Expression argument, uint64_t most);
     Checked explicit_arguments(Location place,
                                Optional<SyntaxElement> specified,
                                const LookupResult &found,

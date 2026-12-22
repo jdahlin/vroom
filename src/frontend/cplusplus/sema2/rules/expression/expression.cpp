@@ -131,9 +131,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         [&](GnuOffsetofExpression e) -> Result {
             return context.not_yet(e, "ext:gnu_offsetof", "__builtin_offsetof");
         },
-        [&](GnuVaArgExpression e) -> Result {
-            return context.not_yet(e, "ext:gnu_va_arg", "__builtin_va_arg");
-        },
+        [&](GnuVaArgExpression e) -> Result { return va_arg_expression(e); },
         [&](ClangTypeTraitExpression e) -> Result { return type_trait(e); },
         [&](ClangBitCastExpression e) -> Result {
             return context.not_yet(e, "ext:clang_bit_cast",

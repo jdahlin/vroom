@@ -871,9 +871,19 @@ bool Function::is_defaulted() const
     return record().defaulted;
 }
 
+Optional<const BuiltinDescriptor &> Function::builtin_descriptor() const
+{
+    uint16_t row = record().builtin;
+    if (row == 0)
+        return none_value;
+    return builtin_table[row - 1];
+}
+
 BuiltinId Function::builtin() const
 {
-    return record().builtin;
+    if (auto descriptor = builtin_descriptor())
+        return descriptor->id;
+    return BuiltinId::None;
 }
 
 bool Function::is_main() const

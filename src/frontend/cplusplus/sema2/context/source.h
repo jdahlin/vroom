@@ -121,6 +121,9 @@ class SourceReader
     FundamentalType string_literal_type(SyntaxElement literal) const;
     StringUnits string_literal_units(SyntaxElement literal) const;
     uint32_t code_unit(StringUnits units, uint32_t i) const;
+    /* the payload __builtin_nan's string gives, an integer as strtoull
+       reads it; none: another string, the C library's to read */
+    Optional<uint64_t> nan_payload(StringUnits units) const;
     /* [lex.fcon]/1: a float or double literal's value, as the model keeps
        a floating-point value: the bits of a double holding it (a float's
        is exactly a double's); none for a long double literal or one the
@@ -146,6 +149,8 @@ class SourceReader
        implementation-defined signed integer type": long, or long long
        where long is narrower than 64 bits (Windows) */
     FundamentalType difference_type() const;
+    /* [cstdint.syn]: the target's uint64_t */
+    FundamentalType uint64_type() const;
     /* [basic.fundamental], [impl.defined]: a fundamental type's size and
        alignment on the target (each the size, as the LP64 and LLP64
        targets have them); none for void, _BitInt and the va_list types that
