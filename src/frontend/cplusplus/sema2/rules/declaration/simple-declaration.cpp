@@ -735,6 +735,16 @@ Checked DeclarationRules::same_exception_specification(SyntaxElement id,
                                                        ParameterList later)
 {
     TemplateRules templates(context);
+    /* (a friend's, which waits for the class it is in) */
+    if (later.exception_state() == ExceptionState::Unparsed &&
+        pending_exceptions)
+        for (DeferredException &pending : *pending_exceptions)
+            if (pending.specification == *later.declared().exception) {
+                pending.id = id;
+                pending.earlier = earlier;
+                pending.later = later.declared();
+                return done;
+            }
     if (Checked known = templates.exception_needed(earlier); !known)
         return known.failure();
     ParameterList first = earlier.parameters();
@@ -1138,12 +1148,16 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
             return *defined;
         if (!made)
             return made.failure();
-        /* (a constexpr one without anything to do: all its members have
-           their value from its zero-initialization, which it is given in
-           static storage and no member is without in automatic) */
+        /* (a constexpr or constinit one without anything to do but its
+           members' implicit construction, which has to be constant: the
+           rest have their value from its zero-initialization, which it is
+           given in static storage and no member is without in automatic) */
         Optional<Expression> value = *made;
-        if (!value && type.as_class() && defined->is_constexpr() &&
-            !type.is_dependent())
+        Type element = type;
+        while (auto array = element.as_array())
+            element = array->element();
+        if (!value && element.as_class() &&
+            (defined->is_constexpr() || defined->is_constinit()))
             value = Expression(new (context) ValueInitialized(id, type));
         if (value) {
             if (Checked checked = initialization.check_constexpr(

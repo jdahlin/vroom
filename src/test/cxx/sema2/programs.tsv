@@ -508,6 +508,7 @@ class.mfct-class-template-in-enclosing-namespace	not-yet	namespace.udir
 class.mfct-using-base-specialization	compiles
 class.mi-prvalue-to-virtual-base	compiles
 class.mi-stream-diamond	compiles
+class.mi-virtual-base-addresses	compiles
 class.mi-virtual-bases-rtti-and-exceptions	compiles
 class.mi-vtables-thunks-variants	compiles
 class.mi-xvalue-to-virtual-base	not-yet	expr.static.cast
@@ -1237,6 +1238,7 @@ ext.clang-pragma-attribute-target	not-yet	dcl.attr.grammar
 ext.clang-trivially-equality-comparable-captureless-lambda-member	not-yet	dcl.attr.nouniqueaddr
 ext.clang-trivially-equality-comparable-class	not-yet	dcl.fct.def.default
 ext.clang-using-declarator-attributes	compiles
+ext.clang.coroutine-handle-builtins	compiles
 ext.clang.half-types	not-yet	conv.double
 ext.clang.intrinsic-headers	not-yet	lex.name
 ext.clang.relocatable-constructor-template	not-yet	dcl.decl
@@ -1374,7 +1376,7 @@ gnu-builtin-clear-padding	not-yet	lex.name
 gnu-builtin-complex	not-yet	ext:gnu_complex
 gnu-builtin-constexpr-integers	not-yet	lex.name
 gnu-builtin-constexpr-strings	not-yet	lex.name
-gnu-builtin-coroutine	not-yet	lex.name
+gnu-builtin-coroutine	compiles
 gnu-builtin-destructible	compiles
 gnu-builtin-eh-return-data-regno	not-yet	lex.name
 gnu-builtin-fp-classify	not-yet	lex.name
@@ -3141,7 +3143,7 @@ vir-direct-constant-goto	not-yet	stmt.dcl
 vir-direct-constant-reads	compiles
 vir-direct-constant-references	compiles
 vir-direct-constexpr-members	compiles
-vir-direct-coro-noop	not-yet	lex.name
+vir-direct-coro-noop	not-yet	expr.static.cast
 vir-direct-cpu-builtins	not-yet	lex.name
 vir-direct-crc32	not-yet	lex.name
 vir-direct-default-argument-reference	not-yet	ext:clang_source_location

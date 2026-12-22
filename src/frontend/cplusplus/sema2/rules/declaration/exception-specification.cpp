@@ -48,7 +48,10 @@ Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
         pending_exceptions->append({.specification = *list.exception,
                                     .argument = argument,
                                     .parameters = region,
-                                    .object = object});
+                                    .object = object,
+                                    .id = {},
+                                    .earlier = none_value,
+                                    .later = {}});
         return done;
     }
     DeclaratorScope in(context, region, object);
@@ -120,6 +123,10 @@ void DeclarationRules::deferred_exceptions(
         else
             known.state = failed_exception(found.failure());
         context.set_exception_specification(pending.specification, known);
+        if (pending.earlier)
+            (void)same_exception_specification(
+                pending.id, *pending.earlier,
+                context.parameter_list(pending.later));
     }
 }
 

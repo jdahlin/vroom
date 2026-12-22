@@ -182,6 +182,8 @@ void Lowering::translation_unit(const char *main_path)
         } else if (next_destroyer < array_destroyers.size()) {
             ArrayDestroyer destroyer = array_destroyers[next_destroyer++];
             array_destroyer(destroyer);
+        } else if (noop && !noop_defined) {
+            noop_coroutine_body();
         } else if (next_implicit == implicit_members.size()) {
             if (initialized)
                 break;
@@ -1328,7 +1330,14 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b)
     ScratchFrame<Value> arguments(context.scratch);
     for (Expression argument : e.arguments())
         arguments.append(expression(argument, b));
-    switch (e.called().builtin()) {
+    BuiltinId builtin = e.called().builtin();
+    switch (builtin) {
+    case BuiltinId::CoroutineResume:
+    case BuiltinId::CoroutineDestroy:
+    case BuiltinId::CoroutineDone:
+    case BuiltinId::CoroutinePromise:
+    case BuiltinId::CoroutineNoop:
+        return coroutine_builtin(e, builtin, arguments, b);
     case BuiltinId::Expect:
         return arguments[0];
     case BuiltinId::Popcountg: {

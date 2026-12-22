@@ -186,6 +186,9 @@ class InitializationRules
     /* [conv.ptr]/3: `base` an unambiguous and accessible base class of
        `derived`, for the conversion at `at` */
     Checked base_conversion(Location at, Class derived, Class base);
+    /* ... of a pointer to member of `from` to one of `to`, either the
+       base */
+    Checked member_base_conversion(Location at, Class from, Class to);
     /* [expr.const]: the notes that say why `prvalue`, the initializer of
        a variable of type `declared`, found not to be a constant
        expression, is not one */

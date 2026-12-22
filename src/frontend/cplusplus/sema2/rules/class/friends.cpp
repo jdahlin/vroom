@@ -83,6 +83,7 @@ void DeclarationRules::friend_declaration(
             continue;
         }
         SyntaxElement gnu = syntax::gnu_declarator(member);
+        Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::Friend);
         auto meaning = declarator(syntax::declarator_of_gnu(member), type);
         if (!meaning)
             continue;
@@ -209,6 +210,15 @@ void DeclarationRules::friend_member(SyntaxElement written, SyntaxElement id,
                                           f->return_type() == meaning->type)
                 chosen = f;
     }
+    /* (a destructor without one has the declared one's, [except.spec]/8) */
+    if (chosen &&
+        (!chosen->name().is_destructor() || parameters.noexcept_written()))
+        if (Checked same =
+                same_exception_specification(meaning->id, *chosen, parameters);
+            !same) {
+            context.drop_parameters(meaning->parameters);
+            return;
+        }
     if (!chosen) {
         auto named = named_specialization(*meaning, none_value, none_value);
         if (!named) {
@@ -420,6 +430,11 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
             return context.ill_formed(id, "dcl.constexpr",
                                       "a redeclaration that differs in "
                                       "constexpr or consteval");
+        /* [basic.link]/11: the types of its declarations are identical */
+        if (Checked same =
+                same_exception_specification(id, *earlier, parameters);
+            !same)
+            return same.failure();
         context.befriend(befriending, *earlier);
         return *earlier;
     }

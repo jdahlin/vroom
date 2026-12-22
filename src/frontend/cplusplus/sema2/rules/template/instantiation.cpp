@@ -1112,6 +1112,9 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
         context.closures_written_in(closures, *data, 0);
         context.default_member_initializer(*data, *value);
     }
+    if (Checked checked = DeclarationRules::exceptions_no_laxer(context, made);
+        !checked)
+        return checked;
     /* (a constexpr destructor's body now, for constant evaluation; another
        one's when an object is known to be made, [temp.inst]/4) */
     if (auto destructor = made.provided_destructor();

@@ -209,6 +209,17 @@ void DeclarationRules::member_body(const MemberFunctionBody &deferred,
                         deferred.parameters, deferred.function);
 }
 
+/* (once the outermost class's exception specifications are known, of its
+   nested classes too; each a recovery point) */
+void DeclarationRules::overriders_no_laxer(Class of)
+{
+    for (Declaration member : of.members())
+        if (auto inner = member.as_class();
+            inner && inner->is_defined() && inner->scope() == of.members())
+            overriders_no_laxer(*inner);
+    (void)exceptions_no_laxer(context, of);
+}
+
 /* [class.mem]: the class-specifier's base-clause and members, of the class
    `defined` it declares */
 Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
@@ -282,6 +293,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     if (!nested) {
         deferred_default_arguments(defined, defaults);
         deferred_exceptions(exceptions);
+        overriders_no_laxer(defined);
     }
     for (DeferredInitializer deferred : initializers)
         (void)default_member_initializer(defined, deferred);
@@ -1450,7 +1462,9 @@ void DeclarationRules::constructor_declaration(
 DeclaratorOf
 DeclarationRules::declarator_of_member(const DeclSpecifiers &specifiers)
 {
-    if (specifiers.friend_ || specifiers.typedef_)
+    if (specifiers.friend_)
+        return DeclaratorOf::Friend;
+    if (specifiers.typedef_)
         return DeclaratorOf::Other;
     if (specifiers.storage.kind == StorageClass::Static)
         return DeclaratorOf::StaticMember;

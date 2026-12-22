@@ -266,6 +266,16 @@ SEMA2_BUILTINS = (
      None),
     ('Fabs', 'Fabsl', '__builtin_fabsl', 'long double(long double)',
      {'NoThrow', 'Const'}, None),
+    ('CoroResume', 'CoroutineResume', '__builtin_coro_resume', 'void(void*)',
+     set(), None),
+    ('CoroDestroy', 'CoroutineDestroy', '__builtin_coro_destroy',
+     'void(void*)', set(), None),
+    ('CoroDone', 'CoroutineDone', '__builtin_coro_done', 'bool(void*)',
+     {'NoThrow'}, None),
+    ('CoroPromise', 'CoroutinePromise', '__builtin_coro_promise',
+     'void*(void*, _Constant int, _Constant bool)', {'NoThrow'}, None),
+    ('CoroNoop', 'CoroutineNoop', '__builtin_coro_noop', 'void*()',
+     {'NoThrow'}, None),
 )
 # the records that alias a library function, and its header
 SEMA2_ALIASES = {
@@ -278,8 +288,12 @@ SEMA2_ALIASES |= dict.fromkeys(
 SEMA2_LIBRARY = ('memchr', 'memcmp', 'memcpy', 'memmove', 'memset', 'strcmp',
                  'strlen', 'labs', 'llabs')
 SEMA2_TYPES = {
+    'void': 'Void',
     'bool': 'Bool',
     'int': 'Int',
+    # (the rule checks that these are constant expressions)
+    '_Constant bool': 'Bool',
+    '_Constant int': 'Int',
     'long int': 'LongInt',
     'long long int': 'LongLongInt',
     'float': 'Float',
@@ -343,7 +357,7 @@ def generate_sema2(reader):
     if len(SEMA2_BUILTINS) > 255:
         raise ValueError('more builtins than BuiltinId holds')
     ids = ''.join(f'    {entry[1]},\n' for entry in SEMA2_BUILTINS)
-    types = ''.join(f'    {t},\n' for t in SEMA2_TYPES.values())
+    types = ''.join(f'    {t},\n' for t in dict.fromkeys(SEMA2_TYPES.values()))
     return f'''{GENERATED}
 /* sema2's builtins, from Clang's records: identity, signature and
    attributes.  Checking, evaluation and lowering are handwritten. */

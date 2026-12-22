@@ -317,6 +317,10 @@ class Lowering
     /* (a result of class type into `into`, or a temporary: its address) */
     codegen::gen::Value builtin_call(Expression e,
                                      codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value
+    coroutine_builtin(Expression e, BuiltinId which,
+                      const ScratchFrame<codegen::gen::Value> &arguments,
+                      codegen::gen::FunctionBuilder &b);
     codegen::gen::Value call(Expression e, codegen::gen::FunctionBuilder &b,
                              Optional<codegen::gen::Value> into = none_value,
                              Optional<BaseSubobject> base = none_value);
@@ -484,6 +488,16 @@ class Lowering
     };
     OwnedArray<StaticLocal> guarded_locals;
     OwnedArray<ArrayDestroyer> array_destroyers;
+    /* __builtin_coro_noop's frame and function, once used
+       (coroutine-builtins.cpp) */
+    struct NoopCoroutine {
+        Symbol frame, function;
+        Location at;
+    };
+    Optional<NoopCoroutine> noop;
+    bool noop_defined = false;
+    Symbol noop_coroutine(Location at);
+    void noop_coroutine_body();
     uint32_t array_destructors = 0, variable_initializers = 0;
     Optional<Symbol> dso_handle;
     OwnedBuffer static_temporary_name;

@@ -1061,6 +1061,28 @@ Checked InitializationRules::base_conversion(Location at, Class derived,
     return AccessRules(context).base_accessible(at, derived, base);
 }
 
+/* [conv.mem]/2, [expr.static.cast]/12: the same between the pointers to
+   members of the two classes, which no virtual base class allows (clang's
+   words) */
+Checked InitializationRules::member_base_conversion(Location at, Class from,
+                                                    Class to)
+{
+    Class derived = to;
+    Class base = from;
+    if (from.derives_from(to)) {
+        derived = from;
+        base = to;
+    }
+    if (auto shared = derived.find_base(base).virtual_base)
+        return context.ill_formed(
+            at, "conv.mem",
+            "conversion from pointer to member of class '{}' to pointer to "
+            "member of class '{}' via virtual base '{}' is not allowed",
+            Type::of_class(from), Type::of_class(to),
+            context.declaration(*shared).name());
+    return base_conversion(at, derived, base);
+}
+
 /* the same of a pointer `value` converted to `destination` */
 Checked InitializationRules::pointer_base_conversion(Expression value,
                                                      Type destination)
@@ -1173,13 +1195,12 @@ InitializationRules::member_pointer_conversion(Type declared,
     /* [conv.mem]/2: "If B is an inaccessible ([class.access]), ambiguous
        ([class.member.lookup]), or virtual ([class.mi]) base class of D, or
        a base class of a virtual base class of D, a program that
-       necessitates this conversion is ill-formed." (the model has no
-       virtual base class) */
+       necessitates this conversion is ill-formed." */
     if (kind == ConversionKind::MemberOfBase) {
         auto base = value->type().as_member_pointer()->class_type().as_class();
         auto derived = destination.as_member_pointer()->class_type().as_class();
         if (Checked checked =
-                base_conversion(initializer.where(), *derived, *base);
+                member_base_conversion(initializer.where(), *base, *derived);
             !checked)
             return checked.failure();
     }

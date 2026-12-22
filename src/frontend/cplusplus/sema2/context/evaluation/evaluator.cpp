@@ -242,6 +242,8 @@ EvaluationResult Evaluator::initialize_variable(Variable variable,
                 return constant_address(scalar.value, init, none_value, {},
                                         false);
             }
+            if (has_virtual_base(type))
+                return virtual_base_object(init);
             Evaluated made = make(variable.where(), type, variable.index());
             if (!made)
                 return made;

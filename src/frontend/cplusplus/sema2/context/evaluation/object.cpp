@@ -463,7 +463,21 @@ Evaluated Evaluator::derived_to_base(Expression at, ConstantAddress object,
     auto to = base.as_class();
     if (!from || !to)
         return unsupported(at, "this conversion to a base class");
-    uint64_t offset = from->find_base(*to).first_offset;
+    Class::BaseSubobjects found = from->find_base(*to);
+    uint64_t offset = found.first_offset;
+    /* [class.mi]/4: where a virtual base class is, the most derived object
+       says: a variable of the class itself is one */
+    if (found.virtual_base) {
+        Optional<Variable> whole;
+        if (object.base() == ConstantAddress::Base::Variable &&
+            !object.offset())
+            whole = context.declaration(object.declaration()).as_variable();
+        if (!whole || !(whole->type().unqualified() == derived.unqualified()))
+            return unsupported(at, "a conversion to a virtual base class");
+        for (BaseClass shared : from->virtual_bases())
+            if (shared.base.index() == *found.virtual_base)
+                offset += shared.offset;
+    }
     return value(object.moved(static_cast<uint32_t>(offset)));
 }
 
@@ -474,6 +488,8 @@ Evaluated Evaluator::temporary(Expression materialize, bool extend)
     if (folding())
         return violated(Violation::None, materialize);
     Expression init = materialize.operand();
+    if (has_virtual_base(materialize.type()))
+        return virtual_base_object(init);
     /* (of the glvalue's type: a scalar's prvalue has no cv) */
     Evaluated made = make(materialize.where(), materialize.type());
     if (!made)

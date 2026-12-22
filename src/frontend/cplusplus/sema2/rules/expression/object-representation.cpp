@@ -187,7 +187,14 @@ Analysed<Expression> ExpressionRules::offset_of(Location at,
         if (e.kind() == ExpressionKind::Conversion &&
             e.conversion() == ConversionKind::DerivedToBase) {
             Class derived = *e.operand().type().as_class();
-            offset += derived.find_base(*e.type().as_class()).first_offset;
+            Class::BaseSubobjects found =
+                derived.find_base(*e.type().as_class());
+            if (found.virtual_base)
+                return context.ill_formed(
+                    at, "ext:gnu_offsetof",
+                    "invalid application of 'offsetof' to a field of a "
+                    "virtual base");
+            offset += found.first_offset;
             e = e.operand();
             continue;
         }

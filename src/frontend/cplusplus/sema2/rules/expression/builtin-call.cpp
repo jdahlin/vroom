@@ -34,6 +34,8 @@ static bool is_int128(Type type)
 static Type builtin_type(Context &context, BuiltinType type)
 {
     switch (type) {
+    case BuiltinType::Void:
+        return Type::fundamental(FundamentalType::Void);
     case BuiltinType::Bool:
         return Type::fundamental(FundamentalType::Bool);
     case BuiltinType::Int:
@@ -171,6 +173,30 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         returns = Type::fundamental(FundamentalType::Bool);
         break;
     }
+    case BuiltinId::CoroutinePromise:
+        /* [ext:clang_builtin_functions]: the alignment and the direction
+           are part of the operation (a dependent one is checked in the
+           instance) */
+        for (uint32_t i = 1; i < 3; i++) {
+            if (arguments[i].is_type_dependent() ||
+                arguments[i].is_value_dependent())
+                continue;
+            ConstantExpressionRules rules(context);
+            if (rules.probe(arguments[i]))
+                continue;
+            if (rules.refused_quietly())
+                return context.not_yet(place, "expr.const",
+                                       "this argument of "
+                                       "__builtin_coro_promise");
+            return context.ill_formed(arguments[i].where(), "expr.call",
+                                      "argument to '__builtin_coro_promise' "
+                                      "must be a constant integer");
+        }
+        [[fallthrough]];
+    case BuiltinId::CoroutineResume:
+    case BuiltinId::CoroutineDestroy:
+    case BuiltinId::CoroutineDone:
+    case BuiltinId::CoroutineNoop:
     case BuiltinId::Expect:
     case BuiltinId::Alloca:
     case BuiltinId::MemCmp:

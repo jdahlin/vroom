@@ -36,6 +36,20 @@ static uint32_t own_size(const Context &context, Type type)
     return 0;
 }
 
+bool Evaluator::has_virtual_base(Type type)
+{
+    auto c = innermost_element(type).as_class();
+    return c && c->has_virtual_bases();
+}
+
+/* [dcl.constexpr]/3.4: a constexpr constructor's "class shall not have any
+   virtual base classes": none makes this object */
+Evaluated Evaluator::virtual_base_object(Expression init)
+{
+    return stated(init, "a class with a virtual base class has no constexpr "
+                        "constructor");
+}
+
 Evaluated Evaluator::make(Location at, Type type,
                           Optional<DeclarationIndex> name)
 {
@@ -46,10 +60,7 @@ Evaluated Evaluator::make(Location at, Type type,
     } else {
         auto layout = context.layout(type);
         auto counted = union_objects(type);
-        /* (no constexpr constructor makes one with a virtual base:
-           [dcl.constexpr]/4) */
-        auto c = innermost_element(type).as_class();
-        if (!layout || !counted || (c && c->has_virtual_bases()) ||
+        if (!layout || !counted || has_virtual_base(type) ||
             layout->size > object_size_limit)
             return unsupported(at, "expr.const", "an object of this type");
         size = layout->size;

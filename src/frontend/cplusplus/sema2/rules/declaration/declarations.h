@@ -191,20 +191,26 @@ struct DeferredInitializer {
     syntax::BraceOrEqualInitializer initializer;
 };
 
-/* [class.mem]/6: a member's noexcept-specifier, analysed once its class is
-   complete: its constant-expression, in its declarator's function parameter
-   scope, `object` the type of `*this` there */
+/* [class.mem]/6: a member's or a friend's noexcept-specifier, analysed once
+   the class is complete: its constant-expression, in its declarator's
+   function parameter scope, `object` the type of `*this` there */
 struct DeferredException {
     ExceptionSpecificationIndex specification;
     SyntaxElement argument;
     Scope parameters;
     Optional<Type> object;
+    /* a friend, `later` its parameters, declared before: it must have the
+       specification of `earlier` */
+    SyntaxElement id;
+    Optional<Function> earlier;
+    FunctionParameters later;
 };
 
-/* whose declarator is analysed: a member's own, in its class, not a friend's
-   nor a typedef-name's */
+/* whose declarator is analysed: a member's own, in its class, or a friend's;
+   Other a typedef-name's too */
 enum class DeclaratorOf : uint8_t {
     Other,
+    Friend,
     NonStaticMember,
     StaticMember,
 };
@@ -254,6 +260,9 @@ class DeclarationRules
        as `pattern` is declared */
     static Checked instantiated_virtual_function(Context &context, Function f,
                                                  Class of, Function pattern);
+    /* [except.spec]/4: of the complete class `of`, whose members' exception
+       specifications are known */
+    static Checked exceptions_no_laxer(Context &context, Class of);
     /* [temp.inst]/3: a class template's member enumeration, instantiated */
     Checked instantiated_enumeration(Substitution &substitution,
                                      Enumeration pattern);
@@ -511,6 +520,7 @@ class DeclarationRules
     exception_specification(SyntaxElement argument);
     /* [class.mem]/6: of the members of a class now complete */
     void deferred_exceptions(const OwnedArray<DeferredException> &deferred);
+    void overriders_no_laxer(Class of);
     /* whether d1 of `d1 ( parameter-declaration-clause )` is the
        declarator-id, so that a function is declared */
     bool declares_function(SyntaxElement d1);

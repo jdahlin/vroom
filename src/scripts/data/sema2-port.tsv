@@ -407,8 +407,8 @@ emit/definitions.cpp:emission::CEmitter::memset_symbol	11	lowering	unclassified
 emit/definitions.cpp:emission::CEmitter::names_unanalysed_class	23	lowering	unclassified
 emit/definitions.cpp:emission::CEmitter::nan_symbol	17	lowering	unclassified
 emit/definitions.cpp:emission::CEmitter::non_throwing_inference	19	lowering	unclassified
-emit/definitions.cpp:emission::CEmitter::noop_coroutine	26	lowering	unclassified
-emit/definitions.cpp:emission::CEmitter::noop_coroutine_function	9	lowering	unclassified
+emit/definitions.cpp:emission::CEmitter::noop_coroutine	26	lowering	ported	lower/coroutine-builtins.cpp
+emit/definitions.cpp:emission::CEmitter::noop_coroutine_function	9	lowering	ported	lower/coroutine-builtins.cpp
 emit/definitions.cpp:emission::CEmitter::note_call_may_throw	11	lowering	unclassified
 emit/definitions.cpp:emission::CEmitter::object_size	9	lowering	unclassified
 emit/definitions.cpp:emission::CEmitter::plain_asm	23	lowering	unclassified
@@ -1709,18 +1709,18 @@ sema/declaration/attribute-specifier.cpp:preserve_flag	13	declarations-lookup	un
 sema/declaration/coroutine-definition.cpp:SemanticAnalysis::await_expression	19	coroutines	ported	rules/expression/await-expression.cpp
 sema/declaration/coroutine-definition.cpp:SemanticAnalysis::await_of	122	coroutines	ported	rules/expression/await-expression.cpp
 sema/declaration/coroutine-definition.cpp:SemanticAnalysis::call_may_throw	22	coroutines	ported	context/exception-specification.cpp
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::class_of_operand	7	coroutines	ported	rules/declaration/coroutine-definition.cpp	analysis only, as the old one: lowering refuses a coroutine's code
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::class_of_operand	7	coroutines	ported	rules/declaration/coroutine-definition.cpp
 sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_allocation	73	coroutines	partial	rules/declaration/coroutine-definition.cpp	a promise type's allocation function template refuses
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_finish	18	coroutines	ported	rules/declaration/coroutine-definition.cpp	analysis only, as the old one: lowering refuses a coroutine's code
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_finish	18	coroutines	ported	rules/declaration/coroutine-definition.cpp
 sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_member_call	65	coroutines	partial	rules/expression/await-expression.cpp	a member that is no function (a function object) refuses
 sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_return	50	coroutines	ported	rules/statement/coroutine-return-statement.cpp
 sema/declaration/coroutine-definition.cpp:SemanticAnalysis::coroutine_start	307	coroutines	partial	rules/declaration/coroutine-definition.cpp	a coroutine in a template refuses
-sema/declaration/coroutine-definition.cpp:SemanticAnalysis::nothrow_allocation_declared	23	coroutines	ported	rules/declaration/coroutine-definition.cpp	analysis only, as the old one: lowering refuses a coroutine's code
+sema/declaration/coroutine-definition.cpp:SemanticAnalysis::nothrow_allocation_declared	23	coroutines	ported	rules/declaration/coroutine-definition.cpp
 sema/declaration/coroutine-definition.cpp:SemanticAnalysis::promise_object	6	coroutines	ported	rules/expression/await-expression.cpp
 sema/declaration/coroutine-definition.cpp:SemanticAnalysis::promise_static_call	51	coroutines	partial	rules/declaration/coroutine-definition.cpp	a non-static or template get_return_object_on_allocation_failure refuses
 sema/declaration/coroutine-definition.cpp:SemanticAnalysis::required_member_call	11	coroutines	ported	rules/expression/await-expression.cpp
 sema/declaration/coroutine-definition.cpp:SemanticAnalysis::yield_expression	33	coroutines	ported	rules/expression/await-expression.cpp
-sema/declaration/coroutine-definition.cpp:name_of	6	coroutines	ported	rules/declaration/coroutine-definition.cpp	analysis only, as the old one: lowering refuses a coroutine's code
+sema/declaration/coroutine-definition.cpp:name_of	6	coroutines	ported	rules/declaration/coroutine-definition.cpp
 sema/declaration/decl-specifier.cpp:SemanticAnalysis::base_member_type_access	24	declarations-lookup	unclassified
 sema/declaration/decl-specifier.cpp:SemanticAnalysis::class_specifier_before	11	declarations-lookup	unclassified
 sema/declaration/decl-specifier.cpp:SemanticAnalysis::decl_specifier_seq	1161	declarations-lookup	unclassified
@@ -2046,28 +2046,28 @@ sema/entities.cpp:Entities::make	10	model	unclassified
 sema/entities.cpp:SemanticAnalysis::share_from	532	model	unclassified
 sema/entities.cpp:scope_hash	6	model	unclassified
 sema/entities.cpp:sema::missing_active_analysis	4	model	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::awaits_definition	23	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::dynamic_exception_value	44	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::exception_type	6	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::exception_type_allowed	87	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::exceptions_no_laxer	25	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::member_name_count	33	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::member_names_declaring	19	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::member_noexcept_specifiers	136	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::names_earlier_parameter	15	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::names_parameter_of_class	21	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::names_template_or_scope	32	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::noexcept_names_later_member	65	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::noexcept_needs_complete_class	20	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::noexcept_needs_itself	38	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::noexcept_specifier	48	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::open_parameter_scope()	4	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::open_parameter_scope(const OwnedArray<ParameterMeaning> &, uint32_t)	31	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::parameter_scope_noexcept	80	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::pointer_exceptions_superset	38	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::resolved_exceptions	14	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:SemanticAnalysis::same_exceptions	15	exceptions	unclassified
-sema/exception/noexcept-specifier.cpp:exception_type_core	6	exceptions	unclassified
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::awaits_definition	23	exceptions	replaced	rules/expression/noexcept.cpp	ExceptionState Finding and Unparsed say it when it is used
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::dynamic_exception_value	44	exceptions	out-of-scope		C++14's dynamic exception types: sema2 is C++20 only, throw(T) is ill-formed there and refused
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::exception_type	6	exceptions	out-of-scope		C++14's dynamic exception types: sema2 is C++20 only, throw(T) is ill-formed there and refused
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::exception_type_allowed	87	exceptions	out-of-scope		C++14's dynamic exception types: sema2 is C++20 only, throw(T) is ill-formed there and refused
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::exceptions_no_laxer	25	exceptions	ported	rules/class/virtual-functions.cpp
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::member_name_count	33	exceptions	replaced	rules/declaration/exception-specification.cpp	every member's noexcept-specifier waits for the outermost class's end (deferred_exceptions): no token scan decides
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::member_names_declaring	19	exceptions	replaced	rules/declaration/exception-specification.cpp	every member's noexcept-specifier waits for the outermost class's end (deferred_exceptions): no token scan decides
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::member_noexcept_specifiers	136	exceptions	replaced	rules/declaration/exception-specification.cpp	every member's noexcept-specifier waits for the outermost class's end (deferred_exceptions): no token scan decides
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::names_earlier_parameter	15	exceptions	replaced	rules/declaration/declarator.cpp	DeclaratorScope enters the parameters' region
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::names_parameter_of_class	21	exceptions	replaced	rules/declaration/declarator.cpp	DeclaratorScope enters the parameters' region
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::names_template_or_scope	32	exceptions	replaced	rules/declaration/exception-specification.cpp	every member's noexcept-specifier waits for the outermost class's end (deferred_exceptions): no token scan decides
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::noexcept_names_later_member	65	exceptions	replaced	rules/declaration/exception-specification.cpp	every member's noexcept-specifier waits for the outermost class's end (deferred_exceptions): no token scan decides
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::noexcept_needs_complete_class	20	exceptions	replaced	rules/declaration/exception-specification.cpp	every member's noexcept-specifier waits for the outermost class's end (deferred_exceptions): no token scan decides
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::noexcept_needs_itself	38	exceptions	replaced	rules/expression/noexcept.cpp	ExceptionState Finding and Unparsed say it when it is used
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::noexcept_specifier	48	exceptions	ported	rules/declaration/exception-specification.cpp
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::open_parameter_scope()	4	exceptions	replaced	rules/declaration/declarator.cpp	DeclaratorScope enters the parameters' region
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::open_parameter_scope(const OwnedArray<ParameterMeaning> &, uint32_t)	31	exceptions	replaced	rules/declaration/declarator.cpp	DeclaratorScope enters the parameters' region
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::parameter_scope_noexcept	80	exceptions	replaced	rules/declaration/declarator.cpp	DeclaratorScope enters the parameters' region
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::pointer_exceptions_superset	38	exceptions	out-of-scope		C++14's dynamic exception types: sema2 is C++20 only, throw(T) is ill-formed there and refused
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::resolved_exceptions	14	exceptions	replaced	context/exception-specification.cpp	ExceptionState and call_effects say it of a declaration
+sema/exception/noexcept-specifier.cpp:SemanticAnalysis::same_exceptions	15	exceptions	replaced	rules/declaration/simple-declaration.cpp	same_exception_specification compares the two states
+sema/exception/noexcept-specifier.cpp:exception_type_core	6	exceptions	out-of-scope		C++14's dynamic exception types: sema2 is C++20 only, throw(T) is ill-formed there and refused
 sema/exception/try-block.cpp:SemanticAnalysis::entry_label	27	exceptions	partial	rules/exception/try-block.cpp	a jump into a try-block is refused
 sema/exception/try-block.cpp:SemanticAnalysis::function_handlers	7	exceptions	ported	rules/exception/try-block.cpp
 sema/exception/try-block.cpp:SemanticAnalysis::handler	119	exceptions	ported	rules/exception/try-block.cpp
@@ -2424,7 +2424,7 @@ sema/expression/pointer-to-member-conversions.cpp:SemanticAnalysis::is_member_po
 sema/expression/pointer-to-member-conversions.cpp:SemanticAnalysis::member_pointer_along_path	22	expressions	ported	rules/conversion/standard-conversions.cpp
 sema/expression/pointer-to-member-conversions.cpp:SemanticAnalysis::member_pointer_conversion	110	expressions	ported	rules/conversion/standard-conversions.cpp
 sema/expression/pointer-to-member-conversions.cpp:SemanticAnalysis::member_pointer_qualification	9	expressions	ported	rules/conversion/standard-conversions.cpp
-sema/expression/pointer-to-member-operator.cpp:SemanticAnalysis::member_pointer_operator	146	expressions	partial	rules/expression/pointer-to-member.cpp	virtual bases are not modelled
+sema/expression/pointer-to-member-operator.cpp:SemanticAnalysis::member_pointer_operator	146	expressions	partial	rules/expression/pointer-to-member.cpp	a right operand of class type is refused
 sema/expression/postfix-expression.cpp:SemanticAnalysis::address_of_overload_set	60	expressions	unclassified
 sema/expression/postfix-expression.cpp:SemanticAnalysis::aggregate_candidate	178	expressions	unclassified
 sema/expression/postfix-expression.cpp:SemanticAnalysis::aggregate_deduction	101	expressions	unclassified
@@ -2511,7 +2511,7 @@ sema/expression/standard-conversions.cpp:floating_holds	14	conversions-overload	
 sema/expression/standard-conversions.cpp:integer_rank	33	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:promoted_type	44	conversions-overload	unclassified
 sema/expression/standard-conversions.cpp:unsigned_of	15	conversions-overload	unclassified
-sema/expression/throw-expression.cpp:SemanticAnalysis::throw_expression	90	exceptions	partial	rules/expression/throw-expression.cpp	refused: a variable moved from
+sema/expression/throw-expression.cpp:SemanticAnalysis::throw_expression	90	exceptions	ported	rules/expression/throw-expression.cpp
 sema/expression/unary-expression.cpp:SemanticAnalysis::address_of_bit_field	7	expressions	unclassified
 sema/expression/unary-expression.cpp:SemanticAnalysis::address_of_glvalue	10	expressions	unclassified
 sema/expression/unary-expression.cpp:SemanticAnalysis::alignment_of_type	45	expressions	unclassified
@@ -3826,7 +3826,7 @@ vir-build/layout.cpp:codegen::virbuild::Emitter::wide_kind	48	lowering	unclassif
 vir-build/layout.cpp:codegen::virbuild::Emitter::wide_passing	10	lowering	unclassified
 vir-build/layout.cpp:codegen::virbuild::unqualified	4	lowering	unclassified
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::clear_padding	29	lowering	unclassified
-vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::coroutine_builtin	45	lowering	unclassified
+vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::coroutine_builtin	45	lowering	ported	lower/coroutine-builtins.cpp
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::designated_offset	44	lowering	unclassified
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::flexible_member	20	lowering	unclassified
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::floating_builtin	117	lowering	unclassified

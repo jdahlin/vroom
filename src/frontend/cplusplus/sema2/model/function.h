@@ -186,6 +186,11 @@ class ParameterList
     [[nodiscard]] bool non_throwing() const;
     /* what is known of it (Known: non_throwing() answers) */
     [[nodiscard]] ExceptionState exception_state() const;
+    /* (to make the list again) */
+    [[nodiscard]] const FunctionParameters &declared() const
+    {
+        return list;
+    }
     /* (Dependent) its constant-expression */
     [[nodiscard]] Expression dependent_exception() const;
     [[nodiscard]] bool noexcept_written() const
