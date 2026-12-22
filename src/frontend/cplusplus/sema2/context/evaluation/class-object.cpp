@@ -110,6 +110,8 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
                     ConstantAddress::of_temporary(
                         static_cast<uint32_t>(init.constant())),
                     type, init);
+    case ExpressionKind::BitCast:
+        return bit_cast(place, init);
     case ExpressionKind::Construct:
         return static_cast<bool>(invoke(init, init.called(), place, {}, true));
     /* [dcl.init]/8: zero-initialized, then default-initialized */

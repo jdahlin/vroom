@@ -45,6 +45,7 @@ Expression Expression::operand() const
         return {*home, record.payload.conversion.prvalue};
     if (record.kind == ExpressionKind::AddressOf ||
         record.kind == ExpressionKind::Materialize ||
+        record.kind == ExpressionKind::BitCast ||
         record.kind == ExpressionKind::PostIncrement ||
         record.kind == ExpressionKind::Indirection)
         return {*home, record.payload.unary.glvalue};
@@ -53,7 +54,8 @@ Expression Expression::operand() const
     if (record.kind == ExpressionKind::Noexcept ||
         record.kind == ExpressionKind::ConstantProbe)
         return {*home, record.payload.noexcept_.operand};
-    if (record.kind == ExpressionKind::Constant)
+    if (record.kind == ExpressionKind::Constant ||
+        record.kind == ExpressionKind::OffsetOf)
         return {*home, record.payload.evaluated.invocation};
     return {*home,
             record.of(ExpressionKind::LvalueToRvalue).lvalue_to_rvalue.glvalue};
@@ -393,6 +395,10 @@ bool Expression::is_value_dependent() const
             dependent = dependent || trait_argument(i).is_dependent();
         return dependent;
     }
+    /* ([impl.clang], [ext:gnu_offsetof]) an unevaluated operand */
+    case ExpressionKind::ConstantProbe:
+    case ExpressionKind::OffsetOf:
+        return operand().is_value_dependent();
     /* (its third operand, the value stored, has the other two in it) */
     case ExpressionKind::Assignment:
         return assigned_object().is_value_dependent() ||
@@ -903,6 +909,9 @@ uint64_t Expression::value() const
             ->value();
     if (record.kind == ExpressionKind::SizeOf)
         return record.payload.measured.value;
+    if (record.kind == ExpressionKind::OffsetOf)
+        return uint64_t{record.payload.evaluated.high} << 32 |
+               record.payload.evaluated.low;
     Storage::ExpressionRecord::Literal literal =
         record.of(ExpressionKind::Literal).literal;
     return uint64_t{literal.high} << 32 | literal.low;

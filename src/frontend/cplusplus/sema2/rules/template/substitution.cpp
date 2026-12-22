@@ -463,6 +463,42 @@ Analysed<Expression> Substitution::expression(Expression pattern)
         return ExpressionRules(context).measure(
             at, at, pattern.measures_alignment(), *operand, measured);
     }
+    /* [ext:clang_bit_cast], [ext:gnu_offsetof]: made again */
+    case ExpressionKind::BitCast: {
+        auto made = expression(pattern.operand());
+        if (!made)
+            return made.failure();
+        auto to = type(pattern.type());
+        if (!to)
+            return to.failure();
+        if (!*to)
+            return context.ill_formed(at, "temp.inst",
+                                      "a type invalid with the template's "
+                                      "arguments");
+        if (*made == pattern.operand() && **to == pattern.type())
+            return pattern;
+        return ExpressionRules(context).bit_cast(at, **to, *made);
+    }
+    case ExpressionKind::OffsetOf: {
+        if (!pattern.is_value_dependent())
+            return pattern;
+        auto made = expression(pattern.operand());
+        if (!made)
+            return made.failure();
+        return ExpressionRules(context).offset_of(at, *made);
+    }
+    case ExpressionKind::Assigned: {
+        if (!pattern.type().is_dependent())
+            return pattern;
+        auto declared = type(pattern.type());
+        if (!declared)
+            return declared.failure();
+        if (!*declared)
+            return context.ill_formed(at, "temp.inst",
+                                      "a type invalid with the template's "
+                                      "arguments");
+        return new (context) DeclaredValue(at, **declared, pattern.category());
+    }
     /* [impl.clang]: probed again of the substituted operand */
     case ExpressionKind::ConstantProbe: {
         auto made = expression(pattern.operand());

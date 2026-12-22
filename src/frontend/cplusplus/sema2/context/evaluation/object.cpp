@@ -271,6 +271,8 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
        begins */
     if (variable.constant_state() == ConstantState::Evaluating)
         return violated(Violation::OutsideLifetime, name, variable);
+    if (variable.constant_state() == ConstantState::NotConstant)
+        return violated(Violation::InitializerNotConstant, name, variable);
     /* (none in its own initializer, `constexpr int b = b;`, nor before
        its definition: /5.8 asks an object "initialized with a constant
        expression", /4 its initializing declaration reachable; a const one
@@ -287,8 +289,6 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
             return violated(Violation::OutsideLifetime, name, variable);
         return violated(Violation::UnknownInitializer, name, variable);
     }
-    if (variable.constant_state() != ConstantState::Unknown)
-        return violated(Violation::InitializerNotConstant, name, variable);
     EvaluationResult result;
     {
         /* (a constexpr variable has no object to read: its initializer is

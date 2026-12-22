@@ -168,6 +168,9 @@ void Lowering::initialize_object(Expression initializer, Value at,
         default_initialize(*initializer.type().as_class(), at, b);
         return;
     }
+    case ExpressionKind::BitCast:
+        bit_cast_object(initializer, at, b);
+        return;
     /* [expr.const]/13: an immediate invocation's object */
     case ExpressionKind::Constant:
         copy_constant(static_cast<uint32_t>(initializer.constant()), at,

@@ -233,12 +233,31 @@ void ConstantExpressionRules::note_not_constant(const EvaluationResult &result)
 
 Checked ConstantExpressionRules::definition(Function f, Statement body)
 {
+    /* (a template's: each specialization's own) */
+    if (f.scope().is_templated())
+        return done;
     Evaluator once(context, EvaluationPurpose::Language);
     EvaluationResult result = once.definition(f, body);
-    /* (only what no later declaration can make constant) */
-    if (result.violation != Violation::Modification &&
-        result.violation != Violation::NonConstantVariable)
+    switch (result.violation) {
+    /* (a later declaration, or a larger limit, can make it constant) */
+    case Violation::None:
+    case Violation::UnknownInitializer:
+    case Violation::OutsideLifetime:
+    case Violation::InitializerNotConstant:
+    case Violation::UndefinedFunction:
+    case Violation::DepthExceeded:
+    case Violation::StepsExceeded:
+    case Violation::PointerToVariable:
         return done;
+    case Violation::Stated:
+    case Violation::NonConstantVariable:
+    case Violation::Modification:
+    case Violation::NonConstexprCall:
+    case Violation::EnumerationRange:
+    case Violation::Operation:
+    case Violation::ElementRange:
+        break;
+    }
     Failed never =
         context.ill_formed(f.where(), "dcl.constexpr",
                            "constexpr function never produces a constant "

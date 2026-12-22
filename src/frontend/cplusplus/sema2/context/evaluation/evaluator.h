@@ -240,6 +240,9 @@ class Evaluator
                Optional<DataMember> bit_field = none_value);
     /* `to` may be modified (/5.16), by `at` */
     bool modifiable(Expression at, ConstantAddress to);
+    /* [bit.cast]: the object at `place` given __builtin_bit_cast's value */
+    bool bit_cast(ConstantAddress place, Expression e);
+    bool castable(Expression at, Type type, bool from);
     Evaluated assign(Expression e, uint64_t *before);
     Evaluated assign_class(Expression e, Class c);
     /* a variable of constant value, its bits */

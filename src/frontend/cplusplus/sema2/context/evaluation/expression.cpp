@@ -275,8 +275,21 @@ Evaluated Evaluator::node(Expression e)
         return value(e.value());
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
+    /* [temp.dep.constexpr]/2 */
     case ExpressionKind::SizeOf:
+    case ExpressionKind::OffsetOf:
+        if (e.is_value_dependent())
+            return unsupported(e.where(), "temp.dep.constexpr",
+                               "a value-dependent constant expression");
         return value(e.value());
+    case ExpressionKind::BitCast: {
+        if (e.type().as_class())
+            return discard(e);
+        Evaluated made = make(e.where(), e.type());
+        if (!made || !bit_cast(made.address(), e))
+            return {};
+        return load_scalar(e, made.address(), e.type(), none_value);
+    }
     case ExpressionKind::Constant:
         if (e.type().as_class())
             return discard(e);

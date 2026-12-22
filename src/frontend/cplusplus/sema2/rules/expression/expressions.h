@@ -188,6 +188,11 @@ class ExpressionRules
     Analysed<Expression> assignment(Assignment written);
     /* [ext:clang_type_traits] */
     Analysed<Expression> type_trait(ClangTypeTraitExpression written);
+    /* [ext:clang_bit_cast], [ext:gnu_offsetof] (object-representation.cpp) */
+    Analysed<Expression> bit_cast(ClangBitCastExpression written);
+    Analysed<Expression> bit_cast(Location at, Type to, Expression operand);
+    Analysed<Expression> offset_of(GnuOffsetofExpression written);
+    Analysed<Expression> offset_of(Location at, Expression designated);
     /* [temp.names]/1 */
     Analysed<Expression> template_id(SimpleTemplateId written);
     /* [except.spec]/6 */

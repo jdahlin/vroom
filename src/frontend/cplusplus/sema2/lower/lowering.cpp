@@ -1209,6 +1209,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Indirection:
     case ExpressionKind::Unary:
     case ExpressionKind::Materialize:
+    case ExpressionKind::BitCast:
         discarded(e.operand(), b);
         return;
     /* [class.temporary]/2: a temporary the constructor or the elements
@@ -1269,6 +1270,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Constant:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
+    case ExpressionKind::OffsetOf:
         return;
     }
 }
@@ -1677,6 +1679,8 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     /* [expr.unary.op]/3: the operand's address */
     case ExpressionKind::AddressOf:
         return address(e.operand(), b);
+    case ExpressionKind::BitCast:
+        return bit_cast(e, b);
     case ExpressionKind::Binary:
         return binary(e, b);
     case ExpressionKind::Unary:
@@ -1733,6 +1737,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::ConstantProbe:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
+    case ExpressionKind::OffsetOf:
         break;
     }
     refuse(e.where(), "expr", "lowering this prvalue");
@@ -2133,6 +2138,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     }
     case ExpressionKind::Constant:
         return address_value(e.constant(), e.where(), b);
+    case ExpressionKind::BitCast:
     case ExpressionKind::Assigned:
     case ExpressionKind::This:
     case ExpressionKind::TypeTrait:
@@ -2140,6 +2146,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::ConstantProbe:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
+    case ExpressionKind::OffsetOf:
     case ExpressionKind::Literal:
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Construct:

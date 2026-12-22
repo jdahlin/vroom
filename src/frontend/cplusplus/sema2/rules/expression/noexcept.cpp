@@ -82,6 +82,7 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
+    case ExpressionKind::OffsetOf:
     /* (a dependent operand is decided at instantiation: the
        noexcept-expression is value-dependent then) */
     case ExpressionKind::TemplateParameterValue:
@@ -129,6 +130,7 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::Indirection:
     case ExpressionKind::Unary:
     case ExpressionKind::Materialize:
+    case ExpressionKind::BitCast:
         return effects(e.operand());
     case ExpressionKind::Member:
         return effects(e.object());

@@ -249,7 +249,7 @@ SemaCXX/attr-malloc_span.cpp	not-yet	dcl.attr.grammar
 SemaCXX/attribute-pack-expansion.cpp	not-yet	dcl.decl
 SemaCXX/bug149071318.cpp	not-yet	class.conv.fct
 SemaCXX/builtin-assume-separate-storage.cpp	not-yet	lex.name
-SemaCXX/builtin-bit-cast.cpp	not-yet	ext:clang_bit_cast
+SemaCXX/builtin-bit-cast.cpp	not-yet	dcl.init
 SemaCXX/builtin-constant-p.cpp	not-yet	expr.reinterpret.cast
 SemaCXX/builtin-dump-struct.cpp	not-yet	class.base.init
 SemaCXX/builtin-get-vtable-pointer.cpp	not-yet	lex.name
@@ -282,8 +282,8 @@ SemaCXX/consteval-operators.cpp	not-yet	dcl.init.list
 SemaCXX/consteval-return-void.cpp	not-yet	temp.expl.spec
 SemaCXX/constexpr-array-init.cpp	not-yet	dcl.init.aggr
 SemaCXX/constexpr-builtin-bit-cast-fp80.cpp	not-yet	dcl.attr.grammar
-SemaCXX/constexpr-builtin-bit-cast.cpp	not-yet	ext:clang_bit_cast
-SemaCXX/constexpr-builtin-bit-cast.cpp#2	not-yet	ext:clang_bit_cast
+SemaCXX/constexpr-builtin-bit-cast.cpp	not-yet	dcl.init.ref
+SemaCXX/constexpr-builtin-bit-cast.cpp#2	not-yet	dcl.init.ref
 SemaCXX/constexpr-builtin-stdc-memreverse8.cpp	not-yet	dcl.init.aggr
 SemaCXX/constexpr-default-init-value-crash.cpp	not-yet	dcl.init
 SemaCXX/constexpr-frame-describe.cpp	not-yet	expr.new
@@ -785,9 +785,9 @@ src/test/cxx/sema/gram/expr.const-array-unknown-bound.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.const-assume-aligned-arguments.cpp	not-yet	lex.name
 src/test/cxx/sema/gram/expr.const-assume-aligned.cpp	not-yet	lex.name
 src/test/cxx/sema/gram/expr.const-bit-cast-bool-vector.cpp	not-yet	dcl.attr.grammar
-src/test/cxx/sema/gram/expr.const-bit-cast-indeterminate.cpp	not-yet	ext:clang_bit_cast
-src/test/cxx/sema/gram/expr.const-bitcast-bool-range.cpp	not-yet	ext:clang_bit_cast
-src/test/cxx/sema/gram/expr.const-bitcast-dst-and-array-ref.cpp	not-yet	ext:clang_bit_cast
+src/test/cxx/sema/gram/expr.const-bit-cast-indeterminate.cpp	agree
+src/test/cxx/sema/gram/expr.const-bitcast-bool-range.cpp	agree
+src/test/cxx/sema/gram/expr.const-bitcast-dst-and-array-ref.cpp	agree
 src/test/cxx/sema/gram/expr.const-bitint-conv-and-bitcount.cpp	not-yet	ext.clang
 src/test/cxx/sema/gram/expr.const-builtin-object-size-unevaluated.cpp	not-yet	lex.name
 src/test/cxx/sema/gram/expr.const-cast-from-void-pointer.ill-formed.cpp	not-yet	expr.static.cast

@@ -157,6 +157,11 @@ class Lowering
                          codegen::gen::FunctionBuilder &b);
     codegen::gen::Value arithmetic_conversion(Expression e,
                                               codegen::gen::FunctionBuilder &b);
+    /* [ext:clang_bit_cast]: a scalar result, and a class's at `at` */
+    codegen::gen::Value bit_cast(Expression e,
+                                 codegen::gen::FunctionBuilder &b);
+    void bit_cast_object(Expression e, codegen::gen::Value at,
+                         codegen::gen::FunctionBuilder &b);
     void discarded(Expression e, codegen::gen::FunctionBuilder &b);
     /* (a result of class type into `into`, or a temporary: its address) */
     codegen::gen::Value builtin_call(Expression e,
