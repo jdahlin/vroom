@@ -26,3 +26,9 @@ sema2-atomic-ill-formed.cpp:48:8: note: in implicit copy constructor for 'Holds'
 sema2-atomic-ill-formed.cpp:65:12: note: in implicit copy constructor for 'Around' first required here
 sema2-atomic-ill-formed.cpp:54:5: error: cannot initialize a member subobject of type '_Atomic(S)' with an lvalue of type 'const _Atomic(S)' [class.copy.ctor]
 sema2-atomic-ill-formed.cpp:66:12: note: in defaulted copy constructor for 'Holds2' first required here
+sema2-atomic-ill-formed.cpp:73:28: error: too few arguments to function call, expected 3, have 2 [expr.call]
+sema2-atomic-ill-formed.cpp:74:23: error: too few arguments to function call, expected 2, have 0 [expr.call]
+sema2-atomic-ill-formed.cpp:75:33: error: too many arguments to function call, expected 3, have 4 [expr.call]
+sema2-atomic-ill-formed.cpp:76:27: error: too few arguments to function call, expected at least 2, have 1 [expr.call]
+sema2-atomic-ill-formed.cpp:77:26: error: too few arguments to function call, expected at least 1, have 0 [expr.call]
+sema2-atomic-ill-formed.cpp:78:6: error: member reference base type 'int' is not a structure or union [expr.ref]

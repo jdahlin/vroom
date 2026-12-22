@@ -65,3 +65,15 @@ void holds(Holds &a, Around &r, Holds2 &b)
     Around copies = r;
     Holds2 written = b;
 }
+
+/* [expr.ref], [impl.clang]: the calls' argument counts in clang's words; a
+   member of an _Atomic(int) names int */
+void counts(AI *a, int *i)
+{
+    __c11_atomic_store(a, 1);
+    __c11_atomic_load();
+    __atomic_add_fetch(i, 1, 5, 5);
+    __sync_fetch_and_add(i);
+    __sync_fetch_and_add();
+    a->x;
+}

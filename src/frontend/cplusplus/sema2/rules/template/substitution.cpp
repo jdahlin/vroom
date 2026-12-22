@@ -2373,7 +2373,7 @@ Substitution::dependent(Expression pattern,
                 builtin_arguments.append(operands[i]);
             ScratchFrame<SyntaxElement> unwritten(context.scratch);
             auto builtin = expressions.builtin_call(
-                SyntaxElement(), at, name, builtin_arguments, unwritten);
+                SyntaxElement(), at, name, builtin_arguments, unwritten, at);
             if (!builtin)
                 return builtin.failure();
             if (*builtin)

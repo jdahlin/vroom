@@ -713,10 +713,14 @@ class ExpressionRules
     Analysed<Expression> constant_probe(Location place, Expression operand);
     /* [impl.clang]: a call of the builtin `name` names, none when it names
        none; `callee` and `written` empty in an instantiation */
+    [[gnu::cold]] Failed
+    wrong_argument_count(const BuiltinDescriptor &builtin, uint32_t given,
+                         const ScratchFrame<SyntaxElement> &written,
+                         Location closing);
     Analysed<Optional<Expression>>
     builtin_call(SyntaxElement callee, Location place, Name name,
                  const ScratchFrame<Expression> &arguments,
-                 const ScratchFrame<SyntaxElement> &written);
+                 const ScratchFrame<SyntaxElement> &written, Location closing);
     /* the builtins of vectors and of x86-64 (vector-builtins.cpp) */
     static Optional<VectorOperator> builtin_vector_operator(BuiltinId id);
     Checked vector_builtin_operands(Location place,

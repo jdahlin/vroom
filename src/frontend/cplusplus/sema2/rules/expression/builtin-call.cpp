@@ -305,25 +305,51 @@ static bool is_plain_string(const Context &context, Expression e)
     return plain;
 }
 
+/* [impl.clang]: clang's words, at the closing parenthesis or the first
+   argument too many */
+Failed ExpressionRules::wrong_argument_count(
+    const BuiltinDescriptor &builtin, uint32_t given,
+    const ScratchFrame<SyntaxElement> &written, Location closing)
+{
+    ModelInteger have{.value = given, .is_signed = false};
+    /* (clang counts a __sync_ operation's object before its operands) */
+    uint32_t required = builtin.least;
+    if (given == 0 && strncmp(builtin.spelling, "__sync_", 7) == 0)
+        required = 1;
+    ModelInteger least{.value = required, .is_signed = false};
+    ModelInteger most{.value = builtin.most, .is_signed = false};
+    bool fixed = builtin.least == builtin.most && required == builtin.least;
+    if (given < builtin.least) {
+        const char *pattern = "too few arguments to function call, expected "
+                              "at least {}, have {}";
+        if (fixed)
+            pattern = "too few arguments to function call, expected {}, have "
+                      "{}";
+        return context.ill_formed(closing, "expr.call", pattern, least, have);
+    }
+    Location extra = closing;
+    if (written.size() > builtin.most)
+        extra = context.location(written[builtin.most]);
+    const char *pattern = "too many arguments to function call, expected at "
+                          "most {}, have {}";
+    if (fixed)
+        pattern = "too many arguments to function call, expected {}, have {}";
+    return context.ill_formed(extra, "expr.call", pattern, most, have);
+}
+
 Analysed<Optional<Expression>>
 ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                               const ScratchFrame<Expression> &arguments,
-                              const ScratchFrame<SyntaxElement> &written)
+                              const ScratchFrame<SyntaxElement> &written,
+                              Location closing)
 {
     Optional<const BuiltinDescriptor &> builtin =
         spelled_builtin(context, name);
     if (!builtin)
         return Optional<Expression>(none_value);
-    if (arguments.size() < builtin->least)
-        return context.ill_formed(place, "expr.call",
-                                  "too few arguments to '{}': {}, expected {}",
-                                  builtin->spelling, arguments.size(),
-                                  static_cast<uint32_t>(builtin->least));
-    if (arguments.size() > builtin->most)
-        return context.ill_formed(place, "expr.call",
-                                  "too many arguments to '{}': {}, expected {}",
-                                  builtin->spelling, arguments.size(),
-                                  static_cast<uint32_t>(builtin->most));
+    if (arguments.size() < builtin->least || arguments.size() > builtin->most)
+        return wrong_argument_count(*builtin, arguments.size(), written,
+                                    closing);
     ScratchFrame<Type> types(context.scratch);
     Type returns = Type::fundamental(FundamentalType::Void);
     if (auto op = builtin_vector_operator(builtin->id)) {

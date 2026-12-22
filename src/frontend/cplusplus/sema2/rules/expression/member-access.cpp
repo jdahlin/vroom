@@ -699,13 +699,14 @@ ExpressionRules::implied_object(Location at, const LookupResult &functions)
     return Optional<Expression>(*object);
 }
 
-/* clang: "member reference base type 'int' is not a structure or union" */
+/* clang: "member reference base type 'int' is not a structure or union",
+   of an _Atomic(int) too */
 Failed ExpressionRules::not_a_class(Location op, Type type)
 {
     return context.ill_formed(op, "expr.ref",
                               "member reference base type '{}' is not a "
                               "structure or union",
-                              type);
+                              type.atomic_value());
 }
 
 } // namespace cplusplus::sema2

@@ -532,9 +532,9 @@ ExpressionRules::function_call(PostfixOperationCall written)
         /* [impl.clang]: a builtin, which no declaration names */
         if (found.empty() && !dependent_arguments &&
             name_written.is_identifier()) {
-            auto builtin =
-                builtin_call(name_written, context.location(name_written), name,
-                             arguments, written_arguments);
+            auto builtin = builtin_call(
+                name_written, context.location(name_written), name, arguments,
+                written_arguments, context.last_location(written.node));
             if (!builtin)
                 return builtin.failure();
             if (*builtin)
@@ -708,9 +708,9 @@ ExpressionRules::function_call(PostfixOperationCall written)
             if (found->empty() &&
                 region->kind() == QualifiedRegion::Kind::Global &&
                 identifier.is_identifier()) {
-                auto builtin =
-                    builtin_call(identifier, context.location(identifier), name,
-                                 arguments, written_arguments);
+                auto builtin = builtin_call(
+                    identifier, context.location(identifier), name, arguments,
+                    written_arguments, context.last_location(written.node));
                 if (!builtin)
                     return builtin.failure();
                 if (*builtin)
