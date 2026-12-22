@@ -1,0 +1,23 @@
+sema2-jumps-ill-formed.cpp:5:43: error: cannot jump from switch statement to this case label [stmt.dcl]
+sema2-jumps-ill-formed.cpp:5:40: note: jump bypasses variable initialization
+sema2-jumps-ill-formed.cpp:6:24: error: cannot jump from this goto statement to its label [stmt.dcl]
+sema2-jumps-ill-formed.cpp:6:36: note: jump bypasses variable initialization
+sema2-jumps-ill-formed.cpp:7:25: error: cannot jump from this goto statement to its label [stmt.dcl]
+sema2-jumps-ill-formed.cpp:7:35: note: jump bypasses variable initialization
+sema2-jumps-ill-formed.cpp:8:17: error: use of undeclared label 'nope' [stmt.goto]
+sema2-jumps-ill-formed.cpp:9:16: error: redefinition of label 'l' [stmt.label]
+sema2-jumps-ill-formed.cpp:9:12: note: previous definition is here
+sema2-jumps-ill-formed.cpp:10:59: warning: empty case range specified
+sema2-jumps-ill-formed.cpp:10:50: error: duplicate case value '3' [stmt.switch]
+sema2-jumps-ill-formed.cpp:10:35: note: previous case defined here
+sema2-jumps-ill-formed.cpp:11:55: error: cannot jump from this goto statement to its label [stmt.dcl]
+sema2-jumps-ill-formed.cpp:11:49: note: jump enters controlled statement of constexpr if
+sema2-jumps-ill-formed.cpp:12:68: error: duplicate case value '1' [stmt.switch]
+sema2-jumps-ill-formed.cpp:12:59: note: previous case defined here
+sema2-jumps-ill-formed.cpp:13:15: note: in instantiation of function template specialization 'g' requested here
+sema2-jumps-ill-formed.cpp:14:39: error: 'case' statement not in switch statement [stmt.label]
+sema2-jumps-ill-formed.cpp:16:36: error: value of type 'F' is not implicitly convertible to 'E' [expr.const]
+sema2-jumps-ill-formed.cpp:17:20: error: statement requires expression of integer type ('double' invalid) [stmt.switch]
+sema2-jumps-ill-formed.cpp:18:31: error: invalid range expression of type 'int *'; no viable 'begin' function available [stmt.ranged]
+sema2-jumps-ill-formed.cpp:19:42: error: cannot use incomplete type 'int[]' as a range [stmt.ranged]
+sema2-jumps-ill-formed.cpp:21:30: error: case value evaluates to 1000000000000, which cannot be narrowed to type 'int' [stmt.switch]

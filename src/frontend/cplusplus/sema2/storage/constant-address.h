@@ -31,6 +31,8 @@ class ConstantAddress
         /* (no pointer: the virtual table pointer of an object whose most
            derived class is this one, the offset the subobject's in it) */
         VirtualTable,
+        /* [ext:gnu_labels_as_values]: the block a label begins */
+        Label,
     };
     constexpr ConstantAddress() = default;
     static constexpr ConstantAddress from_value(uint64_t value)
@@ -58,6 +60,10 @@ class ConstantAddress
     static ConstantAddress of_string(ExpressionIndex literal)
     {
         return {Base::StringLiteral, literal.position()};
+    }
+    static ConstantAddress of_label(LabelIndex label)
+    {
+        return {Base::Label, label.position()};
     }
     static ConstantAddress of_virtual_table(DeclarationIndex most_derived,
                                             uint32_t offset)
@@ -110,6 +116,10 @@ class ConstantAddress
     DeclarationIndex declaration() const
     {
         return DeclarationIndex::at(number());
+    }
+    LabelIndex label() const
+    {
+        return LabelIndex::at(number());
     }
     ExpressionIndex string() const
     {

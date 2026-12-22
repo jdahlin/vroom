@@ -11,6 +11,7 @@
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 #include "../declaration/declarations.h"
+#include "../statement/statements.h"
 #include "../template/templates.h"
 #include "../overload/overloaded-address.h"
 #include "../../context/specializations.h"
@@ -47,8 +48,7 @@ Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
                     context.parenthesized(*analysed);
                 return analysed;
             }
-            return context.not_yet(e, "expr.prim.paren",
-                                   "a statement expression");
+            return StatementRules(context).statement_expression(e);
         },
         [&](QualifiedId e) -> Result { return qualified_id(e); },
         [&](DestructorTypeId e) -> Result {
@@ -139,7 +139,7 @@ Analysed<Expression> ExpressionRules::operand_of_target(SyntaxElement written)
                                    "a compound literal");
         },
         [&](GnuLabelAddress e) -> Result {
-            return context.not_yet(e, "ext:gnu_label_address", "&&label");
+            return StatementRules(context).label_address(e);
         },
         [&](GnuOffsetofExpression e) -> Result { return offset_of(e); },
         [&](GnuVaArgExpression e) -> Result { return va_arg_expression(e); },

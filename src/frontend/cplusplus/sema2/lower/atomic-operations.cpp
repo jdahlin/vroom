@@ -8,7 +8,6 @@
 namespace cplusplus::sema2
 {
 
-using codegen::gen::Label;
 using codegen::gen::Place;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
@@ -157,8 +156,8 @@ Value BuiltinCode::atomic_operation(BuiltinId id, const Atomic &object,
     Place seen = place(object, b.slot(object.size, object.size));
     Place result = place(object, b.slot(object.size, object.size));
     b.store(seen, b.atomic_load(raw));
-    Label again = b.label();
-    Label finished = b.label();
+    codegen::gen::Label again = b.label();
+    codegen::gen::Label finished = b.label();
     b.branch(again);
     b.place(again);
     Value old = b.load(seen);
@@ -182,8 +181,8 @@ Value BuiltinCode::atomic_operation(BuiltinId id, const Atomic &object,
         Value replaces =
             b.compare(order, from_bits(object, operand), from_bits(object, old),
                       codegen::gen::scalar_is_signed(object.held));
-        Label replace = b.label();
-        Label join = b.label();
+        codegen::gen::Label replace = b.label();
+        codegen::gen::Label join = b.label();
         b.store(result, old);
         b.branch_if(replaces, replace, join);
         b.place(replace);
@@ -226,8 +225,8 @@ Value BuiltinCode::atomic_compare_exchange_at(const Atomic &object,
     Value old =
         b.atomic_compare_exchange(place(object, object.at), wanted, desired);
     Value same = b.compare(Compare::Eq, old, wanted, false);
-    Label failed = b.label();
-    Label finished = b.label();
+    codegen::gen::Label failed = b.label();
+    codegen::gen::Label finished = b.label();
     b.branch_if(same, finished, failed);
     b.place(failed);
     b.store(seen, old);

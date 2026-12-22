@@ -242,7 +242,7 @@ SemaCXX/anonymous-struct.cpp	not-yet	class.union.anon
 SemaCXX/array-type-trait-with-template.cpp	not-yet	ext:clang_type_traits
 SemaCXX/atomic-auto.cpp	not-yet	dcl.type.simple
 SemaCXX/atomic-constexpr.cpp	not-yet	ext.clang
-SemaCXX/attr-annotate-ast.cpp	not-yet	stmt.label
+SemaCXX/attr-annotate-ast.cpp	agree
 SemaCXX/attr-annotate.cpp	not-yet	expr.new
 SemaCXX/attr-exclude_from_explicit_instantiation.local-class.cpp	not-yet	dcl.attr.grammar
 SemaCXX/attr-malloc_span.cpp	not-yet	dcl.attr.grammar
@@ -417,7 +417,7 @@ SemaCXX/extended-usual-deallocation-functions.cpp	not-yet	over.oper
 SemaCXX/extra-semi.cpp	agree
 SemaCXX/fold_lambda_with_variadics.cpp	not-yet	expr.prim.lambda
 SemaCXX/friend-default-parameters.cpp	not-yet	dcl.meaning
-SemaCXX/gh113468.cpp	not-yet	expr.prim.paren
+SemaCXX/gh113468.cpp	agree
 SemaCXX/gh134265.cpp	not-yet	over.oper
 SemaCXX/gh135694.cpp	not-yet	expr.call
 SemaCXX/gh138098.cpp	not-yet	dcl.spec.auto
@@ -427,7 +427,7 @@ SemaCXX/gh183887.cpp	agree
 SemaCXX/gh196469-default-member-init-lambda-capture.cpp	not-yet	expr.prim.lambda
 SemaCXX/gh53815.cpp	not-yet	expr.mptr.oper
 SemaCXX/gh65522.cpp	not-yet	temp.names
-SemaCXX/gnu-constexpr-computed-goto.cpp	not-yet	ext:gnu_computed_goto
+SemaCXX/gnu-constexpr-computed-goto.cpp	agree
 SemaCXX/has_unique_object_reps_no_unique_addr.cpp	not-yet	dcl.attr.nouniqueaddr
 SemaCXX/identical-type-primary-partial-specialization.cpp	not-yet	dcl.spec.auto
 SemaCXX/implicit-special-member-deprecated.cpp	not-yet	dcl.mptr
@@ -525,7 +525,7 @@ SemaCXX/warn-unsafe-buffer-usage-array.cpp	not-yet	dcl.init.string
 SemaCXX/warn-unsafe-buffer-usage-c-linkage.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-debug-unclaimed/warn-unsafe-buffer-usage-debug-unclaimed.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-debug.cpp	not-yet	expr.new
-SemaCXX/warn-unsafe-buffer-usage-field-attr.cpp	not-yet	ext.gnu
+SemaCXX/warn-unsafe-buffer-usage-field-attr.cpp	not-yet	ext:gnu_zero_length_array
 SemaCXX/warn-unsafe-buffer-usage-fixits-add-assign.cpp	not-yet	expr.new
 SemaCXX/warn-unsafe-buffer-usage-fixits-addressof-arraysubscript.cpp	not-yet	expr.new
 SemaCXX/warn-unsafe-buffer-usage-fixits-array-assign-to-ptr.cpp	agree
@@ -548,7 +548,7 @@ SemaCXX/warn-unsafe-buffer-usage-fixits-pointer-access.cpp	not-yet	expr.new
 SemaCXX/warn-unsafe-buffer-usage-fixits-pointer-arg-to-func-ptr-call.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-pointer-deref.cpp	not-yet	expr.new
 SemaCXX/warn-unsafe-buffer-usage-fixits-pre-increment.cpp	not-yet	expr.new
-SemaCXX/warn-unsafe-buffer-usage-fixits-unevaluated-context.cpp	not-yet	ext.gnu
+SemaCXX/warn-unsafe-buffer-usage-fixits-unevaluated-context.cpp	not-yet	expr.new
 SemaCXX/warn-unsafe-buffer-usage-fold-conditional.cpp	not-yet	expr.cond
 SemaCXX/warn-unsafe-buffer-usage-function-attr.cpp	not-yet	dcl.decl
 SemaCXX/warn-unsafe-buffer-usage-in-container-annotated.cpp	not-yet	expr.new
@@ -589,8 +589,8 @@ SemaCXX/warn-unsafe-buffer-usage-test-unreachable.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-unique-ptr.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-warning-data-invocation.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-warning-data-invocation.cpp#2	agree
-SemaCXX/warn-unsafe-buffer-usage-warning-unevaluated-context.cpp	not-yet	ext.gnu
-SemaCXX/warn-unsafe-buffer-usage-warning-unevaluated-context.cpp#2	not-yet	ext.gnu
+SemaCXX/warn-unsafe-buffer-usage-warning-unevaluated-context.cpp	not-yet	expr.new
+SemaCXX/warn-unsafe-buffer-usage-warning-unevaluated-context.cpp#2	not-yet	expr.new
 SemaCXX/warn-unsafe-buffer-usage.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage.cpp#2	agree
 SemaCXX/warn-unsequenced-coro.cpp	not-yet	temp.names
@@ -883,14 +883,14 @@ src/test/cxx/sema/gram/expr.typeid.nested-noexcept.cpp	not-yet	dcl.fct.def.delet
 src/test/cxx/sema/gram/expr.unary.noexcept.variable-length-array.cpp	not-yet	expr.sizeof
 src/test/cxx/sema/gram/ext.clang-stdc-bits.cpp	not-yet	expr.call
 src/test/cxx/sema/gram/ext.clang.is-trivial-deleted-default.cpp	not-yet	dcl.fct.def.delete
-src/test/cxx/sema/gram/ext.gnu-asm.cpp	not-yet	ext:gnu_asm
+src/test/cxx/sema/gram/ext.gnu-asm.cpp	agree
 src/test/cxx/sema/gram/ext.gnu-attributes-no-effect.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/ext.gnu-attributes-other-targets.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/ext.gnu-builtins.cpp	not-yet	lex.name
 src/test/cxx/sema/gram/ext.gnu-require-constant-initialization.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/ext.gnu-require-constant-initialization.ill-formed.cpp	not-yet	dcl.attr.grammar
-src/test/cxx/sema/gram/ext.gnu-statement-expression-tree.cpp	not-yet	expr.prim.paren
-src/test/cxx/sema/gram/ext.gnu-typeof.cpp	not-yet	ext.gnu
+src/test/cxx/sema/gram/ext.gnu-statement-expression-tree.cpp	agree
+src/test/cxx/sema/gram/ext.gnu-typeof.cpp	agree
 src/test/cxx/sema/gram/ext.gnu-unavailable.ill-formed.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/ext.gnu-vector-scalar-truncation.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/ext.gnu.constexpr-vector.cpp	not-yet	dcl.attr.grammar
@@ -915,8 +915,8 @@ src/test/cxx/sema/gram/over.over.template-id-target.cpp	agree
 src/test/cxx/sema/gram/placeholder-member.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/static-member-no-init.cpp	not-yet	dcl.meaning
 src/test/cxx/sema/gram/stmt.ill-formed.cpp	not-yet	dcl.init.list
-src/test/cxx/sema/gram/stmt.label.attributes.cpp	not-yet	stmt.label
-src/test/cxx/sema/gram/stmt.well-formed.cpp	not-yet	stmt.pre
+src/test/cxx/sema/gram/stmt.label.attributes.cpp	agree
+src/test/cxx/sema/gram/stmt.well-formed.cpp	not-yet	expr.throw
 src/test/cxx/sema/gram/temp.arg.explicit-empty-pack.cpp	not-yet	expr.unary
 src/test/cxx/sema/gram/temp.arg.nontype.pointer-to-member.cpp	not-yet	dcl.decl
 src/test/cxx/sema/gram/temp.class.attribute-declaration.cpp	agree

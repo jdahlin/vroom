@@ -84,6 +84,8 @@ class ExpressionRules
     Failed not_contextually_bool(Location at, Expression e);
     /* [except.spec]/6 */
     static bool potentially_throwing(Expression e);
+    /* [impl.clang]: `e` has a side effect or calls a function, which may */
+    static bool may_have_side_effects(Expression e);
 
     /* [temp.dep.expr]: the operation `form` (`op`) of `operands`, kept
        for instantiation when one of them is type-dependent; none when
@@ -107,6 +109,8 @@ class ExpressionRules
   private:
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
     friend class Substitution;
+    /* [stmt.ranged]: the operators and calls it is written with */
+    friend class RangeForRules;
     /* (a constructor's call passes its arguments as a call does) */
     friend class InitializationRules;
     friend class DeclarationRules;
@@ -447,7 +451,8 @@ class ExpressionRules
     /* [temp.arg.explicit]/3: a template-id's explicit arguments, analysed
        once for each template of its lookup (explicit_arguments) */
     struct ExplicitArguments {
-        CheckedSpan<const TemplateArgument> given;
+        /* (the frame, not its span: the scratch may move) */
+        Optional<const ScratchFrame<TemplateArgument> &> given;
         ExplicitEnds ends;
         /* the template-id, read again for a template of
            argument-dependent lookup */

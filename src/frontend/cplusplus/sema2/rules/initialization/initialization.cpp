@@ -1276,6 +1276,9 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::Requirement:
     case ExpressionKind::StringLiteral:
     case ExpressionKind::Constant:
+    /* (its statements' expressions were each checked) */
+    case ExpressionKind::StatementExpression:
+    case ExpressionKind::LabelAddress:
         return none_value;
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:

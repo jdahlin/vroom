@@ -57,7 +57,7 @@ Analysed<Type> BuiltinSignatures::pointee(uint32_t i, const char *wanted)
 Analysed<Type> BuiltinSignatures::integer(uint32_t i, bool is_unsigned)
 {
     Type type = passed(i);
-    if (type.is_enumeration() && !is_unsigned)
+    if (auto e = type.as_enumeration(); e && !e->is_scoped() && !is_unsigned)
         return type;
     if (!type.is_integral())
         return wrong(i, "an integer");
@@ -106,7 +106,10 @@ Analysed<Type> BuiltinSignatures::overflow()
     auto result = pointee(2, wanted);
     if (!result)
         return result.failure();
-    if (!result->is_integral() || result->is_const())
+    bool enumeration = false;
+    if (auto e = result->as_enumeration())
+        enumeration = !e->is_scoped();
+    if (!(result->is_integral() || enumeration) || result->is_const())
         return wrong(2, wanted);
     if (is_int128(*result) || is_bool(*result))
         return not_yet("an overflow builtin into this type");

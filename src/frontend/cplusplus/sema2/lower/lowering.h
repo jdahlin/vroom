@@ -44,6 +44,8 @@ class Lowering
     void translation_unit();
 
   private:
+    /* [ext:gnu_asm_statements] (inline-assembly.cpp) */
+    friend class AssemblyLowering;
     /* [abi:calls]: how an argument or a result of a type is passed: a
        scalar, or an object of class type as the target classifies it */
     struct Passed {
@@ -221,11 +223,6 @@ class Lowering
     Optional<AssignmentState> assignment;
     /* the value the last compound assignment lowered read (E++'s) */
     Optional<codegen::gen::Value> last_old_left;
-    /* [ext:clang_vla] the stack as it was before the innermost block's
-       first variable length array, given back where the block ends */
-    Optional<codegen::gen::Value> block_stack;
-    /* ... an enclosing block's arrays are in scope */
-    bool enclosing_block_stack = false;
     /* the function being lowered may use popcnt */
     bool popcount_instruction = false;
     /* the function being lowered, and the names of its static locals so
@@ -248,19 +245,22 @@ class Lowering
     void implicit_member_body(const ImplicitMember &member);
     /* [stmt.jump]/2, [stmt.dcl]/2: the objects of automatic storage
        duration with a destructor to call, in the order made; a block
-       destroys back to its mark as it ends, a return all of them */
+       destroys back to its mark as it ends, a return all of them.
+       [ext:clang_vla]: a variable length array's is `at` the stack as it
+       was before it, `of` none */
     struct LiveObject {
-        Class of;
+        Optional<Class> of;
         codegen::gen::Value at;
     };
     OwnedArray<LiveObject> live;
     /* [stmt.break], [stmt.cont]: the enclosing loops and switches, the
-       innermost last: where each jumps, and the live objects' mark it
-       destroys back to */
+       innermost last: where each jumps, and the live objects' marks a
+       break and a continue destroy back to (the condition's variable is
+       between them) */
     struct JumpTarget {
         codegen::gen::Label break_to, continue_to;
         bool continues = false;
-        uint32_t mark = 0;
+        uint32_t break_mark = 0, mark = 0;
     };
     OwnedArray<JumpTarget> jump_targets;
     /* [stmt.switch]: the case labels of the switches being lowered, the
@@ -273,12 +273,49 @@ class Lowering
     uint32_t case_base = 0;
     /* the next of them to be placed */
     uint32_t case_next = 0;
+    /* the live objects where the innermost switch jumps */
+    uint32_t switch_mark = 0;
+    /* [stmt.label]: the block of a label of the function being lowered,
+       the one of that serial number, and the live objects there */
+    struct LoweredLabel {
+        uint32_t function = 0;
+        uint32_t mark = 0;
+        bool placed = false;
+        codegen::gen::Label at;
+        /* the code generator's, of one whose address is taken or an asm
+           goto names */
+        Optional<uint32_t> number;
+    };
+    Table<LabelIndex, LoweredLabel> labels;
+    uint32_t function_serial = 0;
+    /* [stmt.goto]: the jumps to labels not placed yet, each at the block
+       `at` with the live objects up to `mark` still to destroy */
+    struct PendingGoto {
+        Label to;
+        codegen::gen::Label at;
+        uint32_t mark = 0;
+    };
+    OwnedArray<PendingGoto> pending_gotos;
+    LoweredLabel &lowered_label(Label label);
+    Symbol label_symbol(Label label, Location at);
+    uint32_t label_number(Label label);
+    codegen::gen::Value
+    statement_expression(Expression e, codegen::gen::FunctionBuilder &b,
+                         Optional<codegen::gen::Value> into = none_value);
+    void place_label(Label label, codegen::gen::FunctionBuilder &b);
+    void goto_label(Label label, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value condition_value(Expression condition,
+                                        codegen::gen::FunctionBuilder &b);
+    void unreached_variables(Statement s, codegen::gen::FunctionBuilder &b);
+    void case_label(Statement s, codegen::gen::FunctionBuilder &b);
     void loop(Statement s, codegen::gen::FunctionBuilder &b);
     void switch_statement(Statement s, codegen::gen::FunctionBuilder &b);
     void jump_out(bool is_break, codegen::gen::FunctionBuilder &b);
     void destroy(Class c, codegen::gen::Value at,
                  codegen::gen::FunctionBuilder &b);
-    void destroy_live(uint32_t mark, codegen::gen::FunctionBuilder &b);
+    void destroy_live(uint32_t first, uint32_t last,
+                      codegen::gen::FunctionBuilder &b);
+    void end_scope(uint32_t mark, codegen::gen::FunctionBuilder &b);
     void end_full_expression(uint32_t mark, codegen::gen::FunctionBuilder &b);
     void initialize_aggregate(Expression aggregate, codegen::gen::Value at,
                               codegen::gen::FunctionBuilder &b);

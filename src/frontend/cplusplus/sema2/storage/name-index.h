@@ -19,11 +19,12 @@
 namespace cplusplus::sema2
 {
 
-class NameIndex
+/* `Declared`: the index of the first declaration of the name there */
+template <typename Declared> class RegionNames
 {
   public:
     /* the first declaration of `name` in `scope`, if any */
-    Optional<DeclarationIndex> first(ScopeIndex scope, Name name) const
+    Optional<Declared> first(ScopeIndex scope, Name name) const
     {
         if (slots.empty())
             return none_value;
@@ -38,7 +39,7 @@ class NameIndex
     }
     /* `declared` is the first declaration of `name` in `scope` (no other
        is there yet) */
-    void add(ScopeIndex scope, Name name, DeclarationIndex declared)
+    void add(ScopeIndex scope, Name name, Declared declared)
     {
         if ((used + 1) * 4 > slots.size() * 3)
             grow();
@@ -67,9 +68,9 @@ class NameIndex
   private:
     struct Slot {
         ScopeIndex scope;
-        uint32_t name;
+        uint32_t name = 0;
         /* none: an empty slot */
-        Optional<DeclarationIndex> first;
+        Optional<Declared> first;
     };
     static uint32_t hash(ScopeIndex scope, Name name)
     {
@@ -99,5 +100,8 @@ class NameIndex
     OwnedArray<Slot> slots;
     uint32_t used = 0;
 };
+using NameIndex = RegionNames<DeclarationIndex>;
+/* [stmt.label]/1: "Labels have their own name space" */
+using LabelNames = RegionNames<LabelIndex>;
 
 } // namespace cplusplus::sema2

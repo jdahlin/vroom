@@ -79,7 +79,7 @@ class Name
 
   private:
     friend class SourceReader;
-    friend class NameIndex;
+    template <typename Declared> friend class RegionNames;
     template <typename T> friend class cplusplus::Optional;
     Name() = default;
     static constexpr uint32_t constructor_bit = 0x80000000U;

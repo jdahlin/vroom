@@ -37,6 +37,15 @@ Evaluator::Flow Evaluator::selection(Statement s)
 {
     uint32_t mark = memory.top();
     Flow flow;
+    /* /1: "If the first substatement is reached via a label, the condition
+       is not evaluated and the second substatement is not executed." */
+    if (frame.seeking) {
+        flow = execute(s.then_statement());
+        if (frame.seeking)
+            if (auto second = s.else_statement())
+                flow = execute(*second);
+        return leave(mark, flow);
+    }
     if (auto init = s.init_statement())
         flow = execute(*init);
     if (flow.jump == Jump::None) {
@@ -51,14 +60,20 @@ Evaluator::Flow Evaluator::selection(Statement s)
     return leave(mark, flow);
 }
 
-/* [stmt.while], [stmt.do], [stmt.for] */
+/* [stmt.while], [stmt.do], [stmt.for]; one whose body holds the case label
+   sought begins there */
 Evaluator::Flow Evaluator::iteration(Statement s)
 {
     uint32_t mark = memory.top();
     Flow flow;
-    if (auto init = s.init_statement())
-        flow = execute(*init);
     bool test = s.kind() != StatementKind::Do;
+    if (frame.seeking) {
+        if (!holds_label(s.body()))
+            return {};
+        test = false;
+    } else if (auto init = s.init_statement())
+        flow = execute(*init);
+    auto declaration = s.condition_declaration();
     auto condition = s.loop_condition();
     auto increment = s.increment();
     Statement body = s.body();
@@ -66,8 +81,17 @@ Evaluator::Flow Evaluator::iteration(Statement s)
         /* (each iteration is a step, of an empty body too) */
         if (++steps > step_limit) {
             (void)out_of_steps();
+            failure.place = body.where();
             flow = failed();
             break;
+        }
+        /* [stmt.while]/2: "The variable created in the condition is
+           destroyed and created with each iteration of the loop." */
+        uint32_t iteration = memory.top();
+        if (test && declaration) {
+            flow = execute(*declaration);
+            if (flow.jump != Jump::None)
+                break;
         }
         if (test && condition) {
             Evaluated holds = full(*condition);
@@ -80,6 +104,9 @@ Evaluator::Flow Evaluator::iteration(Statement s)
         }
         test = true;
         flow = execute(body);
+        /* (the label is not in it) */
+        if (frame.seeking)
+            break;
         if (flow.jump == Jump::Break) {
             flow = {};
             break;
@@ -92,8 +119,19 @@ Evaluator::Flow Evaluator::iteration(Statement s)
                 !end_full_expression(temporaries, *increment))
                 flow = failed();
         }
+        flow = leave(iteration, flow);
     }
     return leave(mark, flow);
+}
+
+/* [ext.gnu]: low <= value <= high, of a type `is_signed` */
+static bool in_range(uint64_t value, uint64_t low, uint64_t high,
+                     bool is_signed)
+{
+    if (is_signed)
+        return static_cast<int64_t>(low) <= static_cast<int64_t>(value) &&
+               static_cast<int64_t>(value) <= static_cast<int64_t>(high);
+    return low <= value && value <= high;
 }
 
 /* [stmt.switch]/5: "control is passed to the statement following the
@@ -111,13 +149,19 @@ Evaluator::Flow Evaluator::switched(Statement s)
         } else {
             /* (a case label's value is of 64 bits) */
             bool whole = fits(condition.value, s.loop_condition()->type());
+            bool is_signed = true;
+            if (Type type = s.loop_condition()->type(); type.is_integral())
+                is_signed = context.is_signed(type.representation());
             Optional<Statement> matched;
             Optional<Statement> otherwise;
             auto visit = [&](Statement label) {
-                auto value = label.case_value();
-                if (!value)
+                if (label.is_default()) {
                     otherwise = label;
-                else if (*value == condition.value && whole)
+                    return;
+                }
+                uint64_t low = *label.case_value();
+                uint64_t high = label.case_last().value_or(low);
+                if (whole && in_range(condition.value, low, high, is_signed))
                     matched = label;
             };
             each_case(s.body(), visit);
@@ -144,7 +188,7 @@ Evaluator::Flow Evaluator::declare(Variable variable, Location at,
     if (variable.storage_duration() != StorageDuration::Automatic) {
         /* [expr.const]/5: a variable of static storage duration that is
            usable in constant expressions is one without its declaration's
-           execution ([ext:cxx23]: not before C++23) */
+           execution ([ext:clang_later_edition_features]: not before C++23) */
         if (variable.is_constexpr())
             return {};
         (void)unsupported(at, "expr.const",
@@ -206,40 +250,42 @@ Evaluator::Flow Evaluator::returned(Statement s)
 
 Evaluator::Flow Evaluator::execute(Statement s)
 {
-    /* (on the way to a case label: only the blocks and labels that may hold
-       it are entered; a declaration passed over has an object with no
-       value) */
-    if (frame.seeking && s.kind() != StatementKind::Compound &&
-        s.kind() != StatementKind::Case) {
-        if (s.kind() == StatementKind::Declaration)
-            for (Variable variable : s.variables()) {
-                Flow flow = declare(variable, s.where(), false);
-                if (flow.jump != Jump::None)
-                    return flow;
-            }
-        return {};
-    }
+    /* (on the way to a case label the statements that may hold it are
+       entered; a declaration passed over has an object with no value) */
     switch (s.kind()) {
     case StatementKind::Compound:
-        /* (a switch's body keeps the objects it passed over) */
-        if (frame.seeking) {
-            for (Statement inner : s.statements()) {
-                Flow flow = execute(inner);
-                if (flow.jump != Jump::None)
-                    return flow;
-            }
-            return {};
-        }
         return block(s);
     case StatementKind::Case:
         if (frame.seeking && *frame.seeking == s)
             frame.seeking = none_value;
         return execute(s.labeled());
+    case StatementKind::Label:
+    case StatementKind::LocalLabel:
+        return execute(s.labeled());
     default:
         break;
     }
+    if (frame.seeking)
+        switch (s.kind()) {
+        case StatementKind::If:
+            return selection(s);
+        case StatementKind::While:
+        case StatementKind::Do:
+        case StatementKind::For:
+            return iteration(s);
+        case StatementKind::Declaration:
+            for (Variable variable : s.variables()) {
+                Flow flow = declare(variable, s.where(), false);
+                if (flow.jump != Jump::None)
+                    return flow;
+            }
+            return {};
+        default:
+            return {};
+        }
     if (++steps > step_limit) {
         (void)out_of_steps();
+        failure.place = s.where();
         return failed();
     }
     switch (s.kind()) {
@@ -271,17 +317,80 @@ Evaluator::Flow Evaluator::execute(Statement s)
         return {.jump = Jump::Break};
     case StatementKind::Continue:
         return {.jump = Jump::Continue};
+    /* C++23's assume attribute: an assumption that would be false is
+       undefined behavior; one that has no value here is no constant
+       expression either ([impl.clang]) */
+    case StatementKind::Assume: {
+        uint32_t mark = memory.top();
+        Evaluated assumed = full(*s.operand());
+        if (!assumed)
+            return failed();
+        if (!assumed.value) {
+            (void)stated(*s.operand(), "assumption evaluated to false");
+            return failed();
+        }
+        return leave(mark, {});
+    }
     /* [dcl.attr.fallthrough]: a null statement; [dcl.pre]/6: it declares
        nothing */
     case StatementKind::Fallthrough:
     case StatementKind::StaticAssert:
         return {};
+    /* ([ext:clang_later_edition_features]) a goto statement is no part of a constant
+       expression */
+    case StatementKind::Goto:
+    /* ([dcl.constexpr]/3.3: nor is an asm-definition) */
+    case StatementKind::Assembly:
+    case StatementKind::ComputedGoto:
+        if (frame.call)
+            (void)stated(*frame.call,
+                         "subexpression not valid in a constant expression");
+        else
+            (void)unsupported(s.where(), "expr.const",
+                              "a goto in a constant evaluation");
+        return failed();
     default:
         break;
     }
     (void)unsupported(s.where(), "expr.const",
                       "the constant evaluation of this statement");
     return failed();
+}
+
+Evaluated Evaluator::statement_expression(Expression e, ConstantAddress into)
+{
+    uint32_t mark = memory.top();
+    Flow flow;
+    Optional<Statement> last;
+    for (Statement s : e.body().statements()) {
+        if (last)
+            flow = execute(*last);
+        if (flow.jump != Jump::None)
+            break;
+        last = s;
+    }
+    Evaluated result = value(0);
+    if (flow.jump == Jump::None && last) {
+        if (e.type().is_void())
+            flow = execute(*last);
+        else if (e.type().as_class()) {
+            if (!initialize(into, e.type(), *last->operand()))
+                flow = failed();
+        } else {
+            result = prvalue(*last->operand());
+            if (!result)
+                flow = failed();
+        }
+    }
+    uint64_t high = high_half;
+    flow = leave(mark, flow);
+    high_half = high;
+    if (flow.jump == Jump::Failed)
+        return {};
+    if (flow.jump != Jump::None)
+        return stated(e, "this use of statement expressions is not supported "
+                         "in a constant expression");
+    return result;
 }
 
 } // namespace cplusplus::sema2

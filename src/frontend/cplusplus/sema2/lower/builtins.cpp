@@ -13,7 +13,6 @@ namespace cplusplus::sema2
 {
 
 using codegen::gen::FunctionBuilder;
-using codegen::gen::Label;
 using codegen::gen::Place;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
@@ -937,10 +936,11 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
     case BuiltinId::Alloca:
         /* [ext:clang_vla]: a variable length array's end gives the stack
            back, a later alloca's block with it */
-        if (block_stack || enclosing_block_stack)
-            refuse(e.where(), "expr",
-                   "lowering __builtin_alloca where a variable length array "
-                   "is in scope");
+        for (const LiveObject &object : live)
+            if (!object.of)
+                refuse(e.where(), "expr",
+                       "lowering __builtin_alloca where a variable length "
+                       "array is in scope");
         return b.stack_allocate(values[0]);
     case BuiltinId::ThreadFence:
         b.fence();

@@ -425,6 +425,10 @@ class Substitution
     Analysed<Optional<Expression>> trapped(Expression pattern);
     Analysed<Statement> declaration_statement(Statement pattern);
     Analysed<Optional<Statement>> optional(Optional<Statement> pattern);
+    Analysed<Optional<Statement>> substatement(Optional<Statement> pattern,
+                                               ScopeEntry entry);
+    Analysed<Optional<Expression>> case_constant(Optional<Expression> pattern);
+    Analysed<Statement> range_for(Statement pattern);
     Analysed<Optional<Expression>> optional(Optional<Expression> pattern);
 };
 

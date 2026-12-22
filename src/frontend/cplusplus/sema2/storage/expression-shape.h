@@ -50,6 +50,8 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::SizeOf:
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::UnresolvedName:
+    case ExpressionKind::StatementExpression:
+    case ExpressionKind::LabelAddress:
         break;
     case ExpressionKind::Name:
         shape.declaration = p.name.declaration;

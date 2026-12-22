@@ -126,6 +126,9 @@ class SourceReader
        i-th of those units */
     FundamentalType string_literal_type(SyntaxElement literal) const;
     StringUnits string_literal_units(SyntaxElement literal) const;
+    /* the characters of an ordinary string-literal, escape sequences
+       decoded, appended to `out` */
+    void characters(StringUnits units, common::Buffer *out) const;
     uint32_t code_unit(StringUnits units, uint32_t i) const;
     /* the payload __builtin_nan's string gives, an integer as strtoull
        reads it; none: another string, the C library's to read */

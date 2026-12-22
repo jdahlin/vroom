@@ -41,6 +41,7 @@ ConstantExpressionRules::evaluate(Expression prvalue, Report report)
 
 bool ConstantExpressionRules::probe(Expression operand)
 {
+    failed = none_value;
     EvaluationResult result = evaluator.probe_operand(operand);
     refused = refused || result.status == EvaluationStatus::Unsupported;
     return result.status == EvaluationStatus::Value;
@@ -59,6 +60,59 @@ void ConstantExpressionRules::explain(Expression prvalue,
     note(failure, declared);
 }
 
+/* the note of a failure where clang puts it, then the calls it is in */
+template <typename... Arguments>
+void ConstantExpressionRules::note_at(const EvaluationResult &result,
+                                      const char *pattern,
+                                      const Arguments &...arguments)
+{
+    context.note(result.place.value_or(result.at->where()), pattern,
+                 arguments...);
+    note_calls();
+}
+
+/* clang's backtrace: ten calls, the innermost and the outermost five */
+void ConstantExpressionRules::note_calls()
+{
+    static constexpr uint32_t half = 5;
+    auto calls = evaluator.traced_calls();
+    uint32_t count = calls.size();
+    for (uint32_t i = 0; i < count; i++) {
+        const Evaluator::TracedCall &traced = calls[i];
+        if (i == half && count > 2 * half) {
+            uint32_t skipped = count - 2 * half;
+            context.note(traced.call.where(),
+                         "(skipping {} calls in backtrace; use "
+                         "-fconstexpr-backtrace-limit=0 to see all)",
+                         common::Int128{skipped});
+            i += skipped - 1;
+            continue;
+        }
+        if (!traced.spelled)
+            continue;
+        DiagnosticText text;
+        context.format(text, "in call to '{}(", traced.function.name());
+        auto parameter = traced.function.definition_parameters().begin();
+        for (uint32_t n = 0; n < traced.count; n++, ++parameter) {
+            if (n)
+                text.append(", ");
+            Type type = (*parameter).type;
+            uint64_t value = evaluator.traced_value(traced.first + n);
+            if (type.fundamental_type() != FundamentalType::Bool)
+                context.format(text, "{}",
+                               ModelInteger{.value = value,
+                                            .is_signed = context.is_signed(
+                                                type.representation())});
+            else if (value)
+                text.append("true");
+            else
+                text.append("false");
+        }
+        text.append(")'");
+        context.note(traced.call.where(), text.text());
+    }
+}
+
 /* clang's notes of why an evaluation has no value */
 void ConstantExpressionRules::note(const EvaluationResult &result,
                                    Optional<Type> declared)
@@ -73,10 +127,10 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
         note_read(result, "initializer of '{}' is unknown");
         return;
     case Violation::OutsideLifetime:
-        context.note(result.at->where(),
-                     "read of object outside its lifetime is not "
-                     "allowed in a {}",
-                     "constant expression");
+        note_at(result,
+                "read of object outside its lifetime is not "
+                "allowed in a {}",
+                "constant expression");
         if (result.variable)
             context.note(result.variable->where(), "declared here");
         return;
@@ -84,10 +138,10 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
         note_read(result, "initializer of '{}' is not a constant expression");
         return;
     case Violation::Modification:
-        context.note(result.at->where(),
-                     "a constant expression cannot modify an object "
-                     "that is visible outside that {}",
-                     "expression");
+        note_at(result,
+                "a constant expression cannot modify an object "
+                "that is visible outside that {}",
+                "expression");
         return;
     case Violation::ReinterpretCast:
         if (result.at->written_cast() == WrittenCast::Reinterpret)
@@ -110,10 +164,10 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
         const char *kind = "function";
         if (result.function->is_constructor())
             kind = "constructor";
-        context.note(result.at->where(),
-                     "non-constexpr {} '{}' cannot be used in a constant "
-                     "expression",
-                     kind, result.function->name());
+        note_at(result,
+                "non-constexpr {} '{}' cannot be used in a constant "
+                "expression",
+                kind, result.function->name());
         context.note(result.function->where(), "declared here");
         return;
     }
@@ -122,51 +176,77 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
         bool from_signed =
             context.is_signed(result.at->operand().type().representation());
         bool range_signed = type.as_enumeration()->has_signed_values();
-        context.note(
-            result.at->where(),
-            "integer value {} is outside the valid range of values "
-            "[{}, {}] for the enumeration type '{}'",
-            ModelInteger{.value = result.operand, .is_signed = from_signed},
-            ModelInteger{.value = result.low, .is_signed = range_signed},
-            ModelInteger{.value = result.high, .is_signed = range_signed},
-            type);
+        note_at(result,
+                "integer value {} is outside the valid range of values "
+                "[{}, {}] for the enumeration type '{}'",
+                ModelInteger{.value = result.operand, .is_signed = from_signed},
+                ModelInteger{.value = result.low, .is_signed = range_signed},
+                ModelInteger{.value = result.high, .is_signed = range_signed},
+                type);
         return;
     }
     case Violation::UndefinedFunction:
-        context.note(result.at->where(),
-                     "undefined function '{}' cannot be used in a constant "
-                     "expression",
-                     result.function->name());
+        note_at(result,
+                "undefined function '{}' cannot be used in a constant "
+                "expression",
+                result.function->name());
         context.note(result.function->where(), "declared here");
         return;
     case Violation::Stated:
-        context.note(result.at->where(), "{}", result.what);
+        note_at(result, "{}", result.what);
+        return;
+    case Violation::StatedOfType:
+        note_at(result, result.what, result.at->type());
+        return;
+    case Violation::Uninitialized:
+        note_at(result, "read of uninitialized object is not allowed in a {}",
+                "constant expression");
+        if (result.variable)
+            context.note(result.variable->where(), "declared here");
+        return;
+    case Violation::MutableMember:
+        note_at(result,
+                "read of mutable member '{}' is not allowed in a constant "
+                "expression",
+                result.member->name());
+        context.note(result.member->where(), "declared here");
+        return;
+    case Violation::InactiveMember:
+        if (result.active)
+            note_at(result,
+                    "read of member '{}' of union with active member '{}' is "
+                    "not allowed in a constant expression",
+                    result.member->name(), result.active->name());
+        else
+            note_at(result,
+                    "read of member '{}' of union with no active member is "
+                    "not allowed in a constant expression",
+                    result.member->name());
         return;
     case Violation::ElementRange: {
         const char *plural = "s";
         if (result.high == 1)
             plural = "";
-        context.note(result.at->where(),
-                     "cannot refer to element {} of array of {} element{} in "
-                     "a constant expression",
-                     ModelInteger{.value = result.operand, .is_signed = true},
-                     ModelInteger{.value = result.high, .is_signed = false},
-                     plural);
+        note_at(result,
+                "cannot refer to element {} of array of {} element{} in "
+                "a constant expression",
+                ModelInteger{.value = result.operand, .is_signed = true},
+                ModelInteger{.value = result.high, .is_signed = false}, plural);
         return;
     }
     case Violation::PointerToVariable:
         note_read(result, "pointer to '{}' is not a constant expression");
         return;
     case Violation::DepthExceeded:
-        context.note(result.at->where(),
-                     "constexpr evaluation exceeded maximum depth of {} calls",
-                     common::Int128{512});
+        note_at(result,
+                "constexpr evaluation exceeded maximum depth of {} calls",
+                common::Int128{512});
         return;
     case Violation::StepsExceeded:
-        context.note(result.at->where(),
-                     "constexpr evaluation hit maximum step limit; possible "
-                     "infinite {}?",
-                     "loop");
+        note_at(result,
+                "constexpr evaluation hit maximum step limit; possible "
+                "infinite {}?",
+                "loop");
         return;
     case Violation::Operation:
         note_fault(result, declared);
@@ -179,26 +259,25 @@ void ConstantExpressionRules::note_fault(const EvaluationResult &result,
                                          Optional<Type> declared)
 {
     Expression operation = *result.at;
-    Location at = operation.where();
     switch (result.operation.fault) {
     case OperationFault::DivisionByZero:
-        context.note(at, "division by zero");
+        note_at(result, "division by zero");
         return;
     case OperationFault::Overflow:
-        context.note(at,
-                     "value {} is outside the range of representable values "
-                     "of type '{}'",
-                     result.operation.exact, operation.type());
+        note_at(result,
+                "value {} is outside the range of representable values "
+                "of type '{}'",
+                result.operation.exact, operation.type());
         return;
     case OperationFault::ShiftCountNegative:
-        context.note(at, "negative shift count {}",
-                     ModelInteger{.value = result.operand, .is_signed = true});
+        note_at(result, "negative shift count {}",
+                ModelInteger{.value = result.operand, .is_signed = true});
         return;
     case OperationFault::ShiftCountTooLarge: {
         Type left = operation.left().type();
-        context.note(at, "shift count {} >= width of type '{}' ({} bits)",
-                     common::Int128{result.operand}, left,
-                     common::Int128{context.width(left.representation())});
+        note_at(result, "shift count {} >= width of type '{}' ({} bits)",
+                common::Int128{result.operand}, left,
+                common::Int128{context.width(left.representation())});
         return;
     }
     /* (a conversion's: the operand's value, the type the declared one's,
@@ -209,17 +288,16 @@ void ConstantExpressionRules::note_fault(const EvaluationResult &result,
         Type shown = operation.type();
         if (declared && !operation.is_explicit())
             shown = *declared;
-        context.note(
-            at,
-            "value {} is outside the range of representable values "
-            "of type '{}'",
-            FloatingValue{.value = std::bit_cast<double>(result.operand),
-                          .digits = note_digits(from)},
-            shown);
+        note_at(result,
+                "value {} is outside the range of representable values "
+                "of type '{}'",
+                FloatingValue{.value = std::bit_cast<double>(result.operand),
+                              .digits = note_digits(from)},
+                shown);
         return;
     }
     case OperationFault::NotANumber:
-        context.note(at, "floating point arithmetic produces a NaN");
+        note_at(result, "floating point arithmetic produces a NaN");
         return;
     case OperationFault::None:
     case OperationFault::NotModelled:
@@ -230,7 +308,7 @@ void ConstantExpressionRules::note_fault(const EvaluationResult &result,
 void ConstantExpressionRules::note_read(const EvaluationResult &result,
                                         const char *pattern)
 {
-    context.note(result.at->where(), pattern, result.variable->name());
+    note_at(result, pattern, result.variable->name());
     context.note(result.variable->where(), "declared here");
 }
 
@@ -240,10 +318,10 @@ void ConstantExpressionRules::note_not_constant(const EvaluationResult &result)
 {
     Variable variable = *result.variable;
     if (variable.type().is_volatile()) {
-        context.note(result.at->where(),
-                     "read of volatile-qualified type '{}' is not allowed in "
-                     "a constant expression",
-                     variable.type());
+        note_at(result,
+                "read of volatile-qualified type '{}' is not allowed in "
+                "a constant expression",
+                variable.type());
         return;
     }
     if (variable.scope().kind() == ScopeKind::FunctionParameters) {
@@ -251,8 +329,15 @@ void ConstantExpressionRules::note_not_constant(const EvaluationResult &result)
                           "be used in a constant expression");
         return;
     }
-    note_read(result, "read of non-const variable '{}' is not allowed in a "
-                      "constant expression");
+    /* ([expr.const]/3: const makes only an integral or enumeration type's
+       usable) */
+    Type type = variable.type();
+    if (type.is_integral() || type.is_enumeration())
+        note_read(result, "read of non-const variable '{}' is not allowed in "
+                          "a constant expression");
+    else
+        note_read(result, "read of non-constexpr variable '{}' is not "
+                          "allowed in a constant expression");
 }
 
 Checked ConstantExpressionRules::definition(Function f, Statement body)
@@ -260,8 +345,8 @@ Checked ConstantExpressionRules::definition(Function f, Statement body)
     /* (a template's: each specialization's own) */
     if (f.scope().is_templated())
         return done;
-    Evaluator once(context, EvaluationPurpose::Language);
-    EvaluationResult result = once.definition(f, body);
+    failed = none_value;
+    EvaluationResult result = evaluator.definition(f, body);
     switch (result.violation) {
     /* (a later declaration, or a larger limit, can make it constant) */
     case Violation::None:
@@ -276,6 +361,10 @@ Checked ConstantExpressionRules::definition(Function f, Statement body)
     case Violation::Stated:
     case Violation::ReinterpretCast:
     case Violation::CastFromVoid:
+    case Violation::StatedOfType:
+    case Violation::Uninitialized:
+    case Violation::MutableMember:
+    case Violation::InactiveMember:
     case Violation::NonConstantVariable:
     case Violation::Modification:
     case Violation::NonConstexprCall:
@@ -298,7 +387,8 @@ ConstantExpressionRules::immediate(Location place, Expression call, Function f)
     /* /13: a subexpression of an immediate function context is none; a
        dependent one is made again at instantiation ([temp.inst]) */
     auto enclosing = context.enclosing_function();
-    if (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval)
+    if (context.nesting.immediate ||
+        (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval))
         return call;
     if (call.is_value_dependent())
         return call;
@@ -330,6 +420,7 @@ ConstantExpressionRules::invoked(Location place, Expression call, Function f)
     /* (an unevaluated operand is not invoked) */
     if (context.unevaluated)
         return call;
+    failed = none_value;
     EvaluationResult result = evaluator.evaluate_result(call);
     if (result.status == EvaluationStatus::Value) {
         Type type = call.type();
@@ -386,6 +477,7 @@ Checked ConstantExpressionRules::default_initialized(DataMember member,
             continue;
         pending.reported = true;
         Expression call = context.expression(pending.call);
+        failed = none_value;
         EvaluationResult result = evaluator.evaluate_result(call);
         return not_constant(call.where(), call.called(), result);
     }
@@ -422,7 +514,8 @@ Checked ConstantExpressionRules::addressed(Location at, Expression named)
     if (!f || f->constexpr_kind() != ConstexprKind::Consteval)
         return done;
     auto enclosing = context.enclosing_function();
-    if (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval)
+    if (context.nesting.immediate ||
+        (enclosing && enclosing->constexpr_kind() == ConstexprKind::Consteval))
         return done;
     if (escalates(context.enclosing_function()))
         return done;

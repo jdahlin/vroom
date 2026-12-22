@@ -185,6 +185,9 @@ void Lowering::initialize_object(Expression initializer, Value at,
         copy_constant(static_cast<uint32_t>(initializer.constant()), at,
                       initializer.where(), b);
         return;
+    case ExpressionKind::StatementExpression:
+        (void)statement_expression(initializer, b, at);
+        return;
     case ExpressionKind::LvalueToRvalue: {
         Value from = address(initializer.operand(), b);
         b.copy(at, layout.alignment, from, layout.alignment, layout.size);

@@ -75,6 +75,13 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
             named = *specified;
             continue;
         }
+        if (specifier.is(SyntaxKind::GnuTypeofSpecifier)) {
+            auto specified = typeof_specifier(specifier);
+            if (!specified)
+                return specified.failure();
+            named = *specified;
+            continue;
+        }
         if (specifier.is_node()) {
             auto specified = DeclSpecifier(specifier).visit(Overloaded{
                 [&](DeclSpecifier s) -> Analysed<Type> {
@@ -366,6 +373,8 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
         return qualified_type_name(SimpleTypeName(written));
     if (written.is_node() && DecltypeSpecifier::accepts(written.kind()))
         return decltype_specifier(DecltypeSpecifier(written));
+    if (written.is(SyntaxKind::GnuTypeofSpecifier))
+        return typeof_specifier(written);
     if (written.is_node() && SimpleTemplateId::accepts(written.kind()))
         return template_id_type(SimpleTemplateId(written));
     if (written.is_node() && ClangTypeTransformation::accepts(written.kind()))

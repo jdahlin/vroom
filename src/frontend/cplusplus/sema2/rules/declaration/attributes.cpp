@@ -111,6 +111,9 @@ constexpr auto rules = std::to_array<AttributeRule>({
     rule("unlikely", AttributeMeaning::Hint, standard,
          subject_bit(AttributeSubject::Statement), "statements",
          "dcl.attr.likelihood"),
+    rule("assume", AttributeMeaning::Assume, standard | vendor,
+         subject_bit(AttributeSubject::Statement), "empty statements",
+         "ext:clang_later_edition_features"),
     rule("visibility", AttributeMeaning::Visibility, vendor, anything, "",
          "ext:gnu_attributes"),
     rule("abi_tag", AttributeMeaning::AbiTag, vendor, anything, "",
@@ -269,6 +272,11 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Hint:
     case AttributeMeaning::Fallthrough:
         return done;
+    /* (a statement's: attributed-statement.cpp) */
+    case AttributeMeaning::Assume:
+        if (subject == AttributeSubject::Statement)
+            return done;
+        return misplaced(context, a, r, named.text(), subject);
     /* GCC's visibility ("default"): a symbol's default visibility */
     case AttributeMeaning::Visibility: {
         SyntaxElement only = syntax::attribute_only_argument(a.arguments);
