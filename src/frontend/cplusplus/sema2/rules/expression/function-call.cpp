@@ -59,7 +59,7 @@ ExpressionRules::postfix_operation(PostfixOperation written)
             auto looked_up = NameLookup(context).unqualified(
                 context.name(call.callee()), call.callee());
             if (!looked_up)
-                return looked_up.failure();
+                return also_items(looked_up.failure(), call.arguments());
             if (auto named = looked_up->first();
                 named &&
                 (named->as_enumeration() || named->as_type_alias() ||
@@ -83,7 +83,7 @@ ExpressionRules::postfix_operation(PostfixOperation written)
             auto looked_up =
                 NameLookup(context).unqualified(context.name(id), id);
             if (!looked_up)
-                return looked_up.failure();
+                return also_items(looked_up.failure(), call.arguments());
             if (auto named = looked_up->first())
                 if (auto of = injected_template(*named);
                     of && (of->templated() == DeclarationKind::Class ||
@@ -126,11 +126,14 @@ ExpressionRules::subscript_operation(PostfixOperation at,
         return context.not_yet(written.bracket(), "expr.sub",
                                "a subscript of other than one expression");
     auto array = expression(written.operand());
-    if (!array)
+    if (!array && context.is_trapping())
         return array.failure();
     auto subscript = expression(index);
-    if (!subscript)
-        return subscript.failure();
+    Failures failures;
+    failures.add(array);
+    failures.add(subscript);
+    if (failures)
+        return failures.failed();
     if (auto dependent = dependent_operation(at, DependentForm::Subscript, 0,
                                              *array, *subscript))
         return *dependent;
@@ -403,12 +406,12 @@ ExpressionRules::function_call(PostfixOperationCall written)
         if (auto access = PostfixOperation(name_written).member_access()) {
             auto destroyed = destructor_call(written, access);
             if (!destroyed)
-                return destroyed.failure();
+                return also_items(destroyed.failure(), written.arguments());
             if (*destroyed)
                 return **destroyed;
             auto looked_up = member_lookup(access);
             if (!looked_up)
-                return looked_up.failure();
+                return also_items(looked_up.failure(), written.arguments());
             member = *looked_up;
         }
     ScratchFrame<Expression> arguments(context.scratch);
@@ -790,25 +793,54 @@ Checked ExpressionRules::call_arguments(
     ScratchFrame<Expression> *out)
 {
     /* (every argument's errors, not the first one's alone) */
-    Checked result = done;
+    Failures failures;
     for (SyntaxElement argument : written_arguments) {
         /* [temp.variadic]/5: of the argument before it */
         if (argument.is(PreprocessingOpOrPunc::Ellipsis)) {
-            if (!result)
+            if (failures)
                 continue;
             auto expansion = pack_expansion(argument, out->back());
-            if (!expansion)
-                return expansion.failure();
-            out->set(out->size() - 1, *expansion);
+            if (expansion)
+                out->set(out->size() - 1, *expansion);
+            failures.add(expansion);
             continue;
         }
         auto analysed = InitializationRules(context).clause(argument);
         if (analysed)
             out->append(*analysed);
-        else if (result)
-            result = analysed.failure();
+        failures.add(analysed);
     }
-    return result;
+    if (failures)
+        return failures.failed();
+    return done;
+}
+
+Failed ExpressionRules::also(Failed failed, SyntaxElement clause)
+{
+    Failures failures;
+    failures.add(failed);
+    if (!context.is_trapping())
+        failures.add(InitializationRules(context).clause(clause));
+    return failures.failed();
+}
+
+Failed ExpressionRules::also_each(Failed failed,
+                                  const ScratchFrame<SyntaxElement> &items)
+{
+    Failures failures;
+    failures.add(failed);
+    if (!context.is_trapping()) {
+        ScratchFrame<Expression> arguments(context.scratch);
+        failures.add(call_arguments(items, &arguments));
+    }
+    return failures.failed();
+}
+
+Failed ExpressionRules::also_items(Failed failed, SyntaxElement list)
+{
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    syntax::expression_list_items(list, &items);
+    return also_each(failed, items);
 }
 
 /* [temp.arg.explicit]/3: a template-id's arguments `specified` read for
@@ -1351,15 +1383,25 @@ Analysed<bool> ExpressionRules::pass_arguments(
                   .written = callee,
                   .place = place});
     uint32_t at = 0;
+    /* each parameter's initialization is independent of the others' */
+    Failures failures;
     for (; at < parameters.size(); at++) {
         /* (overload resolution chose it: the rest are defaulted) */
         if (at >= arguments.size()) {
             auto given = default_argument_of(*called, at);
-            if (!given)
-                return given.failure();
+            if (!given) {
+                if (context.is_trapping())
+                    return given.failure();
+                failures.add(given);
+                continue;
+            }
             auto value = initialization.copy_initialize(parameters[at], *given);
-            if (!value)
-                return value.failure();
+            if (!value) {
+                if (context.is_trapping())
+                    return value.failure();
+                failures.add(value);
+                continue;
+            }
             converted->append(*value);
             continue;
         }
@@ -1368,23 +1410,37 @@ Analysed<bool> ExpressionRules::pass_arguments(
         if (chosen.empty()) {
             auto value =
                 initialization.copy_initialize(parameters[at], arguments[at]);
-            if (!value)
-                return value.failure();
+            if (!value) {
+                if (context.is_trapping())
+                    return value.failure();
+                failures.add(value);
+                continue;
+            }
             converted->append(*value);
             continue;
         }
         auto value = initialization.convert_argument(
             parameters[at], arguments[at], chosen[first + at]);
-        if (!value)
-            return value.failure();
+        if (!value) {
+            if (context.is_trapping())
+                return value.failure();
+            failures.add(value);
+            continue;
+        }
         converted->append(*value);
     }
     for (; at < arguments.size(); at++) {
         auto value = ellipsis_argument(place, arguments[at]);
-        if (!value)
-            return value.failure();
+        if (!value) {
+            if (context.is_trapping())
+                return value.failure();
+            failures.add(value);
+            continue;
+        }
         converted->append(*value);
     }
+    if (failures)
+        return failures.failed();
     return true;
 }
 

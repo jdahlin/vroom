@@ -95,24 +95,26 @@ Analysed<Expression> InitializationRules::braced_list(BracedInitList list)
     ScratchFrame<syntax::ListClause> written(context.scratch);
     syntax::list_clauses(SyntaxRef(list), &written);
     ScratchFrame<Expression> clauses(context.scratch);
+    /* the clauses are independent of each other */
+    Failures failures;
     for (syntax::ListClause one : written) {
         auto value = clause(one.item);
-        if (!value)
-            return value.failure();
         /* [temp.variadic]/5 */
-        if (one.expansion) {
+        if (value && one.expansion)
             value =
                 ExpressionRules(context).pack_expansion(one.expansion, *value);
-            if (!value)
-                return value.failure();
-        }
-        if (one.designation) {
+        if (value && one.designation)
             value = designated_clause(one.designation, *value);
-            if (!value)
-                return value.failure();
+        if (value) {
+            clauses.append(*value);
+            continue;
         }
-        clauses.append(*value);
+        if (context.is_trapping())
+            return value.failure();
+        failures.add(value);
     }
+    if (failures)
+        return failures.failed();
     return new (context) BracedListNode(list, clauses);
 }
 

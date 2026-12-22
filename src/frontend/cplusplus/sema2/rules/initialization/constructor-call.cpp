@@ -318,34 +318,52 @@ Analysed<Expression> InitializationRules::constructor_call(
                   .from_list = list_arguments});
     initialization.tried = tried;
     ScratchFrame<Expression> converted(context.scratch);
+    /* each parameter's initialization is independent of the others' */
+    Failures failures;
+    uint32_t parameters = 0;
     for (auto [i, parameter] :
          std::views::zip(std::views::iota(0u), constructor.parameters())) {
         /* [dcl.fct.default]/1: the rest are default arguments */
         bool given = i < arguments.size();
+        parameters++;
         Analysed<Expression> value = Failed{Failure::Diagnosed};
         if (given)
             value = arguments[i];
         else
             value =
                 ExpressionRules(context).default_argument_of(constructor, i);
-        if (!value)
-            return value.failure();
+        if (!value) {
+            if (context.is_trapping())
+                return value.failure();
+            failures.add(value);
+            continue;
+        }
         if (sequences.empty() || !given)
             value = initialization.copy_initialize(parameter.type, *value);
         else
             value = initialization.convert_argument(parameter.type,
                                                     arguments[i], sequences[i]);
-        if (!value)
-            return value.failure();
+        if (!value) {
+            if (context.is_trapping())
+                return value.failure();
+            failures.add(value);
+            continue;
+        }
         converted.append(*value);
     }
-    for (uint32_t i = converted.size(); i < arguments.size(); i++) {
+    for (uint32_t i = parameters; i < arguments.size(); i++) {
         auto value =
             ExpressionRules(context).ellipsis_argument(at, arguments[i]);
-        if (!value)
-            return value.failure();
+        if (!value) {
+            if (context.is_trapping())
+                return value.failure();
+            failures.add(value);
+            continue;
+        }
         converted.append(*value);
     }
+    if (failures)
+        return failures.failed();
     if (constructor.is_defaulted() && constructor.parameters().empty() &&
         context.unevaluated == 0)
         if (Checked used = use_default_constructor(c, at); !used)

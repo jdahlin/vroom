@@ -507,19 +507,31 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
     /* (not on the scratch stack: analysing the trait grows it) */
     OwnedArray<Type> types;
     DeclarationRules declarations(context);
+    /* each type is analysed whatever another's was */
+    Failures failures;
     for (uint32_t i = 0; i < arguments; i++) {
+        if (failures && context.is_trapping())
+            break;
         SyntaxElement id = syntax::trait_argument_type_id(argument[i]);
-        if (!id)
-            return context.not_yet(argument[i], "ext:clang_type_traits",
-                                   "a type trait of an expression");
+        if (!id) {
+            failures.add(context.not_yet(argument[i], "ext:clang_type_traits",
+                                         "a type trait of an expression"));
+            continue;
+        }
         auto type = declarations.type_id(id);
+        failures.add(type);
         if (!type)
-            return type.failure();
-        if (auto array = type->as_array(); array && array->is_variable())
-            return context.not_yet(id, "ext:clang_vla",
-                                   "a type trait of a variable length array");
+            continue;
+        if (auto array = type->as_array(); array && array->is_variable()) {
+            failures.add(
+                context.not_yet(id, "ext:clang_vla",
+                                "a type trait of a variable length array"));
+            continue;
+        }
         types.append(*type);
     }
+    if (failures)
+        return failures.failed();
     return trait_value(context.location(keyword), *trait,
                        {types.data(), types.size()});
 }

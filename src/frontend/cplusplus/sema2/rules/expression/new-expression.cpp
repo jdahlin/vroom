@@ -130,8 +130,14 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
         else
             named = declarations.new_parenthesized_type(syntax_parts.type_id);
     }
-    if (!named)
-        return named.failure();
+    if (!named) {
+        ScratchFrame<SyntaxElement> rest(context.scratch);
+        if (syntax_parts.placement)
+            syntax::parenthesized_items(syntax_parts.placement, &rest);
+        if (syntax_parts.parenthesized)
+            syntax::parenthesized_items(syntax_parts.parenthesized, &rest);
+        return also_each(named.failure(), rest);
+    }
     NewParts parts{.written = written,
                    .at = context.location(SyntaxElement(written)),
                    .global = syntax_parts.global,
@@ -160,8 +166,12 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
     if (syntax_parts.placement)
         syntax::parenthesized_items(syntax_parts.placement, &items);
     ScratchFrame<Expression> placement(context.scratch);
-    if (Checked analysed = call_arguments(items, &placement); !analysed)
-        return analysed.failure();
+    if (Checked analysed = call_arguments(items, &placement); !analysed) {
+        ScratchFrame<SyntaxElement> rest(context.scratch);
+        if (syntax_parts.parenthesized)
+            syntax::parenthesized_items(syntax_parts.parenthesized, &rest);
+        return also_each(analysed.failure(), rest);
+    }
     if (placement.size() > UINT8_MAX)
         return context.not_yet(written, "expr.new",
                                "a new-placement of so many arguments");
