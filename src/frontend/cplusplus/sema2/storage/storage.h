@@ -986,6 +986,8 @@ struct Storage {
         uint16_t builtin = 0;
         /* Function::header_instruction */
         X86Operation header_instruction = X86Operation::None;
+        /* Function::library_builtin, of a declaration */
+        BuiltinId library_builtin = BuiltinId::None;
         bool inline_ : 1 = false;
         bool static_member : 1 = false;
         /* [dcl.fct.spec]/3: a constructor declared explicit */

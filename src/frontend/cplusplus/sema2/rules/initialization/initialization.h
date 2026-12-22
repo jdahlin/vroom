@@ -91,6 +91,7 @@ class InitializationRules
     }
     /* where a diagnostic of the entity is: of one no declaration names (an
        operand, a parameter bound), the initializer */
+    Failed unbound_reference(Type t1, Expression initializer, bool related);
     Location entity_place(Expression initializer) const
     {
         if (entity.written)

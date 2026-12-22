@@ -40,8 +40,10 @@ bool Lowering::trivially_destructible(Type type)
     bool trivial = true;
     for (Declaration d : c->members()) {
         auto member = d.as_data_member();
-        if (member)
-            trivial = trivial && trivially_destructible(member->type());
+        if (member && !trivially_destructible(member->type())) {
+            trivial = false;
+            break;
+        }
     }
     return trivial;
 }

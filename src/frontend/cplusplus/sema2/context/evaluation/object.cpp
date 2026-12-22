@@ -609,7 +609,6 @@ static Optional<Expression> captured_by_reference(Expression named)
     return none_value;
 }
 
-/* [basic.lval]/1.1: the object or function a glvalue determines */
 Evaluated Evaluator::share_common(Expression conditional)
 {
     auto operand = conditional.common_operand();
@@ -628,6 +627,7 @@ Evaluated Evaluator::share_common(Expression conditional)
     return made;
 }
 
+/* [basic.lval]/1.1: the object or function a glvalue determines */
 Evaluated Evaluator::locate(Expression glvalue, bool extend)
 {
     if (common && common->operand == glvalue)

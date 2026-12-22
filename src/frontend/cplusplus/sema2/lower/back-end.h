@@ -152,8 +152,6 @@ class BackEnd
     /* -finstrument-functions, -ftrivial-auto-var-init=zero */
     bool instruments_functions() const;
     bool zeroes_variables() const;
-    /* memcpy by its plain name is the builtin (no -fno-builtin) */
-    bool builtin_memcpy() const;
     /* the personality routine, __cxa_begin_catch and std::terminate */
     struct ExceptionSymbols {
         Symbol personality, begin_catch, terminate;

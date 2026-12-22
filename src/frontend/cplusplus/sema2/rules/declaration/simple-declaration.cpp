@@ -755,11 +755,33 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
         const char *spelled = context.spelling(name, &length);
         declared.mark_header_instruction(
             context, x86_header_operation({spelled, length}, declared));
+        if (std::string_view(spelled, length) == "memcpy" &&
+            context.builtin_memcpy() && is_memcpy(declared))
+            declared.mark_library_builtin(context, BuiltinId::MemCpy);
     }
     if (Checked merged = merge_default_arguments(declared, meaning.parameters);
         !merged)
         return merged.failure();
     return declared;
+}
+
+/* [ext:gnu_library_builtins]: of the C library's signature, void
+   *(void *, const void *, size_t) */
+bool DeclarationRules::is_memcpy(Function declared)
+{
+    ParameterList parameters = declared.parameters();
+    if (parameters.size() != 3 || parameters.variadic())
+        return false;
+    Type pointer = context.pointer_to(Type::fundamental(FundamentalType::Void));
+    Type source = context.pointer_to(context.qualified(
+        Type::fundamental(FundamentalType::Void), {.const_ = true}));
+    const std::array<Type, 3> wanted = {pointer, source,
+                                        Type::fundamental(context.size_type())};
+    uint32_t i = 0;
+    bool same = declared.return_type() == pointer;
+    for (Parameter parameter : parameters)
+        same = parameter.type.unqualified() == wanted[i++] && same;
+    return same;
 }
 
 Checked DeclarationRules::merge_default_arguments(Function function,

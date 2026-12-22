@@ -1438,19 +1438,12 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     }
 }
 
-/* [expr.call]: a call of a function, named or through a pointer, whose
-   parameters and result are scalars: the result's value, if it has one */
 /* [ext:gnu_library_builtins] memcpy of a small constant size is the copy:
    no call, so no address of a local leaves the function */
 Optional<Value> Lowering::library_copy(Expression e, FunctionBuilder &b)
 {
-    Function f = e.called();
-    const auto &names = context.library_names();
-    bool plain = f.name() == names.memcpy_ && f.has_c_language_linkage() &&
-                 !f.body() && back_end.builtin_memcpy();
-    if (!plain && !(f.name() == names.builtin_memcpy))
-        return none_value;
-    if (e.argument_count() != 3)
+    if (e.called().library_builtin() != BuiltinId::MemCpy ||
+        e.argument_count() != 3)
         return none_value;
     Optional<int64_t> size = constant(e.argument(2));
     if (!size || *size < 0 || *size > 64)
@@ -1461,6 +1454,8 @@ Optional<Value> Lowering::library_copy(Expression e, FunctionBuilder &b)
     return to;
 }
 
+/* [expr.call]: a call of a function, named or through a pointer, whose
+   parameters and result are scalars: the result's value, if it has one */
 Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
                      Optional<BaseSubobject> base)
 

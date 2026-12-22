@@ -358,7 +358,7 @@ Analysed<Expression> ExpressionRules::pointer_comparison(Location at,
                                       "and zero ('{}' and '{}')",
                                       left.type(), right.type());
         if (!x.as_pointer() || !y.as_pointer())
-            return invalid_operands(at, left, right);
+            return uncompared(at, left, right);
     }
     /* [impl.clang]: a function pointer is compared for equality with a
        void pointer, converted to it */
@@ -387,15 +387,35 @@ Analysed<Expression> ExpressionRules::pointer_comparison(Location at,
             return made.failure();
         composite = *made;
     }
-    if (!composite) {
-        if (x.as_pointer() && y.as_pointer())
-            return context.ill_formed(at, "expr.type",
-                                      "comparison of distinct pointer types "
-                                      "('{}' and '{}')",
-                                      x, y);
-        return invalid_operands(at, left, right);
-    }
+    if (!composite)
+        return uncompared(at, left, right);
     return new (context) BinaryExpression(at, op, left, right, boolean);
+}
+
+/* the operands of a comparison that has no composite type, as clang words
+   it */
+Failed ExpressionRules::uncompared(Location at, Expression left,
+                                   Expression right)
+{
+    Type x = left.type().unqualified();
+    Type y = right.type().unqualified();
+    bool x_pointer = x.as_pointer() || x.as_member_pointer();
+    bool y_pointer = y.as_pointer() || y.as_member_pointer();
+    if (x_pointer && y_pointer)
+        return context.ill_formed(at, "expr.type",
+                                  "comparison of distinct pointer types "
+                                  "('{}' and '{}')",
+                                  x, y);
+    Type other = y;
+    if (y.as_pointer())
+        other = x;
+    bool number = other.is_integral() || other.is_unscoped_enumeration();
+    if ((x.as_pointer() || y.as_pointer()) && number)
+        return context.ill_formed(at, "expr.type",
+                                  "comparison between pointer and integer "
+                                  "('{}' and '{}')",
+                                  x, y);
+    return invalid_operands(at, left, right);
 }
 
 /* [expr.type]/3: `left` and `right` converted to their composite pointer

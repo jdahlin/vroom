@@ -59,11 +59,11 @@ FundamentalType ConversionRules::promoted(Expression prvalue) const
        to a prvalue of type int if int can represent all the values of the
        bit-field; otherwise, it can be converted to unsigned int if
        unsigned int can represent all the values of the bit-field" (bool's
-       is /6's) */
+       is /6's).
+       [impl.clang]: not of a conditional of bit-fields, which clang does not
+       take for one here */
     if (prvalue.kind() == ExpressionKind::LvalueToRvalue &&
         prvalue.type().is_integral() && type != FundamentalType::Bool)
-        /* [impl.clang]: not of a conditional of bit-fields, which clang
-           does not take for one here */
         if (auto field = designated_bit_field(prvalue.operand())) {
             unsigned width = field->bit_width();
             unsigned int_width = context.width(FundamentalType::Int);

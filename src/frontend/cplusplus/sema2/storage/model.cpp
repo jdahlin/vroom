@@ -1623,6 +1623,18 @@ Optional<const BuiltinDescriptor &> Function::builtin_descriptor() const
     return builtin_table[row - 1];
 }
 
+BuiltinId Function::library_builtin() const
+{
+    if (auto descriptor = builtin_descriptor()) {
+        if (*descriptor->library)
+            return descriptor->id;
+        return BuiltinId::None;
+    }
+    if (body())
+        return BuiltinId::None;
+    return record().library_builtin;
+}
+
 X86Operation Function::header_instruction() const
 {
     if (body())

@@ -41,6 +41,11 @@ void Function::mark_inline(Context &context)
     record.inline_ = true;
 }
 
+void Function::mark_library_builtin(Context &context, BuiltinId id)
+{
+    mutable_record(context).library_builtin = id;
+}
+
 void Function::mark_header_instruction(Context &context, X86Operation operation)
 {
     mutable_record(context).header_instruction = operation;

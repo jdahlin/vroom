@@ -211,6 +211,8 @@ class SourceReader
     bool vector_alignment_uncapped() const;
     /* -fexceptions: a handler runs */
     bool exceptions() const;
+    /* [ext:gnu_library_builtins]: memcpy by its plain name is the builtin */
+    bool builtin_memcpy() const;
     /* [basic.compound]: a pointer's */
     ObjectLayout pointer_layout() const;
     /* [conv.integral]/3: "Otherwise, the result is the unique value of the

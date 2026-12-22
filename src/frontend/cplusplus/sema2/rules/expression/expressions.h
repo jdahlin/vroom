@@ -270,6 +270,7 @@ class ExpressionRules
                                                Expression right);
     Failed incompatible_object(Location at, const char *spelling, bool arrow,
                                Type pointer, Type object);
+    Failed uncompared(Location at, Expression left, Expression right);
     Analysed<Optional<Type>> composite_converted(Location at, Expression &left,
                                                  Expression &right);
     /* == != < > <= >= of pointers, pointers to members and

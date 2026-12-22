@@ -381,10 +381,17 @@ Analysed<Expression> ExpressionRules::reference_cast(Location at,
         return context.not_yet(at, "ext:gnu_vector_size",
                                "a cast of a vector's lane to a reference");
     if (designates_bit_field(operand)) {
-        if (same && to.is_lvalue() && !referred.qualifiers().const_)
+        if (same && to.is_lvalue() && !referred.qualifiers().const_) {
+            /* (of a conditional's two fields there is no one to name) */
+            if (auto field = designated_bit_field(operand))
+                return context.ill_formed(
+                    at, "class.bit",
+                    "non-const reference cannot bind to bit-field '{}'",
+                    field->name());
             return context.ill_formed(at, "class.bit",
                                       "non-const reference cannot bind to "
                                       "bit-field");
+        }
         return context.not_yet(at, "expr.static.cast",
                                "a cast of a bit-field to a reference");
     }

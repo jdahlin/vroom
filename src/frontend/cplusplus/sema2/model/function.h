@@ -355,6 +355,11 @@ class Function : public Declaration
        they declare and nothing defines (None: another function) */
     X86Operation header_instruction() const;
     void mark_header_instruction(Context &context, X86Operation operation);
+    /* [ext:gnu_library_builtins]: the builtin of a C library function a
+       call of this one is: a builtin spelling of it, or the program's
+       declaration of it that it does not define (None: another function) */
+    BuiltinId library_builtin() const;
+    void mark_library_builtin(Context &context, BuiltinId id);
     /* [class.mfct]: the class it is a member of, for a member function */
     Optional<Class> member_of() const;
     /* [class.mfct.non-static]/4: the cv-qualifier-seq a non-static member

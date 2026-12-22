@@ -49,17 +49,6 @@ bool BackEnd::instruments_functions() const
     return cc::ast_builder_options(&unit)->instrument != 0;
 }
 
-bool BackEnd::builtin_memcpy() const
-{
-    const auto *options = cc::ast_builder_options(&unit);
-    std::array<uint64_t, cc::CcDisabledBuiltinWords> memcpy_bit = {};
-    cc::builtin_disable(memcpy_bit.data(), "memcpy");
-    for (size_t i = 0; i < memcpy_bit.size(); i++)
-        if (memcpy_bit[i] & options->disabled_builtins[i])
-            return false;
-    return !options->no_builtin;
-}
-
 bool BackEnd::zeroes_variables() const
 {
     return cc::ast_builder_options(&unit)->autozero != 0;

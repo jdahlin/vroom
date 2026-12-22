@@ -476,6 +476,11 @@ bool SourceReader::exceptions() const
     return tokens.files.behavior.exceptions;
 }
 
+bool SourceReader::builtin_memcpy() const
+{
+    return tokens.files.behavior.builtin_memcpy;
+}
+
 VaListForm SourceReader::va_list_form() const
 {
     const ImplementationDefinedBehavior &target = tokens.files.behavior;

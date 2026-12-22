@@ -1305,6 +1305,49 @@ InitializationRules::member_pointer_conversion(Type declared,
     return new (context) ConversionExpression(*value, destination, kind);
 }
 
+/* 5.2's error, as clang words it: of an lvalue of a related type the
+   qualifiers it would drop */
+Failed InitializationRules::unbound_reference(Type t1, Expression initializer,
+                                              bool related)
+{
+    Location at = entity_place(initializer);
+    Type t2 = initializer.type();
+    bool lvalue = initializer.category() == ValueCategory::Lvalue;
+    CvQualifiers cv1 = t1.qualifiers();
+    CvQualifiers cv2 = t2.qualifiers();
+    if (lvalue && related) {
+        bool const_ = cv2.const_ && !cv1.const_;
+        bool volatile_ = cv2.volatile_ && !cv1.volatile_;
+        const char *dropped = "";
+        if (const_ && volatile_)
+            dropped = "'const volatile' qualifiers";
+        else if (const_)
+            dropped = "'const' qualifier";
+        else if (volatile_)
+            dropped = "'volatile' qualifier";
+        if (*dropped)
+            return context.ill_formed(at, "dcl.init.ref",
+                                      "binding reference of type '{}' to "
+                                      "value of type '{}' drops {}",
+                                      t1, t2, dropped);
+        return context.ill_formed(at, "dcl.init.ref",
+                                  "binding reference of type '{}' to value "
+                                  "of type '{}' not permitted due to "
+                                  "incompatible qualifiers",
+                                  t1, t2);
+    }
+    const char *kind = "non-const";
+    if (cv1.volatile_)
+        kind = "volatile";
+    const char *bound = "temporary of type";
+    if (lvalue)
+        bound = "value of unrelated type";
+    return context.ill_formed(at, "dcl.init.ref",
+                              "{} lvalue reference to type '{}' cannot bind "
+                              "to a {} '{}'",
+                              kind, t1, bound, t2);
+}
+
 /* [dcl.init.ref]/5: "A reference to type 'cv1 T1' is initialized by an
    expression of type 'cv2 T2' as follows" (no class types, whose
    derived-to-base and conversion functions it also covers, and no
@@ -1396,10 +1439,7 @@ InitializationRules::bind_reference(ReferenceType reference,
        that is not const-qualified or is volatile-qualified, the program is
        ill-formed" */
     if (reference.is_lvalue() && (!cv1.const_ || cv1.volatile_))
-        return context.ill_formed(initializer.where(), "dcl.init.ref",
-                                  "an lvalue reference to a type not const, "
-                                  "or volatile, bound to a temporary or to "
-                                  "a less qualified type");
+        return unbound_reference(t1, initializer, related);
     /* 5.3.1: an initializer that "is an rvalue (but not a bit-field) or
        function lvalue and "cv1 T1" is reference-compatible with "cv2 T2""
        (of class type here: a scalar's temporary is not lowered yet); "If
@@ -1488,10 +1528,7 @@ Analysed<Expression> InitializationRules::bind_to_base(ReferenceType reference,
     if (reference.is_lvalue() && !lvalue &&
         (!reference.referred().qualifiers().const_ ||
          reference.referred().qualifiers().volatile_))
-        return context.ill_formed(initializer.where(), "dcl.init.ref",
-                                  "an lvalue reference to a type not const, "
-                                  "or volatile, bound to a temporary or to "
-                                  "a less qualified type");
+        return unbound_reference(reference.referred(), initializer, true);
     if (!reference.is_lvalue() && lvalue)
         return context.ill_formed(initializer.where(), "dcl.init.ref",
                                   "an rvalue reference bound to an lvalue");

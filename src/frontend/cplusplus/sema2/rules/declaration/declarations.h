@@ -1434,6 +1434,7 @@ class DeclarationRules
                                const OwnedArray<DeferredDefault> &deferred);
     /* [dcl.fct.default]/4: a redeclaration's default arguments added to
        `function`'s */
+    bool is_memcpy(Function declared);
     Checked merge_default_arguments(Function function,
                                     FunctionParameters redeclared);
 };
