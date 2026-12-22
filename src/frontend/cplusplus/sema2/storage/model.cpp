@@ -1329,14 +1329,13 @@ Optional<FriendIndex> Class::first_friend() const
 }
 
 /* [temp.friend]/1: whether `d` is what the friend `t` stands for: the
-   template itself or its pattern.  A friend declaration that is no
-   definition records a template of the name alone (its signature is not
-   compared), in the namespace */
+   template itself or its pattern (a class template's is known once its
+   body is analysed: by its name till then) */
 static bool befriended_template(Template t, Declaration d)
 {
     if (t.pattern() && *t.pattern() == d)
         return true;
-    if (!(d.name() == t.name()))
+    if (t.templated() == DeclarationKind::Function || !(d.name() == t.name()))
         return false;
     /* (a pattern is in its parameters' region, and a template's only once
        its body is analysed) */
@@ -2042,6 +2041,14 @@ Template Template::origin() const
     while (auto pattern = from.instantiated_from())
         from = *pattern->as_template();
     return from;
+}
+
+Template Template::definition() const
+{
+    auto by = template_record(*home, slot).defined_by;
+    if (!by)
+        return *this;
+    return {*home, *by};
 }
 
 Template Specialization::argument_template(uint32_t i) const

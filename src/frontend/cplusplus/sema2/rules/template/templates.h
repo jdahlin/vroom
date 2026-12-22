@@ -269,6 +269,9 @@ class TemplateRules
        of a specialization, is instantiated from (else `of`): its
        constraints and partial specializations are that one's */
     static Template origin(Template of);
+    /* friend-template.cpp */
+    Checked instantiate_friend_template(Substitution &substitution,
+                                        Template friend_, Class made);
 
     /* template-arguments.cpp, template-template.cpp */
     Substituted<Type>

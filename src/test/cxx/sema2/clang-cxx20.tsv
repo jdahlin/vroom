@@ -897,7 +897,7 @@ src/test/cxx/sema/gram/ext.gnu.constexpr-vector.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/ext.microsoft-declspec.cpp	not-yet	dcl.pre
 src/test/cxx/sema/gram/friend-defined-in-namespace.cpp	not-yet	over.match.oper
 src/test/cxx/sema/gram/friend-placeholder.cpp	not-yet	dcl.spec.auto
-src/test/cxx/sema/gram/friend-template-hidden.cpp	not-yet	temp.friend
+src/test/cxx/sema/gram/friend-template-hidden.cpp	agree
 src/test/cxx/sema/gram/held-class-template-base.cpp	agree
 src/test/cxx/sema/gram/hold-names-initializer.cpp	not-yet	ext.clang
 src/test/cxx/sema/gram/int128-constant-table.cpp	not-yet	dcl.init.aggr

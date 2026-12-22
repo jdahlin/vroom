@@ -111,16 +111,31 @@ void DeclarationRules::alias_template(
     const TemplateConstraints &constraints)
 {
     Restore<bool> none(context.collecting_obligations, false);
-    if (!defaults_in_order(parameters))
-        return;
     auto aliased = alias_type(written);
     if (!aliased)
         return;
+    /* ([class.mem]/5: a member is declared once) */
+    Optional<Declaration> owner = context.scope().enclosing()->owner();
+    bool member = owner && owner->as_class();
     auto declared =
         template_named(written.identifier(), DeclarationKind::TypeAlias,
-                       parameters, constraints, true);
+                       parameters, constraints, member);
     if (!declared)
         return;
+    /* [temp.alias]/1, [dcl.typedef]/3: declared again as the same type */
+    if (auto before = declared->pattern()) {
+        Type earlier = *before->as_type_alias();
+        Equivalence same = TemplateRules(context).equivalent(earlier, *aliased);
+        if (same == Equivalence::Unknown)
+            context.not_yet(written, "temp.over.link",
+                            "a redeclaration of this alias template");
+        if (same == Equivalence::Different)
+            context.ill_formed(written.identifier(), "temp.alias",
+                               "type alias template redefinition with "
+                               "different types ('{}' vs '{}')",
+                               *aliased, earlier);
+        return;
+    }
     declared->set_pattern(context,
                           context.declare_type_alias(
                               context.location(written.identifier()),
@@ -169,7 +184,8 @@ DeclarationRules::member_template(syntax::TemplateDeclaration written)
             return none_value;
         }
         if (syntax::has_friend_specifier(d.decl_specifier_seq())) {
-            friend_class_template(d.decl_specifier_seq(), parameters);
+            friend_class_template(d.decl_specifier_seq(), parameters,
+                                  constraints);
             return none_value;
         }
         class_template(d.decl_specifier_seq(), parameters, constraints);
@@ -892,10 +908,19 @@ void DeclarationRules::templated_simple_declaration(
    subsequent template-parameter shall either have a default
    template-argument supplied or be a template parameter pack." */
 Checked DeclarationRules::defaults_in_order(
-    const ScratchFrame<TemplateParameter> &parameters)
+    const ScratchFrame<TemplateParameter> &parameters,
+    Optional<Template> earlier)
 {
     bool defaulted = false;
+    uint32_t next = 0;
     for (TemplateParameter parameter : parameters) {
+        /* /13: "The set of default template-arguments available for use is
+           obtained by merging the default arguments from all prior
+           declarations of the template" */
+        uint32_t i = next++;
+        if (!parameter.default_argument && earlier &&
+            i < earlier->parameter_count())
+            parameter.default_argument = earlier->parameter(i).default_argument;
         if (defaulted && !parameter.default_argument && !parameter.pack) {
             return context.ill_formed(parameter.where, "temp.param",
                                       "a template parameter missing a default "
@@ -939,8 +964,6 @@ void DeclarationRules::class_template(
                         "a template-declaration without declarators");
         return;
     }
-    if (!defaults_in_order(parameters))
-        return;
     DeclSpecifier(only).visit(Overloaded{
         [&](DeclSpecifier s) {
             context.not_yet(s, syntax_kind_subclause(s.kind()),
@@ -1151,8 +1174,18 @@ Analysed<Template> DeclarationRules::template_named(
                                       "of its template");
     /* (analysis is in the parameters' region: the template is a member of
        the scope around it) */
-    auto previous = context.scope().enclosing()->find(name);
+    Scope around = *context.scope().enclosing();
+    auto previous = around.find(name);
+    /* (declared by a friend declaration only: visible from here) */
+    if (!previous)
+        if (auto befriended =
+                context.friend_template(around, name, templated)) {
+            context.reveal(*befriended);
+            previous = Declaration(*befriended);
+        }
     if (!previous) {
+        if (Checked checked = defaults_in_order(parameters); !checked)
+            return checked.failure();
         Template declared = context.declare_template(context.location(id), name,
                                                      templated, parameters);
         declared.constrain(context, constraints);
@@ -1193,6 +1226,8 @@ Analysed<Template> DeclarationRules::template_named(
             return context.ill_formed(*parameter.default_argument, "temp.param",
                                       "a template parameter given a default "
                                       "argument twice");
+    if (Checked checked = defaults_in_order(parameters, *earlier); !checked)
+        return checked.failure();
     context.redeclare_template(*earlier, parameters, definition);
     context.access_as = *earlier;
     return *earlier;
@@ -1201,7 +1236,8 @@ Analysed<Template> DeclarationRules::template_named(
 Analysed<Template> DeclarationRules::function_template_named(
     const DeclaratorMeaning &meaning,
     const ScratchFrame<TemplateParameter> &parameters,
-    const TemplateConstraints &constraints, bool definition)
+    const TemplateConstraints &constraints, bool definition,
+    Optional<Scope> befriended_in)
 {
     /* (the signature is analysed: the body has none) */
     context.collecting_obligations = false;
@@ -1214,7 +1250,7 @@ Analysed<Template> DeclarationRules::function_template_named(
                                       "of its template");
     /* (analysis is in the parameters' region: the template is a member of
        the scope around it) */
-    Scope around = *context.scope().enclosing();
+    Scope around = befriended_in.value_or(*context.scope().enclosing());
     Optional<Template> earlier;
     LookupResult found = context.lookup_in(around, name);
     for (auto it = found.begin(); it != found.end(); ++it) {
@@ -1254,9 +1290,37 @@ Analysed<Template> DeclarationRules::function_template_named(
                                    "from a using-declaration");
         earlier = t;
     }
+    /* [temp.friend]: or one only friend declarations declared */
+    for (DeclarationIndex i : context.friend_templates) {
+        Template t = *context.declaration(i).as_template();
+        if (earlier || !t.is_hidden() || !(t.name() == name) ||
+            !(t.scope() == around) ||
+            t.templated() != DeclarationKind::Function)
+            continue;
+        Equivalence same =
+            equivalent_function_template(t, meaning, parameters, constraints);
+        if (same == Equivalence::Unknown)
+            return context.not_yet(id, "temp.over.link",
+                                   "a function template a friend declaration "
+                                   "with this dependent expression declares");
+        if (same == Equivalence::Same)
+            earlier = t;
+    }
+    if (earlier && earlier->is_hidden() && !befriended_in)
+        context.reveal(*earlier);
     if (!earlier) {
-        Template declared = context.declare_template(
-            context.location(id), name, DeclarationKind::Function, parameters);
+        Optional<Template> made;
+        if (befriended_in) {
+            made = context.declare_hidden_template(
+                around, context.location(id), name, DeclarationKind::Function,
+                parameters);
+            context.friend_templates.append(made->index());
+        } else {
+            made =
+                context.declare_template(context.location(id), name,
+                                         DeclarationKind::Function, parameters);
+        }
+        Template declared = *made;
         declared.constrain(context, constraints);
         context.redeclare_template(declared, parameters, definition);
         context.access_as = declared;
@@ -1265,7 +1329,8 @@ Analysed<Template> DeclarationRules::function_template_named(
     }
     /* [basic.def.odr]/1: "No translation unit shall contain more than one
        definition of any ... template" (clang's words) */
-    if (definition && earlier->is_defined()) {
+    if (definition &&
+        (earlier->is_defined() || !(earlier->definition() == *earlier))) {
         Failed failed = context.ill_formed(id, "basic.def.odr",
                                            "redefinition of '{}'", name);
         context.note(earlier->pattern()->where(),
@@ -1301,17 +1366,24 @@ Equivalence DeclarationRules::equivalent_function_template(
     if (!pattern || !pattern->as_function())
         return Equivalence::Different;
     Function f = *pattern->as_function();
+    /* (one made of a class template's friend declaration: deeper) */
+    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
+                                                context.equivalent_depths);
+    if (!parameters.empty() && parameters[0].position.depth != earlier.depth())
+        context.equivalent_depths = Context::Depths{
+            .a = earlier.depth(), .b = parameters[0].position.depth};
     return both(
-        heads, TemplateRules(context).equivalent(
-                   FunctionSignature{.returns = f.return_type(),
-                                     .parameters = f.parameters(),
-                                     .object = f.object_qualifiers(),
-                                     .constraints = earlier.constraints()},
-                   FunctionSignature{
-                       .returns = meaning.type,
-                       .parameters = context.parameter_list(meaning.parameters),
-                       .object = meaning.parameters.object_cv,
-                       .constraints = constraints}));
+        heads,
+        TemplateRules(context).equivalent(
+            FunctionSignature{.returns = f.return_type(),
+                              .parameters = f.parameters(),
+                              .object = f.object_qualifiers(),
+                              .constraints = earlier.origin().constraints()},
+            FunctionSignature{.returns = meaning.type,
+                              .parameters =
+                                  context.parameter_list(meaning.parameters),
+                              .object = meaning.parameters.object_cv,
+                              .constraints = constraints}));
 }
 
 /* [temp.over.link]/6: "Two template-heads are equivalent if their

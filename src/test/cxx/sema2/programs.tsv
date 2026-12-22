@@ -112,7 +112,7 @@ alias-template-own-name	not-yet	temp.names
 alias-template-pack-after-default	not-yet	dcl.decl
 alias-template-pack-mixed	compiles
 alias-template-packs	compiles
-alias-template-redeclared	rejects	/source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/alias-template-redeclared.cpp:14:26: error: redefinition of a template [basic.def.odr]
+alias-template-redeclared	not-yet	abi:calls
 alias-template-sfinae-parameter	not-yet	expr.call
 alias-template-type-constraint	compiles
 alias-unused-parameter-call	not-yet	dcl.init.ref
@@ -191,7 +191,7 @@ auto-member-beside-template	not-yet	dcl.spec.auto
 auto-nontype-template-parameter	not-yet	dcl.spec.auto
 auto-nttp-dependent-argument	not-yet	basic.link
 auto-nttp-qualified-dependent-argument	not-yet	dcl.spec.auto
-auto-reference-to-variable-length-array	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2328: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/auto-reference-to-variable-length-array.cpp; this is a bug in vcc, not in the program)
+auto-reference-to-variable-length-array	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2335: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/auto-reference-to-variable-length-array.cpp; this is a bug in vcc, not in the program)
 auto-return-operator-template	not-yet	namespace.unnamed
 auto-return-operator	not-yet	dcl.spec.auto
 auto-return-overloads	not-yet	dcl.spec.auto
@@ -378,7 +378,7 @@ class.base.init-dmi-value-initialized-noncopyable	not-yet	dcl.fct.def.delete
 class.base.init-parenthesized-braced-list	not-yet	dcl.init.aggr
 class.base.init-prvalue-call-tail-padding	not-yet	dcl.attr.nouniqueaddr
 class.base.init.aggregate-base	not-yet	dcl.init.aggr
-class.base.init.array-value	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2328: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/class.base.init.array-value.cpp; this is a bug in vcc, not in the program)
+class.base.init.array-value	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2335: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/class.base.init.array-value.cpp; this is a bug in vcc, not in the program)
 class.base.init.base-pack-expansion	not-yet	namespace.udecl
 class.base.init.delegating-incomplete-member	not-yet	class.base.init
 class.base.init.delegating-trivial-copy	not-yet	class.base.init
@@ -1068,7 +1068,7 @@ explicit-instantiation-internal-linkage-structors	not-yet	namespace.unnamed
 explicit-instantiation-member-deferred	compiles
 explicit-instantiation-member-pack	not-yet	dcl.decl
 explicit-instantiation-member-trailing-pack	not-yet	dcl.decl
-explicit-instantiation-non-deduced-parameter	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2328: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/explicit-instantiation-non-deduced-parameter.cpp; this is a bug in vcc, not in the program)
+explicit-instantiation-non-deduced-parameter	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2335: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/explicit-instantiation-non-deduced-parameter.cpp; this is a bug in vcc, not in the program)
 explicit-instantiation-omits-noexcept	compiles
 explicit-instantiation-virtual	not-yet	class.mi
 explicit-list-init	not-yet	over.call.object
@@ -1283,7 +1283,7 @@ friend-function-private-types	rejects	/source/vroom/.claude/worktrees/sema2-m-te
 friend-function-template-declared	compiles
 friend-function-template-defined	not-yet	over.match.oper
 friend-function-template-id	not-yet	temp.names
-friend-function-template-injected-name	not-yet	temp.friend
+friend-function-template-injected-name	compiles
 friend-function-template-redeclared	compiles
 friend-gnu-attributes	not-yet	ext:gnu_attributes
 friend-in-class-specialization	compiles
@@ -1303,7 +1303,7 @@ friend-return-template-id	compiles
 friend-specialization-only-named	not-yet	dcl.type.elab
 friend-specialization	not-yet	dcl.type.elab
 friend-template-body-access	not-yet	basic.scope.param
-friend-template-default-argument	not-yet	temp.friend
+friend-template-default-argument	not-yet	abi:calls
 friend-template-defined-outside	compiles
 friend-template-overload-set	not-yet	temp.friend
 friend-template-redeclared-after-definition	compiles
@@ -1880,7 +1880,7 @@ old-enumerator-prvalue	not-yet	dcl.decl
 old-enums-switch	not-yet	stmt.switch
 old-explicit-destructor-instance	not-yet	over.oper
 old-explicit-instantiation-function	not-yet	dcl.init.aggr
-old-friend-templates	not-yet	temp.friend
+old-friend-templates	not-yet	dcl.init.aggr
 old-function-explicit-specialization	not-yet	temp.expl.spec
 old-function-pointers	not-yet	dcl.init
 old-function-reference	compiles
@@ -1945,7 +1945,7 @@ old-requires-invalid-deref	compiles
 old-requires-params	not-yet	temp.constr.decl
 old-reversed-equality	not-yet	over.match.oper
 old-reversed-packs	not-yet	expr.cond
-old-rewritten-ne	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2328: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/old-rewritten-ne.cpp; this is a bug in vcc, not in the program)
+old-rewritten-ne	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2335: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/old-rewritten-ne.cpp; this is a bug in vcc, not in the program)
 old-scalars	not-yet	dcl.init.aggr
 old-spaceship-pack-candidate	not-yet	dcl.init.list
 old-spaceship	not-yet	dcl.init.list
@@ -2494,7 +2494,7 @@ static-raw-const-aggregate	not-yet	dcl.init.aggr
 static-raw-data	not-yet	dcl.init.aggr
 static-reference-temporaries	not-yet	dcl.init.ref
 static-reference-temporary	not-yet	basic.start.dynamic
-static-temporary-in-function-built-twice	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2328: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/static-temporary-in-function-built-twice.cpp; this is a bug in vcc, not in the program)
+static-temporary-in-function-built-twice	crash	vcc: internal error: ../../../src/frontend/cplusplus/sema2/storage/model.cpp:2335: check failed: !as_array() (compiling /source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/static-temporary-in-function-built-twice.cpp; this is a bug in vcc, not in the program)
 static-variable-template	not-yet	basic.link
 static_cast_prvalue_to_base_reference	not-yet	expr.static.cast
 std-inline-library-builtins	not-yet	expr.static.cast
@@ -2540,7 +2540,7 @@ tail-padding-assign-prvalue	not-yet	expr.static.cast
 tail-padding	compiles
 temp-constr-atom-substitution-failure	not-yet	temp.inst
 temp-deduct-decl-forwarding	not-yet	dcl.init.ref
-temp-dep-friend-return-declared-after-concept	not-yet	temp.friend
+temp-dep-friend-return-declared-after-concept	not-yet	over.match.oper
 temp-explicit-instantiation-pack-mangling	not-yet	dcl.decl
 temp-func-order-empty-pack	not-yet	dcl.decl
 temp-inst-default-argument-unused	not-yet	basic.link
@@ -2658,7 +2658,7 @@ temp.class.order-non-type-pack-elements	not-yet	dcl.decl
 temp.class.order-trailing-packs	not-yet	abi:calls
 temp.class.order.function-parameter-pack	not-yet	dcl.init.list
 temp.class.spec-constraint-judged-early	compiles
-temp.class.spec-integral-parameter-of-another-type	rejects	/source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/temp.class.spec-integral-parameter-of-another-type.cpp:10:8: error: class template partial specialization does not specialize any template argument; to define the primary template, remove the template argument list [temp.class.spec]
+temp.class.spec-integral-parameter-of-another-type	compiles
 temp.class.spec-member-variable-template	not-yet	dcl.meaning
 temp.class.spec-nested-argument	compiles
 temp.class.spec-nested-template-id-argument	compiles
@@ -2762,7 +2762,8 @@ temp.explicit.member-templates	not-yet	dcl.init.list
 temp.explicit.variable-template	compiles
 temp.friend-constraint-class-scope	not-yet	temp.friend
 temp.friend-global-qualified-template	not-yet	temp.friend
-temp.friend-member-class-template-declared-in-enclosing-class	rejects	/source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/temp.friend-member-class-template-declared-in-enclosing-class.cpp:13:30: error: 'a' is a private member of 'Outer::Handle' [class.access]
+temp.friend-member-class-template-declared-in-enclosing-class	compiles
+temp.friend-templates-of-class-templates	compiles
 temp.friend-then-defaults	not-yet	temp.dep.candidate
 temp.friend.namespace-qualified-template	not-yet	dcl.meaning
 temp.func.order-auto-parameter	not-yet	dcl.spec.auto
@@ -2841,9 +2842,9 @@ temp.param.ctad-nttp	not-yet	temp.dep.type
 temp.param.declarator-forms-dependent	not-yet	dcl.init.aggr
 temp.param.declarator-forms	not-yet	dcl.init.aggr
 temp.param.qualified-type-constraint	compiles
-temp.param.redeclaration-defaults	rejects	/source/vroom/.claude/worktrees/sema2-m-templates/src/test/cxx/run/temp.param.redeclaration-defaults.cpp:26:37: error: a template parameter missing a default argument after one that has one [temp.param]
+temp.param.redeclaration-defaults	compiles
 temp.point-end-of-translation-unit	compiles
-temp.pre-instantiation-in-c-linkage-function	not-yet	temp.friend
+temp.pre-instantiation-in-c-linkage-function	not-yet	dcl.init.aggr
 temp.res-forward-member-class	not-yet	temp.class
 temp.res-no-implicit-typename-in-member-body	not-yet	class.qual
 temp.res-typedef-typename-members	compiles

@@ -590,6 +590,9 @@ struct Storage {
         /* [temp.inst]/3: of a class template specialization's member
            template, the class template's member template it is from */
         Optional<DeclarationIndex> instantiated_from;
+        /* [temp.friend]/1: the friend declaration's template that defines
+           this one, declared elsewhere */
+        Optional<DeclarationIndex> defined_by;
         /* [temp.class.spec]/1: a class template's partial
            specializations, from first_partial on, chained through
            next_partial; a partial specialization's arguments as the

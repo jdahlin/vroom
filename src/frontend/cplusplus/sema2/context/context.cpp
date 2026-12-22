@@ -858,6 +858,39 @@ Template Context::declare_member_template(Location at, Name name, Template from,
     return {storage, declared};
 }
 
+Template Context::declare_friend_template_instance(Scope target, Template from,
+                                                   Declaration pattern)
+{
+    const Storage::TemplateRecord &t =
+        storage.templates[storage.declarations[from.index()]
+                              .detail.template_record()];
+    TemplateRecordIndex record =
+        storage.templates.append({.templated = t.templated,
+                                  .first = t.first,
+                                  .count = t.count,
+                                  .pattern = pattern.index()});
+    DeclarationIndex declared =
+        create(from.name(), from.where(),
+               {.detail = DeclarationDetail::template_(record),
+                .defined = from.is_defined()},
+               target);
+    hide(declared);
+    return {storage, declared};
+}
+
+Optional<Template> Context::friend_template(Scope region, Name name,
+                                            DeclarationKind templated) const
+{
+    Optional<Template> found;
+    for (DeclarationIndex i : friend_templates) {
+        Template t(storage, i);
+        if (t.is_hidden() && t.name() == name && t.scope() == region &&
+            t.templated() == templated)
+            found = t;
+    }
+    return found;
+}
+
 void Context::member_template_parameters(
     Template declared, const ScratchFrame<TemplateParameter> &parameters)
 {

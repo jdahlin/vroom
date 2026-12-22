@@ -44,6 +44,18 @@ static Equivalence equivalent_operands(const Context &context, Expression a,
     return result;
 }
 
+/* one template's parameter and another's in the same place: of the same
+   depth, or of the two depths compared (Context::equivalent_depths) */
+static Equivalence equivalent_positions(const Context &context,
+                                        TemplateParameterPosition a,
+                                        TemplateParameterPosition b)
+{
+    if (context.equivalent_depths && a.depth == context.equivalent_depths->a &&
+        b.depth == context.equivalent_depths->b)
+        b.depth = a.depth;
+    return same_if(a == b);
+}
+
 Equivalence equivalent(const Context &context, Expression a, Expression b)
 {
     /* (/5: "would satisfy the one-definition rule": the same tokens,
@@ -57,8 +69,8 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
     case ExpressionKind::Literal:
         return both(types, same_if(a.value() == b.value()));
     case ExpressionKind::TemplateParameterValue:
-        return both(types,
-                    same_if(a.template_parameter() == b.template_parameter()));
+        return both(types, equivalent_positions(context, a.template_parameter(),
+                                                b.template_parameter()));
     case ExpressionKind::Name:
     case ExpressionKind::Enumerator:
         return both(types, same_if(a.declaration() == b.declaration()));
@@ -187,6 +199,10 @@ Equivalence equivalent(const Context &context, Type a, Type b)
         a = a.unqualified();
     if (!b.as_array())
         b = b.unqualified();
+    auto named_a = a.as_template_parameter();
+    auto named_b = b.as_template_parameter();
+    if (named_a && named_b)
+        return equivalent_positions(context, *named_a, *named_b);
     if (auto pa = a.as_pointer()) {
         auto pb = b.as_pointer();
         if (!pb)

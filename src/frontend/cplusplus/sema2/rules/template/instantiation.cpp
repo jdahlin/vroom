@@ -143,6 +143,7 @@ Checked TemplateRules::instantiate_definition(Function used)
         /* (a template known by a friend declaration only) */
         if (!of.pattern())
             return done;
+        of = of.definition();
         Function pattern = *of.pattern()->as_function();
         Substitution substitution(context, pattern.where(), of.depth(),
                                   *specialization);
@@ -286,8 +287,14 @@ Checked TemplateRules::instantiate_body(Substitution &substitution,
 bool TemplateRules::enclose(Template of, Substitution &substitution)
 {
     Optional<Declaration> owner = of.scope().owner();
-    return owner && owner->as_class() &&
-           enclose(*owner->as_class(), substitution);
+    if (owner && owner->as_class())
+        return enclose(*owner->as_class(), substitution);
+    /* [temp.friend]: a class template specialization's friend template */
+    auto pattern = of.pattern();
+    if (!pattern || !pattern->as_function())
+        return false;
+    auto befriending = pattern->as_function()->friend_of_instance();
+    return befriending && enclose(*befriending, substitution);
 }
 
 bool TemplateRules::enclose(Class made, Substitution &substitution)
@@ -559,13 +566,20 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
     for (Optional<FriendIndex> f = pattern.first_friend(); f;) {
         Declaration friend_ = context.next_friend(f);
         auto t = friend_.as_template();
-        if (t && t->pattern() && friend_.is_hidden())
-            return context.not_yet(pattern.where(), "temp.friend",
-                                   "a friend function template defined in a "
-                                   "class template instantiated");
+        /* (one of a non-template class around it is what it is) */
+        if (t && t->pattern() && t->templated() == DeclarationKind::Function &&
+            t->depth() != 0) {
+            if (Checked declared =
+                    instantiate_friend_template(substitution, *t, made);
+                !declared)
+                return declared;
+            continue;
+        }
         auto function = friend_.as_function();
         if (!function || !friend_.is_hidden()) {
-            context.befriend(made, friend_);
+            /* (a member of a class around it: the specialization's) */
+            context.befriend(
+                made, substitution.declaration(friend_).value_or(friend_));
             continue;
         }
         auto returns_substituted = substitution.type(function->return_type());

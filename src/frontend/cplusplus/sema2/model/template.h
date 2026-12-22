@@ -157,6 +157,9 @@ class Template : public Declaration
     /* [temp.inst]/3: the template declared: of a class template
        specialization's member template, the class template's */
     Template origin() const;
+    /* [temp.friend]/1: the template whose pattern has its definition: a
+       friend declaration's in a class template, else itself */
+    Template definition() const;
     /* [temp.pre]/1: what the family's members are */
     DeclarationKind templated() const;
     /* [temp.param]: its template-parameters, in order */
@@ -214,6 +217,8 @@ class Template : public Declaration
     /* its mutations (context/template.cpp) */
     /* [temp.pre]: the declaration its specializations are made from */
     void set_pattern(Context &context, Declaration pattern) const;
+    /* [temp.friend]/1: `friend_` defines it */
+    void define_by(Context &context, Template friend_) const;
     /* [temp.concept]/1: it is a concept */
     void mark_concept(Context &context) const;
     /* [temp.constr.decl]/3: the constraints of its first declaration's

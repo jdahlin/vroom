@@ -605,12 +605,8 @@ class DeclarationRules
        declared before */
     void
     friend_class_template(syntax::DeclSpecifierSeq specifiers,
-                          const ScratchFrame<TemplateParameter> &parameters);
-    void
-    record_friend_template(Name name, Location at, DeclarationKind templated,
-                           const ScratchFrame<TemplateParameter> &parameters);
-    /* [temp.friend]: a friend function template; its body to analyse when
-       it defines one */
+                          const ScratchFrame<TemplateParameter> &parameters,
+                          const TemplateConstraints &constraints);
     Optional<MemberFunctionBody>
     friend_function_template(const DeclaratorMeaning &meaning,
                              const ScratchFrame<TemplateParameter> &parameters,
@@ -673,7 +669,8 @@ class DeclarationRules
     function_template_named(const DeclaratorMeaning &meaning,
                             const ScratchFrame<TemplateParameter> &parameters,
                             const TemplateConstraints &constraints,
-                            bool definition);
+                            bool definition,
+                            Optional<Scope> befriended_in = none_value);
     /* [temp.over.link]/7: whether `earlier` and the declaration of
        `meaning` with `parameters` are equivalent */
     Equivalence equivalent_function_template(
@@ -681,8 +678,8 @@ class DeclarationRules
         const ScratchFrame<TemplateParameter> &parameters,
         const TemplateConstraints &constraints);
     /* [temp.param]/14 */
-    Checked
-    defaults_in_order(const ScratchFrame<TemplateParameter> &parameters);
+    Checked defaults_in_order(const ScratchFrame<TemplateParameter> &parameters,
+                              Optional<Template> earlier = none_value);
     /* [temp.class] */
     void class_template(syntax::DeclSpecifierSeq specifiers,
                         const ScratchFrame<TemplateParameter> &parameters,

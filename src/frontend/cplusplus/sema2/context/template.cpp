@@ -23,6 +23,12 @@ void Template::set_pattern(Context &context, Declaration pattern) const
     record.pattern = pattern.index();
 }
 
+void Template::define_by(Context &context, Template friend_) const
+{
+    auto &record = mutable_record(context);
+    record.defined_by = friend_.index();
+}
+
 void Template::mark_concept(Context &context) const
 {
     auto &record = mutable_record(context);

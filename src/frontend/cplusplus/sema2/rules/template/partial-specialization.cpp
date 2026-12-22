@@ -159,19 +159,31 @@ bool TemplateRules::own_arguments(
     return true;
 }
 
-/* whether each of `arguments` is a parameter of `depth` by itself, no two
-   the same: then the primary template's own arguments match them */
-static bool distinct_parameters(const Context &context, uint16_t depth,
-                                CheckedSpan<const TemplateArgument> arguments)
+/* whether each of `arguments`, `of`'s, is one of `parameters` by itself, no
+   two the same, a non-type one of the type `of` declares: then the primary
+   template's own arguments match them */
+static bool
+distinct_parameters(Context &context, Template of,
+                    const ScratchFrame<TemplateParameter> &parameters,
+                    CheckedSpan<const TemplateArgument> arguments)
 {
+    if (parameters.empty() || arguments.size() != of.parameter_count())
+        return false;
     OwnedArray<bool> seen;
+    for (uint32_t i = 0; i < parameters.size(); i++)
+        seen.append(false);
+    uint32_t next = 0;
     for (TemplateArgument argument : arguments) {
+        TemplateParameter declared = of.parameter(next++);
         auto named = bare_parameter(context, argument);
-        if (!named || named->depth != depth)
+        if (!named || named->depth != parameters[0].position.depth ||
+            seen[named->index])
             return false;
-        while (seen.size() <= named->index)
-            seen.append(false);
-        if (seen[named->index])
+        if (declared.kind == TemplateParameterKind::NonType &&
+            TemplateRules(context).equivalent(
+                context.bound_type(declared.type),
+                context.bound_type(parameters[named->index].type)) !=
+                Equivalence::Same)
             return false;
         seen[named->index] = true;
     }
@@ -271,7 +283,9 @@ Analysed<Template> DeclarationRules::partial_specialization(
     uint16_t depth = 0;
     if (!parameters.empty())
         depth = parameters[0].position.depth;
-    bool own = parameters.size() == of.parameter_count() &&
+    bool general =
+        distinct_parameters(context, of, parameters, arguments.span());
+    bool own = general && parameters.size() == of.parameter_count() &&
                TemplateRules(context).own_arguments(depth, parameters.size(),
                                                     arguments.span());
     if (own && !constraints.joined && of.constraint() &&
@@ -287,7 +301,6 @@ Analysed<Template> DeclarationRules::partial_specialization(
                                   "template, remove the template argument "
                                   "list",
                                   kind);
-    bool general = distinct_parameters(context, depth, arguments.span());
     Type specialized = Specializations(context).written(of, arguments.span());
     /* [temp.class.spec.match]/3: "If the template arguments of a partial
        specialization cannot be deduced because of the structure of its

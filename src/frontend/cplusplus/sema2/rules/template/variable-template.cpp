@@ -66,8 +66,6 @@ Checked DeclarationRules::variable_template(
                                   "non-static data member '{}' cannot be "
                                   "declared as a template",
                                   name);
-    if (Checked checked = defaults_in_order(parameters); !checked)
-        return checked;
     bool constexpr_ = specifiers.constexpr_.kind != ConstexprKind::None;
     bool inline_ = static_cast<bool>(specifiers.inline_);
     /* [class.static.data]/3: a static data member's declaration in its

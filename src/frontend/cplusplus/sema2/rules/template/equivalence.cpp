@@ -59,6 +59,11 @@ Equivalence TemplateRules::equivalent_parameters(Template a, Template b)
    requires-clauses (if any) that are equivalent" */
 Equivalence TemplateRules::equivalent(Template a, Template b)
 {
+    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
+                                                context.equivalent_depths);
+    if (a.depth() != b.depth())
+        context.equivalent_depths =
+            Context::Depths{.a = a.depth(), .b = b.depth()};
     Equivalence heads = equivalent_parameters(a, b);
     if (heads == Equivalence::Different)
         return heads;
@@ -68,15 +73,16 @@ Equivalence TemplateRules::equivalent(Template a, Template b)
         return Equivalence::Different;
     Function fa = *pa->as_function();
     Function fb = *pb->as_function();
-    return both(heads,
-                equivalent(FunctionSignature{.returns = fa.return_type(),
-                                             .parameters = fa.parameters(),
-                                             .object = fa.object_qualifiers(),
-                                             .constraints = a.constraints()},
-                           FunctionSignature{.returns = fb.return_type(),
-                                             .parameters = fb.parameters(),
-                                             .object = fb.object_qualifiers(),
-                                             .constraints = b.constraints()}));
+    return both(
+        heads,
+        equivalent(FunctionSignature{.returns = fa.return_type(),
+                                     .parameters = fa.parameters(),
+                                     .object = fa.object_qualifiers(),
+                                     .constraints = origin(a).constraints()},
+                   FunctionSignature{.returns = fb.return_type(),
+                                     .parameters = fb.parameters(),
+                                     .object = fb.object_qualifiers(),
+                                     .constraints = origin(b).constraints()}));
 }
 
 /* [temp.over.link]/6: "if either template-head has a requires-clause,

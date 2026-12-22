@@ -242,6 +242,16 @@ class Context : public Diagnostics
        body, default argument, base-clause, member-specification,
        enumerator-list" */
     bool access_exempt = false;
+    /* [temp.friend]/1: while the templates of a friend declaration and of
+       a declaration elsewhere are compared: their parameters' depths,
+       which the template-heads around the friend's make another */
+    struct Depths {
+        uint16_t a, b;
+    };
+    Optional<Depths> equivalent_depths;
+    /* [temp.friend]: the templates only friend declarations declared, which
+       a declaration in their namespace finds (reveal) */
+    OwnedArray<DeclarationIndex> friend_templates;
     /* [temp.inst]/16: the instantiations being made, one inside another */
     uint32_t instantiation_depth = 0;
     /* [temp.point]/7: the functions and variables used (Instantiation::Used) whose
@@ -345,6 +355,13 @@ class Context : public Diagnostics
     declare_hidden_template(Scope target, Location at, Name name,
                             DeclarationKind templated,
                             const ScratchFrame<TemplateParameter> &parameters);
+    /* [temp.friend]: the function template of `target` a class template's
+       friend declaration `from` makes for one of its specializations */
+    Template declare_friend_template_instance(Scope target, Template from,
+                                              Declaration pattern);
+    /* a template of `region` declared by friend declarations only */
+    Optional<Template> friend_template(Scope region, Name name,
+                                       DeclarationKind templated) const;
     /* the friend at `cursor` (from first_friend(a class)), which moves
        past it */
     Declaration next_friend(Optional<FriendIndex> &cursor) const;
