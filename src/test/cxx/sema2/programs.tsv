@@ -2432,6 +2432,7 @@ sema2-explicit-template-arguments	compiles
 sema2-explicit	compiles
 sema2-extended-temporary-identity	compiles
 sema2-extern-template	compiles
+sema2-float128-builtins	compiles
 sema2-float128	compiles
 sema2-floating	compiles
 sema2-folded-conditions	compiles

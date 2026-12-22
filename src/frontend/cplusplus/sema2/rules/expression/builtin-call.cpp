@@ -116,6 +116,8 @@ static FundamentalType builtin_base(const Context &context, BuiltinBase base)
         return context.uint64_type();
     case BuiltinBase::Float16:
         return FundamentalType::Float16;
+    case BuiltinBase::Float128:
+        return FundamentalType::Float128;
     case BuiltinBase::VaList:
         break;
     }

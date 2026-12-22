@@ -301,7 +301,7 @@ SEMA2_BASES = {
     'uint32_t': 'UnsignedInt', 'uint64_t': 'UnsignedInt64',
     'wchar_t': 'Wchar', 'float': 'Float', 'double': 'Double',
     'long double': 'LongDouble', 'size_t': 'Size', '_Float16': 'Float16',
-    '__builtin_va_list': 'VaList',
+    '__builtin_va_list': 'VaList', '__float128': 'Float128',
 }
 # The rest of what sema2 implements: Clang's record and the BuiltinId of its
 # rule and lowering.  The signature is the record's; of a custom-checked one
