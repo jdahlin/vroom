@@ -3815,15 +3815,15 @@ vir-build/layout.cpp:codegen::virbuild::Emitter::null_member_pointers	47	lowerin
 vir-build/layout.cpp:codegen::virbuild::Emitter::piece_of	9	lowering	unclassified
 vir-build/layout.cpp:codegen::virbuild::Emitter::referee_of	9	lowering	unclassified
 vir-build/layout.cpp:codegen::virbuild::Emitter::scalar_of	93	lowering	unclassified
-vir-build/layout.cpp:codegen::virbuild::Emitter::sole_member	23	lowering	unclassified
+vir-build/layout.cpp:codegen::virbuild::Emitter::sole_member	23	lowering	ported	lower/objects.cpp	Lowering::sole_member
 vir-build/layout.cpp:codegen::virbuild::Emitter::va_list_record	7	lowering	unclassified
 vir-build/layout.cpp:codegen::virbuild::Emitter::vector	9	lowering	unclassified
 vir-build/layout.cpp:codegen::virbuild::Emitter::volatile_copy	32	lowering	unclassified
-vir-build/layout.cpp:codegen::virbuild::Emitter::volatile_wide	7	lowering	unclassified
+vir-build/layout.cpp:codegen::virbuild::Emitter::volatile_wide	7	lowering	ported	lower/wide.cpp	a wide value is always an object; its words are accessed volatile (wide_word, store_wide)
 vir-build/layout.cpp:codegen::virbuild::Emitter::whole_vector	14	lowering	unclassified
-vir-build/layout.cpp:codegen::virbuild::Emitter::wide	5	lowering	unclassified
-vir-build/layout.cpp:codegen::virbuild::Emitter::wide_kind	48	lowering	unclassified
-vir-build/layout.cpp:codegen::virbuild::Emitter::wide_passing	10	lowering	unclassified
+vir-build/layout.cpp:codegen::virbuild::Emitter::wide	5	lowering	ported	lower/lowering.h	Lowering::is_wide
+vir-build/layout.cpp:codegen::virbuild::Emitter::wide_kind	48	lowering	ported	lower/wide.cpp	Lowering::wide_kind
+vir-build/layout.cpp:codegen::virbuild::Emitter::wide_passing	10	lowering	ported	lower/wide.cpp	Lowering::wide_passing
 vir-build/layout.cpp:codegen::virbuild::unqualified	4	lowering	unclassified
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::clear_padding	29	lowering	unclassified
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::coroutine_builtin	45	lowering	ported	lower/coroutine-builtins.cpp
@@ -3837,10 +3837,10 @@ vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::object_bound_size	16	low
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::object_remaining	60	lowering	unclassified
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::pointer_bound	76	lowering	unclassified
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::scaled_offset	11	lowering	unclassified
-vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::signaling_test	64	lowering	unclassified
+vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::signaling_test	64	lowering	ported	lower/extended-floating.cpp	Lowering::float_builtin
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::small_constant	77	lowering	unclassified
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::target_builtin	106	lowering	unclassified
-vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::wide_class_test	72	lowering	unclassified
+vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::wide_class_test	72	lowering	ported	lower/extended-floating.cpp	Lowering::float_class
 vir-build/misc-builtins.cpp:codegen::virbuild::Emitter::wide_count	60	lowering	unclassified
 vir-build/new-delete.cpp:codegen::virbuild::Emitter::array_size	27	lowering	unclassified
 vir-build/new-delete.cpp:codegen::virbuild::Emitter::delete_array	84	lowering	unclassified
@@ -3893,28 +3893,28 @@ vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_side	24	lowering	partia
 vir-build/vectors.cpp:codegen::virbuild::Emitter::vector_unary	34	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
 vir-build/vectors.cpp:codegen::virbuild::lane_mnemonic	37	lowering	partial	lower/vectors.cpp	written anew, output compared with clang; not compared with the old line by line
 vir-build/wide.cpp:codegen::virbuild::Emitter::half_to_float	16	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::nan_literal	12	lowering	unclassified
+vir-build/wide.cpp:codegen::virbuild::Emitter::nan_literal	12	lowering	ported	lower/extended-floating.cpp	Lowering::wide_nan
 vir-build/wide.cpp:codegen::virbuild::Emitter::round_half	18	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::runtime_call	44	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::shift_count	16	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::store_quad	13	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::store_words	8	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::three_way	63	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_apply	107	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_compare	38	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_compound	85	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_constant	53	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_convert	52	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_converted	13	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_from_scalar	83	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_increment	30	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_initialize	159	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_operand	4	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_shift	31	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_to_scalar	88	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::wide_truth	20	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::word_at	6	lowering	unclassified
-vir-build/wide.cpp:codegen::virbuild::Emitter::x87_power_of_two	10	lowering	unclassified
+vir-build/wide.cpp:codegen::virbuild::Emitter::runtime_call	44	lowering	ported	lower/wide.cpp	Lowering::helper_call, wide_call, wide_result
+vir-build/wide.cpp:codegen::virbuild::Emitter::shift_count	16	lowering	ported	lower/wide.cpp	Lowering::wide_shift
+vir-build/wide.cpp:codegen::virbuild::Emitter::store_quad	13	lowering	ported	lower/extended-floating.cpp	Lowering::store_wide_constant
+vir-build/wide.cpp:codegen::virbuild::Emitter::store_words	8	lowering	ported	lower/wide.cpp	Lowering::store_wide
+vir-build/wide.cpp:codegen::virbuild::Emitter::three_way	63	lowering	ported	lower/lowering.cpp	Lowering::three_way
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_apply	107	lowering	ported	lower/wide.cpp	Lowering::wide_binary, float_binary; _Float16 is F1
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_compare	38	lowering	ported	lower/wide.cpp	Lowering::wide_compare, float_compare
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_compound	85	lowering	ported	lower/wide.cpp	Lowering::assign_wide
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_constant	53	lowering	ported	lower/extended-floating.cpp	Lowering::store_wide_constant
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_convert	52	lowering	ported	lower/wide.cpp	Lowering::wide_convert, float_convert
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_converted	13	lowering	ported	lower/wide.cpp	Lowering::wide_value
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_from_scalar	83	lowering	ported	lower/wide.cpp	Lowering::wide_from_scalar, float_from_scalar
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_increment	30	lowering	ported	lower/wide.cpp	Lowering::assign_wide
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_initialize	159	lowering	ported	lower/wide.cpp	Lowering::wide_value
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_operand	4	lowering	ported	lower/wide.cpp	Lowering::wide_address
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_shift	31	lowering	ported	lower/wide.cpp	Lowering::wide_shift
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_to_scalar	88	lowering	ported	lower/wide.cpp	Lowering::wide_to_scalar, float_to_scalar
+vir-build/wide.cpp:codegen::virbuild::Emitter::wide_truth	20	lowering	ported	lower/extended-floating.cpp	Lowering::float_truth
+vir-build/wide.cpp:codegen::virbuild::Emitter::word_at	6	lowering	ported	lower/wide.cpp	Lowering::wide_word
+vir-build/wide.cpp:codegen::virbuild::Emitter::x87_power_of_two	10	lowering	ported	lower/extended-floating.cpp	Lowering::x87_power_of_two
 vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::blend_bytes	29	lowering	replaced	lower/x86-builtins.cpp	X86Builtins, over sema2's own table of signatures; shapes sema2-x86-vector-builtins
 vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::operator_call	66	lowering	replaced	lower/x86-builtins.cpp	X86Builtins, over sema2's own table of signatures; shapes sema2-x86-vector-builtins
 vir-build/x86-builtins.cpp:codegen::virbuild::Emitter::shuffled	23	lowering	replaced	lower/x86-builtins.cpp	X86Builtins, over sema2's own table of signatures; shapes sema2-x86-vector-builtins

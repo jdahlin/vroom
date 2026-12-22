@@ -163,12 +163,11 @@ current; it is where work resumes.
   - `rules/initialization/`: an enumeration's and a constructor argument's
     value-dependent narrowing.
 - **Next action**: the arithmetic types, "Arithmetic types" below: done are
-  static data folding, the two-word constant and `__int128` (I1-I3, I5, I9);
-  next L1 (long double: its values are in constant evaluation; lift
-  `unmodelled_floating` for long double and `__float128` only together with
-  `lower/`), then I4, I6, I7, I8, F1, B1, C1, A1.  After the feature:
-  builtins, builtin templates, type traits,
-  source location.
+  static data folding, the two-word constant, `__int128` (I1-I3, I5, I9) and
+  long double with `__float128` (L1); next the rest of `__int128` (I4, I6,
+  I7, I8), then F1 (`_Float16`, `__bf16`) and B1 (`_BitInt`), then C1, A1.
+  After the feature: builtins, builtin templates, type traits, source
+  location.
 - **Left beside the conditional operator**: the `__builtin_common_type`
   builtin template (traits); `__builtin_constant_p` of an address as a
   number (builtins); `static_assert((&f) < (&f))` of functions after a
@@ -478,13 +477,15 @@ Mark: [x] implemented and probed against clang; [ ] not yet.
   operands' note and no second error.  An overflow's note does not give the
   value (clang's has more than 128 bits): "outside the range of
   representable values of a 128-bit integer type"
-- [ ] L1 long double, binary128.  Done: the value in constant evaluation
-  (rounded to the target's format by `SourceReader`'s arithmetic), in memory,
-  in template arguments, mangling, the narrowing check, and the static data of
-  a variable initialized by a constant (a scalar one was zeros).  Not done:
-  the conversion and operator refusals (`unmodelled_floating`), lowering
-  (x87, binary128), the calling convention, builtins; a literal beyond
-  double's range is warned about as if long double were double (sema1 too)
+- [x] L1 long double (x87, binary128, double by target) and `__float128`:
+  literals, operators, conversions, narrowing, overloading, constant
+  evaluation and static data, lowering (`lower/wide.cpp`,
+  `lower/extended-floating.cpp`), calling convention (x86-64 and arm64
+  Linux), `va_arg`, classes, unions, exceptions, templates and mangling,
+  the builtins sema1 folds or lowers, `__builtin_bit_cast`.  Refused, as
+  sema1 refuses them: x87 long double on MinGW; a System V union of
+  `__float128` with an integer passed by value; vectors of long double or
+  `__float128` (the vector feature); `__builtin_*f128`.
 - [ ] F1 `_Float16`, `__bf16`
 - [ ] B1 `_BitInt(N)`
 - [ ] C1 `_Complex`, `_Imaginary` literals
