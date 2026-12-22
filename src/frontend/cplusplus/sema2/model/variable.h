@@ -7,6 +7,7 @@
 
 #include "declaration.h"
 #include "expression.h"
+#include "instantiation.h"
 
 namespace cplusplus::sema2
 {
@@ -60,6 +61,16 @@ class Variable : public Declaration
     /* [temp.spec]/4: of a variable template's specialization, which it
        is */
     Optional<Specialization> specialization() const;
+    /* [temp.static]/1: a static data member of a class template, defined
+       outside it, and initialized there (what an instantiation of the class
+       does not have: [temp.inst]/3) */
+    bool is_defined_outside() const;
+    bool is_initialized_outside() const;
+    /* [temp.inst]/3: the definition of a static data member of a class
+       template specialization, instantiated where it is used */
+    Instantiation instantiation() const;
+    /* [temp.expl.spec], [temp.explicit]: declared so */
+    Explicitly explicitly() const;
     /* [expr.const]/3: "constexpr or ... of non-volatile const-qualified
        integral or enumeration type" (no reference or enumeration yet):
        usable in constant expressions when its initializer is a constant

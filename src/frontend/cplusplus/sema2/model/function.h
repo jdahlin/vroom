@@ -336,6 +336,8 @@ class Function : public Declaration
     void mark_nonnull(Context &context);
     bool is_nonnull() const;
     /* [class.static.mfct]: a static member */
+    /* [temp.expl.spec]/14: an explicit specialization's own inline */
+    void declare_inline(Context &context, bool inline_);
     void mark_static_member(Context &context);
     /* [class.virtual]/1: virtual, a member of `of`, in slot `given_slot` of
        its virtual table (a new one past the last when none:

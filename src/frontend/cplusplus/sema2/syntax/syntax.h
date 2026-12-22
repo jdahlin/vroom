@@ -635,6 +635,16 @@ inline DestructorTypeId destructor_declarator_id(SyntaxElement id)
     return {id};
 }
 
+/* [temp.names]/1: a qualified declarator-id's simple-template-id ({} for
+   another) */
+inline SimpleTemplateId template_declarator_id(QualifiedId id)
+{
+    SyntaxElement last = id.unqualified_id();
+    if (!last || last.is_token() || !SimpleTemplateId::accepts(last.kind()))
+        return {};
+    return {last};
+}
+
 /* [dcl.meaning]/1: a declarator's declarator-id when it is a qualified-id
    ({} for another declarator-id) */
 inline QualifiedId qualified_declarator_id(SyntaxElement d)

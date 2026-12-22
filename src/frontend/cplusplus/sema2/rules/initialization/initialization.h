@@ -76,6 +76,13 @@ class InitializationRules
     {
         return constants.object(type, prvalue);
     }
+    /* ... of a constexpr variable of either ([dcl.constexpr]/10) */
+    Analysed<bool> is_constant_initializer(Type type, Expression prvalue)
+    {
+        if (type.as_class())
+            return is_constant_object(type, prvalue);
+        return is_constant(prvalue);
+    }
     /* [expr.const]/11: its value, when it is a constant expression */
     Analysed<Optional<uint64_t>> constant_value(Expression prvalue);
     /* [expr.const]/10: `value` as a converted constant expression of type

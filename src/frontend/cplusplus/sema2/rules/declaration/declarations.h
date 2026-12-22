@@ -11,6 +11,8 @@
 namespace cplusplus::sema2
 {
 
+struct Qualifier;
+
 class InitializationRules;
 
 /* [dcl.meaning]: what a declarator declares, so far a name or "D1 ( )", a
@@ -432,6 +434,7 @@ class DeclarationRules
     Analysed<Variable> variable_definition(SyntaxElement id, Type type,
                                            const DeclSpecifiers &specifiers,
                                            SyntaxElement initializer);
+    bool initialized_in_class(SyntaxElement id);
     Checked in_class_initializer(SyntaxElement id, Type type,
                                  ConstexprSpecifier constexpr_,
                                  SyntaxElement initializer);
@@ -496,7 +499,8 @@ class DeclarationRules
     Function function_pattern(Template declared,
                               const DeclaratorMeaning &meaning,
                               ConstexprKind constexpr_kind, bool definition);
-    Analysed<Class> class_specifier(syntax::ClassSpecifier written);
+    Analysed<Class> class_specifier(syntax::ClassSpecifier written,
+                                    Optional<Template> pattern_of = {});
     /* [class.nest]/3: `class X::Y { ... }` */
     Analysed<Class> member_class_definition(syntax::ClassSpecifier written,
                                             ClassKey key);
@@ -539,6 +543,14 @@ class DeclarationRules
                                   Optional<syntax::ClassSpecifier> written,
                                   SimpleTemplateId id);
     Checked explicit_function_specialization(FunctionDefinition written);
+    Checked explicit_specialization_declaration(SimpleDeclaration written);
+    Analysed<Scope> specialized_in(SyntaxElement declarator);
+    Analysed<Function> specialized_function(const DeclaratorMeaning &meaning,
+                                            const DeclSpecifiers &specifiers);
+    Checked specialized_static_member(const DeclaratorMeaning &meaning,
+                                      const DeclSpecifiers &specifiers,
+                                      SyntaxElement initializer);
+    Checked explicitly_instantiated_member(Variable v, bool definition);
     Failed using_conflict(SyntaxElement id, LookupEntry using_);
     Checked using_declarator(UsingDeclarator written, bool typename_);
     Checked introduce(SyntaxElement id, Declaration target);
@@ -550,7 +562,9 @@ class DeclarationRules
     Checked explicitly_instantiated_class(Class c, SyntaxElement at,
                                           bool definition);
     Checked explicitly_instantiated_function(SimpleDeclaration written,
-                                             Type returns, bool definition);
+                                             Type returns,
+                                             const DeclSpecifiers &specifiers,
+                                             bool definition);
     /* [temp.expl.spec], [temp.explicit]/4: the function template
        specialization a declaration of `meaning` names (its declarator-id a
        template-name or template-id), its arguments deduced from the
@@ -570,6 +584,10 @@ class DeclarationRules
                          Optional<SpecializationDeclared> own,
                          Optional<Scope> here);
     static bool in_namespace_of(Scope here, Declaration d);
+    bool specializes_member_template() const;
+    void specialized_member(const DeclaratorMeaning &meaning,
+                            CheckedSpan<const Declaration> found,
+                            NamedSpecialization &named);
     Checked signature_encodable(Type type, SyntaxElement at);
     Optional<MemberFunctionBody>
     member_function_template(syntax::FunctionDefinition d,
@@ -658,6 +676,17 @@ class DeclarationRules
         syntax::SimpleDeclaration written,
         const ScratchFrame<TemplateParameter> &parameters,
         TemplateConstraints constraints);
+    /* [temp.static]/1: of a class template's static data member (the
+       member function it may name instead is defined, never redeclared) */
+    Checked
+    static_member_definition(syntax::SimpleDeclaration written, QualifiedId id,
+                             syntax::InitDeclaratorParts parts,
+                             const ScratchFrame<TemplateParameter> &parameters);
+    /* the region of a template-head's names in a member's definition
+       outside its class template, whose members are `target` */
+    Analysed<Qualifier> declarator_region(QualifiedId id);
+    Checked static_outside_class(const DeclSpecifiers &specifiers);
+    Scope head_scope(Scope target, CheckedSpan<const TemplateParameter> head);
     void templated_function_definition(
         syntax::FunctionDefinition written,
         const ScratchFrame<TemplateParameter> &parameters,
@@ -721,6 +750,9 @@ class DeclarationRules
        elaborated-type-specifier or declarator-id may be a
        simple-template-id */
     bool instantiating = false;
+    /* [temp.expl.spec]/17: the "template <>" of the explicit specialization
+       being analysed (none: an explicit instantiation) */
+    uint32_t specialization_heads = 0;
     /* the name a function's declarator-id declares (a constructor's,
        [class.ctor]/1) */
     Name declared_name(SyntaxElement id);
@@ -742,6 +774,10 @@ class DeclarationRules
     /* the variable being analysed is a static data member declared in its
        class ([class.static.data]/3) */
     bool static_member_declaration = false;
+    /* [temp.static]/1: where the names of a static data member's definition
+       outside its class template are looked up: the template-head's
+       parameters, then the class */
+    Optional<Scope> member_head;
     /* the class being defined's default member initializers, deferred */
     /* (an array of its own: they are found under the scratch frames of
        the declarations that give them) */

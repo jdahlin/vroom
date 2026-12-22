@@ -26,11 +26,13 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
                                "a structured binding declaration");
     }
     SyntaxElement list = syntax::init_declarator_list(written);
+    DeferredAccessCheck access(context);
     /* (first: an enumeration it declares is refused as such) */
     DeclSpecifiers specifiers{.attributes = written.attribute_specifier_seq(),
                               .placeholder_allowed = true};
     auto type = decl_specifier_seq(written.decl_specifier_seq(),
                                    static_cast<bool>(list), specifiers);
+    access.collected();
     if (!type)
         return type.failure();
     /* [dcl.pre]/2: "The attribute-specifier-seq appertains to each of
@@ -251,16 +253,21 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
     Scope target = context.scope();
     QualifiedId qualified_id =
         syntax::qualified_declarator_id(parts.declarator);
+    /* (its uses are checked with the decl-specifiers', at the end of the
+       declaration) */
+    Restore<bool> deferring(context.defer_access, true);
     if (qualified_id) {
         auto nominated = declarator_qualifier(qualified_id);
         if (!nominated)
             return nominated.failure();
         target = *nominated;
+        context.access_from = target;
     }
     EnteredScope entered(context, target);
     Restore<bool> qualified(qualified_declarator,
                             static_cast<bool>(qualified_id));
     auto meaning = declarator(parts.declarator, type);
+    context.defer_access = false;
     if (!meaning)
         return meaning.failure();
     if (meaning->trailing_return)
@@ -357,6 +364,7 @@ DeclarationRules::function_declarator(const DeclaratorMeaning &meaning,
         function_declaration(meaning, meaning.type, specifiers);
     if (!declared)
         return declared.failure();
+    context.access_as = *declared;
     if (qualified_declarator && !(context.scope().last() == last))
         return no_previous_declaration(meaning.id, true, false);
     return noreturn_declared(meaning, specifiers.attributes,
@@ -767,6 +775,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         Restore<Optional<Context::Deducing>> deducing(
             context.deducing, Context::Deducing{.name = context.name(id),
                                                 .scope = context.scope()});
+        EnteredScope in_head(context, member_head.value_or(context.scope()));
         auto initial =
             placeholder_initializer(id, specifiers.placeholder, initializer);
         if (!initial)
@@ -885,7 +894,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     /* [dcl.ref]/5: "The declaration of a reference shall contain an
        initializer ... except when the declaration contains an explicit
        extern specifier" (a member or a parameter is not declared here) */
-    if (type.as_reference() && !initializer && !extern_)
+    if (type.as_reference() && !initializer && !extern_ && defines)
         return context.ill_formed(id, "dcl.ref",
                                   "a reference without an initializer");
     if (type.as_reference() && constexpr_.kind != ConstexprKind::None)
@@ -894,7 +903,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     /* [dcl.init]/7: "If a program calls for the
        default-initialization of an object of a const-qualified type T, T
        shall be a const-default-constructible class type" */
-    if (defines && !initializer && type.is_const()) {
+    if (defines && !initializer && type.is_const() && !type.is_dependent() &&
+        !initialized_in_class(id)) {
         Type element = type;
         while (auto array = element.as_array())
             element = array->element();
@@ -1037,8 +1047,10 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     uint32_t binaries = context.binary_count();
     /* (a deduced variable's initializer is analysed already: the forms
        deduction takes, = E and (E), copy-initialize it here) */
-    Analysed<Expression> value =
-        initial_value(initialization, type, deduced_from, initializer);
+    Analysed<Expression> value = [&] {
+        EnteredScope in_head(context, member_head.value_or(context.scope()));
+        return initial_value(initialization, type, deduced_from, initializer);
+    }();
     if (!value)
         return value.failure();
     /* [dcl.constexpr]/10: "the full-expression of the initialization shall
@@ -1048,12 +1060,8 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     bool dependent = value->is_type_dependent() ||
                      value->is_value_dependent() || type.is_dependent();
     if (defined->is_constexpr() && !dependent) {
-        Analysed<bool> constant(false);
-        if (defined->type().as_class())
-            constant =
-                initialization.is_constant_object(defined->type(), *value);
-        else
-            constant = initialization.is_constant(*value);
+        auto constant =
+            initialization.is_constant_initializer(defined->type(), *value);
         if (!constant)
             return constant.failure();
         if (!*constant)
@@ -1063,6 +1071,20 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     }
     context.initialize_variable(*defined, *value);
     return *defined;
+}
+
+/* [class.static.data]/4: whether `id` is a static data member whose
+   declaration in its class has the initializer */
+bool DeclarationRules::initialized_in_class(SyntaxElement id)
+{
+    Optional<Declaration> owner = context.scope().owner();
+    if (!owner || !owner->as_class() || static_member_declaration)
+        return false;
+    auto previous = context.scope().find(context.name(id));
+    if (!previous)
+        return false;
+    auto earlier = previous->as_variable();
+    return earlier && earlier->initializer();
 }
 
 /* [class.static.data]/4: "If a non-volatile non-inline const static data
@@ -1075,6 +1097,9 @@ Checked DeclarationRules::in_class_initializer(SyntaxElement id, Type type,
 {
     if (!static_member_declaration || !initializer ||
         constexpr_.kind != ConstexprKind::None)
+        return done;
+    /* ([temp.res]/8: checked when it is instantiated) */
+    if (type.is_dependent())
         return done;
     if (!type.is_const() || type.is_volatile())
         return context.ill_formed(id, "class.static.data",

@@ -489,6 +489,9 @@ Checked ExpressionRules::explicit_arguments(
     if (!specified)
         return done;
     uint32_t templates_given = 0;
+    uint32_t overloads = 0;
+    for (Declaration d : found)
+        overloads += static_cast<uint32_t>(static_cast<bool>(d.as_template()));
     for (Declaration d : found) {
         auto t = d.as_template();
         if (!t)
@@ -497,6 +500,12 @@ Checked ExpressionRules::explicit_arguments(
             return context.not_yet(place, "temp.arg.explicit",
                                    "explicit arguments of this many "
                                    "templates");
+        /* [temp.deduct]/2: deduction fails for this template alone */
+        if (overloads > 1 && !t->trailing_pack() &&
+            items.size() > t->parameter_count())
+            return context.not_yet(place, "temp.arg.explicit",
+                                   "more explicit arguments than one of the "
+                                   "templates has parameters");
         if (Checked checked = DeclarationRules(context).template_arguments(
                 *t, items, *specified, &given, true);
             !checked)

@@ -27,8 +27,55 @@ static Optional<Class> member_class(Declaration member)
     return none_value;
 }
 
+DeferredAccessCheck::DeferredAccessCheck(Context &context)
+    : context(context), deferring(context.defer_access),
+      first(context.deferred_access.size()), as(context.access_as),
+      from(context.access_from)
+{
+    context.defer_access = true;
+    context.access_as = none_value;
+    context.access_from = none_value;
+}
+
+void DeferredAccessCheck::collected()
+{
+    context.defer_access = deferring;
+}
+
+void DeferredAccessCheck::waived()
+{
+    collected();
+    context.deferred_access.resize(first);
+}
+
+DeferredAccessCheck::~DeferredAccessCheck()
+{
+    context.defer_access = deferring;
+    AccessRules(context).check_deferred(first);
+    context.access_as = as;
+    context.access_from = from;
+}
+
+void AccessRules::check_deferred(uint32_t first)
+{
+    OwnedArray<Context::DeferredAccess> kept;
+    for (uint32_t i = first; i < context.deferred_access.size(); i++)
+        kept.append(context.deferred_access[i]);
+    context.deferred_access.resize(first);
+    of_declared = true;
+    for (const Context::DeferredAccess &use : kept)
+        (void)accessible(use.at, use.member, use.naming);
+}
+
 AccessRules::Site AccessRules::here() const
 {
+    if (of_declared) {
+        Optional<Function> function;
+        if (context.access_as)
+            function = context.access_as->as_function();
+        return {.scope = context.access_from.value_or(context.scope()),
+                .function = function};
+    }
     return {.scope = context.scope(), .function = context.enclosing_function()};
 }
 
@@ -219,6 +266,11 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
         object = naming;
     if (named_accessible(here(), member, naming, object))
         return done;
+    if (context.defer_access) {
+        context.deferred_access.append(
+            {.at = at, .member = member, .naming = naming});
+        return done;
+    }
     auto access = as_member_of(naming, owner, declared);
     if (access && declared == MemberAccess::Protected &&
         *access == MemberAccess::Protected &&

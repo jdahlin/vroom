@@ -57,6 +57,8 @@ static void object_linkage(ObjectLinkage linkage, int &storage, uint32_t &flags)
     if (linkage == ObjectLinkage::Vague)
         flags |= cc::AstSymbolFlagLinkonce | cc::AstSymbolFlagWeak |
                  cc::AstSymbolFlagComdat;
+    if (linkage == ObjectLinkage::Instantiated)
+        flags |= cc::AstSymbolFlagWeak | cc::AstSymbolFlagComdat;
 }
 
 bool BackEnd::has_popcount(Symbol function)

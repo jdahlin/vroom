@@ -46,7 +46,9 @@ class Symbol
    ([basic.link]/2.2), or an inline variable's ([dcl.inline]/6: one
    address in every unit), weak in a COMDAT group of its own in each unit
    that defines it ([abi:vague]) */
-enum class ObjectLinkage : uint8_t { External, Internal, Vague };
+/* (Vague: dropped when nothing here uses it; Instantiated: an explicit
+   instantiation's, as weak but kept) */
+enum class ObjectLinkage : uint8_t { External, Internal, Vague, Instantiated };
 
 class BackEnd
 {

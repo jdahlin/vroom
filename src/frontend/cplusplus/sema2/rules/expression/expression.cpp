@@ -312,6 +312,9 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                                       "default argument references parameter "
                                       "'{}'",
                                       variable->name());
+        if (Checked defined = TemplateRules(context).variable_named(*variable);
+            !defined)
+            return defined.failure();
         return new (context) VariableName(identifier, *variable);
     }
     /* [temp.param]/8: a non-type template parameter's name is a prvalue

@@ -43,6 +43,10 @@ namespace cplusplus::sema2
 Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written)
 {
     SyntaxElement identifier = written.identifier();
+    /* [temp.expl.spec]/15: a specialization's template-id */
+    if (SimpleTemplateId id = syntax::template_declarator_id(written);
+        id && instantiating)
+        identifier = id.template_id().name();
     /* [class.dtor]/1: ~ class-name, the destructor's name */
     DestructorTypeId destructor = syntax::destructor_declarator_id(written);
     if (destructor)
@@ -283,7 +287,10 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                before the declarator) */
             if (!qualified_declarator)
                 return context.not_yet(d, "dcl.meaning", "a qualified name");
-            return DeclaratorMeaning{.id = d.identifier(),
+            SyntaxElement id = d.identifier();
+            if (instantiating && !id)
+                id = syntax::template_declarator_id(d);
+            return DeclaratorMeaning{.id = id,
                                      .type = specified,
                                      .function = false,
                                      .parameters = {}};
@@ -696,8 +703,13 @@ static SyntaxElement object_qualifiers(syntax::ParametersAndQualifiers written)
 bool DeclarationRules::declares_function(SyntaxElement d1)
 {
     if (qualified_declarator && !d1.is_token() &&
-        QualifiedId::accepts(d1.kind()) && QualifiedId(d1).identifier())
-        d1 = QualifiedId(d1).identifier();
+        QualifiedId::accepts(d1.kind())) {
+        if (SimpleTemplateId id = syntax::template_declarator_id(d1);
+            id && instantiating)
+            return true;
+        if (QualifiedId(d1).identifier())
+            d1 = QualifiedId(d1).identifier();
+    }
     return d1.is_identifier() || syntax::destructor_declarator_id(d1) ||
            syntax::operator_declarator_id(d1) ||
            (instantiating && !d1.is_token() &&
@@ -746,8 +758,11 @@ Analysed<DeclaratorMeaning> DeclarationRules::declared_function(
     /* (a qualified declarator-id names the function too: its
        nested-name-specifier is declarator_qualifier's) */
     if (qualified_declarator && !d1.is_token() &&
-        QualifiedId::accepts(d1.kind()))
+        QualifiedId::accepts(d1.kind())) {
         id = QualifiedId(d1).identifier();
+        if (instantiating && !id)
+            id = syntax::template_declarator_id(d1);
+    }
     /* [class.dtor]/1: ~ class-name names a destructor */
     if (DestructorTypeId destructor = syntax::destructor_declarator_id(d1))
         id = destructor;

@@ -39,7 +39,7 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
     Restore<Optional<Declaration>> member(context.nesting.member_defined,
                                           context.nesting.member_defined);
     if (!head.empty()) {
-        auto named = qualifier(context, qualified_id.nested_name_specifier());
+        auto named = declarator_region(qualified_id);
         if (!named)
             return named.failure();
         Optional<Specialization> of;
@@ -48,6 +48,7 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
         if (of)
             context.nesting.member_defined = of->of().pattern();
     }
+    DeferredAccessCheck access(context);
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written.decl_specifier_seq())
@@ -82,23 +83,15 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
         if (!nominated)
             return nominated.failure();
         target = *nominated;
+        context.access_from = target;
     }
     EnteredScope entered(context, target);
     Restore<bool> qualified(qualified_declarator,
                             static_cast<bool>(qualified_id));
-    /* [temp.mem.func]/1: the template-head's names are the definition's,
-       which may differ from the class's; [temp.local]/7: a member of the
-       class hides one */
+    /* [temp.mem.func]/1: the template-head's names are the definition's */
     Scope named = target;
-    if (!head.empty()) {
-        ScratchFrame<TemplateParameter> visible(context.scratch);
-        for (TemplateParameter parameter : head) {
-            if (parameter.name && target.find(*parameter.name))
-                parameter.name = none_value;
-            visible.append(parameter);
-        }
-        named = context.template_parameter_scope(visible);
-    }
+    if (!head.empty())
+        named = head_scope(target, head);
     Restore<bool> constructor(constructor_declarator,
                               !written.decl_specifier_seq() ||
                                   specifiers.typeless);
@@ -106,6 +99,7 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
         EnteredScope in_head(context, named);
         return declarator(syntax::function_declarator(written), *return_type);
     }();
+    access.collected();
     if (!meaning)
         return meaning.failure();
     if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
@@ -138,6 +132,7 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
     auto function = function_declaration(*meaning, meaning->type, specifiers);
     if (!function)
         return function.failure();
+    context.access_as = *function;
     bool redeclared = context.scope().last() == last;
     if (qualified_id && !redeclared)
         return no_previous_declaration(meaning->id, true, true);

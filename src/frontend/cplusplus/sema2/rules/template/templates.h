@@ -115,6 +115,17 @@ class TemplateRules
        when it is used (odr-used, or needed for a constant): its body
        instantiated, once */
     Checked define(Function used);
+    /* [temp.inst]/3: a static data member of a class template
+       specialization likewise: its initializer instantiated, and the
+       bound its type has from it */
+    Checked define(Variable used);
+    /* a variable's name in an expression: [temp.inst]/3, its definition is
+       instantiated when it is used so as to require it (odr-used, a
+       constant's, or for the bound of its type) */
+    Checked variable_named(Variable named);
+    /* [temp.point]/7: the uses that waited for a definition later in the
+       translation unit, at its end */
+    void define_awaited();
     /* [except.spec]/13, [temp.inst]/15: the exception specification of
        `used` is needed: a specialization's is instantiated, once */
     Checked exception_needed(Function used);
@@ -223,6 +234,13 @@ class TemplateRules
     /* what of a specialization is needed, from its pattern */
     enum class Needed : uint8_t { Definition, ExceptionSpecification };
     Checked instantiate_definition(Function used, Needed needed);
+    Checked instantiate_definition(Variable used, Variable pattern);
+    Checked instantiation_state(Instantiation state) const;
+    /* [temp.class.spec.mfunc]/1: the template the class specialization
+       `made` was instantiated from (a partial specialization or the
+       primary), its arguments appended to `arguments` */
+    Analysed<Template>
+    instantiated_with(Class made, OwnedArray<TemplateArgument> &arguments);
     Checked instantiate_needed(Substitution &substitution, Function used,
                                Function pattern, Needed needed);
     Checked instantiate_exception(Substitution &substitution, Function used,

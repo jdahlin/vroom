@@ -677,6 +677,13 @@ struct Storage {
         Optional<DeclarationIndex> instantiated_from;
         /* [temp.spec]/4: of a variable template's specialization */
         Optional<SpecializationIndex> specialization;
+        /* [temp.static]/1: of a class template: defined outside it, and
+           initialized there */
+        bool defined_outside = false;
+        bool initialized_outside = false;
+        /* [temp.inst]/3: such a member's definition, instantiated */
+        Instantiation instantiation{};
+        Explicitly explicitly{};
         /* [ext:gnu_attributes]: what is asked of its symbol, if anything */
         Optional<SymbolAttributesIndex> symbol;
         uint64_t value = 0;

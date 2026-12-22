@@ -1413,6 +1413,26 @@ Optional<Specialization> Function::specialization() const
     return Specialization(*home, *s);
 }
 
+bool Variable::is_defined_outside() const
+{
+    return record().defined_outside;
+}
+
+bool Variable::is_initialized_outside() const
+{
+    return record().initialized_outside;
+}
+
+Instantiation Variable::instantiation() const
+{
+    return record().instantiation;
+}
+
+Explicitly Variable::explicitly() const
+{
+    return record().explicitly;
+}
+
 Optional<Specialization> Variable::specialization() const
 {
     auto s = home->variables[home->declarations[slot].detail.variable_record()]

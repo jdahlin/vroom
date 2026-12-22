@@ -584,11 +584,21 @@ Analysed<Expression> Substitution::expression(Expression pattern)
     bool same_declaration = !named || *renamed == *named;
     /* [temp.inst]/4: a member function of the specialization the pattern
        calls is used, its definition instantiated */
-    if (!same_declaration)
+    if (!same_declaration) {
         if (auto function = renamed->as_function())
             if (Checked defined = TemplateRules(context).define(*function);
                 !defined)
                 return defined.failure();
+        if (auto variable = renamed->as_variable()) {
+            if (Checked defined =
+                    TemplateRules(context).variable_named(*variable);
+                !defined)
+                return defined.failure();
+            /* (the bound its definition gave it) */
+            if (made_type->as_array())
+                made_type = variable->type();
+        }
+    }
     if (!changed && same_declaration && *made_type == pattern.type())
         return pattern;
     return context.rebuilt(pattern, substituted.span(), *made_type, renamed);

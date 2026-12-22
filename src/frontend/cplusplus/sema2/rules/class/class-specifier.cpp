@@ -40,7 +40,8 @@ Optional<ClassKey> class_key(SyntaxElement keyword)
 }
 
 Analysed<Class>
-DeclarationRules::class_specifier(syntax::ClassSpecifier written)
+DeclarationRules::class_specifier(syntax::ClassSpecifier written,
+                                  Optional<Template> pattern_of)
 {
     syntax::ClassHead head = written.class_head();
     /* [class.pre]/2: in a class-head, "The optional
@@ -67,6 +68,9 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
         class_named(syntax::class_key(head), head.identifier(), *key, true);
     if (!defined)
         return defined.failure();
+    /* [temp.dep.type]/1: its members name the current instantiation */
+    if (pattern_of)
+        pattern_of->set_pattern(context, *defined);
     return class_body(written, *defined);
 }
 

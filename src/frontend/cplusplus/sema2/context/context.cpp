@@ -628,6 +628,22 @@ void Context::define_variable(Variable variable)
     storage.declarations[variable.index()].defined = true;
 }
 
+void Context::define_outside(Variable variable, bool initialized)
+{
+    auto &record = storage.variables[storage.declarations[variable.index()]
+                                         .detail.variable_record()];
+    record.defined_outside = true;
+    record.initialized_outside = initialized;
+}
+
+void Context::declare_inline(Variable variable, bool inline_)
+{
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .inline_ = inline_;
+}
+
 void Context::complete_variable_type(Variable variable, Type completed)
 {
     storage

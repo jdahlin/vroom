@@ -36,6 +36,12 @@ void Function::mark_inline(Context &context)
     record.inline_ = true;
 }
 
+void Function::declare_inline(Context &context, bool inline_)
+{
+    auto &record = mutable_record(context);
+    record.inline_ = inline_;
+}
+
 void Function::mark_explicit(Context &context)
 {
     auto &record = mutable_record(context);

@@ -19,6 +19,7 @@
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../basic/name-lookup.h"
+#include "../class/access.h"
 #include "templates.h"
 #include "../../context/encodable.h"
 #include "../../context/specializations.h"
@@ -302,9 +303,14 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
             }
             Restore<bool> template_ids(instantiating, true);
             SyntaxElement list = syntax::init_declarator_list(d);
-            DeclSpecifiers specifiers;
+            /* [temp.spec]/6: "The usual access checking rules do not apply
+               to names in a declaration of an explicit instantiation or
+               explicit specialization" */
+            DeferredAccessCheck access(context);
+            DeclSpecifiers specifiers{.placeholder_allowed = true};
             auto type = decl_specifier_seq(d.decl_specifier_seq(),
                                            static_cast<bool>(list), specifiers);
+            access.waived();
             if (!type) {
                 result = type.failure();
                 return;
@@ -333,7 +339,8 @@ Checked DeclarationRules::explicit_instantiation(ExplicitInstantiation written)
                 result = explicitly_instantiated_class(*c, d, definition);
                 return;
             }
-            result = explicitly_instantiated_function(d, *type, definition);
+            result = explicitly_instantiated_function(d, *type, specifiers,
+                                                      definition);
         },
     });
     return result;
@@ -353,18 +360,27 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
     if (definition)
         if (Checked made = templates.complete(c); !made)
             return made.failure();
+    /* (a class not needed complete yet: its members when it is) */
+    if (!definition && c.instantiation() == Instantiation::NotBegun &&
+        c.explicitly() == Explicitly::No) {
+        Specializations(context).explicitly(c,
+                                            Explicitly::InstantiatedElsewhere);
+        return done;
+    }
     Specializations published(context);
     for (Declaration member : c.members()) {
+        if (auto v = member.as_variable())
+            if (Checked made = explicitly_instantiated_member(*v, definition);
+                !made)
+                return made.failure();
         auto f = member.as_function();
-        if (!f)
+        if (!f || f->explicitly() == Explicitly::Specialized)
             continue;
         Optional<Declaration> from = member.instantiated_from();
         if (!from || !from->as_function() || !from->as_function()->body())
             continue;
         if (!definition) {
-            /* /11: of one not instantiated here before */
-            if (f->explicitly() == Explicitly::No)
-                published.explicitly(*f, Explicitly::InstantiatedElsewhere);
+            published.instantiated_elsewhere(member);
             continue;
         }
         published.explicitly(*f, Explicitly::Instantiated);
@@ -379,13 +395,31 @@ Checked DeclarationRules::explicitly_instantiated_class(Class c,
     return done;
 }
 
+/* the static data member `v` with its class */
+Checked DeclarationRules::explicitly_instantiated_member(Variable v,
+                                                         bool definition)
+{
+    Optional<Declaration> from = v.instantiated_from();
+    if (!from || !from->as_variable() || !from->is_defined() ||
+        v.explicitly() == Explicitly::Specialized)
+        return done;
+    Specializations published(context);
+    if (!definition) {
+        published.instantiated_elsewhere(v);
+        return done;
+    }
+    published.explicitly(v, Explicitly::Instantiated);
+    return TemplateRules(context).define(v);
+}
+
 /* [temp.explicit]/4: "If the explicit instantiation is for a function or
    member function, the unqualified-id in the declarator shall be either a
    template-id or, where all template arguments can be deduced, a
    template-name"; [temp.deduct.decl]/1: the arguments deduced from the
    declaration's type */
 Checked DeclarationRules::explicitly_instantiated_function(
-    SimpleDeclaration written, Type returns, bool definition)
+    SimpleDeclaration written, Type returns, const DeclSpecifiers &specifiers,
+    bool definition)
 {
     ScratchFrame<SyntaxElement> declarators(context.scratch);
     syntax::init_declarators(syntax::init_declarator_list(written),
@@ -400,6 +434,7 @@ Checked DeclarationRules::explicitly_instantiated_function(
     /* [temp.explicit]/4: a member named by a qualified-id is looked up
        where the nested-name-specifier nominates */
     Scope target = context.scope();
+    DeferredAccessCheck access(context);
     QualifiedId qualified_id =
         syntax::qualified_declarator_id(declarator_written);
     if (qualified_id) {
@@ -411,11 +446,26 @@ Checked DeclarationRules::explicitly_instantiated_function(
     EnteredScope entered(context, target);
     Restore<bool> qualified(qualified_declarator,
                             static_cast<bool>(qualified_id));
+    Restore<bool> constructor(constructor_declarator, specifiers.typeless);
     auto meaning = declarator(declarator_written, returns);
+    access.waived();
     if (!meaning)
         return meaning.failure();
+    if (constructor_declarator && !names_constructor(*meaning))
+        return context.not_yet(written, "temp.explicit",
+                               "this explicit-instantiation");
+    if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
+        return checked.failure();
     if (!meaning->function) {
         context.drop_parameters(meaning->parameters);
+        /* /4: a static data member of a class template */
+        Optional<Variable> member;
+        if (qualified_id && meaning->id.is_token())
+            if (auto found = target.find(context.name(meaning->id)))
+                member = found->as_variable();
+        if (member && member->instantiated_from() &&
+            member->type() == meaning->type)
+            return explicitly_instantiated_member(*member, definition);
         return context.not_yet(meaning->id, "temp.explicit",
                                "an explicit instantiation of a variable");
     }
@@ -448,6 +498,9 @@ Checked DeclarationRules::explicitly_instantiated_function(
                                   "explicit instantiation of '{}' must "
                                   "occur in its template's namespace",
                                   Declaration(*chosen));
+    /* [temp.expl.spec]/7: one explicitly specialized is as it is */
+    if (chosen->explicitly() == Explicitly::Specialized)
+        return done;
     TemplateRules templates(context);
     Specializations published(context);
     if (!definition) {
@@ -707,6 +760,28 @@ void DeclarationRules::templated_simple_declaration(
         class_template(written.decl_specifier_seq(), parameters, constraints);
         return;
     }
+    /* (the parser keeps one of more declarators as tokens) */
+    ScratchFrame<SyntaxElement> declarators(context.scratch);
+    syntax::init_declarators(list, &declarators);
+    syntax::InitDeclaratorParts parts =
+        syntax::init_declarator_parts(declarators[0]);
+    if (QualifiedId id = syntax::qualified_declarator_id(parts.declarator)) {
+        auto named = declarator_region(id);
+        if (!named)
+            return;
+        if (named->dependent) {
+            if (constraints.requires_clause || constraints.joined ||
+                parts.requires_clause) {
+                context.not_yet(written, "temp.static",
+                                "a constrained member defined outside its "
+                                "class template");
+                return;
+            }
+            (void)static_member_definition(written, id, parts, parameters);
+            return;
+        }
+    }
+    DeferredAccessCheck access(context);
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     auto type =
         decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
@@ -728,11 +803,6 @@ void DeclarationRules::templated_simple_declaration(
                         "a template with a storage-class-specifier");
         return;
     }
-    /* (the parser keeps one of more declarators as tokens) */
-    ScratchFrame<SyntaxElement> declarators(context.scratch);
-    syntax::init_declarators(list, &declarators);
-    syntax::InitDeclaratorParts parts =
-        syntax::init_declarator_parts(declarators[0]);
     if (!parts.requires_clause)
         parts.requires_clause =
             syntax::simple_declaration_requires_clause(written);
@@ -741,6 +811,7 @@ void DeclarationRules::templated_simple_declaration(
                              constraints))
         return;
     auto meaning = declarator(parts.declarator, *type);
+    access.collected();
     if (!meaning || !return_placeholder(specifiers, *meaning))
         return;
     meaning =
@@ -813,6 +884,113 @@ void DeclarationRules::templated_simple_declaration(
     if (initial)
         context.initialize_variable(pattern, *initial);
     declared->set_pattern(context, pattern);
+}
+
+Scope DeclarationRules::head_scope(Scope target,
+                                   CheckedSpan<const TemplateParameter> head)
+{
+    /* (their names may differ from the class's; [temp.local]/7: a member of
+       the class hides one) */
+    ScratchFrame<TemplateParameter> visible(context.scratch);
+    for (TemplateParameter parameter : head) {
+        if (parameter.name && target.find(*parameter.name))
+            parameter.name = none_value;
+        visible.append(parameter);
+    }
+    EnteredScope in_class(context, target);
+    return context.template_parameter_scope(visible);
+}
+
+/* [temp.static]/1: "A definition for a static data member or static data
+   member template may be provided in a namespace scope enclosing the
+   definition of the static member's class template": the pattern of each
+   specialization's member's ([temp.inst]/3) */
+Checked DeclarationRules::static_member_definition(
+    syntax::SimpleDeclaration written, QualifiedId id,
+    syntax::InitDeclaratorParts parts,
+    const ScratchFrame<TemplateParameter> &parameters)
+{
+    for (TemplateParameter parameter : parameters)
+        if (parameter.default_argument)
+            return context.ill_formed(parameter.where, "temp.param",
+                                      "cannot add a default template argument "
+                                      "to the definition of a member of a "
+                                      "class template");
+    DeferredAccessCheck access(context);
+    /* [temp.dep.type]/1: the current instantiation in the type too */
+    auto named = qualifier(context, id.nested_name_specifier());
+    if (!named)
+        return named.failure();
+    Restore<Optional<Declaration>> member(context.nesting.member_defined,
+                                          context.nesting.member_defined);
+    if (auto of = named->dependent->dependent_specialization())
+        context.nesting.member_defined = of->of().pattern();
+    DeclSpecifiers specifiers{.placeholder_allowed = true,
+                              .attributes = written.attribute_specifier_seq()};
+    auto type =
+        decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    if (!type)
+        return type.failure();
+    if (specifiers.typedef_)
+        return context.ill_formed(written.decl_specifier_seq(), "temp.pre",
+                                  "a typedef in a template-declaration");
+    if (specifiers.typeless || specifiers.explicit_ || specifiers.virtual_ ||
+        specifiers.friend_)
+        return context.not_yet(written, "temp.static",
+                               "a member's definition with these "
+                               "specifiers");
+    if (Checked checked = static_outside_class(specifiers); !checked)
+        return checked.failure();
+    auto nominated = declarator_qualifier(id);
+    if (!nominated)
+        return nominated.failure();
+    context.access_from = *nominated;
+    EnteredScope entered(context, *nominated);
+    Restore<bool> qualified(qualified_declarator, true);
+    Scope head = head_scope(*nominated, parameters.span());
+    Analysed<DeclaratorMeaning> meaning = [&] {
+        EnteredScope in_head(context, head);
+        return declarator(parts.declarator, *type);
+    }();
+    access.collected();
+    if (!meaning)
+        return meaning.failure();
+    if (meaning->function || meaning->type.as_function_type()) {
+        context.drop_parameters(meaning->parameters);
+        return context.ill_formed(meaning->id, "class.mfct",
+                                  "out-of-line declaration of a member must "
+                                  "be a definition");
+    }
+    meaning =
+        entity_attributes(context, specifiers.attributes, specifiers.effects,
+                          parts.gnu, *meaning, meaning->declared(false, false));
+    if (!meaning)
+        return meaning.failure();
+    auto previous = nominated->find(context.name(meaning->id));
+    if (!previous)
+        return no_previous_declaration(meaning->id, false, true);
+    if (!previous->as_variable())
+        return context.ill_formed(meaning->id, "basic.scope.declarative",
+                                  "redefinition as a different kind of "
+                                  "entity");
+    Restore<Optional<Scope>> in_head(member_head, head);
+    auto defined = variable_definition(meaning->id, meaning->type, specifiers,
+                                       parts.initializer);
+    if (!defined)
+        return defined.failure();
+    context.define_outside(*defined, static_cast<bool>(parts.initializer));
+    return variable_effects(*defined, meaning->effects);
+}
+
+/* [class.static.data]/1: static is the member-declaration's, not of the
+   definition outside the class ([impl.clang]'s message) */
+Checked DeclarationRules::static_outside_class(const DeclSpecifiers &specifiers)
+{
+    if (specifiers.storage.kind != StorageClass::Static)
+        return done;
+    return context.ill_formed(specifiers.storage.at, "dcl.stc",
+                              "'static' can only be specified inside the "
+                              "class definition");
 }
 
 /* [temp.param]/14: "If a template-parameter of a class template, variable
@@ -897,8 +1075,7 @@ void DeclarationRules::class_template(
             if (!declared)
                 return;
             /* [temp.class]: the class specializations are made from */
-            if (auto pattern = class_specifier(s))
-                declared->set_pattern(context, *pattern);
+            (void)class_specifier(s, *declared);
         },
         [&](ElaboratedClassSpecifier s) {
             if (!s.identifier()) {
@@ -923,15 +1100,18 @@ void DeclarationRules::templated_function_definition(
     QualifiedId qualified_id =
         syntax::qualified_declarator_id(syntax::function_declarator(written));
     if (qualified_id) {
-        auto named = qualifier(context, qualified_id.nested_name_specifier());
+        auto named = declarator_region(qualified_id);
         if (!named)
             return;
         /* [temp.mem]/1, [temp.pre]/2: a template of a namespace or of a
            class that is no template's, the head its own */
         if (!named->dependent) {
+            DeferredAccessCheck access(context);
             auto nominated = declarator_qualifier(qualified_id);
             if (!nominated)
                 return;
+            context.access_from = *nominated;
+            access.collected();
             EnteredScope entered(context, *nominated);
             Restore<bool> qualified(qualified_declarator, true);
             EnteredScope in_head(context,
@@ -958,7 +1138,20 @@ void DeclarationRules::templated_function_definition(
         (void)function_definition(written, parameters.span());
         return;
     }
+    DeferredAccessCheck access(context);
+    access.collected();
     function_template_definition(written, parameters, constraints);
+}
+
+/* the class or namespace a declarator-id's nested-name-specifier names (its
+   names' access is checked where the member is declared) */
+Analysed<Qualifier> DeclarationRules::declarator_region(QualifiedId id)
+{
+    uint32_t kept = context.deferred_access.size();
+    Restore<bool> deferring(context.defer_access, true);
+    auto named = qualifier(context, id.nested_name_specifier());
+    context.deferred_access.resize(kept);
+    return named;
 }
 
 void DeclarationRules::function_template_definition(
@@ -978,6 +1171,7 @@ void DeclarationRules::function_template_definition(
     /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a
        function-definition appertains to the function": to each
        specialization */
+    Restore<bool> deferring(context.defer_access, true);
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written.decl_specifier_seq())
@@ -990,6 +1184,7 @@ void DeclarationRules::function_template_definition(
                                   specifiers.typeless);
     auto meaning =
         declarator(syntax::function_declarator(written), *return_type);
+    context.defer_access = false;
     if (!meaning || !return_placeholder(specifiers, *meaning))
         return;
     meaning = entity_attributes(context, written.attribute_specifier_seq(),

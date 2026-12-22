@@ -154,9 +154,13 @@ void Lowering::translation_unit()
    scope */
 void Lowering::explicit_specializations(bool functions)
 {
-    for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++)
+    for (uint32_t i = 0; i < context.explicit_instantiation_count(); i++) {
         if (auto c = context.explicit_instantiation(i).as_class())
             scope(c->members(), functions);
+        auto v = context.explicit_instantiation(i).as_variable();
+        if (v && !functions && !symbols[v->index()])
+            variable(*v);
+    }
 }
 
 /* [class.default.ctor]/4: "A default constructor that is defaulted and
@@ -458,9 +462,15 @@ static ObjectLinkage object_linkage(Variable v)
 {
     if (v.has_internal_linkage())
         return ObjectLinkage::Internal;
+    if (v.explicitly() == Explicitly::Instantiated)
+        return ObjectLinkage::Instantiated;
     /* ([abi:vague]: a variable template's implicit specialization, in
        each unit that uses it) */
     if (v.is_inline() || v.specialization())
+        return ObjectLinkage::Vague;
+    /* (and a static data member of a class template specialization, but one
+       explicitly specialized: [temp.expl.spec]) */
+    if (v.instantiated_from() && v.explicitly() != Explicitly::Specialized)
         return ObjectLinkage::Vague;
     return ObjectLinkage::External;
 }
@@ -497,7 +507,7 @@ void Lowering::variable(Variable v)
        linkage ([basic.link]/3.2): its uses are its value (constant()), it
        needs no object (a variable template's specialization, made for a
        use of its object, gets one: a template's name has its linkage) */
-    if (v.is_constexpr() && !v.specialization())
+    if (v.is_constexpr() && !v.specialization() && !v.instantiated_from())
         return;
     /* [dcl.pre]/11: an extern declaration defines nothing (its symbol is
        made when it is read) */
@@ -1748,7 +1758,9 @@ Optional<Symbol> Lowering::variable_symbol(Variable v)
         return made;
     /* [temp.inst]/7: a variable template's specialization is defined
        where its object is first used */
-    if (v.specialization()) {
+    if (v.specialization() ||
+        (v.instantiated_from() && v.is_defined() &&
+         v.explicitly() != Explicitly::InstantiatedElsewhere)) {
         variable(v);
         return symbols[v.index()];
     }

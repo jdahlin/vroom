@@ -227,6 +227,21 @@ class Context : public Diagnostics
         Optional<Declaration> member_defined;
     };
     Nesting nesting;
+    /* [class.access]/6: the names a declaration uses before its
+       declarator-id are used by the entity it declares, known after them:
+       the uses not allowed to others, kept under `defer_access` and checked
+       again as the entity's (rules/class/access.h, DeferredAccessCheck) */
+    struct DeferredAccess {
+        Location at;
+        Declaration member;
+        Class naming;
+    };
+    OwnedArray<DeferredAccess> deferred_access;
+    bool defer_access = false;
+    /* ... that entity, a function (a class's friend perhaps), and the
+       region of the class it is a member of */
+    Optional<Declaration> access_as;
+    Optional<Scope> access_from;
     /* [basic.scope.pdecl]/1: a variable whose placeholder type its
        initializer, being analysed, deduces: its name, declared before the
        initializer, in `scope` ([dcl.spec.auto]/11) */
@@ -351,6 +366,10 @@ class Context : public Diagnostics
                               VariableSpecifics specifics);
     /* [dcl.pre]/11: a variable declared before (extern), defined */
     void define_variable(Variable variable);
+    /* [temp.static]/1: outside its class template */
+    void define_outside(Variable variable, bool initialized);
+    /* [temp.expl.spec]/14: an explicit specialization's own inline */
+    void declare_inline(Variable variable, bool inline_);
     /* [expr.const]/2: the evaluation of its initializer, `value` none
        when it is not a constant expression */
     void remember_constant(Variable variable, Optional<uint64_t> value);
@@ -417,6 +436,10 @@ class Context : public Diagnostics
        its declaration with the class's arguments substituted */
     Template declare_member_template(Location at, Name name, Template from,
                                      Declaration pattern);
+    /* [temp.point]/7: the functions and static data members used before
+       their templates' definitions, to instantiate at the end of the
+       translation unit */
+    OwnedArray<Declaration> awaited;
     /* [temp.explicit]/2: the functions explicit instantiation definitions
        and explicit specializations define, and the classes explicit
        specializations declare, in the order declared (their state is
