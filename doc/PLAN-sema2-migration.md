@@ -263,7 +263,7 @@ Composite types ([expr.type]/3-4, [conv.qual])
 
 Operators that use them
 - [x] U1 `==` `!=` of pointers, pointers to members, nullptr_t
-- [x] U2 `<` `>` `<=` `>=`: pointers, function pointers (warning), no null
+- [x] U2 `<` `>` `<=` `>=`: pointers, function pointers (accepted; clang warns, neither sema does), no null
   pointer constant, no member pointer
 - [x] U3 `<=>` of pointers and arrays, enumerations, bool, narrowing; no
   function, member or null pointers
