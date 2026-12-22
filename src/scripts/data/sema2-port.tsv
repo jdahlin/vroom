@@ -1561,30 +1561,30 @@ sema/class/conversion-function.cpp:SemanticAnalysis::qualified_conversion_type	1
 sema/class/conversion-function.cpp:SemanticAnalysis::repeated_base_class	18	conversions-overload	unclassified
 sema/class/conversion-function.cpp:SemanticAnalysis::result_destructible	10	conversions-overload	unclassified
 sema/class/conversion-function.cpp:SemanticAnalysis::visible_conversion_functions	95	conversions-overload	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::calls_non_constexpr	50	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::cannot_throw_comparison	24	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::category_value	32	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::compare_subobjects	49	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_category	22	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_category_name	10	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_operator_name	7	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::constexpr_compatible	15	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::declares_three_way	14	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_class	24	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_misfit	44	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_signature	46	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_equality	177	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_equality_declared	23	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_member_equality	45	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_secondary	102	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_three_way_end	52	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::may_throw_comparison	103	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::note_defaulted_equality	14	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::reference_or_variant_member	18	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::relational_operator_name	7	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::strong_ordering_beside	13	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::synthesized_three_way	63	comparisons	unclassified
-sema/class/defaulted-comparison.cpp:SemanticAnalysis::three_way_step	60	comparisons	unclassified
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::calls_non_constexpr	50	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::cannot_throw_comparison	24	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::category_value	32	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::compare_subobjects	49	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_category	22	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_category_name	10	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::comparison_operator_name	7	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::constexpr_compatible	15	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::declares_three_way	14	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_class	24	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_misfit	44	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_comparison_signature	46	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_equality	177	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_equality_declared	23	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_member_equality	45	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_secondary	102	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::defaulted_three_way_end	52	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::may_throw_comparison	103	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::note_defaulted_equality	14	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::reference_or_variant_member	18	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::relational_operator_name	7	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::strong_ordering_beside	13	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::synthesized_three_way	63	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
+sema/class/defaulted-comparison.cpp:SemanticAnalysis::three_way_step	60	comparisons	partial	rules/class/defaulted-comparison.cpp	some return types and parameter forms refused; judged by file, not by function
 sema/class/deleted-special-members.cpp:SemanticAnalysis::default_constructor_deleted	11	classes	unclassified
 sema/class/deleted-special-members.cpp:SemanticAnalysis::destructor_deleted	5	classes	unclassified
 sema/class/deleted-special-members.cpp:SemanticAnalysis::destructor_deleted_in	60	classes	unclassified
@@ -1910,17 +1910,17 @@ sema/declaration/initializer.cpp:SemanticAnalysis::vector_value_bytes	5	initiali
 sema/declaration/initializer.cpp:character_type	15	initialization	ported	rules/initialization/aggregate-initialization.cpp
 sema/declaration/initializer.cpp:is_unparenthesized_string_literal	6	initialization	ported	rules/initialization/initialization.cpp
 sema/declaration/initializer.cpp:sema::Class::has_constructors	5	initialization	ported	rules/initialization/initialization.cpp
-sema/declaration/linkage-specification.cpp:SemanticAnalysis::linkage_specification	110	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:SemanticAnalysis::declaration_seq_in	7	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:SemanticAnalysis::declare_namespace	20	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:SemanticAnalysis::named	9	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:SemanticAnalysis::named_namespace	35	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:SemanticAnalysis::namespace_alias_definition	54	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:SemanticAnalysis::namespace_definition	156	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:SemanticAnalysis::nominate	10	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:SemanticAnalysis::using_directive	40	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:sema::Scope::in_inline_namespace_set_of	7	declarations-lookup	unclassified
-sema/declaration/namespace-definition.cpp:sema::Scope::std_namespace	7	declarations-lookup	unclassified
+sema/declaration/linkage-specification.cpp:SemanticAnalysis::linkage_specification	110	declarations-lookup	partial	rules/declaration/declaration.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:SemanticAnalysis::declaration_seq_in	7	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:SemanticAnalysis::declare_namespace	20	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:SemanticAnalysis::named	9	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:SemanticAnalysis::named_namespace	35	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:SemanticAnalysis::namespace_alias_definition	54	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:SemanticAnalysis::namespace_definition	156	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:SemanticAnalysis::nominate	10	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:SemanticAnalysis::using_directive	40	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:sema::Scope::in_inline_namespace_set_of	7	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
+sema/declaration/namespace-definition.cpp:sema::Scope::std_namespace	7	declarations-lookup	partial	rules/declaration/namespace-definition.cpp	some forms refused; judged by file, not by function
 sema/declaration/parameter-declaration-clause.cpp:SemanticAnalysis::abbreviated_clause	61	declarations-lookup	unclassified
 sema/declaration/parameter-declaration-clause.cpp:SemanticAnalysis::abbreviated_parameters	26	declarations-lookup	unclassified
 sema/declaration/parameter-declaration-clause.cpp:SemanticAnalysis::counts_the_object	18	declarations-lookup	unclassified
@@ -2020,18 +2020,18 @@ sema/declaration/type-id.cpp:SemanticAnalysis::array_element_alignment	17	declar
 sema/declaration/type-id.cpp:SemanticAnalysis::has_trailing_return_type	11	declarations-lookup	unclassified
 sema/declaration/type-id.cpp:SemanticAnalysis::type_id	63	declarations-lookup	unclassified
 sema/declaration/type-id.cpp:SemanticAnalysis::typedef_alignment_of	12	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::enumerator_use	31	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::introduce_using	43	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::introduced_access	6	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::no_own_member_templates	16	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::using_conversion	42	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::using_declaration	101	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::using_declarator	777	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::using_declarator_pack	17	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::using_declared_once	37	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::using_enumerator	12	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::using_join_chains	122	declarations-lookup	unclassified
-sema/declaration/using-declaration.cpp:SemanticAnalysis::using_typename	102	declarations-lookup	unclassified
+sema/declaration/using-declaration.cpp:SemanticAnalysis::enumerator_use	31	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::introduce_using	43	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::introduced_access	6	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::no_own_member_templates	16	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::using_conversion	42	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::using_declaration	101	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::using_declarator	777	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::using_declarator_pack	17	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::using_declared_once	37	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::using_enumerator	12	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::using_join_chains	122	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
+sema/declaration/using-declaration.cpp:SemanticAnalysis::using_typename	102	declarations-lookup	partial	rules/declaration/using-declaration.cpp	some declarators refused; judged by file, not by function
 sema/entities.cpp:Entities::Entities	8	model	unclassified
 sema/entities.cpp:Entities::add_declaration	36	model	unclassified
 sema/entities.cpp:Entities::bind	28	model	unclassified
