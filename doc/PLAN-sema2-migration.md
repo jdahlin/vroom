@@ -164,10 +164,11 @@ current; it is where work resumes.
     value-dependent narrowing.
 - **Next action**: the arithmetic types (long double, _Float16, __float128,
   complex, __int128, _BitInt, atomics).
-- **Left in the conditional operator** (each refuses): assignment to a
-  conditional of bit-fields; GNU `?:` of a vector condition, and lowering it
-  of a member function pointer.  Found beside it: `__builtin_constant_p`
-  of an address as a number (builtins).
+- **Left beside the conditional operator**: the `__builtin_common_type`
+  builtin template (traits); `__builtin_constant_p` of an address as a
+  number (builtins); `static_assert((&f) < (&f))` of functions after a
+  declaration on its line is kept as tokens (parser).  No -W warning of
+  comparisons or conditionals is given, as sema1 gives none.
 - **Left in dependent names** (each refuses):
   - another feature: a friend member template of a dependent class
     (friends); a local enumeration of dependent values (local entities); a
@@ -241,7 +242,9 @@ made of (as an assignment's right operand is shared); a substitution keeps
 it shared.  [impl.clang], where clang differs from n4861, is followed: a
 cv-qualified difference of glvalue bit-fields gives a prvalue (/3 is not
 applied), a sequence of /4 is formed to no array or function type, an array
-level whose bound differs adds `const` in a composite type.
+level whose bound differs adds `const` in a composite type, and an
+assignment to a conditional of bit-fields is a constant expression's alone
+(clang has no code for it, and its error is the lowering's).
 
 ### Checklist
 
@@ -274,9 +277,9 @@ Operators that use them
 - [x] E1 /1 condition contextually converted to bool (class, nullptr,
   errors)
 - [x] E2 /2 void and throw operands (class, bit-field and lvalue others)
-- [ ] E3 /3, /5 bit-fields: result bit-field, promotion, `&`, sizeof,
-  reference binding, assignment;
-  refused: assignment, `++`, `--` of a conditional of bit-fields
+- [x] E3 /3, /5 bit-fields: result bit-field, promotion, `&`, sizeof,
+  reference binding, assignment (constant evaluation; code has clang's
+  error)
 - [x] E4 /4 conversion sequences between class operands: related classes,
   cv, lvalue, xvalue, prvalue targets, conversion functions, constructors,
   ambiguity, both directions
@@ -290,9 +293,8 @@ Operators that use them
 - [x] E9 class prvalue results: copy or move of a glvalue operand, elision
   of prvalues, deleted and inaccessible constructors
 - [x] E10 overloaded and braced operands
-- [ ] E11 GNU `a ?: b`: scalar, pointer, class, lvalue, evaluated once;
-  refused: of a vector condition, lowering one of a member function
-  pointer
+- [x] E11 GNU `a ?: b`: scalar, pointer, class, lvalue, vector condition,
+  member function pointer, evaluated once
 - [x] E12 vector conditions and vector operands
 
 Dependence, evaluation, lowering
