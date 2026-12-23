@@ -1591,8 +1591,10 @@ int run_sema(const Host &h, const Options &o)
         for (int i = 0; i < sema.runs.n; i++)
             sema.slots.add();
     }
+    /* the slots are read here: a child process's would be lost with it */
+    bool isolated = !o.bless && !o.by_std;
     int status =
-        collector_run("cxx-sema", collector, judge_sema, nullptr, o, !o.bless);
+        collector_run("cxx-sema", collector, judge_sema, nullptr, o, isolated);
     if (o.bless)
         lists_bless(base);
     if (o.by_std)
