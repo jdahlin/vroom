@@ -50,6 +50,7 @@ Failed Diagnostics::not_yet(SyntaxElement at, const char *subclause,
 Failed Diagnostics::not_yet(Location at, const char *subclause,
                             const char *what)
 {
+    notes_dropped = false;
     SourcePosition p = position(at);
     include_stack(at);
     dprintf(errfd, "%s:%u:%u: error: -fsema2 does not analyse %s yet [%s]\n",
@@ -72,6 +73,7 @@ Failed Diagnostics::ill_formed(Location at, const char *rule,
         trapped_count++;
         return {Failure::Diagnosed};
     }
+    notes_dropped = false;
     SourcePosition p = position(at);
     include_stack(at);
     dprintf(errfd, "%s:%u:%u: error: %s [%s]\n", p.file_name, p.line, p.column,
@@ -80,9 +82,21 @@ Failed Diagnostics::ill_formed(Location at, const char *rule,
     return record(at, rule, Failure::Diagnosed);
 }
 
+/* [impl.clang]: no warning in a system header, but for those clang's
+   DiagnosticSemaKinds.td marks ShowInSystemHeader: diagnose_if's here */
+bool Diagnostics::shows_warning(Location at, const char *group) const
+{
+    if (warnings_off())
+        return false;
+    return !in_system_header(at) || !strcmp(group, "user-defined-warnings");
+}
+
 void Diagnostics::warning(Location at, const char *group, const char *message)
 {
-    if (trapping || warnings_off())
+    if (trapping)
+        return;
+    notes_dropped = !shows_warning(at, group);
+    if (notes_dropped)
         return;
     SourcePosition p = position(at);
     include_stack(at);
@@ -97,7 +111,7 @@ void Diagnostics::warning(Location at, const char *group, const char *message)
 
 void Diagnostics::note(Location at, const char *message)
 {
-    if (trapping)
+    if (trapping || notes_dropped)
         return;
     SourcePosition p = position(at);
     include_stack(at);
