@@ -453,8 +453,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
     if (structor)
         vtt_parameter(*of, complete, parameter_types);
     uint32_t first_parameter = parameter_types.size();
-    for (Parameter parameter : parameters)
-        parameter_types.append(parameter.type);
+    declared_types(parameters, parameter_types);
     bool member = of.has_value();
     /* (its instruction set says how a vector is passed) */
     Symbol symbol = as.value_or(function_symbol(f));
@@ -483,6 +482,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
     returned = result;
     result_object = none_value;
     static_locals.resize(0);
+    sized_parameters.resize(0);
     begin_function(non_throwing(f));
     this_value = none_value;
     /* (SPEC-vir.md 9.3: the sret pointer read first, with the parameters) */
@@ -620,11 +620,17 @@ void Lowering::parameter_slots(Function f, const OwnedArray<Passed> &passed,
             incoming.append(b.parameter(slot, Scalar::Ptr));
         }
     }
-    /* (the named parameters' variables, in the order of the list) */
+    /* (the named parameters' variables, in the order of the list;
+       [ext:gnu_attributes]: a sized one is followed by its size) */
     Scope::Members variable = f.parameter_scope()->begin();
-    for (auto [parameter, p, pieces] : std::views::zip(
-             f.definition_parameters(), std::views::drop(passed, implicit),
-             std::views::drop(first, implicit))) {
+    uint32_t group = implicit;
+    for (Parameter parameter : f.definition_parameters()) {
+        const Passed &p = passed[group];
+        uint32_t pieces = first[group];
+        group++;
+        Value size{};
+        if (parameter.object_size)
+            size = incoming[first[group++]];
         if (!parameter.name && !destroyed_by_callee(parameter.type))
             continue;
         /* an object of class type: the caller's copy in memory, or a
@@ -657,8 +663,78 @@ void Lowering::parameter_slots(Function f, const OwnedArray<Passed> &passed,
                  .align = scalar_bytes(scalar),
                  .is_volatile = parameter.type.is_volatile()},
                 b.from_piece(piece, scalar));
+        if (parameter.object_size)
+            sized_parameter(*(*variable).as_variable(), parameter.object_size,
+                            size, b);
         ++variable;
     }
+}
+
+/* the parameter types as passed: after a pass_object_size parameter the
+   size of what it points to */
+void Lowering::declared_types(ParameterList parameters,
+                              OwnedArray<Type> &out) const
+{
+    for (Parameter parameter : parameters) {
+        out.append(parameter.type);
+        if (parameter.object_size)
+            out.append(Type::fundamental(context.size_type()));
+    }
+}
+
+void Lowering::sized_parameter(Variable of, uint8_t object_size, Value size,
+                               FunctionBuilder &b)
+{
+    Value slot = b.slot(8, 8);
+    b.store({.address = slot, .scalar = Scalar::U64, .align = 8},
+            b.from_piece(size, Scalar::U64));
+    sized_parameters.append(
+        {.of = of.index(), .object_size = object_size, .size = slot});
+}
+
+/* [ext:gnu_attributes]: what __builtin_object_size(`pointer`, kind)
+   reads where `pointer` names a sized parameter of a type that answers it:
+   the same, or 0 for 1 and 3 for 2 */
+Optional<Value> Lowering::passed_size(Expression pointer, uint64_t kind,
+                                      FunctionBuilder &b)
+{
+    while (pointer.kind() == ExpressionKind::Conversion ||
+           pointer.kind() == ExpressionKind::LvalueToRvalue)
+        pointer = pointer.operand();
+    if (pointer.kind() != ExpressionKind::Name ||
+        !pointer.named().as_variable())
+        return none_value;
+    DeclarationIndex named = pointer.named().index();
+    for (const SizedParameter &sized : sized_parameters) {
+        if (sized.of != named)
+            continue;
+        uint64_t from = Parameter::object_size_type(sized.object_size);
+        if (from != kind && !(from == 0 && kind == 1) &&
+            !(from == 3 && kind == 2))
+            return none_value;
+        return b.load(
+            {.address = sized.size, .scalar = Scalar::U64, .align = 8});
+    }
+    return none_value;
+}
+
+/* the size a call gives for `argument` of a sized parameter */
+Value Lowering::object_size_argument(Expression argument, uint8_t object_size,
+                                     FunctionBuilder &b)
+{
+    uint64_t kind = Parameter::object_size_type(object_size);
+    if (auto passed = passed_size(argument, kind, b))
+        return *passed;
+    int64_t size = -1;
+    if (kind & 2)
+        size = 0;
+    EvaluationResult result = folding.object_bytes(argument, kind);
+    if (result.status == EvaluationStatus::Unsupported)
+        context.not_yet(result.unsupported_at.value_or(argument.where()),
+                        result.subclause, result.what);
+    if (result.status == EvaluationStatus::Value)
+        size = static_cast<int64_t>(result.value.low);
+    return b.integer(vir::Type::I64, size);
 }
 
 /* a slot of the frame for a local variable held in `scalar` */
@@ -1511,8 +1587,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         /* (the VTT, before the declared parameters) */
         if (base && base->vtt)
             vtt_parameter(*f.object_class(), false, parameter_types);
-        for (Parameter parameter : f.parameters())
-            parameter_types.append(parameter.type);
+        declared_types(f.parameters(), parameter_types);
     } else {
         FunctionType f = e.callee_type();
         returns = f.return_type();
@@ -1537,9 +1612,18 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     /* [expr.call]/12: the arguments with no parameter, of the types the
        analysis promoted them to */
     uint32_t named_parameters = parameter_types.size();
+    /* (which declared parameters a size follows) */
+    OwnedArray<uint8_t> sized;
+    uint32_t arguments_named = named_parameters;
+    if (named)
+        for (Parameter parameter : named->parameters()) {
+            sized.append(parameter.object_size);
+            if (parameter.object_size)
+                arguments_named--;
+        }
     uint32_t position = 0;
     for (Expression argument : e.arguments())
-        if (position++ >= named_parameters)
+        if (position++ >= arguments_named)
             parameter_types.append(argument.type());
     abi_signature(returns, parameter_types, variadic, member, abi,
                   named_parameters);
@@ -1561,10 +1645,19 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
        its right operand, the last argument, first ([expr.ass]/1) */
     OwnedArray<Value> right;
     uint32_t mark = live.size();
-    if (e.right_first() && !parameter_types.empty())
-        pass_argument(e.argument(e.arguments().size() - 1),
-                      parameter_types[parameter_types.size() - 1],
-                      passed[passed.size() - 1], right, b);
+    if (e.right_first() && !parameter_types.empty()) {
+        Expression last = e.argument(e.arguments().size() - 1);
+        uint32_t at = parameter_types.size() - 1;
+        uint8_t size = 0;
+        if (!sized.empty() && sized.size() == e.arguments().size())
+            size = sized[sized.size() - 1];
+        if (size)
+            at--;
+        pass_argument(last, parameter_types[at], passed[at], right, b);
+        if (size)
+            right.append(
+                b.to_piece(object_size_argument(last, size, b), Scalar::U64));
+    }
     if (e.kind() == ExpressionKind::MemberCall)
         object_pointer = expression(e.object_pointer(), b);
     /* (clang reports the calls left after optimization) */
@@ -1620,8 +1713,16 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     uint32_t given = 0;
     if (base && base->vtt)
         given = 1;
+    uint32_t declared = 0;
     for (Expression argument : e.arguments()) {
-        if (!right.empty() && given + 1 == parameter_types.size()) {
+        uint8_t size = 0;
+        if (declared < sized.size())
+            size = sized[declared];
+        declared++;
+        uint32_t taken = 1;
+        if (size)
+            taken = 2;
+        if (!right.empty() && given + taken == parameter_types.size()) {
             for (Value piece : right)
                 arguments.append(piece);
             break;
@@ -1643,6 +1744,11 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         else if (unnamed)
             signature.parameter(p.scalar, true);
         pass_argument(argument, type, p, arguments, b);
+        if (size) {
+            given++;
+            arguments.append(b.to_piece(object_size_argument(argument, size, b),
+                                        Scalar::U64));
+        }
     }
     hand_over(mark);
     /* [except.spec]/6.1: the function called, or the pointer's type */

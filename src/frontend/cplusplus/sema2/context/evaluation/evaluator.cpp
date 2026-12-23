@@ -262,6 +262,13 @@ EvaluationResult Evaluator::evaluate_result(Expression call)
     });
 }
 
+EvaluationResult Evaluator::object_bytes(Expression pointer, uint64_t kind)
+{
+    return outermost(false, [&]() -> Evaluated {
+        return bytes_left(pointer, pointer, kind);
+    });
+}
+
 EvaluationResult Evaluator::static_object(Location at, Type type,
                                           CheckedSpan<const MemberValue> values)
 {

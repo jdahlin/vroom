@@ -359,6 +359,11 @@ Analysed<Expression> InitializationRules::constructor_call(
         }
         converted.append(*value);
     }
+    if (!failures)
+        if (Checked checked =
+                EnableIfRules(context).diagnose(at, constructor, converted);
+            !checked)
+            return checked.failure();
     if (failures)
         return failures.failed();
     if (constructor.is_defaulted() && constructor.parameters().empty() &&

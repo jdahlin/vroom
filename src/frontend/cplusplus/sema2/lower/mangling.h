@@ -238,6 +238,7 @@ class Mangler
     bool deleting_destructor = false;
     /* [abi:mangle.function-type] */
     void bare_function_type(Function function);
+    void pass_object_size_qualifier(uint8_t object_size);
     /* [abi:mangling-type] */
     void type(Type written);
     void compound_type(Type written);

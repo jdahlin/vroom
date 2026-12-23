@@ -280,6 +280,13 @@ Checked DeclarationRules::parameters_complete(Function function)
             failed.add(made.failure());
             continue;
         }
+        /* [ext:gnu_attributes] (clang's words) */
+        if (parameter.object_size && !parameter.type.is_const() &&
+            !parameter.type.is_dependent())
+            failed.add(context.ill_formed(
+                parameter.where, "ext:gnu_attributes",
+                "pass_object_size attribute only applies to constant pointer "
+                "arguments"));
         if (parameter.type.is_complete())
             continue;
         failed.add(context.ill_formed(parameter.where, "dcl.fct.def.general",

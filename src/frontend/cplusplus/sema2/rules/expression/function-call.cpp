@@ -21,6 +21,7 @@
 #include "../declaration/declarations.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
+#include "../overload/enable-if.h"
 #include "../overload/overload-resolution.h"
 #include "../overload/user-conversion.h"
 #include "../class/member-lookup.h"
@@ -1473,6 +1474,11 @@ Analysed<bool> ExpressionRules::pass_arguments(
     }
     if (failures)
         return failures.failed();
+    if (called)
+        if (Checked checked =
+                EnableIfRules(context).diagnose(place, *called, *converted);
+            !checked)
+            return checked.failure();
     return true;
 }
 

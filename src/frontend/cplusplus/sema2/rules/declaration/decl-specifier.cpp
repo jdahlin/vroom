@@ -143,6 +143,8 @@ Analysed<Type> DeclarationRules::specified_type(
             AttributeEffects on_type;
             if (specifiers)
                 effects = specifiers->effects;
+            else if (parameter_effects)
+                effects = parameter_effects;
             else if (has_vector_size(context, specifier))
                 effects = on_type;
             if (Checked checked = attributes(

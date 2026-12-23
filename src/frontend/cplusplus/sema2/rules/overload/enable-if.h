@@ -32,6 +32,10 @@ class EnableIfRules
     Analysed<Optional<EnableIf>>
     unsatisfied(Location at, Function f,
                 const ScratchFrame<Expression> &arguments);
+    /* [ext:clang_diagnose_if]: a call of `f` with `arguments`, converted to
+       its parameters' */
+    Checked diagnose(Location at, Function f,
+                     const ScratchFrame<Expression> &arguments);
     /* the conditions hold whatever the arguments: its address may be
        taken */
     Analysed<bool> always_enabled(Function f);
@@ -43,7 +47,9 @@ class EnableIfRules
     int order(Function f, Function g) const;
 
   private:
-    Analysed<EnableIf> condition(SyntaxElement arguments);
+    Analysed<EnableIf> condition(SyntaxElement arguments, bool diagnosing);
+    Analysed<EnableIf> parsed(SyntaxElement arguments, bool sees_parameters,
+                              Optional<Scope> parameters, bool diagnosing);
     /* a specialization's, substituted when first needed */
     Checked instantiated(Function f);
     Analysed<Optional<EnableIf>>

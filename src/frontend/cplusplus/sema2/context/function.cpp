@@ -28,6 +28,9 @@ void Declaration::add_symbol_attributes(Context &context,
     SymbolAttributes merged = symbol_attributes();
     merged.merge(added);
     context.set_symbol_attributes(*this, merged);
+    if (added.asks(SymbolRequest::InternalLinkage) &&
+        (as_function() || as_variable()))
+        mark_internal(context);
 }
 
 void Declaration::mark_internal(Context &context) const

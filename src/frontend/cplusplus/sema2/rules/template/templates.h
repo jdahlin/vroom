@@ -529,6 +529,9 @@ class TemplateRules
                                Function pattern, Needed needed);
     Checked instantiate_exception(Substitution &substitution, Function used,
                                   Function pattern);
+    Analysed<EnableIfIndex>
+    substituted_list(Substitution &substitution, EnableIfIndex first,
+                     ParameterList named, const OwnedArray<uint32_t> &counts);
     Checked substituted_conditions(Substitution &substitution, Function used,
                                    Function pattern);
     /* `used`'s parameters as `definition` names them (`counts`:

@@ -21,19 +21,40 @@ static bool is_never_constant(const EvaluationResult &result)
     return result.violation == Violation::NonConstexprCall;
 }
 
-Analysed<EnableIf> EnableIfRules::condition(SyntaxElement arguments)
+Analysed<EnableIf> EnableIfRules::condition(SyntaxElement arguments,
+                                            bool diagnosing)
 {
     ScratchFrame<SyntaxElement> items(context.scratch);
     syntax::attribute_argument_items(arguments, &items);
-    if (items.size() != 2)
-        return context.ill_formed(
-            arguments, "ext:gnu_attributes",
-            "'enable_if' attribute requires exactly 2 arguments");
+    const char *attribute = "enable_if";
+    uint32_t expected = 2;
+    if (diagnosing) {
+        attribute = "diagnose_if";
+        expected = 3;
+    }
+    if (items.size() != expected)
+        return context.ill_formed(arguments, "ext:gnu_attributes",
+                                  "'{}' attribute requires exactly {} "
+                                  "arguments",
+                                  attribute, ModelInteger{.value = expected});
     auto message = context.string_name(items[1]);
     if (!message)
-        return context.ill_formed(
-            items[1], "ext:gnu_attributes",
-            "expected string literal as argument of 'enable_if' attribute");
+        return context.ill_formed(items[1], "ext:gnu_attributes",
+                                  "expected string literal as argument of "
+                                  "'{}' attribute",
+                                  attribute);
+    uint8_t severity = 0;
+    if (diagnosing) {
+        if (context.spells(items[2], "\"error\""))
+            severity = EnableIf::error;
+        else if (context.spells(items[2], "\"warning\""))
+            severity = EnableIf::warning;
+        else
+            return context.ill_formed(
+                items[2], "ext:clang_diagnose_if",
+                "'diagnose_if' attribute requires its third argument to be "
+                "\"error\" or \"warning\"");
+    }
     Location at = context.location(items[0]);
     ExpressionRules expressions(context);
     auto written = expressions.expression(items[0]);
@@ -51,8 +72,9 @@ Analysed<EnableIf> EnableIfRules::condition(SyntaxElement arguments)
                   .other = none_value,
                   .parameters = none_value,
                   .dependent = e.is_type_dependent() || e.is_value_dependent(),
-                  .next = none_value};
-    if (made.dependent)
+                  .next = none_value,
+                  .severity = severity};
+    if (made.dependent || diagnosing)
         return made;
     EvaluationResult known =
         Evaluator(context, EvaluationPurpose::Language)
@@ -65,38 +87,52 @@ Analysed<EnableIf> EnableIfRules::condition(SyntaxElement arguments)
     return made;
 }
 
+/* a condition written in `parameters`'s scope when it sees them */
+Analysed<EnableIf> EnableIfRules::parsed(SyntaxElement arguments,
+                                         bool sees_parameters,
+                                         Optional<Scope> parameters,
+                                         bool diagnosing)
+{
+    if (!sees_parameters)
+        return condition(arguments, diagnosing);
+    DeclaratorScope in(context, *parameters, none_value);
+    auto found = condition(arguments, diagnosing);
+    if (!found)
+        return found;
+    EnableIf made = *found;
+    made.parameters = parameters->index();
+    return made;
+}
+
 Checked EnableIfRules::declared(const AttributeEffects &effects,
                                 uint32_t before, DeclaratorMeaning &meaning)
 {
-    if (!meaning.function) {
+    if (effects.condition_count && !meaning.function) {
         context.warning(context.location(effects.at), "ignored-attributes",
                         "'enable_if' attribute only applies to functions");
         return done;
     }
+    if (!meaning.function)
+        return done;
     if (effects.condition_count > AttributeEffects::most_conditions)
         return context.not_yet(effects.at, "ext:gnu_attributes",
                                "this many enable_if attributes");
+    if (effects.diagnose_count > AttributeEffects::most_diagnoses)
+        return context.not_yet(effects.at, "ext:clang_diagnose_if",
+                               "this many diagnose_if attributes");
+    TemplateRules templates(context);
     std::array<EnableIf, AttributeEffects::most_conditions> made{};
     Optional<Scope> parameters =
         context.parameter_list(meaning.parameters).declarator_scope();
     for (uint32_t i = 0; i < effects.condition_count; i++) {
-        SyntaxElement arguments = effects.conditions[i];
         /* (clang: `this` is none of the prototype) */
-        bool sees_parameters = i >= before && parameters;
-        auto found = [&]() -> Analysed<EnableIf> {
-            if (!sees_parameters)
-                return condition(arguments);
-            DeclaratorScope in(context, *parameters, none_value);
-            return condition(arguments);
-        }();
+        auto found = parsed(effects.conditions[i], i >= before && parameters,
+                            parameters, false);
         if (!found)
             return found.failure();
         made[i] = *found;
-        if (sees_parameters)
-            made[i].parameters = parameters->index();
     }
     /* (linked from the last: each names the next) */
-    TemplateRules templates(context);
     Optional<EnableIfIndex> next;
     for (uint32_t i = effects.condition_count; i-- > 0;) {
         made[i].next = next;
@@ -118,6 +154,21 @@ Checked EnableIfRules::declared(const AttributeEffects &effects,
         next = context.enable_if(made[i], first);
     }
     meaning.parameters.conditions = next;
+    /* [ext:clang_diagnose_if]: no overload differs by them */
+    std::array<EnableIf, AttributeEffects::most_diagnoses> diagnoses{};
+    Optional<EnableIfIndex> diagnosed;
+    for (uint32_t i = 0; i < effects.diagnose_count; i++) {
+        auto found = parsed(effects.diagnoses[i], static_cast<bool>(parameters),
+                            parameters, true);
+        if (!found)
+            return found.failure();
+        diagnoses[i] = *found;
+    }
+    for (uint32_t i = effects.diagnose_count; i-- > 0;) {
+        diagnoses[i].next = diagnosed;
+        diagnosed = context.enable_if(diagnoses[i], false);
+    }
+    meaning.parameters.diagnoses = diagnosed;
     return done;
 }
 
@@ -125,6 +176,9 @@ Checked EnableIfRules::instantiated(Function f)
 {
     bool dependent = false;
     for (auto at = f.declared_parameters().conditions; at;
+         at = context.enable_if(*at).next)
+        dependent = dependent || context.enable_if(*at).dependent;
+    for (auto at = f.declared_parameters().diagnoses; at;
          at = context.enable_if(*at).next)
         dependent = dependent || context.enable_if(*at).dependent;
     if (!dependent)
@@ -216,6 +270,49 @@ EnableIfRules::unsatisfied(Location at, Function f,
     return first_false(f, {given.data(), given.size()});
 }
 
+Checked EnableIfRules::diagnose(Location at, Function f,
+                                const ScratchFrame<Expression> &arguments)
+{
+    if (!f.declared_parameters().diagnoses)
+        return done;
+    if (Checked known = instantiated(f); !known)
+        return known;
+    OwnedArray<Optional<Expression>> given;
+    uint32_t parameters = f.parameters().size();
+    for (uint32_t i = 0; i < arguments.size() && i < parameters; i++) {
+        Expression argument = arguments[i];
+        /* (a template's call: judged at instantiation) */
+        if (argument.is_type_dependent() || argument.is_value_dependent())
+            return done;
+        given.append(argument);
+    }
+    ParameterList list = f.parameters();
+    Restore<uint32_t> unevaluated(context.unevaluated, context.unevaluated + 1);
+    for (auto next = f.declared_parameters().diagnoses; next;
+         next = context.enable_if(*next).next) {
+        EnableIf asked = context.enable_if(*next);
+        Optional<Scope> scope;
+        if (asked.parameters)
+            scope = context.scope_at(*asked.parameters);
+        Expression e = context.expression(asked.condition);
+        EvaluationResult result =
+            Evaluator(context, EvaluationPurpose::Language)
+                .condition(e, scope, list, {given.data(), given.size()});
+        if (result.status == EvaluationStatus::Unsupported)
+            return context.not_yet(result.unsupported_at.value_or(e.where()),
+                                   result.subclause, result.what);
+        /* (not a constant expression: nothing is diagnosed) */
+        if (result.status == EvaluationStatus::NotConstant ||
+            result.value == ConstantValue{})
+            continue;
+        if (asked.severity == EnableIf::error)
+            return context.ill_formed(at, "ext:clang_diagnose_if", "{}",
+                                      *asked.message);
+        context.warning(at, "user-defined-warnings", "{}", *asked.message);
+    }
+    return done;
+}
+
 Analysed<bool> EnableIfRules::always_enabled(Function f)
 {
     auto found = first_false(f, {});
@@ -228,6 +325,16 @@ Checked EnableIfRules::addressable(Location at, Function f)
 {
     if (Checked usable = available(context, at, f); !usable)
         return usable;
+    /* [ext:gnu_attributes] (clang's words) */
+    if (uint32_t sized = f.first_sized_parameter()) {
+        Failed failed = context.ill_formed(
+            at, "ext:gnu_attributes",
+            "cannot take address of function '{}' because parameter {} has "
+            "pass_object_size attribute",
+            f.name(), ModelInteger{.value = sized});
+        context.note(f.where(), "'{}' declared here", f.name());
+        return failed;
+    }
     if (!has_conditions(f))
         return done;
     auto always = always_enabled(f);
@@ -287,8 +394,14 @@ int EnableIfRules::order(Function f, Function g) const
         mine = one.next;
         other = two.next;
     }
-    return static_cast<int>(mine.has_value()) -
-           static_cast<int>(other.has_value());
+    int more = static_cast<int>(mine.has_value()) -
+               static_cast<int>(other.has_value());
+    if (more)
+        return more;
+    /* [ext:gnu_attributes]: of two otherwise alike, the one with a
+       sized parameter */
+    return static_cast<int>(f.first_sized_parameter() != 0) -
+           static_cast<int>(g.first_sized_parameter() != 0);
 }
 
 } // namespace cplusplus::sema2

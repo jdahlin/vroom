@@ -279,9 +279,19 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("return_typestate"),
     hint("consumable_auto_cast_state"),
     hint("consumable_set_state_on_read"),
-    /* (its arguments are constant expressions, not analysed) */
-    rule("annotate", AttributeMeaning::NotAnalysed, vendor, anything, "",
+    rule("annotate", AttributeMeaning::Annotate, vendor, anything, "",
          "ext:gnu_attributes"),
+    rule("internal_linkage", AttributeMeaning::InternalLinkage, vendor,
+         anything, "", "ext:gnu_attributes", true),
+    rule("init_priority", AttributeMeaning::InitPriority, vendor, anything, "",
+         "ext:gnu_attributes", true),
+    request("no_destroy", SymbolRequest::NoDestroy),
+    rule("pass_object_size", AttributeMeaning::PassObjectSize, vendor, anything,
+         "", "ext:gnu_attributes", true),
+    rule("pass_dynamic_object_size", AttributeMeaning::PassObjectSize, vendor,
+         anything, "", "ext:gnu_attributes", true),
+    rule("diagnose_if", AttributeMeaning::DiagnoseIf, vendor, function,
+         "functions", "ext:clang_diagnose_if", true),
     /* What the code generator or a call's rules do */
     request("noinline", SymbolRequest::Noinline),
     request("noipa", SymbolRequest::Noinline),
@@ -424,6 +434,82 @@ Checked visibility(Context &context, const syntax::SyntaxAttribute &a,
     return done;
 }
 
+/* [ext:gnu_attributes]: annotate("note", arguments...): a note in LLVM's IR
+   that vcc has none of; the string is required, further arguments are not
+   analysed here */
+Checked annotation(Context &context, const syntax::SyntaxAttribute &a)
+{
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    if (a.arguments)
+        syntax::attribute_argument_items(a.arguments, &items);
+    if (items.empty())
+        return context.ill_formed(a.name, "ext:gnu_attributes",
+                                  "'annotate' attribute takes at least 1 "
+                                  "argument");
+    if (!context.string_name(items[0]))
+        return context.ill_formed(items[0], "ext:gnu_attributes",
+                                  "expected string literal as argument of "
+                                  "'annotate' attribute");
+    if (items.size() != 1)
+        return context.not_yet(items[1], "ext:gnu_attributes",
+                               "further arguments of an annotate attribute");
+    return done;
+}
+
+/* [ext:gnu_attributes]: pass_object_size(TYPE), TYPE an integer
+   constant 0 to 3: __builtin_object_size's second argument */
+Checked object_size_parameter(Context &context,
+                              const syntax::SyntaxAttribute &a,
+                              AttributeEffects &effects)
+{
+    SourceReader::AttributeToken token = context.attribute_token(a);
+    DiagnosticText named;
+    named.append(token.identifier.data());
+    SyntaxElement only = syntax::attribute_only_argument(a.arguments);
+    if (!only)
+        return context.ill_formed(a.name, "ext:gnu_attributes",
+                                  "'{}' attribute takes one argument",
+                                  named.text());
+    if (!only.is_token() ||
+        context.literal_kind(only) != LiteralKind::IntegerLiteral)
+        return context.not_yet(only, "ext:gnu_attributes",
+                               "this argument of a pass_object_size "
+                               "attribute");
+    uint64_t type = context.integer_literal_value(only);
+    if (type > 3)
+        return context.ill_formed(only, "ext:gnu_attributes",
+                                  "'{}' attribute requires integer constant "
+                                  "between 0 and 3 inclusive",
+                                  named.text());
+    bool dynamic = token.names("pass_dynamic_object_size");
+    effects.object_size =
+        Parameter::object_size_code(static_cast<uint32_t>(type), dynamic);
+    return done;
+}
+
+/* [ext:gnu_attributes]: init_priority(N), 101 to 65535 (libc++'s own, in
+   a system header, below) */
+Checked initialization_priority(Context &context,
+                                const syntax::SyntaxAttribute &a,
+                                AttributeEffects &effects)
+{
+    SyntaxElement only = syntax::attribute_only_argument(a.arguments);
+    if (!only || !only.is_token() ||
+        context.literal_kind(only) != LiteralKind::IntegerLiteral)
+        return context.not_yet(a.name, "ext:gnu_attributes",
+                               "an init_priority of this argument");
+    uint64_t priority = context.integer_literal_value(only);
+    if (priority > 65535)
+        return context.ill_formed(only, "ext:gnu_attributes",
+                                  "'init_priority' attribute requires integer "
+                                  "constant between 0 and 65535 inclusive");
+    if (priority < 101)
+        return context.not_yet(only, "ext:gnu_attributes",
+                               "a reserved init_priority");
+    effects.symbol.init_priority = static_cast<uint16_t>(priority);
+    return done;
+}
+
 /* [ext:gnu_attributes] constructor or destructor, alone or with a
    priority: "integer constant between 0 and 65535 inclusive" */
 Checked at_start_or_exit(Context &context, const syntax::SyntaxAttribute &a,
@@ -550,6 +636,17 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Imported:
         effects.symbol.requests |=
             static_cast<uint16_t>(SymbolRequest::Imported);
+        return done;
+    case AttributeMeaning::InternalLinkage:
+        effects.symbol.requests |=
+            static_cast<uint16_t>(SymbolRequest::InternalLinkage);
+        return done;
+    case AttributeMeaning::InitPriority:
+        return initialization_priority(context, a, effects);
+    case AttributeMeaning::PassObjectSize:
+        return object_size_parameter(context, a, effects);
+    case AttributeMeaning::DiagnoseIf:
+        effects.add_diagnosis(a.arguments);
         return done;
     case AttributeMeaning::TlsModel:
         return thread_model(context, a, effects);
@@ -748,6 +845,9 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         return context.not_yet(a.name, "dcl.attr.grammar", what.text());
     }
     const AttributeRule &r = *found;
+    /* (a ptr-operator's: a parameter's pass_object_size alone) */
+    bool taken = effects && (!effects->sizes_only ||
+                             r.meaning == AttributeMeaning::PassObjectSize);
     /* [dcl.attr.grammar]/5: "If an attribute-specifier-seq that
        appertains to some entity or statement contains an attribute ...
        that is not allowed to apply to that entity or statement, the
@@ -780,6 +880,27 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         return misplaced(context, a, r, named.text(), subject);
     case AttributeMeaning::Visibility:
         return visibility(context, a, subject, effects);
+    case AttributeMeaning::Annotate:
+        return annotation(context, a);
+    case AttributeMeaning::InternalLinkage:
+        if (a.arguments && syntax::attribute_only_argument(a.arguments))
+            return context.ill_formed(a.name, r.subclause,
+                                      "'internal_linkage' attribute takes no "
+                                      "arguments");
+        /* (clang: a warning, the attribute ignored) */
+        if (subject == AttributeSubject::Enumeration ||
+            subject == AttributeSubject::Namespace) {
+            context.warning(context.location(a.name), "ignored-attributes",
+                            "'internal_linkage' attribute only applies to "
+                            "variables, functions, and classes");
+            return done;
+        }
+        if (subject == AttributeSubject::Class)
+            return context.not_yet(a.name, r.subclause,
+                                   "a class of internal linkage");
+        if (taken)
+            return effect(context, a, r, *effects);
+        break;
     /* "'dllimport' attribute is not supported on this target": Windows' */
     case AttributeMeaning::Exported:
         if (!context.is_windows())
@@ -788,7 +909,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Imported:
         if (!context.is_windows())
             return done;
-        if (effects)
+        if (taken)
             return effect(context, a, r, *effects);
         break;
     /* (Microsoft's calls destroy every parameter where they are defined) */
@@ -801,7 +922,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::NoUniqueAddress:
         if (context.is_windows())
             return done;
-        if (effects)
+        if (taken)
             return effect(context, a, r, *effects);
         break;
     case AttributeMeaning::Weak:
@@ -822,7 +943,10 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Packed:
     case AttributeMeaning::Mode:
     case AttributeMeaning::Vector:
-        if (effects)
+    case AttributeMeaning::InitPriority:
+    case AttributeMeaning::PassObjectSize:
+    case AttributeMeaning::DiagnoseIf:
+        if (taken)
             return effect(context, a, r, *effects);
         /* (it changes nothing where a function is not declared) */
         if (r.meaning == AttributeMeaning::AlwaysInline ||
@@ -834,7 +958,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
        their types */
     case AttributeMeaning::UsingIfExists:
     case AttributeMeaning::AbiTag:
-        if (effects)
+        if (taken)
             return effect(context, a, r, *effects);
         break;
     case AttributeMeaning::NotAnalysed:

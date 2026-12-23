@@ -163,6 +163,20 @@ Checked DeclarationRules::template_attributes(SyntaxElement at, Template of,
     asked.no_specializations = effects.symbol.no_specializations;
     asked.no_specializations_message =
         effects.symbol.no_specializations_message;
+    /* [ext:gnu_attributes]: what a declaration says of the members' symbols
+       is the definition's too */
+    if (definition)
+        effects.symbol.inherit_symbols(before);
+    else {
+        asked.inherit_symbols(before);
+        asked.inherit_symbols(effects.symbol);
+        effects.symbol.drop_symbols();
+        /* (of a definition made earlier: not given to it here) */
+        if (of.pattern() && asked.has_symbols())
+            return context.not_yet(at, "ext:gnu_attributes",
+                                   "attributes of a class template declared "
+                                   "after its definition");
+    }
     /* ([impl.clang]: the last declaration's, not all of them) */
     if (!(asked == of.symbol_attributes()))
         context.set_symbol_attributes(of, asked);
@@ -260,11 +274,34 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written,
         class_named(context, syntax::class_key(head), id, *key, true);
     if (!defined)
         return defined.failure();
+    if (!pattern_of && defined->symbol_attributes().alignas_)
+        if (Checked same = same_alignment(written, *defined, effects); !same)
+            return same.failure();
     /* [temp.dep.type]/1: its members name the current instantiation */
     if (pattern_of)
         pattern_of->set_pattern(context, *defined);
     defined->add_symbol_attributes(context, effects.symbol);
     return class_body(written, *defined);
+}
+
+/* [dcl.align]/6: "every defining declaration of that entity shall specify
+   an equivalent alignment" as an earlier declaration's */
+Checked DeclarationRules::same_alignment(SyntaxElement at, Class of,
+                                         const AttributeEffects &effects)
+{
+    SymbolAttributes before = of.symbol_attributes();
+    if (!effects.symbol.alignas_)
+        return context.ill_formed(at, "dcl.align",
+                                  "'alignas' must be specified on definition "
+                                  "if it is specified on any declaration");
+    if (before.dependent_alignment || effects.symbol.dependent_alignment)
+        return context.not_yet(at, "dcl.align",
+                               "comparing these dependent alignments");
+    if (before.alignas_ && before.alignment != effects.symbol.alignment)
+        return context.ill_formed(at, "dcl.align",
+                                  "redeclaration has different alignment "
+                                  "requirement");
+    return done;
 }
 
 /* [class.nest]/3: "If class X is defined in a namespace scope, a nested
@@ -568,7 +605,8 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                      AttributeSubject::Class, effects);
         !checked)
         return checked.failure();
-    if (!(effects.symbol.without_visibility() == SymbolAttributes()))
+    if (!(effects.symbol.without_visibility().without_alignment() ==
+          SymbolAttributes()))
         if (Checked checked = no_effects(context, effects); !checked)
             return checked.failure();
     /* [dcl.type.elab]/1: "If an elaborated-type-specifier is the sole
@@ -591,6 +629,10 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                     written.identifier(), *key, false);
         if (!declared)
             return declared.failure();
+        if (declared->is_defined() && effects.symbol.alignas_)
+            if (Checked same = same_alignment(written, *declared, effects);
+                !same)
+                return same.failure();
         if (!(effects.symbol == SymbolAttributes()))
             declared->add_symbol_attributes(context, effects.symbol);
         return Type::of_class(*declared);
@@ -1226,7 +1268,9 @@ void DeclarationRules::member_declaration(
         return;
     }
     if (flags.friend_) {
-        if (!attributes(context, flags.attributes, AttributeSubject::Declared))
+        /* [ext:gnu_attributes]: GNU's before `friend`, the function's */
+        if (!attributes(context, flags.attributes, AttributeSubject::Declared,
+                        flags.effects))
             return;
         /* [temp.friend]/9 (clang's words) */
         if (SyntaxElement clause = syntax::member_requires_clause(written)) {

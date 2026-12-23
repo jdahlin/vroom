@@ -2794,13 +2794,6 @@ inline bool has_friend_specifier(DeclSpecifierSeq seq)
                           specifier.keyword() == StandardKeyword::Friend);
     return found;
 }
-/* its decl-specifier when it has exactly one (none otherwise) */
-inline SyntaxElement only_decl_specifier(DeclSpecifierSeq seq)
-{
-    if (seq.size() != 1)
-        return {};
-    return seq[0];
-}
 
 /* [lex.string]/9: the string-literal tokens concatenated into one */
 inline SyntaxElements string_literal_pieces(SyntaxElement literal)

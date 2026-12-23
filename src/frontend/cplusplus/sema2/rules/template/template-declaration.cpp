@@ -1579,6 +1579,37 @@ defaults_in_order(Context &context,
     return done;
 }
 
+/* [dcl.attr.grammar]: GNU attributes may follow a class-specifier,
+   appertaining to the class (their alignment: class_attributes): the one
+   other specifier of `specifiers` ({}: none or several); none: they ask
+   what nothing here takes, refused */
+Optional<SyntaxElement>
+DeclarationRules::sole_class_specifier(syntax::DeclSpecifierSeq specifiers)
+{
+    SyntaxElement only;
+    uint32_t others = 0;
+    for (SyntaxElement specifier : syntax::decl_specifiers(specifiers)) {
+        if (!specifier.is_token() &&
+            specifier.is(SyntaxKind::GnuAttributeSpecifier)) {
+            AttributeEffects effects;
+            if (!attributes(context, specifier, AttributeSubject::Declared,
+                            effects))
+                return none_value;
+            if (!(effects.symbol.without_alignment() == SymbolAttributes()) ||
+                effects.vector.at) {
+                (void)no_effects(context, effects);
+                return none_value;
+            }
+            continue;
+        }
+        only = specifier;
+        others++;
+    }
+    if (others != 1)
+        return SyntaxElement();
+    return only;
+}
+
 /*
  * [temp.class]/1: "A class template defines the layout and operations for
  * an unbounded set of related types": a class-specifier or
@@ -1593,29 +1624,11 @@ void DeclarationRules::class_template(
     const TemplateConstraints &constraints)
 {
     Restore<bool> none(context.collecting_obligations, false);
-    /* [dcl.attr.grammar]: GNU attributes may follow the class-specifier,
-       appertaining to the class */
-    SyntaxElement only;
-    uint32_t others = 0;
-    for (SyntaxElement specifier : syntax::decl_specifiers(specifiers)) {
-        if (!specifier.is_token() &&
-            specifier.is(SyntaxKind::GnuAttributeSpecifier)) {
-            /* (its alignment: class_attributes) */
-            AttributeEffects effects;
-            if (!attributes(context, specifier, AttributeSubject::Declared,
-                            effects))
-                return;
-            if (!(effects.symbol.without_alignment() == SymbolAttributes()) ||
-                effects.vector.at) {
-                (void)no_effects(context, effects);
-                return;
-            }
-            continue;
-        }
-        only = specifier;
-        others++;
-    }
-    if (others != 1 || only.is_token()) {
+    auto found = sole_class_specifier(specifiers);
+    if (!found)
+        return;
+    SyntaxElement only = *found;
+    if (!only || only.is_token()) {
         context.not_yet(specifiers, "dcl.pre",
                         "a template-declaration without declarators");
         return;

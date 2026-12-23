@@ -382,6 +382,9 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
                                   "when declaring a function");
     if (Checked checked = not_mutable(specifiers, meaning->id); !checked)
         return checked.failure();
+    /* [ext:gnu_attributes]: the destructor is not used */
+    Restore<bool> omitted(destruction_omitted, meaning->effects.symbol.asks(
+                                                   SymbolRequest::NoDestroy));
     Analysed<Variable> defined =
         variable_definition(meaning->id, type, specifiers, parts.initializer);
     if (!defined)
@@ -407,7 +410,32 @@ Checked DeclarationRules::variable_effects(Variable variable,
     /* (an automatic variable has no symbol; register's asm label names a
        machine register) */
     bool automatic = variable.storage_duration() != StorageDuration::Static;
+    if (asked.asks(SymbolRequest::NoDestroy) &&
+        variable.storage_duration() == StorageDuration::Automatic)
+        return context.ill_formed(effects.at, "ext:gnu_attributes",
+                                  "no_destroy attribute can only be applied to "
+                                  "a variable with static or thread storage "
+                                  "duration");
+    if (asked.init_priority) {
+        Type object = variable.type();
+        while (auto array = object.as_array())
+            object = array->element();
+        /* ([temp.dep]: a specialization's is checked there) */
+        bool file_scope = !variable.scope().is_block();
+        if (!file_scope || variable.is_thread_local() ||
+            (!object.as_class() && !object.is_dependent()))
+            return context.ill_formed(effects.at, "ext:gnu_attributes",
+                                      "can only use 'init_priority' attribute "
+                                      "on file-scope definitions of objects of "
+                                      "class type");
+    }
     SymbolAttributes of_symbol = asked.without_alignment();
+    if (automatic && asked.asks(SymbolRequest::InternalLinkage)) {
+        context.warning(context.location(effects.at), "ignored-attributes",
+                        "'internal_linkage' attribute on a non-static local "
+                        "variable is ignored");
+        of_symbol.take_back(SymbolRequest::InternalLinkage);
+    }
     if (automatic)
         of_symbol.take_back(SymbolRequest::Uninitialized);
     else if (asked.asks(SymbolRequest::Uninitialized))
@@ -1545,7 +1573,9 @@ Analysed<Variable> DeclarationRules::destroyed(SyntaxElement id,
         return context.ill_formed(id, "ext:gnu_thread_local",
                                   "type of thread-local variable has "
                                   "non-trivial destruction");
-    if (auto c = element.as_class())
+    bool omitted =
+        destruction_omitted || defined.asks(SymbolRequest::NoDestroy);
+    if (auto c = element.as_class(); c && !omitted)
         if (Checked checked = AccessRules(context).destructor_accessible(
                 id, *c, AccessRules::Destroyed::Variable);
             !checked && checked.failure().why != Failure::Diagnosed)

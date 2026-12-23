@@ -56,7 +56,6 @@ sema2-recovery-not-yet.cpp:169:17: error: -fsema2 does not analyse the attribute
 sema2-recovery-not-yet.cpp:174:38: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
 sema2-recovery-not-yet.cpp:175:38: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
 sema2-recovery-not-yet.cpp:176:16: error: -fsema2 does not analyse the attribute 'matrix_type' yet [dcl.attr.grammar]
-sema2-recovery-not-yet.cpp:176:35: error: -fsema2 does not analyse the attribute 'diagnose_if' yet [dcl.attr.grammar]
 sema2-recovery-not-yet.cpp:180:22: error: a data member's type invalid with the template's arguments [temp.inst]
 sema2-recovery-not-yet.cpp:181:25: error: a data member's type invalid with the template's arguments [temp.inst]
 sema2-recovery-not-yet.cpp:194:1: error: 'virtual' can only be specified inside the class definition [dcl.fct.spec]

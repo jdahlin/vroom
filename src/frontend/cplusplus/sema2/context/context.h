@@ -625,6 +625,7 @@ class Context : public Diagnostics
         return storage.last_condition;
     }
     void set_conditions(Function function, EnableIfIndex first);
+    void set_diagnoses(Function function, EnableIfIndex first);
     ParameterList parameter_list(FunctionParameters list) const
     {
         return {storage, list};

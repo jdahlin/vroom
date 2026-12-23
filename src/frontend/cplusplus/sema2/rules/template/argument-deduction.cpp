@@ -542,6 +542,9 @@ bool TemplateRules::deduce_from_overloads(Type parameter, Expression set,
         /* ([over.over]/4) */
         if (of && !set.overload_address())
             continue;
+        /* ([ext:gnu_attributes]: no address to take) */
+        if (f.first_sized_parameter())
+            continue;
         Type a = context.type_of(f);
         if (of)
             a = context.member_pointer_to(Type::of_class(*of), a);

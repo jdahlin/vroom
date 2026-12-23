@@ -139,7 +139,11 @@ Checked DeclarationRules::template_headers(Scope member_of, bool templated,
 Checked DeclarationRules::explicit_type_specialization(
     syntax::DeclSpecifierSeq specifiers, SyntaxElement at)
 {
-    SyntaxElement only = syntax::only_decl_specifier(specifiers);
+    auto found = sole_class_specifier(specifiers);
+    if (!found)
+        return Failed{Failure::Diagnosed};
+    SyntaxElement only = *found;
+    Restore<SyntaxElement> among(class_among, specifiers);
     Optional<SimpleTemplateId> id;
     Optional<syntax::ClassSpecifier> specifier;
     Optional<SyntaxElement> class_keyword;

@@ -85,6 +85,16 @@ enum class AttributeMeaning : uint8_t {
     Vector,
     /* GNU's aligned, of a class, variable or data member */
     Aligned,
+    /* clang's internal_linkage */
+    InternalLinkage,
+    /* GNU's init_priority */
+    InitPriority,
+    /* clang's annotate: a note in the IR, which vcc does not keep */
+    Annotate,
+    /* clang's pass_object_size and pass_dynamic_object_size */
+    PassObjectSize,
+    /* clang's diagnose_if */
+    DiagnoseIf,
     /* what it changes sema2 does not do yet */
     NotAnalysed,
 };
@@ -106,6 +116,15 @@ struct AttributeEffects {
         bool extended = false;
     };
     VectorSize vector;
+    /* pass_object_size, pass_dynamic_object_size: its parameter's (0:
+       none; see Parameter::object_size) */
+    uint8_t object_size = 0;
+    /* nothing but that is taken (a ptr-operator's attributes) */
+    bool sizes_only = false;
+    /* each diagnose_if's arguments, in order */
+    static constexpr uint32_t most_diagnoses = 4;
+    std::array<SyntaxElement, most_diagnoses> diagnoses{};
+    uint32_t diagnose_count = 0;
     /* each enable_if's arguments, in order */
     static constexpr uint32_t most_conditions = 4;
     std::array<SyntaxElement, most_conditions> conditions{};
@@ -122,9 +141,20 @@ struct AttributeEffects {
         if (condition_count <= most_conditions)
             condition_count++;
     }
+    void add_diagnosis(SyntaxElement arguments)
+    {
+        if (diagnose_count < most_diagnoses)
+            diagnoses[diagnose_count] = arguments;
+        if (diagnose_count <= most_diagnoses)
+            diagnose_count++;
+    }
     void merge(const AttributeEffects &other)
     {
         symbol.merge(other.symbol);
+        if (other.object_size)
+            object_size = other.object_size;
+        for (uint32_t i = 0; i < other.diagnose_count; i++)
+            add_diagnosis(other.diagnoses[std::min(i, most_diagnoses - 1)]);
         if_exists = if_exists || other.if_exists;
         if (other.mode)
             mode = other.mode;

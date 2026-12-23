@@ -174,6 +174,7 @@ struct ParameterRecord {
     Optional<Name> name;
     bool has_default = false;
     Optional<ExpressionIndex> default_argument;
+    uint8_t object_size = 0;
 };
 
 /* [class.derived]/2: a direct base class, in its class's run */

@@ -246,7 +246,7 @@ SemaCXX/attr-annotate-ast.cpp	agree
 SemaCXX/attr-annotate.cpp	not-yet	dcl.attr.grammar
 SemaCXX/attr-exclude_from_explicit_instantiation.local-class.cpp	agree
 SemaCXX/attr-malloc_span.cpp	agree
-SemaCXX/attribute-pack-expansion.cpp	not-yet	dcl.attr.grammar
+SemaCXX/attribute-pack-expansion.cpp	not-yet	ext:clang_diagnose_if
 SemaCXX/bug149071318.cpp	agree
 SemaCXX/builtin-assume-separate-storage.cpp	not-yet	expr.const
 SemaCXX/builtin-bit-cast.cpp	not-yet	ext:clang_bit_cast
@@ -407,7 +407,7 @@ SemaCXX/dependent-switch-case.cpp	agree
 SemaCXX/deprecated.cpp	not-yet	dcl.meaning
 SemaCXX/deprecated.cpp#2	not-yet	dcl.meaning
 SemaCXX/derived-to-base-propagate-qualifiers.cpp	not-yet	dcl.attr.grammar
-SemaCXX/diagnose_if.cpp	not-yet	dcl.attr.grammar
+SemaCXX/diagnose_if.cpp	not-yet	ext:clang_diagnose_if
 SemaCXX/disallow_void_deref.cpp	agree
 SemaCXX/dllexport-constrained-inherited-ctor.cpp	not-yet	dcl.pre
 SemaCXX/enable_if.cpp	not-yet	ext:gnu_attributes

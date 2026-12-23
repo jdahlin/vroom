@@ -736,6 +736,12 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
     if (id == BuiltinId::Assume)
         return none;
     if (id == BuiltinId::ObjectSize) {
+        /* [ext:gnu_attributes]: the size the caller passed */
+        auto asked = constant(*std::next(e.arguments().begin()));
+        if (asked)
+            if (auto passed = passed_size(*e.arguments().begin(),
+                                          static_cast<uint64_t>(*asked), b))
+                return *passed;
         if (auto known = constant(e))
             return b.integer(vir::Type::I64, *known);
         /* (an object the analysis did not find: the largest size, or the

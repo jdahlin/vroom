@@ -233,7 +233,7 @@ entity_attributes(Context &context, SyntaxElement leading,
     if (Checked checked = gnu_declarator(context, gnu, effects); !checked)
         return checked.failure();
     meaning.effects = effects;
-    if (effects.condition_count)
+    if (effects.condition_count || effects.diagnose_count)
         if (Checked checked = EnableIfRules(context).declared(
                 effects, before_declarator, meaning);
             !checked)
@@ -241,6 +241,17 @@ entity_attributes(Context &context, SyntaxElement leading,
     if (!meaning.function && effects.symbol.asks(SymbolRequest::Unavailable))
         return context.not_yet(effects.at, "ext:gnu_attributes",
                                "an unavailable variable, data member or type");
+    if (meaning.function && (effects.symbol.init_priority ||
+                             effects.symbol.asks(SymbolRequest::NoDestroy)))
+        return context.ill_formed(effects.at, "ext:gnu_attributes",
+                                  "this attribute applies only to variables");
+    if (effects.object_size)
+        context.warning(context.location(effects.at), "ignored-attributes",
+                        "'pass_object_size' attribute only applies to "
+                        "parameters");
+    if (!meaning.function && effects.diagnose_count)
+        context.warning(context.location(effects.at), "ignored-attributes",
+                        "'diagnose_if' attribute only applies to functions");
     /* [dcl.align]/1 */
     if (meaning.function && effects.symbol.alignas_)
         return context.ill_formed(effects.at, "dcl.align",
@@ -741,10 +752,17 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
 {
     /* [dcl.ptr]/1, [dcl.ref]/1: "The optional attribute-specifier-seq
        appertains to the pointer and not to the object pointed to" */
+    AttributeEffects of_pointer;
+    of_pointer.sizes_only = true;
+    Optional<AttributeEffects &> taking;
+    if (parameter_effects)
+        taking = of_pointer;
     if (Checked checked = attributes(context, written.attribute_specifier_seq(),
-                                     AttributeSubject::Type);
+                                     AttributeSubject::Type, taking);
         !checked)
         return checked.failure();
+    if (of_pointer.object_size)
+        parameter_effects->merge(of_pointer);
     if (syntax::ptr_operator_token(written).is(PreprocessingOpOrPunc::Caret))
         return context.not_yet(written, "ext:clang_blocks", "a block pointer");
     /* [dcl.ref]/5: "There shall be no references to references, ... and
@@ -1395,7 +1413,9 @@ DeclarationRules::parameter_declarator(SyntaxElement written, Type specified)
                                      AttributeSubject::Parameter);
         !checked)
         return checked.failure();
-    if (Checked checked = no_effects(context, meaning->effects); !checked)
+    if (parameter_effects)
+        parameter_effects->merge(meaning->effects);
+    else if (Checked checked = no_effects(context, meaning->effects); !checked)
         return checked.failure();
     if (!meaning->function)
         return meaning;
@@ -1415,8 +1435,12 @@ Analysed<bool> DeclarationRules::parameter_declaration(
 {
     /* [dcl.fct]/3: "The optional attribute-specifier-seq in a
        parameter-declaration appertains to the parameter" */
+    /* (GNU's among the specifiers and after a ptr-operator too) */
+    AttributeEffects taken;
+    Restore<Optional<AttributeEffects &>> of_parameter(parameter_effects,
+                                                       taken);
     if (Checked checked = attributes(context, written.attribute_specifier_seq(),
-                                     AttributeSubject::Parameter);
+                                     AttributeSubject::Parameter, taken);
         !checked)
         return checked.failure();
     /* (C++23's [dcl.fct]/6, no grammar of C++20: the parse keeps `this`) */
@@ -1447,6 +1471,8 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     else
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
                                   none_value, alias_alignment);
+    if (generic)
+        taken.merge(specifiers.effects);
     if (!type)
         return type.failure();
     /* (an unnamed parameter is where its omitted declarator would be) */
@@ -1472,10 +1498,8 @@ Analysed<bool> DeclarationRules::parameter_declaration(
             !checked)
             return checked.failure();
         if (Checked checked = attributes(context, meaning->attributes,
-                                         AttributeSubject::Parameter);
+                                         AttributeSubject::Parameter, taken);
             !checked)
-            return checked.failure();
-        if (Checked checked = no_effects(context, meaning->effects); !checked)
             return checked.failure();
         /* a function declarator: the parameter's type is the function
            type, its parameters' names gone with it ([basic.scope.param]:
@@ -1539,6 +1563,17 @@ Analysed<bool> DeclarationRules::parameter_declaration(
                                   parameter.type);
     if (pack)
         parameter.type = context.pack_expansion(parameter.type);
+    parameter.object_size = std::exchange(taken.object_size, uint8_t{0});
+    if (!(taken.symbol == SymbolAttributes()) || taken.mode ||
+        taken.vector.at || taken.condition_count || taken.diagnose_count)
+        if (Checked checked = no_effects(context, taken); !checked)
+            return checked.failure();
+    if (parameter.object_size && !parameter.type.is_dependent() &&
+        !parameter.type.as_pointer())
+        return context.ill_formed(
+            written, "ext:gnu_attributes",
+            "'pass_object_size' attribute only applies to constant pointer "
+            "arguments");
     if (id) {
         Name name = context.name(id);
         /* [basic.scope.declarative]/4: two parameters of one name are two

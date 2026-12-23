@@ -118,6 +118,9 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
             return satisfied.failure();
         if (!*satisfied)
             continue;
+        /* [ext:gnu_attributes]: it has no address */
+        if (f->first_sized_parameter())
+            continue;
         if (EnableIfRules::has_conditions(*f)) {
             auto enabled = EnableIfRules(context).always_enabled(*f);
             if (!enabled)

@@ -1188,7 +1188,8 @@ Parameter ParameterList::Iterator::operator*() const
     Parameter parameter{.type = Type::bound(*home, stored.type),
                         .where = stored.where,
                         .name = stored.name,
-                        .has_default = stored.has_default};
+                        .has_default = stored.has_default,
+                        .object_size = stored.object_size};
     if (stored.default_argument)
         parameter.default_argument =
             Expression(*home, *stored.default_argument);
@@ -1261,7 +1262,10 @@ bool ParameterList::same_types(ParameterList b) const
     ParameterList::Iterator other = b.begin();
     for (Parameter parameter : a) {
         /* [dcl.fct]/5: the parameter-type-list, top-level cv deleted */
-        if (!(parameter.type.unqualified() == (*other).type.unqualified()))
+        /* [ext:gnu_attributes]: functions that differ in it are
+           overloads */
+        if (!(parameter.type.unqualified() == (*other).type.unqualified()) ||
+            parameter.object_size != (*other).object_size)
             return false;
         ++other;
     }
@@ -1588,6 +1592,17 @@ bool Declaration::has_internal_linkage() const
 bool Declaration::declared_internal() const
 {
     return home->declarations[slot].internal;
+}
+
+uint32_t Function::first_sized_parameter() const
+{
+    uint32_t position = 0;
+    for (Parameter parameter : parameters()) {
+        position++;
+        if (parameter.object_size)
+            return position;
+    }
+    return 0;
 }
 
 bool Function::is_coroutine() const

@@ -322,33 +322,39 @@ Evaluated Evaluator::object_size(Expression call)
     Evaluated kind = prvalue(*++next);
     if (!kind)
         return kind;
+    return bytes_left(call, pointer, kind.value);
+}
+
+Evaluated Evaluator::bytes_left(Expression call, Expression pointer,
+                                uint64_t kind)
+{
     /* (the outermost casts change nothing: the object is asked) */
     while (pointer.kind() == ExpressionKind::Conversion &&
            pointer.operand().type().as_pointer())
         pointer = pointer.operand();
     auto found = pointer_extent(pointer);
     if (!found)
-        return unknown_size(call, pointer, kind.value);
+        return unknown_size(call, pointer, kind);
     if (found->offset < 0)
         return value(0);
     uint64_t end = found->whole;
     /* bit 0: of the closest surrounding subobject; bit 1: a minimum is
        asked for, not a maximum */
-    bool closest = (kind.value & 1) != 0;
-    bool minimum = (kind.value & 2) != 0;
+    bool closest = (kind & 1) != 0;
+    bool minimum = (kind & 2) != 0;
     if (closest && found->untold)
         return unsupported(call, "the object size of this pointer's value");
     if (!closest || found->complete || !found->designates) {
         if ((closest && minimum && !found->complete) || !end)
-            return unknown_size(call, pointer, kind.value);
+            return unknown_size(call, pointer, kind);
     } else {
         /* a last array member may be one of more elements than declared,
            where the object's own size is not known */
         if (!found->whole && found->last && !minimum)
-            return unknown_size(call, pointer, kind.value);
+            return unknown_size(call, pointer, kind);
         auto layout = context.layout(found->type);
         if (!layout)
-            return unknown_size(call, pointer, kind.value);
+            return unknown_size(call, pointer, kind);
         uint64_t left = 0;
         if (found->index >= 0 &&
             static_cast<uint64_t>(found->index) < found->bound)

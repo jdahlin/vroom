@@ -284,6 +284,7 @@ class Lowering
                             Optional<Function> constructor,
                             codegen::gen::FunctionBuilder &b);
     bool constant_object(Variable v);
+    bool destroyed_at_exit(Variable v);
     /* (constants.cpp) */
     /* (wide.cpp: the values held as 16-byte objects) */
     WideKind wide_kind(Type type) const;
@@ -440,6 +441,15 @@ class Lowering
     void substatement(Statement s, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value expression(Expression e,
                                    codegen::gen::FunctionBuilder &b);
+    void declared_types(ParameterList parameters, OwnedArray<Type> &out) const;
+    void sized_parameter(Variable of, uint8_t object_size,
+                         codegen::gen::Value size,
+                         codegen::gen::FunctionBuilder &b);
+    Optional<codegen::gen::Value> passed_size(Expression pointer, uint64_t kind,
+                                              codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value object_size_argument(Expression argument,
+                                             uint8_t object_size,
+                                             codegen::gen::FunctionBuilder &b);
     void parameter_slots(Function f, const OwnedArray<Passed> &passed,
                          uint32_t implicit, codegen::gen::FunctionBuilder &b);
     /* [class.default.ctor]/4: the implicit default constructor of a class
@@ -918,6 +928,12 @@ class Lowering
         /* its __cxx_global_var_init, once lowered */
         Optional<Symbol> function;
     };
+    /* [ext:gnu_attributes]: a __cxx_global_var_init run by priority */
+    struct PrioritizedCall {
+        uint16_t priority = 0;
+        Symbol call;
+    };
+    void initialize_by_priority(const OwnedArray<PrioritizedCall> &prioritized);
     OwnedArray<DynamicInitializer> dynamic_initializers;
     uint32_t first_not_lowered = 0;
     struct StaticLocal {
@@ -1305,6 +1321,13 @@ class Lowering
     Optional<Variable> returned_variable(Expression operand) const;
     bool is_elided(Variable v) const;
     OwnedArray<Name> static_locals;
+    /* the function's pass_object_size parameters and their sizes' slots */
+    struct SizedParameter {
+        DeclarationIndex of;
+        uint8_t object_size = 0;
+        codegen::gen::Value size;
+    };
+    OwnedArray<SizedParameter> sized_parameters;
     /* the bytes of the blocks being lowered: a block's are free again after
        it ([basic.stc.auto]/1), so sibling blocks share them */
     uint64_t block_bytes = 0;

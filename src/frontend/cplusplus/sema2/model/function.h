@@ -45,6 +45,24 @@ struct Parameter {
        where a call uses it (/5) */
     bool has_default = false;
     Optional<Expression> default_argument;
+    /* [ext:gnu_attributes]: the object size of its argument is
+       passed after it (0: none) */
+    uint8_t object_size = 0;
+
+    static uint8_t object_size_code(uint32_t type, bool dynamic)
+    {
+        return static_cast<uint8_t>(1 + type +
+                                    4 * static_cast<uint32_t>(dynamic));
+    }
+    /* __builtin_object_size's second argument, of a code */
+    static uint32_t object_size_type(uint8_t code)
+    {
+        return (code - 1u) % 4;
+    }
+    static bool object_size_is_dynamic(uint8_t code)
+    {
+        return code > 4;
+    }
 };
 
 /* what is known of a noexcept-specifier whose constant-expression was not
@@ -80,6 +98,10 @@ struct EnableIf {
     /* the first one written with an equivalent condition: two functions that
        differ in theirs are overloads */
     EnableIfIndex same;
+    /* diagnose_if's: a call whose condition holds is an error, or a
+       warning (0: an enable_if) */
+    uint8_t severity = 0;
+    static constexpr uint8_t error = 1, warning = 2;
     /* (of a first one: the first one before it of another condition) */
     Optional<EnableIfIndex> other;
     /* the scope of the parameters it names (none: written before them) */
@@ -106,6 +128,8 @@ struct FunctionParameters {
     Optional<ExceptionSpecificationIndex> exception;
     /* the first of its enable_if attributes */
     Optional<EnableIfIndex> conditions;
+    /* ... and of its diagnose_if attributes */
+    Optional<EnableIfIndex> diagnoses;
     /* [basic.scope.param]/1: the declarator's function parameter scope */
     Optional<ScopeIndex> scope;
     /* [dcl.fct]/1: the cv-qualifier-seq of a non-static member function,
@@ -125,6 +149,7 @@ struct FunctionParameters {
         noexcept_written = other.noexcept_written;
         exception = other.exception;
         conditions = other.conditions;
+        diagnoses = other.diagnoses;
         object_cv = other.object_cv;
         object_ref = other.object_ref;
         scope = other.scope;
@@ -427,6 +452,9 @@ class Function : public Declaration
        constexpr function (a lambda's operator()) */
     void mark_coroutine(Context &context);
     bool is_coroutine() const;
+    /* [ext:gnu_attributes]: the position, from 1, of its first
+       parameter with that attribute (0: none) */
+    uint32_t first_sized_parameter() const;
     /* [ext:gnu_attributes]: __attribute__((nonnull)): a null pointer
        argument is not a constant expression */
     void mark_nonnull(Context &context);

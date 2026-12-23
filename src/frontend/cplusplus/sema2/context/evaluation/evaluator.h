@@ -193,6 +193,9 @@ class Evaluator
     condition(Expression condition, Optional<Scope> scope,
               ParameterList parameters,
               CheckedSpan<const Optional<Expression>> arguments);
+    /* [ext:gnu_attributes]: __builtin_object_size(pointer, kind)
+       where the expression tells the object */
+    EvaluationResult object_bytes(Expression pointer, uint64_t kind);
     /* a call the last evaluation failed in: the arguments, of integral
        types, are `count` traced values from `first` on */
     struct TracedCall {
@@ -501,6 +504,7 @@ class Evaluator
     Optional<Extent> value_extent(ConstantAddress at, Type root, Type pointee);
     Optional<Extent> pointer_extent(Expression pointer);
     Evaluated object_size(Expression call);
+    Evaluated bytes_left(Expression call, Expression pointer, uint64_t kind);
     /* __atomic_always_lock_free, __atomic_is_lock_free,
        __c11_atomic_is_lock_free */
     Evaluated lock_free_query(Expression call, BuiltinId id);

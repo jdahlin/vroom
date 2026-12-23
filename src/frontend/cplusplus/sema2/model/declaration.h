@@ -136,13 +136,19 @@ enum class SymbolRequest : uint16_t {
     Uninitialized = 2048,
     /* unavailable: a use of it is ill-formed */
     Unavailable = 4096,
+    /* [ext:gnu_attributes]: a variable's destructor is not run at exit */
+    NoDestroy = 8192,
+    /* [ext:gnu_attributes]: as static */
+    InternalLinkage = 16384,
 };
 /* those only a function takes */
 inline constexpr uint16_t function_requests = static_cast<uint16_t>(
     ~(static_cast<unsigned>(SymbolRequest::Retain) |
       static_cast<unsigned>(SymbolRequest::Excluded) |
       static_cast<unsigned>(SymbolRequest::Unavailable) |
-      static_cast<unsigned>(SymbolRequest::Uninitialized)));
+      static_cast<unsigned>(SymbolRequest::Uninitialized) |
+      static_cast<unsigned>(SymbolRequest::NoDestroy) |
+      static_cast<unsigned>(SymbolRequest::InternalLinkage)));
 
 /* [ext:gnu_attributes], [ext:gnu_asm_labels]: what a function's or
    variable's declarations ask of its symbol beyond the standard */
@@ -156,6 +162,8 @@ struct SymbolAttributes {
     /* constructor(N), destructor(N): run before main, after it (0: the
        default priority) */
     uint16_t priority = 0;
+    /* init_priority(N): of a variable's dynamic initialization (0: none) */
+    uint16_t init_priority = 0;
     bool before_main = false;
     bool after_main = false;
     /* a definition elsewhere may replace it, or there may be none */
@@ -220,6 +228,32 @@ struct SymbolAttributes {
     {
         requests &= static_cast<uint16_t>(~static_cast<unsigned>(request));
     }
+    /* what a declaration asks of the symbols of a class's members:
+       visibility, abi_tag, exclude_from_explicit_instantiation */
+    bool has_symbols() const
+    {
+        return visibility != SymbolVisibility::Unsaid ||
+               type_visibility != SymbolVisibility::Unsaid || abi_tag ||
+               asks(SymbolRequest::Excluded);
+    }
+    void inherit_symbols(const SymbolAttributes &other)
+    {
+        if (other.visibility != SymbolVisibility::Unsaid)
+            visibility = other.visibility;
+        if (other.type_visibility != SymbolVisibility::Unsaid)
+            type_visibility = other.type_visibility;
+        if (other.abi_tag)
+            abi_tag = other.abi_tag;
+        requests |=
+            other.requests & static_cast<uint16_t>(SymbolRequest::Excluded);
+    }
+    void drop_symbols()
+    {
+        visibility = SymbolVisibility::Unsaid;
+        type_visibility = SymbolVisibility::Unsaid;
+        abi_tag = none_value;
+        take_back(SymbolRequest::Excluded);
+    }
     /* the attributes of another declaration of the entity added */
     void merge(const SymbolAttributes &other)
     {
@@ -231,6 +265,8 @@ struct SymbolAttributes {
             target = other.target;
         if (other.priority)
             priority = other.priority;
+        if (other.init_priority)
+            init_priority = other.init_priority;
         before_main = before_main || other.before_main;
         after_main = after_main || other.after_main;
         weak = weak || other.weak;

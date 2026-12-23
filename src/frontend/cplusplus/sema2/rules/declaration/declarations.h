@@ -578,6 +578,10 @@ class DeclarationRules
     /* [dcl.spec.auto]/2: the invented template parameter the next parameter
        with auto declares (none: auto is refused) */
     Optional<TemplateParameterPosition> invented;
+    /* a parameter's: what GNU's attributes among its specifiers ask */
+    Optional<AttributeEffects &> parameter_effects;
+    /* the variable being declared is no_destroy */
+    bool destruction_omitted = false;
     /* [dcl.fct]/8, [basic.link]/11: a redeclaration's is the earlier's */
     Checked same_exception_specification(SyntaxElement id, Function earlier,
                                          ParameterList later);
@@ -838,6 +842,10 @@ class DeclarationRules
     explicit_function_specialization(FunctionDefinition written,
                                      Optional<MemberFunctionBody> &deferred);
     Checked template_headers(Scope member_of, bool templated, SyntaxElement at);
+    Checked same_alignment(SyntaxElement at, Class of,
+                           const AttributeEffects &effects);
+    Optional<SyntaxElement>
+    sole_class_specifier(syntax::DeclSpecifierSeq specifiers);
     Checked explicit_type_specialization(syntax::DeclSpecifierSeq specifiers,
                                          SyntaxElement at);
     Checked

@@ -551,7 +551,8 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
     ParameterRecord record{.type = parameter.type.stored(),
                            .where = parameter.where,
                            .name = parameter.name,
-                           .has_default = parameter.has_default};
+                           .has_default = parameter.has_default,
+                           .object_size = parameter.object_size};
     if (parameter.default_argument)
         record.default_argument = parameter.default_argument->index();
     storage.parameters.append(record);
@@ -2027,6 +2028,13 @@ void Context::set_conditions(Function function, EnableIfIndex first)
     record.definition_parameters.conditions = first;
 }
 
+void Context::set_diagnoses(Function function, EnableIfIndex first)
+{
+    Storage::FunctionRecord &record = get_record(function);
+    record.parameters.diagnoses = first;
+    record.definition_parameters.diagnoses = first;
+}
+
 void Context::set_symbol_attributes(Declaration entity,
                                     const SymbolAttributes &asked)
 {
@@ -2045,12 +2053,12 @@ void Context::set_symbol_attributes(Declaration entity,
     else if (entity.kind() == DeclarationKind::Namespace)
         storage.namespaces[detail.namespace_record()].attributes =
             storage.symbol_attributes.append(asked);
-    if (asked.visibility != SymbolVisibility::Unsaid &&
-        asked.visibility != SymbolVisibility::Default)
-        visibility_asked = true;
     else if (entity.kind() == DeclarationKind::Template)
         storage.templates[detail.template_record()].attributes =
             storage.symbol_attributes.append(asked);
+    if (asked.visibility != SymbolVisibility::Unsaid &&
+        asked.visibility != SymbolVisibility::Default)
+        visibility_asked = true;
     if (entity.kind() == DeclarationKind::TypeAlias && asked.alias_alignment)
         realigned.append({.type = entity.as_type_alias()->stored(),
                           .alignment = asked.alias_alignment});

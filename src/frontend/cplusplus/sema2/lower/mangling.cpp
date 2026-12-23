@@ -1862,11 +1862,30 @@ void Mangler::bare_function_type(Function function)
     }
     /* [abi:mangle.function-type]: "cv-qualifiers ... on parameter types
        are not part of the function type" ([dcl.fct]/5) */
-    for (Parameter parameter : parameters)
+    for (Parameter parameter : parameters) {
         type(parameter.type.unqualified());
+        pass_object_size_qualifier(parameter.object_size);
+    }
     /* [abi:mangling-builtin]: "<builtin-type> ::= z  # ellipsis" */
     if (parameters.variadic())
         writer.write(itanium::Terminal::ZEllipsis);
+}
+
+/* [ext:gnu_attributes]: the vendor qualifier after the parameter's
+   type */
+void Mangler::pass_object_size_qualifier(uint8_t object_size)
+{
+    if (!object_size)
+        return;
+    const char *stem = "pass_object_size";
+    if (Parameter::object_size_is_dynamic(object_size))
+        stem = "pass_dynamic_object_size";
+    std::array<char, 32> spelled{};
+    int length = snprintf(
+        spelled.data(), spelled.size(), "%s%u", stem,
+        static_cast<unsigned>(Parameter::object_size_type(object_size)));
+    writer.write(itanium::Terminal::UVendorQualifier);
+    writer.source_name(spelled.data(), static_cast<size_t>(length));
 }
 
 /* [abi:mangling-builtin]: the code of a fundamental type sema2 declares

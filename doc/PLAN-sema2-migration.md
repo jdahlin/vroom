@@ -252,7 +252,7 @@ A package is done when its programs are `compiles` in `programs.tsv`, pass
 |---|---|---|---|---|
 | R1 | Source locations | `__builtin_LINE`, `FILE`, `FILE_NAME`, `FUNCTION`, `FUNCSIG`, `COLUMN`, `source_location`: as default arguments and member initializers they take the caller's place; a default argument used before it is analysed | 10 | 10 |
 | R2 | Predefined names and type traits | `__func__`, `__FUNCTION__`, `__PRETTY_FUNCTION__` everywhere; every type trait sema1 has; `static_assert` of a class or pointer value; `__builtin_common_type` | 19 | 19 |
-| R3 | Attributes of declarations | `pass_object_size`, `pass_dynamic_object_size`, `diagnose_if`, `internal_linkage`, `init_priority`, `no_destroy`, `annotate`, visibility, attributes of class templates, forward declarations, deduction-guides and explicit specializations | 21 | |
+| R3 | Attributes of declarations | `pass_object_size`, `pass_dynamic_object_size`, `diagnose_if`, `internal_linkage`, `init_priority`, `no_destroy`, `annotate`, visibility, attributes of class templates, forward declarations, deduction-guides and explicit specializations | 21 | 21 |
 | R4 | Attributes that change code | `cleanup`, `musttail`, `preserve_most`, `forceinline` and `noinline` statements | 14 | |
 | R5 | Copying class objects | arrays of classes copied and assigned, a direct base that is a virtual base too, inherited constructors' parameters, `trivial_abi`, lambdas' invokers, classes through an ellipsis, implicit moves | 18 | |
 | R6 | Microsoft spellings | `__declspec` (`align`, `dllimport`, `property`), `__unaligned`, calling conventions in abstract declarators, extra qualification | 8 | |
@@ -426,6 +426,11 @@ Left by the packages (refused):
   the assignment again; refused, `[temp.constr.atomic]`, at a failed call,
   class template-id or static_assert: the 3 runs of
   `type-traits-unsatisfied-diags-std.cpp`).
+- R3: a reserved `init_priority` (below 101); a `pass_object_size` or
+  `annotate` argument that is not written as a literal (`annotate`: more than
+  the string); a `pass_object_size` allocation function; `internal_linkage`
+  on a class; attributes a class template is given after its definition;
+  comparing dependent alignments of a class's declarations.
 
 ## Conditional operator and composite types
 

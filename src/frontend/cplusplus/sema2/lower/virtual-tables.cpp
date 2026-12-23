@@ -668,8 +668,7 @@ void Lowering::thunk_body(const ThunkBody &body)
         at = entry.function->where();
         returns = entry.function->return_type();
         variadic = entry.function->parameters().variadic();
-        for (Parameter parameter : entry.function->parameters())
-            parameters.append(parameter.type);
+        declared_types(entry.function->parameters(), parameters);
     }
     AbiSignature abi;
     abi_signature(returns, parameters, variadic, true, abi);

@@ -587,7 +587,8 @@ TemplateRules::named_parameters(Function used, ParameterList definition,
         for (uint32_t k = 0; k < count; k++) {
             context.add_parameter(named, {.type = (*made).type,
                                           .where = written.where,
-                                          .name = written.name});
+                                          .name = written.name,
+                                          .object_size = (*made).object_size});
             ++made;
         }
     }
@@ -664,9 +665,33 @@ Checked TemplateRules::substituted_conditions(Substitution &substitution,
     FunctionScope scope(
         context, used.return_type(), used.parameters(), used,
         context.parameter_list(named_parameters(used, named, counts)));
+    FunctionParameters declared = pattern.declared_parameters();
+    if (declared.conditions) {
+        auto made =
+            substituted_list(substitution, *declared.conditions, named, counts);
+        if (!made)
+            return made.failure();
+        context.set_conditions(used, *made);
+    }
+    if (declared.diagnoses) {
+        auto made =
+            substituted_list(substitution, *declared.diagnoses, named, counts);
+        if (!made)
+            return made.failure();
+        context.set_diagnoses(used, *made);
+    }
+    return done;
+}
+
+/* the conditions of a list, the dependent ones substituted */
+Analysed<EnableIfIndex>
+TemplateRules::substituted_list(Substitution &substitution, EnableIfIndex first,
+                                ParameterList named,
+                                const OwnedArray<uint32_t> &counts)
+{
     ExpressionRules expressions(context);
     OwnedArray<EnableIf> made;
-    for (auto at = pattern.declared_parameters().conditions; at;
+    for (Optional<EnableIfIndex> at = first; at;
          at = context.enable_if(*at).next) {
         EnableIf asked = context.enable_if(*at);
         if (asked.dependent) {
@@ -701,8 +726,7 @@ Checked TemplateRules::substituted_conditions(Substitution &substitution,
         made[i].next = next;
         next = context.enable_if(made[i], false);
     }
-    context.set_conditions(used, *next);
-    return done;
+    return *next;
 }
 
 Checked TemplateRules::instantiate_body(Substitution &substitution,

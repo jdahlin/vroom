@@ -80,7 +80,8 @@ Value Lowering::call_with(Function f, const OwnedArray<Value> &given,
     AbiSignature abi;
     abi_signature(f.return_type(), types, false, false, abi);
     if (!abi.result_passed || !abi.parameters_passed || abi.result.aggregate ||
-        f.parameters().variadic() || given.size() != types.size()) {
+        f.parameters().variadic() || f.first_sized_parameter() ||
+        given.size() != types.size()) {
         refuse(f.where(), "abi:calls",
                "an allocation or deallocation function of this signature");
         return b.integer(vir::Type::Ptr, 0);
