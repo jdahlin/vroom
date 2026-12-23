@@ -2321,8 +2321,9 @@ void DeclarationRules::constructor_declaration(
     syntax::MemberSimpleDeclaration written)
 {
     /* [class.mem]/13: they appertain to the constructors declared */
+    AttributeEffects of_all;
     if (!attributes(context, written.attribute_specifier_seq(),
-                    AttributeSubject::Function))
+                    AttributeSubject::Function, of_all))
         return;
     ScratchFrame<SyntaxElement> declarators(context.scratch);
     if (MemberDeclaratorList list = written.member_declarator_list())
@@ -2339,6 +2340,8 @@ void DeclarationRules::constructor_declaration(
         constructor_declarator = true;
         /* (a destructor's virt-specifiers: ~C() override) */
         VirtualSpecifiers virtuals;
+        AttributeEffects own;
+        own.merge(of_all);
         SyntaxElement gnu = syntax::gnu_declarator(member);
         member = syntax::declarator_of_gnu(member);
         SyntaxElement written_declarator = member;
@@ -2354,7 +2357,7 @@ void DeclarationRules::constructor_declaration(
                 continue;
             }
             if (!attributes(context, with.attribute_specifier_seq(),
-                            AttributeSubject::Function))
+                            AttributeSubject::Function, own))
                 continue;
             virt_specifiers(parts.virt_specifiers, virtuals);
             written_declarator = parts.declarator;
@@ -2372,7 +2375,7 @@ void DeclarationRules::constructor_declaration(
         meaning = constrained(requires_clause, *meaning);
         if (!meaning)
             continue;
-        meaning = entity_attributes(context, {}, {}, gnu, *meaning,
+        meaning = entity_attributes(context, {}, own, gnu, *meaning,
                                     AttributeSubject::Function);
         if (!meaning)
             continue;

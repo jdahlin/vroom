@@ -1,0 +1,6 @@
+_ZN5BasicIiEC2Ev weak comdat
+_ZN5ValueIiEC2Ev weak comdat
+_ZN6ResultC2Ev weak comdat
+_ZNK5BasicIiE3sumEv weak comdat
+_ZNK6Result4codeEv weak comdat
+main global

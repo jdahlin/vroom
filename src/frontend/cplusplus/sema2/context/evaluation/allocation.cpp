@@ -34,9 +34,11 @@ Evaluated Evaluator::construct_at(Expression e)
     if (!e.element_count() && at.base() == Base::Object) {
         memory.revive(at.number());
         /* [basic.life]: an element of std::allocator's storage begins */
+        /* (within an element that has begun it is a subobject's) */
         if (Optional<uint32_t> place = memory.find(at.number()))
             if (Optional<uint32_t> element =
-                    memory.element_of(*place, at.offset())) {
+                    memory.element_of(*place, at.offset());
+                element && !memory.lifetime(*place, *element)) {
                 auto held = context.bound_type(memory[*place].block.type);
                 if (at.offset() % memory.allocation(*place).stride ||
                     held.as_array()->element().unqualified() !=

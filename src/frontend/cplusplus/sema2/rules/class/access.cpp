@@ -430,10 +430,18 @@ Checked AccessRules::check_specialization(Function made, Function pattern)
 Checked AccessRules::accessible(Location at, Declaration member, Class naming)
 {
     /* [namespace.udecl]/19: an inherited constructor is accessible where
-       the base class's own would be */
+       the base class's own would be; [class.protected]/1: a protected one
+       through the object of the class that inherits it */
     if (auto inheriting = member.as_function())
-        if (auto from = inheriting->inherited_from())
+        if (auto from = inheriting->inherited_from()) {
+            Function original = *from;
+            while (auto earlier = original.inherited_from())
+                original = *earlier;
+            if (granted(here(), Declaration(original).member_access(),
+                        *original.object_class(), inheriting->object_class()))
+                return done;
             return accessible(at, *from, *from->object_class());
+        }
     Declaration declaration = introduced(naming, member);
     MemberAccess declared = declaration.member_access();
     auto class_ = member_class(declaration);

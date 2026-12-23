@@ -329,6 +329,11 @@ ExpressionRules::new_values(NewParts parts,
         dependent = dependent || argument.is_type_dependent();
     for (Expression clause : clauses)
         dependent = dependent || clause.is_type_dependent();
+    /* (with no initializer nothing kept would say which constructor a
+       specialization of the current instantiation calls) */
+    auto current = parts.allocated.element_type().as_class();
+    dependent = dependent || (parts.form == NewInitializerForm::None &&
+                              current && current->is_pattern());
     NewForm form{.placement = static_cast<uint8_t>(placement.size()),
                  .written = parts.form,
                  .counted = static_cast<bool>(parts.count),

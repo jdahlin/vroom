@@ -445,6 +445,10 @@ Checked InitializationRules::use_constructor(Function constructor)
    instantiated, its default arguments analysed ([dcl.fct.default]/9) */
 Checked InitializationRules::use_default_constructor(Class c, Location at)
 {
+    /* [basic.def.odr]/2: an unevaluated operand uses nothing; a later use
+       that does is the first */
+    if (context.unevaluated != 0)
+        return done;
     if (!context.mark_default_constructed(c)) {
         /* [ext:clang_source_location]: one call serves every subobject, but
            its builtins name each one's place */

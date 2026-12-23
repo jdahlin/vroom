@@ -1,0 +1,4 @@
+_ZN4ViewIcE8CategoryILb0EE3getEv weak comdat
+_ZN4ViewIxE8CategoryILb0EE3getEv weak comdat
+_ZN4ViewIxE8CategoryILb1EE3getEv weak comdat
+main global

@@ -565,13 +565,10 @@ void Lowering::function(Function f, Optional<Symbol> as)
        here, the back end making no alias); an inline one's C1 is made where
        it is used, which calls only C2 */
     if (structor && !of->has_virtual_bases()) {
-        OwnedBuffer name;
-        Mangler mangler(context, name.get());
-        mangler.complete_constructor_symbol(f);
-        bool emitted = false;
-        Symbol made = variant_symbol(f, unit_local(f, mangler), name, emitted);
-        variant_visibility(made, f, *of);
-        function(f, made);
+        if (f.is_constructor())
+            function(f, complete_constructor(f));
+        else
+            function(f, complete_destructor(*of));
     } else if (f.is_constructor()) {
         (void)constructor_symbol(f, true);
     } else if (structor) {
@@ -2205,10 +2202,33 @@ Symbol Lowering::variant_symbol(Optional<Function> f, bool local,
                                      local || f->has_internal_linkage());
 }
 
+/* [abi:mangling-special-ctor-dtor]: whether a complete object of a class
+   without virtual bases is made or destroyed by the C1 or D1 symbol.  Where
+   the body is made where it is used, C1 is an alias this unit does not need
+   ([impl.clang]); another unit need export no C2 (a library's may be C1
+   alone) */
+bool Lowering::complete_variant_elsewhere(Function f)
+{
+    if (f.is_defaulted() && !f.is_defaulted_later())
+        return false;
+    /* (another unit's instantiation, but for an always_inline one, whose
+       body is made here) */
+    if (f.explicitly() == Explicitly::InstantiatedElsewhere)
+        return !asked_of(f).always_inline;
+    return !f.body() || !made_where_used(f);
+}
+
 Symbol Lowering::constructor_symbol(Function f, bool complete)
 {
-    if (!complete || !f.object_class()->has_virtual_bases())
+    bool virtual_bases = f.object_class()->has_virtual_bases();
+    if (!complete || (!virtual_bases && !complete_variant_elsewhere(f)))
         return function_symbol(f);
+    return complete_constructor(f);
+}
+
+/* the C1 symbol of `f`, made once: a call's and the definition's */
+Symbol Lowering::complete_constructor(Function f)
+{
     for (const CompleteConstructor &made : complete_constructors)
         if (made.function == f)
             return made.symbol;
@@ -2219,8 +2239,11 @@ Symbol Lowering::constructor_symbol(Function f, bool complete)
     Symbol symbol = variant_symbol(f, unit_local(f, mangler), name, emitted);
     back_end.preserve(symbol, f.parameters().declared().convention);
     variant_visibility(symbol, f, *f.object_class());
+    /* (without virtual bases the definition makes C1 itself) */
     complete_constructors.append(
-        {.function = f, .symbol = symbol, .emitted = emitted});
+        {.function = f,
+         .symbol = symbol,
+         .emitted = emitted && f.object_class()->has_virtual_bases()});
     return symbol;
 }
 

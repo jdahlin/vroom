@@ -356,6 +356,10 @@ void unexpanded_packs(const Context &context, Expression pattern,
     case ExpressionKind::DependentScopeName:
         unexpanded_packs(context, pattern.dependent_named(), packs);
         return;
+    /* (E1.name<args>: the name's, then the object's) */
+    case ExpressionKind::DependentMember:
+        unexpanded_packs(context, pattern.dependent_named(), packs);
+        break;
     case ExpressionKind::Requires:
         for (Parameter parameter :
              context.parameter_list(pattern.requirement_parameters()))

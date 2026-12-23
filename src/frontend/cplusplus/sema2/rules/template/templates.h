@@ -273,11 +273,13 @@ class TemplateRules
     Checked destructor_selected(Substitution &substitution, Class pattern,
                                 Class made, Location at);
     /* [temp.constr.constr]: whether `constraint`, of the template
-       `of`, is satisfied by `arguments` */
+       `of`, is satisfied by `arguments`; `within` the member template of a
+       class specialization whose enclosing arguments its partial
+       specialization's constraint names ([temp.spec.partial.member]) */
     Analysed<bool>
     constraint_satisfied(Expression constraint, Template of,
                          CheckedSpan<const TemplateArgument> arguments,
-                         Location at);
+                         Location at, Optional<Template> within = none_value);
     /* [temp.inst]/7: the specialization of the variable template `of` */
     Analysed<Variable>
     variable_specialization(Template of,
@@ -782,6 +784,9 @@ class Substitution
     substituted_argument(TemplateArgument written);
     /* the variable `pattern` declared again, of `type` */
     Variable declared_instance(Variable pattern, Type type);
+    /* [class.dtor]/15: a variable's definition potentially invokes its
+       destructor */
+    Checked destroyed(Variable instance);
     /* [temp.inst]: the pattern's declaration `from` (a parameter, a
        variable of its body) is `to` in this instantiation alone; a
        substitution made inside it has bindings of its own, and its end

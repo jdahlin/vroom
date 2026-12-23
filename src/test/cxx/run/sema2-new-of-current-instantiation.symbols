@@ -1,0 +1,7 @@
+_ZN6HolderC2Ev weak comdat
+_ZN6SingleI6HolderE3getEv weak comdat
+_ZN6SingleI6HolderEC2Ev weak comdat
+_ZN7CountedC1Ev global
+_ZN7CountedC2Ev global
+made global
+main global

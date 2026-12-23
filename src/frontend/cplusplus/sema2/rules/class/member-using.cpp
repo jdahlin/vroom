@@ -208,6 +208,14 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
         return done;
     }
     kept.qualifier = Type::of_class(*base);
+    /* (a class template's own dependent bases may have it as theirs: each
+       specialization asks, [temp.res]/8) */
+    if (of.dependent_base_count() && !of.derives_from(*base) && !conversion &&
+        !pack) {
+        context.member_accessed(context.declare_base_using(at, name, kept),
+                                access.access, access.written);
+        return done;
+    }
     kept.resolved = true;
     if (conversion && (of.is_pattern() || converts_to->is_dependent()))
         kept.qualifier =

@@ -235,10 +235,14 @@ static bool explained_by_assignment(Context &context, Expression pattern,
    satisfied by `arguments` */
 Analysed<bool> TemplateRules::constraint_satisfied(
     Expression constraint, Template of,
-    CheckedSpan<const TemplateArgument> arguments, Location at)
+    CheckedSpan<const TemplateArgument> arguments, Location at,
+    Optional<Template> within)
 {
     Specializations published(context);
-    if (auto known = published.satisfied(of, arguments)) {
+    /* (the same arguments answer each enclosing specialization's: not
+       remembered) */
+    bool member = within && within->scope() != of.scope();
+    if (auto known = published.satisfied(of, arguments); known && !member) {
         /* (the reason is remembered with the answer) */
         if (*known == Satisfaction::UnsatisfiedByAssignment)
             context.unsatisfied_assignments++;
@@ -256,7 +260,10 @@ Analysed<bool> TemplateRules::constraint_satisfied(
     Restore<uint32_t> deeper(context.constraint_depth,
                              context.constraint_depth + 1);
     Substitution substitution(context, at, of.depth(), arguments);
-    (void)enclose(of, substitution);
+    Template enclosed = of;
+    if (member)
+        enclosed = *within;
+    (void)enclose(enclosed, substitution);
     uint32_t assignments = context.unsatisfied_assignments;
     auto result = substitution.satisfied(constraint);
     if (result) {
@@ -265,7 +272,8 @@ Analysed<bool> TemplateRules::constraint_satisfied(
             found = Satisfaction::UnsatisfiedByAssignment;
         else if (!*result)
             found = Satisfaction::Unsatisfied;
-        published.satisfied(of, {asked.data(), asked.size()}, found);
+        if (!member)
+            published.satisfied(of, {asked.data(), asked.size()}, found);
     }
     return result;
 }
@@ -392,8 +400,11 @@ Analysed<Optional<Expression>> Substitution::trapped(Expression pattern)
     auto made = expression(pattern);
     if (made)
         made = OverloadedAddress(context).settled(*made);
-    if (!made && made.failure().why == Failure::Diagnosed && trap.sprung())
+    if (!made && made.failure().why == Failure::Diagnosed && trap.sprung()) {
+        /* (a requirement not met is no error of what asks) */
+        trap.answered();
         return Optional<Expression>();
+    }
     if (!made)
         return made.failure();
     return Optional<Expression>(*made);

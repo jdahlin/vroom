@@ -661,6 +661,8 @@ void Mangler::specialization_encoding(Specialization specialization,
 
 void Mangler::requires_clause(Optional<Expression> trailing, Function of)
 {
+    /* (as of a decltype's operand) */
+    Restore<bool> named_before(names_unit_local, names_unit_local);
     if (!trailing)
         return;
     Restore<bool> levels(in_constraint, true);
@@ -1067,6 +1069,7 @@ void Mangler::template_args(Specialization specialization,
     if (constrained)
         if (Optional<Expression> clause = declared->requires_clause()) {
             Restore<bool> levels(in_constraint, true);
+            Restore<bool> named_before(names_unit_local, names_unit_local);
             writer.write(itanium::Terminal::QRequiresClause);
             Restore<bool> head(in_template_head, true);
             expression(*clause);

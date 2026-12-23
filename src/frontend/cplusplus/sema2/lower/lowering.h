@@ -775,6 +775,9 @@ class Lowering
        complete object, or for a base class subobject: one function when
        its class has no virtual bases */
     Symbol constructor_symbol(Function f, bool complete);
+    bool complete_variant_elsewhere(Function f);
+    Symbol complete_constructor(Function f);
+    Symbol complete_destructor(Class c);
     /* [ext:gnu_attributes]: what is asked of a function's or variable's
        symbol, by its template too; done to the symbol made for it */
     SymbolAttributes asked_of(Declaration entity) const;

@@ -329,9 +329,14 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
     /* [temp.inst]/2: an object of the class is initialized */
     if (Checked made = TemplateRules(context).complete(destination); !made)
         return made.failure();
-    if (destination.is_dependent())
+    if (destination.is_dependent()) {
+        auto form = DependentConstruct::Parenthesized;
+        if (entity.kind == InitializedEntity::Kind::Base)
+            form = DependentConstruct::Subobject;
         return ExpressionRules(context).made_dependent(
-            at, DependentForm::Construct, 0, {}, destination);
+            at, DependentForm::Construct, static_cast<uint8_t>(form), {},
+            destination);
+    }
     if (destination.as_reference())
         return context.ill_formed(at, "dcl.init",
                                   "reference to type '{}' requires an "

@@ -810,8 +810,16 @@ Analysed<bool> Substitution::substituted_arguments(
     if (leading || (!expanded && !named) ||
         context.builtin_template_of(named.value_or(of.of())))
         return true;
-    return TemplateRules(context).arranged(named.value_or(of.of()), made,
-                                           point);
+    Template among = named.value_or(of.of());
+    /* [temp.dep.type]/1: the defaults of a member template of the current
+       instantiation are the specialization's */
+    if (!named && !among.parameter_position()) {
+        if (Checked found = member_specialization(among); !found)
+            return found.failure();
+        if (auto mapped = declaration(among)->as_template())
+            among = *mapped;
+    }
+    return TemplateRules(context).arranged(among, made, point);
 }
 
 /* [temp.deduct]/8: a constraint check `trap` holds the diagnostics of,
@@ -2773,12 +2781,14 @@ Substitution::dependent(Expression pattern,
                                       "'{}' is an incomplete type",
                                       *destination);
         InitializedEntity::Kind kind = InitializedEntity::Kind::Variable;
-        if (written == DependentConstruct::Subobject)
+        if (written == DependentConstruct::Subobject ||
+            written == DependentConstruct::BracedSubobject)
             kind = InitializedEntity::Kind::Base;
         InitializationRules initialization(context,
                                            {.kind = kind, .place = at});
         /* [dcl.init.list]/3: T{args} */
-        if (written == DependentConstruct::Braced)
+        if (written == DependentConstruct::Braced ||
+            written == DependentConstruct::BracedSubobject)
             return initialization.of_type(initialization.list_initialize(
                                               *destination, operands[0], false),
                                           *destination);
@@ -3733,6 +3743,14 @@ Variable Substitution::declared_instance(Variable pattern, Type type)
     return instance;
 }
 
+Checked Substitution::destroyed(Variable instance)
+{
+    if (auto c = instance.type().element_type().as_class())
+        return AccessRules(context).destructor_accessible(
+            instance.where(), *c, AccessRules::Destroyed::Variable);
+    return done;
+}
+
 Analysed<Statement> Substitution::declaration_statement(Statement pattern)
 {
     Scope block = context.scope();
@@ -3772,6 +3790,8 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                 return carried.failure();
             if (Checked made = initialized(instance, found->initializer); !made)
                 return made.failure();
+            if (Checked checked = destroyed(instance); !checked)
+                return checked.failure();
             if (Checked kept =
                     DeclarationRules(context).deduced_alias(instance);
                 !kept)
@@ -3827,6 +3847,8 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                 variable, instance);
             !carried)
             return carried.failure();
+        if (Checked checked = destroyed(instance); !checked)
+            return checked.failure();
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Variable,
                       .place = variable.where()});
