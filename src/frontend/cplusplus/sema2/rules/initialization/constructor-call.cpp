@@ -428,7 +428,7 @@ Analysed<Expression> InitializationRules::constructor_call(
         if (Checked used = use_default_constructor(c, at); !used)
             return used.failure();
     Expression construction =
-        new (context) Construction(at, constructor, c, converted);
+        new (context) Construction(at, constructor, c, converted, converting);
     if (constructor.constexpr_kind() != ConstexprKind::Consteval || tried)
         return construction;
     return ConstantExpressionRules(context).immediate_construction(
@@ -687,6 +687,7 @@ Analysed<Expression> InitializationRules::user_converted(Class c,
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(initializer);
     ScratchFrame<ConversionSequence> unranked(context.scratch);
+    Restore<bool> implicit(converting, !direct);
     return constructor_call(entity.written, initializer.where(), c, constructor,
                             arguments, unranked, false);
 }

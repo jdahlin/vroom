@@ -112,6 +112,9 @@ struct EnableIf {
     /* the first one written with an equivalent condition: two functions that
        differ in theirs are overloads */
     EnableIfIndex same;
+    /* the name of the function it is of, functions of another one's being
+       no overloads of it (none: other than an identifier) */
+    Optional<Name> function;
     /* diagnose_if's: a call whose condition holds is an error, or a
        warning (0: an enable_if) */
     uint8_t severity = 0;

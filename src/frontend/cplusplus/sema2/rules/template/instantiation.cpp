@@ -169,6 +169,10 @@ Checked TemplateRules::instantiation_state(Instantiation state) const
    function, whose definition a constant expression may need at once */
 Checked TemplateRules::use(Function used, Location at)
 {
+    /* ([temp.inst]/4: a templated entity's own definition uses nothing: each
+       instantiation of it does; a return type to deduce is needed in it) */
+    if (context.scope().is_templated() && !used.has_undeduced_return())
+        return done;
     Context::UsedInstantiation use{.function = used.index(),
                                    .depth = context.instantiation_depth,
                                    .at = at};

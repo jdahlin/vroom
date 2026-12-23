@@ -83,6 +83,7 @@ Analysed<EnableIf> EnableIfRules::condition(SyntaxElement arguments,
     EnableIf made{.condition = e.index(),
                   .message = *message,
                   .same = {},
+                  .function = none_value,
                   .severity = severity,
                   .other = none_value,
                   .parameters = none_value,
@@ -146,14 +147,21 @@ Checked EnableIfRules::declared(const AttributeEffects &effects,
             return found.failure();
         made[i] = *found;
     }
+    Optional<Name> name;
+    if (meaning.id.is_token())
+        name = context.name(meaning.id);
     /* (linked from the last: each names the next) */
     Optional<EnableIfIndex> next;
     for (uint32_t i = effects.condition_count; i-- > 0;) {
         made[i].next = next;
+        made[i].function = name;
         Expression e = context.expression(made[i].condition);
         bool first = true;
         for (auto k = context.last_condition(); k && first;
              k = context.enable_if(*k).other) {
+            Optional<Name> other = context.enable_if(*k).function;
+            if (name && other && !(*name == *other))
+                continue;
             Equivalence same = templates.equivalent(
                 e, context.expression(context.enable_if(*k).condition));
             if (same == Equivalence::Unknown)

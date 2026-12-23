@@ -2494,6 +2494,7 @@ sema2-elementwise-math	compiles
 sema2-empty-pack-substitution	compiles
 sema2-empty-subobject-data-size	compiles
 sema2-empty-subobjects	compiles
+sema2-enable-if-of-unrelated-functions	compiles
 sema2-enable-if	compiles
 sema2-enum-hidden-by-function	compiles
 sema2-enumeration-operator-arrays	compiles
@@ -2733,6 +2734,8 @@ sema2-union-copies	compiles
 sema2-unmet-requirement-under-trait	compiles
 sema2-unnamed-class-implicit-members	compiles
 sema2-unnamed-class	compiles
+sema2-use-in-uninstantiated-template	compiles
+sema2-use-through-constants	compiles
 sema2-user-defined-literals	compiles
 sema2-using-declaration	compiles
 sema2-using-member-in-nested-class	compiles

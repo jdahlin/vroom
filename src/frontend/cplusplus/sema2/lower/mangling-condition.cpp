@@ -48,11 +48,18 @@ void Mangler::enable_if_qualifier(Function f)
 /* what the source wrote, without the implicit conversions around it */
 static Expression as_written(Expression e)
 {
-    while (e.kind() == ExpressionKind::LvalueToRvalue ||
-           (e.kind() == ExpressionKind::Conversion &&
-            e.written_cast() == WrittenCast::Implicit))
-        e = e.operand();
-    return e;
+    while (true) {
+        if (e.kind() == ExpressionKind::Construct &&
+            e.is_implicit_construction())
+            e = e.argument(0);
+        else if (e.kind() == ExpressionKind::LvalueToRvalue ||
+                 e.kind() == ExpressionKind::Materialize ||
+                 (e.kind() == ExpressionKind::Conversion &&
+                  e.written_cast() == WrittenCast::Implicit))
+            e = e.operand();
+        else
+            return e;
+    }
 }
 
 /* an <expr-primary>, which needs no X ... E around it */

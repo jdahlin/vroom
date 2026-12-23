@@ -746,12 +746,14 @@ struct PackCount : SizeOf {
 struct Construction : ExpressionNode {
     template <class At>
     Construction(At at, Function constructor, Class of,
-                 const ScratchFrame<Expression> &arguments)
+                 const ScratchFrame<Expression> &arguments,
+                 bool implicit = false)
         : ExpressionNode(at, Type::of_class(of), ValueCategory::Prvalue,
                          ExpressionKind::Construct,
                          {.call = {.function = constructor.index()}})
     {
         record.payload.call.arguments = made_in().listed(arguments.span());
+        record.implicit_construction = implicit;
     }
 };
 

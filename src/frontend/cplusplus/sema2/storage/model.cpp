@@ -737,6 +737,11 @@ bool Expression::is_value_dependent() const
     return dependent;
 }
 
+bool Expression::is_implicit_construction() const
+{
+    return home->expressions[slot].implicit_construction;
+}
+
 bool Expression::from_parentheses() const
 {
     return home->expressions[slot].parenthesized_aggregate;

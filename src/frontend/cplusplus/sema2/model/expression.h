@@ -875,6 +875,8 @@ class Expression : public Handle<ExpressionIndex>
        of a rewritten or reversed candidate */
     bool written_as_operator() const;
     bool from_rewritten_operator() const;
+    /* a Construct's: an implicit conversion, not written */
+    bool is_implicit_construction() const;
     /* an Aggregate's: initialized from parentheses */
     bool from_parentheses() const;
     /* [expr.call]/1: the prvalue of function pointer type an IndirectCall

@@ -329,14 +329,15 @@ Substitution::of_operands(Expression pattern,
             at, substituted[0], *renamed->as_data_member(),
             pattern.through_arrow());
     bool same_declaration = !named || *renamed == *named;
-    /* [temp.inst]/4: a member function of the specialization the pattern
-       calls is used, its definition instantiated */
-    if (!same_declaration) {
+    /* [temp.inst]/4: a function the pattern calls is used, its definition
+       instantiated: the template's own definition used none */
+    if (renamed)
         if (auto function = renamed->as_function();
             function && (!function->is_pure() || pattern.is_qualified_call()))
             if (Checked defined = TemplateRules(context).use(*function, at);
                 !defined)
                 return defined.failure();
+    if (!same_declaration) {
         if (auto variable = renamed->as_variable()) {
             if (Checked defined =
                     TemplateRules(context).variable_named(*variable);
@@ -475,8 +476,13 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
             return made.failure();
         return Optional<Expression>(*made);
     }
-    if (instances.empty())
+    if (instances.empty()) {
+        if (auto function = from.as_function())
+            if (Checked defined = TemplateRules(context).use(*function, at);
+                !defined)
+                return defined.failure();
         return Optional<Expression>(pattern);
+    }
     /* (its type, the instantiation's: a bound its definition gives) */
     if (pattern.is_type_dependent())
         if (auto variable = declaration(from)->as_variable()) {
@@ -698,7 +704,19 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
             argument.kind != TemplateArgumentKind::Expression)
             return context.ill_formed(at, "temp.arg.nontype",
                                       "a type for a non-type parameter");
-        return TemplateRules(context).argument_expression(argument, at);
+        Expression value =
+            TemplateRules(context).argument_expression(argument, at);
+        /* [temp.inst]/4: the function an argument is, used here */
+        Expression named = value;
+        while (named.kind() == ExpressionKind::Conversion ||
+               named.kind() == ExpressionKind::AddressOf)
+            named = named.operand();
+        if (named.kind() == ExpressionKind::Name)
+            if (auto function = named.named().as_function())
+                if (Checked defined = TemplateRules(context).use(*function, at);
+                    !defined)
+                    return defined.failure();
+        return value;
     }
     /* ([temp.dep.type]/1: an object of the current instantiation: the
        specialization's default constructor makes it) */
