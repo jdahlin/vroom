@@ -692,8 +692,23 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
         return value.failure();
     /* [temp.dep.type]/7.8: a value-dependent bound, known at
        instantiation (one that names a pack is not, but its expansion is) */
-    if (value->is_value_dependent() || has_unexpanded_pack(context, *value))
-        return context.dependent_array_of(element, *value);
+    bool packed = has_unexpanded_pack(context, *value);
+    if (value->is_value_dependent() || packed) {
+        Type made = context.dependent_array_of(element, *value);
+        /* [ext:clang_vla]: in a function, a variable length array if the
+           substituted bound is no constant */
+        ScopeKind kind = context.scope().kind();
+        if (!packed && kind != ScopeKind::Class &&
+            kind != ScopeKind::Namespace &&
+            kind != ScopeKind::TemplateParameters) {
+            /* (where no one takes the bound, not yet analysed) */
+            if (context.vla.collecting)
+                context.vla.written.append(made);
+            else
+                context.vla.refused.append(value->index());
+        }
+        return made;
+    }
     /* [expr.const]/10: of an integral type, converted by integral
        promotions and conversions "other than narrowing conversions"
        ([dcl.init.list]/7.4: a negative value to an unsigned type is one);
@@ -1412,17 +1427,19 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
         /* [ext:clang_vla]: a parameter's bounds, evaluated on entry */
         BoundsCollector bounds(context);
         auto declared = parameter_declaration(declaration, list, names, pack);
-        if (auto written_bounds =
-                bounds.take(context.location(SyntaxElement(declaration)));
-            declared && written_bounds) {
-            if (context.in_template()) {
+        if (context.in_template()) {
+            if (declared && bounds.any_variable()) {
                 refused_one.add(context.not_yet(
                     SyntaxElement(declaration), "ext:clang_vla",
                     "a variably modified parameter of a template"));
                 continue;
             }
-            context.add_parameter_bounds(context.scope(), *written_bounds);
+            bounds.refuse_dependent();
         }
+        if (auto written_bounds =
+                bounds.take(context.location(SyntaxElement(declaration)));
+            declared && written_bounds)
+            context.add_parameter_bounds(context.scope(), *written_bounds);
         if (!declared) {
             refused_one.add(declared);
             syntax::ParameterDeclarationParts parts =

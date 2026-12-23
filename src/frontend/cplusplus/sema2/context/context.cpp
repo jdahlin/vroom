@@ -900,13 +900,48 @@ Optional<Expression> BoundsCollector::take(Location at)
     auto &written = context.vla.written;
     /* (a declarator makes its innermost array first) */
     for (uint32_t i = written.size(); i-- > mark;) {
-        Expression bound =
-            context.expression(written[i].as_array()->variable_bound());
+        ArrayType array = *written[i].as_array();
+        ExpressionIndex index{};
+        if (array.is_variable()) {
+            index = array.variable_bound();
+        } else {
+            index = array.dependent_bound();
+            context.vla.dependent.append(index);
+        }
+        Expression bound = context.expression(index);
         result = context.sequenced(
             result, Expression(new (context) VariableBoundNode(at, bound)));
     }
     written.resize(mark);
     return result;
+}
+
+bool Context::WrittenBounds::is_dependent_bound(ExpressionIndex bound) const
+{
+    return std::find(dependent.begin(), dependent.end(), bound) !=
+           dependent.end();
+}
+
+bool Context::WrittenBounds::is_refused_bound(ExpressionIndex bound) const
+{
+    return std::find(refused.begin(), refused.end(), bound) != refused.end();
+}
+
+bool BoundsCollector::any_variable() const
+{
+    const auto &written = context.vla.written;
+    for (uint32_t i = mark; i < written.size(); i++)
+        if (written[i].as_array()->is_variable())
+            return true;
+    return false;
+}
+
+void BoundsCollector::refuse_dependent()
+{
+    auto &written = context.vla.written;
+    for (uint32_t i = mark; i < written.size(); i++)
+        context.vla.refused.append(written[i].as_array()->dependent_bound());
+    written.resize(mark);
 }
 
 void Context::set_written_bounds(Variable variable, Expression bounds)

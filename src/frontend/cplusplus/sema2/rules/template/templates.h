@@ -818,9 +818,14 @@ class Substitution
     struct VariableBound {
         ExpressionIndex from;
         Expression to;
+        /* whether a variable length array's, and no constant */
+        bool run_time = true;
     };
     OwnedArray<VariableBound> variable_bounds;
-    Analysed<Expression> variable_bound(ExpressionIndex from);
+    Analysed<VariableBound> variable_bound(ExpressionIndex from);
+    /* a substituted value-dependent bound: as std::size_t, none when it is
+       a constant */
+    Analysed<Optional<Expression>> run_time_bound(Expression bound);
     struct PackBinding {
         Declaration from;
         uint32_t first = 0;

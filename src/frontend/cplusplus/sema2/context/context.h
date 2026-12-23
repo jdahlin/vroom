@@ -367,6 +367,12 @@ class Context : public Diagnostics
     struct WrittenBounds {
         bool collecting = false;
         OwnedArray<Type> written;
+        /* the value-dependent bounds a function body wrote, a variable
+           length array's if the substituted one is no constant; and those of
+           a template's parameters, where one is not analysed */
+        OwnedArray<ExpressionIndex> dependent, refused;
+        bool is_dependent_bound(ExpressionIndex bound) const;
+        bool is_refused_bound(ExpressionIndex bound) const;
     };
     WrittenBounds vla;
     /* ... `later` after `first`, either may be none */
@@ -1627,6 +1633,10 @@ class BoundsCollector
     /* the bounds written since it began or since the last take, evaluated
        outermost first: none if none */
     Optional<Expression> take(Location at);
+    /* whether a variable length array was written; and, of a template's
+       parameter, its value-dependent bounds kept to be refused */
+    bool any_variable() const;
+    void refuse_dependent();
 
   private:
     Context &context;

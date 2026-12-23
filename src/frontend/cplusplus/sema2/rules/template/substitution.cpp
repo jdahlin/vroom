@@ -140,7 +140,26 @@ Substituted<Type> Substitution::type(Type pattern)
             (*item)->as_function_type() || abstract_class(**item))
             return invalid();
         if (array->has_dependent_bound()) {
-            auto bound = trapped(context.expression(array->dependent_bound()));
+            ExpressionIndex written = array->dependent_bound();
+            Optional<Expression> substituted;
+            /* [ext:clang_vla]: written in a function body */
+            if (context.vla.is_dependent_bound(written) ||
+                context.vla.is_refused_bound(written)) {
+                auto held = variable_bound(written);
+                if (!held)
+                    return held.failure();
+                if (held->run_time) {
+                    if (context.vla.is_refused_bound(written))
+                        return context.not_yet(
+                            point, "ext:clang_vla",
+                            "a variably modified parameter of a template");
+                    return made(context.variable_array_of(**item, held->to));
+                }
+                substituted = held->to;
+            }
+            Analysed<Optional<Expression>> bound = substituted;
+            if (!substituted)
+                bound = trapped(context.expression(written));
             if (!bound)
                 return bound.failure();
             if (!*bound)
@@ -168,7 +187,7 @@ Substituted<Type> Substitution::type(Type pattern)
             auto bound = variable_bound(array->variable_bound());
             if (!bound)
                 return bound.failure();
-            return made(context.variable_array_of(**item, *bound));
+            return made(context.variable_array_of(**item, bound->to));
         }
         if (array->has_bound())
             return made(context.array_of(**item, array->bound()));
@@ -1063,15 +1082,66 @@ Analysed<Expression> Substitution::size_of(Expression pattern)
         pattern.spelled_vendor_alignof());
 }
 
-Analysed<Expression> Substitution::variable_bound(ExpressionIndex from)
+Analysed<Substitution::VariableBound>
+Substitution::variable_bound(ExpressionIndex from)
 {
     for (const VariableBound &held : variable_bounds)
         if (held.from == from)
-            return held.to;
+            return held;
     auto made = expression(context.expression(from));
-    if (made)
-        variable_bounds.append({.from = from, .to = *made});
-    return made;
+    if (!made)
+        return made.failure();
+    VariableBound held{.from = from, .to = *made};
+    bool dependent = context.vla.is_dependent_bound(from);
+    bool refused = context.vla.is_refused_bound(from);
+    if (dependent || refused) {
+        held.run_time = false;
+        if (made->is_value_dependent()) {
+            /* (of a member template: substituted again) */
+            if (dependent)
+                context.vla.dependent.append(made->index());
+            else
+                context.vla.refused.append(made->index());
+        } else {
+            auto size = run_time_bound(*made);
+            if (!size)
+                return size.failure();
+            if (*size) {
+                held.to = **size;
+                held.run_time = true;
+            }
+        }
+    }
+    variable_bounds.append(held);
+    return held;
+}
+
+/* [dcl.array]/1, [ext:clang_vla]: as the bound of a declarator outside a
+   template is converted; a bound of no integral type is left to be the
+   converted constant expression's error */
+Analysed<Optional<Expression>> Substitution::run_time_bound(Expression bound)
+{
+    if (bound.type().as_class()) {
+        auto converted = InitializationRules(context).conversion_result(
+            Type::fundamental(context.size_type()), bound);
+        if (!converted)
+            return converted.failure();
+        bound = *converted;
+    }
+    Type read = bound.type().loaded_type();
+    if (!read.is_integral() &&
+        (!read.is_enumeration() || read.is_scoped_enumeration()))
+        return Optional<Expression>();
+    if (!bound.is_prvalue())
+        bound = Expression(new (context) LvalueToRvalue{bound});
+    bound = ConversionRules(context).promote_enumeration(bound);
+    auto constant = InitializationRules(context).constant_value(bound);
+    if (!constant)
+        return constant.failure();
+    if (*constant)
+        return Optional<Expression>();
+    return Optional<Expression>(
+        ConversionRules(context).integral(bound, context.size_type()));
 }
 
 /* [ext:gnu_statement_expressions]: its statements substituted */
@@ -1451,7 +1521,13 @@ Analysed<Expression> Substitution::of_kind(Expression pattern,
         auto bound = variable_bound(pattern.operand().index());
         if (!bound)
             return bound.failure();
-        return Expression(new (context) VariableBoundNode(at, *bound));
+        /* (a constant's: nothing of it is used) */
+        Expression count = bound->to;
+        if (!bound->run_time && !count.is_value_dependent())
+            count = Expression(new (context) LiteralExpression(
+                at, Type::fundamental(context.size_type()), 0,
+                LiteralCategory::Integer));
+        return Expression(new (context) VariableBoundNode(at, count));
     }
     case ExpressionKind::VariableSize: {
         auto measured = type(pattern.measured_type());
@@ -3393,6 +3469,19 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
              .constinit_ = variable.is_constinit(),
              .thread_ = variable.thread_storage()});
         rename(variable, instance);
+        if (instance.type().is_variably_sized() &&
+            !variable.type().is_variably_sized()) {
+            if (instance.storage_duration() != StorageDuration::Automatic ||
+                instance.is_constexpr())
+                return context.ill_formed(
+                    instance.where(), "ext:clang_vla",
+                    "variable length array declaration cannot have 'static' "
+                    "storage duration");
+            if (variable.initializer())
+                return context.ill_formed(instance.where(), "ext:clang_vla",
+                                          "variable-sized object may not be "
+                                          "initialized");
+        }
         if (auto written = context.written_bounds(variable)) {
             auto bounds = expression(*written);
             if (!bounds)

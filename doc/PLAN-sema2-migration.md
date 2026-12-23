@@ -451,8 +451,8 @@ Left by the packages (refused):
   arithmetic in a constant expression on objects of no bytes.
 - R8: a variably modified parameter of a template; a variable length array
   captured by reference (and, in a lambda, a size of one it does not
-  evaluate); one whose bound is value-dependent in a template (`T a[n + K]`,
-  rejected as an invalid bound at instantiation).
+  evaluate); a value-dependent bound that is no constant where no one
+  evaluates it (a type trait's or a typeid's type-id).
 
 ## Conditional operator and composite types
 

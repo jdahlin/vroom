@@ -244,7 +244,9 @@ OperandEffects operand_effects(Expression e)
        throw; a sizeof of one (below) does not */
     case ExpressionKind::VariableBound:
         found = operand_effects(e.operand());
-        found.throwing = true;
+        /* (a literal: a value-dependent bound that became constant) */
+        if (e.operand().kind() != ExpressionKind::Literal)
+            found.throwing = true;
         return found;
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
@@ -303,7 +305,8 @@ OperandEffects operand_effects(Expression e)
     case ExpressionKind::Elementwise:
         return operand_effects(e.right());
     case ExpressionKind::Comma:
-        if (e.right().kind() == ExpressionKind::VariableSize)
+        if (e.right().kind() == ExpressionKind::VariableSize ||
+            e.right().kind() == ExpressionKind::SizeOf)
             return found;
         found = temporary_effects(e.left());
         found.add(operand_effects(e.right()));

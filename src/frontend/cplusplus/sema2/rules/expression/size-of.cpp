@@ -91,12 +91,19 @@ Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
     }
     auto made = measure(context.location(at), context.location(written),
                         alignof_, *operand, measured, data_size, vendor);
-    /* (no other type's: sizeof(int (*)[n]) evaluates no n) */
-    if (!made || alignof_ || made->kind() != ExpressionKind::VariableSize)
+    if (!made)
+        return made;
+    /* (taken whether evaluated or not: the value-dependent ones are a
+       variable length array's all the same) */
+    Optional<Expression> before = bounds.take(context.location(written));
+    /* (no other type's: sizeof(int (*)[n]) evaluates no n, nor alignof;
+       a value-dependent array may be variably sized when instantiated) */
+    if (alignof_ || (made->kind() != ExpressionKind::VariableSize &&
+                     !(made->is_value_dependent() && operand->as_array())))
         return made;
     /* [ext:clang_vla] the operand of a variably sized type is evaluated */
-    Optional<Expression> before = bounds.take(context.location(written));
-    if (measured && measured->kind() != ExpressionKind::Name)
+    if (measured && made->kind() == ExpressionKind::VariableSize &&
+        measured->kind() != ExpressionKind::Name)
         before = context.sequenced(before, *measured);
     return context.after_bounds(before, *made);
 }
