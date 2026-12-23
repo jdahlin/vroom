@@ -127,6 +127,20 @@ Checked TemplateRules::complete_argument(Expression argument)
     return complete(type);
 }
 
+Analysed<Optional<Function>> TemplateRules::written_candidate(
+    Template of, const ScratchFrame<Expression> &arguments,
+    CheckedSpan<const TemplateArgument> written, Location at)
+{
+    called_at = at;
+    ScratchFrame<TemplateArgument> matched_arguments(context.scratch);
+    auto matched = matched_leading(of, written, matched_arguments, at);
+    if (!matched)
+        return matched.failure();
+    if (!*matched)
+        return Optional<Function>();
+    return call_candidate(of, arguments, matched_arguments.span());
+}
+
 /* [temp.deduct.call]/1: "Template argument deduction is done by comparing
    each function template parameter type (call it P) ... with the type of
    the corresponding argument of the call (call it A)"; [temp.over]/1: a
@@ -347,6 +361,9 @@ TemplateRules::deduced_specialization(Template of,
        satisfied, type deduction fails." */
     if (Optional<Expression> constraint = origin(of).constraint()) {
         uint32_t errors = context.errors();
+        /* [class.access]/1: what it names is checked as the template's
+           declaration does */
+        EnteredScope declared_in(context, of.scope());
         auto satisfied =
             constraint_satisfied(*constraint, of, found.span(), of.where());
         if (!satisfied && called_at && context.errors() != errors)
@@ -445,6 +462,8 @@ TemplateRules::obligations_hold(Template of,
     OwnedArray<bool> given;
     for (Deduced d : deduced)
         given.append(d.found);
+    /* [class.access]/1: asked as the template's declaration does */
+    EnteredScope declared_in(context, of.scope());
     for (uint32_t i = 0; i < from.obligation_count(); i++) {
         Optional<uint32_t> default_of = from.obligation_default(i);
         if (default_of && given[*default_of])
@@ -568,13 +587,19 @@ bool TemplateRules::deduce_from_overloads(Type parameter, Expression set,
 
 Analysed<Optional<Function>> TemplateRules::addressed_specialization(
     Template of, Optional<FunctionType> target,
-    CheckedSpan<const TemplateArgument> specified)
+    CheckedSpan<const TemplateArgument> written, Location at)
 {
     Optional<Declaration> pattern = of.pattern();
     if (!pattern || !pattern->as_function())
         return Optional<Function>();
+    ScratchFrame<TemplateArgument> specified(context.scratch);
+    auto matched = matched_leading(of, written, specified, at);
+    if (!matched)
+        return matched.failure();
+    if (!*matched)
+        return Optional<Function>();
     ScratchFrame<Deduced> deduced(context.scratch);
-    if (!specified_arguments(of, specified, deduced))
+    if (!specified_arguments(of, specified.span(), deduced))
         return Optional<Function>();
     depth = of.depth();
     if (target) {
@@ -749,12 +774,17 @@ bool TemplateRules::deduce_or_base(Type p, Type a,
     OwnedArray<Class> bases;
     base_matches(*derived, context.specialization(*pattern), bases);
     OwnedArray<Deduced> only;
-    for (Class c : bases) {
+    /* (the list grows: a base that gives no deduction has its own bases
+       tried) */
+    for (uint32_t b = 0; b < bases.size(); b++) {
+        Class c = bases[b];
         for (uint32_t i = 0; i < before.size(); i++)
             deduced.set(i, before[i]);
         Type base = Type::of_class(c).qualified(actual.qualifiers());
-        if (!deduce_type(named, base, deduced))
+        if (!deduce_type(named, base, deduced)) {
+            base_matches(c, context.specialization(*pattern), bases);
             continue;
+        }
         if (!only.empty())
             return false;
         for (Deduced d : deduced)
@@ -1106,14 +1136,17 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         if (!deduce_type(array->element(), a->element(), deduced))
             return false;
         /* [temp.deduct.type]/8: T[i], i a non-type parameter */
-        if (!array->has_dependent_bound() || !a->has_bound())
+        if (!array->has_dependent_bound())
             return true;
-        TemplateArgument found =
-            context.value_argument(Type::fundamental(context.size_type()),
-                                   ConstantValue::of(a->bound()));
+        /* (in partial ordering A's bound is its own parameter) */
+        Type size = Type::fundamental(context.size_type());
+        TemplateArgument found;
         if (a->has_dependent_bound())
-            found = TemplateArgument::of_expression(
-                Type::fundamental(context.size_type()), a->dependent_bound());
+            found = TemplateArgument::of_expression(size, a->dependent_bound());
+        else if (a->has_bound())
+            found = context.value_argument(size, ConstantValue::of(a->bound()));
+        else
+            return true;
         return deduce_value(context.expression(array->dependent_bound()), found,
                             true, deduced);
     }
@@ -1440,6 +1473,11 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     if (auto made = published.find(of, kept))
         return made->declaration().as_function();
     Function pattern = *of.pattern()->as_function();
+    /* (its types may call the template itself) */
+    if (Checked room = may_nest(pattern.where()); !room)
+        return room.failure();
+    Restore<uint32_t> deeper(context.instantiation_depth,
+                             context.instantiation_depth + 1);
     /* [class.access]/6: the types name members as the template does, a
        friend template defined in a class as one of its members
        ([class.friend]/2) */
@@ -1449,11 +1487,17 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     Restore<Optional<Declaration>> used_by(
         context.access_as, of.guide_of().value_or(Declaration(origin(of))));
     Scope used_in = context.scope();
+    Optional<Class> of_object;
+    if (auto owner = of.scope().owner()) {
+        if (pattern.object_class())
+            of_object = owner->as_class();
+        /* [class.access]/2: a member template's signature names what its
+           class's members may */
+        if (owner->as_class())
+            used_in = of.scope();
+    }
     if (auto befriending = pattern.friend_of_instance())
         used_in = befriending->members();
-    Optional<Class> of_object;
-    if (auto owner = of.scope().owner(); owner && pattern.object_class())
-        of_object = owner->as_class();
     DeclaratorScope in(context, used_in,
                        object_of_declaration(of_object, pattern));
     Substitution substitution(context, pattern.where(), of.depth(), kept);

@@ -476,11 +476,9 @@ bool append_pretty_function_name(Context &context, DiagnosticText &out,
         out.append("static ");
     if (f.is_virtual())
         out.append("virtual ");
-    bool conversion = !f.name().is_identifier() && !f.name().is_destructor() &&
-                      f.member_of() && !f.name().is_operator();
     if (f.is_constructor() || f.name().is_destructor()) {
         out.append(declarator);
-    } else if (written.denoted || conversion) {
+    } else if (written.denoted) {
         context.append_declaration(out, f.declared_return_type(), declarator);
     } else {
         out.append(written.result);

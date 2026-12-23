@@ -1,0 +1,1 @@
+sema2-alias-enclosing-constraint.cpp:10:5: error: constraints not satisfied for an alias template named here [temp.names]

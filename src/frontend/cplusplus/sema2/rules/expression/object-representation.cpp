@@ -180,7 +180,8 @@ Analysed<Expression> ExpressionRules::offset_of(Location at,
                                                 Expression designated)
 {
     Type size = Type::fundamental(context.size_type());
-    if (designated.is_value_dependent())
+    if (designated.is_value_dependent() ||
+        designated.designated_object().type().is_instantiation_dependent())
         return Expression(new (context) OffsetOfNode(at, size, designated, 0));
     if (auto field = designated_bit_field(designated)) {
         Failed failed = context.ill_formed(

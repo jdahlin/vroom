@@ -103,8 +103,7 @@ Checked InitializationRules::object_made(Location at, Class c)
     /* ([expr.new]: a new-expression destroys no object; a constructor
        declared by the class makes its subobjects where it is defined) */
     bool allocated = entity.kind == InitializedEntity::Kind::Allocated;
-    bool elsewhere = allocated && c.has_constructors() &&
-                     !c.default_constructor_is_implicit();
+    bool elsewhere = allocated && context.constructed_elsewhere(c);
     if (!context.unevaluated && !elsewhere)
         context.mark_constructed(c, at, !allocated);
     if (entity.kind == InitializedEntity::Kind::Temporary &&
@@ -175,8 +174,14 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
         return copy_initialize(type, arguments[0]);
     /* ([temp.dep]/3: its dependent bases may have constructors to inherit;
        constraints of the arguments choose among its own) */
+    ExpressionRules::DependentRanking ranking;
+    if (c.is_pattern())
+        for (Declaration d : context.lookup_in(
+                 c.members(), Name::constructor_of(Declaration(c).name())))
+            if (auto f = d.as_function())
+                ranking.add(*f, arguments.size());
     if (c.is_pattern() &&
-        (has_constrained_constructor(context, c) ||
+        (ranking.waits() || has_constrained_constructor(context, c) ||
          c.dependent_base_count() != 0 || !Type::of_class(c).is_complete() ||
          (arguments.size() == 1 && arguments[0].type().as_class()))) {
         auto form = DependentConstruct::Parenthesized;

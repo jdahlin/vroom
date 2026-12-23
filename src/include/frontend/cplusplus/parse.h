@@ -1781,6 +1781,7 @@ class Parser
     OwnedArray<uint32_t> friend_names;
     /* a statement f(x, y); of such a friend f and declared objects */
     bool call_of_undeclared_name(unsigned ahead);
+    bool call_of_undeclared_template_id(unsigned ahead);
     /* parse the tokens as declaration() or expression() by [stmt.ambig] */
     template <class Declaration, class Expression>
     NodeIndex declaration_or_expression(Reading r, Declaration declaration,

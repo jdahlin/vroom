@@ -186,13 +186,34 @@ bool ExpressionRules::waits_for_instantiation(
     for (Expression argument : arguments)
         decides = decides || argument.is_type_dependent() ||
                   of_template_block(argument.type());
+    DependentRanking ranking;
     for (Declaration d : found)
-        if (auto f = d.as_function())
+        if (auto f = d.as_function()) {
             decides =
                 decides ||
                 ((f->has_undeduced_return() || f->trailing_requires_clause()) &&
                  f->is_templated());
-    return decides;
+            ranking.add(*f, arguments.size());
+        }
+    return decides || ranking.waits();
+}
+
+void ExpressionRules::DependentRanking::add(Function f, uint32_t given)
+{
+    candidates++;
+    if (!f.is_templated())
+        return;
+    ParameterList parameters = f.parameters();
+    if (given < parameters.required() ||
+        (given > parameters.size() && !parameters.variadic()))
+        return;
+    /* (the class of the current instantiation is known to be itself; an
+       array's qualifiers are its elements') */
+    for (Parameter parameter : parameters) {
+        Type type = parameter.type.without_reference();
+        dependent = dependent ||
+                    (type.is_dependent() && !of_current_instantiation(type));
+    }
 }
 
 /* [temp.dep.type]/9: an enumeration of a template's block, another type in
@@ -353,8 +374,8 @@ Analysed<Expression> ExpressionRules::template_id_call(
                                   "'{}' does not name a template", name);
     /* [temp.dep.candidate]: called with a type-dependent argument, or
        of a dependent explicit argument, the call is made at
-       instantiation, the explicit arguments kept as the first
-       template's dependent specialization */
+       instantiation, the explicit arguments kept as a dependent
+       specialization of the first template that takes them */
     bool dependent = false;
     for (Expression argument : arguments)
         dependent = dependent || argument.is_type_dependent();
@@ -388,10 +409,30 @@ Analysed<Expression> ExpressionRules::template_id_call(
         return undeclared(id, name);
     if (dependent) {
         Type unresolved_id = Type::placeholder();
-        if (first)
+        /* (of the first template that takes them: `true` is no argument
+           of one whose parameter is a type) */
+        if (first) {
+            /* [temp.arg.explicit]: kept as written, each candidate of the
+               instantiation converting them by itself */
+            Optional<Template> takes;
+            uint32_t i = 0;
+            for (Declaration d : found) {
+                auto t = d.as_template();
+                if (!t)
+                    continue;
+                if (!takes && !(ends[i] & invalid_arguments))
+                    takes = t;
+                i++;
+            }
+            Template of = takes.value_or(*first);
+            OwnedArray<TemplateArgument> kept;
+            if (Checked read =
+                    written_arguments_of(written_id.arguments, takes, kept);
+                !read)
+                return read.failure();
             unresolved_id = Specializations(context).written(
-                *first, explicit_of(given.span(), ends, 0));
-        else
+                of, {kept.data(), kept.size()});
+        } else
             unresolved_id = *unfound;
         if (Checked captured = LambdaRules(context).dependent_member_call(
                 context.location(id), found, arguments, given.span());
@@ -972,7 +1013,7 @@ ExpressionRules::explicit_of(CheckedSpan<const TemplateArgument> given,
 
 Analysed<Optional<Function>> ExpressionRules::argument_dependent_template(
     Template t, const ScratchFrame<Expression> &arguments,
-    Optional<SyntaxElement> template_id)
+    Optional<SyntaxElement> template_id, Location at)
 {
     /* (copied: the candidate's deduction may move the scratch frames) */
     OwnedArray<TemplateArgument> given;
@@ -997,8 +1038,23 @@ Analysed<Optional<Function>> ExpressionRules::argument_dependent_template(
         for (TemplateArgument argument : read)
             given.append(argument);
     }
-    return TemplateRules(context).call_candidate(t, arguments,
-                                                 {given.data(), given.size()});
+    TemplateRules templates(context);
+    templates.called_at = at;
+    return templates.call_candidate(t, arguments, {given.data(), given.size()});
+}
+
+Checked
+ExpressionRules::written_arguments_of(SyntaxElement list,
+                                      Optional<Template> takes,
+                                      OwnedArray<TemplateArgument> &kept)
+{
+    auto read = DeclarationRules(context).dependent_arguments(list, takes);
+    if (!read)
+        return read.failure();
+    /* (copied: the specialization made of them appends to their table) */
+    for (TemplateArgument argument : context.specialization(*read).arguments())
+        kept.append(argument);
+    return done;
 }
 
 /* [over.match.funcs]/7, [temp.over]/1: the candidates of `found`: each
@@ -1024,7 +1080,9 @@ Checked ExpressionRules::consider_found(
     if (substituted)
         for (TemplateArgument argument : *substituted)
             written.append(argument);
-    for (Declaration d : found) {
+    for (auto it = found.begin(); it != found.end(); ++it) {
+        Declaration d = *it;
+        Optional<Declaration> introduction = it.entry().using_introduction();
         if (auto t = d.as_template()) {
             Analysed<Optional<Function>> candidate = Optional<Function>();
             if (specified &&
@@ -1033,17 +1091,9 @@ Checked ExpressionRules::consider_found(
                 continue;
             }
             if (substituted) {
-                /* (ended before consider(), which appends to a frame below) */
-                ScratchFrame<TemplateArgument> its(context.scratch);
-                auto matched = templates.matched_leading(
-                    *t, {written.data(), written.size()}, its,
+                candidate = templates.written_candidate(
+                    *t, arguments, {written.data(), written.size()},
                     resolution.where());
-                if (!matched)
-                    return matched.failure();
-                if (!*matched)
-                    continue;
-                templates.called_at = resolution.where();
-                candidate = templates.call_candidate(*t, arguments, its.span());
             } else {
                 CheckedSpan<const TemplateArgument> mine;
                 if (specified)
@@ -1055,11 +1105,11 @@ Checked ExpressionRules::consider_found(
             if (!candidate)
                 return candidate.failure();
             if (*candidate)
-                resolution.consider(**candidate);
+                resolution.consider(**candidate, introduction);
             continue;
         }
         if (!specified && !substituted)
-            resolution.consider(*d.as_function());
+            resolution.consider(*d.as_function(), introduction);
     }
     return done;
 }
@@ -1092,14 +1142,14 @@ Analysed<Expression> ExpressionRules::named_call(
             if (specified)
                 template_id = specified->written;
             auto candidate = Analysed<Optional<Function>>(Optional<Function>());
-            if (substituted)
-                candidate = TemplateRules(context).call_candidate(
-                    *t, arguments,
-                    CheckedSpan<const TemplateArgument>{explicit_.data(),
-                                                        explicit_.size()});
-            else
-                candidate =
-                    argument_dependent_template(*t, arguments, template_id);
+            if (substituted) {
+                candidate = TemplateRules(context).written_candidate(
+                    *t, arguments, {explicit_.data(), explicit_.size()},
+                    resolution.where());
+            } else {
+                candidate = argument_dependent_template(
+                    *t, arguments, template_id, resolution.where());
+            }
             if (!candidate)
                 return candidate.failure();
             if (*candidate)
@@ -1138,10 +1188,8 @@ ExpressionRules::overload_set_call(SyntaxElement callee, Location place,
         if (!f || f->object_class())
             continue;
         if (t) {
-            auto candidate = TemplateRules(context).call_candidate(
-                *t, arguments,
-                CheckedSpan<const TemplateArgument>{specified.data(),
-                                                    specified.size()});
+            auto candidate = TemplateRules(context).written_candidate(
+                *t, arguments, {specified.data(), specified.size()}, place);
             if (!candidate)
                 return candidate.failure();
             f = *candidate;
@@ -1174,8 +1222,8 @@ Analysed<Expression> ExpressionRules::resolved_call(
                                   "without an object argument");
     /* [class.access]/4: of the function chosen, as named in `naming` */
     if (naming)
-        if (Checked checked =
-                AccessRules(context).accessible(place, *best, *naming);
+        if (Checked checked = AccessRules(context).accessible(
+                place, *best, *naming, resolution.chosen().introduction);
             !checked)
             return checked.failure();
     ScratchFrame<Type> parameters(context.scratch);
@@ -1268,11 +1316,17 @@ Analysed<Expression> ExpressionRules::member_function_call(
             return defined.failure();
     /* [class.access.base]/5: named in the object's class */
     Class naming = *object.type().as_class();
+    /* (a qualified name was looked up elsewhere: looked up again) */
+    Optional<Declaration> introduction;
+    if (!qualified)
+        introduction = resolution.chosen().introduction;
     Checked accessible = done;
     if (names_this_object(object))
-        accessible = AccessRules(context).nameable(place, *best, naming);
+        accessible =
+            AccessRules(context).nameable(place, *best, naming, introduction);
     else
-        accessible = AccessRules(context).accessible(place, *best, naming);
+        accessible =
+            AccessRules(context).accessible(place, *best, naming, introduction);
     if (!accessible)
         return accessible.failure();
     ScratchFrame<Type> parameters(context.scratch);

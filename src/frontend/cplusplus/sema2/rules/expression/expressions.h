@@ -155,6 +155,18 @@ class ExpressionRules
                                              Expression right);
     Analysed<Expression> property_increment(Location at, uint8_t how,
                                             Expression property);
+    /* [temp.dep.expr]/3.1: whether ranking the functions of a name, given
+       so many arguments, is the instantiation's: one of several takes that
+       many, with a dependent parameter (function-call.cpp) */
+    struct DependentRanking {
+        uint32_t candidates = 0;
+        bool dependent = false;
+        void add(Function f, uint32_t given);
+        bool waits() const
+        {
+            return dependent && candidates > 1;
+        }
+    };
     /* [temp.dep]/1: overload resolution of a call of `found` is the
        instantiation's (function-call.cpp) */
     static bool
@@ -508,7 +520,8 @@ class ExpressionRules
     };
     Checked consider_operator(OverloadResolution &resolution,
                               TemplateRules &templates, Declaration d,
-                              OperatorForm form, const OperandOrder &operands);
+                              OperatorForm form, const OperandOrder &operands,
+                              Optional<Declaration> introduction = none_value);
     Checked consider_member_operators(OverloadResolution &resolution,
                                       OperatorForm form,
                                       const OperandOrder &operands);
@@ -788,10 +801,15 @@ class ExpressionRules
     static constexpr uint32_t invalid_arguments = 1u << 31;
     /* a function template argument-dependent lookup finds, called by a
        template-id or an instantiation's explicit arguments */
-    Analysed<Optional<Function>>
-    argument_dependent_template(Template t,
-                                const ScratchFrame<Expression> &arguments,
-                                Optional<SyntaxElement> template_id);
+    Analysed<Optional<Function>> argument_dependent_template(
+        Template t, const ScratchFrame<Expression> &arguments,
+        Optional<SyntaxElement> template_id, Location at);
+    /* [temp.arg.explicit]: the template-id's arguments `list` as written,
+       for what converts them per template: a dependent call, an overload
+       set; each read as the kind of `takes`'s parameter, if one took
+       them */
+    Checked written_arguments_of(SyntaxElement list, Optional<Template> takes,
+                                 OwnedArray<TemplateArgument> &kept);
     /* [ext:clang_type_traits]: the traits of two or more types
        (type-relations.cpp) */
     Analysed<bool> type_relation(Location at, TypeTraitKind trait,

@@ -1,0 +1,9 @@
+_Z4bodyI3HasEiv weak comdat
+_Z4bodyI7Has_notEiv weak comdat
+_Z4pickI3HasEiPNT_5valueE weak comdat
+_Z4pickI7Has_notEiz weak comdat
+_ZN6MemberI3HasE4giveIS0_EEPPNT_5valueEi weak comdat
+_ZN6MemberI3HasE4takeIS0_EEiPNT_5valueE weak comdat
+_ZN6MemberI7Has_notE4giveIS0_EEiz weak comdat
+_ZN6MemberI7Has_notE4takeIS0_EEiz weak comdat
+main global

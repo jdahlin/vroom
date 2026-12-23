@@ -115,7 +115,7 @@ Analysed<bool> TemplateRules::satisfies(Function f, Location at)
     Substitution substitution(context, at);
     if (!made || !enclose(*made, substitution))
         return true;
-    if (context.constraint_depth >= instantiation_limit ||
+    if (context.constraint_depth > context.template_depth() ||
         port::stack_guard_low())
         return context.not_yet(at, "temp.constr.atomic",
                                "constraints nested this deeply");
@@ -249,7 +249,7 @@ Analysed<bool> TemplateRules::constraint_satisfied(
         asked.append(argument);
     /* (a constraint whose check asks for itself ends here; clang's
        -ftemplate-depth) */
-    if (context.constraint_depth >= instantiation_limit ||
+    if (context.constraint_depth > context.template_depth() ||
         port::stack_guard_low())
         return context.not_yet(at, "temp.constr.atomic",
                                "constraints nested this deeply");
@@ -516,6 +516,35 @@ Analysed<bool> Substitution::requirement(Expression pattern)
                                                     point);
 }
 
+Analysed<bool> TemplateRules::alias_obligations_hold(
+    Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
+{
+    /* (a member alias template of a class template specialization's is its
+       pattern's) */
+    Template from = origin(of);
+    if (from.obligation_count() == 0)
+        return true;
+    for (TemplateArgument argument : arguments)
+        if (context.is_dependent(argument))
+            return true;
+    /* (the list is copied: the substitution moves the scratch frames) */
+    OwnedArray<TemplateArgument> copied;
+    for (TemplateArgument argument : arguments)
+        copied.append(argument);
+    for (uint32_t i = 0; i < from.obligation_count(); i++) {
+        Substitution substitution(
+            context, at, of.depth(),
+            CheckedSpan<const TemplateArgument>(copied.data(), copied.size()));
+        (void)enclose(of, substitution);
+        auto valid = substitution.obligation_valid(from.obligation(i));
+        if (!valid)
+            return valid.failure();
+        if (!*valid)
+            return false;
+    }
+    return true;
+}
+
 Checked TemplateRules::parameter_constraints_hold(
     Template parameter, const ScratchFrame<TemplateArgument> &arguments,
     Location at)
@@ -547,9 +576,19 @@ Checked TemplateRules::constraints_hold(
         kept.append(argument);
     arguments = {kept.data(), kept.size()};
     uint32_t assignments = context.unsatisfied_assignments;
+    uint32_t errors = context.errors();
     auto satisfied = constraint_satisfied(*constraint, of, arguments, at);
-    if (!satisfied)
+    if (!satisfied) {
+        /* [temp.constr.atomic]/3: the program is ill-formed, not the
+           constraint unsatisfied: the error is in the constraint, so where
+           the check was required is noted */
+        if (context.errors() != errors)
+            context.note(at,
+                         "while checking constraint satisfaction for '{}' "
+                         "required here",
+                         of.name());
         return satisfied.failure();
+    }
     if (*satisfied)
         return done;
     const char *what = "class";

@@ -723,6 +723,9 @@ class Expression : public Handle<ExpressionIndex>
        whether it was written with -> */
     Expression object() const;
     DataMember accessed_member() const;
+    /* [ext:gnu_offsetof]: the DeclaredValue an offsetof's designator
+       starts from */
+    Expression designated_object() const;
     bool through_arrow() const;
     /* [conv]: a Conversion's conversion */
     ConversionKind conversion() const;

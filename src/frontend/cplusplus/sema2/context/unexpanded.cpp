@@ -186,6 +186,24 @@ void unexpanded_packs(const Context &context, const TemplateArgument &pattern,
 void unexpanded_packs(const Context &context, Type pattern,
                       UnexpandedPacks &packs)
 {
+    /* (a class template's pattern is no dependent type by itself, and a
+       pointer or reference to it none either) */
+    if (packs.every) {
+        Type named = pattern;
+        while (true) {
+            if (auto pointer = named.as_pointer())
+                named = pointer->pointee();
+            else if (auto reference = named.as_reference())
+                named = reference->referred();
+            else if (auto array = named.as_array())
+                named = array->element();
+            else
+                break;
+        }
+        if (auto c = named.unqualified().as_class())
+            if (Declaration(*c).scope().is_template_parameters())
+                packs.current_instantiation = true;
+    }
     if (!pattern.is_dependent())
         return;
     if (auto expanded = pattern.as_pack_expansion()) {
@@ -243,9 +261,15 @@ void unexpanded_packs(const Context &context, Type pattern,
         add(packs, *position);
     else if (auto written = unqualified.as_dependent_specialization())
         in_template_id(context, *written, packs);
-    else if (auto name = unqualified.as_dependent_name())
+    else if (auto name = unqualified.as_dependent_name()) {
         unexpanded_packs(context, name->qualifier, packs);
-    else if (auto made = unqualified.as_transformation())
+        /* ([temp.names]: a member template-id's arguments are the name's) */
+        /* (their template is not known: the arguments alone) */
+        if (name->arguments)
+            for (TemplateArgument argument :
+                 context.specialization(*name->arguments).arguments())
+                unexpanded_packs(context, argument, packs);
+    } else if (auto made = unqualified.as_transformation())
         unexpanded_packs(context, made->operand, packs);
     else if (auto operand = unqualified.as_dependent_decltype())
         unexpanded_packs(context, context.expression(*operand), packs);
@@ -325,8 +349,9 @@ void unexpanded_packs(const Context &context, Expression pattern,
         if (auto specified = pattern.type().as_dependent_specialization())
             in_template_id(context, *specified, packs);
         return;
+    /* (the name's qualifier, and its template arguments) */
     case ExpressionKind::DependentScopeName:
-        unexpanded_packs(context, pattern.scoped_qualifier(), packs);
+        unexpanded_packs(context, pattern.dependent_named(), packs);
         return;
     case ExpressionKind::Requires:
         for (Parameter parameter :

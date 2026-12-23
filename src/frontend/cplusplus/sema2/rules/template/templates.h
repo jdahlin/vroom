@@ -32,11 +32,6 @@ void template_argument_items(SyntaxElement list,
 
 class Substitution;
 
-/* [temp.inst]/16: "There is an implementation-defined quantity that
-   specifies the limit on the total depth of recursive instantiations";
-   sema1's and clang's 1024 */
-inline constexpr uint32_t instantiation_limit = 1024;
-
 /* a substitution's result: none, invalid with the arguments
    ([temp.deduct]/8, nothing reported); a failure, reported, of what it
    instantiated */
@@ -148,6 +143,13 @@ class TemplateRules
     Analysed<Optional<Function>>
     call_candidate(Template of, const ScratchFrame<Expression> &arguments,
                    CheckedSpan<const TemplateArgument> specified = {});
+    /* [temp.arg.explicit]: call_candidate of explicit arguments kept as
+       written (a dependent call's, an overload set's): each template
+       converts them to its own parameters ([temp.deduct]/2: one that
+       cannot is no candidate); the call is at `at` */
+    Analysed<Optional<Function>>
+    written_candidate(Template of, const ScratchFrame<Expression> &arguments,
+                      CheckedSpan<const TemplateArgument> written, Location at);
     /* [temp.deduct.conv]: the specialization of the conversion function
        template `of` that converts to `to` */
     Analysed<Optional<Function>> conversion_candidate(Template of, Type to);
@@ -166,10 +168,12 @@ class TemplateRules
     /* [temp.deduct.funcaddr]/1: the specialization of `of` whose type is
        `target`'s, "using the function template's type as P and the
        specified type as A" (no target: of the arguments specified alone,
-       [over.over]) */
+       [over.over]); `written`: the explicit arguments as written,
+       converted for `of` */
     Analysed<Optional<Function>>
     addressed_specialization(Template of, Optional<FunctionType> target,
-                             CheckedSpan<const TemplateArgument> specified);
+                             CheckedSpan<const TemplateArgument> written,
+                             Location at);
     /* [class.base.init]: a pattern's mem-initializer instantiated */
     Checked instantiate_initializer(Substitution &substitution, Function used,
                                     MemberInitializer initializer,
@@ -201,6 +205,11 @@ class TemplateRules
        `at`, which an ill-formed definition's note names */
     Checked use(Function used, Location at);
     Checked define_at(Function used, Location at);
+    /* whether one more instantiation may nest in those being made, asked
+       at `at` before `instantiation_depth` is counted up.  [temp.inst]/16:
+       "an implementation-defined quantity" limits the depth; as clang,
+       -ftemplate-depth=N allows one level past N */
+    Checked may_nest(Location at);
     /* "in instantiation of ... requested here", of a function `used` */
     void note_requested(Declaration used, Location at);
     void define_used();
@@ -244,6 +253,13 @@ class TemplateRules
     Checked constraints_hold(Template of,
                              CheckedSpan<const TemplateArgument> arguments,
                              Location at);
+    /* [temp.alias]/2, [temp.deduct]/8: whether what the alias template's
+       defining-type-id requires of its arguments (its obligations) is valid
+       with `arguments`; true while one is dependent */
+    Analysed<bool>
+    alias_obligations_hold(Template of,
+                           CheckedSpan<const TemplateArgument> arguments,
+                           Location at);
     /* ... of a template template-parameter's template-id */
     Checked
     parameter_constraints_hold(Template parameter,
@@ -725,6 +741,10 @@ class Substitution
     Substituted<Type> vector_type(VectorType pattern, CvQualifiers cv);
     Substituted<Type> bit_int_type_of(Type pattern, CvQualifiers cv);
     Analysed<Expression> expression(Expression pattern);
+    /* ... of an initializer, a default argument or a noexcept-specifier,
+       whose constrained aliases' checks are made first
+       (Context::initializer_checks) */
+    Analysed<Expression> initializer(Expression pattern);
     /* ... a property named left unread (an operand written or
        subscripted) */
     Analysed<Expression> place(Expression pattern);
@@ -735,6 +755,11 @@ class Substitution
     /* [expr.prim.req]/6: whether the requirements of the
        requires-expression `pattern` hold with these arguments */
     Analysed<bool> requirements(Expression pattern);
+    /* the explicit arguments of a dependent call or overload set,
+       substituted and still as written: each template converts its own */
+    Analysed<bool>
+    substituted_written_arguments(SpecializationIndex written,
+                                  ScratchFrame<TemplateArgument> &made);
     /* [temp.dep.type]/9.6: a dependent specialization's arguments,
        substituted (false: one invalid, [temp.deduct]/8), from the
        `from`th on; `leading`, the explicit arguments of a function
@@ -790,6 +815,8 @@ class Substitution
        an expansion), and the value of each */
     Analysed<Optional<uint32_t>> elements_of(Expression pattern);
     Analysed<Expression> element_of(Expression pattern, uint32_t i);
+    void record_local(Variable pattern, Variable instance);
+    Optional<Variable> enclosing_instance(Variable pattern) const;
     /* ... the last binding of `from`, if one */
     Optional<Declaration> renamed(Declaration from) const;
     /* [temp.dep.type]/1: within a class template's members, the class

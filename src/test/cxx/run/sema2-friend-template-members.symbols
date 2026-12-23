@@ -1,0 +1,11 @@
+_Z4makeIJiiEEDaDpRT_ weak comdat
+_ZN3BoxIcE3getEv weak comdat
+_ZN3BoxIcEC2Ev weak comdat
+_ZN3BoxIiE3getEv weak comdat
+_ZN3BoxIiEC2Ev weak comdat
+_ZN4Tool4pokeI3BoxIcEEEiRKT_ weak comdat
+_ZN6detail4peekI3BoxIcEEEiRKT_ weak comdat
+_ZN6detail4peekI3BoxIiEEEiRKT_ weak comdat
+_ZN6detail6scaledILi3ER3BoxIiEEEiOT0_ weak comdat
+_ZNK3BoxIiE5valueEv weak comdat
+main global

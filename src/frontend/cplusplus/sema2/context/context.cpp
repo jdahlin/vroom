@@ -462,6 +462,35 @@ bool Context::hides_types(DeclarationIndex introduction) const
            target.as_data_member() || target.as_enumerator();
 }
 
+void Context::record_initializer_check(Expression initializer, Expression held)
+{
+    storage.initializer_checks.replace(initializer.index(), held.index());
+}
+
+Optional<Expression> Context::initializer_check(Expression initializer) const
+{
+    if (auto held = storage.initializer_checks.find(initializer.index()))
+        return expression(*held);
+    return none_value;
+}
+
+void Context::record_local_instance(Variable pattern, Variable instance)
+{
+    if (auto function = instance.scope().function())
+        storage.local_instances.add(Declaration(pattern).index(),
+                                    Declaration(*function).index(),
+                                    Declaration(instance).index());
+}
+
+Optional<Variable> Context::local_instance(Variable pattern,
+                                           Function function) const
+{
+    if (auto found = storage.local_instances.find(
+            Declaration(pattern).index(), Declaration(function).index()))
+        return Declaration(storage, *found).as_variable();
+    return none_value;
+}
+
 /* its name's chain in scope `in`: an overload set, or a declaration a
    later one hides */
 void Context::chain_name(ScopeIndex in, Name name, DeclarationIndex made)
@@ -1380,6 +1409,18 @@ Expression Context::rebuilt(Expression e,
     Storage::ExpressionRecord r = storage.expressions[e.index()];
     r.type = type.stored();
     r.lowering_nonconstant = false;
+    /* [expr.type]/1, [expr.call]/14: a call whose dependent result type is a
+       reference now is a glvalue of what it refers to */
+    if (r.kind == ExpressionKind::Call ||
+        r.kind == ExpressionKind::MemberCall ||
+        r.kind == ExpressionKind::IndirectCall)
+        if (auto reference = type.as_reference()) {
+            r.category = ValueCategory::Xvalue;
+            if (reference->is_lvalue() ||
+                reference->referred().as_function_type())
+                r.category = ValueCategory::Lvalue;
+            r.type = reference->referred().stored();
+        }
     auto shape = expression_shape(r);
     if (declaration && shape.declaration)
         *shape.declaration = declaration->index();
@@ -2686,7 +2727,11 @@ void Context::names_refused(SyntaxElement e)
         return;
     }
     if (ClassSpecifier::accepts(e.kind())) {
-        name_refused(ClassSpecifier(e).class_head().identifier());
+        /* (beside a class-head-name, the identifier is the
+           class-virt-specifier) */
+        auto head = ClassSpecifier(e).class_head();
+        if (!head.class_head_name())
+            name_refused(head.identifier());
         return;
     }
     if (ElaboratedClassSpecifier::accepts(e.kind())) {

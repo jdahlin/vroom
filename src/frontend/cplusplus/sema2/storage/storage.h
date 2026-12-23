@@ -13,6 +13,7 @@
 #include "../model/namespace.h"
 #include "../model/template.h"
 #include "../model/variable.h"
+#include "index-map.h"
 #include "name-index.h"
 #include "type-interner.h"
 #include "table.h"
@@ -1128,6 +1129,9 @@ struct Storage {
         /* [temp.friend]/2: a friend definition's template pattern, in its
            parameters' region within the class and no member of it */
         bool befriended_pattern : 1 = false;
+        /* [temp.friend]/9: ... of a friend template whose constraint names
+           a parameter of a template around it */
+        bool friend_names_enclosing : 1 = false;
         /* [temp.inst]/1: of a friend definition of a class template, the
            specialization it was made with */
         Optional<DeclarationIndex> friend_of_instance;
@@ -1265,6 +1269,14 @@ struct Storage {
        constructor's place (model/source-location.h); the last of a
        constructor and member counts */
     OwnedArray<BoundInitializer> bound_initializers;
+    /* [temp.names]/7: what an initializer, default argument or
+       noexcept-specifier's constrained aliases require, to be true where
+       it is instantiated */
+    IndexMap<ExpressionIndex> initializer_checks;
+    /* [temp.inst], [expr.prim.lambda.capture]/7: the variable a function's
+       body has for a pattern's, by the pattern's and the function's
+       declarations */
+    IndexMap<DeclarationIndex> local_instances;
     /* [ext:clang_vla] the bounds a variable's declarator wrote, and those
        of a definition's parameters (by their scope), evaluated where the
        declaration or the function is */

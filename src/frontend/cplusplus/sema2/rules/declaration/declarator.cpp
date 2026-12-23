@@ -21,6 +21,7 @@
 #include "../overload/enable-if.h"
 #include "declarations.h"
 #include "../../syntax/lambda-expression.h"
+#include "../template/implied-checks.h"
 #include "../template/templates.h"
 #include "../../context/evaluation/evaluator.h"
 #include "../../context/unexpanded.h"
@@ -74,9 +75,10 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
     DestructorTypeId destructor = syntax::destructor_declarator_id(written);
     if (destructor)
         identifier = destructor.identifier();
-    /* [over.oper]/1 (of new, delete and co_await not yet) */
+    /* [over.oper]/1 (of co_await not yet) */
     if (OperatorFunctionId op = syntax::operator_declarator_id(written);
-        op && syntax::operator_function_operator(op))
+        op && (syntax::operator_function_operator(op) ||
+               syntax::allocation_function_words(op)))
         identifier = op;
     if (ConversionFunctionId conversion =
             syntax::conversion_declarator_id(written))
@@ -1554,7 +1556,10 @@ Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
                   .written = written,
                   .place = context.location(written)});
     /* (an initializer-clause: a braced-init-list too) */
+    InitializerChecks checks(context);
     auto value = initialization.clause(written);
+    if (value)
+        checks.keep(*value);
     if (value && context.scope().enclosing()->function())
         LocalClassRules(context).initializer(*value, type);
     if (!value || type.is_dependent() || value->is_type_dependent())

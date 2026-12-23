@@ -377,6 +377,14 @@ static Optional<SyntaxElement> declaration_at(Context &context, Location at)
     return found;
 }
 
+static bool is_conversion(Function f)
+{
+    auto owner = f.member_of();
+    return owner && !owner->is_closure() && !f.is_constructor() &&
+           !f.name().is_identifier() && !f.name().is_operator() &&
+           !f.name().is_destructor();
+}
+
 /* the syntax of a declaration: its decl-specifier-seq, the ptr-operators
    before its name and its parameters-and-qualifiers */
 struct DeclaredSyntax {
@@ -385,6 +393,34 @@ struct DeclaredSyntax {
     SyntaxElement parameters;
     bool trailing = false;
 };
+
+/* [class.conv.fct]/1: the type a conversion function's name writes, its
+   conversion-type-id's specifiers and ptr-operators, which stand where a
+   declaration's decl-specifier-seq and ptr-operators do */
+static void conversion_type_syntax(Context &context, SyntaxElement declarator,
+                                   DeclaredSyntax &out)
+{
+    OwnedArray<SyntaxElement> pending;
+    pending.append(declarator);
+    for (uint32_t i = 0; i < pending.size(); i++) {
+        SyntaxElement n = pending[i];
+        bool named = n.is(SyntaxKind::ConversionFunctionId) ||
+                     n.is(SyntaxKind::ConversionTypeId) ||
+                     n.is(SyntaxKind::ConversionDeclarator);
+        for (SyntaxElement c : n.elements()) {
+            if (!c.is_node() || c.is(SyntaxKind::ParametersAndQualifiers))
+                continue;
+            /* (clang prints what a decltype denotes) */
+            if (named && c.is(SyntaxKind::TypeSpecifierSeq) &&
+                !token_is(context, c.first_token(), "decltype"))
+                out.seq = c;
+            else if (named && c.is(SyntaxKind::PtrOperator))
+                join_element(context, c, out.operators);
+            else
+                pending.append(c);
+        }
+    }
+}
 
 static bool declared_syntax(Context &context, Function f, DeclaredSyntax &out)
 {
@@ -465,6 +501,11 @@ static bool declared_syntax(Context &context, Function f, DeclaredSyntax &out)
     }
     if (!declarator.is(SyntaxKind::NoptrDeclarator))
         return false;
+    if (is_conversion(f)) {
+        out.seq = SyntaxElement();
+        out.operators.clear();
+        conversion_type_syntax(context, declarator, out);
+    }
     for (SyntaxElement c : declarator.elements()) {
         if (c.is(SyntaxKind::TrailingReturnType))
             out.trailing = true;
@@ -493,6 +534,15 @@ bool written_signature(Context &context, Function function,
         return false;
     auto owner = function.member_of();
     bool lambda = owner && owner->is_closure();
+    /* [class.ctor]/1, [class.dtor]/1: a constructor's and a
+       destructor's decl-specifiers name no return type; none is written */
+    if (function.is_constructor() || function.name().is_destructor())
+        return true;
+    /* (a conversion function's type, where its syntax was not found) */
+    if (is_conversion(function) && !declared.seq) {
+        out.denoted = true;
+        return true;
+    }
     /* [impl.clang] a lambda's call operator in a member of a class
        template prints as one without a trailing return type ("auto
        C<int>::(lambda)::operator()(int) const [T = int]") */

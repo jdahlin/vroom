@@ -40,7 +40,8 @@ ExpressionRules::chosen_surrogate(Location at, Expression object,
 {
     TemplateRules templates(context);
     OwnedArray<Candidate> candidates;
-    for (Declaration d : operators) {
+    for (auto it = operators.begin(); it != operators.end(); ++it) {
+        Declaration d = *it;
         Optional<Function> f = d.as_function();
         if (auto t = d.as_template()) {
             auto made = templates.call_candidate(*t, arguments);
@@ -49,7 +50,9 @@ ExpressionRules::chosen_surrogate(Location at, Expression object,
             f = *made;
         }
         if (f)
-            candidates.append({.function = *f});
+            candidates.append(
+                {.function = *f,
+                 .introduction = it.entry().using_introduction()});
     }
     /* "a surrogate call function with the unique name call-function and
        having the form R call-function ( conversion-type-id F, P_1 a_1, ...,
@@ -181,6 +184,16 @@ Analysed<Expression> ExpressionRules::object_subscript(Location at,
             object.type());
     ScratchFrame<Expression> arguments(context.scratch);
     arguments.append(index);
+    /* [temp.dep.expr]/3.1: of the current instantiation, several
+       operators with a dependent parameter are chosen among by the
+       instantiation, as a call's are */
+    if (waits_for_instantiation(*found, arguments)) {
+        const std::array<Expression, 2> operands{object, index};
+        return made_dependent(
+            at, DependentForm::Subscript, 0,
+            CheckedSpan<const Expression>(operands.data(), operands.size()),
+            none_value);
+    }
     ScratchFrame<SyntaxElement> written(context.scratch);
     return as_operator(member_function_call(SyntaxElement(), at, name, object,
                                             *found, arguments, written, at));

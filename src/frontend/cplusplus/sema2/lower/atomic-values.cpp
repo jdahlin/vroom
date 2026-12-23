@@ -37,14 +37,16 @@ Scalar atomic_bits(uint32_t size)
     }
 }
 
-Lowering::AtomicAccess Lowering::atomic_access(Type atomic, Value address) const
+Lowering::AtomicAccess Lowering::atomic_access(Type atomic, Value address,
+                                               Optional<uint32_t> known) const
 {
     ObjectLayout layout = *context.layout(atomic);
+    uint32_t align = known.value_or(layout.alignment);
     return {.address = address,
             .size = layout.size,
-            .align = layout.alignment,
+            .align = align,
             .lock_free = std::has_single_bit(layout.size) && layout.size <= 8 &&
-                         layout.alignment >= layout.size,
+                         align >= layout.size,
             .is_volatile = atomic.is_volatile()};
 }
 

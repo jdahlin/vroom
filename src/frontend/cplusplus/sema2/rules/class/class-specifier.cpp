@@ -351,7 +351,11 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written,
         unnamed.add_symbol_attributes(context, effects.symbol);
         return class_body(written, unnamed);
     }
-    SyntaxElement id = head.identifier();
+    /* (beside a class-head-name, the identifier is the
+       class-virt-specifier) */
+    SyntaxElement id;
+    if (!head.class_head_name())
+        id = head.identifier();
     /* ([temp.mem]: a member class template's definition outside its class,
        in its parameters' region) */
     if (!id)
@@ -1901,6 +1905,7 @@ static Checked default_member_initializer(Context &context,
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable,
                   .written = deferred.initializer});
+    InitializerChecks checks(context);
     auto value =
         initialization.initialize(deferred.member.type(), deferred.initializer);
     if (!value) {
@@ -1912,6 +1917,7 @@ static Checked default_member_initializer(Context &context,
     }
     if (of.local_type())
         LocalClassRules(context).initializer(*value, deferred.member.type());
+    checks.keep(*value);
     context.default_member_initializer(deferred.member, *value);
     context.closures_written_in(closures, deferred.member, 0);
     return SourceLocationRules(context).bind_member_initializers(declaring);
@@ -2514,6 +2520,18 @@ void DeclarationRules::deferred_default_arguments(
         if (auto inner = member.as_class();
             inner && inner->is_defined() && inner->scope() == of.members())
             deferred_default_arguments(*inner, deferred);
+    /* (and a member class template's, and its partial specializations') */
+    for (Declaration member : of.members())
+        for (Optional<Template> t = member.as_template(); t;) {
+            if (auto pattern = t->pattern())
+                if (auto inner = pattern->as_class();
+                    inner && inner->is_defined())
+                    deferred_default_arguments(*inner, deferred);
+            if (Declaration(*t) == member)
+                t = t->first_partial();
+            else
+                t = t->next_partial();
+        }
     ScratchFrame<Function> members(context.scratch);
     for (Declaration member : of.members()) {
         if (auto function = member.as_function())

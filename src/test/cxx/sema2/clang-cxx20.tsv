@@ -77,7 +77,7 @@ CXX/drs/cwg210.cpp	agree
 CXX/drs/cwg2149.cpp	agree
 CXX/drs/cwg21xx.cpp	not-yet	dcl.pre
 CXX/drs/cwg22xx.cpp	not-yet	dcl.fct.default
-CXX/drs/cwg2335.cpp	not-yet	dcl.spec.auto
+CXX/drs/cwg2335.cpp	not-yet	temp.inst
 CXX/drs/cwg2353.cpp	agree
 CXX/drs/cwg23xx.cpp	not-yet	dcl.fct.default
 CXX/drs/cwg2406.cpp	agree
@@ -142,7 +142,7 @@ CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.closure/p3.cpp	agree
 CXX/expr/expr.prim/expr.prim.lambda/p23.cpp	not-parsed
 CXX/expr/expr.prim/expr.prim.lambda/p4-cxx14.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/compound-requirement.cpp	agree
-CXX/expr/expr.prim/expr.prim.req/equivalence.cpp	not-yet	temp.over.link
+CXX/expr/expr.prim/expr.prim.req/equivalence.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/nested-requirement.cpp	not-yet	temp.names
 CXX/expr/expr.prim/expr.prim.req/p3.cpp	agree
 CXX/expr/expr.prim/expr.prim.req/requires-expr.cpp	agree
@@ -180,7 +180,7 @@ CXX/temp/temp.arg/temp.arg.nontype/p1-cxx20.cpp	agree
 CXX/temp/temp.arg/temp.arg.template/p3-2a.cpp	agree
 CXX/temp/temp.constr/temp.constr.atomic/constrant-satisfaction-conversions.cpp	agree
 CXX/temp/temp.constr/temp.constr.constr/function-templates.cpp	agree
-CXX/temp/temp.constr/temp.constr.constr/non-function-templates.cpp	not-yet	temp.dep.constexpr
+CXX/temp/temp.constr/temp.constr.constr/non-function-templates.cpp	agree
 CXX/temp/temp.constr/temp.constr.constr/partial-specializations.cpp	agree
 CXX/temp/temp.constr/temp.constr.decl/class-template-decl.cpp	not-yet	temp.over.link
 CXX/temp/temp.constr/temp.constr.decl/func-template-decl.cpp	not-yet	temp.over.link
@@ -216,7 +216,7 @@ CXX/temp/temp.spec/temp.expl.spec/p2-20.cpp	not-yet	dcl.stc
 CXX/temp/temp.spec/temp.expl.spec/p7.cpp	not-yet	temp.expl.spec
 CXX/temp/temp.spec/temp.expl.spec/p8.cpp	not-yet	temp.expl.spec
 SemaCXX/GH156458.cpp	not-parsed
-SemaCXX/GH161671.cpp	not-yet	temp.names
+SemaCXX/GH161671.cpp	agree
 SemaCXX/GH190333.cpp	agree
 SemaCXX/GH195416.cpp	not-yet	dcl.meaning
 SemaCXX/GH222605.cpp	not-yet	stmt.pre
@@ -357,7 +357,7 @@ SemaCXX/cxx20-c99-designator.cpp#3	agree
 SemaCXX/cxx20-c99-designator.cpp#4	agree
 SemaCXX/cxx20-check-fptr-constraints.cpp	agree
 SemaCXX/cxx20-constinit.cpp	agree
-SemaCXX/cxx20-ctad-type-alias.cpp	not-yet	temp.names
+SemaCXX/cxx20-ctad-type-alias.cpp	not-yet	stmt.block
 SemaCXX/cxx20-decomposition.cpp	not-yet	temp.inst
 SemaCXX/cxx20-delayed-typo-correction-crashes.cpp	agree
 SemaCXX/cxx20-designated-initializer-fixits.cpp	agree
@@ -391,7 +391,7 @@ SemaCXX/cxx2a-ms-no-unique-address.cpp#2	agree
 SemaCXX/cxx2a-no-unique-address.cpp	not-parsed
 SemaCXX/cxx2a-nttp-printing.cpp	agree
 SemaCXX/cxx2a-pointer-to-const-ref-member.cpp	agree
-SemaCXX/cxx2a-template-lambdas.cpp	not-yet	expr.prim.lambda.capture
+SemaCXX/cxx2a-template-lambdas.cpp	not-yet	abi:mangle.template-arg
 SemaCXX/cxx2a-three-way-comparison.cpp	agree
 SemaCXX/cxx2a-user-defined-literals.cpp	agree
 SemaCXX/cxx2a-virtual-base-used.cpp	agree
@@ -416,7 +416,7 @@ SemaCXX/explicit.cpp	agree
 SemaCXX/extended-usual-deallocation-functions.cpp	agree
 SemaCXX/extra-semi.cpp	agree
 SemaCXX/fold_lambda_with_variadics.cpp	not-yet	temp.over.link
-SemaCXX/friend-default-parameters.cpp	not-yet	temp.friend
+SemaCXX/friend-default-parameters.cpp	agree
 SemaCXX/gh113468.cpp	agree
 SemaCXX/gh134265.cpp	not-yet	namespace.udecl
 SemaCXX/gh135694.cpp	not-yet	expr.call
@@ -483,7 +483,7 @@ SemaCXX/self-comparison.cpp	agree
 SemaCXX/shift.cpp	agree
 SemaCXX/size_t-literal.cpp	agree
 SemaCXX/source_location.cpp	not-yet	ext:clang_source_location
-SemaCXX/source_location.cpp#2	not-yet	ext:clang_source_location
+SemaCXX/source_location.cpp#2	not-yet	lex.name
 SemaCXX/std-compare-cxx2a.cpp	not-yet	class.spaceship
 SemaCXX/std-compare-cxx2a.cpp#2	agree
 SemaCXX/thread-safety-coro.cpp	agree
@@ -603,14 +603,14 @@ SemaCXX/zero-length-arrays.cpp	agree
 SemaTemplate/GH161657.cpp	agree
 SemaTemplate/GH164330.cpp	not-yet	temp.alias
 SemaTemplate/GH176155.cpp	agree
-SemaTemplate/GH71595.cpp	not-yet	temp.friend
-SemaTemplate/GH75426.cpp	not-yet	temp.friend
+SemaTemplate/GH71595.cpp	agree
+SemaTemplate/GH75426.cpp	not-yet	dcl.pre
 SemaTemplate/PR77189.cpp	agree
 SemaTemplate/aggregate-deduction-candidate.cpp	not-yet	over.match.class.deduct
 SemaTemplate/alias-template-nondependent.cpp	not-yet	temp.alias
 SemaTemplate/concepts-GH53354.cpp	agree
 SemaTemplate/concepts-GH86757.cpp	agree
-SemaTemplate/concepts-PR54629.cpp	not-yet	temp.over.link
+SemaTemplate/concepts-PR54629.cpp	agree
 SemaTemplate/concepts-friends.cpp	not-yet	temp.friend
 SemaTemplate/concepts-inherited-ctor.cpp	agree
 SemaTemplate/concepts-lambda.cpp	not-yet	dcl.decl
@@ -966,7 +966,7 @@ src/test/cxx/sema/gram/temp.mem.ill-formed.cpp	agree
 src/test/cxx/sema/gram/temp.over-unsatisfied-exact-and-this.cpp	agree
 src/test/cxx/sema/gram/temp.over.link-equivalent-structure.cpp	agree
 src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept-operator.cpp	not-yet	temp.over.link
-src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept.cpp	not-yet	except.spec
+src/test/cxx/sema/gram/temp.over.link-lambda-in-noexcept.cpp	agree
 src/test/cxx/sema/gram/temp.res.argument-dependent-error.cpp	agree
 src/test/cxx/sema/gram/temp.res.non-dependent-error.cpp	agree
 src/test/cxx/sema/gram/temp.spec-explicit-access.cpp	agree

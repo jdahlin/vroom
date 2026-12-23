@@ -137,7 +137,11 @@ inline VirtSpecifierWords virt_specifier_words(SyntaxElement seq)
    after its class-head-name's */
 inline SyntaxElement class_virt_specifier(ClassHead head)
 {
+    /* (a class-head-name of its own node is no identifier: `P<T*>`,
+       `A::B`) */
     uint32_t identifiers = 0;
+    if (head.class_head_name())
+        identifiers = 1;
     for (SyntaxElement word : SyntaxRef(head).elements()) {
         if (!word.is_identifier())
             continue;

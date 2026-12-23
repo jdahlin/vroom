@@ -423,14 +423,8 @@ Analysed<Variable> TemplateRules::variable_specialization(
                                "type");
     Variable pattern = *declared->as_variable();
     /* (its initializer may name the next specialization) */
-    if (port::stack_guard_low())
-        return context.not_yet(at, "temp.inst",
-                               "an instantiation nested deeper than the "
-                               "stack allows");
-    if (context.instantiation_depth >= instantiation_limit)
-        return context.ill_formed(at, "temp.inst",
-                                  "recursive template instantiation "
-                                  "exceeded maximum depth of 1024");
+    if (Checked room = may_nest(at); !room)
+        return room.failure();
     Restore<uint32_t> deeper(context.instantiation_depth,
                              context.instantiation_depth + 1);
     Substitution substitution(context, pattern.where(), from.depth(), kept);

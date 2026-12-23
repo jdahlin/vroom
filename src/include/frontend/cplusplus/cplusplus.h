@@ -125,6 +125,9 @@ struct ImplementationDefinedBehavior {
     bool sema2 = false;
     /* -fcxx-sema2-statistics: sema2's sizes and records made, to stderr */
     bool sema2_statistics = false;
+    /* [temp.inst]/16, [implimits]: -ftemplate-depth=N, how deep
+       instantiations nest (clang's 1024); sema2 alone reads it */
+    uint32_t template_depth = 1024;
     /* [ext:gnu_library_builtins]: memcpy by its plain name is the builtin
        (no -fno-builtin or -fno-builtin-memcpy) */
     bool builtin_memcpy = true;

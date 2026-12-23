@@ -24,9 +24,14 @@ uint32_t ConstraintOrder::normalize(Expression e, uint16_t depth,
     /* /1.1: "The normal form of an expression ( E ) is the normal form of
        E." (the tree has no parentheses); /1.2, /1.3 */
     if (auto parts = connective(e)) {
+        uint32_t left = normalize(parts->left, depth, mapping);
+        uint32_t right = normalize(parts->right, depth, mapping);
+        /* (P and P, P or P: P) */
+        if (left == right)
+            return left;
         Form form{.kind = Form::Kind::Disjunction,
-                  .left = normalize(parts->left, depth, mapping),
-                  .right = normalize(parts->right, depth, mapping),
+                  .left = left,
+                  .right = right,
                   .atom = e.index(),
                   .mapping = mapping};
         if (parts->and_)
@@ -43,17 +48,32 @@ uint32_t ConstraintOrder::normalize(Expression e, uint16_t depth,
         if (concept_.is_concept() && pattern && pattern->as_variable() &&
             pattern->as_variable()->initializer()) {
             Expression constraint = *pattern->as_variable()->initializer();
-            if (Optional<uint32_t> inner = map(e, depth, mapping))
-                return normalize(constraint, concept_.depth(), inner);
+            if (Optional<uint32_t> inner = map(e, depth, mapping)) {
+                /* (one form for every concept-id of the concept with those
+                   arguments: concepts that name each other twice over would
+                   otherwise double it at each) */
+                for (const Normalized &made : normalized)
+                    if (made.constraint == constraint.index() &&
+                        made.mapping == *inner)
+                        return made.form;
+                uint32_t form = normalize(constraint, concept_.depth(), inner);
+                normalized.append({.constraint = constraint.index(),
+                                   .mapping = *inner,
+                                   .form = form});
+                return form;
+            }
         }
     }
     /* /1.5: "The normal form of any other expression E is the atomic
        constraint whose expression is E and whose parameter mapping is the
        identity mapping." */
+    /* (identical atomic constraints are one form) */
     Form atom{.kind = Form::Kind::Atom, .atom = e.index(), .mapping = mapping};
     atom.left = atom_number(atom);
-    forms.append(atom);
-    return forms.size() - 1;
+    Form &numbered = atoms[atom.left];
+    if (numbered.right == forms.size())
+        forms.append(atom);
+    return numbered.right;
 }
 
 /* the arguments of the concept-id `e`, written in a template of `depth`
@@ -88,10 +108,35 @@ Optional<uint32_t> ConstraintOrder::map(Expression e, uint16_t depth,
                         "constraint's normal form");
         return none_value;
     }
+    /* (the same arguments, one mapping) */
+    TemplateRules rules(context);
+    for (uint32_t m = 0; m < mappings.size(); m++) {
+        bool same = mappings[m].count == made.size();
+        for (uint32_t i = 0; same && i < made.size(); i++)
+            same = rules.equivalent(arguments[mappings[m].first + i],
+                                    made[i]) == Equivalence::Same;
+        if (same)
+            return m;
+    }
     mappings.append({.first = arguments.size(), .count = made.size()});
     for (TemplateArgument argument : made)
         arguments.append(argument);
     return mappings.size() - 1;
+}
+
+/* [temp.alias]: what a constrained alias template's arguments require is
+   written by no one, so no appearance of an expression tells two apart:
+   the atoms of equivalent requirements are one */
+bool ConstraintOrder::same_implied(const Form &a, const Form &b)
+{
+    Expression first = context.expression(a.atom);
+    Expression second = context.expression(b.atom);
+    return !a.mapping && !b.mapping &&
+           first.kind() == ExpressionKind::Requires &&
+           second.kind() == ExpressionKind::Requires &&
+           first.is_implied_requirement() && second.is_implied_requirement() &&
+           TemplateRules(context).equivalent(first, second) ==
+               Equivalence::Same;
 }
 
 /* [temp.constr.atomic]/2: "Two atomic constraints, e1 and e2, are
@@ -105,7 +150,7 @@ Optional<uint32_t> ConstraintOrder::map(Expression e, uint16_t depth,
    mapping of e2" */
 bool ConstraintOrder::identical(const Form &a, const Form &b)
 {
-    if (!(a.atom == b.atom))
+    if (!(a.atom == b.atom) && !same_implied(a, b))
         return false;
     if (!a.mapping || !b.mapping)
         return !a.mapping && !b.mapping;
@@ -138,40 +183,157 @@ uint32_t ConstraintOrder::atom_number(const Form &atom)
     for (uint32_t i = 0; i < atoms.size(); i++)
         if (identical(atoms[i], atom))
             return i;
-    atoms.append(atom);
+    Form numbered = atom;
+    numbered.right = forms.size();
+    atoms.append(numbered);
     return atoms.size() - 1;
 }
 
-/* whether the form is satisfied when its atoms are as `assigned`, those
-   without a value there `unknown` */
-bool ConstraintOrder::satisfied(uint32_t form, bool unknown) const
+/* `goal` met as far as it leaves no choice: an atom given its value, both
+   operands of a conjunction to be true or of a disjunction false, any other
+   kept in `choices`; false when an atom has the other value already (no
+   recursion: constraints are as deep as they are wide) */
+bool ConstraintOrder::require(Goal goal)
 {
-    const Form &of = forms[form];
-    switch (of.kind) {
-    case Form::Kind::Atom:
-        if (assigned[of.left] == Truth::Unknown)
-            return unknown;
-        return assigned[of.left] == Truth::True;
-    case Form::Kind::Conjunction:
-        return satisfied(of.left, unknown) && satisfied(of.right, unknown);
-    case Form::Kind::Disjunction:
-        break;
+    uint32_t base = goals.size();
+    goals.append(goal);
+    bool possible = true;
+    while (possible && goals.size() > base) {
+        Goal next = goals[goals.size() - 1];
+        goals.resize(goals.size() - 1);
+        const Form &of = forms[next.form];
+        if (of.kind == Form::Kind::Atom) {
+            Truth wanted = truth(next.value);
+            if (assigned[of.left] == Truth::Unknown) {
+                assigned[of.left] = wanted;
+                trail.append(of.left);
+            }
+            possible = assigned[of.left] == wanted;
+            continue;
+        }
+        /* (once: forms share operands) */
+        if (given(next))
+            continue;
+        required[next.form] |= bit(next.value);
+        required_trail.append(next);
+        if ((of.kind == Form::Kind::Conjunction) != next.value) {
+            choices.append(next);
+            continue;
+        }
+        goals.append({.form = of.right, .value = next.value});
+        goals.append({.form = of.left, .value = next.value});
     }
-    return satisfied(of.left, unknown) || satisfied(of.right, unknown);
+    goals.resize(base);
+    return possible;
 }
 
-/* the first atom of the form without a value (none: all have one) */
-Optional<uint32_t> ConstraintOrder::unassigned(uint32_t form) const
+/* each form's value by the atoms' (the operands of a form are made before
+   it, so one pass in order) */
+void ConstraintOrder::evaluate()
 {
-    const Form &of = forms[form];
-    if (of.kind == Form::Kind::Atom) {
-        if (assigned[of.left] == Truth::Unknown)
-            return of.left;
-        return none_value;
+    for (uint32_t i = 0; i < forms.size(); i++) {
+        const Form &of = forms[i];
+        if (of.kind == Form::Kind::Atom) {
+            values[i] = assigned[of.left];
+            continue;
+        }
+        /* (the value of one operand that decides it) */
+        Truth deciding = Truth::True;
+        if (of.kind == Form::Kind::Conjunction)
+            deciding = Truth::False;
+        Truth left = values[of.left], right = values[of.right];
+        if (left == deciding || right == deciding)
+            values[i] = deciding;
+        else if (left == Truth::Unknown || right == Truth::Unknown)
+            values[i] = Truth::Unknown;
+        else
+            values[i] = left;
     }
-    if (auto found = unassigned(of.left))
-        return found;
-    return unassigned(of.right);
+}
+
+/* whether one of the operands of `choice` has its value, or is to have it
+   (whose own goals then see to that) */
+bool ConstraintOrder::met(Goal choice) const
+{
+    const Form &of = forms[choice.form];
+    Truth wanted = truth(choice.value);
+    return values[of.left] == wanted || values[of.right] == wanted ||
+           given({.form = of.left, .value = choice.value}) ||
+           given({.form = of.right, .value = choice.value});
+}
+
+/* the choices that one operand can no longer meet made of the other, until
+   none is left; false when one can be met by neither */
+bool ConstraintOrder::propagate()
+{
+    for (bool changed = true; changed;) {
+        changed = false;
+        evaluate();
+        for (uint32_t i = 0; i < choices.size() && !changed; i++) {
+            Goal choice = choices[i];
+            if (met(choice))
+                continue;
+            const Form &of = forms[choice.form];
+            bool left = values[of.left] == Truth::Unknown;
+            bool right = values[of.right] == Truth::Unknown;
+            if (!left && !right)
+                return false;
+            if (left && right)
+                continue;
+            uint32_t open = of.right;
+            if (left)
+                open = of.left;
+            uint32_t given = trail.size(), kept = choices.size();
+            if (!require({.form = open, .value = choice.value}))
+                return false;
+            /* (a new value or choice: evaluated again) */
+            changed = trail.size() != given || choices.size() != kept;
+        }
+    }
+    return true;
+}
+
+/* whether the goals can all be met: each open choice tried by one operand
+   and then by the other, after what they force (monotone forms: what is
+   met stays met whatever the atoms left are).  Where the first failed, no
+   solution has that operand's value, so the second goes without it */
+bool ConstraintOrder::falsifiable()
+{
+    branches.resize(0);
+    bool possible = propagate();
+    for (;;) {
+        if (possible) {
+            uint32_t open = 0;
+            while (open < choices.size() && met(choices[open]))
+                open++;
+            if (open == choices.size())
+                return true;
+            Goal choice = choices[open];
+            branches.append({.choice = choice,
+                             .trail = trail.size(),
+                             .choices = choices.size(),
+                             .required = required_trail.size()});
+            possible = require({.form = forms[choice.form].left,
+                                .value = choice.value}) &&
+                       propagate();
+            continue;
+        }
+        while (!branches.empty() && branches[branches.size() - 1].second)
+            branches.resize(branches.size() - 1);
+        if (branches.empty())
+            return false;
+        Branch &last = branches[branches.size() - 1];
+        last.second = true;
+        for (uint32_t i = last.trail; i < trail.size(); i++)
+            assigned[trail[i]] = Truth::Unknown;
+        trail.resize(last.trail);
+        choices.resize(last.choices);
+        forget(last.required);
+        const Form &of = forms[last.choice.form];
+        possible = require({.form = of.left, .value = !last.choice.value}) &&
+                   require({.form = of.right, .value = last.choice.value}) &&
+                   propagate();
+    }
 }
 
 /*
@@ -180,31 +342,73 @@ Optional<uint32_t> ConstraintOrder::unassigned(uint32_t form) const
  * of P, Pi subsumes every conjunctive clause Qj in the conjunctive normal
  * form of Q", and those when an atom of Pi subsumes one of Qj.
  * Neither normal form is made (each can be exponential).  Without negation
- * that is: Q is satisfied by every choice of satisfied atoms that satisfies
- * P.  A choice that does not is searched for, atom by atom, leaving what
- * the values given so far decide.
+ * that is: no choice of atoms satisfies P and not Q.  A conjunction Q is
+ * subsumed operand by operand, and a disjunction P subsumes operand by
+ * operand; otherwise the choice is searched for.
  */
-bool ConstraintOrder::entails(uint32_t p, uint32_t q)
-{
-    if (!satisfied(p, true) || satisfied(q, false))
-        return true;
-    if (satisfied(p, false) || !satisfied(q, true))
-        return false;
-    uint32_t atom = *unassigned(p);
-    bool holds = true;
-    for (Truth value : {Truth::False, Truth::True}) {
-        assigned[atom] = value;
-        holds = holds && entails(p, q);
-    }
-    assigned[atom] = Truth::Unknown;
-    return holds;
-}
-
 bool ConstraintOrder::subsumes(uint32_t p, uint32_t q)
 {
     while (assigned.size() < atoms.size())
         assigned.append(Truth::Unknown);
-    return entails(p, q);
+    while (values.size() < forms.size()) {
+        values.append(Truth::Unknown);
+        required.append(0);
+    }
+    seen.resize(forms.size());
+    for (bool &one : seen)
+        one = false;
+    ScratchFrame<uint32_t> disjuncts(context.scratch);
+    operands_of(p, Form::Kind::Disjunction, disjuncts);
+    for (bool &one : seen)
+        one = false;
+    ScratchFrame<uint32_t> conjuncts(context.scratch);
+    operands_of(q, Form::Kind::Conjunction, conjuncts);
+    for (uint32_t wanted : conjuncts)
+        for (uint32_t given : disjuncts) {
+            if (given == wanted)
+                continue;
+            bool other = require({.form = given, .value = true}) &&
+                         require({.form = wanted, .value = false}) &&
+                         falsifiable();
+            for (uint32_t atom : trail)
+                assigned[atom] = Truth::Unknown;
+            trail.resize(0);
+            choices.resize(0);
+            forget(0);
+            if (other)
+                return false;
+        }
+    return true;
+}
+
+/* the operands of `form`'s tree of `kind`, those of another kind, each
+   once, in order */
+void ConstraintOrder::operands_of(uint32_t form, Form::Kind kind,
+                                  ScratchFrame<uint32_t> &operands)
+{
+    goals.resize(0);
+    goals.append({.form = form});
+    while (!goals.empty()) {
+        uint32_t next = goals[goals.size() - 1].form;
+        goals.resize(goals.size() - 1);
+        if (seen[next])
+            continue;
+        seen[next] = true;
+        if (forms[next].kind != kind) {
+            operands.append(next);
+            continue;
+        }
+        goals.append({.form = forms[next].right});
+        goals.append({.form = forms[next].left});
+    }
+}
+
+/* the requirements given after the first `kept`, taken back */
+void ConstraintOrder::forget(uint32_t kept)
+{
+    for (uint32_t i = kept; i < required_trail.size(); i++)
+        required[required_trail[i].form] = 0;
+    required_trail.resize(kept);
 }
 
 /* [temp.constr.order]/2: "A declaration D1 is at least as constrained as

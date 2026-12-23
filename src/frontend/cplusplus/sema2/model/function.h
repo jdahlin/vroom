@@ -505,6 +505,10 @@ class Function : public Declaration
     /* [temp.inst]/1: a friend definition made with `made`'s arguments */
     void mark_friend_of_instance(Context &context, Class made);
     Optional<Class> friend_of_instance() const;
+    /* [temp.friend]/9: ... of a friend template with a constraint that names
+       a parameter of a template around it, its class's alone */
+    void mark_friend_constraint_enclosing(Context &context);
+    bool friend_constraint_enclosing() const;
     /* [class.dtor]: the destructor of `of` */
     void mark_destructor_of(Context &context, Class of);
     /* [dcl.fct.def.default]/5: the default constructor or destructor of

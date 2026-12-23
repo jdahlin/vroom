@@ -48,9 +48,10 @@ Optional<Expression> OverloadResolution::object_of(const Candidate &c) const
     return object;
 }
 
-void OverloadResolution::consider(Function candidate)
+void OverloadResolution::consider(Function candidate,
+                                  Optional<Declaration> introduction)
 {
-    consider(Candidate{.function = candidate});
+    consider(Candidate{.function = candidate, .introduction = introduction});
 }
 
 void OverloadResolution::consider(Candidate candidate)
@@ -975,12 +976,12 @@ Checked OverloadResolution::append_sequences(
 {
     Function f = c.function;
     if (object)
-        sequences.append(ranking.implicit_object(*object, f));
+        sequences.append(ranking.implicit_object(*object, f, c.introduction));
     uint32_t row = sequences.size();
     uint32_t i = object_operand(f);
     if (i)
-        sequences.append(
-            ranking.implicit_object(arguments[operand_of(c, 0)], f));
+        sequences.append(ranking.implicit_object(arguments[operand_of(c, 0)], f,
+                                                 c.introduction));
     for (Parameter parameter : f.parameters()) {
         /* (the rest are default arguments) */
         if (i == arguments.size())
@@ -1076,8 +1077,9 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
         (!object || candidates.size() == 1) &&
         !EnableIfRules::has_conditions(viable(0).function)) {
         Function only = viable(0).function;
-        if (object && ranking.implicit_object(*object, only).form ==
-                          ConversionSequence::Form::Bad)
+        if (object &&
+            ranking.implicit_object(*object, only, viable(0).introduction)
+                    .form == ConversionSequence::Form::Bad)
             return object_not_bound(only);
         /* [over.ics.list]/6: an array from a list needs a conversion of each
            element, which initializing it (brace elision) would not ask for */
@@ -1102,7 +1104,7 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
         }
         if (only.is_deleted())
             return deleted_chosen(only, sequences);
-        selected = Candidate{.function = only};
+        selected = viable(0);
         return Optional<Function>(only);
     }
     if (Checked ranked = rank(sequences); !ranked)

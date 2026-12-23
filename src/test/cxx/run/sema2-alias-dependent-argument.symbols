@@ -1,0 +1,6 @@
+_Z4castIiEiT_ weak comdat
+_Z5addedIiEiT_ weak comdat
+_Z7negatedIiEiT_ weak comdat
+_ZN7variantIJclEEC2IllEEOT_ weak comdat
+_ZN8functionIFivEE4madeIi6chosenILb1EEEEiT_ weak comdat
+main global

@@ -7,6 +7,7 @@
 
 #include "../../context/context.h"
 #include "../../context/expression-nodes.h"
+#include "../../context/restore.h"
 
 namespace cplusplus::sema2
 {
@@ -55,6 +56,41 @@ class ImpliedChecks
     Context &context;
     OwnedArray<Context::Obliged> &list;
     uint32_t mark;
+};
+
+/* while an initializer, a default argument or a noexcept-specifier's operand
+   is analysed: what its constrained aliases require is checked where it is
+   instantiated (Substitution::initializer) */
+class InitializerChecks
+{
+  public:
+    explicit InitializerChecks(Context &context)
+        : context(context),
+          saves(context.saves_checks, context.scope().is_templated()),
+          signature(context.collecting_obligations, false),
+          checks(context, context.saved_checks)
+    {
+    }
+
+    bool empty() const
+    {
+        return checks.empty();
+    }
+
+    /* what was analysed since is `value` */
+    void keep(Expression value)
+    {
+        if (checks.empty())
+            return;
+        Expression held = checks.requires_expression(value.where());
+        context.record_initializer_check(value, held);
+    }
+
+  private:
+    Context &context;
+    Restore<bool> saves;
+    Restore<bool> signature;
+    ImpliedChecks checks;
 };
 
 } // namespace cplusplus::sema2

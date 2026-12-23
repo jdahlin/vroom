@@ -590,6 +590,22 @@ void Mangler::specialization_encoding(Specialization specialization,
     if (auto closure = local_closure(of))
         function_scope(*closure->context()->as_function());
     bool nested = !region.is_global() && !is_std(region);
+    /* [impl.clang]: of a friend template defined in a class, one whose
+       constraint names a parameter of a template around it is member-like
+       ([temp.friend]/9): F <unqualified-name>, in a <nested-name> of its
+       class.  A trailing requires-clause alone makes the name a
+       <nested-name> too, of the namespace's (N 1f E in the global one); in
+       the global namespace and ::std a member-like one without it stays an
+       <unscoped-template-name> */
+    Function declared = pattern;
+    if (auto defined = of.definition().pattern())
+        declared = *defined->as_function();
+    Optional<Class> member_like;
+    if (declared.friend_constraint_enclosing())
+        member_like = declared.friend_of_instance();
+    if (of.origin().trailing_requires_clause() &&
+        (declared.friend_of_instance() || declared.is_befriended_pattern()))
+        nested = true;
     if (nested) {
         writer.write(itanium::Terminal::NNestedName);
         /* [abi:mangle.name]: a member function template's
@@ -604,10 +620,14 @@ void Mangler::specialization_encoding(Specialization specialization,
        as in an <expr-primary> of an earlier specialization, stands for the
        whole */
     if (!is_candidate(of) || !substitution(of)) {
-        if (nested)
+        if (nested && member_like)
+            prefix(*member_like);
+        else if (nested && !region.is_global())
             prefix(*region.owner());
-        else if (is_std(region))
+        else if (!nested && is_std(region))
             writer.write(itanium::Terminal::StStdPrefix);
+        if (member_like)
+            writer.write(itanium::Terminal::FMemberLikeFriend);
         unqualified_name(inheriting.value_or(named));
         candidates.append({.declaration = of.index()});
     }
@@ -1138,7 +1158,8 @@ void Mangler::name(Declaration entity, Optional<Specialization> dependent)
     }
     Scope region = entity.scope();
     /* [impl.clang]: a constrained friend, "member-like"
-       ([temp.friend]/9), is F <unqualified-name> of its class */
+       ([temp.friend]/9), is F <unqualified-name> of its class (a
+       template's: specialization_encoding) */
     if (auto function = entity.as_function();
         function && function->trailing_requires_clause())
         if (auto befriending = function->friend_of_instance()) {

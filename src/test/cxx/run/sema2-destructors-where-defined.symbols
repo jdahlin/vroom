@@ -1,0 +1,49 @@
+_Z4goneILi0EE weak comdat
+_Z4goneILi1EE weak comdat
+_Z4goneILi2EE weak comdat
+_Z4goneILi3EE weak comdat
+_Z4goneILi4EE weak comdat
+_Z4goneILi5EE weak comdat
+_Z4goneILi6EE weak comdat
+_Z4goneILi7EE weak comdat
+_Z4goneILi8EE weak comdat
+_ZN13UsesElsewhereC2Ev weak comdat
+_ZN13UsesElsewhereD2Ev weak comdat
+_ZN4BaseC1Ev global
+_ZN4BaseC2Ev global
+_ZN4BaseD1Ev global
+_ZN4BaseD2Ev global
+_ZN5ArrayC2Ev weak comdat
+_ZN5ArrayD2Ev weak comdat
+_ZN5CountILi1EED2Ev weak comdat
+_ZN5CountILi3EED2Ev weak comdat
+_ZN5CountILi4EED2Ev weak comdat
+_ZN5CountILi5EED2Ev weak comdat
+_ZN5CountILi6EED2Ev weak comdat
+_ZN5CountILi7EED2Ev weak comdat
+_ZN5CountILi8EED2Ev weak comdat
+_ZN5LaterC1Ev global
+_ZN5LaterC2Ev global
+_ZN5LaterD1Ev global
+_ZN5LaterD2Ev global
+_ZN5SplitC1Eb global
+_ZN5SplitC2Eb global
+_ZN6CopiedC1Ev global
+_ZN6CopiedC2Ev global
+_ZN6CopiedD1Ev global
+_ZN6CopiedD2Ev global
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZN7ElementC1Ev global
+_ZN7ElementC2Ev global
+_ZN7ElementD1Ev global
+_ZN7ElementD2Ev global
+_ZN8ImplicitC2Ev weak comdat
+_ZN8ImplicitD2Ev weak comdat
+_ZN9DefaultedC1Ev global
+_ZN9DefaultedC2Ev global
+_ZN9DefaultedD1Ev global
+_ZN9DefaultedD2Ev global
+_ZN9UsesLaterC2Ev weak comdat
+_ZN9UsesLaterD2Ev weak comdat
+main global

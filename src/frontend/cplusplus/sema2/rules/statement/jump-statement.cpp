@@ -105,6 +105,12 @@ StatementRules::returned(Location at, Optional<Expression> value, bool checked)
        whose return type is cv void, a constructor, or a destructor." */
     if (!value && returns.is_void())
         return new (context) ReturnNode(at, none_value);
+    /* [temp.res]: a dependent return type may be void; the instantiation
+       asks again, of the type made */
+    if (returns.is_dependent() &&
+        (!value || (value->type().is_void() &&
+                    value->kind() != ExpressionKind::BracedList)))
+        return new (context) ReturnNode(at, value);
     if (!value)
         return context.ill_formed(at, "stmt.return",
                                   "a return statement without an operand "

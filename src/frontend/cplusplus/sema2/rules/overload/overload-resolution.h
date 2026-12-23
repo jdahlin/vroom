@@ -24,6 +24,8 @@ struct Candidate {
     /* [ext:gnu_attributes]: the message of the enable_if condition that
        makes it not viable */
     Optional<Name> disabled;
+    /* the using-declaration member lookup found it through */
+    Optional<Declaration> introduction;
 };
 
 class OverloadResolution
@@ -96,7 +98,8 @@ class OverloadResolution
         written_arguments = &list;
     }
     /* [over.match.viable]: a candidate function */
-    void consider(Function candidate);
+    void consider(Function candidate,
+                  Optional<Declaration> introduction = none_value);
     void consider(Candidate candidate);
     /* [expr.ass]/1: = and the compound assignment operators */
     /* [over.match.viable]/2 of a call's one function type (as clang: too

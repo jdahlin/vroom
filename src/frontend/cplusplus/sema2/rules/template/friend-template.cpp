@@ -5,6 +5,7 @@
  * specializations.
  */
 #include "templates.h"
+#include "../../context/restore.h"
 #include "../../context/unexpanded.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
@@ -99,6 +100,13 @@ void DeclarationRules::befriend_class_template(
     const ScratchFrame<TemplateParameter> &parameters,
     const TemplateConstraints &constraints)
 {
+    /* (a friend declaration in a class template wrote its parameters below
+       that template's) */
+    Restore<Optional<Context::Depths>> compared(context.equivalent_depths,
+                                                context.equivalent_depths);
+    if (!parameters.empty() && parameters[0].position.depth != found.depth())
+        context.equivalent_depths = Context::Depths{
+            .a = found.depth(), .b = parameters[0].position.depth};
     if (same_template_head(found, parameters) != Equivalence::Same ||
         TemplateRules(context).equivalent(found.constraints(), constraints) !=
             Equivalence::Same) {
@@ -149,23 +157,6 @@ void DeclarationRules::qualified_friend_class_template(
                        name);
 }
 
-/* [temp.friend]/9: whether a constraint of a friend template at `depth`
-   "depends on a template parameter from an enclosing template" */
-static bool names_enclosing_parameter(const Context &context,
-                                      Optional<Expression> constraint,
-                                      uint16_t depth)
-{
-    if (!constraint)
-        return false;
-    UnexpandedPacks named;
-    named.every = true;
-    unexpanded_packs(context, *constraint, named);
-    bool enclosing = false;
-    for (const UnexpandedPack &p : named)
-        enclosing = enclosing || (p.parameter && p.parameter->depth < depth);
-    return enclosing;
-}
-
 /* [temp.param]/12: "If a friend declaration specifies a default
    template-argument expression, that declaration shall be a definition
    and shall be the only declaration of the function template" */
@@ -182,8 +173,51 @@ friend_template_defaults(Context &context,
     return done;
 }
 
-/* [temp.friend]/1: a function template of the class or namespace it names
-   (of a class template's member, `friend void A<T>::f();`, not analysed
+/* [temp.friend]/9: whether a constraint of a friend template at `depth`
+   "depends on a template parameter from an enclosing template": it names
+   one, through a typedef-name too, or an enclosing class template by its
+   injected-class-name.  A member of the current instantiation whose own
+   type names none (S::value) does not count, [impl.clang] */
+static bool names_enclosing_parameter(const Context &context,
+                                      Optional<Expression> constraint,
+                                      uint16_t depth)
+{
+    if (!constraint)
+        return false;
+    UnexpandedPacks named;
+    named.every = true;
+    unexpanded_packs(context, *constraint, named);
+    bool enclosing = named.current_instantiation;
+    for (const UnexpandedPack &p : named)
+        enclosing = enclosing || (p.parameter && p.parameter->depth < depth);
+    return enclosing;
+}
+
+/* whether the signature `meaning` declares names a parameter of a template
+   around the friend declaration, above `depth` */
+static bool signature_names_enclosing(const Context &context,
+                                      const DeclaratorMeaning &meaning,
+                                      const TemplateConstraints &constraints,
+                                      uint16_t depth)
+{
+    UnexpandedPacks named;
+    named.every = true;
+    named.types = true;
+    unexpanded_packs(context, meaning.type, named);
+    for (Parameter parameter : context.parameter_list(meaning.parameters))
+        unexpanded_packs(context, parameter.type, named);
+    bool enclosing = false;
+    for (const UnexpandedPack &p : named)
+        enclosing = enclosing || (p.parameter && p.parameter->depth < depth);
+    return enclosing ||
+           names_enclosing_parameter(context, constraints.joined, depth) ||
+           names_enclosing_parameter(context, meaning.trailing_requires_clause,
+                                     depth);
+}
+
+/* [temp.friend]/1: a function template of the class or namespace it names,
+   the same one for each specialization of a class template it is written in
+   (of a dependent class's member, `friend void A<T>::f();`, not analysed
    yet) */
 void DeclarationRules::qualified_friend_template(
     const DeclaratorMeaning &meaning, Scope region,
@@ -192,11 +226,14 @@ void DeclarationRules::qualified_friend_template(
 {
     Class befriending = *context.scope().enclosing()->owner()->as_class();
     Name name = declared_name(meaning.id);
-    if (of_template) {
+    /* (one a specialization's arguments make another: not told apart) */
+    if (of_template &&
+        signature_names_enclosing(context, meaning, constraints,
+                                  parameters[0].position.depth)) {
         context.drop_parameters(meaning.parameters);
         context.not_yet(meaning.id, "temp.friend",
-                        "a friend template naming a member in a class "
-                        "template");
+                        "a friend template naming a member whose signature "
+                        "names a parameter of the class template");
         return;
     }
     if (definition && region.owner()) {
@@ -265,17 +302,37 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
     /* [temp.friend]/9: "A friend function template with a constraint that
        depends on a template parameter from an enclosing template shall be a
        definition." */
-    if (of_template && !definition &&
-        (constraints.joined || meaning.trailing_requires_clause)) {
-        context.drop_parameters(meaning.parameters);
+    bool constrained = constraints.joined || meaning.trailing_requires_clause;
+    bool dependent = false;
+    if (of_template && !definition && constrained) {
         uint16_t depth = parameters[0].position.depth;
-        if (names_enclosing_parameter(context, constraints.joined, depth) ||
+        dependent =
+            names_enclosing_parameter(context, constraints.joined, depth) ||
             names_enclosing_parameter(context, meaning.trailing_requires_clause,
-                                      depth))
+                                      depth);
+        /* (recovery, as clang's [impl.clang]: the declaration is then taken
+           as one of the namespace's, so that no access error follows from
+           this one) */
+        if (dependent)
             context.ill_formed(meaning.id, "temp.friend",
                                "a friend declaration with a constraint that "
                                "depends on an enclosing template parameter "
                                "must be a definition");
+    }
+    if (of_template && !definition && constrained && !dependent) {
+        /* one equivalent to a template declared in the namespace names
+           nothing of the classes around the friend declaration */
+        Optional<Template> matched;
+        for (Declaration d :
+             context.lookup_in(target, declared_name(meaning.id)))
+            if (auto t = d.as_template();
+                t && t->templated() == DeclarationKind::Function &&
+                equivalent_function_template(*t, meaning, parameters,
+                                             constraints) == Equivalence::Same)
+                matched = t;
+        context.drop_parameters(meaning.parameters);
+        if (matched)
+            context.befriend(befriending, *matched);
         else
             /* (whether it depends through a member is not told) */
             context.not_yet(meaning.id, "temp.friend",
@@ -355,7 +412,19 @@ Checked TemplateRules::instantiate_friend_template(Substitution &substitution,
                                   friend_.depth()) ||
         names_enclosing_parameter(context, pattern.trailing_requires_clause(),
                                   friend_.depth());
-    if (!own) {
+    /* (a declaration alone that depends is ill-formed, diagnosed at the
+       class template; recovery as clang's [impl.clang]: every function
+       template of the name is a friend, so that no access error follows) */
+    if (own && !friend_.is_defined()) {
+        for (Declaration d : context.lookup_in(region, friend_.name()))
+            if (auto t = d.as_template();
+                t && t->templated() == DeclarationKind::Function)
+                context.befriend(made, *t);
+        return done;
+    }
+    if (own)
+        function.mark_friend_constraint_enclosing(context);
+    else {
         for (Declaration d : context.lookup_in(region, friend_.name()))
             if (auto t = d.as_template();
                 t && t->templated() == DeclarationKind::Function)

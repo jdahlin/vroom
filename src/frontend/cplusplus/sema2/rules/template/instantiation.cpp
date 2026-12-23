@@ -91,7 +91,10 @@ Checked TemplateRules::define(Function used)
        and one's whose return type is deduced from it */
     if (used.explicitly() == Explicitly::InstantiatedElsewhere &&
         used.constexpr_kind() == ConstexprKind::None &&
-        !used.has_undeduced_return())
+        !used.has_undeduced_return() &&
+        !used.symbol_attributes().always_inline &&
+        !(used.instantiated_from() &&
+          used.instantiated_from()->symbol_attributes().always_inline))
         return done;
     Diagnostics::Reported outside_immediate_context(context);
     Specializations published(context);
@@ -303,15 +306,36 @@ void TemplateRules::define_used()
     } while (next < context.used_instantiations.size());
 }
 
+Checked TemplateRules::may_nest(Location at)
+{
+    if (port::stack_guard_low())
+        return context.not_yet(at, "temp.inst",
+                               "an instantiation nested deeper than the "
+                               "stack allows");
+    if (context.instantiation_depth <= context.template_depth())
+        return done;
+    /* (no substitution failure, wherever it happens) */
+    Diagnostics::Reported outside_immediate_context(context);
+    return context.ill_formed(at, "temp.inst",
+                              "recursive template instantiation "
+                              "exceeded maximum depth of {}",
+                              context.template_depth());
+}
+
 Analysed<Expression>
 TemplateRules::function_default_argument(Function used, Expression pattern)
 {
+    /* (a default argument's call may use a default argument) */
+    if (Checked room = may_nest(used.where()); !room)
+        return room.failure();
+    Restore<uint32_t> deeper(context.instantiation_depth,
+                             context.instantiation_depth + 1);
     if (Optional<Specialization> specialization = used.specialization()) {
         Template of = specialization->of();
         Substitution substitution(context, used.where(), of.depth(),
                                   *specialization);
         (void)enclose(of, substitution);
-        return substitution.expression(pattern);
+        return substitution.initializer(pattern);
     }
     Optional<Class> made = used.friend_of_instance();
     if (!made)
@@ -322,7 +346,7 @@ TemplateRules::function_default_argument(Function used, Expression pattern)
     Substitution substitution(context, used.where());
     if (!enclose(*made, substitution))
         return pattern;
-    return substitution.expression(pattern);
+    return substitution.initializer(pattern);
 }
 
 /* [temp.inst]/4: `used`'s definition, from its template's or its class
@@ -519,10 +543,8 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
     Optional<Class> in;
     if (owner)
         in = owner->as_class();
-    if (context.instantiation_depth >= instantiation_limit)
-        return context.ill_formed(at, "temp.inst",
-                                  "recursive template instantiation "
-                                  "exceeded maximum depth of 1024");
+    if (Checked room = may_nest(at); !room)
+        return room;
     Restore<uint32_t> deeper(context.instantiation_depth,
                              context.instantiation_depth + 1);
     Restore<uint32_t> evaluated(context.unevaluated, 0);
@@ -691,10 +713,11 @@ Checked TemplateRules::instantiate_exception(Substitution &substitution,
         return ExpressionRules(context).exception_unknown(used.where(),
                                                           pattern);
     case ExceptionState::Dependent: {
-        if (context.instantiation_depth >= instantiation_limit)
+        if (context.instantiation_depth > context.template_depth())
             return context.ill_formed(pattern.where(), "temp.inst",
                                       "recursive template instantiation "
-                                      "exceeded maximum depth of 1024");
+                                      "exceeded maximum depth of {}",
+                                      context.template_depth());
         Restore<uint32_t> deeper(context.instantiation_depth,
                                  context.instantiation_depth + 1);
         Restore<uint32_t> evaluated(context.unevaluated, 0);
@@ -710,7 +733,7 @@ Checked TemplateRules::instantiate_exception(Substitution &substitution,
         bind_parameters(substitution, written, *written.declarator_scope(),
                         counts);
         Expression argument = written.dependent_exception();
-        auto value = substitution.expression(argument);
+        auto value = substitution.initializer(argument);
         if (!value)
             return value.failure();
         auto found = ExpressionRules(context).exception_specification(
@@ -802,7 +825,7 @@ TemplateRules::initialize_subobject(Substitution &substitution, Function used,
             at, *subobject, initialized);
         !once)
         return once;
-    auto value = substitution.expression(initializer);
+    auto value = substitution.initializer(initializer);
     if (!value)
         return value.failure();
     initialized.append(*subobject);
@@ -930,14 +953,8 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
             DeclarationRules::signature_not_abstract(context, used);
         !checked)
         return checked;
-    if (port::stack_guard_low())
-        return context.not_yet(pattern.where(), "temp.inst",
-                               "an instantiation nested deeper than the "
-                               "stack allows");
-    if (context.instantiation_depth >= instantiation_limit)
-        return context.ill_formed(pattern.where(), "temp.inst",
-                                  "recursive template instantiation "
-                                  "exceeded maximum depth of 1024");
+    if (Checked room = may_nest(pattern.where()); !room)
+        return room;
     Restore<uint32_t> deeper(context.instantiation_depth,
                              context.instantiation_depth + 1);
     /* [dcl.fct.def.default]/5: "defined at the point where it is explicitly
@@ -1206,7 +1223,7 @@ Checked TemplateRules::define_local_member(Substitution &substitution,
             if (!parameter.default_argument)
                 continue;
             Restore<uint32_t> evaluated(context.unevaluated, 0);
-            auto value = substitution.expression(*parameter.default_argument);
+            auto value = substitution.initializer(*parameter.default_argument);
             if (!value) {
                 failed.add(value.failure());
                 continue;
@@ -1283,6 +1300,8 @@ TemplateRules::argument_found(Template of, uint32_t i, const Deduced &deduced,
     /* [temp.deduct]/8: invalid with the arguments before it, a failure of
        the deduction */
     Diagnostics::Trap trap(context);
+    /* [class.access]/1: checked as the template's declaration does */
+    EnteredScope declared_in(context, of.scope());
     auto given = default_argument(of, i, earlier);
     if (given || given.failure().why != Failure::Diagnosed || !trap.sprung())
         return given;
@@ -1531,7 +1550,6 @@ Checked TemplateRules::complete(Class c)
        needs it) */
     ImmediateAccess immediate(context);
     LinkageSpecified linkage(context, false, false);
-    uint32_t operand = context.unevaluated;
     Restore<uint32_t> evaluated(context.unevaluated, 0);
     Specializations published(context);
     published.instantiation(c, Instantiation::Defining);
@@ -1547,13 +1565,6 @@ Checked TemplateRules::complete(Class c)
         return checked.failure();
     }
     published.instantiation(c, Instantiation::Defined);
-    /* (a constexpr destructor's body now, for constant evaluation; another
-       one's when an object is known to be made, [temp.inst]/4) */
-    if (auto destructor = Class(c).provided_destructor();
-        destructor && operand == 0 &&
-        destructor->constexpr_kind() != ConstexprKind::None)
-        if (Checked defined = define(*destructor); !defined)
-            return defined;
     if (c.explicitly() == Explicitly::InstantiatedElsewhere)
         for (Declaration member : c.members())
             published.instantiated_elsewhere(member);
@@ -1908,16 +1919,13 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     context.explicitly_instantiated_at = none_value;
     ImmediateAccess immediate(context);
     Diagnostics::Reported reported(context);
-    if (port::stack_guard_low())
-        return context.not_yet(pattern.where(), "temp.inst",
-                               "an instantiation nested deeper than the "
-                               "stack allows");
-    if (context.instantiation_depth >= instantiation_limit)
-        return context.ill_formed(pattern.where(), "temp.inst",
-                                  "recursive template instantiation "
-                                  "exceeded maximum depth of 1024");
+    if (Checked room = may_nest(pattern.where()); !room)
+        return room;
     Restore<uint32_t> deeper(context.instantiation_depth,
                              context.instantiation_depth + 1);
+    /* [class.pre]/2: a specialization of a final class template is final */
+    if (pattern.is_final())
+        context.make_final(made);
     if (Checked befriended = instantiate_friends(substitution, pattern, made);
         !befriended)
         return befriended;
@@ -2062,12 +2070,6 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     if (Checked compared = ComparisonRules(context, made).define(made);
         !compared)
         return compared;
-    /* (a constexpr destructor's body now, for constant evaluation; another
-       one's when an object is known to be made, [temp.inst]/4) */
-    if (auto destructor = made.provided_destructor();
-        destructor && destructor->constexpr_kind() != ConstexprKind::None)
-        if (Checked defined = define(*destructor); !defined)
-            return defined.failure();
     return done;
 }
 
@@ -2095,10 +2097,13 @@ Checked TemplateRules::member_initializer(DataMember member)
             "enclosing class '{}' outside of member functions",
             member.name(), within.name());
     }
+    /* [class.mem]/10: one needed while it is itself instantiated (clang's
+       words) */
     if (state == Instantiation::Defining)
-        return context.not_yet(member.where(), "class.mem",
-                               "a default member initializer that uses "
-                               "itself");
+        return context.ill_formed(member.where(), "class.mem",
+                                  "default member initializer for '{}' uses "
+                                  "itself",
+                                  member.name());
     if (state != Instantiation::Used)
         return instantiation_state(state);
     Substitution substitution(context, member.where());
@@ -2119,7 +2124,7 @@ Checked TemplateRules::member_initializer(Substitution &substitution,
     EnteredScope body(context, of.members());
     MemberInitializerScope scope(context, of);
     ClosureIndex closures = context.next_closure();
-    auto value = substitution.expression(*member.default_initializer());
+    auto value = substitution.initializer(*member.default_initializer());
     if (!value) {
         Instantiation state = Instantiation::Unsupported;
         if (value.failure().why == Failure::Diagnosed)

@@ -1,0 +1,19 @@
+_ZN9operators1SIlLi2EEC2Ev weak comdat
+_ZN9operators1SIlLi2EEclEl weak comdat
+_ZN9operators1SIlLi2EEdlEPv weak comdat
+_ZN9operators1SIlLi2EEixEi weak comdat
+_ZN9operators1SIlLi2EEnwEm weak comdat
+_ZN9operators1SIlLi2EEpLERKS1_ weak comdat
+_ZN9operators1SIlLi2EEpLEl weak comdat
+_ZN9operators1SIlLi2EEppEi weak comdat
+_ZN9operators1SIlLi2EEppEv weak comdat
+_ZN9operators1SIlLi2EEptEv weak comdat
+_ZN9operators3runEv global
+_ZNK9operators1SIlLi2EEclEll weak comdat
+_ZNK9operators1SIlLi2EEeqERKS1_ weak comdat
+_ZNK9operators1SIlLi2EEmiERKS1_ weak comdat
+_ZNK9operators1SIlLi2EEngEv weak comdat
+_ZNK9operators1SIlLi2EEssERKS1_ weak comdat
+_ZNO9operators1SIlLi2EEdeEv weak comdat
+_ZNR9operators1SIlLi2EEdeEv weak comdat
+main global

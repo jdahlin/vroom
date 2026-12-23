@@ -365,11 +365,12 @@ bool writable_string(Expression argument, Type to)
    a ref-qualifier, even if the implicit object parameter is not
    const-qualified, an rvalue can be bound to the parameter as long as in
    all other respects the argument can be converted to the type of the
-   implicit object parameter."  Of the same class (none has a base yet), the
-   binding is direct when the parameter is at least as cv-qualified
-   ([dcl.init.ref]/4), and an identity ([over.ics.ref]/1) */
-Sequence ConversionSequenceRules::implicit_object(Expression object,
-                                                  Function function)
+   implicit object parameter."  The binding is direct when the parameter is
+   at least as cv-qualified ([dcl.init.ref]/4): an identity, or of a base
+   class a derived-to-base conversion ([over.ics.ref]/1) */
+Sequence
+ConversionSequenceRules::implicit_object(Expression object, Function function,
+                                         Optional<Declaration> introduction)
 {
     /* [over.match.funcs]/4: "For static member functions, the implicit
        object parameter is considered to match any object (since if the
@@ -378,6 +379,7 @@ Sequence ConversionSequenceRules::implicit_object(Expression object,
         Sequence s;
         s.form = Sequence::Form::Standard;
         s.target = object.type();
+        s.static_object = true;
         return s;
     }
     CvQualifiers cv1 = function.object_qualifiers();
@@ -399,6 +401,20 @@ Sequence ConversionSequenceRules::implicit_object(Expression object,
     s.rvalue_reference = ref == RefQualifier::Rvalue;
     s.plain_object = ref == RefQualifier::None;
     s.target = object.type().unqualified().qualified(cv1);
+    /* [over.match.funcs]/4: a function a using-declaration brought is
+       considered a member of its class, any other of its own (a conversion
+       function one of the object's class) */
+    auto in = object.type().as_class();
+    if (in && !function.name().is_conversion() && function.object_class()) {
+        Class of = *function.object_class();
+        if (introduction)
+            of = *introduction->scope().owner()->as_class();
+        if (!(of == *in) && in->derives_from(of)) {
+            s.target = Type::of_class(of).qualified(cv1);
+            s.conversion.operation = ConversionKind::DerivedToBase;
+            s.conversion.rank = ConversionRank::Conversion;
+        }
+    }
     return s;
 }
 
@@ -407,6 +423,8 @@ Sequence ConversionSequenceRules::implicit_object(Expression object,
    indistinguishable conversion sequences." */
 int ConversionSequenceRules::compare(const Sequence &a, const Sequence &b)
 {
+    if (a.static_object || b.static_object)
+        return 0;
     int fa = form_order(a.form);
     int fb = form_order(b.form);
     if (fa != fb)

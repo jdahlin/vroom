@@ -235,6 +235,13 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
                 return 0;
             arguments_dependent = names.dependent_found != before;
         }
+        /* [temp.local]/1: with arguments, the injected-class-name of a
+           specialization is its template's name */
+        for (size_t i = specialization_regions.size(); arguments && i-- > 0;)
+            if (specialization_regions[i].region == found) {
+                found = specialization_regions[i].primary;
+                break;
+            }
         if (!*known) {
             /* [temp.res]/4: a name after a dependent nested-name-specifier
                "is implicitly assumed to name a type"; after another type

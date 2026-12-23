@@ -141,9 +141,10 @@ ExpressionRules::requires_expression(RequiresExpression written)
     auto satisfied = none.requirements(made);
     if (!satisfied)
         return satisfied.failure();
-    return new (context)
-        LiteralExpression(written, Type::fundamental(FundamentalType::Bool),
-                          *satisfied, LiteralCategory::Boolean);
+    /* (the expression kept: [temp.over.link]/5 compares its requirements,
+       which the value alone does not tell apart) */
+    return new (context) ConstantResult(
+        made, ConstantValue::of(static_cast<uint64_t>(*satisfied)));
 }
 
 /*

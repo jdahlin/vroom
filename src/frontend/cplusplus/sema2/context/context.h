@@ -510,6 +510,13 @@ class Context : public Diagnostics
         uint16_t a, b;
     };
     Optional<Depths> equivalent_depths;
+    /* [temp.over.link]/5: while two requires-expressions are compared:
+       their local parameters' scopes, and those of the ones around */
+    struct RequirementScopes {
+        Scope a, b;
+        Optional<const RequirementScopes &> outer;
+    };
+    mutable Optional<const RequirementScopes &> equivalent_requirements;
     /* [abi:mangle.template-param]: while the types of a mangled name are
        compared, whose template parameters are written by their index */
     bool equivalent_by_index = false;
@@ -661,6 +668,12 @@ class Context : public Diagnostics
        constrained alias: the checks go to `saved_checks` */
     bool saves_checks = false;
     OwnedArray<Obliged> saved_checks;
+    /* ... those of an initializer, default argument or noexcept-specifier,
+       which is instantiated apart from the declaration it is in: `held` is
+       to be true where `initializer` is instantiated */
+    void record_initializer_check(Expression initializer, Expression held);
+    /* what `initializer` requires where it is instantiated, if anything */
+    Optional<Expression> initializer_check(Expression initializer) const;
     /* [dcl.fct]: a new function, declared (not defined) in the current
        scope */
     Function declare_function(Location at, Name name, Type returns,
@@ -965,6 +978,14 @@ class Context : public Diagnostics
     void set_class_calls(Class c, ClassCalls calls);
     void set_plain(Class c, bool plain);
     void mark_constructed(Class c, Location at, bool destroyed = true);
+    /* the subobjects of `c`, which a constructor or destructor of `c`
+       defined here potentially destroys ([class.base.init]/12,
+       [class.dtor]/13) */
+    void mark_subobjects(Class c);
+    /* `c`'s destructor, or its constructors, are written and not defined
+       here: they make their code where that is */
+    bool destroyed_elsewhere(Class c) const;
+    bool constructed_elsewhere(Class c) const;
     uint32_t constructed_count() const;
     /* its default constructor is called for a subobject; false: known */
     bool mark_default_constructed(Class c);
@@ -1005,6 +1026,12 @@ class Context : public Diagnostics
                             .again = true,
                             .redundant = local.is_defined()});
     }
+    /* [temp.inst], [expr.prim.lambda.capture]/7: a variable of a pattern's
+       body that a lambda may name without capturing it, and the variable
+       an instantiation's body has for it; the first of a function counts */
+    void record_local_instance(Variable pattern, Variable instance);
+    Optional<Variable> local_instance(Variable pattern,
+                                      Function function) const;
     /* ... all of them, in order */
     CheckedSpan<const BlockType> block_types() const
     {

@@ -1,0 +1,17 @@
+_Z4bumpILi1EEv6HolderIiE weak comdat
+_Z4bumpILi2EEv6HolderIiE weak comdat
+_Z4bumpILi3EEv6HolderIiE weak comdat
+_ZL12friends_seen local
+_ZL9dependentIN1N1SEEiT_ local
+_ZN1N1SC2Ev weak comdat
+_ZN1N3addILi1EEEiNS_1SE weak comdat
+_ZN1N3addILi3EEEiNS_1SE weak comdat
+_ZN1N3addILi4EEEiNS_1SE weak comdat
+_ZN1N3addILi5EEEiNS_1SE weak comdat
+_ZN1N3addILi6EEEiNS_1SE weak comdat
+_ZN1N3addILi7EEEiNS_1SE weak comdat
+_ZN1N3addILi9EEEiNS_1SE weak comdat
+_ZN1N4seenE global
+_ZN1N7convertIiEEiNS_1SET_ weak comdat
+_ZN6HolderIiEF4moreILi1EQgtTL0__Li0EEEvS0_QgtstT_TL0__ weak comdat
+main global

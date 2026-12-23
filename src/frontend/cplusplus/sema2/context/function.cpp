@@ -144,8 +144,12 @@ void Function::define(Context &context, Statement body,
     /* (its class's virtual tables are used by a constructor or destructor,
        or emitted with a key function) */
     bool structor = is_constructor() || name().is_destructor();
-    if (auto of = object_class(); of && (structor || is_virtual()))
+    auto of = object_class();
+    if (of && (structor || is_virtual()))
         context.mark_constructed(*of, where());
+    /* (those of a class that was marked while this was only declared) */
+    if (of && structor)
+        context.mark_subobjects(*of);
 }
 
 void Function::deduce_return_type(Context &context, Type deduced)
@@ -236,6 +240,11 @@ void Function::mark_befriended_pattern(Context &context)
 void Function::mark_friend_of_instance(Context &context, Class made)
 {
     mutable_record(context).friend_of_instance = made.index();
+}
+
+void Function::mark_friend_constraint_enclosing(Context &context)
+{
+    mutable_record(context).friend_names_enclosing = true;
 }
 
 void Function::mark_constructor_of(Context &context, Class of, bool eligible)

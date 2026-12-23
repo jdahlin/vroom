@@ -1,0 +1,14 @@
+_GLOBAL__sub_I_sema2_explicit_argument_kinds.cpp local
+_Z1fILi2EEil weak comdat
+_Z1fILi5EEil weak comdat
+_Z1fIiEii weak comdat
+_ZN1S2ofIXadL_Z6objectEEEEil weak comdat
+_ZN1S2ofIiEEii weak comdat
+_ZN1S3conILb1EEEvPKci weak comdat
+_ZN1S4nullILPi0EEEii weak comdat
+_ZN1S4testEv weak comdat
+_ZN1SC2ERKS_ weak comdat
+_ZN1SC2Ev weak comdat
+__cxx_global_var_init local
+main global
+object global

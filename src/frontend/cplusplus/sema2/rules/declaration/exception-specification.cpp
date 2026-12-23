@@ -13,6 +13,7 @@
 #include "declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../template/implied-checks.h"
 #include "../template/templates.h"
 
 namespace cplusplus::sema2
@@ -72,11 +73,22 @@ Checked DeclarationRules::noexcept_specifier(SyntaxElement written,
 Analysed<ExceptionSpecification>
 DeclarationRules::exception_specification(SyntaxElement argument)
 {
+    InitializerChecks checks(context);
     auto analysed = ExpressionRules(context).expression(argument);
     if (!analysed)
         return analysed.failure();
-    return ExpressionRules(context).exception_specification(
+    auto found = ExpressionRules(context).exception_specification(
         context.location(argument), *analysed);
+    if (!found || checks.empty())
+        return found;
+    /* (one whose value is known is never instantiated) */
+    if (found->state != ExceptionState::Dependent)
+        return context.not_yet(argument, "temp.names",
+                               "a constrained alias template with dependent "
+                               "arguments in a noexcept-specifier whose value "
+                               "does not depend on them");
+    checks.keep(context.expression(*found->expression));
+    return found;
 }
 
 /* [dcl.fct.spec]/4: "In an explicit-specifier, the constant-expression, if

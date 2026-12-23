@@ -86,10 +86,26 @@ void Context::mark_constructed(Class c, Location at, bool destroyed)
     get_record(c).constructed = true;
     get_record(c).destroyed = destroyed;
     constructed_classes.append({.class_ = c, .at = at, .destroyed = destroyed});
-    /* (a constructor potentially invokes its subobjects' destructors,
-       [class.base.init]/12: they are marked with the first) */
-    if (constructed)
-        return;
+    /* (the subobjects with the first; a constructor or destructor defined
+       later marks them itself) */
+    if (!constructed && !(destroyed_elsewhere(c) && constructed_elsewhere(c)))
+        mark_subobjects(c);
+}
+
+bool Context::destroyed_elsewhere(Class c) const
+{
+    auto destructor = c.provided_destructor();
+    return destructor && !destructor->is_defaulted() && !destructor->body() &&
+           !destructor->instantiated_from();
+}
+
+bool Context::constructed_elsewhere(Class c) const
+{
+    return c.has_constructors() && !c.default_constructor_is_implicit();
+}
+
+void Context::mark_subobjects(Class c)
+{
     for (BaseClass base : c.bases())
         mark_constructed(base.base, Declaration(c).where());
     for (Declaration d : c.members()) {

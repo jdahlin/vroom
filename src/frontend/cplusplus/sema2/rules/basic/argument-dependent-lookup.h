@@ -45,6 +45,9 @@ class ArgumentDependentLookup
     /* a searched namespace before the current one has `d` too (through a
        using-declaration) */
     bool found_before(Declaration d) const;
+    /* an associated class's friend yielded already is `d`: one function,
+       befriended by several of them ([basic.lookup.argdep]/4.3) */
+    bool befriended_before(Declaration d) const;
 
     Context &context;
     Name name;
