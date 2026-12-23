@@ -1453,6 +1453,11 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     if (auto made = published.find(of, kept))
         return made->declaration().as_function();
     Function pattern = *of.pattern()->as_function();
+    /* (its types may call the template itself) */
+    if (Checked room = may_nest(pattern.where()); !room)
+        return room.failure();
+    Restore<uint32_t> deeper(context.instantiation_depth,
+                             context.instantiation_depth + 1);
     /* [class.access]/6: the types name members as the template does, a
        friend template defined in a class as one of its members
        ([class.friend]/2) */

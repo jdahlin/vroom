@@ -969,6 +969,14 @@ class Context : public Diagnostics
     void set_class_calls(Class c, ClassCalls calls);
     void set_plain(Class c, bool plain);
     void mark_constructed(Class c, Location at, bool destroyed = true);
+    /* the subobjects of `c`, which a constructor or destructor of `c`
+       defined here potentially destroys ([class.base.init]/12,
+       [class.dtor]/13) */
+    void mark_subobjects(Class c);
+    /* `c`'s destructor, or its constructors, are written and not defined
+       here: they make their code where that is */
+    bool destroyed_elsewhere(Class c) const;
+    bool constructed_elsewhere(Class c) const;
     uint32_t constructed_count() const;
     /* its default constructor is called for a subobject; false: known */
     bool mark_default_constructed(Class c);

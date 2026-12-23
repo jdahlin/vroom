@@ -32,11 +32,6 @@ void template_argument_items(SyntaxElement list,
 
 class Substitution;
 
-/* [temp.inst]/16: "There is an implementation-defined quantity that
-   specifies the limit on the total depth of recursive instantiations";
-   sema1's and clang's 1024 */
-inline constexpr uint32_t instantiation_limit = 1024;
-
 /* a substitution's result: none, invalid with the arguments
    ([temp.deduct]/8, nothing reported); a failure, reported, of what it
    instantiated */
@@ -201,6 +196,11 @@ class TemplateRules
        `at`, which an ill-formed definition's note names */
     Checked use(Function used, Location at);
     Checked define_at(Function used, Location at);
+    /* whether one more instantiation may nest in those being made, asked
+       at `at` before `instantiation_depth` is counted up.  [temp.inst]/16:
+       "an implementation-defined quantity" limits the depth; as clang,
+       -ftemplate-depth=N allows one level past N */
+    Checked may_nest(Location at);
     /* "in instantiation of ... requested here", of a function `used` */
     void note_requested(Declaration used, Location at);
     void define_used();

@@ -2311,6 +2311,7 @@ sema2-abbreviated-templates	compiles
 sema2-abi-tag-components	compiles
 sema2-access-paths	compiles
 sema2-adl-enumerations	compiles
+sema2-adl-template-id-statement	compiles
 sema2-alias-constraints	compiles
 sema2-alias-dependent-argument	compiles
 sema2-alias-requirements-mangle	compiles
@@ -2379,6 +2380,7 @@ sema2-consteval	compiles
 sema2-constexpr-aggregates	compiles
 sema2-constexpr-calls	compiles
 sema2-constexpr-classes	compiles
+sema2-constexpr-destructor-needed	compiles
 sema2-constexpr-references	compiles
 sema2-constexpr-statements	compiles
 sema2-constrained-alias-checks	compiles
@@ -2386,6 +2388,7 @@ sema2-constrained-alias-constraints	compiles
 sema2-constrained-alias-initializers	compiles
 sema2-constrained-alias-members	compiles
 sema2-constrained-alias-signature	compiles
+sema2-constrained-friend-symbols	compiles
 sema2-constraint-access	compiles
 sema2-constraint-private-member	compiles
 sema2-constructor-template	compiles
@@ -2436,6 +2439,7 @@ sema2-dependent-subscript	compiles
 sema2-dependent-template-id-key	compiles
 sema2-dependent-template-ids	compiles
 sema2-designator-order	compiles
+sema2-destructors-where-defined	compiles
 sema2-destructors	compiles
 sema2-elementwise-math	compiles
 sema2-empty-pack-substitution	compiles

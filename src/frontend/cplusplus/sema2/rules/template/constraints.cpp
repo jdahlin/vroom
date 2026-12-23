@@ -115,7 +115,7 @@ Analysed<bool> TemplateRules::satisfies(Function f, Location at)
     Substitution substitution(context, at);
     if (!made || !enclose(*made, substitution))
         return true;
-    if (context.constraint_depth >= instantiation_limit ||
+    if (context.constraint_depth > context.template_depth() ||
         port::stack_guard_low())
         return context.not_yet(at, "temp.constr.atomic",
                                "constraints nested this deeply");
@@ -203,7 +203,7 @@ Analysed<bool> TemplateRules::constraint_satisfied(
         asked.append(argument);
     /* (a constraint whose check asks for itself ends here; clang's
        -ftemplate-depth) */
-    if (context.constraint_depth >= instantiation_limit ||
+    if (context.constraint_depth > context.template_depth() ||
         port::stack_guard_low())
         return context.not_yet(at, "temp.constr.atomic",
                                "constraints nested this deeply");

@@ -90,6 +90,11 @@ class SourceReader
     {
         return tokens.files.behavior.has(Extension::ClangBlocks);
     }
+    /* [temp.inst]/16: -ftemplate-depth, how deep instantiations nest */
+    uint32_t template_depth() const
+    {
+        return tokens.files.behavior.template_depth;
+    }
     /* [ext:clang_matrix_type]: -fenable-matrix */
     bool matrix_enabled() const
     {

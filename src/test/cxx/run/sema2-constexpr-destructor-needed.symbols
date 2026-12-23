@@ -1,0 +1,11 @@
+_Z6memberv weak comdat
+_Z8variablev weak comdat
+_ZL6global local
+_ZN3AddIA7_cEC2EPi weak comdat
+_ZN3AddIA7_cED2Ev weak comdat
+_ZN3AddIcEC2EPi weak comdat
+_ZN3AddIcED2Ev weak comdat
+_ZN3AddIsEC2EPi weak comdat
+_ZN3AddIsED2Ev weak comdat
+_ZN5WrapsD2Ev weak comdat
+main global

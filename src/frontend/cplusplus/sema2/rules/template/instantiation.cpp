@@ -306,9 +306,30 @@ void TemplateRules::define_used()
     } while (next < context.used_instantiations.size());
 }
 
+Checked TemplateRules::may_nest(Location at)
+{
+    if (port::stack_guard_low())
+        return context.not_yet(at, "temp.inst",
+                               "an instantiation nested deeper than the "
+                               "stack allows");
+    if (context.instantiation_depth <= context.template_depth())
+        return done;
+    /* (no substitution failure, wherever it happens) */
+    Diagnostics::Reported outside_immediate_context(context);
+    return context.ill_formed(at, "temp.inst",
+                              "recursive template instantiation "
+                              "exceeded maximum depth of {}",
+                              context.template_depth());
+}
+
 Analysed<Expression>
 TemplateRules::function_default_argument(Function used, Expression pattern)
 {
+    /* (a default argument's call may use a default argument) */
+    if (Checked room = may_nest(used.where()); !room)
+        return room.failure();
+    Restore<uint32_t> deeper(context.instantiation_depth,
+                             context.instantiation_depth + 1);
     if (Optional<Specialization> specialization = used.specialization()) {
         Template of = specialization->of();
         Substitution substitution(context, used.where(), of.depth(),
@@ -522,10 +543,8 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
     Optional<Class> in;
     if (owner)
         in = owner->as_class();
-    if (context.instantiation_depth >= instantiation_limit)
-        return context.ill_formed(at, "temp.inst",
-                                  "recursive template instantiation "
-                                  "exceeded maximum depth of 1024");
+    if (Checked room = may_nest(at); !room)
+        return room;
     Restore<uint32_t> deeper(context.instantiation_depth,
                              context.instantiation_depth + 1);
     Restore<uint32_t> evaluated(context.unevaluated, 0);
@@ -694,10 +713,11 @@ Checked TemplateRules::instantiate_exception(Substitution &substitution,
         return ExpressionRules(context).exception_unknown(used.where(),
                                                           pattern);
     case ExceptionState::Dependent: {
-        if (context.instantiation_depth >= instantiation_limit)
+        if (context.instantiation_depth > context.template_depth())
             return context.ill_formed(pattern.where(), "temp.inst",
                                       "recursive template instantiation "
-                                      "exceeded maximum depth of 1024");
+                                      "exceeded maximum depth of {}",
+                                      context.template_depth());
         Restore<uint32_t> deeper(context.instantiation_depth,
                                  context.instantiation_depth + 1);
         Restore<uint32_t> evaluated(context.unevaluated, 0);
@@ -929,14 +949,8 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
             DeclarationRules::signature_not_abstract(context, used);
         !checked)
         return checked;
-    if (port::stack_guard_low())
-        return context.not_yet(pattern.where(), "temp.inst",
-                               "an instantiation nested deeper than the "
-                               "stack allows");
-    if (context.instantiation_depth >= instantiation_limit)
-        return context.ill_formed(pattern.where(), "temp.inst",
-                                  "recursive template instantiation "
-                                  "exceeded maximum depth of 1024");
+    if (Checked room = may_nest(pattern.where()); !room)
+        return room;
     Restore<uint32_t> deeper(context.instantiation_depth,
                              context.instantiation_depth + 1);
     /* [dcl.fct.def.default]/5: "defined at the point where it is explicitly
@@ -1532,7 +1546,6 @@ Checked TemplateRules::complete(Class c)
        needs it) */
     ImmediateAccess immediate(context);
     LinkageSpecified linkage(context, false, false);
-    uint32_t operand = context.unevaluated;
     Restore<uint32_t> evaluated(context.unevaluated, 0);
     Specializations published(context);
     published.instantiation(c, Instantiation::Defining);
@@ -1548,13 +1561,6 @@ Checked TemplateRules::complete(Class c)
         return checked.failure();
     }
     published.instantiation(c, Instantiation::Defined);
-    /* (a constexpr destructor's body now, for constant evaluation; another
-       one's when an object is known to be made, [temp.inst]/4) */
-    if (auto destructor = Class(c).provided_destructor();
-        destructor && operand == 0 &&
-        destructor->constexpr_kind() != ConstexprKind::None)
-        if (Checked defined = define(*destructor); !defined)
-            return defined;
     if (c.explicitly() == Explicitly::InstantiatedElsewhere)
         for (Declaration member : c.members())
             published.instantiated_elsewhere(member);
@@ -1909,14 +1915,8 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     context.explicitly_instantiated_at = none_value;
     ImmediateAccess immediate(context);
     Diagnostics::Reported reported(context);
-    if (port::stack_guard_low())
-        return context.not_yet(pattern.where(), "temp.inst",
-                               "an instantiation nested deeper than the "
-                               "stack allows");
-    if (context.instantiation_depth >= instantiation_limit)
-        return context.ill_formed(pattern.where(), "temp.inst",
-                                  "recursive template instantiation "
-                                  "exceeded maximum depth of 1024");
+    if (Checked room = may_nest(pattern.where()); !room)
+        return room;
     Restore<uint32_t> deeper(context.instantiation_depth,
                              context.instantiation_depth + 1);
     /* [class.pre]/2: a specialization of a final class template is final */
@@ -2066,12 +2066,6 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
     if (Checked compared = ComparisonRules(context, made).define(made);
         !compared)
         return compared;
-    /* (a constexpr destructor's body now, for constant evaluation; another
-       one's when an object is known to be made, [temp.inst]/4) */
-    if (auto destructor = made.provided_destructor();
-        destructor && destructor->constexpr_kind() != ConstexprKind::None)
-        if (Checked defined = define(*destructor); !defined)
-            return defined.failure();
     return done;
 }
 
