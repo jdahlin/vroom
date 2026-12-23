@@ -787,6 +787,10 @@ bool TemplateRules::deduce_parameter(TemplateParameterPosition position,
     /* (an enclosing template's parameter is known here) */
     if (position.depth != depth)
         return true;
+    /* [ext:clang_vla]: no variably modified type is a template argument */
+    if (found.kind == TemplateArgumentKind::Type &&
+        context.bound_type(found.type).is_variably_modified())
+        return false;
     Deduced earlier = deduced[position.index];
     /* (a specified pack's elements are PackDeduction's) */
     if (earlier.explicit_ &&

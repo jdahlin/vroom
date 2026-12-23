@@ -283,17 +283,10 @@ Analysed<Expression> ExpressionRules::pointer_operation(Location at,
            class template specialization's implicitly instantiated */
         if (Checked made = TemplateRules(context).complete(pointee); !made)
             return made.failure();
-        Type element = pointee;
-        while (auto inner = element.as_array()) {
-            if (inner->is_variable())
-                return context.not_yet(at, "ext:clang_vla",
-                                       "arithmetic on a pointer to a "
-                                       "variable length array");
-            element = inner->element();
-        }
         /* (a member class of a template's definition, defined later,
            [temp.dep.type]/9: measured for each specialization) */
-        if (!context.layout(pointee) && !pointee.is_instantiation_dependent())
+        if (!context.layout(pointee) && !pointee.is_instantiation_dependent() &&
+            !pointee.is_variably_sized())
             return context.ill_formed(at, "expr.add",
                                       "arithmetic on a pointer to an "
                                       "incomplete type '{}'",

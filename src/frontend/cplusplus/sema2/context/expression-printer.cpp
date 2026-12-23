@@ -541,6 +541,12 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         context.format(out, "({})", e.measured_type());
         return;
     }
+    case ExpressionKind::VariableSize:
+        context.format(out, "sizeof({})", e.measured_type());
+        return;
+    case ExpressionKind::VariableBound:
+        print(e.operand(), allowed);
+        return;
     /* [expr.log.and], [expr.log.or]: && binds tighter than || (13 and
        14 of this scale, below | at 12) */
     case ExpressionKind::Logical: {

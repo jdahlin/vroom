@@ -789,7 +789,8 @@ static PreprocessingOpOrPunc unary_token(UnaryOperator op)
    later) */
 Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
 {
-    if (written.of_type() || written.of_expression() || written.sizeof_pack())
+    if (written.of_type() || written.of_expression() || written.sizeof_pack() ||
+        written.datasizeof())
         return size_or_alignment(written);
     SyntaxElement op = syntax::unary_operator(written);
     bool star = op.is(PreprocessingOpOrPunc::Star);

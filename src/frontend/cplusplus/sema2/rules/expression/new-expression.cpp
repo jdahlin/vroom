@@ -143,6 +143,8 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
     {
         /* [temp.res]/5: the type-id alone, not the initializer */
         Restore<bool> implied(context.typename_implied, true);
+        /* [ext:clang_vla]: the outer bound written is the count below */
+        BoundsCollector bounds(context);
         if (syntax_parts.new_type_id)
             named = declarations.new_type_id(syntax_parts.new_type_id);
         else
@@ -186,6 +188,26 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
         if (!bound)
             return bound.failure();
         parts.count = *bound;
+    } else if (auto array = named->type.as_array();
+               array &&
+               (array->is_variable() || array->has_dependent_bound())) {
+        /* [expr.new]/5: an array type in parentheses allocates as the
+           array new does */
+        if (array->is_variable())
+            parts.count = context.expression(array->variable_bound());
+        else
+            parts.count = context.expression(array->dependent_bound());
+        parts.allocated = array->element();
+    }
+    if (parts.allocated.is_variably_modified()) {
+        if (parts.allocated.as_array())
+            return context.ill_formed(parts.at, "expr.new",
+                                      "array size is not a constant "
+                                      "expression");
+        return context.ill_formed(parts.at, "ext:clang_vla",
+                                  "'new' cannot allocate object of variably "
+                                  "modified type '{}'",
+                                  parts.allocated);
     }
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (syntax_parts.placement)

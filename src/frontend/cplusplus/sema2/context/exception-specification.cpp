@@ -219,6 +219,7 @@ OperandEffects operand_effects(Expression e)
     case ExpressionKind::Enumerator:
     case ExpressionKind::MemberAddress:
     case ExpressionKind::SizeOf:
+    case ExpressionKind::VariableSize:
     case ExpressionKind::OffsetOf:
     case ExpressionKind::LabelAddress:
     /* (a dependent operand is decided at instantiation: the
@@ -239,6 +240,12 @@ OperandEffects operand_effects(Expression e)
     case ExpressionKind::Constant:
     case ExpressionKind::ConstantProbe:
         return operand_effects(e.operand());
+    /* [ext:clang_vla]: as clang, a cast to a variably modified type may
+       throw; a sizeof of one (below) does not */
+    case ExpressionKind::VariableBound:
+        found = operand_effects(e.operand());
+        found.throwing = true;
+        return found;
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
     case ExpressionKind::Construct:
@@ -295,9 +302,14 @@ OperandEffects operand_effects(Expression e)
         return operand_effects(e.operand());
     case ExpressionKind::Elementwise:
         return operand_effects(e.right());
+    case ExpressionKind::Comma:
+        if (e.right().kind() == ExpressionKind::VariableSize)
+            return found;
+        found = temporary_effects(e.left());
+        found.add(operand_effects(e.right()));
+        return found;
     case ExpressionKind::Binary:
     case ExpressionKind::Logical:
-    case ExpressionKind::Comma:
     case ExpressionKind::MemberPointerAccess:
     case ExpressionKind::VectorElement:
         found = temporary_effects(e.left());

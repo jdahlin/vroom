@@ -673,16 +673,44 @@ struct MemberPointerAccess : ExpressionNode {
 struct SizeOf : ExpressionNode {
     template <class At>
     SizeOf(At at, Type result, uint32_t value, bool alignof_,
-           Optional<Expression> operand, Type measured)
+           Optional<Expression> operand, Type measured, bool vendor = false)
         : ExpressionNode(
               at, result, ValueCategory::Prvalue, ExpressionKind::SizeOf,
               {.measured = {.value = value,
                             .of = {.type = measured.stored()},
                             .alignof_ = alignof_,
-                            .of_expression = static_cast<bool>(operand)}})
+                            .of_expression = static_cast<bool>(operand),
+                            .vendor = vendor}})
     {
         if (operand)
             record.payload.measured.of.operand = operand->index();
+    }
+};
+
+/* [ext:clang_vla] the bound `bound` of a variable length array, evaluated
+   where its type is written and kept for the sizes of it */
+struct VariableBoundNode : ExpressionNode {
+    template <class At>
+    VariableBoundNode(At at, Expression bound)
+        : ExpressionNode(at, Type::fundamental(FundamentalType::Void),
+                         ValueCategory::Prvalue, ExpressionKind::VariableBound,
+                         {.unary = {.glvalue = bound.index()}})
+    {
+    }
+};
+
+/* [ext:clang_vla] sizeof of a variably sized `measured`, its bounds
+   evaluated before: the bytes of one at run time, of `result` */
+struct VariableSizeNode : ExpressionNode {
+    template <class At>
+    VariableSizeNode(At at, Type result, Type measured)
+        : ExpressionNode(at, result, ValueCategory::Prvalue,
+                         ExpressionKind::VariableSize,
+                         {.measured = {.value = 0,
+                                       .of = {.type = measured.stored()},
+                                       .alignof_ = false,
+                                       .of_expression = false}})
+    {
     }
 };
 

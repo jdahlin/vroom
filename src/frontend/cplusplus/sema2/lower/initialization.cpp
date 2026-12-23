@@ -96,27 +96,35 @@ Lowering::ElementLoop Lowering::begin_elements(Value at, uint64_t first,
                                                uint64_t count, uint64_t size,
                                                bool reverse, FunctionBuilder &b)
 {
+    return begin_element_bytes(
+        at, b.integer(vir::Type::I64, static_cast<int64_t>(first * size)),
+        b.integer(vir::Type::I64, static_cast<int64_t>(count * size)), size,
+        reverse, b);
+}
+
+/* ... of the bytes from `first` to `end` */
+Lowering::ElementLoop Lowering::begin_element_bytes(Value at, Value first,
+                                                    Value end, uint64_t size,
+                                                    bool reverse,
+                                                    FunctionBuilder &b)
+{
     ElementLoop loop{
         .offset = {.address = b.slot(8, 8), .scalar = Scalar::I64, .align = 8},
         .test = b.label(),
         .end = b.label(),
         .size = size,
         .reverse = reverse};
-    uint64_t start = first * size;
-    uint64_t stop = count * size;
+    Value start = first;
+    Value stop = end;
     if (reverse) {
-        start = count * size;
-        stop = first * size;
+        start = end;
+        stop = first;
     }
-    b.store(loop.offset,
-            b.integer(vir::Type::I64, static_cast<int64_t>(start)));
+    b.store(loop.offset, start);
     b.place(loop.test);
     Value offset = b.load(loop.offset);
     BlockLabel body = b.label();
-    b.branch_if(b.compare(Compare::Ne, offset,
-                          b.integer(vir::Type::I64, static_cast<int64_t>(stop)),
-                          false),
-                body, loop.end);
+    b.branch_if(b.compare(Compare::Ne, offset, stop, false), body, loop.end);
     b.place(body);
     if (reverse) {
         offset = b.binary(Binary::Sub, offset,
@@ -274,6 +282,50 @@ Value Lowering::materialize(Expression e, bool extended, FunctionBuilder &b)
     return object;
 }
 
+/* the type of the elements of an array of arrays */
+static Type innermost(Type type)
+{
+    while (auto array = type.as_array())
+        type = array->element();
+    return type;
+}
+
+/* [ext:clang_vla]: each element of the variably sized array `type` at `at`,
+   from `each` (the initializer of the arrays around it) or by
+   default-initialization */
+void Lowering::construct_elements(Location where, Type type,
+                                  Optional<Expression> each, Value at,
+                                  FunctionBuilder &b)
+{
+    for (Type array = type; array.as_array() && each;
+         array = array.as_array()->element()) {
+        if (each->kind() != ExpressionKind::Aggregate ||
+            each->arguments().size() != 1) {
+            refuse(where, "ext:clang_vla",
+                   "lowering this initialization of a variable length array");
+            return;
+        }
+        each = *each->arguments().begin();
+    }
+    Type element = innermost(type);
+    uint64_t size = context.layout(element)->size;
+    Value bytes = object_bytes(where, type, b);
+    uint32_t mark = live.size();
+    Optional<Value> made = guard_elements(element, at, b);
+    ElementLoop loop = begin_element_bytes(at, b.integer(vir::Type::I64, 0),
+                                           bytes, size, false, b);
+    if (each) {
+        uint32_t temporaries = live.size();
+        initialize(element, *each, loop.element, false, b);
+        end_full_expression(temporaries, b);
+    } else {
+        default_initialize(element, loop.element, b);
+    }
+    elements_made(made, loop.element, size, b);
+    end_elements(loop, b);
+    live.resize(mark);
+}
+
 /* [dcl.init]/7: "To default-initialize an object of type T means: ... If T
    is an array type, each element is default-initialized." */
 void Lowering::default_initialize(Type type, Value at, FunctionBuilder &b)
@@ -282,6 +334,11 @@ void Lowering::default_initialize(Type type, Value at, FunctionBuilder &b)
         return;
     if (auto c = type.as_class()) {
         default_initialize(*c, at, b);
+        return;
+    }
+    if (type.is_variably_sized()) {
+        construct_elements(innermost(type).as_class()->where(), type,
+                           none_value, at, b);
         return;
     }
     ArrayType array = *type.as_array();
@@ -306,10 +363,25 @@ void Lowering::destroy(Type type, Value at, FunctionBuilder &b)
         return;
     }
     ArrayType array = *type.as_array();
+    Type element = innermost(type);
+    /* [ext:clang_vla]: of its elements, the bytes known at run time */
+    if (type.is_variably_sized()) {
+        uint64_t each = context.layout(element)->size;
+        Value bytes = object_bytes(element.as_class()->where(), type, b);
+        if (back_end.exceptions() && destruction_throws(*element.as_class())) {
+            Value extent = b.slot(8, 8);
+            b.store({.address = extent, .scalar = Scalar::Ptr, .align = 8},
+                    b.offset(at, bytes));
+            destroy_elements(*element.as_class(), at, extent, b);
+            return;
+        }
+        ElementLoop loop = begin_element_bytes(at, b.integer(vir::Type::I64, 0),
+                                               bytes, each, true, b);
+        destroy(element, loop.element, b);
+        end_elements(loop, b);
+        return;
+    }
     uint64_t size = context.layout(array.element())->size;
-    Type element = array.element();
-    while (auto inner = element.as_array())
-        element = inner->element();
     /* [except.ctor]/3: the others are destroyed when one throws */
     if (back_end.exceptions() && destruction_throws(*element.as_class())) {
         Value extent = b.slot(8, 8);

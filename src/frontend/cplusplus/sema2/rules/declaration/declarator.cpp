@@ -1409,7 +1409,20 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
         bool pack = false;
         if (--left == 0)
             pack = static_cast<bool>(adjoining);
+        /* [ext:clang_vla]: a parameter's bounds, evaluated on entry */
+        BoundsCollector bounds(context);
         auto declared = parameter_declaration(declaration, list, names, pack);
+        if (auto written_bounds =
+                bounds.take(context.location(SyntaxElement(declaration)));
+            declared && written_bounds) {
+            if (context.in_template()) {
+                refused_one.add(context.not_yet(
+                    SyntaxElement(declaration), "ext:clang_vla",
+                    "a variably modified parameter of a template"));
+                continue;
+            }
+            context.add_parameter_bounds(context.scope(), *written_bounds);
+        }
         if (!declared) {
             refused_one.add(declared);
             syntax::ParameterDeclarationParts parts =
@@ -1743,21 +1756,19 @@ Analysed<bool> DeclarationRules::parameter_declaration(
 }
 
 /* [ext:clang_vla] clang's and GCC's variable length array in C++: the
-   array of a variable whose bound is no constant expression, evaluated
-   where it is declared and converted to std::size_t, with clang's
-   "variable length arrays in C++ are a Clang extension" and the notes of
-   why the bound is no constant (as the old analysis: of a variable's
-   declarator at namespace or block scope, one dimension; the
-   declaration then rejects it where clang does) */
+   array of a bound that is no constant expression, evaluated where its type
+   is written and converted to std::size_t, with clang's "variable length
+   arrays in C++ are a Clang extension" and the notes of why the bound is no
+   constant.  Who writes the type takes the bounds (BoundsCollector); where
+   none takes them it is not yet analysed */
 static Analysed<Type> variable_length_array(Context &context,
                                             SyntaxElement bound,
                                             Expression prvalue, Type element,
                                             SyntaxElement declared)
 {
     ScopeKind scope = context.scope().kind();
-    auto inner = element.as_array();
-    if (!declared || (inner && inner->is_variable()) ||
-        (scope != ScopeKind::Namespace && scope != ScopeKind::Block))
+    if (scope == ScopeKind::Class ||
+        (!context.vla.collecting && scope != ScopeKind::Namespace))
         return context.not_yet(bound, "ext:clang_vla",
                                "a variable length array here");
     context.warning(context.location(bound), "vla-cxx-extension",
@@ -1766,23 +1777,38 @@ static Analysed<Type> variable_length_array(Context &context,
     /* [ext:clang_vla] at namespace scope the bound's folded value makes it
        an array after all, with clang's warning */
     if (scope == ScopeKind::Namespace) {
-        Evaluator folding(context, EvaluationPurpose::Folding);
-        EvaluationResult folded = folding.evaluate(prvalue);
-        bool is_value = folded.status == EvaluationStatus::Value;
-        uint64_t n = folded.value.low;
-        if (is_value && n > 0 && n <= INT32_MAX) {
-            context.warning(context.location(declared), "gnu-folding-constant",
+        if (auto folded = DeclarationRules(context).folded_bound(prvalue)) {
+            SyntaxElement at = declared;
+            if (!at)
+                at = bound;
+            context.warning(context.location(at), "gnu-folding-constant",
                             "variable length array folded to constant array "
                             "as an extension");
-            return context.array_of(
-                element, Optional<uint32_t>(static_cast<uint32_t>(n)));
+            return context.array_of(element, folded);
         }
+        if (!context.vla.collecting)
+            return context.not_yet(bound, "ext:clang_vla",
+                                   "a variable length array here");
     }
     context.coroutine.variable_length = context.location(bound);
     /* the bound as std::size_t */
     Expression size =
         ConversionRules(context).integral(prvalue, context.size_type());
-    return context.variable_array_of(element, size);
+    Type made = context.variable_array_of(element, size);
+    context.vla.written.append(made);
+    return made;
+}
+
+/* [ext:clang_vla] the number of elements a bound that is no constant
+   expression folds to, if it does */
+Optional<uint32_t> DeclarationRules::folded_bound(Expression bound)
+{
+    Evaluator folding(context, EvaluationPurpose::Folding);
+    EvaluationResult folded = folding.evaluate(bound);
+    uint64_t n = folded.value.low;
+    if (folded.status != EvaluationStatus::Value || n == 0 || n > INT32_MAX)
+        return none_value;
+    return static_cast<uint32_t>(n);
 }
 
 } // namespace cplusplus::sema2

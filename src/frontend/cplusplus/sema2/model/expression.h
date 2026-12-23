@@ -225,6 +225,10 @@ enum class ExpressionKind : uint8_t {
                     how many of them are in between), of its category */
     Elementwise,        /* [class.copy.assign]/12: right() evaluated for each
                     element of left(), an array glvalue, a void prvalue */
+    VariableBound,      /* [ext:clang_vla] operand() the bound of a variable
+                       length array, evaluated and kept, a void prvalue */
+    VariableSize,       /* [ext:clang_vla] sizeof of the variably sized
+                       measured_type(), a std::size_t prvalue */
     Forwarded,          /* [class.inhctor.init], [expr.prim.lambda.closure]/7:
                     the parameter object operand() names, passed on as the
                     parameter it initializes, no copy: a prvalue */
@@ -660,6 +664,9 @@ class Expression : public Handle<ExpressionIndex>
     /* SizeOf: an alignof; the unevaluated operand of an expression's
        (none of a type-id's); the type measured */
     bool measures_alignment() const;
+    /* [ext:gnu_alignof_expression] written __alignof__, which clang
+       mangles as its own */
+    bool spelled_vendor_alignof() const;
     /* [expr.sizeof]/5: sizeof..., of the pack `measured_type` or
        `measured_operand` names */
     bool counts_pack() const;

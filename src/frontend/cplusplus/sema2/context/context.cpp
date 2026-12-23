@@ -879,6 +879,70 @@ VariableRecordIndex Context::variable_record(Type type,
                                      .duration = specifics.duration});
 }
 
+Optional<Expression> Context::sequenced(Optional<Expression> first,
+                                        Optional<Expression> later)
+{
+    if (!first)
+        return later;
+    if (!later)
+        return first;
+    return Expression(new (*this) CommaResult(later->where(), *first, *later));
+}
+
+Expression Context::after_bounds(Optional<Expression> bounds, Expression value)
+{
+    return *sequenced(bounds, value);
+}
+
+Optional<Expression> BoundsCollector::take(Location at)
+{
+    Optional<Expression> result;
+    auto &written = context.vla.written;
+    /* (a declarator makes its innermost array first) */
+    for (uint32_t i = written.size(); i-- > mark;) {
+        Expression bound =
+            context.expression(written[i].as_array()->variable_bound());
+        result = context.sequenced(
+            result, Expression(new (context) VariableBoundNode(at, bound)));
+    }
+    written.resize(mark);
+    return result;
+}
+
+void Context::set_written_bounds(Variable variable, Expression bounds)
+{
+    storage.variable_bounds.append(
+        {.of = variable.index(), .bounds = bounds.index()});
+}
+
+void Context::add_parameter_bounds(Scope parameters, Expression bounds)
+{
+    for (auto &held : storage.parameter_bounds)
+        if (held.of == parameters.index()) {
+            Expression both = after_bounds(expression(held.bounds), bounds);
+            held.bounds = both.index();
+            return;
+        }
+    storage.parameter_bounds.append(
+        {.of = parameters.index(), .bounds = bounds.index()});
+}
+
+Optional<Expression> Context::written_bounds(Variable variable) const
+{
+    for (uint32_t i = storage.variable_bounds.size(); i-- > 0;)
+        if (storage.variable_bounds[i].of == variable.index())
+            return Expression(storage, storage.variable_bounds[i].bounds);
+    return none_value;
+}
+
+Optional<Expression> Context::parameter_bounds(Scope parameters) const
+{
+    for (const auto &held : storage.parameter_bounds)
+        if (held.of == parameters.index())
+            return Expression(storage, held.bounds);
+    return none_value;
+}
+
 void Context::declared_constinit(Variable variable)
 {
     Storage::DeclarationRecord &d = storage.declarations[variable.index()];

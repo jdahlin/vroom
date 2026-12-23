@@ -493,8 +493,11 @@ void Lowering::function(Function f, Optional<Symbol> as)
     vtt_value = none_value;
     if (first_parameter)
         vtt_value = b.parameter(1, Scalar::Ptr);
-    if (passed_parameters)
+    variable_counts.resize(0);
+    if (passed_parameters) {
         parameter_slots(f, passed, first_parameter, b);
+        parameter_bounds(f, b);
+    }
     instrument(symbol, b);
     /* [class.base.init]/13: a constructor initializes the bases, then the
        members, before its compound-statement */
@@ -589,6 +592,29 @@ void Lowering::function(Function f, Optional<Symbol> as)
     for (const VtableComponent &entry : layout.components)
         if (entry.thunk.any() && entry.function && *entry.function == f)
             (void)thunk_symbol(entry);
+}
+
+/* [ext:clang_vla]: the bounds the definition's parameters wrote, evaluated
+   on entry; they name the declarator's parameters, which are the body's */
+void Lowering::parameter_bounds(Function f, FunctionBuilder &b)
+{
+    auto declarator = f.declarator_scope();
+    if (!declarator)
+        return;
+    auto written = context.parameter_bounds(*declarator);
+    if (!written)
+        return;
+    Scope::Members variable = f.parameter_scope()->begin();
+    for (Parameter parameter : f.definition_parameters()) {
+        if (!parameter.name)
+            continue;
+        if (auto named = declarator->find(*parameter.name))
+            locals[named->index()] = locals[(*variable).index()];
+        ++variable;
+    }
+    uint32_t mark = live.size();
+    discarded(*written, b);
+    end_full_expression(mark, b);
 }
 
 /* [basic.scope.param]/1: each named parameter is a variable of the
@@ -1033,6 +1059,12 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
 {
     if (v.binding())
         return;
+    /* [ext:clang_vla]: what its declarator wrote, evaluated here */
+    if (auto written = context.written_bounds(v)) {
+        uint32_t mark = live.size();
+        discarded(*written, b);
+        end_full_expression(mark, b);
+    }
     if (v.storage_duration() == StorageDuration::Static) {
         static_local(v, b);
         return;
@@ -1069,8 +1101,8 @@ void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
         constant_local(v, b);
         return;
     }
-    if (auto array = v.type().as_array(); array && array->is_variable()) {
-        variable_length_array(v, *array, b);
+    if (v.type().is_variably_sized()) {
+        variable_length_array(v, b);
         return;
     }
     uint32_t mark = live.size();
@@ -1393,31 +1425,93 @@ void Lowering::initialize_members(Class c, Value at,
     }
 }
 
-/* [ext:clang_vla]: a local array of a run-time bound, its bound evaluated
-   here and the bytes taken from the stack (as the old vir-build's
-   variable_array: a stack_save before the block's first) */
-void Lowering::variable_length_array(Variable v, ArrayType array,
-                                     FunctionBuilder &b)
+/* [ext:clang_vla]: the bound `e` of a variable length array, evaluated and
+   kept in a slot of its own */
+void Lowering::variable_bound(Expression e, FunctionBuilder &b)
 {
-    auto element = context.layout(array.element());
-    if (!element || !trivially_destructible(v.type()) ||
-        !trivially_default_constructible(v.type()) || v.initializer()) {
+    Expression bound = e.operand();
+    Value count = expression(bound, b);
+    for (const VariableCount &held : variable_counts)
+        if (held.bound == bound.index()) {
+            b.store(held.count, count);
+            return;
+        }
+    codegen::gen::Place kept{
+        .address = b.slot(8, 8), .scalar = Scalar::I64, .align = 8};
+    b.store(kept, count);
+    variable_counts.append({.bound = bound.index(), .count = kept});
+}
+
+/* [ext:clang_vla]: the bytes of an object of `type`, its variable bounds as
+   evaluated */
+Value Lowering::object_bytes(Location at, Type type, FunctionBuilder &b)
+{
+    using codegen::gen::Binary;
+    if (!type.is_variably_sized()) {
+        if (auto layout = context.layout(type))
+            return b.integer(vir::Type::I64,
+                             static_cast<int64_t>(layout->size));
+        refuse(at, "ext:clang_vla", "lowering the size of this type");
+        return b.integer(vir::Type::I64, 0);
+    }
+    ArrayType array = *type.as_array();
+    Value element = object_bytes(at, array.element(), b);
+    if (!array.is_variable())
+        return b.binary(Binary::Mul, element,
+                        b.integer(vir::Type::I64, array.bound()), false, false);
+    for (const VariableCount &held : variable_counts)
+        if (held.bound == array.variable_bound())
+            return b.binary(Binary::Mul, b.load(held.count), element, false,
+                            false);
+    refuse(at, "ext:clang_vla",
+           "the size of a variably modified type not evaluated in this "
+           "function");
+    return b.integer(vir::Type::I64, 0);
+}
+
+/* [ext:clang_vla]: a local array of a run-time bound, the bytes taken from
+   the stack (as the old vir-build's variable_array: a stack_save before the
+   block's first), its elements constructed */
+void Lowering::variable_length_array(Variable v, FunctionBuilder &b)
+{
+    using codegen::gen::Binary;
+    Type element = v.type();
+    while (auto array = element.as_array())
+        element = array->element();
+    auto layout = context.layout(element);
+    if (!layout) {
         refuse(v.where(), "ext:clang_vla",
                "lowering a variable length array of this element type");
         return;
     }
-    Value count = expression(context.expression(array.variable_bound()), b);
-    Value bytes =
-        b.binary(codegen::gen::Binary::Mul, count,
-                 b.integer(vir::Type::I64, static_cast<int64_t>(element->size)),
-                 false, false);
     /* ([ext:clang_vla]: the array ends with its block, or a jump past
        it) */
     live.append({.of = none_value, .at = b.stack_save()});
+    Value bytes = object_bytes(v.where(), v.type(), b);
+    uint32_t alignment = std::max(layout->alignment, asked_of(v).alignment);
+    Value room = bytes;
+    if (alignment > 16)
+        room = b.binary(Binary::Add, bytes,
+                        b.integer(vir::Type::I64, alignment), false, false);
+    Value at;
     if (zeroed_first(v))
-        locals[v.index()] = zeroed_allocation(bytes, b);
+        at = zeroed_allocation(room, b);
     else
-        locals[v.index()] = b.stack_allocate(bytes);
+        at = b.stack_allocate(room);
+    if (alignment > 16) {
+        Value address = b.convert(at, Scalar::Ptr, Scalar::U64);
+        Value below = b.binary(Binary::Sub, b.integer(vir::Type::I64, 0),
+                               address, false, false);
+        at = b.offset(at, b.binary(Binary::And, below,
+                                   b.integer(vir::Type::I64, alignment - 1),
+                                   false, false));
+    }
+    locals[v.index()] = at;
+    auto initializer = v.initializer();
+    if (initializer || !trivially_default_constructible(v.type()))
+        construct_elements(v.where(), v.type(), initializer, at, b);
+    if (!trivially_destructible(v.type()))
+        live.append({.of = v.type(), .at = at});
 }
 
 /* the value an object of `type` is initialized with: a reference's is
@@ -1559,6 +1653,10 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::PostIncrement:
         (void)assign(e.operand(), b);
         return;
+    case ExpressionKind::VariableBound:
+        variable_bound(e, b);
+        return;
+    case ExpressionKind::VariableSize:
     case ExpressionKind::Literal:
     case ExpressionKind::StringLiteral:
     case ExpressionKind::Name:
@@ -2314,6 +2412,11 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::Comma:
         discarded(e.left(), b);
         return expression(e.right(), b);
+    case ExpressionKind::VariableSize:
+        return object_bytes(e.where(), e.measured_type(), b);
+    case ExpressionKind::VariableBound:
+        variable_bound(e, b);
+        return Value{};
     /* [class.this]/1: the object pointer the function was called with */
     case ExpressionKind::This:
         return *this_value;
@@ -2736,8 +2839,9 @@ Value Lowering::pointer_binary(Expression e, FunctionBuilder &b)
         return b.compare(compare, left, right, false);
     }
     Type pointee = e.left().type().unqualified().as_pointer()->pointee();
-    auto size = static_cast<int64_t>(context.layout(pointee)->size);
-    Value scale = b.integer(vir::Type::I64, size);
+    /* [ext:clang_vla]: a variably sized element's stride is known at run
+       time */
+    Value scale = object_bytes(e.where(), pointee, b);
     if (e.right().type().as_pointer()) {
         Value bytes = b.difference(left, right);
         return b.binary(Binary::Div, bytes, scale, true, false);
@@ -3126,6 +3230,8 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
     case ExpressionKind::OffsetOf:
+    case ExpressionKind::VariableBound:
+    case ExpressionKind::VariableSize:
     case ExpressionKind::StatementExpression:
     case ExpressionKind::LabelAddress:
     case ExpressionKind::Literal:

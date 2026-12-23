@@ -646,6 +646,21 @@ void Mangler::measured(Expression e)
             type(e.measured_type());
         return;
     }
+    /* [impl.clang]: __alignof__ a vendor extended expression,
+       u11__alignof__ and its operand (a type, or X <expression> E), E */
+    if (e.spelled_vendor_alignof()) {
+        writer.write(itanium::Terminal::UVendorType);
+        writer.source_name("__alignof__");
+        if (operand) {
+            writer.write(itanium::Terminal::XTemplateArgExpression);
+            expression(*operand);
+            writer.write(itanium::Terminal::EEnd);
+        } else {
+            type(e.measured_type());
+        }
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    }
     if (operand) {
         if (e.measures_alignment())
             writer.write(itanium::Terminal::AzAlignofExpression);

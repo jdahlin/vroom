@@ -23,6 +23,9 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
     Optional<Declaration> before = block.last();
     DeclarationRules declarations(context);
     uint32_t refusals = context.refusals();
+    /* [ext:clang_vla] a typedef-name's bounds, which the variables' are
+       not: evaluated where it is declared */
+    BoundsCollector bounds(context);
     if (Checked declared = declarations.simple_declaration(written);
         !declared) {
         /* (the names of one ill-formed too: the statements after it are
@@ -32,6 +35,8 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
             context.names_refused(written);
         return declared.failure();
     }
+    Optional<Expression> typedef_bounds =
+        bounds.take(context.location(written));
     ScratchFrame<Variable> declared(context.scratch);
     Optional<DeclarationIndex> type;
     for (Declaration member : block.members_after(before)) {
@@ -61,6 +66,14 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
                     "variable of non-literal type '{}' cannot be defined in "
                     "a constexpr function before C++23",
                     variable.type());
+    if (typedef_bounds) {
+        if (!declared.empty() || type)
+            return context.not_yet(written, "ext:clang_vla",
+                                   "a variably modified type declared with "
+                                   "a class or a variable");
+        return new (context)
+            ExpressionStatementNode(context.location(written), *typedef_bounds);
+    }
     return new (context)
         DeclarationNode(context.location(written), declared, type);
 }
@@ -71,8 +84,12 @@ Analysed<Statement>
 StatementRules::alias_statement(syntax::AliasDeclaration written)
 {
     DeclarationRules declarations(context);
+    BoundsCollector bounds(context);
     if (Checked declared = declarations.alias_declaration(written); !declared)
         return declared.failure();
+    if (auto written_bounds = bounds.take(context.location(written)))
+        return Statement(new (context) ExpressionStatementNode(
+            context.location(written), *written_bounds));
     return declares_no_variable(written);
 }
 

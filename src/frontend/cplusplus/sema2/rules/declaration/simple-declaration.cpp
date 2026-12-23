@@ -44,6 +44,15 @@ static Checked merge_default_arguments(Context &context, Function function,
 static Failed using_conflict(Context &context, SyntaxElement id,
                              LookupEntry using_);
 
+/* the first run-time bound of the variably sized `type` */
+static Expression bound_of(Context &context, Type type)
+{
+    ArrayType array = *type.as_array();
+    while (!array.is_variable())
+        array = *array.element().as_array();
+    return context.expression(array.variable_bound());
+}
+
 Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
 {
     /* [dcl.pre]/8: "A simple-declaration with an identifier-list is called a
@@ -246,9 +255,6 @@ Failed DeclarationRules::incomplete_variable(SyntaxElement id, Type type)
                                       "type needs an explicit size or an "
                                       "initializer");
         incomplete = array->element();
-        if (auto inner = incomplete.as_array(); inner && inner->is_variable())
-            return context.not_yet(id, "ext:clang_vla",
-                                   "an array of variable length arrays");
     }
     return context.ill_formed(id, "basic.def",
                               "variable has incomplete type '{}'", incomplete);
@@ -343,6 +349,9 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
     EnteredScope entered(context, target);
     Restore<bool> qualified(qualified_declarator,
                             static_cast<bool>(qualified_id));
+    /* [ext:clang_vla] what the declarator writes is evaluated where a
+       variable is declared */
+    BoundsCollector bounds(context);
     auto meaning = declarator(parts.declarator, type);
     context.defer_access = false;
     if (!meaning)
@@ -391,6 +400,8 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
         variable_definition(meaning->id, type, specifiers, parts.initializer);
     if (!defined)
         return defined.failure();
+    if (auto written_bounds = bounds.take(context.location(meaning->id)))
+        context.set_written_bounds(*defined, *written_bounds);
     return variable_effects(*defined, meaning->effects);
 }
 
@@ -456,12 +467,12 @@ Checked DeclarationRules::variable_effects(Variable variable,
     if (automatic && !(of_symbol == SymbolAttributes()))
         return no_effects(context, effects);
     if (asked.asks_alignment()) {
-        if (auto array = variable.type().as_array();
-            array && array->is_variable())
-            return context.not_yet(effects.at, "ext:gnu_attributes",
-                                   "an aligned variable length array");
+        /* (a variably sized array's alignment is its element's) */
+        Type aligned = variable.type();
+        while (aligned.is_variably_sized())
+            aligned = aligned.as_array()->element();
         if (Checked checked = strict_enough(
-                context, context.location(effects.at), asked, variable.type());
+                context, context.location(effects.at), asked, aligned);
             !checked)
             return checked;
     }
@@ -1230,9 +1241,9 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     if (main.names(id))
         return context.ill_formed(id, "basic.start.main",
                                   "a variable named 'main' at global scope");
-    /* [ext:clang_vla] a variable length array is an automatic
-       variable's, never initialized: clang's errors */
-    if (auto array = type.as_array(); array && array->is_variable()) {
+    /* [ext:clang_vla] a variably sized array is an automatic variable's,
+       never initialized (but for a bound that folds): clang's errors */
+    if (type.is_variably_sized()) {
         if (!block)
             return context.ill_formed(id, "ext:clang_vla",
                                       "variable length array declaration not "
@@ -1244,13 +1255,27 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         if (constexpr_.kind != ConstexprKind::None)
             return context.not_yet(id, "ext:clang_vla",
                                    "a constexpr variable length array");
-        if (initializer)
-            return context.ill_formed(
-                context.expression(array->variable_bound()).where(),
-                "ext:clang_vla",
-                "variable-sized object may not be "
-                "initialized");
+        if (initializer) {
+            auto array = type.as_array();
+            Optional<uint32_t> folded;
+            if (array->is_variable() && !array->element().is_variably_sized())
+                folded =
+                    folded_bound(context.expression(array->variable_bound()));
+            if (!folded)
+                return context.ill_formed(
+                    bound_of(context, type).where(), "ext:clang_vla",
+                    "variable-sized object may not be initialized");
+            context.warning(context.location(id), "gnu-folding-constant",
+                            "variable length array folded to constant array "
+                            "as an extension");
+            type = context.array_of(array->element(), folded);
+        }
     }
+    /* (a name with linkage of such a type) */
+    if ((!block || extern_) && type.is_variably_modified())
+        return context.not_yet(id, "ext:clang_vla",
+                               "a declaration with linkage of a variably "
+                               "modified type");
     /* [dcl.array]/3: "the bound ... can also be omitted ... if the
        declaration is preceded by a declaration of the same entity that
        specifies the bound ... the omitted bound is taken to be the same

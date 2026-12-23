@@ -286,6 +286,11 @@ class Lowering
                                       uint64_t count, uint64_t size,
                                       bool reverse,
                                       codegen::gen::FunctionBuilder &b);
+    static ElementLoop begin_element_bytes(codegen::gen::Value at,
+                                           codegen::gen::Value first,
+                                           codegen::gen::Value end,
+                                           uint64_t size, bool reverse,
+                                           codegen::gen::FunctionBuilder &b);
     static void end_elements(const ElementLoop &loop,
                              codegen::gen::FunctionBuilder &b);
     void scope(Scope region);
@@ -485,8 +490,14 @@ class Lowering
                                           codegen::gen::FunctionBuilder &b);
     void local_variable(Variable v, codegen::gen::FunctionBuilder &b);
     void automatic_variable(Variable v, codegen::gen::FunctionBuilder &b);
-    void variable_length_array(Variable v, ArrayType array,
-                               codegen::gen::FunctionBuilder &b);
+    void variable_length_array(Variable v, codegen::gen::FunctionBuilder &b);
+    void variable_bound(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value object_bytes(Location at, Type type,
+                                     codegen::gen::FunctionBuilder &b);
+    void construct_elements(Location where, Type type,
+                            Optional<Expression> each, codegen::gen::Value at,
+                            codegen::gen::FunctionBuilder &b);
+    void parameter_bounds(Function f, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value local_slot(Variable v, codegen::gen::Scalar scalar,
                                    codegen::gen::FunctionBuilder &b);
     static uint32_t alignment_in(DataMember member, uint32_t wanted);
@@ -1368,6 +1379,13 @@ class Lowering
         codegen::gen::Value size;
     };
     OwnedArray<SizedParameter> sized_parameters;
+    /* [ext:clang_vla]: each variable bound evaluated, by its expression, and
+       the slot of its value */
+    struct VariableCount {
+        ExpressionIndex bound;
+        codegen::gen::Place count;
+    };
+    OwnedArray<VariableCount> variable_counts;
     /* the bytes of the blocks being lowered: a block's are free again after
        it ([basic.stc.auto]/1), so sibling blocks share them */
     uint64_t block_bytes = 0;

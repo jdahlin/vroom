@@ -6,6 +6,7 @@
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
 #include "../declaration/declarations.h"
+#include "../../context/class-layout.h"
 
 namespace cplusplus::sema2
 {
@@ -33,24 +34,48 @@ Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
     if (auto of_pack = written.sizeof_pack())
         return sizeof_pack(written, of_pack.pack());
     Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
+    /* [ext:clang_vla] a type-id's bounds are evaluated with its size */
+    BoundsCollector bounds(context);
     SyntaxElement keyword;
     SyntaxElement at = written;
     Optional<Type> operand;
     Optional<Expression> measured;
+    bool data_size = false;
+    SyntaxElement type_written, expression_written;
     if (auto of_type = written.of_type()) {
         keyword = of_type.keyword();
-        auto type = DeclarationRules(context).type_id(of_type.type());
+        type_written = of_type.type();
+    } else if (auto of_expression = written.of_expression()) {
+        keyword = of_expression.keyword();
+        expression_written = of_expression.operand();
+    } else {
+        /* [ext:clang_datasizeof]: sizeof's operands */
+        auto of_data = written.datasizeof();
+        data_size = true;
+        keyword = of_data.keyword();
+        if (of_data.operand().is(SyntaxKind::TypeId))
+            type_written = of_data.operand();
+        else
+            expression_written = of_data.operand();
+    }
+    bool alignof_ = keyword.is(StandardKeyword::Alignof);
+    /* [impl.clang]: __alignof__ is mangled apart from alignof */
+    bool vendor = false;
+    if (alignof_) {
+        std::array<char, 32> text{};
+        common::Buffer spelled{};
+        buffer_fixed(&spelled, text.data(), text.size());
+        size_t length = context.spelling(keyword, &spelled);
+        vendor = !spelled.failed && length == 11 &&
+                 !memcmp(text.data(), "__alignof__", 11);
+    }
+    if (type_written) {
+        auto type = DeclarationRules(context).type_id(type_written);
         if (!type)
             return type.failure();
         operand = *type;
     } else {
-        auto of_expression = written.of_expression();
-        keyword = of_expression.keyword();
-        at = of_expression.operand();
-        /* [ext:gnu_alignof_expression] alignof of an expression */
-        if (keyword.keyword() == StandardKeyword::Alignof)
-            return context.not_yet(written, "ext:gnu_alignof_expression",
-                                   "alignof of an expression");
+        at = expression_written;
         auto e = expression(at);
         if (!e)
             return e.failure();
@@ -58,21 +83,59 @@ Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
            ... an lvalue that designates a bit-field" */
         if (designates_bit_field(*e))
             return context.ill_formed(at, "expr.sizeof",
-                                      "invalid application of 'sizeof' to "
-                                      "bit-field");
+                                      "invalid application of '{}' to "
+                                      "bit-field",
+                                      spelled_operator(alignof_));
         operand = e->type();
         measured = *e;
     }
-    return measure(context.location(at), context.location(written),
-                   keyword.keyword() == StandardKeyword::Alignof, *operand,
-                   measured);
+    auto made = measure(context.location(at), context.location(written),
+                        alignof_, *operand, measured, data_size, vendor);
+    /* (no other type's: sizeof(int (*)[n]) evaluates no n) */
+    if (!made || alignof_ || made->kind() != ExpressionKind::VariableSize)
+        return made;
+    /* [ext:clang_vla] the operand of a variably sized type is evaluated */
+    Optional<Expression> before = bounds.take(context.location(written));
+    if (measured && measured->kind() != ExpressionKind::Name)
+        before = context.sequenced(before, *measured);
+    return context.after_bounds(before, *made);
+}
+
+const char *ExpressionRules::spelled_operator(bool alignof_)
+{
+    if (alignof_)
+        return "alignof";
+    return "sizeof";
+}
+
+/* [ext:gnu_alignof_expression]: the alignment the declaration of the
+   variable or member `e` names asks for, else its type's */
+uint32_t ExpressionRules::declared_alignment(Expression e, uint32_t natural)
+{
+    if (e.kind() == ExpressionKind::Name) {
+        auto variable = e.named().as_variable();
+        if (!variable || variable->type().as_reference())
+            return natural;
+        return std::max(natural, variable->symbol_attributes().alignment);
+    }
+    if (e.kind() == ExpressionKind::Member) {
+        DataMember member = e.accessed_member();
+        if (member.type().as_reference())
+            return natural;
+        auto of = member.scope().owner()->as_class();
+        ObjectLayout layout = ClassLayout::member_layout_of(
+            *of, member, {.size = 0, .alignment = natural});
+        return layout.alignment;
+    }
+    return natural;
 }
 
 /* [expr.sizeof]/1, [expr.alignof]/1: the size or alignment of `operand`,
    the type measured (of the expression `measured`, unevaluated) */
 Analysed<Expression> ExpressionRules::measure(Location at, Location written,
                                               bool alignof_, Type operand,
-                                              Optional<Expression> measured)
+                                              Optional<Expression> measured,
+                                              bool data_size, bool vendor)
 {
     const char *spelled = "sizeof";
     const char *label = "expr.sizeof";
@@ -82,10 +145,13 @@ Analysed<Expression> ExpressionRules::measure(Location at, Location written,
     }
     /* [temp.dep.constexpr]/3: of a dependent type, its value at
        instantiation */
+    if (operand.is_instantiation_dependent() && data_size)
+        return context.not_yet(at, "ext:clang_datasizeof",
+                               "__datasizeof of a dependent operand");
     if (operand.is_instantiation_dependent())
         return new (context)
             SizeOf(written, Type::fundamental(context.size_type()), 0, alignof_,
-                   measured, operand);
+                   measured, operand, vendor);
     Type type = operand;
     if (auto reference = type.as_reference())
         type = reference->referred();
@@ -103,6 +169,11 @@ Analysed<Expression> ExpressionRules::measure(Location at, Location written,
         return made.failure();
     if (!type.is_complete())
         return incomplete_operand(at, label, spelled, type);
+    /* [ext:clang_vla] a variably sized array's size is known at run time,
+       its alignment its element's */
+    if (!alignof_ && type.is_variably_sized())
+        return Expression(new (context) VariableSizeNode(
+            written, Type::fundamental(context.size_type()), type));
     auto layout = context.layout(type);
     Type element = type;
     while (auto array = element.as_array())
@@ -114,13 +185,20 @@ Analysed<Expression> ExpressionRules::measure(Location at, Location written,
     if (!layout)
         return context.not_yet(at, label, "the size of an object of this type");
     uint64_t value = layout->size;
-    if (alignof_)
+    if (alignof_) {
         value = layout->alignment;
+        /* (the declaration's own, of an expression that names one) */
+        if (measured)
+            value = declared_alignment(*measured, layout->alignment);
+    }
+    /* [ext:clang_datasizeof] a class's data size ([abi:layout]) */
+    if (auto c = type.as_class(); c && data_size)
+        value = c->data_size();
     if (value > UINT32_MAX)
         return context.not_yet(at, "expr.sizeof", "a size of 4 GiB or more");
-    return new (context)
-        SizeOf(written, Type::fundamental(context.size_type()),
-               static_cast<uint32_t>(value), alignof_, measured, operand);
+    return new (context) SizeOf(written, Type::fundamental(context.size_type()),
+                                static_cast<uint32_t>(value), alignof_,
+                                measured, operand, vendor);
 }
 
 /* clang: "invalid application of 'sizeof' to an incomplete type 'S'", and

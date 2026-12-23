@@ -380,20 +380,22 @@ uint32_t ClassLayout::limited(uint32_t wanted) const
    members have the alignment 1; alignas and aligned make it stricter.
    [impl.clang]: a packed class does not pack a member of a class that is
    no POD for layout and not packed itself */
-ObjectLayout ClassLayout::member_layout(DataMember member,
-                                        ObjectLayout natural) const
+ObjectLayout ClassLayout::member_layout_of(Class of_class, DataMember member,
+                                           ObjectLayout natural)
 {
     ObjectLayout layout = natural;
     SymbolAttributes asked = member.symbol_attributes();
     bool packed = asked.packed;
-    if (c.symbol_attributes().packed) {
+    if (of_class.symbol_attributes().packed) {
         auto of = member.type().as_class();
         packed = packed || !of || of->is_pod_for_layout() ||
                  of->symbol_attributes().packed;
     }
     if (packed)
         layout.alignment = 1;
-    layout.alignment = limited(std::max(layout.alignment, asked.alignment));
+    layout.alignment = std::max(layout.alignment, asked.alignment);
+    if (uint32_t limit = of_class.symbol_attributes().alignment_limit)
+        layout.alignment = std::min(layout.alignment, limit);
     return layout;
 }
 

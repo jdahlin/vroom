@@ -482,12 +482,19 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
                                       "template argument for template type "
                                       "parameter must be a type");
         Analysed<Type> type = Failed{Failure::Diagnosed};
+        /* [ext:clang_vla]: clang's error for a variably modified one */
+        BoundsCollector bounds(context);
         if (argument.is_token())
             type = simple_type_specifier(argument);
         else
             type = type_id(argument);
         if (!type)
             return type.failure();
+        if (type->is_variably_modified())
+            return context.ill_formed(argument, "ext:clang_vla",
+                                      "variably modified type '{}' cannot be "
+                                      "used as a template argument",
+                                      *type);
         out.append(TemplateArgument::of_type(*type));
         return done;
     }

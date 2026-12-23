@@ -381,12 +381,14 @@ struct Storage {
                 StoredType type;
                 ExpressionIndex operand;
             } of;
-            bool alignof_;
-            bool of_expression;
+            bool alignof_ : 1;
+            bool of_expression : 1;
+            /* [ext:gnu_alignof_expression] written __alignof__ */
+            bool vendor : 1;
             /* [expr.sizeof]/5: sizeof...(what), a pack */
-            bool pack = false;
+            bool pack : 1 = false;
             /* ... whose elements are counted, `value` */
-            bool counted = false;
+            bool counted : 1 = false;
         };
         /* Assignment: the object, its new value, and of a compound
            assignment the operator */
@@ -1240,6 +1242,19 @@ struct Storage {
        constructor's place (model/source-location.h); the last of a
        constructor and member counts */
     OwnedArray<BoundInitializer> bound_initializers;
+    /* [ext:clang_vla] the bounds a variable's declarator wrote, and those
+       of a definition's parameters (by their scope), evaluated where the
+       declaration or the function is */
+    struct VariableBounds {
+        DeclarationIndex of;
+        ExpressionIndex bounds;
+    };
+    struct ParameterBounds {
+        ScopeIndex of;
+        ExpressionIndex bounds;
+    };
+    OwnedArray<VariableBounds> variable_bounds;
+    OwnedArray<ParameterBounds> parameter_bounds;
     TypeInterner compound_types;
     WideConstants wide_constants;
     /* what a record of a constant of `type` keeps in its 64 bits, and the

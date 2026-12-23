@@ -83,9 +83,11 @@ Analysed<LambdaRules::Captured> LambdaRules::by_copy(Location at, Type declared,
                                   "incomplete type '{}'",
                                   type);
     if (auto array = type.as_array()) {
+        /* [ext:clang_vla]: clang's error */
         if (array->is_variable())
-            return context.not_yet(at, "ext:clang_vla",
-                                   "a variable length array captured by copy");
+            return context.ill_formed(at, "ext:clang_vla",
+                                      "variable-sized object may not be "
+                                      "initialized");
         /* /15: "(For array members, the array elements are
            direct-initialized in increasing subscript order.)": the object's
            bytes copied */

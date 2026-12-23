@@ -91,7 +91,7 @@ static bool of_object_function(Type t)
 Substituted<Type> Substitution::type(Type pattern)
 {
     if (!pattern.is_instantiation_dependent() && instances.empty() &&
-        bindings.empty() && !outside_of)
+        bindings.empty() && !outside_of && !pattern.is_variably_modified())
         return made(pattern);
     if (pattern.form() == TypeForm::Fundamental)
         return made(pattern);
@@ -163,6 +163,12 @@ Substituted<Type> Substitution::type(Type pattern)
                 return invalid();
             return made(
                 context.array_of(**item, static_cast<uint32_t>((**value).low)));
+        }
+        if (array->is_variable()) {
+            auto bound = variable_bound(array->variable_bound());
+            if (!bound)
+                return bound.failure();
+            return made(context.variable_array_of(**item, *bound));
         }
         if (array->has_bound())
             return made(context.array_of(**item, array->bound()));
@@ -1053,7 +1059,19 @@ Analysed<Expression> Substitution::size_of(Expression pattern)
                                   "a type invalid with the template's "
                                   "arguments");
     return ExpressionRules(context).measure(
-        at, at, pattern.measures_alignment(), *operand, measured);
+        at, at, pattern.measures_alignment(), *operand, measured, false,
+        pattern.spelled_vendor_alignof());
+}
+
+Analysed<Expression> Substitution::variable_bound(ExpressionIndex from)
+{
+    for (const VariableBound &held : variable_bounds)
+        if (held.from == from)
+            return held.to;
+    auto made = expression(context.expression(from));
+    if (made)
+        variable_bounds.append({.from = from, .to = *made});
+    return made;
 }
 
 /* [ext:gnu_statement_expressions]: its statements substituted */
@@ -1429,6 +1447,23 @@ Analysed<Expression> Substitution::of_kind(Expression pattern,
         return type_trait(pattern);
     case ExpressionKind::SizeOf:
         return size_of(pattern);
+    case ExpressionKind::VariableBound: {
+        auto bound = variable_bound(pattern.operand().index());
+        if (!bound)
+            return bound.failure();
+        return Expression(new (context) VariableBoundNode(at, *bound));
+    }
+    case ExpressionKind::VariableSize: {
+        auto measured = type(pattern.measured_type());
+        if (!measured)
+            return measured.failure();
+        if (!*measured)
+            return context.ill_formed(at, "temp.inst",
+                                      "a type invalid with the template's "
+                                      "arguments");
+        return Expression(new (context)
+                              VariableSizeNode(at, pattern.type(), **measured));
+    }
     /* [ext:clang_bit_cast], [ext:gnu_offsetof]: made again */
     case ExpressionKind::BitCast: {
         auto made = expression(pattern.operand());
@@ -3358,6 +3393,12 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
              .constinit_ = variable.is_constinit(),
              .thread_ = variable.thread_storage()});
         rename(variable, instance);
+        if (auto written = context.written_bounds(variable)) {
+            auto bounds = expression(*written);
+            if (!bounds)
+                return bounds.failure();
+            context.set_written_bounds(instance, *bounds);
+        }
         if (Checked aligned = TemplateRules(context).instantiate_alignment(
                 *this, variable, instance, *declared);
             !aligned)

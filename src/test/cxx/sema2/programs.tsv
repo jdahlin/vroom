@@ -97,7 +97,7 @@ alias-declared-after-template-in-inner-namespace	compiles
 alias-defines-class	compiles
 alias-defines-enumeration	compiles
 alias-gnu-attribute	compiles
-alias-of-variably-modified-member-pointer	not-yet	ext:clang_vla
+alias-of-variably-modified-member-pointer	compiles
 alias-pack-dependent-decltype	compiles
 alias-pack-dependent-nested-name	compiles
 alias-template-argument-not-dependent	compiles
@@ -194,7 +194,7 @@ auto-member-beside-template	compiles
 auto-nontype-template-parameter	compiles
 auto-nttp-dependent-argument	compiles
 auto-nttp-qualified-dependent-argument	compiles
-auto-reference-to-variable-length-array	not-yet	expr.sizeof
+auto-reference-to-variable-length-array	compiles
 auto-return-operator-template	compiles
 auto-return-operator	compiles
 auto-return-overloads	compiles
@@ -319,7 +319,7 @@ call-of-objects-and-members-in-templates	compiles
 cast-class-prvalue-reference	compiles
 cast-function-to-reference	compiles
 cast-reference-reinterpret	compiles
-cast-to-variably-modified-type	not-yet	ext:clang_vla
+cast-to-variably-modified-type	compiles
 casts-of-pointers-and-references	compiles
 casts	compiles
 catch-abstract-reference	not-yet	except.pre
@@ -1407,7 +1407,7 @@ gnu-builtin-vector	compiles
 gnu-builtin-virtual-base	compiles
 gnu-cleanup	compiles
 gnu-code-align	compiles
-gnu-complex-arithmetic	not-yet	expr.unary
+gnu-complex-arithmetic	not-yet	ext:clang_datasizeof
 gnu-complex-types	not-yet	ext:gnu_complex
 gnu-conditional-omitted	compiles
 gnu-constructor-destructor	compiles
@@ -1608,7 +1608,7 @@ mangle-conditional-expression	compiles
 mangle-decltype-declval-type-id-arguments	compiles
 mangle-decltype-non-type-template-parameter	compiles
 mangle-decltype-qualified-call-template-id	compiles
-mangle-decltype-sizeof-alignof	not-yet	ext:gnu_alignof_expression
+mangle-decltype-sizeof-alignof	compiles
 mangle-decltype-template-parameter-member-call	compiles
 mangle-decltype-unary-qualified-call	compiles
 mangle-decltype-unnamed-namespace-variable	compiles
@@ -1820,7 +1820,7 @@ new-destructor-use	compiles
 new-from-prvalue-call	compiles
 new-multidimensional-scalar-array	compiles
 new-multidimensional-trivial-class-array	compiles
-new-parenthesized-array-type	not-yet	ext:clang_vla
+new-parenthesized-array-type	compiles
 new-parenthesized-lone-braced-argument	compiles
 new-placement-copy	compiles
 no-unique-address-layout	compiles
@@ -2025,7 +2025,7 @@ old-value-init-scalars	compiles
 old-value-init	compiles
 old-value-type-params	compiles
 old-varargs	compiles
-old-variable-length-array	not-yet	expr.sizeof
+old-variable-length-array	compiles
 old-virtual	compiles
 old-void-expression	compiles
 opaque-enum	not-yet	dcl.enum
@@ -2601,7 +2601,7 @@ sibling-calls	compiles
 sizeof-contexts	not-yet	ext:gnu_complex
 sizeof-default-argument	compiles
 sizeof-expressions	compiles
-sizeof-extensions	not-yet	ext:gnu_alignof_expression
+sizeof-extensions	compiles
 sizeof-flexible-array	compiles
 sizeof-templates	compiles
 sizeof-types	compiles
@@ -3210,7 +3210,7 @@ value-init-aggregate-mixed-members	compiles
 value-init-base-with-assignment	compiles
 value-initialization	compiles
 value-initialized-member-pointer	compiles
-variable-length-array	not-yet	expr.sizeof
+variable-length-array	compiles
 variable-partial-dependent-value	compiles
 variable-partial-extern	compiles
 variable-partial-specialization-after-other-use	compiles
@@ -3227,7 +3227,7 @@ variable-template-function-object-call	compiles
 variable-template-packs	compiles
 variable-template-partial	compiles
 variable-template-qualified-partial	compiles
-variable-template-specialization-auto	not-yet	expr.sizeof
+variable-template-specialization-auto	compiles
 variable-template-specializations	compiles
 variable-template-type-constraint-pack	compiles
 variable-template-type-constraint-requires	compiles
@@ -3380,7 +3380,7 @@ vir-direct-vector-shuffle	compiles
 vir-direct-vectors	compiles
 vir-direct-virtual-base-pointer	compiles
 vir-direct-virtual-calls	compiles
-vir-direct-vla	not-yet	ext:gnu_attributes
+vir-direct-vla	compiles
 vir-direct-void-comma	compiles
 vir-direct-volatile-wide-assign	compiles
 vir-direct-wide-arithmetic	compiles
@@ -3410,8 +3410,8 @@ virtual-operator	compiles
 virtual-override-less-cv-qualified-return	compiles
 virtual-thunks	compiles
 visibility-explicit-instantiation	compiles
-vla-parameter	not-yet	ext:clang_vla
-vla-type-ids	not-yet	ext:clang_vla
+vla-parameter	compiles
+vla-type-ids	compiles
 void-t-detection	compiles
 volatile-vector-local	not-yet	ext:gnu_vector_size
 wide-thread-local	compiles

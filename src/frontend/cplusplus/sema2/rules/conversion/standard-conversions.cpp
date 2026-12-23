@@ -201,8 +201,17 @@ Optional<bool> qualification_convertible(Type from, Type to)
                 break;
             if (from == to)
                 return true;
-            if (a->is_variable() || b->is_variable() ||
-                a->has_dependent_bound() || b->has_dependent_bound())
+            /* [ext:clang_vla]: run-time bounds are the same ones written
+               once */
+            if (a->is_variable() || b->is_variable()) {
+                if (!a->is_variable() || !b->is_variable() ||
+                    !(a->variable_bound() == b->variable_bound()))
+                    return false;
+                from = a->element();
+                to = b->element();
+                continue;
+            }
+            if (a->has_dependent_bound() || b->has_dependent_bound())
                 return none_value;
             if (b->has_bound() && (!a->has_bound() || a->bound() != b->bound()))
                 return false;

@@ -14,8 +14,11 @@ namespace cplusplus::sema2
    [basic.type.qualifier]/3) */
 static bool same_bound_or_unknown(ArrayType a, ArrayType b)
 {
-    if (a.is_variable() || b.is_variable() || a.has_dependent_bound() ||
-        b.has_dependent_bound())
+    /* [ext:clang_vla]: run-time bounds are the same ones written once */
+    if (a.is_variable() || b.is_variable())
+        return a.is_variable() && b.is_variable() &&
+               a.variable_bound() == b.variable_bound();
+    if (a.has_dependent_bound() || b.has_dependent_bound())
         return false;
     return !a.has_bound() || !b.has_bound() || a.bound() == b.bound();
 }

@@ -48,6 +48,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::OffsetOf:
     case ExpressionKind::Constant:
     case ExpressionKind::SizeOf:
+    case ExpressionKind::VariableSize:
     case ExpressionKind::TemplateParameterValue:
     case ExpressionKind::UnresolvedName:
     case ExpressionKind::Caught:
@@ -94,6 +95,7 @@ template <class Record> ExpressionShape<Record> expression_shape(Record &record)
     case ExpressionKind::BitCast:
     case ExpressionKind::PostIncrement:
     case ExpressionKind::DynamicCast:
+    case ExpressionKind::VariableBound:
         shape.field(p.unary.glvalue);
         break;
     case ExpressionKind::Unary:

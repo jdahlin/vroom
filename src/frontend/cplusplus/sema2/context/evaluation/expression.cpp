@@ -387,6 +387,13 @@ Evaluated Evaluator::node(Expression e)
     if (e.type().as_vector())
         return vector_value(e);
     switch (e.kind()) {
+    /* [ext:clang_vla]: a bound's effects; a variably sized type's size is no
+       constant expression */
+    case ExpressionKind::VariableBound:
+        return discard(e.operand());
+    case ExpressionKind::VariableSize:
+        return stated(e, "a variable length array's size is not a "
+                         "constant expression");
     case ExpressionKind::LvalueToRvalue: {
         Type type = e.type();
         if (type.as_class())

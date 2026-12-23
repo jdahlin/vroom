@@ -56,7 +56,17 @@ class ClassLayout
     bool is_placed(Class v) const;
     bool place_members();
     uint32_t limited(uint32_t wanted) const;
-    ObjectLayout member_layout(DataMember member, ObjectLayout natural) const;
+    ObjectLayout member_layout(DataMember member, ObjectLayout natural) const
+    {
+        return member_layout_of(c, member, natural);
+    }
+
+  public:
+    /* ... of a member of `of` */
+    static ObjectLayout member_layout_of(Class of, DataMember member,
+                                         ObjectLayout natural);
+
+  private:
     bool place_member(DataMember member);
     void place_overlapping(DataMember member, ObjectLayout layout);
     /* a bit-field to place: what its type and its attributes ask */

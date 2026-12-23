@@ -1795,6 +1795,8 @@ Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
     /* (its statements' expressions were each checked) */
     case ExpressionKind::StatementExpression:
     case ExpressionKind::LabelAddress:
+    case ExpressionKind::VariableBound:
+    case ExpressionKind::VariableSize:
         return none_value;
     case ExpressionKind::Literal:
     case ExpressionKind::TypeTrait:

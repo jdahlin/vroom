@@ -341,6 +341,8 @@ class DeclarationRules
     /* [dcl.type.decltype]/1 */
     Type decltype_of(Expression e);
     /* (placeholder: a trailing-return-type may have one) */
+    /* [ext:clang_vla] the number of elements a variable bound folds to */
+    Optional<uint32_t> folded_bound(Expression bound);
     Analysed<Type> type_id(SyntaxElement written, bool placeholder = false);
     /* [temp.arg]: the template-arguments `written` (of
        template_argument_items) for `of`'s parameters, appended to `out`

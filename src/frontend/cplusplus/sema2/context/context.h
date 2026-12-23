@@ -362,6 +362,25 @@ class Context : public Diagnostics
         uint32_t first_label_address = 0;
     };
     Coroutine coroutine;
+    /* [ext:clang_vla] the variably sized types written since a collector
+       began: their bounds are evaluated where the types are written */
+    struct WrittenBounds {
+        bool collecting = false;
+        OwnedArray<Type> written;
+    };
+    WrittenBounds vla;
+    /* ... `later` after `first`, either may be none */
+    Optional<Expression> sequenced(Optional<Expression> first,
+                                   Optional<Expression> later);
+    /* ... the value `bounds` (when there are any) before `value` */
+    Expression after_bounds(Optional<Expression> bounds, Expression value);
+    /* [ext:clang_vla] the bounds a variable's declarator wrote, evaluated
+       where it is declared, and those of a definition's parameters,
+       evaluated on entry (by their function parameter scope) */
+    void set_written_bounds(Variable variable, Expression bounds);
+    void add_parameter_bounds(Scope parameters, Expression bounds);
+    Optional<Expression> written_bounds(Variable variable) const;
+    Optional<Expression> parameter_bounds(Scope parameters) const;
     /* [ext:gnu_labels_as_values]: each && of the functions being analysed */
     OwnedArray<Location> label_addresses;
     /* [basic.lookup.unqual]/10: while a friend's qualified declarator is
@@ -1503,7 +1522,8 @@ class FunctionScope
                     {.first_label_address = context.label_addresses.size()}),
           jumps(context.first_jump, context.pending_jumps.size()),
           labels(context.first_label, context.function_labels.size()),
-          entered(context), untyped(context.typename_implied, false)
+          entered(context), untyped(context.typename_implied, false),
+          uncollected(context.vla.collecting, false)
     {
         context.enter_function(return_type, parameters, written, function);
         context.function_ = function;
@@ -1528,6 +1548,8 @@ class FunctionScope
     Context &entered;
     /* [temp.res]/5: a body's statements imply no typename */
     Restore<bool> untyped;
+    /* (its parameters' bounds are its declarator's) */
+    Restore<bool> uncollected;
 };
 
 /* while it lives, analysis is in no function (an unrelated context,
@@ -1583,6 +1605,33 @@ class DeclaratorScope
     Restore<Optional<Function>> function_;
     Restore<Optional<Class>> class_;
     Restore<Optional<Type>> object;
+};
+
+/* [ext:clang_vla] while it lives, variable length arrays may be written:
+   `take` is the evaluation of the bounds written since it began, those not
+   taken are dropped */
+class BoundsCollector
+{
+  public:
+    explicit BoundsCollector(Context &context)
+        : context(context), collecting(context.vla.collecting, true),
+          mark(context.vla.written.size())
+    {
+    }
+    ~BoundsCollector()
+    {
+        context.vla.written.resize(mark);
+    }
+    BoundsCollector(const BoundsCollector &) = delete;
+    BoundsCollector &operator=(const BoundsCollector &) = delete;
+    /* the bounds written since it began or since the last take, evaluated
+       outermost first: none if none */
+    Optional<Expression> take(Location at);
+
+  private:
+    Context &context;
+    Restore<bool> collecting;
+    uint32_t mark;
 };
 
 /* [basic.scope.block]/1: while it lives, analysis is in a new block scope */

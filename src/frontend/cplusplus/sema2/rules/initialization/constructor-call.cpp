@@ -891,7 +891,8 @@ InitializationRules::default_initialize(SyntaxElement written, Location at,
     auto element = default_initialize(written, at, array->element());
     if (!element || !*element)
         return element;
-    if (!array->has_bound())
+    /* (a variably sized array's is each element's too) */
+    if (!array->has_bound() && !array->is_variable())
         return context.not_yet(at, "dcl.init",
                                "default-initialization of this array");
     ScratchFrame<Expression> elements(context.scratch);

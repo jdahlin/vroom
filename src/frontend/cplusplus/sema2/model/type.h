@@ -350,6 +350,12 @@ class Type
     bool is_decltype_auto() const;
     /* whether either placeholder is in the type */
     bool has_placeholder() const;
+    /* [ext:clang_vla] an array of a run-time bound, or one of such arrays:
+       its size is known only at run time */
+    bool is_variably_sized() const;
+    /* [ext:clang_vla] a variably modified type: variably sized, or a
+       pointer, reference, pointer to member or array of one */
+    bool is_variably_modified() const;
     /* [basic.fundamental]: the fundamental type `which` */
     static constexpr Type fundamental(FundamentalType which)
     {

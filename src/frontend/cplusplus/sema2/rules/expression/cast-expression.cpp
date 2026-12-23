@@ -350,18 +350,33 @@ Analysed<Expression> ExpressionRules::class_cast(Location at, Type to, Class c,
         .construct({}, at, c, arguments);
 }
 
+/* [ext:clang_vla]: `made` after the bounds its type-id wrote */
+Analysed<Expression> ExpressionRules::with_bounds(Optional<Expression> bounds,
+                                                  Analysed<Expression> made)
+{
+    if (!made || !bounds)
+        return made;
+    return context.after_bounds(bounds, *made);
+}
+
 /* [expr.cast]/1: "The result of the expression (T) cast-expression is of
    type T" */
 Analysed<Expression> ExpressionRules::cast_notation(CastNotation written)
 {
     auto cast = written.cast();
+    /* [ext:clang_vla]: the type-id's bounds are evaluated with the cast */
+    BoundsCollector bounds(context);
     auto to = DeclarationRules(context).type_id(cast.type());
     if (!to)
         return also(to.failure(), cast.operand());
+    Optional<Expression> written_bounds =
+        bounds.take(context.location(cast.type()));
     auto operand = operand_of_target(cast.operand());
     if (!operand)
         return operand.failure();
-    return explicit_conversion(written, *to, *operand, WrittenCast::Notation);
+    return with_bounds(
+        written_bounds,
+        explicit_conversion(written, *to, *operand, WrittenCast::Notation));
 }
 
 /* [expr.static.cast]/1: "The result of the expression static_cast<T>(v)
@@ -380,16 +395,20 @@ ExpressionRules::named_cast(PostfixOperation at,
     else if (keyword.is(StandardKeyword::DynamicCast))
         kinds = WrittenCast::Dynamic;
     /* [temp.res]/5: the type-id alone, not the operand */
+    BoundsCollector bounds(context);
     auto to = [&] {
         Restore<bool> implied(context.typename_implied, true);
         return DeclarationRules(context).type_id(written.type_id());
     }();
     if (!to)
         return also(to.failure(), written.operand());
+    Optional<Expression> written_bounds =
+        bounds.take(context.location(written.type_id()));
     auto operand = operand_of_target(written.operand());
     if (!operand)
         return operand.failure();
-    return explicit_conversion(at, *to, *operand, kinds);
+    return with_bounds(written_bounds,
+                       explicit_conversion(at, *to, *operand, kinds));
 }
 
 /* whether `here` is within a template-declaration ([temp.res]) */

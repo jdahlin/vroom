@@ -59,7 +59,8 @@ Expression Expression::operand() const
         record.kind == ExpressionKind::BitCast ||
         record.kind == ExpressionKind::PostIncrement ||
         record.kind == ExpressionKind::DynamicCast ||
-        record.kind == ExpressionKind::Indirection)
+        record.kind == ExpressionKind::Indirection ||
+        record.kind == ExpressionKind::VariableBound)
         return {*home, record.payload.unary.glvalue};
     if (record.kind == ExpressionKind::Unary)
         return {*home, record.payload.unary_operation.operand};
@@ -1198,6 +1199,11 @@ Optional<Scope> Function::parameter_scope() const
     return handle<Scope>(*home, record().parameter_scope);
 }
 
+Optional<Scope> Function::declarator_scope() const
+{
+    return handle<Scope>(*home, record().definition_parameters.scope);
+}
+
 Parameter ParameterList::Iterator::operator*() const
 {
     const ParameterRecord &stored = home->parameters[at];
@@ -1809,6 +1815,11 @@ bool Expression::through_arrow() const
     return home->expressions[slot].of(ExpressionKind::Member).member.arrow;
 }
 
+bool Expression::spelled_vendor_alignof() const
+{
+    return home->expressions[slot].of(ExpressionKind::SizeOf).measured.vendor;
+}
+
 bool Expression::measures_alignment() const
 {
     return home->expressions[slot].of(ExpressionKind::SizeOf).measured.alignof_;
@@ -1849,7 +1860,7 @@ Label Expression::label() const
 Type Expression::measured_type() const
 {
     const Storage::ExpressionRecord::Measured &measured =
-        home->expressions[slot].of(ExpressionKind::SizeOf).measured;
+        home->expressions[slot].of(kind()).measured;
     if (measured.of_expression)
         return Expression(*home, measured.of.operand).type();
     return Type::bound(*home, measured.of.type);
@@ -3545,6 +3556,38 @@ bool Type::has_placeholder() const
         return member->member_type().has_placeholder();
     auto function = as_function_type();
     return function && function->return_type().has_placeholder();
+}
+
+bool Type::is_variably_sized() const
+{
+    Type t = *this;
+    while (auto array = t.as_array()) {
+        if (array->is_variable())
+            return true;
+        t = array->element();
+    }
+    return false;
+}
+
+bool Type::is_variably_modified() const
+{
+    Type t = *this;
+    for (;;) {
+        if (t.is_variably_sized())
+            return true;
+        if (auto array = t.as_array())
+            t = array->element();
+        else if (auto pointer = t.as_pointer())
+            t = pointer->pointee();
+        else if (auto reference = t.as_reference())
+            t = reference->referred();
+        else if (auto member = t.as_member_pointer())
+            t = member->member_type();
+        else if (auto function = t.as_function_type())
+            t = function->return_type();
+        else
+            return false;
+    }
 }
 
 bool Type::is_dependent() const

@@ -242,7 +242,8 @@ class ExpressionRules
 
     /* the size or alignment of `operand` (of the expression `measured`) */
     Analysed<Expression> measure(Location at, Location written, bool alignof_,
-                                 Type operand, Optional<Expression> measured);
+                                 Type operand, Optional<Expression> measured,
+                                 bool data_size = false, bool vendor = false);
 
   private:
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
@@ -311,6 +312,10 @@ class ExpressionRules
                                              WrittenCast kinds);
     /* [expr.sizeof], [expr.alignof] */
     Analysed<Expression> size_or_alignment(UnaryOperation written);
+    static const char *spelled_operator(bool alignof_);
+    Analysed<Expression> with_bounds(Optional<Expression> bounds,
+                                     Analysed<Expression> made);
+    uint32_t declared_alignment(Expression e, uint32_t natural);
     [[gnu::cold, gnu::noinline]] Failed incomplete_operand(Location at,
                                                            const char *label,
                                                            const char *spelled,

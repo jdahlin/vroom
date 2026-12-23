@@ -499,7 +499,7 @@ SemaCXX/type-traits.cpp	not-yet	dcl.attr.grammar
 SemaCXX/typeid-requires-typeinfo.cpp	agree
 SemaCXX/typo-correction.cpp	not-yet	dcl.meaning
 SemaCXX/undefined-partial-specialization.cpp	agree
-SemaCXX/uninitialized.cpp	not-yet	ext:gnu_alignof_expression
+SemaCXX/uninitialized.cpp	agree
 SemaCXX/unsafe-buffer-usage-diag-type.cpp	agree
 SemaCXX/using-if-exists.cpp	not-yet	namespace.udecl
 SemaCXX/vector.cpp	not-yet	ext:gnu_vector_size
@@ -533,7 +533,7 @@ SemaCXX/warn-unsafe-buffer-usage-fixits-array-inits-ptr.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-assign-to-array-subscr-on-ptr.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-attributes-spelling.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-deref-simple-ptr-arith.cpp	agree
-SemaCXX/warn-unsafe-buffer-usage-fixits-local-var-array.cpp	not-yet	ext:clang_vla
+SemaCXX/warn-unsafe-buffer-usage-fixits-local-var-array.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-local-var-span-cv-qualifiers.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-local-var-span.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-multi-parm-span.cpp	not-yet	ext:clang_blocks
@@ -636,7 +636,7 @@ SemaTemplate/dependent-expr.cpp	not-yet	class.base.init
 SemaTemplate/dependent-friend-constraints.cpp	not-yet	temp.friend
 SemaTemplate/diagnose-enable-if-t.cpp	agree
 SemaTemplate/explicit-instantiation-cxx20.cpp	agree
-SemaTemplate/fun-template-def.cpp	not-yet	ext:gnu_alignof_expression
+SemaTemplate/fun-template-def.cpp	not-yet	temp.param
 SemaTemplate/generic-lambda.cpp	not-yet	dcl.spec.auto
 SemaTemplate/gh57362.cpp	agree
 SemaTemplate/gh57943.cpp	agree
@@ -774,7 +774,7 @@ src/test/cxx/sema/gram/enum.udecl-dependent.cpp	agree
 src/test/cxx/sema/gram/enum.udecl-enumerators.cpp	not-yet	namespace.udecl
 src/test/cxx/sema/gram/enum.udecl-scopes.cpp	agree
 src/test/cxx/sema/gram/enum.udecl-typedef-name.cpp	agree
-src/test/cxx/sema/gram/expr.alignof-variable.cpp	not-yet	ext:gnu_alignof_expression
+src/test/cxx/sema/gram/expr.alignof-variable.cpp	agree
 src/test/cxx/sema/gram/expr.const-address-of-call-opaque-array.cpp	agree
 src/test/cxx/sema/gram/expr.const-allocation-leak.ill-formed.cpp	not-yet	expr.const
 src/test/cxx/sema/gram/expr.const-array-bound-consteval-lambda.cpp	agree
@@ -876,11 +876,11 @@ src/test/cxx/sema/gram/expr.new-aligned-allocation.cpp	agree
 src/test/cxx/sema/gram/expr.new.placeholder.cpp	agree
 src/test/cxx/sema/gram/expr.prim.id.qual-pseudo-destructor-alias-template.cpp	not-yet	basic.lookup.qual
 src/test/cxx/sema/gram/expr.ref-static-member-inactive-union.cpp	agree
-src/test/cxx/sema/gram/expr.sizeof.ill-formed.cpp	not-yet	ext:gnu_alignof_expression
+src/test/cxx/sema/gram/expr.sizeof.ill-formed.cpp	agree
 src/test/cxx/sema/gram/expr.static.cast-enum-range.cpp	agree
 src/test/cxx/sema/gram/expr.typeid-incomplete-type-info.cpp	agree
 src/test/cxx/sema/gram/expr.typeid.nested-noexcept.cpp	agree
-src/test/cxx/sema/gram/expr.unary.noexcept.variable-length-array.cpp	not-yet	expr.sizeof
+src/test/cxx/sema/gram/expr.unary.noexcept.variable-length-array.cpp	agree
 src/test/cxx/sema/gram/ext.clang-stdc-bits.cpp	not-yet	expr.call
 src/test/cxx/sema/gram/ext.clang.is-trivial-deleted-default.cpp	agree
 src/test/cxx/sema/gram/ext.gnu-asm.cpp	agree

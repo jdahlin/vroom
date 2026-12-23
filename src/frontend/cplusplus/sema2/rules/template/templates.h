@@ -813,6 +813,14 @@ class Substitution
         Expression from, to;
     };
     Optional<SharedOperand> shared;
+    /* [ext:clang_vla] each variable bound of the pattern, substituted once,
+       so that the types and sizes of one instance share it */
+    struct VariableBound {
+        ExpressionIndex from;
+        Expression to;
+    };
+    OwnedArray<VariableBound> variable_bounds;
+    Analysed<Expression> variable_bound(ExpressionIndex from);
     struct PackBinding {
         Declaration from;
         uint32_t first = 0;
