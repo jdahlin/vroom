@@ -2139,6 +2139,12 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
        static member (even if not explicitly declared static)", and any
        deallocation function */
     static_ = static_ || context.name(id).is_allocation();
+    if (Checked checked = explicit_object_member(
+            meaning, static_, static_cast<bool>(virtuals.virtual_));
+        !checked) {
+        context.drop_parameters(meaning.parameters);
+        return checked.failure();
+    }
     /* [dcl.fct.spec]/2: "The virtual specifier shall be used only in the
        initial declaration of a non-static class member function"; of a
        constructor, clang's "constructor cannot be declared 'virtual'" */

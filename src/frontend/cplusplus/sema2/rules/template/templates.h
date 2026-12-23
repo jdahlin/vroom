@@ -614,6 +614,12 @@ class TemplateRules
     Analysed<bool>
     obligations_hold(Template of, const ScratchFrame<Deduced> &deduced,
                      CheckedSpan<const TemplateArgument> arguments);
+    /* [temp.deduct.call]/10: each argument of a parameter of a
+       non-dependent type converts to it */
+    Analysed<bool>
+    non_dependent_convert(Template of,
+                          const ScratchFrame<Expression> &arguments);
+    Analysed<bool> converts_by_user(Type from, Type to);
     /* [temp.deduct]/5: `deduced` completed from the defaults, then
        substituted into `of`'s declaration */
     Analysed<Optional<Function>>

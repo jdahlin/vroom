@@ -141,9 +141,10 @@ Substitution::still_dependent(Expression pattern,
             dependent = waits(target->type());
     }
     Type result = pattern.type();
-    if (pattern.dependent_form() == DependentForm::Cast ||
-        pattern.dependent_form() == DependentForm::Construct ||
-        pattern.dependent_form() == DependentForm::Initialize) {
+    if ((pattern.dependent_form() == DependentForm::Cast ||
+         pattern.dependent_form() == DependentForm::Construct ||
+         pattern.dependent_form() == DependentForm::Initialize) &&
+        !pattern.is_decay_copy()) {
         auto to = type(result);
         if (!to)
             return to.failure();
@@ -214,7 +215,7 @@ Substitution::dependent(Expression pattern,
         return expressions.conditional_values(at, at, operands[0], operands[1],
                                               operands[2]);
     case DependentForm::Subscript:
-        return expressions.subscript_values(at, operands[0], operands[1]);
+        return expressions.subscripts_values(at, operands);
     case DependentForm::AddressOf:
         /* [over.over]/1: the address of an overload set waits for its
            target */
@@ -264,6 +265,11 @@ Substitution::dependent(Expression pattern,
         /* [dcl.init]/17.6.2, /16.3: T(args) direct-initialized */
         auto written =
             static_cast<DependentConstruct>(pattern.dependent_operator());
+        if (written == DependentConstruct::DecayCopy ||
+            written == DependentConstruct::BracedDecayCopy)
+            return ExpressionRules(context).decay_copy(
+                at, operands[0],
+                written == DependentConstruct::BracedDecayCopy);
         auto destination_substituted = type(pattern.type());
         if (!destination_substituted)
             return destination_substituted.failure();

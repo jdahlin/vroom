@@ -28,16 +28,23 @@ bool OverloadResolution::viable_by_count(Function f) const
     if (!f.satisfied().value_or(true))
         return false;
     ParameterList parameters = f.parameters();
+    uint32_t given = arguments.size() + explicit_object(f);
     uint32_t count = parameters.size() + object_operand(f);
-    if (arguments.size() <= count &&
-        arguments.size() >= parameters.required() + object_operand(f))
+    if (given <= count && given >= parameters.required() + object_operand(f))
         return true;
-    return parameters.variadic() && count < arguments.size();
+    return parameters.variadic() && count < given;
+}
+
+uint32_t OverloadResolution::explicit_object(Function f) const
+{
+    if (object && f.has_explicit_object())
+        return 1;
+    return 0;
 }
 
 uint32_t OverloadResolution::object_operand(Function f) const
 {
-    if (operator_form && f.member_of() && !f.is_static_member())
+    if (operator_form && f.is_called_on_object() && !f.has_explicit_object())
         return 1;
     return 0;
 }
@@ -127,7 +134,8 @@ void OverloadResolution::count_note(Function f)
     if (arguments.size() == 1)
         were = "was";
     /* (one named parameter is named) */
-    if (parameters.size() == 1 && !parameters.variadic()) {
+    uint32_t before = explicit_object(f);
+    if (parameters.size() == 1 && !parameters.variadic() && !before) {
         Parameter only = *parameters.begin();
         if (only.name && arguments.empty()) {
             context.note(f.where(),
@@ -144,7 +152,7 @@ void OverloadResolution::count_note(Function f)
             return;
         }
     }
-    if (parameters.required() == 1 && parameters.size() > 1 &&
+    if (parameters.required() == 1 && parameters.size() > 1 && !before &&
         !parameters.variadic() && arguments.empty()) {
         if (Optional<Name> only = (*parameters.begin()).name) {
             context.note(f.where(),
@@ -154,9 +162,10 @@ void OverloadResolution::count_note(Function f)
             return;
         }
     }
-    ModelInteger required{.value = parameters.size(), .is_signed = false};
+    ModelInteger required{.value = parameters.size() - before,
+                          .is_signed = false};
     const char *at_least = "";
-    uint32_t given = arguments.size() - object_operand(f);
+    uint32_t given = arguments.size() - object_operand(f) + before;
     bool fewer = given < parameters.required();
     if (parameters.variadic() ||
         (fewer && parameters.required() < parameters.size()))
@@ -164,7 +173,7 @@ void OverloadResolution::count_note(Function f)
     else if (parameters.required() < parameters.size())
         at_least = "at most ";
     if (fewer)
-        required.value = parameters.required();
+        required.value = parameters.required() - before;
     const char *noun = "arguments";
     if (required.value == 1)
         noun = "argument";
@@ -185,7 +194,8 @@ void OverloadResolution::conversion_note(
            ConversionSequence::Form::Bad)
         i++;
     Optional<Expression> implied = object_of(c);
-    if (implied && i == 0) {
+    uint32_t before = explicit_object(f);
+    if (implied && i == 0 && !before) {
         CvQualifiers missing = implied->type().qualifiers();
         CvQualifiers declared = f.object_qualifiers();
         missing.const_ = missing.const_ && !declared.const_;
@@ -210,14 +220,24 @@ void OverloadResolution::conversion_note(
        of the parameters) */
     uint32_t argument = operand_of(c, i);
     uint32_t parameter_index = i - object_operand(f);
-    if (object)
-        argument--;
-    if (object)
+    if (object && !before)
         parameter_index--;
+    Optional<Expression> given = object;
+    if (object && argument)
+        given = arguments[argument - 1];
+    else if (!object)
+        given = arguments[argument];
     ParameterList::Iterator parameter =
         std::ranges::next(f.parameters().begin(), parameter_index);
     /* (an English ordinal, as clang's %ordinal) */
-    uint32_t n = parameter_index + 1;
+    if (before && !parameter_index) {
+        context.note(f.where(),
+                     "candidate {} not viable: no known conversion from '{}' "
+                     "to '{}' for object argument",
+                     candidate_kind(), given->type(), (*parameter).type);
+        return;
+    }
+    uint32_t n = parameter_index + 1 - before;
     const char *suffix = "th";
     if (n % 100 < 11 || n % 100 > 13) {
         if (n % 10 == 1)
@@ -230,7 +250,7 @@ void OverloadResolution::conversion_note(
     ModelInteger ordinal{.value = n, .is_signed = false};
     /* (clang: a reference to the argument's class less qualified than
        the argument) */
-    Type from = arguments[argument].type();
+    Type from = given->type();
     if (auto reference = (*parameter).type.as_reference()) {
         Type referred = reference->referred();
         CvQualifiers lost = from.qualifiers();
@@ -248,8 +268,7 @@ void OverloadResolution::conversion_note(
     context.note(f.where(),
                  "candidate {} not viable: no known conversion from "
                  "'{}' to '{}' for {}{} argument",
-                 candidate_kind(), arguments[argument].type(),
-                 (*parameter).type, ordinal, suffix);
+                 candidate_kind(), from, (*parameter).type, ordinal, suffix);
 }
 
 /* [expr.ass]/1: = and the compound assignment operators (clang names the
@@ -427,9 +446,10 @@ bool OverloadResolution::better(
     if (t1) {
         TemplateRules templates(context);
         bool reversed = first.reversed != second.reversed;
-        if (templates.more_specialized(*t1, *t2, arguments.size(), reversed))
+        uint32_t count = arguments.size() + explicit_object(first.function);
+        if (templates.more_specialized(*t1, *t2, count, reversed))
             return true;
-        if (templates.more_specialized(*t2, *t1, arguments.size(), reversed))
+        if (templates.more_specialized(*t2, *t1, count, reversed))
             return false;
     }
     /* /2.6: "F1 and F2 are non-template functions with the same
@@ -957,7 +977,8 @@ Checked OverloadResolution::append_sequences(
     const Candidate &c, ScratchFrame<ConversionSequence> &sequences)
 {
     Function f = c.function;
-    if (object)
+    uint32_t before = explicit_object(f);
+    if (object && !before)
         sequences.append(ranking.implicit_object(*object, f, c.introduction));
     uint32_t row = sequences.size();
     uint32_t i = object_operand(f);
@@ -965,6 +986,14 @@ Checked OverloadResolution::append_sequences(
         sequences.append(ranking.implicit_object(arguments[operand_of(c, 0)], f,
                                                  c.introduction));
     for (Parameter parameter : f.parameters()) {
+        if (before) {
+            auto sequence = ranking.implicit(*object, parameter.type);
+            if (!sequence)
+                return sequence.failure();
+            sequences.append(*sequence);
+            before = 0;
+            continue;
+        }
         /* (the rest are default arguments) */
         if (i == arguments.size())
             break;
@@ -1034,10 +1063,11 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
     if (!viable_count && !operator_form && object && candidates.size() == 1 &&
         closing && !name.is_operator()) {
         ParameterList parameters = candidates[0].function.parameters();
+        uint32_t before = explicit_object(candidates[0].function);
         if (Checked counted = count_matches(
                 context, *closing, arguments.size(), *written_arguments,
-                parameters.required(), parameters.size(), parameters.variadic(),
-                candidates[0].function);
+                parameters.required() - before, parameters.size() - before,
+                parameters.variadic(), candidates[0].function);
             !counted)
             return counted.failure();
     }
@@ -1059,7 +1089,8 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
         (!object || candidates.size() == 1) &&
         !EnableIfRules::has_conditions(viable(0).function)) {
         Function only = viable(0).function;
-        if (object &&
+        uint32_t before = explicit_object(only);
+        if (object && !before &&
             ranking.implicit_object(*object, only, viable(0).introduction)
                     .form == ConversionSequence::Form::Bad)
             return object_not_bound(only);
@@ -1067,6 +1098,10 @@ OverloadResolution::choose(ScratchFrame<ConversionSequence> &sequences)
            element, which initializing it (brace elision) would not ask for */
         uint32_t position = 0;
         for (Parameter declared_as : only.parameters()) {
+            if (before) {
+                before = 0;
+                continue;
+            }
             Type declared = declared_as.type;
             if (position == arguments.size())
                 break;

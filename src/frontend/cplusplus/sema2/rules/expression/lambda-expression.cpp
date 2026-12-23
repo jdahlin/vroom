@@ -351,7 +351,20 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         }
     }
     /* [expr.prim.lambda.closure]/4 (a static one's has no object) */
-    list.object_cv = {.const_ = !specifiers.mutable_ && !specifiers.static_};
+    /* P0847R7: `[](this auto self)` has its object as a parameter */
+    ParameterList of_call = context.parameter_list(list);
+    bool explicit_object =
+        !of_call.empty() && (*of_call.begin()).explicit_object;
+    if (explicit_object && closure.has_lambda_capture())
+        return context.not_yet(written, "expr.prim.lambda.closure",
+                               "a lambda with captures and an explicit object "
+                               "parameter");
+    if (explicit_object && (specifiers.mutable_ || specifiers.static_))
+        return context.ill_formed(written, "expr.prim.lambda.general",
+                                  "a lambda with an explicit object parameter "
+                                  "cannot be mutable or static");
+    list.object_cv = {.const_ = !specifiers.mutable_ && !specifiers.static_ &&
+                                !explicit_object};
     TemplateConstraints constraints;
     if (Checked checked = operator_constraints(written, lambda, auto_,
                                                parameters, list, constraints);

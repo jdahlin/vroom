@@ -500,6 +500,8 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
                                                              SyntaxElement type,
                                                              SyntaxElement list)
 {
+    if (type.is(StandardKeyword::Auto))
+        return decay_copy(at, list, true);
     auto to = DeclarationRules(context).converted_type(type);
     if (!to)
         return also(to.failure(), list);
@@ -532,6 +534,59 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
     if (made)
         context.braced(*made, count);
     return made;
+}
+
+/* P0849R8 (C++23's [expr.type.conv]/1): auto(x) and auto{x}, of the type
+   deduced for `auto t(x);` */
+Analysed<Expression>
+ExpressionRules::decay_copy(SyntaxElement at, SyntaxElement list, bool braced)
+{
+    if (!context.has(LanguageFeature::DecayCopy))
+        return context.ill_formed(at, "expr.type.conv",
+                                  "'auto' as a functional-style cast is a "
+                                  "C++23 extension");
+    ScratchFrame<SyntaxElement> arguments(context.scratch);
+    if (!braced)
+        syntax::expression_list_items(list, &arguments);
+    ScratchFrame<Expression> values(context.scratch);
+    if (braced) {
+        auto clauses = InitializationRules(context).clause(list);
+        if (!clauses)
+            return clauses.failure();
+        for (Expression clause : clauses->operands())
+            values.append(clause);
+    } else {
+        if (Checked analysed = call_arguments(arguments, &values); !analysed)
+            return analysed.failure();
+    }
+    if (values.size() != 1 || values[0].kind() == ExpressionKind::BracedList)
+        return context.ill_formed(at, "expr.type.conv",
+                                  "auto(...) with other than one expression");
+    return decay_copy(context.location(at), values[0], braced);
+}
+
+Analysed<Expression> ExpressionRules::decay_copy(Location at, Expression value,
+                                                 bool braced)
+{
+    ScratchFrame<Expression> values(context.scratch);
+    values.append(value);
+    if (value.is_type_dependent() || of_current_instantiation(value.type())) {
+        auto form = DependentConstruct::DecayCopy;
+        if (braced)
+            form = DependentConstruct::BracedDecayCopy;
+        return made_dependent(at, DependentForm::Construct,
+                              static_cast<uint8_t>(form), values.span(),
+                              context.dependent_type());
+    }
+    auto deduced = DeclarationRules(context).deduced_type(
+        at, none_value, Type::placeholder(), value);
+    if (!deduced)
+        return deduced.failure();
+    Type to = deduced->completed;
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Temporary, .place = at});
+    return initialization.of_type(
+        initialization.direct_initialize(to, at, values), to);
 }
 
 Optional<Type> ExpressionRules::destination_of(SyntaxElement at) const
@@ -574,6 +629,8 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
                                                       SyntaxElement type,
                                                       SyntaxElement list)
 {
+    if (type.is(StandardKeyword::Auto))
+        return decay_copy(at, list, false);
     auto to = DeclarationRules(context).converted_type(type);
     if (!to)
         return also_items(to.failure(), list);
@@ -604,6 +661,19 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
        [temp.mem.class]/1: each specialization's is asked) */
     if (auto c = to->as_class();
         c && !to->is_complete() && !Declaration(*c).is_pattern()) {
+        /* ([temp.res]/8: of a type-dependent operand, the instantiation's to
+           complete) */
+        ScratchFrame<Expression> values(context.scratch);
+        if (Checked analysed = call_arguments(arguments, &values); !analysed)
+            return analysed.failure();
+        bool dependent = false;
+        for (Expression value : values)
+            dependent = dependent || value.is_type_dependent() ||
+                        of_current_instantiation(value.type());
+        if (dependent)
+            return made_dependent(context.location(at),
+                                  DependentForm::Construct, 0, values.span(),
+                                  *to);
         Failed failed = context.ill_formed(at, "expr.type.conv",
                                            "'{}' is an incomplete type", *to);
         context.note(c->where(), "forward declaration of '{}'",

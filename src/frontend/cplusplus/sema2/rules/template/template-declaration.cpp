@@ -525,6 +525,8 @@ DeclarationRules::member_function_template_declared(
                            meaning->parameters.object_qualifiers());
         return none_value;
     }
+    if (!explicit_object_member(*meaning, static_, false))
+        return none_value;
     if (!function_template_alone(context, *meaning, constraints))
         return none_value;
     if (!static_overload_allowed(*meaning, parameters, static_))

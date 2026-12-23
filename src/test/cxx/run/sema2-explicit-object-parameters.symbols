@@ -1,0 +1,27 @@
+_Z3useI5Impl2EiT_ weak comdat
+_Z4facti global
+_ZN1S4overEi weak comdat
+_ZN1S8implicitEi weak comdat
+_ZN4BaseIiEC2Ev weak comdat
+_ZN4BaseIlEC2Ev weak comdat
+_ZN4Impl4implEv weak comdat
+_ZN4ImplC2Ev weak comdat
+_ZN5Impl24implEv weak comdat
+_ZN5Impl2C2Ev weak comdat
+_ZNH1S1fES_i weak comdat
+_ZNH1S1gEOS_ weak comdat
+_ZNH1S1gERKS_ weak comdat
+_ZNH1S3getIR1DEEODaOT_ weak comdat
+_ZNH1S3getIRS_EEODaOT_ weak comdat
+_ZNH1S4overERS_l weak comdat
+_ZNH1SclERS_ii weak comdat
+_ZNH1SixERKS_i weak comdat
+_ZNH1SmiIS_EEiT_i weak comdat
+_ZNH1SplERKS_i weak comdat
+_ZNH4BaseIiE4callI4ImplEEiRT_ weak comdat
+_ZNH4BaseIiE5plainERKS0_i weak comdat
+_ZNH4BaseIlE4callI5Impl2EEiRT_ weak comdat
+_ZNH4BaseIlE5plainERKS0_l weak comdat
+_ZNH5Impl22g2IS_EEiT_ weak comdat
+_ZZ4factiENH3$_0clIS_EEiT_i local
+main global

@@ -1,0 +1,12 @@
+sema2-explicit-object-ill-formed.cpp:4:25: error: an explicit object parameter cannot appear in a static function [dcl.fct]
+sema2-explicit-object-ill-formed.cpp:5:26: error: an explicit object parameter cannot appear in a virtual function [dcl.fct]
+sema2-explicit-object-ill-formed.cpp:6:10: error: explicit object member function cannot have 'const' qualifier [dcl.fct]
+sema2-explicit-object-ill-formed.cpp:7:12: error: the explicit object parameter cannot have a default argument [dcl.fct]
+sema2-explicit-object-ill-formed.cpp:9:8: error: an explicit object parameter cannot appear in a non-member function [dcl.fct]
+sema2-explicit-object-ill-formed.cpp:14:9: error: invalid use of 'this' outside of a non-static member function [expr.prim.this]
+sema2-explicit-object-ill-formed.cpp:15:9: error: invalid use of non-static data member 'v' [class.mfct.non-static]
+sema2-explicit-object-ill-formed.cpp:20:9: error: too many arguments to function call, expected 0, have 1 [over.match.viable]
+sema2-explicit-object-ill-formed.cpp:12:10: note: 'a' declared here
+sema2-explicit-object-ill-formed.cpp:22:12: error: an explicit object parameter cannot appear in a non-member function [dcl.fct]
+sema2-explicit-object-ill-formed.cpp:25:12: error: auto(...) with other than one expression [expr.type.conv]
+sema2-explicit-object-ill-formed.cpp:25:26: error: type 'int *' does not provide a subscript operator [expr.sub]

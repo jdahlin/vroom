@@ -82,6 +82,10 @@ class OverloadResolution
     {
         return at;
     }
+    Optional<Expression> implied() const
+    {
+        return object;
+    }
     bool has_candidates() const
     {
         return !candidates.empty();
@@ -202,6 +206,9 @@ class OverloadResolution
     /* of an operator's operands, 1 for a member candidate (the first
        operand is its implied object), else 0 */
     uint32_t object_operand(Function f) const;
+    /* 1 when `f`'s first parameter takes the implied object, which is not
+       among the arguments (P0847R7) */
+    uint32_t explicit_object(Function f) const;
     /* the implied object argument of `f`, if it has one */
     Optional<Expression> object_of(const Candidate &c) const;
     /* clang: "'this' argument to member function 'f' has type 'const S',

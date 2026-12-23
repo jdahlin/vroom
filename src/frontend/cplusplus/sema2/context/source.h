@@ -96,6 +96,11 @@ class SourceReader
     {
         return tokens.files.behavior.template_depth;
     }
+    /* what the edition of -std= has (diff/language-features.inc) */
+    bool has(LanguageFeature feature) const
+    {
+        return tokens.files.behavior.has(feature);
+    }
     /* [ext:clang_matrix_type]: -fenable-matrix */
     bool matrix_enabled() const
     {

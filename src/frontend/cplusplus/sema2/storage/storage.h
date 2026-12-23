@@ -190,6 +190,7 @@ struct ParameterRecord {
     Optional<ExpressionIndex> default_argument;
     uint8_t object_size = 0;
     uint32_t alias_alignment = 0;
+    bool explicit_object = false;
 };
 
 /* [class.derived]/2: a direct base class, in its class's run */

@@ -670,6 +670,13 @@ class DeclarationRules
     Analysed<Type> function_type(SyntaxElement at, Type returns,
                                  FunctionParameters parameters);
     static SyntaxElement defined_type(syntax::DeclSpecifierSeq written);
+    /* P0847R7 (C++23): the `this` at `at` of a parameter `written` after
+       those of `before`; ... the member function it declares */
+    Checked explicit_object_parameter(SyntaxElement at,
+                                      syntax::ParameterDeclaration written,
+                                      const FunctionParameters &before);
+    Checked explicit_object_member(const DeclaratorMeaning &meaning,
+                                   bool static_, bool virtual_);
     /* (`adjoining`: an ellipsis follows without a comma; whether it
        declares a pack) */
     Analysed<bool> parameter_declaration(syntax::ParameterDeclaration written,

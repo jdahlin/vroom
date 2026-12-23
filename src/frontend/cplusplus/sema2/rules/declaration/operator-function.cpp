@@ -183,20 +183,28 @@ Checked DeclarationRules::operator_function(Location id, Name name,
                                       "type",
                                       name);
     }
+    /* P2128R6 (C++23's [over.sub]/1): any number of parameters, default
+       arguments too */
+    bool subscript =
+        name.operator_token() == PreprocessingOpOrPunc::LeftBracket &&
+        context.has(LanguageFeature::MultidimensionalSubscript);
     /* /10: "An operator function cannot have default arguments
        ([dcl.fct.default]), except where explicitly stated below" */
-    if (name.operator_token() != PreprocessingOpOrPunc::LeftParenthesis)
+    if (name.operator_token() != PreprocessingOpOrPunc::LeftParenthesis &&
+        !subscript)
         for (Parameter parameter : parameters)
             if (parameter.has_default)
                 return context.ill_formed(parameter.where, "over.oper",
                                           "parameter of overloaded '{}' "
                                           "cannot have a default argument",
                                           name);
-    if (form.any_count)
+    if (form.any_count || subscript)
         return done;
     /* (clang counts the object parameter) */
     uint32_t operands = parameters.size();
-    if (member)
+    bool explicit_object =
+        !parameters.empty() && (*parameters.begin()).explicit_object;
+    if (member && !explicit_object)
         operands++;
     if ((operands == 1 && form.unary) || (operands == 2 && form.binary))
         return done;

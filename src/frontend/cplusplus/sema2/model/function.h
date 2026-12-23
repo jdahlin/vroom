@@ -62,6 +62,9 @@ struct Parameter {
        object the body declares, or of a pointer's pointee (0: the type's;
        the function type's parameter has that) */
     uint32_t alias_alignment = 0;
+    /* P0847R7 (C++23's [dcl.fct]/6): `this T self`, the first of a member
+       function's */
+    bool explicit_object = false;
 
     static uint8_t object_size_code(uint32_t type, bool dynamic)
     {
@@ -432,6 +435,11 @@ class Function : public Declaration
     bool is_inline() const;
     /* [class.static.mfct]: a static member function, of no object */
     bool is_static_member() const;
+    /* P0847R7 (C++23): its first parameter is its explicit object
+       parameter; it has no `this`, as a static one (object_class()) */
+    bool has_explicit_object() const;
+    /* a member function called on an object, implicit or explicit */
+    bool is_called_on_object() const;
     /* [class.virtual]/1: a virtual function; its first slot among its
        class's virtual function pointers; /4: declared final */
     bool is_virtual() const;

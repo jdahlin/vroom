@@ -105,8 +105,13 @@ Checked ExpressionRules::consider_operator(OverloadResolution &resolution,
        others) */
     bool member = static_cast<bool>(form.of);
     if (auto t = d.as_template()) {
+        bool apart = member;
+        if (auto pattern = t->pattern();
+            pattern && pattern->as_function() &&
+            pattern->as_function()->has_explicit_object())
+            apart = false;
         auto candidate =
-            templates.call_candidate(*t, operands.arguments(member));
+            templates.call_candidate(*t, operands.arguments(apart));
         if (!candidate)
             return candidate.failure();
         f = *candidate;
@@ -573,11 +578,12 @@ Analysed<Expression> ExpressionRules::operator_call(
     /* [over.binary]/1: "If a member function is selected, the expression
        is interpreted as x . operator @ ( y )": the first operand is the
        object, the rest its arguments */
-    if (f.member_of()) {
+    if (f.member_of())
         if (Checked checked = AccessRules(context).accessible(
                 at, f, *operands[0].type().as_class());
             !checked)
             return checked.failure();
+    if (f.member_of() && !f.has_explicit_object()) {
         context.operators_chosen++;
         auto passed = pass_arguments(SyntaxElement(), at, parameters, rest,
                                      written, sequences, 1, &converted);

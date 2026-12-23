@@ -2316,6 +2316,7 @@ sema2-adl-enumerations	compiles
 sema2-adl-template-id-statement	compiles
 sema2-alias-constraints	compiles
 sema2-alias-dependent-argument	compiles
+sema2-alias-of-a-pack-in-a-constraint	compiles
 sema2-alias-requirements-mangle	compiles
 sema2-alias-value-default	compiles
 sema2-allocation-function-visibility	compiles
@@ -2369,6 +2370,7 @@ sema2-calls-with-compound-types-of-the-instantiation	compiles
 sema2-calls	compiles
 sema2-captured-packs	compiles
 sema2-cast-notation-private-member	compiles
+sema2-cast-to-class-defined-later	compiles
 sema2-casts-through-dependent-base	compiles
 sema2-casts	compiles
 sema2-class-assignment-order	compiles
@@ -2544,6 +2546,7 @@ sema2-friend-template-constrained	compiles
 sema2-friend-template-heads	compiles
 sema2-friend-template-members	compiles
 sema2-friend-template	compiles
+sema2-friend-with-deduced-return-in-a-template	compiles
 sema2-friends	compiles
 sema2-function-template-overloads	compiles
 sema2-function-templates	compiles
@@ -2643,9 +2646,11 @@ sema2-no-exceptions-system	compiles
 sema2-noexcept-sizeof	compiles
 sema2-noexcept-try	compiles
 sema2-noexcept	compiles
+sema2-non-dependent-parameter-before-constraints	compiles
 sema2-nullability-of-a-dependent-type	compiles
 sema2-nullptr-variable-overload	compiles
 sema2-nullptr	compiles
+sema2-operator-template-id-ends-in-two-angles	compiles
 sema2-out-of-line-dependent	compiles
 sema2-out-of-line-operators	compiles
 sema2-out-of-line-special-members	compiles

@@ -732,6 +732,10 @@ class ExpressionRules
                                                 SyntaxElement list);
     Analysed<Expression> type_conversion(SyntaxElement at, SyntaxElement type,
                                          SyntaxElement list);
+    /* P0849R8 (C++23): auto(x), or auto{x}; ... of `value`, analysed */
+    Analysed<Expression> decay_copy(SyntaxElement at, SyntaxElement list,
+                                    bool braced);
+    Analysed<Expression> decay_copy(Location at, Expression value, bool braced);
     Analysed<Optional<ConversionKind>> enumeration_cast(Expression value,
                                                         Type result);
     /* [over.over]/1: an overload set `set` cast to `to` */
@@ -1063,6 +1067,14 @@ class ExpressionRules
                 const ScratchFrame<SyntaxElement> &written);
     Analysed<Expression> object_subscript(Location at, Expression object,
                                           Expression index);
+    Analysed<Expression>
+    object_subscript(Location at, Expression object,
+                     const ScratchFrame<Expression> &arguments);
+    /* P2128R6 (C++23): object[a, b], object[] */
+    Analysed<Expression> several_subscripts(PostfixOperation at,
+                                            PostfixOperationSubscript written);
+    Analysed<Expression>
+    subscripts_values(Location at, const ScratchFrame<Expression> &operands);
     Analysed<Expression> arrow_operand(Location op, Expression object);
     Analysed<Expression>
     call_through(PostfixOperationCall call, Optional<Expression> analysed,

@@ -607,7 +607,8 @@ void Context::add_parameter(FunctionParameters &list, Parameter parameter)
                            .name = parameter.name,
                            .has_default = parameter.has_default,
                            .object_size = parameter.object_size,
-                           .alias_alignment = parameter.alias_alignment};
+                           .alias_alignment = parameter.alias_alignment,
+                           .explicit_object = parameter.explicit_object};
     if (parameter.default_argument)
         record.default_argument = parameter.default_argument->index();
     storage.parameters.append(record);

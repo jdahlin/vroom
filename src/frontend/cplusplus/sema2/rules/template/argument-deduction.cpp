@@ -13,7 +13,9 @@
 #include "templates.h"
 #include "constraint-order.h"
 #include "../declaration/declarations.h"
+#include "../overload/implicit-conversion-sequence.h"
 #include "../overload/overloaded-address.h"
+#include "../overload/user-conversion.h"
 #include "../class/access.h"
 #include <string.h>
 #include "../../context/specializations.h"
@@ -141,6 +143,80 @@ Analysed<Optional<Function>> TemplateRules::written_candidate(
     return call_candidate(of, arguments, matched_arguments.span());
 }
 
+/* [over.ics.user]: a constructor of `to` or a conversion function of `from`
+   may convert the one to the other */
+Analysed<bool> TemplateRules::converts_by_user(Type from, Type to)
+{
+    if (auto c = from.as_class()) {
+        OwnedArray<Declaration> functions;
+        if (Checked found =
+                UserConversionRules(context, false).visible(*c, functions);
+            !found)
+            return found.failure();
+        if (c->is_closure() || !functions.empty())
+            return true;
+    }
+    auto c = to.as_class();
+    if (!c)
+        return false;
+    if (!to.is_complete())
+        return true;
+    for (Declaration d : context.lookup_in(
+             c->members(), Name::constructor_of(Declaration(*c).name()))) {
+        auto f = d.as_function();
+        if (!f)
+            return true;
+        /* (a copy or move constructor's first is a reference to the class) */
+        bool first = true;
+        for (Parameter parameter : f->parameters()) {
+            auto reference = parameter.type.as_reference();
+            if (first &&
+                (!reference || !(reference->referred().as_class() == c)))
+                return true;
+            first = false;
+        }
+    }
+    return false;
+}
+
+/* [temp.deduct.call]/10: "For each remaining parameter P with a type that was
+   non-dependent before substitution of any explicitly-specified template
+   arguments, if the corresponding argument A cannot be implicitly converted
+   to P, deduction fails."  [impl.clang]: before the constraints are checked,
+   which may ask for this very candidate, but for a conversion that may be a
+   user-defined one: overload resolution checks that */
+Analysed<bool>
+TemplateRules::non_dependent_convert(Template of,
+                                     const ScratchFrame<Expression> &arguments)
+{
+    ConversionSequenceRules conversions(context);
+    conversions.user_defined = false;
+    uint32_t i = 0;
+    for (Parameter parameter : of.pattern()->as_function()->parameters()) {
+        if (i == arguments.size() || parameter.type.as_pack_expansion())
+            break;
+        Expression argument = arguments[i++];
+        if (parameter.type.is_dependent() || argument.is_type_dependent() ||
+            argument.kind() == ExpressionKind::BracedList ||
+            argument.kind() == ExpressionKind::OverloadSet)
+            continue;
+        Type to = parameter.type;
+        if (auto reference = to.as_reference())
+            to = reference->referred();
+        auto user = converts_by_user(argument.type(), to.unqualified());
+        if (!user)
+            return user;
+        if (*user)
+            continue;
+        auto sequence = conversions.implicit(argument, parameter.type);
+        if (!sequence)
+            return sequence.failure();
+        if (sequence->form == ConversionSequence::Form::Bad)
+            return false;
+    }
+    return true;
+}
+
 /* [temp.deduct.call]/1: "Template argument deduction is done by comparing
    each function template parameter type (call it P) ... with the type of
    the corresponding argument of the call (call it A)"; [temp.over]/1: a
@@ -222,6 +298,13 @@ TemplateRules::call_candidate(Template of,
        parameters in the template parameter list of the template are
        replaced with the corresponding deduced or default argument
        values"; one neither is a failure (default arguments not yet) */
+    if (origin(of).constraint()) {
+        auto convert = non_dependent_convert(of, arguments);
+        if (!convert)
+            return convert.failure();
+        if (!*convert)
+            return Optional<Function>();
+    }
     return deduced_specialization(of, deduced);
 }
 
@@ -1532,8 +1615,7 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     if (of.scope().kind() == ScopeKind::Class)
         context.member_accessed(made, Declaration(of).member_access(),
                                 Declaration(of).access_written());
-    if (pattern.name().is_operator() && !pattern.object_class() &&
-        !pattern.is_static_member())
+    if (pattern.name().is_operator() && !pattern.member_of())
         if (Checked allowed = operator_specialization(made); !allowed) {
             if (allowed.failure().why != Failure::Diagnosed)
                 return allowed.failure();

@@ -140,8 +140,7 @@ ExpressionRules::subscript_operation(PostfixOperation at,
     SyntaxElement index = written.index();
     if (!index ||
         (!index.is_token() && InitializerClauses::accepts(index.kind())))
-        return context.not_yet(written.bracket(), "expr.sub",
-                               "a subscript of other than one expression");
+        return several_subscripts(at, written);
     auto array = place_operand(written.operand());
     /* [over.sub]/1: a braced-init-list is the operator[]'s argument */
     bool braced = !index.is_token() && BracedInitList::accepts(index.kind());
@@ -165,6 +164,54 @@ ExpressionRules::subscript_operation(PostfixOperation at,
                                   "array subscript is not an integer");
     return subscript_values(context.location(written.bracket()), *array,
                             *subscript);
+}
+
+/* P2128R6 (C++23's [expr.sub]/1): a postfix expression and an
+   expression-list of none or several in square brackets, a class object's
+   operator[] alone */
+Analysed<Expression>
+ExpressionRules::several_subscripts(PostfixOperation at,
+                                    PostfixOperationSubscript written)
+{
+    if (!context.has(LanguageFeature::MultidimensionalSubscript))
+        return context.ill_formed(written.bracket(), "expr.sub",
+                                  "a subscript of other than one expression "
+                                  "is a C++23 extension");
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    syntax::expression_list_items(written.index(), &items);
+    auto object = place_operand(written.operand());
+    if (!object)
+        return also_items(object.failure(), written.index());
+    ScratchFrame<Expression> operands(context.scratch);
+    operands.append(*object);
+    if (Checked analysed = call_arguments(items, &operands); !analysed)
+        return analysed.failure();
+    bool dependent = false;
+    for (Expression operand : operands)
+        dependent = dependent || operand.is_type_dependent() ||
+                    operand.kind() == ExpressionKind::Dependent;
+    if (dependent)
+        return made_dependent(context.location(at), DependentForm::Subscript, 0,
+                              operands.span(), none_value);
+    return subscripts_values(context.location(written.bracket()), operands);
+}
+
+/* the subscript of operands[0] by the rest, however many (an
+   instantiation's too) */
+Analysed<Expression>
+ExpressionRules::subscripts_values(Location at,
+                                   const ScratchFrame<Expression> &operands)
+{
+    if (operands.size() == 2)
+        return subscript_values(at, operands[0], operands[1]);
+    if (!operands[0].type().as_class())
+        return context.ill_formed(
+            at, "expr.sub", "type '{}' does not provide a subscript operator",
+            operands[0].type());
+    ScratchFrame<Expression> arguments(context.scratch);
+    for (uint32_t i = 1; i < operands.size(); i++)
+        arguments.append(operands[i]);
+    return object_subscript(at, operands[0], arguments);
 }
 
 /* [over.call.func]/1: "Of interest in [over.call.func] are only those
@@ -251,7 +298,7 @@ static bool none_takes(const LookupResult &found, uint32_t count)
         Optional<Function> f = d.as_function();
         if (auto t = d.as_template(); t && t->pattern())
             f = t->pattern()->as_function();
-        if (!f || f->is_static_member())
+        if (!f || f->is_static_member() || f->has_explicit_object())
             return false;
         auto of = f->object_class();
         ParameterList parameters = f->parameters();
@@ -508,7 +555,7 @@ bool names_static_member(LookupResult found)
         Optional<Function> f = d.as_function();
         if (auto t = d.as_template(); t && t->pattern())
             f = t->pattern()->as_function();
-        static_ = static_ || (f && !f->object_class());
+        static_ = static_ || (f && !f->is_called_on_object());
     }
     return static_;
 }
@@ -520,7 +567,7 @@ bool names_non_static_member(LookupResult found)
         Optional<Function> f = d.as_function();
         if (auto t = d.as_template(); t && t->pattern())
             f = t->pattern()->as_function();
-        non_static = non_static || (f && f->object_class());
+        non_static = non_static || (f && f->is_called_on_object());
     }
     return non_static;
 }
@@ -1008,7 +1055,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 if (auto t = d.as_template())
                     if (auto pattern = t->pattern())
                         f = pattern->as_function();
-                non_static = non_static || (f && f->object_class());
+                non_static = non_static || (f && f->is_called_on_object());
                 functions = functions && f;
             }
             /* [temp.dep.expr]/3, [temp.dep.type]/4: a member of the current
@@ -1271,17 +1318,31 @@ Checked ExpressionRules::consider_found(
                 next_given++;
                 continue;
             }
-            if (substituted) {
-                candidate = templates.written_candidate(
-                    *t, arguments, {written.data(), written.size()},
-                    resolution.where());
-            } else {
-                CheckedSpan<const TemplateArgument> mine;
-                if (specified)
-                    mine = explicit_of({written.data(), written.size()},
-                                       specified->ends, next_given++);
-                templates.called_at = resolution.where();
-                candidate = templates.call_candidate(*t, arguments, mine);
+            CheckedSpan<const TemplateArgument> mine;
+            if (specified && !substituted)
+                mine = explicit_of({written.data(), written.size()},
+                                   specified->ends, next_given++);
+            templates.called_at = resolution.where();
+            {
+                /* ([temp.deduct.call] of an explicit object parameter: the
+                   object is its argument) */
+                ScratchFrame<Expression> all(context.scratch);
+                const ScratchFrame<Expression> *given = &arguments;
+                auto pattern = t->pattern();
+                if (auto object = resolution.implied();
+                    object && pattern && pattern->as_function() &&
+                    pattern->as_function()->has_explicit_object()) {
+                    all.append(*object);
+                    for (Expression argument : arguments)
+                        all.append(argument);
+                    given = &all;
+                }
+                if (substituted)
+                    candidate = templates.written_candidate(
+                        *t, *given, {written.data(), written.size()},
+                        resolution.where());
+                else
+                    candidate = templates.call_candidate(*t, *given, mine);
             }
             if (!candidate)
                 return candidate.failure();
@@ -1375,7 +1436,7 @@ ExpressionRules::overload_set_call(SyntaxElement callee, Location place,
         auto t = set.overload(i).as_template();
         if (t && t->pattern())
             f = t->pattern()->as_function();
-        if (!f || f->object_class())
+        if (!f || f->is_called_on_object())
             continue;
         if (t) {
             auto candidate = TemplateRules(context).written_candidate(
@@ -1406,7 +1467,7 @@ Analysed<Expression> ExpressionRules::resolved_call(
        invocation of an immediate function" */
     /* [over.call.func]/3: "overload resolution selects one of the
        non-static member functions of T, the call is ill-formed" */
-    if (best->object_class())
+    if (best->is_called_on_object())
         return context.ill_formed(place, "class.mfct.non-static",
                                   "call to non-static member function "
                                   "without an object argument");
@@ -1522,12 +1583,30 @@ Analysed<Expression> ExpressionRules::member_function_call(
     ScratchFrame<Type> parameters(context.scratch);
     for (Parameter parameter : best->parameters())
         parameters.append(parameter.type);
+    /* P0847R7: the object expression is the first argument */
+    ScratchFrame<Expression> all(context.scratch);
+    if (best->has_explicit_object()) {
+        all.append(object);
+        for (Expression argument : arguments)
+            all.append(argument);
+    }
     ScratchFrame<Expression> converted(context.scratch);
+    Analysed<bool> passed = true;
     /* (the row's first sequence is the implied object's) */
-    auto passed = pass_arguments(callee, place, parameters, arguments, written,
-                                 sequences, 1, &converted, *best);
+    if (best->has_explicit_object())
+        passed = pass_arguments(callee, place, parameters, all, written,
+                                sequences, 0, &converted, *best);
+    else
+        passed = pass_arguments(callee, place, parameters, arguments, written,
+                                sequences, 1, &converted, *best);
     if (!passed)
         return passed.failure();
+    if (best->has_explicit_object()) {
+        Expression call = new (context) CallExpression(place, *best, converted);
+        if (best->constexpr_kind() != ConstexprKind::Consteval)
+            return call;
+        return ConstantExpressionRules(context).immediate(place, call, *best);
+    }
     /* [class.static]/2: a static member function called through a class
        member access: "the object expression is evaluated" ([expr.ref]/2;
        a name's or *this does nothing), the call of no object */

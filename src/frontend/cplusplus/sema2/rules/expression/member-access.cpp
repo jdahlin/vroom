@@ -811,7 +811,7 @@ ExpressionRules::implied_object(Location at, const LookupResult &functions)
         if (auto t = d.as_template())
             if (auto pattern = t->pattern())
                 f = pattern->as_function();
-        if (f && f->object_class())
+        if (f && f->is_called_on_object())
             non_static = d;
         else
             static_too = true;

@@ -39,12 +39,23 @@ ExpressionRules::chosen_surrogate(Location at, Expression object,
                                   const ScratchFrame<Expression> &arguments)
 {
     TemplateRules templates(context);
+    /* /3: "the argument expressions present in the function call syntax
+       preceded by the implied object argument (E)" */
+    ScratchFrame<Expression> all(context.scratch);
+    all.append(object);
+    for (Expression argument : arguments)
+        all.append(argument);
     OwnedArray<Candidate> candidates;
     for (auto it = operators.begin(); it != operators.end(); ++it) {
         Declaration d = *it;
         Optional<Function> f = d.as_function();
         if (auto t = d.as_template()) {
-            auto made = templates.call_candidate(*t, arguments);
+            const ScratchFrame<Expression> *given = &arguments;
+            if (auto pattern = t->pattern();
+                pattern && pattern->as_function() &&
+                pattern->as_function()->has_explicit_object())
+                given = &all;
+            auto made = templates.call_candidate(*t, *given);
             if (!made)
                 return made.failure();
             f = *made;
@@ -77,12 +88,6 @@ ExpressionRules::chosen_surrogate(Location at, Expression object,
             type.return_type(), list, ConstexprKind::None));
         candidates.append({.function = made[made.size() - 1]});
     }
-    /* /3: "the argument expressions present in the function call syntax
-       preceded by the implied object argument (E)" */
-    ScratchFrame<Expression> all(context.scratch);
-    all.append(object);
-    for (Expression argument : arguments)
-        all.append(argument);
     OverloadResolution resolution(
         context, at, Name::operator_of(PreprocessingOpOrPunc::LeftParenthesis),
         all);
@@ -179,6 +184,15 @@ Analysed<Expression> ExpressionRules::object_subscript(Location at,
                                                        Expression object,
                                                        Expression index)
 {
+    ScratchFrame<Expression> arguments(context.scratch);
+    arguments.append(index);
+    return object_subscript(at, object, arguments);
+}
+
+Analysed<Expression>
+ExpressionRules::object_subscript(Location at, Expression object,
+                                  const ScratchFrame<Expression> &arguments)
+{
     Name name = Name::operator_of(PreprocessingOpOrPunc::LeftBracket);
     auto found = member_operators(at, name, object);
     if (!found)
@@ -187,17 +201,16 @@ Analysed<Expression> ExpressionRules::object_subscript(Location at,
         return context.ill_formed(
             at, "over.sub", "type '{}' does not provide a subscript operator",
             object.type());
-    ScratchFrame<Expression> arguments(context.scratch);
-    arguments.append(index);
     /* [temp.dep.expr]/3.1: of the current instantiation, several
        operators with a dependent parameter are chosen among by the
        instantiation, as a call's are */
     if (waits_for_instantiation(*found, arguments)) {
-        const std::array<Expression, 2> operands{object, index};
-        return made_dependent(
-            at, DependentForm::Subscript, 0,
-            CheckedSpan<const Expression>(operands.data(), operands.size()),
-            none_value);
+        ScratchFrame<Expression> operands(context.scratch);
+        operands.append(object);
+        for (Expression argument : arguments)
+            operands.append(argument);
+        return made_dependent(at, DependentForm::Subscript, 0, operands.span(),
+                              none_value);
     }
     ScratchFrame<SyntaxElement> written(context.scratch);
     return as_operator(member_function_call(SyntaxElement(), at, name, object,

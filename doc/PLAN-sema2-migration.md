@@ -19,7 +19,7 @@ ID from its file and signature, its lines and package) with a status:
 - `partial`, `missing`: the note says what is left
 - `replaced`: sema2 does it another way; the note says which
 - `obsolete`: it served sema1's own structure; the note says what
-- `out-of-scope`: an edition other than C++20, or a target sema2 lacks
+- `out-of-scope`: an edition before C++20, or a target sema2 lacks
 - `unclassified`: nobody has read it
 
 `update` takes in changed sources, `set` records a judgement, `report
@@ -928,6 +928,11 @@ default.
   of closures, member aliases and constraints; `vtest sema2-run -O 0`
   lists them.
 
+- An alias template's template-id as a qualifier in a signature
+  (`requires(And<Ok<T>...>::value)`, libc++'s `tuple`): clang's symbol names
+  the alias (`sr3AndI...E`), vcc's what it stands for.  A typedef-name's is
+  kept (`Expression::scoped_alias`).
+
 - [temp.alias]/2, [temp.deduct]/8: a dependent use of a template that takes
   a constrained default is accepted where clang rejects it: with
   `B<T, U = A<T>>` and `A` constrained, `g<int>()` of a `g` that names
@@ -987,4 +992,5 @@ sema2 becomes the default when: every row is judged and none in scope is
 `cxx-sema` give at least sema1's results with `-fsema2`; the packages of
 `packages/` build and run; compile time and peak memory are at most
 sema1's on Stockfish and OpenTTD; and C++11 to C++26 are either in sema2 or
-kept on sema1 by a decision.  Then sema1 is removed.
+kept on sema1 by a decision (C++23 and C++26 are taken, feature by feature:
+PLAN-sema2.md, "Scope").  Then sema1 is removed.

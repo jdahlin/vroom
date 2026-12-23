@@ -24,7 +24,7 @@ static bool any_non_static(const LookupResult &found)
     for (Declaration d : found) {
         auto f = d.as_function();
         non_static =
-            non_static || d.as_data_member() || (f && f->object_class());
+            non_static || d.as_data_member() || (f && f->is_called_on_object());
     }
     return non_static;
 }

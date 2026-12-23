@@ -1,0 +1,9 @@
+vcc: note: -fsema2: analysed what parsed, after syntax errors
+sema2-later-editions.cpp:5:11: error: explicit object parameters are incompatible with C++ standards before C++2b [dcl.fct]
+sema2-later-editions.cpp:10:13: error: 'auto' as a functional-style cast is a C++23 extension [expr.type.conv]
+sema2-later-editions.cpp:11:12: error: 'auto' as a functional-style cast is a C++23 extension [expr.type.conv]
+sema2-later-editions.cpp:13:21: error: explicit object parameters are incompatible with C++ standards before C++2b [dcl.fct]
+sema2-later-editions.cpp:16:14: error: expected an expression ([expr.prim])
+   16 |     return s[];
+      |              ^
+1 error generated.

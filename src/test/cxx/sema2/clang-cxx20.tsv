@@ -37,7 +37,7 @@ CXX/dcl.dcl/dcl.spec/dcl.constinit/p1.cpp	not-parsed
 CXX/dcl.dcl/dcl.spec/dcl.constinit/p2.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.constinit/p3.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p7-cxx14.cpp	not-yet	support.initlist
-CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.auto.deduct/p2.cpp	not-yet	dcl.type.simple
+CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.auto.deduct/p2.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.class.deduct/p2.cpp	agree
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.decltype/p1.cpp	not-yet	dcl.typedef
 CXX/dcl.decl/dcl.decl.general/p4-20.cpp	not-yet	dcl.decl
@@ -132,7 +132,7 @@ CXX/expr/expr.arith.conv/p2.cpp	agree
 CXX/expr/expr.const/p2-0x.cpp	not-yet	stmt.pre
 CXX/expr/expr.const/p6-2a.cpp	not-yet	expr.const
 CXX/expr/expr.const/p8-2a.cpp	agree
-CXX/expr/expr.post/expr.type.conv/p1-2b.cpp	not-yet	dcl.type.simple
+CXX/expr/expr.post/expr.type.conv/p1-2b.cpp	agree
 CXX/expr/expr.prim/expr.prim.id/mixed-constraints.cpp	agree
 CXX/expr/expr.prim/expr.prim.id/p3.cpp	not-yet	expr.prim.id.unqual
 CXX/expr/expr.prim/expr.prim.id/p4.cpp	agree
@@ -396,7 +396,7 @@ SemaCXX/cxx2a-three-way-comparison.cpp	agree
 SemaCXX/cxx2a-user-defined-literals.cpp	agree
 SemaCXX/cxx2a-virtual-base-used.cpp	agree
 SemaCXX/cxx2b-consteval-propagate.cpp	not-yet	expr.const
-SemaCXX/cxx2b-deducing-this-compat.cpp	not-yet	stmt.pre
+SemaCXX/cxx2b-deducing-this-compat.cpp	agree
 SemaCXX/cxx2b-p2266-disable-with-msvc-compat.cpp	agree
 SemaCXX/cxx2d-defaulted-postfix-operators.cpp	not-yet	dcl.fct.def.default
 SemaCXX/cxx98-compat.cpp	not-yet	stmt.pre
@@ -415,7 +415,7 @@ SemaCXX/enum-scoped.cpp	not-yet	dcl.enum
 SemaCXX/explicit.cpp	agree
 SemaCXX/extended-usual-deallocation-functions.cpp	agree
 SemaCXX/extra-semi.cpp	agree
-SemaCXX/fold_lambda_with_variadics.cpp	not-yet	temp.over.link
+SemaCXX/fold_lambda_with_variadics.cpp	not-yet	temp.dep.constexpr
 SemaCXX/friend-default-parameters.cpp	agree
 SemaCXX/gh113468.cpp	agree
 SemaCXX/gh134265.cpp	not-yet	namespace.udecl

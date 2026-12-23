@@ -475,12 +475,9 @@ Analysed<bool> Substitution::requirement(Expression pattern)
     switch (pattern.requirement_kind()) {
     /* [expr.prim.req.type]/1: "The enclosing requires-expression will
        evaluate to false if substitution of template arguments fails." */
-    case RequirementKind::Type: {
-        auto substituted = type(pattern.requirement_type());
-        if (!substituted)
-            return substituted.failure();
-        return substituted->has_value();
-    }
+    /* (an implied one may be an alias's argument that is an expansion) */
+    case RequirementKind::Type:
+        return obligation_valid(pattern.requirement_type());
     /* [expr.prim.req.nested]/1: "The constraint-expression shall be
        satisfied ([temp.constr.decl]) by the substituted template
        arguments, if any." */
