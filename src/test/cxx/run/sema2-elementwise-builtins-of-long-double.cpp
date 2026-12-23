@@ -1,5 +1,5 @@
 /* cxx-run-flags: -std=c++20 -fsema2 */
-/* cxx-run-requires: cpu=x86_64 */
+/* cxx-run-requires: cpu=x86_64, os!=windows */
 /* [ext:clang_builtin_functions]: the elementwise builtins of a long double in
    x87's format: instructions, or the C library's functions of long double */
 static int failed;

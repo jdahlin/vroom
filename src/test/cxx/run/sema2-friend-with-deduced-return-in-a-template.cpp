@@ -9,7 +9,7 @@ template <class I> struct A {
         if constexpr (sizeof(I) == sizeof(int))
             return 7;
         else
-            return 9L;
+            return 9LL;
     }
     friend auto nothing(A &a)
     {
@@ -19,9 +19,9 @@ template <class I> struct A {
 int main()
 {
     A<int> a{1}, b{2};
-    A<long> c{3}, d{4};
+    A<long long> c{3}, d{4};
     static_assert(sizeof(larger(a, b)) == sizeof(int));
-    static_assert(sizeof(larger(c, d)) == sizeof(long));
+    static_assert(sizeof(larger(c, d)) == sizeof(long long));
     nothing(a);
     return !(larger(a, b) == 2 - 0 + 0 && larger(c, d) == 9);
 }

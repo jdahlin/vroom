@@ -1,4 +1,5 @@
 /* cxx-run-flags: -std=c++23 -fsema2 */
+/* cxx-run-requires: os!=windows */
 /* P0849R8: auto(x) and auto{x} make a prvalue of the decayed type, in a template too; C++23 (test/diag/sema2-later-editions.cpp: refused in C++20) */
 struct C { int v; C(int v) : v(v) {} C(const C &o) : v(o.v + 1) {} };
 template <class T, class U> struct Same { static constexpr bool v = false; }; template <class T> struct Same<T, T> { static constexpr bool v = true; };

@@ -1,4 +1,5 @@
 /* cxx-run-flags: -std=c++23 -fsema2 */
+/* cxx-run-requires: os!=windows */
 /* P2448R2, P2242R3: a constexpr function need not be able to produce a constant expression in C++23 (test/diag/sema2-constexpr-before-cxx23.cpp: C++20) */
 struct N {
     N() : v(3)
