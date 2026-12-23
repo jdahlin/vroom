@@ -88,7 +88,7 @@ void Function::constrain(Context &context, Expression trailing)
     mutable_record(context).trailing_requires_clause = trailing.index();
 }
 
-void Function::set_satisfied(Context &context, bool satisfied)
+void Function::set_satisfied(Context &context, Satisfaction satisfied)
 {
     mutable_record(context).satisfied = satisfied;
 }

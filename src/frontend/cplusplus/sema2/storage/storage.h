@@ -1103,7 +1103,7 @@ struct Storage {
            [temp.constr.decl]/3: whether an instantiated member satisfies
            it, once asked */
         Optional<ExpressionIndex> trailing_requires_clause;
-        Optional<bool> satisfied;
+        Optional<Satisfaction> satisfied;
         bool ineligible : 1 = false;
         /* [class.ctor]: a constructor; its ctor-initializer's
            mem-initializers ([class.base.init]): the base class or data

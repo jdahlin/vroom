@@ -583,7 +583,7 @@ Checked DeclarationRules::placeholder_constraint_holds(Location at,
                                                          arguments.span(), at);
     if (!held)
         return held.failure();
-    if (!*held)
+    if (!holds(*held))
         return context.ill_formed(at, "dcl.type.auto.deduct",
                                   "deduced type '{}' does not satisfy '{}'",
                                   deduced, written.of().name());

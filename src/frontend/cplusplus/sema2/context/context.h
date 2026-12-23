@@ -672,10 +672,17 @@ class Context : public Diagnostics
     bool in_template() const;
     /* [temp.constr.atomic]: the satisfaction checks under way */
     uint32_t constraint_depth = 0;
-    /* the atomic constraints found unsatisfied by an assignability (clang
-       performs the assignment again to explain one, and reports its errors:
-       not done here), counted where one is found or remembered */
-    uint32_t unsatisfied_assignments = 0;
+    /* the value of the concept-id or the requires-expression `at`, a literal
+       that keeps why it is false */
+    Expression satisfaction_value(Location at, Satisfaction found);
+    bool is_false_by_assignment(Expression e) const;
+    /* the literals satisfaction_value() made for UnsatisfiedByAssignment, as
+       they were made: ascending */
+    OwnedArray<ExpressionIndex> false_by_assignment;
+    /* the function template deductions that failed by a constraint
+       unsatisfied by assignment, among the candidates of the overload
+       resolution under way (OverloadResolution sets it back) */
+    uint32_t deductions_failed_by_assignment = 0;
     /* [temp.inst]/4: the definition of a function "needed for constant
        evaluation" ([basic.def.odr]) and not instantiated yet, made by the
        layer above, which sets this */

@@ -15,6 +15,8 @@
 namespace cplusplus::sema2
 {
 
+enum class Satisfaction : uint8_t;
+
 class Context;
 
 /* [replacement.functions]/2: which replaceable allocation or deallocation
@@ -471,8 +473,8 @@ class Function : public Declaration
        it with the instantiation's arguments */
     void constrain(Context &context, Expression trailing);
     Optional<Expression> trailing_requires_clause() const;
-    void set_satisfied(Context &context, bool satisfied);
-    Optional<bool> satisfied() const;
+    void set_satisfied(Context &context, Satisfaction satisfied);
+    Optional<Satisfaction> satisfied() const;
     /* [special]/6: a special member constraints leave out: overload
        resolution alone considers it */
     void mark_ineligible(Context &context);

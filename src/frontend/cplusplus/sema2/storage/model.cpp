@@ -1489,7 +1489,7 @@ Optional<Expression> Function::trailing_requires_clause() const
     return Expression(*home, *declared.record().trailing_requires_clause);
 }
 
-Optional<bool> Function::satisfied() const
+Optional<Satisfaction> Function::satisfied() const
 {
     return record().satisfied;
 }

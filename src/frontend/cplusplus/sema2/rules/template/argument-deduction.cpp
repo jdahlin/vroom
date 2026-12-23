@@ -373,8 +373,11 @@ TemplateRules::deduced_specialization(Template of,
                          Declaration(of));
         if (!satisfied)
             return satisfied.failure();
-        if (!*satisfied)
+        if (!holds(*satisfied)) {
+            context.deductions_failed_by_assignment +=
+                *satisfied == Satisfaction::UnsatisfiedByAssignment;
             return Optional<Function>();
+        }
     }
     auto valid = obligations_hold(of, deduced, found.span());
     if (!valid)

@@ -112,8 +112,7 @@ Analysed<Expression> Substitution::variable_template_id(Expression pattern)
             TemplateRules(context).concept_satisfied(of, made.span(), at);
         if (!satisfied)
             return satisfied.failure();
-        return new (context) LiteralExpression(at, pattern.type(), *satisfied,
-                                               LiteralCategory::Boolean);
+        return context.satisfaction_value(at, *satisfied);
     }
     auto variable =
         TemplateRules(context).variable_specialization(of, made.span(), at);
@@ -737,9 +736,7 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
         auto held = requirements(pattern);
         if (!held)
             return held.failure();
-        return new (context)
-            LiteralExpression(at, Type::fundamental(FundamentalType::Bool),
-                              *held, LiteralCategory::Boolean);
+        return context.satisfaction_value(at, *held);
     }
     case ExpressionKind::Requirement:
         VBUG("a requirement substituted apart from its requires-expression");
