@@ -267,14 +267,6 @@ Symbol Lowering::implicit_member(Class c, bool destructor, bool complete)
         if (made.of == c && made.destructor == destructor &&
             made.complete == complete)
             return made.symbol;
-    /* ([abi:mangling.named]: an unnamed member class's <unnamed-type-name>
-       is not written yet) */
-    if (c.name() == Name(0) && !c.is_closure() &&
-        !(c.scope().owner() && c.scope().owner()->as_class())) {
-        refuse(c.where(), "abi:mangling.named",
-               "the name of an unnamed class's member");
-        return back_end.inline_function("", 0);
-    }
     itanium::Terminal variant = itanium::Terminal::C2BaseConstructor;
     if (destructor)
         variant = itanium::Terminal::D2BaseDestructor;

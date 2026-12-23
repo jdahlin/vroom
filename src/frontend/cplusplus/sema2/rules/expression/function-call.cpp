@@ -188,7 +188,9 @@ bool ExpressionRules::waits_for_instantiation(
                   of_template_block(argument.type());
     DependentRanking ranking;
     for (Declaration d : found)
-        if (auto f = d.as_function()) {
+        if (auto t = d.as_template()) {
+            decides = decides || told_apart_by_heads(*t, found);
+        } else if (auto f = d.as_function()) {
             decides =
                 decides ||
                 ((f->has_undeduced_return() || f->trailing_requires_clause()) &&
@@ -196,6 +198,40 @@ bool ExpressionRules::waits_for_instantiation(
             ranking.add(*f, arguments.size());
         }
     return decides || ranking.waits();
+}
+
+/* the templated function of `t`, a member of the current instantiation */
+static Optional<Function> current_member_template(Optional<Template> t)
+{
+    if (!t)
+        return none_value;
+    auto owner = t->scope().owner();
+    if (!owner || !owner->as_class() || !owner->as_class()->is_pattern())
+        return none_value;
+    auto pattern = t->pattern();
+    if (!pattern)
+        return none_value;
+    return pattern->as_function();
+}
+
+/* [temp.dep]/1: of the current instantiation, function templates of one
+   parameter list differ in their template heads alone, whose defaults and
+   constraints name the class's parameters: the instantiation's to choose
+   among ([impl.clang]) */
+bool ExpressionRules::told_apart_by_heads(Template of,
+                                          const LookupResult &found)
+{
+    auto function = current_member_template(of);
+    if (!function)
+        return false;
+    bool alike = false;
+    for (Declaration d : found) {
+        auto t = d.as_template();
+        auto other = current_member_template(t);
+        alike = alike || (other && !(*t == of) &&
+                          other->parameters() == function->parameters());
+    }
+    return alike;
 }
 
 void ExpressionRules::DependentRanking::add(Function f, uint32_t given)
@@ -240,6 +276,19 @@ bool ExpressionRules::of_current_instantiation(Type type)
 {
     auto c = type.as_class();
     return c && c->is_pattern();
+}
+
+bool ExpressionRules::has_deduced_operator(Expression operand)
+{
+    auto c = operand.type().as_class();
+    if (!c || !c->is_pattern())
+        return false;
+    bool found = false;
+    for (Declaration member : c->members().members_after(none_value))
+        if (auto f = member.as_function())
+            found = found || (f->name().is_operator() &&
+                              f->has_undeduced_return() && f->is_templated());
+    return found;
 }
 
 bool ExpressionRules::converts_at_instantiation(Type source, Type destination)

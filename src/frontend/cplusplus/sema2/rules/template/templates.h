@@ -251,6 +251,11 @@ class TemplateRules
     alias_obligations_hold(Template of,
                            CheckedSpan<const TemplateArgument> arguments,
                            Location at);
+    /* ... those of the default argument of parameter `parameter` of `of`,
+       whose earlier arguments are `earlier` */
+    Analysed<bool>
+    default_obligations_hold(Template of, uint32_t parameter,
+                             CheckedSpan<const TemplateArgument> earlier);
     /* ... of a template template-parameter's template-id */
     Checked
     parameter_constraints_hold(Template parameter,

@@ -545,6 +545,35 @@ Analysed<bool> TemplateRules::alias_obligations_hold(
     return true;
 }
 
+Analysed<bool> TemplateRules::default_obligations_hold(
+    Template of, uint32_t parameter,
+    CheckedSpan<const TemplateArgument> earlier)
+{
+    Template from = origin(of);
+    if (from.obligation_count() == 0)
+        return true;
+    /* (the list is copied: the substitution moves the scratch frames) */
+    OwnedArray<TemplateArgument> copied;
+    for (TemplateArgument argument : earlier)
+        copied.append(argument);
+    EnteredScope declared_in(context, of.scope());
+    for (uint32_t i = 0; i < from.obligation_count(); i++) {
+        Optional<uint32_t> default_of = from.obligation_default(i);
+        if (!default_of || *default_of != parameter)
+            continue;
+        Substitution substitution(
+            context, of.where(), of.depth(),
+            CheckedSpan<const TemplateArgument>(copied.data(), copied.size()));
+        (void)enclose(of, substitution);
+        auto valid = substitution.obligation_valid(from.obligation(i));
+        if (!valid)
+            return valid.failure();
+        if (!*valid)
+            return false;
+    }
+    return true;
+}
+
 Checked TemplateRules::parameter_constraints_hold(
     Template parameter, const ScratchFrame<TemplateArgument> &arguments,
     Location at)

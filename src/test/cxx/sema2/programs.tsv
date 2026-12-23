@@ -2330,6 +2330,7 @@ sema2-auto-template-arguments	compiles
 sema2-auto-template-parameters	compiles
 sema2-auto-var-init	compiles
 sema2-auto	compiles
+sema2-base-after-instantiated-base	compiles
 sema2-base-class-tail-padding	compiles
 sema2-base-classes	compiles
 sema2-base-conversions	compiles
@@ -2347,6 +2348,7 @@ sema2-builtin-templates	compiles
 sema2-builtins-arithmetic	compiles
 sema2-builtins-core	compiles
 sema2-builtins-memory	compiles
+sema2-call-of-instantiated-return	compiles
 sema2-calls	compiles
 sema2-captured-packs	compiles
 sema2-cast-notation-private-member	compiles
@@ -2370,8 +2372,10 @@ sema2-conditional-omitted-destroyed	compiles
 sema2-conditional-omitted-forms	compiles
 sema2-conditional-omitted-member-functions	compiles
 sema2-conditional-omitted	compiles
+sema2-const-array-from-template-template	compiles
 sema2-const-constants	compiles
 sema2-const-scalar-read-only	compiles
+sema2-constant-cast-to-derived	compiles
 sema2-constant-chain	compiles
 sema2-constant-cycle	compiles
 sema2-constant-data	compiles
@@ -2393,6 +2397,7 @@ sema2-constrained-alias-members	compiles
 sema2-constrained-alias-signature	compiles
 sema2-constrained-friend-symbols	compiles
 sema2-constraint-access	compiles
+sema2-constraint-alias-symbol	compiles
 sema2-constraint-private-member	compiles
 sema2-constructor-template	compiles
 sema2-constructors	compiles
@@ -2408,9 +2413,11 @@ sema2-declared-destructor-members	compiles
 sema2-declared-specialization	compiles
 sema2-declared-template	compiles
 sema2-decltype-literals	compiles
+sema2-deduced-member-in-template	compiles
 sema2-deduced-return-member	compiles
 sema2-deduced-types	compiles
 sema2-deduction-through-bases	compiles
+sema2-default-argument-alias-first	compiles
 sema2-default-arguments	compiles
 sema2-default-member-initializers	compiles
 sema2-default-template-arguments	compiles
@@ -2531,6 +2538,7 @@ sema2-local-variables	compiles
 sema2-logical-operators	compiles
 sema2-long-double-static	compiles
 sema2-long-double	compiles
+sema2-long-function-name	compiles
 sema2-lookup-hidden-bases	compiles
 sema2-lookup-one-type	compiles
 sema2-loops	compiles
@@ -2552,6 +2560,7 @@ sema2-member-partial-specialization	compiles
 sema2-member-template-declaration	compiles
 sema2-member-template-overload	compiles
 sema2-member-template-requires	compiles
+sema2-member-templates-by-head	compiles
 sema2-member-templates-defined-outside	compiles
 sema2-member-templates	compiles
 sema2-member-variable-template-ids	compiles
@@ -2590,6 +2599,7 @@ sema2-preferred-name	compiles
 sema2-pretty-function-specifiers	compiles
 sema2-qualified-names	compiles
 sema2-qualified-template-id	compiles
+sema2-range-for-current-instantiation	compiles
 sema2-range-for-dependent-bound	compiles
 sema2-recorded-choices	compiles
 sema2-redeclared-expressions	compiles
@@ -2621,6 +2631,7 @@ sema2-target-templates	compiles
 sema2-temp.constr-trailing-requires-member	compiles
 sema2-template-argument-conversion	compiles
 sema2-template-argument-growth	compiles
+sema2-template-calls-member-template	compiles
 sema2-template-member-definitions	compiles
 sema2-template-storage-class	compiles
 sema2-temporaries	compiles
@@ -2632,6 +2643,7 @@ sema2-traits	compiles
 sema2-trivial-abi-calls	compiles
 sema2-type-traits	compiles
 sema2-union-copies	compiles
+sema2-unnamed-class-implicit-members	compiles
 sema2-unnamed-class	compiles
 sema2-user-defined-literals	compiles
 sema2-using-declaration	compiles

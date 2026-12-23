@@ -24,6 +24,9 @@ class RangeForRules
     /* the variables range, begin and end, of the for-range-initializer
        `initializer`, the condition and the increment */
     Checked begin(Expression initializer);
+    /* whether the statement over `initializer` waits for instantiation: its
+       begin() or end() has a return type deduced from a templated body */
+    Analysed<bool> ends_wait(Expression initializer);
     /* the for-range-declaration's variable, initialized with *begin */
     Analysed<Variable> element(const NamedDeclaration &declared);
     /* [dcl.struct.bind]: ... that of an identifier-list, `declared` the type

@@ -319,7 +319,11 @@ Substituted<Type> Substitution::type(Type pattern)
             return instance.failure();
         if (!*instance)
             return invalid();
-        return made((*instance)->qualified(cv));
+        /* (an array's are its elements', [basic.type.qualifier]/3; a
+           reference's or function type's, ignored) */
+        if ((*instance)->as_reference() || (*instance)->as_function_type())
+            return made(**instance);
+        return made(context.qualified(**instance, cv));
     }
     if (auto dependent = unqualified.as_dependent_name()) {
         auto named = member_type(unqualified);

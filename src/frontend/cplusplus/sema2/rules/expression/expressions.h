@@ -172,6 +172,9 @@ class ExpressionRules
     static bool
     waits_for_instantiation(const LookupResult &found,
                             const ScratchFrame<Expression> &arguments);
+    /* whether `of`, of the current instantiation, has the parameters of
+       another function template `found` */
+    static bool told_apart_by_heads(Template of, const LookupResult &found);
 
     /* [expr.mptr.oper]/6: `e` is no function that .* or ->* results in,
        whose one use is a call */
@@ -229,6 +232,11 @@ class ExpressionRules
        dependent, by its place in its template's parameters */
     static bool of_template_block(Type type);
     static bool of_current_instantiation(Type type);
+    /* [temp.dep.expr]/3: `operand` is of a class of the current instantiation
+       with an operator function "of the current instantiation declared with
+       a return type that contains a placeholder type" (not told by which
+       operator: each waits, decided at instantiation) */
+    static bool has_deduced_operator(Expression operand);
     Analysed<Expression> implicit_conversion_call(
         PostfixOperationCall written, ConversionFunctionId conversion,
         Optional<NestedNameSpecifier> qualifier,
@@ -252,6 +260,8 @@ class ExpressionRules
         if (overloads_by_argument(form, op))
             dependent =
                 dependent || (of_current_instantiation(operands.type()) || ...);
+        if (overloads_by_argument(form, op) || form == DependentForm::Subscript)
+            dependent = dependent || (has_deduced_operator(operands) || ...);
         if (!dependent)
             return none_value;
         const std::array<Expression, sizeof...(Operands)> all{operands...};

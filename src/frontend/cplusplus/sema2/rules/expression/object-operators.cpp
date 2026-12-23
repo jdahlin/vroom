@@ -158,6 +158,11 @@ ExpressionRules::object_call(const CallPlace &place, Expression object,
         return context.ill_formed(place.at, "over.call.object",
                                   "type '{}' does not provide a call operator",
                                   object.type());
+    /* [temp.dep.expr]/3: of the current instantiation, one of a deduced
+       return type: the instantiation's call */
+    if (of_current_instantiation(object.type()) &&
+        waits_for_instantiation(*found, arguments))
+        return dependent_call(place.at, object, arguments);
     return as_operator(member_function_call(place.callee, place.at, name,
                                             object, *found, arguments, written,
                                             place.closing));

@@ -190,6 +190,11 @@ Checked TemplateRules::use(Function used, Location at)
     if (of && of->local_type() && context.instantiation_depth &&
         (used.specialization() || used.instantiated_from()))
         evaluated = false;
+    /* (a member template's specialization of the class template itself
+       depends on its parameters still: a call there needs no body, and a
+       constant expression there that evaluates it defines it then) */
+    if (!used.has_undeduced_return() && of_class_pattern(used))
+        return done;
     if (evaluated || used.has_undeduced_return())
         if (Checked defined = define_at(used, at); !defined || used.body())
             return defined;
@@ -1316,6 +1321,16 @@ TemplateRules::default_argument(Template of, uint32_t i,
     TemplateParameter parameter = of.parameter(i);
     if (!parameter.default_argument)
         return Optional<TemplateArgument>();
+    /* [temp.deduct]/8: what the aliases written in it require of their
+       arguments comes before what they stand for, which an invalid one of
+       may not be formed */
+    auto required = default_obligations_hold(of, i, earlier);
+    if (!required)
+        return required.failure();
+    if (!*required)
+        return context.ill_formed(*parameter.default_argument, "temp.arg",
+                                  "a default template argument invalid "
+                                  "with the template's arguments");
     Substitution substitution(context, of.where(), of.depth(), earlier);
     (void)enclose(of, substitution);
     if (parameter.kind == TemplateParameterKind::Type) {

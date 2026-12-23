@@ -145,6 +145,30 @@ Checked RangeForRules::class_ends(Expression object, Class c)
     return ends(made, member_end(end_name, finishes->found));
 }
 
+/* [temp.dep.expr]/3, [dcl.spec.auto]/12: in a member of the current
+   instantiation, `initializer`.begin() or end() of a dependent return type,
+   or one deduced from a templated body, is type-dependent, and so is what
+   the statement declares */
+Analysed<bool> RangeForRules::ends_wait(Expression initializer)
+{
+    auto c = initializer.type().as_class();
+    if (!c || !c->is_pattern())
+        return false;
+    MemberLookupRules members(context);
+    bool waits = false;
+    for (const char *spelled : {"begin", "end"}) {
+        auto found = members.lookup(*c, context.name_of(spelled), where);
+        if (!found)
+            return found.failure();
+        for (sema2::Declaration d : found->found)
+            if (auto f = d.as_function())
+                waits = waits || (f->is_templated() &&
+                                  (f->has_undeduced_return() ||
+                                   f->return_type().is_dependent()));
+    }
+    return waits;
+}
+
 Analysed<Expression> RangeForRules::member_end(Name name, LookupResult found)
 {
     for (sema2::Declaration d : found)

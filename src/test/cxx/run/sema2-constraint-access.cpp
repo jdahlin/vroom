@@ -40,7 +40,7 @@ template <class E> class One
 
 int main()
 {
-    Tup<int, long> a(1, 2L), b(1, 2);
+    Tup<int, long long> a(1, 2LL), b(1, 2);
     if (a.picked != 1 || b.picked != 2)
         return 1;
     return One<int>::size('a') == 1 && One<int>::size(1) == 2 ? 0 : 2;

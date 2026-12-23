@@ -1,5 +1,5 @@
 _ZN3OneIiE4sizeEz weak comdat
 _ZN3OneIiE4sizeIcQcl5smallITL0__EEEEiT_ weak comdat
-_ZN3TupIJilEEC2Ez weak comdat
-_ZN3TupIJilEEC2IJilEQcl13constructibleIDpTL0__EEEEDpOT_ weak comdat
+_ZN3TupIJixEEC2Ez weak comdat
+_ZN3TupIJixEEC2IJixEQcl13constructibleIDpTL0__EEEEDpOT_ weak comdat
 main global

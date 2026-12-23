@@ -219,15 +219,18 @@ Checked DeclarationRules::parameter_constraint(
     }
     ImpliedChecks checks(context, context.obligations);
     auto constraint = type_constraint(written, constrained);
-    if (constraint)
-        constraint = with_implied(*constraint, checks);
     if (!constraint)
         return constraint.failure();
     if (!encodable(context, *constraint))
         return context.not_yet(written, "abi:mangle.template-arg",
                                "a type-constraint with this argument");
+    /* (the concept-id as written, which symbols name; what it implies is a
+       part of the constraint only) */
     parameter.type_constraint = constraint->index();
     parameters.set(i, parameter);
+    constraint = with_implied(*constraint, checks);
+    if (!constraint)
+        return constraint.failure();
     /* "If T is not a pack, then E is E', otherwise E is (E' && ...)." */
     Expression introduced = *constraint;
     if (parameter.pack) {

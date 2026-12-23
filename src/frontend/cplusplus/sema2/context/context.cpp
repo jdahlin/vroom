@@ -1982,9 +1982,20 @@ void Context::add_base(Class derived, Class base, MemberAccess access,
     Storage::ClassRecord &record =
         storage.classes[storage.declarations[derived.index()]
                             .detail.class_record()];
-    /* (a class's bases are one run, made together before its members) */
-    if (record.base_count == 0)
+    /* (a class's bases are one run.  Completing a later base-specifier's
+       class may instantiate one with bases of its own, [temp.inst]/1.1,
+       which end up behind this run: the run is then made again after
+       them) */
+    BaseIndex first = record.first_base;
+    if (record.base_count == 0) {
         record.first_base = storage.bases.next();
+    } else if (first.after(record.base_count) != storage.bases.next()) {
+        record.first_base = storage.bases.next();
+        for (uint32_t k = 0; k < record.base_count; k++) {
+            BaseRecord earlier = storage.bases[first.after(k)];
+            storage.bases.append(earlier);
+        }
+    }
     /* [class.virtual]/1: a class that inherits a virtual function is
        polymorphic */
     record.polymorphic = record.polymorphic || base.is_polymorphic();
