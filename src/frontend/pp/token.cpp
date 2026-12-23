@@ -311,6 +311,11 @@ VPRIV VNOINLINE void token_expanded_next_slow(pp::Context *p, pp::Ptok *t,
             t->flags |= pp::PpTokenFlagNoExpand;
             return;
         }
+        /* [lex.ext]: a literal's suffix is part of it, no macro's name */
+        if (pp::literal_suffix_touches(p, t)) [[unlikely]] {
+            t->flags |= pp::PpTokenFlagNoExpand;
+            return;
+        }
         m = e.macro();
         if (m->kind == pp::PpMacroFunctionLike && !pp::next_is_left_paren(p))
             return;

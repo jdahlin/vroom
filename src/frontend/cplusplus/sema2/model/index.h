@@ -49,6 +49,11 @@ template <typename Tag> class Index
         return at(from - offset);
     }
     friend constexpr bool operator==(Index, Index) = default;
+    /* what a hash takes of it: equal indexes give equal numbers */
+    constexpr uint32_t hashed() const
+    {
+        return number;
+    }
     /* made before `other` (an index is given in order) */
     constexpr bool precedes(Index other) const
     {

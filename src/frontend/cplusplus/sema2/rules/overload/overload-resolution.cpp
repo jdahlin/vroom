@@ -348,10 +348,8 @@ int OverloadResolution::inherited_order(Function f1, Function f2) const
 {
     if (!f1.is_constructor() || !f2.is_constructor())
         return 0;
-    while (auto from = f1.inherited_from())
-        f1 = *from;
-    while (auto from = f2.inherited_from())
-        f2 = *from;
+    f1 = f1.original_constructor();
+    f2 = f2.original_constructor();
     Class d = *f1.object_class();
     Class b = *f2.object_class();
     int order = 0;
@@ -850,32 +848,16 @@ OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
             !defined)
             return defined.failure();
     SpecialMemberRules(context).prepare_calls(chosen);
-    /* [class.dtor]/15: the result object, a temporary, and the parameters
-       are destroyed */
+    if (Checked checked = ExpressionRules(context).result_object(
+            {.type = chosen.return_type(),
+             .at = at,
+             .incomplete_at = at,
+             .chosen = chosen});
+        !checked)
+        return checked.failure();
+    /* [class.dtor]/15: the parameters are destroyed */
     if (context.unevaluated == context.requirement_unevaluated) {
         AccessRules access(context);
-        /* [basic.def.odr]/12.9: "A class type T must be complete if ... a
-           function with a return type or argument type of type T is
-           defined ... or called" */
-        if (auto c = chosen.return_type().as_class()) {
-            if (Checked made = TemplateRules(context).complete(*c); !made)
-                return made.failure();
-            if (!c->is_defined()) {
-                Failed failed = context.ill_formed(
-                    at, "expr.call",
-                    "calling '{}' with incomplete return type '{}'",
-                    chosen.name(), chosen.return_type());
-                context.note(chosen.where(), "'{}' declared here",
-                             chosen.name());
-                /* (used all the same: its definition's errors follow) */
-                (void)TemplateRules(context).use(chosen, at);
-                return failed;
-            }
-            if (Checked checked = access.destructor_accessible(
-                    at, *c, AccessRules::Destroyed::Temporary);
-                !checked)
-                return checked.failure();
-        }
         for (Parameter parameter : chosen.parameters())
             if (auto c = parameter.type.as_class())
                 if (Checked checked = access.destructor_accessible(

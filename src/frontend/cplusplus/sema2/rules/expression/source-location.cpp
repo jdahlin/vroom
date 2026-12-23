@@ -14,6 +14,7 @@
  * for that use's place, so constant evaluation and lowering see nothing
  * new.
  */
+#include "../basic/qualified-lookup.h"
 #include "source-location.h"
 #include "../../context/expression-nodes.h"
 #include "../basic/function-name.h"
@@ -289,14 +290,16 @@ Analysed<Class> SourceLocationRules::implementation_class(Location written)
     Optional<Namespace> std_;
     if (auto named = context.global_scope().find(context.name_of("std")))
         std_ = named->as_namespace();
+    /* ([namespace.qual]/1: through an inline namespace, libc++'s std::__1) */
     if (std_) {
-        auto outer =
-            context
-                .lookup_in(std_->members(), context.name_of("source_location"))
-                .first();
-        if (outer && outer->as_class()) {
+        auto outer = QualifiedNameRules(context).lookup(
+            QualifiedRegion::of_namespace(*std_),
+            context.name_of("source_location"), SyntaxElement());
+        if (!outer)
+            return outer.failure();
+        if (outer->first() && outer->first()->as_class()) {
             auto inner = context
-                             .lookup_in(outer->as_class()->members(),
+                             .lookup_in(outer->first()->as_class()->members(),
                                         context.name_of("__impl"))
                              .first();
             if (inner)

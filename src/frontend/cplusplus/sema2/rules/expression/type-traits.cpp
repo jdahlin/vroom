@@ -87,17 +87,18 @@ static bool constexpr_destructor(Class c)
     return all;
 }
 
-/* [basic.types]/10.5.2: "is either a closure type, an aggregate type, or
-   has at least one constexpr constructor or constructor template
-   (possibly inherited from a base class) that is not a copy or move
-   constructor" */
-static bool constexpr_constructible(Class c)
+/* [basic.types]/10.5.2: a constexpr constructor or constructor template of
+   `c`'s, declared or inherited, that is no copy or move constructor */
+static bool has_constexpr_constructor(Class c)
 {
-    if (c.is_aggregate())
-        return true;
-    if (!c.has_constructors())
-        return !c.has_virtual_bases();
+    bool found = false;
     for (Declaration d : c.members()) {
+        if (auto using_ = d.as_base_using();
+            using_ && using_->constructors && using_->qualifier.as_class()) {
+            found = found ||
+                    has_constexpr_constructor(*using_->qualifier.as_class());
+            continue;
+        }
         Optional<Function> f = d.as_function();
         if (auto t = d.as_template(); t && t->pattern())
             f = t->pattern()->as_function();
@@ -108,14 +109,29 @@ static bool constexpr_constructible(Class c)
                           (f->is_defaulted() && f->parameters().empty());
         if (!constexpr_)
             continue;
-        if (f->parameters().size() != 1)
-            return true;
+        if (f->parameters().size() != 1) {
+            found = true;
+            continue;
+        }
         auto reference = (*f->parameters().begin()).type.as_reference();
-        if (!reference || !reference->referred().as_class() ||
-            Declaration(*reference->referred().as_class()) != Declaration(c))
-            return true;
+        found =
+            found || !reference || !reference->referred().as_class() ||
+            Declaration(*reference->referred().as_class()) != Declaration(c);
     }
-    return false;
+    return found;
+}
+
+/* [basic.types]/10.5.2: "is either a closure type, an aggregate type, or
+   has at least one constexpr constructor or constructor template
+   (possibly inherited from a base class) that is not a copy or move
+   constructor" */
+static bool constexpr_constructible(Class c)
+{
+    if (c.is_aggregate())
+        return true;
+    if (!c.has_constructors())
+        return !c.has_virtual_bases();
+    return has_constexpr_constructor(c);
 }
 
 /* [basic.types]/10.5.3: "if it is a union, at least one of its non-static

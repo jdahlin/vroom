@@ -329,6 +329,11 @@ ExpressionRules::new_values(NewParts parts,
         dependent = dependent || argument.is_type_dependent();
     for (Expression clause : clauses)
         dependent = dependent || clause.is_type_dependent();
+    /* (with no initializer nothing kept would say which constructor a
+       specialization of the current instantiation calls) */
+    auto current = parts.allocated.element_type().as_class();
+    dependent = dependent || (parts.form == NewInitializerForm::None &&
+                              current && current->is_pattern());
     NewForm form{.placement = static_cast<uint8_t>(placement.size()),
                  .written = parts.form,
                  .counted = static_cast<bool>(parts.count),
@@ -496,7 +501,8 @@ Analysed<Expression> ExpressionRules::array_bound(Location at, Expression bound,
         return context.not_yet(at, "class.conv.fct",
                                "an array bound of class type");
     auto enumeration = type.as_enumeration();
-    if (!type.is_integral() || (enumeration && enumeration->is_scoped()))
+    bool unscoped = enumeration && !enumeration->is_scoped();
+    if (!unscoped && !type.is_integral())
         return context.ill_formed(at, "expr.new",
                                   "array size expression must have integral or "
                                   "unscoped enumeration type, not '{}'",

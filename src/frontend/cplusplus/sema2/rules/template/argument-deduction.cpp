@@ -450,35 +450,12 @@ TemplateRules::obligations_hold(Template of,
                                 const ScratchFrame<Deduced> &deduced,
                                 CheckedSpan<const TemplateArgument> arguments)
 {
-    /* (a member template of a class template specialization's is its
-       pattern's) */
-    Template from = origin(of);
-    if (from.obligation_count() == 0)
-        return true;
-    /* (the lists are copied: the substitution moves the scratch frames) */
-    OwnedArray<TemplateArgument> copied;
-    for (TemplateArgument argument : arguments)
-        copied.append(argument);
-    OwnedArray<bool> given;
+    OwnedArray<bool> defaulted;
     for (Deduced d : deduced)
-        given.append(d.found);
-    /* [class.access]/1: asked as the template's declaration does */
-    EnteredScope declared_in(context, of.scope());
-    for (uint32_t i = 0; i < from.obligation_count(); i++) {
-        Optional<uint32_t> default_of = from.obligation_default(i);
-        if (default_of && given[*default_of])
-            continue;
-        Substitution substitution(
-            context, of.where(), of.depth(),
-            CheckedSpan<const TemplateArgument>(copied.data(), copied.size()));
-        (void)enclose(of, substitution);
-        auto valid = substitution.obligation_valid(from.obligation(i));
-        if (!valid)
-            return valid.failure();
-        if (!*valid)
-            return false;
-    }
-    return true;
+        defaulted.append(!d.found);
+    return obligations_of_use(
+        of, arguments, of.where(),
+        {.defaults = {defaulted.data(), defaulted.size()}});
 }
 
 Analysed<Optional<Function>> TemplateRules::declared_specialization(
@@ -871,7 +848,14 @@ bool TemplateRules::deduce_value(Expression parameter, TemplateArgument found,
     } else if (!given.is_dependent() && !(own == given)) {
         if (!array_bound && !matching_partial)
             return false;
-        if (!own.is_integral() || found.kind != TemplateArgumentKind::Value)
+        if (!own.is_integral())
+            return false;
+        /* ([temp.deduct.partial]: of an array's bound, another template's
+           parameter, which has no value) */
+        if (array_bound && found.kind == TemplateArgumentKind::Expression)
+            return deduce_parameter(parameter.template_parameter(), value,
+                                    deduced);
+        if (found.kind != TemplateArgumentKind::Value)
             return false;
         ConstantValue deduced_value = context.value_of(found);
         OperationValue converted = context.converted_value(
@@ -1064,6 +1048,10 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         CvQualifiers required = parameter.qualifiers();
         CvQualifiers has = argument.qualifiers();
         if (ordering && !((required | has) == has))
+            return false;
+        /* [temp.deduct.type]/1: no T makes a reference type a
+           cv-qualified one: `T const` is no `U&` */
+        if (argument.as_reference() && required.any())
             return false;
         /* [temp.deduct.call]/4.1: "the deduced A can be more
            cv-qualified than the transformed A": P's cv-qualifiers are
@@ -1525,6 +1513,10 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
                            pattern.name());
         return Optional<Function>();
     }
+    /* (the substitution may have named the specialization itself and made
+       it: one of the arguments is one) */
+    if (auto made = published.find(of, kept))
+        return made->declaration().as_function();
     /* [temp.spec]/4: the specialization is a function of the template's
        scope that no lookup finds by its name (the template is found);
        inline and constexpr as its template, an explicit specialization's
@@ -1562,9 +1554,19 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
        definition alone */
     if (!own && pattern.is_deleted())
         made.mark_deleted(context, pattern.deleted_message());
-    if (Checked explicit_ = instantiate_explicit(substitution, pattern, made);
-        !explicit_)
-        return explicit_.failure();
+    /* [temp.deduct]/8: an explicit-specifier invalid with the arguments
+       fails the deduction */
+    {
+        Diagnostics::Trap trap(context);
+        if (Checked explicit_ =
+                instantiate_explicit(substitution, pattern, made);
+            !explicit_) {
+            if (explicit_.failure().why != Failure::Diagnosed || !trap.sprung())
+                return explicit_.failure();
+            trap.answered();
+            return Optional<Function>();
+        }
+    }
     published.add(of, kept, made);
     if (own)
         published.explicitly(made, Explicitly::Specialized);

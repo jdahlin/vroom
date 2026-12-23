@@ -674,6 +674,20 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
     return done;
 }
 
+/* [namespace.def]: the template `name` that `region`, or its inline
+   namespace set, declares: a partial specialization may be written where
+   its primary template is a member only so */
+static Optional<Template> member_template(Scope region, Name name)
+{
+    if (auto named = region.find(name); named && named->as_template())
+        return named->as_template();
+    for (auto inner = region.first_inline_namespace(); inner;
+         inner = inner->next_inline())
+        if (auto of = member_template(inner->members(), name))
+            return of;
+    return none_value;
+}
+
 /* [temp.local]/1: "the injected-class-name can be used as a template-name
    or a type-name.  When it is used ... as the template-name in a
    template-id, it refers to the class template itself": the pattern class
@@ -698,10 +712,7 @@ Optional<Template> injected_template(Declaration found)
     Optional<Scope> around = found.scope().enclosing();
     if (!around)
         return none_value;
-    Optional<Declaration> named = around->find(found.name());
-    if (!named)
-        return none_value;
-    return named->as_template();
+    return member_template(*around, found.name());
 }
 
 /* [temp.names]/1: a simple-template-id whose template-name names a class
@@ -938,13 +949,8 @@ DeclarationRules::template_id_type(SimpleTemplateId written, Template of,
                                       "'{}' invalid with these template "
                                       "arguments",
                                       of.name());
-        /* (the type itself: what expands it would find no pack) */
-        if (!has_unexpanded_pack(context, **aliased))
-            for (TemplateArgument argument : analysed)
-                if (has_unexpanded_pack(context, argument))
-                    return context.not_yet(written, "temp.alias",
-                                           "an alias template that does not "
-                                           "use an unexpanded pack");
+        if (TemplateRules(context).loses_pack(**aliased, analysed.span()))
+            return Specializations(context).written(of, analysed.span());
         if (!(*aliased)->is_dependent())
             for (TemplateArgument argument : analysed)
                 context.alias_folded =
@@ -968,6 +974,21 @@ DeclarationRules::template_id_type(SimpleTemplateId written, Template of,
     if (!made)
         return made.failure();
     return Type::of_class(*made);
+}
+
+/* [temp.alias]/2, [temp.variadic]/5: an alias template's type that names
+   none of the packs its arguments do is kept as the specialization written,
+   what expands it finding them there */
+bool TemplateRules::loses_pack(Type aliased,
+                               CheckedSpan<const TemplateArgument> arguments)
+{
+    if (has_unexpanded_pack(context, aliased))
+        return false;
+    uint32_t expanded = 0;
+    for (TemplateArgument argument : arguments)
+        expanded +=
+            static_cast<uint32_t>(has_unexpanded_pack(context, argument));
+    return expanded != 0;
 }
 
 } // namespace cplusplus::sema2

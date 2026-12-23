@@ -1,0 +1,12 @@
+sema2-access-injected-private-base.cpp:27:9: error: 'Base' is a private member of 'Base' [class.access]
+sema2-access-injected-private-base.cpp:11:17: note: constrained by private inheritance here
+sema2-access-injected-private-base.cpp:6:8: note: member is declared here
+sema2-access-injected-private-base.cpp:28:5: error: 'Base' is a private member of 'Base' [class.access]
+sema2-access-injected-private-base.cpp:11:17: note: constrained by private inheritance here
+sema2-access-injected-private-base.cpp:6:8: note: member is declared here
+sema2-access-injected-private-base.cpp:29:22: error: 'Base' is a private member of 'Base' [class.access]
+sema2-access-injected-private-base.cpp:11:17: note: constrained by private inheritance here
+sema2-access-injected-private-base.cpp:6:8: note: member is declared here
+sema2-access-injected-private-base.cpp:32:16: error: 'Base' is a private member of 'Base' [class.access]
+sema2-access-injected-private-base.cpp:11:17: note: constrained by private inheritance here
+sema2-access-injected-private-base.cpp:6:8: note: member is declared here

@@ -309,7 +309,9 @@ Checked DeclarationRules::return_type_complete(Context &context,
         return done;
     if (Checked made = TemplateRules(context).complete(type); !made)
         return made;
-    if (type.is_complete())
+    /* [temp.res]/8: a member class of the current instantiation defined
+       later */
+    if (type.is_complete() || type.is_instantiation_dependent())
         return done;
     return context.ill_formed(function.where(), "dcl.fct.def.general",
                               "incomplete result type '{}' in function "

@@ -374,6 +374,9 @@ class Function : public Declaration
     bool is_implicit() const;
     /* [class.inhctor.init]: the base class's constructor it is, inherited */
     Optional<Function> inherited_from() const;
+    /* [namespace.udecl]/16: the constructor itself: the one at the end of
+       the chain of classes that inherit it */
+    Function original_constructor() const;
     /* of a defaulted copy or move member whose class's are declared
        (SpecialMemberRules::declare_copies): [class.copy.ctor]/11,
        [class.copy.assign]/9: trivial; [over.match.funcs]/8: a defaulted

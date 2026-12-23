@@ -189,6 +189,7 @@ class SourceReader
        literal its type ([lex.icon]/3) and value, as the lexer found them */
     LiteralKind literal_kind(SyntaxElement literal);
     Type integer_literal_type(SyntaxElement literal);
+    bool integer_literal_known(SyntaxElement literal);
     uint64_t integer_literal_value(SyntaxElement literal);
     /* [lex.string]: a string-literal's character type (none when the
        lexer refused it) and its code units, its pieces concatenated; the
@@ -281,6 +282,8 @@ class SourceReader
        class as their types do */
     bool unnamed_bit_fields_align() const;
     bool is_x86_64() const;
+    /* [ext:clang_bit_int]: the target's widest _BitInt */
+    uint32_t bit_int_maximum() const;
     bool is_windows() const;
     /* [basic.fundamental]/12: the fraction bits of long double on the
        target (52, 63 or 112) */

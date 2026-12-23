@@ -38,9 +38,14 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
        unevaluated operand" */
     SyntaxElement operand = syntax::decltype_operand(written);
     ExpressionRules expressions(context);
+    Restore<uint32_t> of_operand(context.decltype_unevaluated,
+                                 context.unevaluated);
+    Restore<Context::CallResult> unchecked(context.unchecked_result, {});
     auto e = expressions.expression(operand);
     if (!e)
         return e.failure();
+    if (Checked checked = expressions.decltype_result(*e); !checked)
+        return checked.failure();
     /* [temp.over.link]/5: two lambda-expressions are never equivalent, which
        a declared type without them would not say */
     if (context.scope().is_templated() && e->kind() != ExpressionKind::Lambda &&

@@ -1,0 +1,4 @@
+sema2-default-member-initializer-needs-constructor.cpp:4:8: error: default member initializer for 'n' needed within definition of enclosing class 'Plain' outside of member functions [class.mem]
+sema2-default-member-initializer-needs-constructor.cpp:7:27: error: default member initializer for 'n' uses itself [class.mem]
+sema2-default-member-initializer-needs-constructor.cpp:11:27: error: default member initializer for 'n' uses itself [class.mem]
+sema2-default-member-initializer-needs-constructor.cpp:17:9: error: default member initializer for 'n' uses itself [class.mem]

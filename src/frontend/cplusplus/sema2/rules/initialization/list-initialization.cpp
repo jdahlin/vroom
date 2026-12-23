@@ -150,19 +150,6 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
     return list_initialize(destination, *analysed, copy);
 }
 
-/* [class.mem]/6: whether a default member initializer of `of` is written
-   and not analysed yet, as the outermost class's end is waited for */
-static bool awaits_initializer(Class of)
-{
-    bool awaits = false;
-    for (Declaration d : of.members())
-        if (auto member = d.as_data_member())
-            awaits = awaits || (member->initializer_instantiation() ==
-                                    Instantiation::Used &&
-                                !member->default_initializer());
-    return awaits;
-}
-
 /* [dcl.init.list]/5, [support.initlist]: E, when `type` is a
    specialization std::initializer_list<E> */
 Optional<Type> InitializationRules::initializer_list_element(Type type) const
@@ -233,7 +220,9 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
         (later && Declaration(*later).is_pattern() &&
          (!destination.is_complete() || awaits_initializer(*later)))) {
         DependentForm form = DependentForm::Construct;
-        uint8_t op = 1;
+        auto op = static_cast<uint8_t>(DependentConstruct::Braced);
+        if (entity.kind == InitializedEntity::Kind::Base)
+            op = static_cast<uint8_t>(DependentConstruct::BracedSubobject);
         if (copy) {
             form = DependentForm::Initialize;
             op = static_cast<uint8_t>(entity.kind);

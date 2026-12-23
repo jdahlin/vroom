@@ -78,9 +78,7 @@ static bool takes_itself_by_value(Function constructor, Class c)
    reference-related to P and P is reference-related to D" */
 static bool copies_through_base(Function constructor, Class constructed)
 {
-    Function original = constructor;
-    while (auto from = original.inherited_from())
-        original = *from;
+    Function original = constructor.original_constructor();
     if (original == constructor || original.parameters().empty())
         return false;
     auto reference = (*original.parameters().begin()).type.as_reference();
@@ -104,14 +102,22 @@ Checked InitializationRules::object_made(Location at, Class c)
        declared by the class makes its subobjects where it is defined) */
     bool allocated = entity.kind == InitializedEntity::Kind::Allocated;
     bool elsewhere = allocated && context.constructed_elsewhere(c);
-    if (!context.unevaluated && !elsewhere)
+    /* (a default member initializer's T() is the member: destroyed where
+       the class is, as one named in no T()) */
+    bool member = entity.default_member ||
+                  (entity.destination && entity.destination->as_class() == c);
+    if (!context.unevaluated && !elsewhere && !member)
         context.mark_constructed(c, at, !allocated);
-    if (entity.kind == InitializedEntity::Kind::Temporary &&
-        context.unevaluated == context.requirement_unevaluated)
+    /* [class.dtor]/15: a temporary's destructor is accessible and not
+       deleted, of one that the member is too; that one's is not used here */
+    if (entity.kind == InitializedEntity::Kind::Temporary) {
+        Restore<uint32_t> unused(context.unevaluated,
+                                 context.unevaluated + uint32_t{member});
         if (Checked checked = AccessRules(context).destructor_accessible(
                 at, c, AccessRules::Destroyed::Temporary);
             !checked)
             return checked;
+    }
     if (entity.kind == InitializedEntity::Kind::Base || !c.is_abstract())
         return done;
     if (entity.kind == InitializedEntity::Kind::Variable)
@@ -439,6 +445,10 @@ Checked InitializationRules::use_constructor(Function constructor)
    instantiated, its default arguments analysed ([dcl.fct.default]/9) */
 Checked InitializationRules::use_default_constructor(Class c, Location at)
 {
+    /* [basic.def.odr]/2: an unevaluated operand uses nothing; a later use
+       that does is the first */
+    if (context.unevaluated != 0)
+        return done;
     if (!context.mark_default_constructed(c)) {
         /* [ext:clang_source_location]: one call serves every subobject, but
            its builtins name each one's place */
@@ -668,6 +678,8 @@ Analysed<Expression> InitializationRules::user_converted(Class c,
                                   "invokes a deleted function",
                                   initializer.type(), destination);
     }
+    if (Checked checked = object_made(initializer.where(), c); !checked)
+        return checked.failure();
     if (Checked defined = use_constructor(constructor); !defined)
         return defined.failure();
     ScratchFrame<Expression> arguments(context.scratch);
@@ -800,6 +812,8 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
             return context.ill_formed(at, "dcl.fct.def.delete",
                                       "call to deleted constructor of '{}'",
                                       Declaration(c));
+        if (Checked checked = object_made(at, c); !checked)
+            return checked.failure();
         if (Checked defined = use_constructor(*from_list->best); !defined)
             return defined.failure();
         arguments.append(list);

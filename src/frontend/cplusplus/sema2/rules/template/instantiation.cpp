@@ -31,6 +31,7 @@
 #include "../declaration/declarations.h"
 #include "../initialization/initialization.h"
 #include "../statement/statements.h"
+#include "../expression/constant-expression.h"
 
 #include <algorithm>
 
@@ -190,6 +191,11 @@ Checked TemplateRules::use(Function used, Location at)
     if (of && of->local_type() && context.instantiation_depth &&
         (used.specialization() || used.instantiated_from()))
         evaluated = false;
+    /* (a member template's specialization of the class template itself
+       depends on its parameters still: a call there needs no body, and a
+       constant expression there that evaluates it defines it then) */
+    if (!used.has_undeduced_return() && of_class_pattern(used))
+        return done;
     if (evaluated || used.has_undeduced_return())
         if (Checked defined = define_at(used, at); !defined || used.body())
             return defined;
@@ -1316,6 +1322,16 @@ TemplateRules::default_argument(Template of, uint32_t i,
     TemplateParameter parameter = of.parameter(i);
     if (!parameter.default_argument)
         return Optional<TemplateArgument>();
+    /* [temp.deduct]/8: what the aliases written in it require of their
+       arguments comes before what they stand for, which an invalid one of
+       may not be formed */
+    auto required = default_obligations_hold(of, i, earlier);
+    if (!required)
+        return required.failure();
+    if (!*required)
+        return context.ill_formed(*parameter.default_argument, "temp.arg",
+                                  "a default template argument invalid "
+                                  "with the template's arguments");
     Substitution substitution(context, of.where(), of.depth(), earlier);
     (void)enclose(of, substitution);
     if (parameter.kind == TemplateParameterKind::Type) {
@@ -1621,6 +1637,18 @@ Checked TemplateRules::instantiate_friends(Substitution &substitution,
             earlier =
                 context.hidden_friend(function->scope(), function->name(),
                                       context.parameter_list(*parameters));
+        /* [namespace.memdef]/3: a declaration alone declares one the
+           namespace has declared before again */
+        if (!earlier && !function->is_defined() &&
+            !function->trailing_requires_clause()) {
+            ParameterList list = context.parameter_list(*parameters);
+            for (Declaration d :
+                 context.lookup_in(function->scope(), function->name()))
+                if (auto visible = d.as_function();
+                    visible && !visible->specialization() &&
+                    visible->parameters() == list)
+                    earlier = visible;
+        }
         if (earlier && !function->is_defined() &&
             earlier->declared_return_type() == *returns) {
             context.befriend(made, *earlier);
@@ -2149,7 +2177,21 @@ Checked TemplateRules::instantiate_explicit(Substitution &substitution,
     if (!condition)
         return done;
     uint32_t errors = context.errors();
-    auto value = substitution.expression(*condition);
+    /* (an expansion of a pack of the class and one of the member template:
+       kept as written, both substituted with the template's arguments) */
+    Restore<bool> partial(substitution.partial, true);
+    substitution.mixed = false;
+    Analysed<Expression> value(*condition);
+    {
+        Diagnostics::Trap trap(context);
+        value = substitution.expression(*condition);
+    }
+    if (substitution.mixed) {
+        made.explicit_if(context, *condition);
+        return done;
+    }
+    if (!value && value.failure().why == Failure::Diagnosed)
+        value = substitution.expression(*condition);
     if (!value)
         return value.failure();
     /* (a function it calls was ill-formed when instantiated: clang's note
@@ -2786,7 +2828,7 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             !checked)
             return checked.failure();
         context.initialize_variable(declared, initial);
-        return done;
+        return initialization.fold_static_member(declared, initial);
     }
     if (auto aliased = member.as_type_alias()) {
         AliasAlignment named;

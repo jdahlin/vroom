@@ -562,11 +562,24 @@ Value Lowering::virtual_callee(Function f, Value object, FunctionBuilder &b)
 Symbol Lowering::destructor_symbol(Class c, bool complete)
 {
     auto declared = c.provided_destructor();
-    if (!complete || !c.has_virtual_bases()) {
+    bool virtual_bases = c.has_virtual_bases();
+    bool own_variant =
+        complete &&
+        (virtual_bases || (declared && complete_variant_elsewhere(*declared)));
+    if (!own_variant) {
         if (declared)
             return function_symbol(*declared);
         return implicit_member(c, true, false);
     }
+    return complete_destructor(c);
+}
+
+/* the D1 symbol of `c`'s destructor, made once: a use's and the
+   definition's */
+Symbol Lowering::complete_destructor(Class c)
+{
+    auto declared = c.provided_destructor();
+    bool virtual_bases = c.has_virtual_bases();
     if (auto made = symbols_of(c).complete)
         return *made;
     OwnedBuffer name;
@@ -581,7 +594,7 @@ Symbol Lowering::destructor_symbol(Class c, bool complete)
         variant_symbol(declared, unit_local(c, mangler), name, emitted);
     variant_visibility(made, declared, c);
     symbols_of(c).complete = made;
-    if (emitted)
+    if (emitted && virtual_bases)
         destructor_bodies.append({.of = c, .deleting = false, .symbol = made});
     return made;
 }

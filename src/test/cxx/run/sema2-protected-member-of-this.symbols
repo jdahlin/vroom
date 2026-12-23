@@ -1,0 +1,7 @@
+_ZN4BaseC2Ev weak comdat
+_ZN5StateC2Ev weak comdat
+_ZN7MatcherIcE3setEi weak comdat
+_ZN7MatcherIcEC2Ev weak comdat
+_ZNK5State3getEv weak comdat
+_ZNK7MatcherIcE3getEv weak comdat
+main global

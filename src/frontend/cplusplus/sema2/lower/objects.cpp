@@ -404,6 +404,16 @@ void Lowering::initialize_object(Expression initializer, Value at,
                                  bool extended, FunctionBuilder &b,
                                  Optional<BaseSubobject> base, bool overlapping)
 {
+    initialize_unextended(initializer, at, extended, b, base, overlapping);
+    if (Type type = initializer.type(); is_wide(type) && padded_width(type))
+        extend_object(type, at, b);
+}
+
+void Lowering::initialize_unextended(Expression initializer, Value at,
+                                     bool extended, FunctionBuilder &b,
+                                     Optional<BaseSubobject> base,
+                                     bool overlapping)
+{
     if (initializer.kind() == ExpressionKind::LvalueToRvalue &&
         initializer.operand().type().as_atomic()) {
         Expression from = initializer.operand();

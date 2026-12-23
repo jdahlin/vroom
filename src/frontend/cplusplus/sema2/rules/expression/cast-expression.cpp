@@ -163,6 +163,28 @@ Analysed<Expression> ExpressionRules::complex_cast(Location at, Type to,
         new (context) ConversionExpression(at, value, result, *kind, kinds));
 }
 
+/* [temp.dep]/3: a cast between pointers or to a reference of classes one of
+   which, of the current instantiation, has dependent bases that may make it
+   the other's derived class: related or not in each specialization */
+bool ExpressionRules::related_at_instantiation(Expression operand, Type to)
+{
+    Type source = operand.type();
+    Optional<Class> from, target;
+    if (auto reference = to.as_reference()) {
+        from = source.as_class();
+        target = reference->referred().as_class();
+    } else if (auto pointer = to.as_pointer()) {
+        if (auto held = source.as_pointer())
+            from = held->pointee().as_class();
+        target = pointer->pointee().as_class();
+    }
+    if (!from || !target || *from == *target || from->derives_from(*target) ||
+        target->derives_from(*from))
+        return false;
+    return (from->is_pattern() && from->dependent_base_count()) ||
+           (target->is_pattern() && target->dependent_base_count());
+}
+
 /* [expr.cast]/4: "The conversions performed by" a static_cast or a
    reinterpret_cast (each alone, or followed by a const_cast) "can be
    performed using the cast notation"; `kinds` says which a cast may
@@ -176,7 +198,8 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     /* ([temp.dep]/3: a dependent base or a conversion function of the
        current instantiation may convert it) */
     if (to.is_dependent() || operand.is_type_dependent() ||
-        (converts_at_instantiation(operand.type(), to) && !to.is_void())) {
+        (converts_at_instantiation(operand.type(), to) && !to.is_void()) ||
+        (cast_by_static(kinds) && related_at_instantiation(operand, to))) {
         return made_dependent(at, DependentForm::Cast,
                               static_cast<uint8_t>(kinds),
                               CheckedSpan<const Expression>(&operand, 1), to);
@@ -438,7 +461,7 @@ Analysed<Expression> ExpressionRules::written_cast(SyntaxElement at,
                                   kinds != WrittenCast::Notation);
         return DeclarationRules(context).type_id(type_id, false, named);
     }();
-    if (to && named)
+    if (to && named && !own_alignment(context, to->without_reference(), named))
         context.carry_alignment(to->without_reference(),
                                 Context::Carried::Cast);
     if (!to)
@@ -497,7 +520,9 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
         return failed;
     }
     InitializationRules initialization(
-        context, {.kind = InitializedEntity::Kind::Temporary, .written = at});
+        context, {.kind = InitializedEntity::Kind::Temporary,
+                  .written = at,
+                  .destination = destination_of(at)});
     auto clauses = initialization.clause(list);
     if (!clauses)
         return clauses.failure();
@@ -507,6 +532,13 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
     if (made)
         context.braced(*made, count);
     return made;
+}
+
+Optional<Type> ExpressionRules::destination_of(SyntaxElement at) const
+{
+    if (at.is_token() || at.index() != initializes.node)
+        return none_value;
+    return initializes.destination;
 }
 
 /* [ext:gnu_compound_literals]: ( T ) { ... }: "In C++, a compound literal
@@ -584,6 +616,14 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
     if (to->is_void() && arguments.empty())
         return new (context) LiteralExpression(context.location(at), *to, 0,
                                                LiteralCategory::Initialized);
+    /* [temp.dep.expr]/3: T() of the current instantiation whose default
+       member initializers are still to be written, made at instantiation */
+    if (auto c = to->as_class(); c && arguments.empty() &&
+                                 Declaration(*c).is_pattern() &&
+                                 InitializationRules::awaits_initializer(*c) &&
+                                 c->default_constructor_is_implicit())
+        return made_dependent(context.location(at), DependentForm::Construct, 0,
+                              CheckedSpan<const Expression>(), *to);
     ScratchFrame<Expression> values(context.scratch);
     if (Checked analysed = call_arguments(arguments, &values); !analysed)
         return analysed.failure();
@@ -593,8 +633,9 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
     if (to->as_class() || to->as_deduced_class() || values.size() != 1 ||
         values[0].kind() == ExpressionKind::BracedList) {
         InitializationRules initialization(
-            context,
-            {.kind = InitializedEntity::Kind::Temporary, .written = at});
+            context, {.kind = InitializedEntity::Kind::Temporary,
+                      .written = at,
+                      .destination = destination_of(at)});
         return initialization.of_type(
             initialization.direct_initialize(*to, context.location(at), values),
             *to);

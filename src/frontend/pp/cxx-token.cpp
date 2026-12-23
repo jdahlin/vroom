@@ -18,14 +18,86 @@ namespace pp
    and stays apart ([ext:clang_reserved_user_defined_literal]) */
 static bool library_suffix(const char *s, size_t n)
 {
-    static constexpr std::array<const char *, 9> suffixes = {
-        "s", "sv", "h", "min", "ms", "us", "ns", "y", "d"};
+    static constexpr std::array<const char *, 12> suffixes = {
+        "s", "sv", "h", "min", "ms", "us", "ns", "y", "d", "i", "il", "if"};
 
     bool found = false;
 
     for (const char *u : suffixes)
         found |= strlen(u) == n && !memcmp(u, s, n);
     return found;
+}
+
+/* a token of a character-literal or string-literal kind */
+static bool kind_is_quoted(int kind)
+{
+    return kind >= lex::LexTokenCharacter && kind <= lex::LexTokenUtf32String;
+}
+
+/* the identifier characters a literal's spelling ends in: the ud-suffix of
+   one that ## made whole */
+static uint32_t suffix_inside(const char *s, size_t n)
+{
+    uint32_t length = 0;
+
+    while (length < n && pp::character_is_identifier(
+                             static_cast<unsigned char>(s[n - 1 - length])))
+        length++;
+    return length;
+}
+
+bool literal_suffix(int cxx, int kind, const char *suffix, size_t n)
+{
+    if (cxx < 11 || cxx >= 98 || !pp::kind_is_quoted(kind) ||
+        (*suffix >= '0' && *suffix <= '9'))
+        return false;
+    return *suffix == '_' || (cxx >= 14 && kind >= lex::LexTokenString &&
+                              pp::library_suffix(suffix, n));
+}
+
+bool literal_suffix_touches(const pp::Context *p, const pp::Ptok *t)
+{
+    int cxx = p->options->cxx;
+
+    if (!cxx)
+        return false;
+    /* the token before t where t was read from: a macro's first token and a
+       replayed one have none */
+    const pp::PpContext &c = p->contexts[p->context_depth - 1];
+
+    if (c.index < 2 || c.type == pp::PpContextServed)
+        return false;
+    uint32_t i = c.index - 1;
+    int kind = 0;
+
+    if (c.type == pp::PpContextTokens) {
+        const pp::Ptok &before = c.tokens[i - 1];
+
+        if (c.tokens[i].s != t->s || before.s + before.len != t->s)
+            return false;
+        kind = before.kind;
+    } else {
+        const lex::Token *v = &c.lexed_tokens[i];
+
+        if (c.source + v->off != t->s || v[-1].off + v[-1].len != v->off)
+            return false;
+        kind = v[-1].kind;
+    }
+    return pp::literal_suffix(cxx, kind, t->s, t->len);
+}
+
+/* [cpp.concat]/3, [lex.ext]: whether `s`, a literal of `kind` with what was
+   pasted after it, is one user-defined literal, as clang lexes it again */
+bool pasted_literal(int cxx, int kind, const char *s, size_t n)
+{
+    uint32_t length = pp::suffix_inside(s, n);
+
+    if (!length || length == n)
+        return false;
+    char quote = s[n - length - 1];
+
+    return (quote == '"' || quote == '\'') &&
+           pp::literal_suffix(cxx, kind, s + n - length, length);
 }
 
 static void cxx_read(pp::Context *p, pp::Ptok *t)
@@ -300,13 +372,17 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
     default:
         break;
     }
-    if (k->kind < lex::LexTokenCharacter ||
-        k->kind > lex::LexTokenUtf32String ||
-        (!pp::character_is_identifier(static_cast<unsigned char>(*end)) &&
+    if (!pp::kind_is_quoted(k->kind))
+        return;
+    /* (## made the literal and its suffix one token) */
+    t->suffix_length = pp::suffix_inside(k->s, k->len);
+    if (t->suffix_length)
+        return;
+    if ((!pp::character_is_identifier(static_cast<unsigned char>(*end)) &&
          !pp::cxx_replayed(p)) ||
         !(n = pp::cxx_touching(p, k)) || n->kind != lex::LexTokenIdentifier)
         return;
-    if (n->s[0] != '_' && !pp::library_suffix(n->s, n->len))
+    if (!pp::literal_suffix(p->options->cxx, k->kind, n->s, n->len))
         return;
     t->suffix_length = n->len;
     pp::cxx_join(p, k);

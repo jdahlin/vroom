@@ -49,6 +49,10 @@ InitializationRules::initialize(Type destination, const SyntaxElement &written)
                                        true);
             /* [dcl.init]/15: the = form is copy-initialization */
             ExpressionRules expressions(context);
+            if (entity.default_member && !clause.is_token())
+                expressions.initializes = {
+                    .node = syntax::without_parentheses(clause).index(),
+                    .destination = destination};
             auto value = expressions.operand_of_target(clause);
             if (!value)
                 return value.failure();
@@ -315,9 +319,9 @@ static bool inherits_defaulted_constructor(Class c)
     auto constructor = c.default_constructor();
     if (!constructor || !constructor->inherited_from())
         return false;
-    while (auto from = constructor->inherited_from())
-        constructor = from;
-    return constructor->object_class()->default_constructor_is_implicit();
+    return constructor->original_constructor()
+        .object_class()
+        ->default_constructor_is_implicit();
 }
 
 Analysed<Expression> InitializationRules::value_initialize(Type destination,
@@ -326,9 +330,14 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
     /* [temp.inst]/2: an object of the class is initialized */
     if (Checked made = TemplateRules(context).complete(destination); !made)
         return made.failure();
-    if (destination.is_dependent())
+    if (destination.is_dependent()) {
+        auto form = DependentConstruct::Parenthesized;
+        if (entity.kind == InitializedEntity::Kind::Base)
+            form = DependentConstruct::Subobject;
         return ExpressionRules(context).made_dependent(
-            at, DependentForm::Construct, 0, {}, destination);
+            at, DependentForm::Construct, static_cast<uint8_t>(form), {},
+            destination);
+    }
     if (destination.as_reference())
         return context.ill_formed(at, "dcl.init",
                                   "reference to type '{}' requires an "
@@ -507,7 +516,9 @@ Checked InitializationRules::check_narrowing(Type destination,
             all = wt > wf;
         may_narrow = !all;
     }
-    if (!may_narrow)
+    /* [temp.dep.constexpr]: a value-dependent one's value is each
+       specialization's to check */
+    if (!may_narrow || source.is_value_dependent())
         return done;
     constants.forget_refusals();
     auto value =
@@ -1644,7 +1655,9 @@ InitializationRules::convert_argument(Type parameter, Expression argument,
     if (sequence.form == ConversionSequence::Form::User ||
         argument.kind() == ExpressionKind::BracedList)
         return copy_initialize(parameter, argument);
-    if (sequence.reference &&
+    /* (of a class: a pointer's conversion to a base makes a temporary,
+       which the reference binds) */
+    if (sequence.reference && argument.type().as_class() &&
         sequence.conversion.operation == ConversionKind::DerivedToBase)
         return bind_to_base(*parameter.as_reference(), argument);
     /* [over.best.ics]/6: a class parameter of a derived class's argument
@@ -1781,6 +1794,20 @@ Checked InitializationRules::check_constexpr(Location at, Variable variable,
         variable.name());
     explain_not_constant(initializer, variable.type());
     return failed;
+}
+
+Checked InitializationRules::fold_static_member(Variable member,
+                                                Expression value)
+{
+    /* (a constexpr one's was evaluated as it must be, check_constexpr) */
+    if (member.scope().kind() != ScopeKind::Class ||
+        member.scope().is_templated() || member.is_constexpr() ||
+        !member.is_potentially_constant() || value.is_value_dependent())
+        return done;
+    auto constant = constants.variable(member, value);
+    if (!constant)
+        return constant.failure();
+    return done;
 }
 
 /* [dcl.constinit]/2: "If a variable declared with the constinit specifier
@@ -2056,17 +2083,57 @@ void InitializationRules::warn_fault(Expression binary,
     }
 }
 
-/* an object of a class in one of its own default member initializers, not
-   all of them analysed yet */
+/* [class.mem]/6: whether a default member initializer of `of` is written
+   and not analysed yet, as the outermost class's end is waited for */
+bool InitializationRules::awaits_initializer(Class of)
+{
+    bool awaits = false;
+    for (Declaration d : of.members())
+        if (auto member = d.as_data_member())
+            awaits = awaits || (member->initializer_instantiation() ==
+                                    Instantiation::Used &&
+                                !member->default_initializer());
+    return awaits;
+}
+
+/* [class.mem]/10: a default member initializer may not need the implicit
+   default constructor of its own class, which needs them all */
 Checked InitializationRules::initializers_known(Location at, Type type)
 {
     auto pending = context.enclosing_initializer_class();
     auto c = type.as_class();
-    if (pending && c && *c == *pending && !c->has_constructors())
+    if (!pending || !c || !(*c == *pending) ||
+        !c->default_constructor_is_implicit())
+        return done;
+    /* (in a function written in the initializer it may be an operand of a
+       static_assert, [expr.const]/5.3: not told apart yet) */
+    if (c->is_pattern() || context.enclosing_function())
         return context.not_yet(at, "class.mem",
                                "an object of a class initialized in a default "
                                "member initializer of its own");
-    return done;
+    /* the one being analysed: of a specialization the one being
+       instantiated, else the first still waiting */
+    Optional<DataMember> needed;
+    for (Declaration d : c->members())
+        if (auto member = d.as_data_member();
+            member && !needed &&
+            (member->initializer_instantiation() == Instantiation::Defining ||
+             (member->initializer_instantiation() == Instantiation::Used &&
+              !member->default_initializer())))
+            needed = *member;
+    if (!needed)
+        return done;
+    /* (clang's words) */
+    if (needed->initializer_instantiation() == Instantiation::Defining)
+        return context.ill_formed(c->where(), "class.mem",
+                                  "default member initializer for '{}' uses "
+                                  "itself",
+                                  needed->name());
+    return context.ill_formed(
+        c->where(), "class.mem",
+        "default member initializer for '{}' needed within definition of "
+        "enclosing class '{}' outside of member functions",
+        needed->name(), Declaration(*c).name());
 }
 
 } // namespace cplusplus::sema2

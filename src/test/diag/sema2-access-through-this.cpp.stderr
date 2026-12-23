@@ -1,0 +1,6 @@
+sema2-access-through-this.cpp:29:24: error: cannot cast 'Below' to its private base class 'Base' [class.access.base]
+sema2-access-through-this.cpp:19:17: note: constrained by private inheritance here
+sema2-access-through-this.cpp:33:24: error: cannot cast 'Below' to its private base class 'Base' [class.access.base]
+sema2-access-through-this.cpp:19:17: note: constrained by private inheritance here
+sema2-access-through-this.cpp:37:31: error: cannot cast 'Below' to its private base class 'Base' [class.access.base]
+sema2-access-through-this.cpp:19:17: note: constrained by private inheritance here

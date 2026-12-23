@@ -1,12 +1,14 @@
 /*
- * diagnostic-text.h: the text of one diagnostic, built in a fixed buffer
- * on the stack: a message with types and values in it needs no heap
+ * diagnostic-text.h: the text of one diagnostic, built in a buffer on the
+ * stack: a message with types and values in it needs no heap
  * (doc/STYLE-sema.md: diagnostics are the cold path, but they still do
- * not allocate).  Text past the buffer is cut off.
+ * not allocate).  A longer text moves to the heap: __PRETTY_FUNCTION__ is
+ * built here too, and is never cut.
  */
 #pragma once
 
 #include "common/int128.h"
+#include "frontend/cplusplus/owned.h"
 
 #include <algorithm>
 #include <array>
@@ -20,12 +22,21 @@ namespace cplusplus::sema2
 class DiagnosticText
 {
   public:
+    DiagnosticText()
+    {
+        common::buffer_inline(&buffer, first_bytes.data(), first_bytes.size());
+    }
+    ~DiagnosticText()
+    {
+        if (!(buffer.flags & common::VbufferInline))
+            heap_free(buffer.p);
+    }
+    DiagnosticText(const DiagnosticText &) = delete;
+    DiagnosticText &operator=(const DiagnosticText &) = delete;
+
     void append(const char *text, size_t length)
     {
-        length = std::min(length, buffer.size() - 1 - used);
-        memcpy(buffer.data() + used, text, length);
-        used += static_cast<uint32_t>(length);
-        buffer[used] = '\0';
+        (void)common::buffer_append(&buffer, text, length);
     }
     void append(const char *text)
     {
@@ -33,7 +44,7 @@ class DiagnosticText
     }
     void append(const DiagnosticText &other)
     {
-        append(other.buffer.data(), other.used);
+        append(other.buffer.p, other.buffer.n);
     }
     /* a value in decimal: of a signed type, `value` holds it sign-extended */
     void append_integer(uint64_t value, bool is_signed)
@@ -76,43 +87,43 @@ class DiagnosticText
        trailing zeros dropped, in scientific notation ("1.0E+10", "3.0E-5")
        when plain digits would need more than three zeros of padding */
     void append_floating(double value, unsigned precision);
-    /* text past the buffer was cut off */
+    /* text was lost: the heap had no more */
     bool truncated() const
     {
-        return used + 1 == buffer.size();
+        return buffer.failed;
     }
     size_t size() const
     {
-        return used;
+        return buffer.n;
     }
     bool empty() const
     {
-        return used == 0;
+        return buffer.n == 0;
     }
     char first() const
     {
-        return buffer[0];
+        return text()[0];
     }
     /* (NUL of an empty text) */
     char last() const
     {
-        if (!used)
+        if (!buffer.n)
             return '\0';
-        return buffer[used - 1];
+        return buffer.p[buffer.n - 1];
     }
     void clear()
     {
-        used = 0;
-        buffer[0] = '\0';
+        buffer.n = 0;
+        buffer.p[0] = '\0';
     }
     const char *text() const
     {
-        return buffer.data();
+        return buffer.p;
     }
 
   private:
-    std::array<char, 1024> buffer{};
-    uint32_t used = 0;
+    common::Buffer buffer{};
+    std::array<char, 1024> first_bytes{};
 };
 
 } // namespace cplusplus::sema2

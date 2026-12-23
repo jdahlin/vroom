@@ -1,0 +1,14 @@
+_Z5mixedIDB128_ET_S1_S1_ weak comdat
+_Z5mixedIDB33_ET_S1_S1_ weak comdat
+_Z5mixedIDB65_ET_S1_S1_ weak comdat
+_Z5mixedIDB7_ET_S1_S1_ weak comdat
+_Z5mixedIDU100_ET_S1_S1_ weak comdat
+_Z5mixedIDU10_ET_S1_S1_ weak comdat
+_Z7differsIDB128_Eixx weak comdat
+_Z7differsIDB33_Eixx weak comdat
+_Z7differsIDB65_Eixx weak comdat
+_Z7differsIDB7_Eixx weak comdat
+_Z7differsIDU100_Eixx weak comdat
+_Z7differsIDU10_Eixx weak comdat
+main global
+seed global

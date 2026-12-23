@@ -1,0 +1,10 @@
+_Z1FP1P global
+_ZN1B3runEv weak comdat
+_ZN1C1FI1PEEiPT_ weak comdat
+_ZN1C3runEv weak comdat
+_ZN1DIiE1FEP1P weak comdat
+_ZN1DIiE3runEv weak comdat
+_ZN1E1FEP1P weak comdat
+_ZN1E5Inner3runEv weak comdat
+_ZN4Base1FEP1P weak comdat
+main global

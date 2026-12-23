@@ -627,11 +627,22 @@ Analysed<Type> DeclarationRules::bit_int_of_width(Expression value,
     common::Int128 bits =
         context.integer_of(**constant, value.type().representation());
     common::Int128 least = 2;
-    if (is_unsigned)
+    const char *signedness = "signed";
+    if (is_unsigned) {
         least = 1;
+        signedness = "unsigned";
+    }
     if (bits < least)
-        return context.ill_formed(at, "ext:clang_bit_int",
-                                  "a _BitInt of too few bits");
+        return context.ill_formed(
+            at, "ext:clang_bit_int",
+            "{} _BitInt must have a bit size of at least {}", signedness,
+            static_cast<uint32_t>(least));
+    if (bits > context.bit_int_maximum())
+        return context.ill_formed(
+            at, "ext:clang_bit_int",
+            "{} _BitInt of bit sizes greater than {} not supported", signedness,
+            context.bit_int_maximum());
+    /* (x86-64 takes wider ones, whose words the lowering does not carry) */
     if (bits > widest_bit_int)
         return context.not_yet(at, "ext:clang_bit_int",
                                "a _BitInt wider than 128 bits");
@@ -932,7 +943,7 @@ Analysed<Type> DeclarationRules::converted_type(SyntaxElement written)
     bool may_name = named || !(written.is_token() ||
                                SimpleTypeName::accepts(written.kind()) ||
                                SimpleTemplateId::accepts(written.kind()));
-    if (type && may_name)
+    if (type && may_name && !own_alignment(context, *type, named))
         context.carry_alignment(*type, Context::Carried::Cast);
     return type;
 }
@@ -1480,6 +1491,14 @@ Checked DeclarationRules::take_alias(DeclaratorMeaning &meaning, Type specified,
     return done;
 }
 
+bool own_alignment(const Context &context, Type type, AliasAlignment named)
+{
+    if (!named.bytes || named.dependent || type.is_dependent())
+        return false;
+    auto natural = context.layout(type);
+    return natural && named.bytes == natural->alignment;
+}
+
 /* a variable's or member's own: a reference one of none may still refer to
    an object of a typedef-name's */
 static Optional<AliasAlignment> declared_alias(const Context &context,
@@ -1582,7 +1601,14 @@ Optional<AliasAlignment> expression_alias(const Context &context, Expression e)
     case ExpressionKind::Conditional:
         return common_alias(context, e.if_true(), e.if_false());
     case ExpressionKind::Binary:
+    case ExpressionKind::Elementwise:
         return common_alias(context, e.left(), e.right());
+    case ExpressionKind::Aggregate:
+    case ExpressionKind::Construct:
+        /* (of the type named, as a cast is) */
+        if (context.carries_alignment(e.type(), Context::Carried::Cast))
+            return none_value;
+        return AliasAlignment{};
     case ExpressionKind::Conversion:
         /* (of the type the cast names, whatever its operand's is) */
         if (e.is_explicit()) {

@@ -106,9 +106,7 @@ Analysed<bool> TemplateRules::satisfies(Function f, Location at)
     Optional<Expression> constraint = f.trailing_requires_clause();
     if (!constraint)
         return true;
-    Function declared = f;
-    while (auto from = declared.inherited_from())
-        declared = *from;
+    Function declared = f.original_constructor();
     Optional<Class> made = declared.friend_of_instance();
     if (Optional<Declaration> owner = declared.scope().owner(); owner && !made)
         made = owner->as_class();
@@ -235,10 +233,14 @@ static bool explained_by_assignment(Context &context, Expression pattern,
    satisfied by `arguments` */
 Analysed<bool> TemplateRules::constraint_satisfied(
     Expression constraint, Template of,
-    CheckedSpan<const TemplateArgument> arguments, Location at)
+    CheckedSpan<const TemplateArgument> arguments, Location at,
+    Optional<Template> within)
 {
     Specializations published(context);
-    if (auto known = published.satisfied(of, arguments)) {
+    /* (the same arguments answer each enclosing specialization's: not
+       remembered) */
+    bool member = within && within->scope() != of.scope();
+    if (auto known = published.satisfied(of, arguments); known && !member) {
         /* (the reason is remembered with the answer) */
         if (*known == Satisfaction::UnsatisfiedByAssignment)
             context.unsatisfied_assignments++;
@@ -256,7 +258,10 @@ Analysed<bool> TemplateRules::constraint_satisfied(
     Restore<uint32_t> deeper(context.constraint_depth,
                              context.constraint_depth + 1);
     Substitution substitution(context, at, of.depth(), arguments);
-    (void)enclose(of, substitution);
+    Template enclosed = of;
+    if (member)
+        enclosed = *within;
+    (void)enclose(enclosed, substitution);
     uint32_t assignments = context.unsatisfied_assignments;
     auto result = substitution.satisfied(constraint);
     if (result) {
@@ -265,7 +270,8 @@ Analysed<bool> TemplateRules::constraint_satisfied(
             found = Satisfaction::UnsatisfiedByAssignment;
         else if (!*result)
             found = Satisfaction::Unsatisfied;
-        published.satisfied(of, {asked.data(), asked.size()}, found);
+        if (!member)
+            published.satisfied(of, {asked.data(), asked.size()}, found);
     }
     return result;
 }
@@ -386,14 +392,22 @@ Analysed<bool> Substitution::satisfied(Expression constraint)
     return holds;
 }
 
-Analysed<Optional<Expression>> Substitution::trapped(Expression pattern)
+Analysed<Optional<Expression>> Substitution::trapped(Expression pattern,
+                                                     bool decltype_operand)
 {
     Diagnostics::Trap trap(context);
     auto made = expression(pattern);
     if (made)
         made = OverloadedAddress(context).settled(*made);
-    if (!made && made.failure().why == Failure::Diagnosed && trap.sprung())
+    if (made && decltype_operand)
+        if (Checked checked = ExpressionRules(context).decltype_result(*made);
+            !checked)
+            made = checked.failure();
+    if (!made && made.failure().why == Failure::Diagnosed && trap.sprung()) {
+        /* (a requirement not met is no error of what asks) */
+        trap.answered();
         return Optional<Expression>();
+    }
     if (!made)
         return made.failure();
     return Optional<Expression>(*made);
@@ -519,23 +533,59 @@ Analysed<bool> Substitution::requirement(Expression pattern)
 Analysed<bool> TemplateRules::alias_obligations_hold(
     Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
 {
-    /* (a member alias template of a class template specialization's is its
+    for (TemplateArgument argument : arguments)
+        if (context.is_dependent(argument))
+            return true;
+    return obligations_of_use(of, arguments, at, {});
+}
+
+Analysed<bool> TemplateRules::default_obligations_hold(
+    Template of, uint32_t parameter,
+    CheckedSpan<const TemplateArgument> earlier)
+{
+    OwnedArray<bool> used;
+    for (uint32_t i = 0; i <= parameter; i++)
+        used.append(i == parameter);
+    return obligations_of_use(
+        of, earlier, of.where(),
+        {.declared = false, .defaults = {used.data(), used.size()}});
+}
+
+Analysed<bool>
+TemplateRules::obligations_of_use(Template of,
+                                  CheckedSpan<const TemplateArgument> arguments,
+                                  Location at, ObligationsAsked asked)
+{
+    /* (a member template of a class template specialization's is its
        pattern's) */
     Template from = origin(of);
     if (from.obligation_count() == 0)
         return true;
-    for (TemplateArgument argument : arguments)
-        if (context.is_dependent(argument))
-            return true;
     /* (the list is copied: the substitution moves the scratch frames) */
     OwnedArray<TemplateArgument> copied;
     for (TemplateArgument argument : arguments)
         copied.append(argument);
+    /* [class.access]/1: asked as the template's declaration does */
+    EnteredScope declared_in(context, of.scope());
+    Substitution substitution(
+        context, at, of.depth(),
+        CheckedSpan<const TemplateArgument>(copied.data(), copied.size()));
+    (void)enclose(of, substitution);
+    return obligations_valid(from, substitution, asked);
+}
+
+Analysed<bool> TemplateRules::obligations_valid(Template from,
+                                                Substitution &substitution,
+                                                ObligationsAsked asked)
+{
     for (uint32_t i = 0; i < from.obligation_count(); i++) {
-        Substitution substitution(
-            context, at, of.depth(),
-            CheckedSpan<const TemplateArgument>(copied.data(), copied.size()));
-        (void)enclose(of, substitution);
+        Optional<uint32_t> default_of = from.obligation_default(i);
+        bool applies = asked.declared;
+        if (default_of)
+            applies = *default_of < asked.defaults.size() &&
+                      asked.defaults[*default_of];
+        if (!applies)
+            continue;
         auto valid = substitution.obligation_valid(from.obligation(i));
         if (!valid)
             return valid.failure();

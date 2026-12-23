@@ -437,13 +437,18 @@ Checked AccessRules::check_specialization(Function made, Function pattern)
 }
 
 Checked AccessRules::accessible(Location at, Declaration member, Class naming,
-                                Optional<Declaration> introduction)
+                                Optional<Declaration> introduction,
+                                Optional<Class> through)
 {
     /* [namespace.udecl]/19: an inherited constructor is accessible where
-       the base class's own would be */
-    if (auto inheriting = member.as_function())
-        if (auto from = inheriting->inherited_from())
-            return accessible(at, *from, *from->object_class());
+       the base class's own would be; [class.protected]/1: a protected one
+       through the object of the class that inherits it */
+    if (auto inheriting = member.as_function();
+        inheriting && inheriting->inherited_from()) {
+        Function original = inheriting->original_constructor();
+        return accessible(at, original, *original.object_class(), none_value,
+                          inheriting->object_class());
+    }
     Declaration declaration = named_by(naming, member, introduction);
     MemberAccess declared = declaration.member_access();
     auto class_ = member_class(declaration);
@@ -460,7 +465,7 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming,
     Optional<Class> object;
     auto called = member.as_function();
     if (member.as_data_member() || (called && called->object_class()))
-        object = naming;
+        object = through.value_or(naming);
     if (named_accessible(here(), declaration, naming, object))
         return done;
     if (member.as_enumerator() && inherited_accessible(member, naming))
@@ -686,7 +691,8 @@ Checked AccessRules::accessible(SyntaxElement at, LookupEntry found)
     return accessible(at, found.introduction());
 }
 
-Checked AccessRules::accessible_found(Location at, const LookupResult &found)
+Checked AccessRules::accessible_found(Location at, const LookupResult &found,
+                                      Optional<Class> through)
 {
     auto entry = found.first_entry();
     if (!entry || entry->target().as_function())
@@ -695,7 +701,7 @@ Checked AccessRules::accessible_found(Location at, const LookupResult &found)
     if (found.is_injected())
         return injected_accessible(at, *entry->target().as_class(), *naming);
     if (naming)
-        return accessible(at, entry->target(), *naming);
+        return accessible(at, entry->target(), *naming, none_value, through);
     return accessible(at, entry->introduction());
 }
 

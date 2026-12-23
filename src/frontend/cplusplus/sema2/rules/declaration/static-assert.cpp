@@ -150,7 +150,11 @@ DeclarationRules::static_assert_kept(StaticAssertDeclaration written)
     auto analysed = ExpressionRules(context).expression(condition);
     if (!analysed)
         return analysed.failure();
-    if (analysed->is_type_dependent() || analysed->is_value_dependent())
+    /* [temp.res]/8, [ext:clang_later_edition_features]: CWG2518: in a
+       templated entity's definition the assertion, failed or not, waits for
+       an instantiation */
+    if (analysed->is_type_dependent() || analysed->is_value_dependent() ||
+        context.in_template())
         return Optional<Expression>(*analysed);
     if (Checked held = static_assert_holds(written, *analysed); !held) {
         if (context.unsatisfied_assignments != assignments &&

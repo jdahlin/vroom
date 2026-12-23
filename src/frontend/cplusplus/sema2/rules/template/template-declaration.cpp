@@ -196,10 +196,16 @@ void DeclarationRules::alias_template(
 {
     Restore<bool> observable(context.constraint_observable, true);
     /* [temp.alias]/2: what the defining-type-id requires of the arguments
-       is kept with the template, to be asked where they are known (the
-       head's own are not: a default argument is substituted where used) */
+       is kept with the template, to be asked where they are known; of the
+       head's, those of a default argument, asked where it is used */
     Restore<bool> collecting(context.collecting_obligations, true);
+    OwnedArray<Context::Obliged> of_defaults;
+    for (const Context::Obliged &o : context.obligations)
+        if (o.default_of)
+            of_defaults.append(o);
     context.obligations.clear();
+    for (const Context::Obliged &o : of_defaults)
+        context.obligations.append(o);
     AliasAlignment alias;
     context.alias_named = none_value;
     auto aliased = alias_type(written, alias);
@@ -1071,6 +1077,18 @@ DeclarationRules::default_arguments(TemplateParameterList written,
                     auto named = template_template_argument(given);
                     if (!named)
                         return named.failure();
+                    /* [basic.scope.pdecl]/12: the parameter is not yet
+                       declared in its own default: one that names it names
+                       what is outside (template <... class A = A>) */
+                    if (parameter.template_ &&
+                        named->kind == TemplateArgumentKind::Template &&
+                        named->template_index() == *parameter.template_) {
+                        EnteredScope outside(context,
+                                             *context.scope().enclosing());
+                        named = template_template_argument(given);
+                        if (!named)
+                            return named.failure();
+                    }
                     /* (a dependent one is checked when it is used) */
                     if (named->kind ==
                         TemplateArgumentKind::DependentTemplate) {
@@ -2116,6 +2134,8 @@ Analysed<Template> DeclarationRules::template_named(
         declared.constrain(context, constraints);
         context.redeclare_template(declared, parameters, definition);
         context.access_as = declared;
+        /* (of the head's default arguments, asked where one is used) */
+        context.set_obligations(declared);
         return declared;
     }
     auto earlier = previous->as_template();
@@ -2325,6 +2345,16 @@ Analysed<Template> DeclarationRules::function_template_named(
     if (Checked checked = one_default_each(context, parameters, *earlier);
         !checked)
         return checked.failure();
+    /* (one a class template's friend declaration made for a specialization
+       keeps that declaration's requires-clause, whose parameter depths the
+       symbols would have) */
+    if (!befriended_in && earlier->instantiated_from() &&
+        !earlier->origin().is_defined() &&
+        (constraints.requires_clause || constraints.trailing))
+        return context.not_yet(id, "temp.friend",
+                               "a friend template with a requires-clause "
+                               "declared by the namespace after a class "
+                               "template's specialization");
     context.redeclare_template(*earlier, parameters, definition);
     context.access_as = *earlier;
     return *earlier;

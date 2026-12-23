@@ -627,9 +627,9 @@ TemplateRules::guide_holds(Template guide,
         else
             of_own.append(argument);
     }
-    OwnedArray<bool> given;
-    for (Deduced d : deduced)
-        given.append(d.found);
+    OwnedArray<bool> defaulted;
+    for (uint32_t i = first; i < deduced.size(); i++)
+        defaulted.append(!deduced[i].found);
     Template of = guide.pattern()
                       ->as_function()
                       ->return_type()
@@ -656,11 +656,10 @@ TemplateRules::guide_holds(Template guide,
             return satisfied;
         holds = *satisfied;
     }
-    for (uint32_t i = 0; holds && i < obligations; i++) {
-        Optional<uint32_t> default_of = own->obligation_default(i);
-        if (default_of && given[first + *default_of])
-            continue;
-        auto valid = substitution.obligation_valid(own->obligation(i));
+    if (holds && obligations) {
+        auto valid = TemplateRules(context).obligations_valid(
+            *own, substitution,
+            {.defaults = {defaulted.data(), defaulted.size()}});
         if (!valid)
             return valid.failure();
         holds = *valid;

@@ -1,0 +1,13 @@
+_Z4wideiDB128_iS_S_ global
+_Z6summediz global
+_Z7spilledxxxxxDB65_xDU100_ global
+_Z7through5MixedDB37_DU13_ global
+_ZN4Base5timesEDB7_ weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZTV4Base weak comdat
+_ZZ4mainENK3$_0clEDU13_ local
+main global
+negative global
+ones global
+seed global
+small global

@@ -48,6 +48,15 @@ struct InitializedEntity {
     /* [impl.clang]: a constexpr variable of namespace scope, whose
        initializer's changed value clang does not warn of */
     bool constant_context = false;
+    /* [class.mem]: a non-static data member, of its default member
+       initializer.  The member is made, and destroyed, by a constructor
+       or destructor of its class ([class.base.init]/12,
+       [class.dtor]/15), not where the initializer is written */
+    bool default_member = false;
+    /* [dcl.init.general]: of a Temporary that is the whole initializer of
+       a default member initializer, the member's type: a T() of that class
+       makes the member itself */
+    Optional<Type> destination;
 };
 
 /* [dcl.init.aggr]: the clauses of a BracedList given to an aggregate's
@@ -127,6 +136,12 @@ class InitializationRules
     /* [expr.const]/11: a prvalue that is a constant expression */
     /* (none: a call, whose constant evaluation is not analysed yet) */
     Analysed<bool> is_constant(Expression prvalue);
+    /* [expr.const]/4: a static data member usable in constant expressions
+       is no object to whoever reads its value, and [class.static.data]/4
+       asks no definition of it: its value, if `value` is constant, so that
+       the lowering folds the reads (asked after a declaration and after a
+       substitution) */
+    Checked fold_static_member(Variable member, Expression value);
     /* [dcl.constexpr]/10: the initialization of `variable`, when it is
        constexpr, with `initializer`, whose value it then has; an error at
        `at` when that is no constant expression.  A dependent one is
@@ -176,6 +191,7 @@ class InitializationRules
     /* [dcl.init]/8: value-initialization, of the model's scalar types
        zero-initialization ([dcl.init]/6.1) */
     Checked initializers_known(Location at, Type type);
+    static bool awaits_initializer(Class of);
     Analysed<Expression> value_initialize(Type destination, Location at);
     /* [dcl.init]/17.6.2: an object of class `c` initialized by its
        constructor chosen for these arguments ([over.match.ctor]), or a

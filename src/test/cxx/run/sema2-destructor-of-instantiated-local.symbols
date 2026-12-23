@@ -1,0 +1,7 @@
+_ZN4Heap4dropIPcEEvT_ weak comdat
+_ZN4Heap4dropIPiEEvT_ weak comdat
+_ZN5GuardI4HeapPcED2Ev weak comdat
+_ZN5GuardI4HeapPiED2Ev weak comdat
+_ZN5ReuseI4HeapEclIiEEvOT_ weak comdat
+freed global
+main global

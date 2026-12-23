@@ -497,9 +497,13 @@ Checked TemplateRules::initialize_instance(Variable made, Variable pattern,
             return done;
         return default_initialized(made, at);
     }
+    ClosureIndex closures = context.next_closure();
     auto value = substitution.expression(*initializer);
     if (!value)
         return value.failure();
+    /* [abi:closure-types]: "the initializers of inline or templated
+       variables" */
+    context.closures_written_in(closures, made, 0);
     Expression initial = *value;
     if (!(initial.type() == made.type())) {
         InitializationRules initialization(

@@ -36,9 +36,10 @@ static bool in_the_runtime_library(Type type)
         if (named.is_volatile())
             return false;
     }
-    /* [impl.clang]: __bf16's is each unit's own */
+    /* [impl.clang]: __bf16's and a _BitInt's are each unit's own */
     return named.fundamental_type() != FundamentalType::None &&
-           named.fundamental_type() != FundamentalType::Bfloat16;
+           named.fundamental_type() != FundamentalType::Bfloat16 &&
+           !is_bit_int(named.fundamental_type());
 }
 
 /* [abi:rtti-layout]: whether the type names an incomplete class: its

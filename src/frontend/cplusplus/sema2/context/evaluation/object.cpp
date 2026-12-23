@@ -644,16 +644,25 @@ Evaluated Evaluator::base_to_derived(Expression at, ConstantAddress object,
         whole = context.bound_type(in->type);
     else if (object.base() == Base::Variable)
         whole = context.declaration(object.declaration()).as_variable()->type();
-    /* (an element's or a member's place in the object is not asked) */
     Optional<Class> c;
     /* (an array's element, a new-expression's too) */
     if (whole)
         c = innermost_element(*whole).as_class();
     if (!c || offset > object.offset())
         return unsupported(at, "this conversion to a derived class");
-    if (*c != *to && c->find_base(*to).count != 1)
-        return stated(at, "cannot cast object to the derived class it is no "
-                          "base of");
+    /* (the object is the class's or a base of it, or a member or element
+       in it is of the class) */
+    if (*c != *to && c->find_base(*to).count != 1) {
+        auto layout = context.layout(Type::of_class(*c));
+        FoundSubobject found;
+        if (!layout || !layout->size ||
+            !find_subobject(context, Type::of_class(*c),
+                            static_cast<uint32_t>((object.offset() - offset) %
+                                                  layout->size),
+                            derived.unqualified(), none_value, found))
+            return stated(at, "cannot cast object to the derived class it is "
+                              "no base of");
+    }
     return value(object.at_offset(
         static_cast<uint32_t>(object.offset() - offset), object.is_past_end()));
 }

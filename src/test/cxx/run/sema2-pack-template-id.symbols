@@ -1,0 +1,13 @@
+_Z2ofIcE weak comdat
+_Z2ofIxE weak comdat
+_Z3runIcJcxEEiv weak comdat
+_Z6eitherIcEii weak comdat
+_Z6eitherIxEii weak comdat
+_Z7measureIccEii weak comdat
+_Z7measureIxcEii weak comdat
+_ZN5other4sizeIcEEii weak comdat
+_ZN5other4sizeIxEEii weak comdat
+_ZN6Holder4sizeIcEEii weak comdat
+_ZN6Holder4sizeIxEEii weak comdat
+_ZN7CheckerIcEC2IJcxEEEDpPT_ weak comdat
+main global

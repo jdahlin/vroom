@@ -1,0 +1,3 @@
+sema2-alias-default-constraint.cpp:10:30: error: a default template argument invalid with the template's arguments [temp.arg]
+sema2-alias-default-constraint.cpp:11:30: error: a default template argument invalid with the template's arguments [temp.arg]
+sema2-alias-default-constraint.cpp:12:30: error: a default template argument invalid with the template's arguments [temp.arg]

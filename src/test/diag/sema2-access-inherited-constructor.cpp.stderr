@@ -1,0 +1,2 @@
+sema2-access-inherited-constructor.cpp:34:11: error: calling a protected constructor of class 'First' [class.access]
+sema2-access-inherited-constructor.cpp:8:5: note: declared protected here

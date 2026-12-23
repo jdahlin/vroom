@@ -1043,6 +1043,24 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
             value = expression(argument, b);
         else
             value = address(argument, b);
+        /* [ext:clang_bit_int]: of a _BitInt narrower than its holder, the
+           bit counts alone, its leading zeros counted from its own top */
+        if (auto width = padded_width(argument.type().loaded_type());
+            width && !e.called().builtin_descriptor()->atomic) {
+            if (id == BuiltinId::Clzg && count == 0) {
+                uint32_t above =
+                    codegen::gen::scalar_size(*scalar) * 8 - *width;
+                value = b.binary(
+                    codegen::gen::Binary::Shl, value,
+                    b.integer(codegen::gen::scalar_type(*scalar), above), false,
+                    false);
+            } else if (id != BuiltinId::Popcountg && id != BuiltinId::Ctzg &&
+                       id != BuiltinId::Clzg && id != BuiltinId::VaArg) {
+                refuse(e.where(), "ext:clang_bit_int",
+                       "lowering this builtin of a _BitInt");
+                return none;
+            }
+        }
         values.append(value);
         if (count < operands.size())
             operands[count++] = {.value = value,

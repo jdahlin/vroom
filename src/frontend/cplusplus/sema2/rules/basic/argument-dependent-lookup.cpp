@@ -18,7 +18,8 @@ namespace cplusplus::sema2
    declarations found in the namespaces associated with the argument types
    as described below.  The set of declarations found by the lookup of the
    name is the union of X and Y."  (X holds no class member and only
-   functions here: the call's analysis saw to it.) */
+   functions here: the call's analysis saw to it; an operator's lookup
+   passes members by, [over.match.oper]/3.2.) */
 ArgumentDependentLookup::ArgumentDependentLookup(
     Context &context, Name name, LookupResult unqualified,
     const ScratchFrame<Expression> &arguments, bool performed)

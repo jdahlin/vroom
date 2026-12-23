@@ -731,8 +731,26 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
             named->written, named->alias);
     if (found->empty())
         return not_found_in(context, identifier, *region, "member");
-    if (Checked checked =
-            AccessRules(context).accessible_found(identifier, *found);
+    /* [class.mfct.non-static]/3, [class.access.base]/6: X::m of a
+       non-static member of a base X of this class is (*this).X::m, `this`
+       converted to X and the member named through an object of this class
+       ([class.protected]/1) */
+    Optional<Class> through;
+    if (auto first = found->first();
+        first && first->as_data_member() &&
+        region->kind() == QualifiedRegion::Kind::Class) {
+        Class base = *region->owner()->as_class();
+        if (derives_from_this_class(base) &&
+            implies_object(*first->as_data_member())) {
+            through = this_object()->as_class();
+            if (Checked converts = AccessRules(context).base_accessible(
+                    context.location(identifier), *through, base);
+                !converts)
+                return converts.failure();
+        }
+    }
+    if (Checked checked = AccessRules(context).accessible_found(
+            context.location(identifier), *found, through);
         !checked)
         return checked.failure();
     /* [class.static]/1: a static member is named X::s; a class's other

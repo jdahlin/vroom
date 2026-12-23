@@ -114,6 +114,14 @@ class PackDeduction
    argument decides is bool (constraints.cpp) */
 Checked atomic_constraints_bool(Context &context, Expression e);
 
+/* which of a template's obligations a use of it asks: the declaration's
+   own, and those of the default arguments it uses (`defaults`, by
+   parameter) */
+struct ObligationsAsked {
+    bool declared = true;
+    CheckedSpan<const bool> defaults;
+};
+
 /* [temp.over.link]/7: what two function templates of one name compare,
    besides their heads' parameters */
 struct FunctionSignature {
@@ -260,6 +268,19 @@ class TemplateRules
     alias_obligations_hold(Template of,
                            CheckedSpan<const TemplateArgument> arguments,
                            Location at);
+    /* ... those of the default argument of parameter `parameter` of `of`,
+       whose earlier arguments are `earlier` */
+    Analysed<bool>
+    default_obligations_hold(Template of, uint32_t parameter,
+                             CheckedSpan<const TemplateArgument> earlier);
+    /* ... those `asked` of `of`'s, with `arguments` */
+    Analysed<bool>
+    obligations_of_use(Template of,
+                       CheckedSpan<const TemplateArgument> arguments,
+                       Location at, ObligationsAsked asked);
+    /* ... and of the template `from` by a substitution already made */
+    Analysed<bool> obligations_valid(Template from, Substitution &substitution,
+                                     ObligationsAsked asked);
     /* ... of a template template-parameter's template-id */
     Checked
     parameter_constraints_hold(Template parameter,
@@ -277,11 +298,13 @@ class TemplateRules
     Checked destructor_selected(Substitution &substitution, Class pattern,
                                 Class made, Location at);
     /* [temp.constr.constr]: whether `constraint`, of the template
-       `of`, is satisfied by `arguments` */
+       `of`, is satisfied by `arguments`; `within` the member template of a
+       class specialization whose enclosing arguments its partial
+       specialization's constraint names ([temp.spec.partial.member]) */
     Analysed<bool>
     constraint_satisfied(Expression constraint, Template of,
                          CheckedSpan<const TemplateArgument> arguments,
-                         Location at);
+                         Location at, Optional<Template> within = none_value);
     /* [temp.inst]/7: the specialization of the variable template `of` */
     Analysed<Variable>
     variable_specialization(Template of,
@@ -355,6 +378,8 @@ class TemplateRules
     applied_template(Template of, CheckedSpan<const Type> types, Location at);
     Analysed<uint64_t> builtin_count(Type type, TemplateArgument argument,
                                      Location at);
+    bool loses_pack(Type aliased,
+                    CheckedSpan<const TemplateArgument> arguments);
     /* [temp.alias]/2: the type the alias template `of`'s template-id
        with `arguments` is (none: invalid with them), and in `alias` the
        alignment a typedef-name gave it ([impl.clang]: kept) */
@@ -743,7 +768,7 @@ class Substitution
     Analysed<Expression> expression(Expression pattern);
     /* ... of an initializer, a default argument or a noexcept-specifier,
        whose constrained aliases' checks are made first
-       (Context::initializer_checks) */
+       (Context::initializer_check) */
     Analysed<Expression> initializer(Expression pattern);
     /* ... a property named left unread (an operand written or
        subscripted) */
@@ -791,6 +816,9 @@ class Substitution
     substituted_argument(TemplateArgument written);
     /* the variable `pattern` declared again, of `type` */
     Variable declared_instance(Variable pattern, Type type);
+    /* [class.dtor]/15: a variable's definition potentially invokes its
+       destructor */
+    Checked destroyed(Variable instance);
     /* [temp.inst]: the pattern's declaration `from` (a parameter, a
        variable of its body) is `to` in this instantiation alone; a
        substitution made inside it has bindings of its own, and its end
@@ -1078,7 +1106,8 @@ class Substitution
     Analysed<bool> requirement(Expression pattern);
     /* a substituted expression (none: invalid with these arguments, its
        error trapped, [temp.deduct]/8) */
-    Analysed<Optional<Expression>> trapped(Expression pattern);
+    Analysed<Optional<Expression>> trapped(Expression pattern,
+                                           bool decltype_operand = false);
     Analysed<Statement> declaration_statement(Statement pattern);
     Checked initialized(Variable instance, Expression value);
     Analysed<Expression> dependent_new(Expression pattern);

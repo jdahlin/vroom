@@ -1,0 +1,27 @@
+_Z4makev global
+_Z4sizev global
+_Z4take7CountedIjE global
+_ZN6HolderC2Ev weak comdat
+_ZN6HolderD2Ev weak comdat
+_ZN7CountedIPiEC2Ev weak comdat
+_ZN7CountedIPiED2Ev weak comdat
+_ZN7CountedIcEC2Ev weak comdat
+_ZN7CountedIcED2Ev weak comdat
+_ZN7CountedIdEC2Ev weak comdat
+_ZN7CountedIdED2Ev weak comdat
+_ZN7CountedIfEC2Ev weak comdat
+_ZN7CountedIfED2Ev weak comdat
+_ZN7CountedIiEC2Ev weak comdat
+_ZN7CountedIiED2Ev weak comdat
+_ZN7CountedIjEC2Ev weak comdat
+_ZN7CountedIjED2Ev weak comdat
+_ZN7CountedIlEC2Ev weak comdat
+_ZN7CountedIlED2Ev weak comdat
+_ZN7CountedIsEC2Ev weak comdat
+_ZN7CountedIsED2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZN9AggregateC2Ev weak comdat
+_ZN9AggregateD2Ev weak comdat
+destroyed global
+main global

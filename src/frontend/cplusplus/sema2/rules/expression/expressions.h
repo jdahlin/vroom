@@ -131,6 +131,21 @@ class ExpressionRules
         : context(context), in_constraint(of_constraint)
     {
     }
+    /* [dcl.init.general]: of a default member initializer: its
+       initializer without parentheses, and the member's type, which a T()
+       there is told (InitializedEntity::destination) */
+    struct Initializes {
+        NodeIndex node = 0;
+        Optional<Type> destination;
+    };
+    Initializes initializes;
+    /* [basic.def.odr]/12.9, [class.dtor]/15: a call's result
+       of a class is of a complete one, its destructor accessible; a
+       decltype's own operand alone is exempt (decltype_result) */
+    Checked result_object(const Context::CallResult &result);
+    /* [dcl.type.decltype]: the checks of its operand `e` left to make */
+    Checked decltype_result(Expression e);
+    Optional<Type> destination_of(SyntaxElement at) const;
     /* [expr.pre]: an expression as written (a node, or a token that stands
        for a primary-expression) */
     Analysed<Expression> expression(SyntaxElement written);
@@ -169,9 +184,11 @@ class ExpressionRules
     };
     /* [temp.dep]/1: overload resolution of a call of `found` is the
        instantiation's (function-call.cpp) */
-    static bool
-    waits_for_instantiation(const LookupResult &found,
-                            const ScratchFrame<Expression> &arguments);
+    bool waits_for_instantiation(const LookupResult &found,
+                                 const ScratchFrame<Expression> &arguments);
+    /* whether two function templates `found`, of the current instantiation,
+       have one parameter list */
+    bool told_apart_by_heads(const LookupResult &found);
 
     /* [expr.mptr.oper]/6: `e` is no function that .* or ->* results in,
        whose one use is a call */
@@ -229,6 +246,15 @@ class ExpressionRules
        dependent, by its place in its template's parameters */
     static bool of_template_block(Type type);
     static bool of_current_instantiation(Type type);
+    bool inside_dependent_bases();
+    /* `*this` is of a class derived from `base` */
+    bool derives_from_this_class(Class base);
+    static bool related_at_instantiation(Expression operand, Type to);
+    /* [temp.dep.expr]/3: `object` is of a class of the current instantiation
+       with an operator[] "declared with a return type that contains a
+       placeholder type" (of the other operators an operand of the current
+       instantiation waits anyway, [temp.dep]/2) */
+    bool has_deduced_subscript(Expression object);
     Analysed<Expression> implicit_conversion_call(
         PostfixOperationCall written, ConversionFunctionId conversion,
         Optional<NestedNameSpecifier> qualifier,
@@ -252,9 +278,11 @@ class ExpressionRules
         if (overloads_by_argument(form, op))
             dependent =
                 dependent || (of_current_instantiation(operands.type()) || ...);
+        const std::array<Expression, sizeof...(Operands)> all{operands...};
+        if (form == DependentForm::Subscript)
+            dependent = dependent || has_deduced_subscript(all[0]);
         if (!dependent)
             return none_value;
-        const std::array<Expression, sizeof...(Operands)> all{operands...};
         return made_dependent(
             context.location(at), form, op,
             CheckedSpan<const Expression>(all.data(), all.size()), none_value);

@@ -319,7 +319,11 @@ Substituted<Type> Substitution::type(Type pattern)
             return instance.failure();
         if (!*instance)
             return invalid();
-        return made((*instance)->qualified(cv));
+        /* (an array's are its elements', [basic.type.qualifier]/3; a
+           reference's or function type's, ignored) */
+        if ((*instance)->as_reference() || (*instance)->as_function_type())
+            return made(**instance);
+        return made(context.qualified(**instance, cv));
     }
     if (auto dependent = unqualified.as_dependent_name()) {
         auto named = member_type(unqualified);
@@ -447,7 +451,10 @@ Substituted<Type> Substitution::decltype_type(Expression operand,
         !operand.parentheses() && within_outside(operand.accessed_member()))
         return type(operand.accessed_member().type());
     Restore<uint32_t> unevaluated(context.unevaluated, context.unevaluated + 1);
-    auto e = trapped(operand);
+    Restore<uint32_t> of_operand(context.decltype_unevaluated,
+                                 context.unevaluated);
+    Restore<Context::CallResult> unchecked(context.unchecked_result, {});
+    auto e = trapped(operand, true);
     if (!e)
         return e.failure();
     if (!*e)
@@ -813,8 +820,16 @@ Analysed<bool> Substitution::substituted_arguments(
     if (leading || (!expanded && !named) ||
         context.builtin_template_of(named.value_or(of.of())))
         return true;
-    return TemplateRules(context).arranged(named.value_or(of.of()), made,
-                                           point);
+    Template among = named.value_or(of.of());
+    /* [temp.dep.type]/1: the defaults of a member template of the current
+       instantiation are the specialization's */
+    if (!named && !among.parameter_position()) {
+        if (Checked found = member_specialization(among); !found)
+            return found.failure();
+        if (auto mapped = declaration(among)->as_template())
+            among = *mapped;
+    }
+    return TemplateRules(context).arranged(among, made, point);
 }
 
 /* [temp.deduct]/8: a constraint check `trap` holds the diagnostics of,
@@ -918,6 +933,9 @@ Substitution::template_type(Template of, ScratchFrame<TemplateArgument> &given)
         if (aliased && *aliased)
             if (Checked reached = reached_alias(named); !reached)
                 return reached.failure();
+        if (aliased && *aliased &&
+            TemplateRules(context).loses_pack(**aliased, given.span()))
+            return made(Specializations(context).written(of, given.span()));
         return aliased;
     }
     /* (an argument of a parameter this substitution leaves: still
@@ -1232,7 +1250,12 @@ Analysed<Expression> Substitution::size_of(Expression pattern)
        or operand */
     if (pattern.counts_pack())
         return pack_count(pattern);
-    if (!pattern.is_value_dependent())
+    /* (an operand of a value-dependent part is analysed again too: what it
+       needs, each specialization's default member initializers among them,
+       is needed then) */
+    if (!pattern.is_value_dependent() &&
+        !(pattern.measured_operand() &&
+          pattern.measured_operand()->is_value_dependent()))
         return pattern;
     Optional<Expression> measured;
     Optional<Type> operand;
@@ -1403,6 +1426,17 @@ Substitution::of_operands(Expression pattern,
        names are the specialization's) */
     Optional<Declaration> named = pattern.declaration();
     Optional<Declaration> renamed;
+    /* [temp.inst]/2: a member access completes the object's class, whose
+       members are the specialization's only then */
+    if (pattern.kind() == ExpressionKind::Member) {
+        Type of = substituted[0].type();
+        if (auto pointer = of.as_pointer(); pointer && pattern.through_arrow())
+            of = pointer->pointee();
+        if (auto c = of.unqualified().as_class())
+            if (Checked complete = TemplateRules(context).complete(*c);
+                !complete)
+                return complete.failure();
+    }
     if (named) {
         if (Checked found = member_specialization(*named); !found)
             return found.failure();
@@ -1630,6 +1664,12 @@ Analysed<Expression> Substitution::destroyed(Expression pattern)
 Analysed<Expression> Substitution::expression(Expression pattern)
 {
     auto made = place(pattern);
+    /* [dcl.type.decltype]/1: a parenthesized id-expression or member access
+       stays one, whatever it names with the arguments */
+    if (made && pattern.parentheses() != 0 && made->parentheses() == 0 &&
+        (made->kind() == ExpressionKind::Name ||
+         made->kind() == ExpressionKind::Member))
+        context.parenthesized(*made);
     /* [ext:microsoft_declspec]: a property used as a value is read */
     if (made && made->kind() == ExpressionKind::Property) {
         ExpressionRules expressions(context);
@@ -1998,7 +2038,16 @@ Substitution::looked_up_member(ScopedMember member, Location at)
                                                     SyntaxElement());
     if (!found)
         return found.failure();
-    if (!found->empty())
+    /* [class.protected]/1: (*this).X::m of a base X of this class is
+       through an object of this class, which the name alone does not tell */
+    ExpressionRules expressions(context);
+    bool through_this = false;
+    if (auto first = found->first(); first && member.of)
+        if (auto data = first->as_data_member())
+            through_this = data->member_access() == MemberAccess::Protected &&
+                           expressions.derives_from_this_class(*member.of) &&
+                           expressions.implies_object(*data);
+    if (!found->empty() && !through_this)
         if (Checked checked = AccessRules(context).accessible_found(at, *found);
             !checked)
             return checked.failure();
@@ -2430,9 +2479,26 @@ Checked Substitution::member_specialization(Declaration named)
     Optional<Template> mapped = declaration(of)->as_template();
     if (!mapped || *mapped == of)
         return done;
+    /* [temp.inst]/2: the arguments too are the specialization's: a
+       default of a member template of the current instantiation names its
+       class's parameters.  (Read by position: a specialization made below
+       appends to their table) */
     ScratchFrame<TemplateArgument> given(context.scratch);
-    for (TemplateArgument argument : specialization->arguments())
-        given.append(argument);
+    for (uint32_t i = 0; i < specialization->argument_count(); i++) {
+        TemplateArgument argument = specialization->argument(i);
+        if (c) {
+            given.append(argument);
+            continue;
+        }
+        auto substituted = substituted_argument(argument);
+        if (!substituted)
+            return substituted.failure();
+        if (!*substituted)
+            return context.not_yet(point, "temp.inst",
+                                   "a member template's argument invalid "
+                                   "with the class's arguments");
+        given.append(**substituted);
+    }
     if (named.as_variable()) {
         auto made = TemplateRules(context).variable_specialization(
             *mapped, given.span(), point);
@@ -2758,12 +2824,14 @@ Substitution::dependent(Expression pattern,
                                       "'{}' is an incomplete type",
                                       *destination);
         InitializedEntity::Kind kind = InitializedEntity::Kind::Variable;
-        if (written == DependentConstruct::Subobject)
+        if (written == DependentConstruct::Subobject ||
+            written == DependentConstruct::BracedSubobject)
             kind = InitializedEntity::Kind::Base;
         InitializationRules initialization(context,
                                            {.kind = kind, .place = at});
         /* [dcl.init.list]/3: T{args} */
-        if (written == DependentConstruct::Braced)
+        if (written == DependentConstruct::Braced ||
+            written == DependentConstruct::BracedSubobject)
             return initialization.of_type(initialization.list_initialize(
                                               *destination, operands[0], false),
                                           *destination);
@@ -3195,7 +3263,12 @@ Analysed<Statement> Substitution::statement(Statement pattern)
             auto one = statement(s);
             if (!one) {
                 failed.add(one.failure());
-                if (!declares_nothing_after(s.kind()))
+                /* (what a declaration's implied check found invalid is
+                   used below it: nothing more is reported) */
+                bool implied = s.kind() == StatementKind::StaticAssert &&
+                               !s.assertion_written() &&
+                               one.failure().why == Failure::Diagnosed;
+                if (implied || !declares_nothing_after(s.kind()))
                     break;
                 continue;
             }
@@ -3713,6 +3786,14 @@ Variable Substitution::declared_instance(Variable pattern, Type type)
     return instance;
 }
 
+Checked Substitution::destroyed(Variable instance)
+{
+    if (auto c = instance.type().element_type().as_class())
+        return AccessRules(context).destructor_accessible(
+            instance.where(), *c, AccessRules::Destroyed::Variable);
+    return done;
+}
+
 Analysed<Statement> Substitution::declaration_statement(Statement pattern)
 {
     Scope block = context.scope();
@@ -3752,6 +3833,8 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                 return carried.failure();
             if (Checked made = initialized(instance, found->initializer); !made)
                 return made.failure();
+            if (Checked checked = destroyed(instance); !checked)
+                return checked.failure();
             if (Checked kept =
                     DeclarationRules(context).deduced_alias(instance);
                 !kept)
@@ -3807,6 +3890,8 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                 variable, instance);
             !carried)
             return carried.failure();
+        if (Checked checked = destroyed(instance); !checked)
+            return checked.failure();
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Variable,
                       .place = variable.where()});

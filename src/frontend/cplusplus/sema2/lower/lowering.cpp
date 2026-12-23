@@ -63,7 +63,11 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
     if (which == FundamentalType::Bool)
         return Scalar::Bool;
     bool is_signed = context.is_signed(which);
-    switch (context.width(which)) {
+    uint32_t bits = context.width(which);
+    /* [ext:clang_bit_int]: held in the next integer of a machine's width */
+    if (is_bit_int(which) && bits <= 64)
+        bits = std::bit_ceil(std::max(bits, 8U));
+    switch (bits) {
     case 8:
         if (is_signed)
             return Scalar::I8;
@@ -81,7 +85,7 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
             return Scalar::I64;
         return Scalar::U64;
     default:
-        /* (__int128 and _BitInt: two registers or more, not lowered yet) */
+        /* (__int128 and a wider _BitInt: two registers, wide.cpp) */
         return none_value;
     }
 }
@@ -267,14 +271,6 @@ Symbol Lowering::implicit_member(Class c, bool destructor, bool complete)
         if (made.of == c && made.destructor == destructor &&
             made.complete == complete)
             return made.symbol;
-    /* ([abi:mangling.named]: an unnamed member class's <unnamed-type-name>
-       is not written yet) */
-    if (c.name() == Name(0) && !c.is_closure() &&
-        !(c.scope().owner() && c.scope().owner()->as_class())) {
-        refuse(c.where(), "abi:mangling.named",
-               "the name of an unnamed class's member");
-        return back_end.inline_function("", 0);
-    }
     itanium::Terminal variant = itanium::Terminal::C2BaseConstructor;
     if (destructor)
         variant = itanium::Terminal::D2BaseDestructor;
@@ -573,13 +569,10 @@ void Lowering::function(Function f, Optional<Symbol> as)
        here, the back end making no alias); an inline one's C1 is made where
        it is used, which calls only C2 */
     if (structor && !of->has_virtual_bases()) {
-        OwnedBuffer name;
-        Mangler mangler(context, name.get());
-        mangler.complete_constructor_symbol(f);
-        bool emitted = false;
-        Symbol made = variant_symbol(f, unit_local(f, mangler), name, emitted);
-        variant_visibility(made, f, *of);
-        function(f, made);
+        if (f.is_constructor())
+            function(f, complete_constructor(f));
+        else
+            function(f, complete_destructor(*of));
     } else if (f.is_constructor()) {
         (void)constructor_symbol(f, true);
     } else if (structor) {
@@ -1659,10 +1652,17 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::VariableBound:
         variable_bound(e, b);
         return;
+    /* [impl.clang]: a variable defined only where it is used, a static
+       data member of a specialization or a constant, is emitted for being
+       named, though nothing of it is read */
+    case ExpressionKind::Name:
+        if (auto variable = e.named().as_variable();
+            variable && !variable->binding())
+            variable_named(*variable);
+        return;
     case ExpressionKind::VariableSize:
     case ExpressionKind::Literal:
     case ExpressionKind::StringLiteral:
-    case ExpressionKind::Name:
     case ExpressionKind::MemberAddress:
     case ExpressionKind::This:
     case ExpressionKind::Caught:
@@ -2206,10 +2206,33 @@ Symbol Lowering::variant_symbol(Optional<Function> f, bool local,
                                      local || f->has_internal_linkage());
 }
 
+/* [abi:mangling-special-ctor-dtor]: whether a complete object of a class
+   without virtual bases is made or destroyed by the C1 or D1 symbol.  Where
+   the body is made where it is used, C1 is an alias this unit does not need
+   ([impl.clang]); another unit need export no C2 (a library's may be C1
+   alone) */
+bool Lowering::complete_variant_elsewhere(Function f)
+{
+    if (f.is_defaulted() && !f.is_defaulted_later())
+        return false;
+    /* (another unit's instantiation, but for an always_inline one, whose
+       body is made here) */
+    if (f.explicitly() == Explicitly::InstantiatedElsewhere)
+        return !asked_of(f).always_inline;
+    return !f.body() || !made_where_used(f);
+}
+
 Symbol Lowering::constructor_symbol(Function f, bool complete)
 {
-    if (!complete || !f.object_class()->has_virtual_bases())
+    bool virtual_bases = f.object_class()->has_virtual_bases();
+    if (!complete || (!virtual_bases && !complete_variant_elsewhere(f)))
         return function_symbol(f);
+    return complete_constructor(f);
+}
+
+/* the C1 symbol of `f`, made once: a call's and the definition's */
+Symbol Lowering::complete_constructor(Function f)
+{
     for (const CompleteConstructor &made : complete_constructors)
         if (made.function == f)
             return made.symbol;
@@ -2220,13 +2243,25 @@ Symbol Lowering::constructor_symbol(Function f, bool complete)
     Symbol symbol = variant_symbol(f, unit_local(f, mangler), name, emitted);
     back_end.preserve(symbol, f.parameters().declared().convention);
     variant_visibility(symbol, f, *f.object_class());
+    /* (without virtual bases the definition makes C1 itself) */
     complete_constructors.append(
-        {.function = f, .symbol = symbol, .emitted = emitted});
+        {.function = f,
+         .symbol = symbol,
+         .emitted = emitted && f.object_class()->has_virtual_bases()});
     return symbol;
 }
 
 /* a prvalue's value: an int's, or a pointer's */
 Value Lowering::expression(Expression e, FunctionBuilder &b)
+{
+    Value made = unextended(e, b);
+    /* (a wide one is the address of an object, extended where made) */
+    if (e.is_prvalue() && !is_wide(e.type()) && padded_width(e.type()))
+        return extended(e.type(), made, b);
+    return made;
+}
+
+Value Lowering::unextended(Expression e, FunctionBuilder &b)
 {
     /* (an assignment's right operand, emitted before its object; one kept
        in float is made a value below) */
@@ -2278,7 +2313,11 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
                 variable && !variable->type().as_reference())
                 if (auto known =
                         modelled_value(e, folding.evaluate_read(named))) {
-                    discarded(e.operand(), b);
+                    /* (the objects before v, not v's own name) */
+                    for (Expression part = e.operand();
+                         part.kind() == ExpressionKind::Comma;
+                         part = part.right())
+                        discarded(part.left(), b);
                     if (*scalar == Scalar::Ptr)
                         return address_value(static_cast<uint64_t>(*known),
                                              e.where(), b);
@@ -2552,10 +2591,13 @@ Value Lowering::read(Expression glvalue, Scalar scalar, FunctionBuilder &b)
             if (glvalue.named() == Declaration(late.of))
                 return constant_value(scalar, late.value, b);
     Value at = address(glvalue, b);
-    return b.load({.address = at,
-                   .scalar = scalar,
-                   .align = alignment_of(glvalue, scalar_bytes(scalar)),
-                   .is_volatile = glvalue.type().is_volatile()});
+    Value read = b.load({.address = at,
+                         .scalar = scalar,
+                         .align = alignment_of(glvalue, scalar_bytes(scalar)),
+                         .is_volatile = glvalue.type().is_volatile()});
+    if (padded_width(glvalue.type()))
+        return extended(glvalue.type(), read, b);
+    return read;
 }
 
 void Lowering::share_common(Expression conditional, FunctionBuilder &b)

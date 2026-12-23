@@ -291,13 +291,22 @@ class Diagnostics : public SourceReader
     class Reported
     {
       public:
-        explicit Reported(Diagnostics &d) : d(d), trapping(d.trapping)
+        explicit Reported(Diagnostics &d)
+            : d(d), trapping(d.trapping), trapped(d.trapped_count),
+              deleted(d.deleted_error), unchosen(d.unchosen_error),
+              depth(d.deleted_depth)
         {
             d.trapping = 0;
         }
+        /* (what the traps made inside have trapped is theirs: an enclosing
+           one does not see it) */
         ~Reported()
         {
             d.trapping = trapping;
+            d.trapped_count = trapped;
+            d.deleted_error = deleted;
+            d.unchosen_error = unchosen;
+            d.deleted_depth = depth;
         }
         Reported(const Reported &) = delete;
         Reported &operator=(const Reported &) = delete;
@@ -305,6 +314,10 @@ class Diagnostics : public SourceReader
       private:
         Diagnostics &d;
         uint32_t trapping;
+        uint32_t trapped;
+        uint32_t deleted;
+        uint32_t unchosen;
+        uint32_t depth;
     };
 
   private:

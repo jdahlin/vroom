@@ -291,8 +291,12 @@ Optional<Closure> Mangler::local_closure(Declaration entity)
     while (at) {
         if (auto c = at->as_class(); c && c->is_closure()) {
             Closure closure = *c->closure();
-            auto context = closure.context();
-            if (context && context->as_function())
+            auto within = closure.context();
+            /* (not a default argument's that the unit alone has: it is as
+               a namespace's) */
+            if (within && within->as_function() &&
+                !(closure.default_argument_of() &&
+                  !Context::closure_numbered(closure)))
                 return closure;
         }
         Scope region = at->scope().outside_template_parameters();
@@ -400,7 +404,13 @@ void Mangler::closure_type_name(Closure closure)
     /* [impl.clang] (the ABI's later <closure-prefix>): in the initializer of
        a variable or data member, its name and M */
     if (auto entity = closure.context(); !entity->as_function()) {
+        /* (a variable template's specialization: its arguments too) */
         source_name(entity->name());
+        if (auto variable = entity->as_variable())
+            if (auto made = variable->specialization()) {
+                candidates.append({.declaration = made->of().index()});
+                template_args(*made);
+            }
         writer.write(itanium::Terminal::MClosurePrefix);
         candidates.append({.declaration = entity->index()});
     }
@@ -661,6 +671,8 @@ void Mangler::specialization_encoding(Specialization specialization,
 
 void Mangler::requires_clause(Optional<Expression> trailing, Function of)
 {
+    /* (as of a decltype's operand) */
+    Restore<bool> named_before(names_unit_local, names_unit_local);
     if (!trailing)
         return;
     Restore<bool> levels(in_constraint, true);
@@ -1067,6 +1079,7 @@ void Mangler::template_args(Specialization specialization,
     if (constrained)
         if (Optional<Expression> clause = declared->requires_clause()) {
             Restore<bool> levels(in_constraint, true);
+            Restore<bool> named_before(names_unit_local, names_unit_local);
             writer.write(itanium::Terminal::QRequiresClause);
             Restore<bool> head(in_template_head, true);
             expression(*clause);
@@ -1157,6 +1170,9 @@ void Mangler::name(Declaration entity, Optional<Specialization> dependent)
         return;
     }
     Scope region = entity.scope();
+    /* (a closure type of a default argument that no function scopes) */
+    if (region.kind() == ScopeKind::FunctionParameters)
+        region = region.namespace_or_block();
     /* [impl.clang]: a constrained friend, "member-like"
        ([temp.friend]/9), is F <unqualified-name> of its class (a
        template's: specialization_encoding) */
@@ -1173,7 +1189,10 @@ void Mangler::name(Declaration entity, Optional<Specialization> dependent)
     if (auto c = entity.as_class(); c && c->is_closure()) {
         /* (an inline variable's is a member of the <closure-prefix>) */
         auto within = c->closure()->context();
-        if (within) {
+        /* (a function's default argument's that the unit alone has is as a
+           namespace's) */
+        if (within && !(c->closure()->default_argument_of() &&
+                        !Context::closure_numbered(*c->closure()))) {
             nested_name(entity, dependent);
             return;
         }

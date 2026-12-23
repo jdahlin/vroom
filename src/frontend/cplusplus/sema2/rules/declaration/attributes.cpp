@@ -482,12 +482,25 @@ Checked object_size_parameter(Context &context,
         return context.ill_formed(a.name, "ext:gnu_attributes",
                                   "'{}' attribute takes one argument",
                                   named.text());
-    if (!only.is_token() ||
-        context.literal_kind(only) != LiteralKind::IntegerLiteral)
+    Location place = context.location(only);
+    auto value = ExpressionRules(context).expression(only);
+    if (!value)
+        return value.failure();
+    if (value->is_type_dependent() || value->is_value_dependent())
         return context.not_yet(only, "ext:gnu_attributes",
-                               "this argument of a pass_object_size "
+                               "a dependent argument of a pass_object_size "
                                "attribute");
-    uint64_t type = context.integer_literal_value(only);
+    InitializationRules conversion(context,
+                                   {.kind = InitializedEntity::Kind::Argument,
+                                    .written = {},
+                                    .place = place});
+    auto converted = conversion.converted_constant(
+        Type::fundamental(context.size_type()), *value, "object size type");
+    if (!converted)
+        return converted.failure();
+    uint64_t type = 4;
+    if (*converted)
+        type = (**converted).low;
     if (type > 3)
         return context.ill_formed(only, "ext:gnu_attributes",
                                   "'{}' attribute requires integer constant "

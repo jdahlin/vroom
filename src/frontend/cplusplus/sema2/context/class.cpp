@@ -65,6 +65,14 @@ bool Context::mark_copies_declared(Class c)
     return !known;
 }
 
+void Context::settle_passing_later(Class c)
+{
+    if (get_record(c).passing_unsettled)
+        return;
+    get_record(c).passing_unsettled = true;
+    unsettled_passing.append(c);
+}
+
 void Context::set_class_calls(Class c, ClassCalls calls)
 {
     get_record(c).calls = calls;

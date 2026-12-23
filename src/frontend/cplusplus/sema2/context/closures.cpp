@@ -29,7 +29,7 @@ bool Context::closure_numbered(Closure closure)
     if (!context)
         return false;
     auto function = context->as_function();
-    if (!function || closure.default_argument_of())
+    if (!function || (closure.default_argument_of() && function->member_of()))
         return true;
     return function->is_inline() ||
            function->constexpr_kind() != ConstexprKind::None ||

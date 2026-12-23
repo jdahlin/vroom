@@ -374,7 +374,12 @@ struct FoldOperator {
 
 /* how a dependent T(operands...) is written, or that it initializes a base
    class subobject ([class.base.init]) */
-enum class DependentConstruct : uint8_t { Parenthesized, Braced, Subobject };
+enum class DependentConstruct : uint8_t {
+    Parenthesized,
+    Braced,
+    Subobject,
+    BracedSubobject
+};
 
 /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: what a
    VectorOperation makes of its operands: a lane of the result from the same

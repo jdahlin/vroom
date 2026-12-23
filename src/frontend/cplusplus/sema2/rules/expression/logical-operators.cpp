@@ -2,6 +2,7 @@
  * logical-operators.cpp: the operators that sequence their operands:
  * [expr.log.and], [expr.log.or] and [expr.comma].
  */
+#include <array>
 #include "../../context/expression-nodes.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
@@ -23,6 +24,17 @@ ExpressionRules::contextually_converted(Location at, Expression e)
     if (e.is_type_dependent())
         return Optional<Expression>(e);
     Type boolean = Type::fundamental(FundamentalType::Bool);
+    /* [temp.res]/8: a member class of the current instantiation defined
+       later, whose conversion functions each instantiation has: a
+       conversion to bool made there */
+    if (auto c = e.type().as_class();
+        c && !e.type().is_complete() && e.type().is_instantiation_dependent()) {
+        std::array<Expression, 1> operand{e};
+        return Optional<Expression>(made_dependent(
+            at, DependentForm::Cast, static_cast<uint8_t>(WrittenCast::Static),
+            CheckedSpan<const Expression>(operand.data(), operand.size()),
+            boolean));
+    }
     if (e.type().as_class()) {
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Variable,

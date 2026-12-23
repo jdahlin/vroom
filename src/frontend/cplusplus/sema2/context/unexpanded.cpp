@@ -89,8 +89,6 @@ struct StatementPacks {
         case StatementKind::RangeFor:
             unexpanded_packs(context, s.range_declared_type(), packs);
             add(s.range_variable().initializer());
-            if (auto init = s.init_statement())
-                (*this)(*init);
             break;
         case StatementKind::While:
         case StatementKind::Do:
@@ -345,6 +343,11 @@ void unexpanded_packs(const Context &context, Expression pattern,
     case ExpressionKind::VariableTemplateId:
         in_template_id(context, pattern.written_variable(), packs);
         return;
+    /* (a function template's template-id, `&` before it or not) */
+    case ExpressionKind::OverloadSet:
+        if (auto written = pattern.overload_arguments())
+            in_template_id(context, *written, packs);
+        break;
     case ExpressionKind::UnresolvedName:
         if (auto specified = pattern.type().as_dependent_specialization())
             in_template_id(context, *specified, packs);
@@ -353,6 +356,10 @@ void unexpanded_packs(const Context &context, Expression pattern,
     case ExpressionKind::DependentScopeName:
         unexpanded_packs(context, pattern.dependent_named(), packs);
         return;
+    /* (E1.name<args>: the name's, then the object's) */
+    case ExpressionKind::DependentMember:
+        unexpanded_packs(context, pattern.dependent_named(), packs);
+        break;
     case ExpressionKind::Requires:
         for (Parameter parameter :
              context.parameter_list(pattern.requirement_parameters()))

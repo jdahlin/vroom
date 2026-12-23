@@ -1161,6 +1161,13 @@ static Analysed<Type> base_class(Context &context,
                              .unqualified(name, parts.identifier);
         if (!looked_up)
             return looked_up.failure();
+        /* [class.access]/5: one found in a class around, too (the
+           injected-class-name of a base) */
+        if (looked_up->naming())
+            if (Checked checked = AccessRules(context).accessible_found(
+                    context.location(parts.identifier), *looked_up);
+                !checked)
+                return checked.failure();
         found = looked_up->first();
     }
     if (!found)
@@ -1387,7 +1394,10 @@ void DeclarationRules::member_declaration(
     /* (virtual ~C(); declares a destructor, as one with no
        decl-specifiers) */
     Restore<bool> constructor(constructor_declarator, flags.typeless);
-    if (flags.placeholder && (flags.friend_ || flags.typedef_)) {
+    /* [dcl.spec.auto]: a friend function may have one, declared or
+       defined */
+    if (flags.placeholder &&
+        (flags.typedef_ || (flags.friend_ && declarators.empty()))) {
         context.not_yet(flags.placeholder, "dcl.spec.auto",
                         "a placeholder type");
         return;
@@ -1904,7 +1914,8 @@ static Checked default_member_initializer(Context &context,
     ClosureIndex closures = context.next_closure();
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable,
-                  .written = deferred.initializer});
+                  .written = deferred.initializer,
+                  .default_member = true});
     InitializerChecks checks(context);
     auto value =
         initialization.initialize(deferred.member.type(), deferred.initializer);
@@ -2317,8 +2328,9 @@ void DeclarationRules::constructor_declaration(
     syntax::MemberSimpleDeclaration written)
 {
     /* [class.mem]/13: they appertain to the constructors declared */
+    AttributeEffects of_all;
     if (!attributes(context, written.attribute_specifier_seq(),
-                    AttributeSubject::Function))
+                    AttributeSubject::Function, of_all))
         return;
     ScratchFrame<SyntaxElement> declarators(context.scratch);
     if (MemberDeclaratorList list = written.member_declarator_list())
@@ -2335,6 +2347,8 @@ void DeclarationRules::constructor_declaration(
         constructor_declarator = true;
         /* (a destructor's virt-specifiers: ~C() override) */
         VirtualSpecifiers virtuals;
+        AttributeEffects own;
+        own.merge(of_all);
         SyntaxElement gnu = syntax::gnu_declarator(member);
         member = syntax::declarator_of_gnu(member);
         SyntaxElement written_declarator = member;
@@ -2350,7 +2364,7 @@ void DeclarationRules::constructor_declaration(
                 continue;
             }
             if (!attributes(context, with.attribute_specifier_seq(),
-                            AttributeSubject::Function))
+                            AttributeSubject::Function, own))
                 continue;
             virt_specifiers(parts.virt_specifiers, virtuals);
             written_declarator = parts.declarator;
@@ -2368,7 +2382,7 @@ void DeclarationRules::constructor_declaration(
         meaning = constrained(requires_clause, *meaning);
         if (!meaning)
             continue;
-        meaning = entity_attributes(context, {}, {}, gnu, *meaning,
+        meaning = entity_attributes(context, {}, own, gnu, *meaning,
                                     AttributeSubject::Function);
         if (!meaning)
             continue;

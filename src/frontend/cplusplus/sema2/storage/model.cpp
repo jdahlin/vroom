@@ -1739,6 +1739,14 @@ Optional<Function> Function::inherited_from() const
     return Declaration(*home, *from).as_function();
 }
 
+Function Function::original_constructor() const
+{
+    Function original = *this;
+    while (auto from = original.inherited_from())
+        original = *from;
+    return original;
+}
+
 bool Function::is_implicit() const
 {
     return record().implicit_;

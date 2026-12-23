@@ -1011,6 +1011,9 @@ void Mangler::expression(Expression e)
  */
 void Mangler::decltype_type(Expression operand)
 {
+    /* (what a signature's expression names does not give the function
+       internal linkage: that is its own name's and its arguments') */
+    Restore<bool> named_before(names_unit_local, names_unit_local);
     bool entity = operand.kind() == ExpressionKind::Name ||
                   operand.kind() == ExpressionKind::Member ||
                   operand.kind() == ExpressionKind::DependentMember ||

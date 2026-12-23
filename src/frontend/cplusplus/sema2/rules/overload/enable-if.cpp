@@ -32,12 +32,26 @@ Analysed<EnableIf> EnableIfRules::condition(SyntaxElement arguments,
         attribute = "diagnose_if";
         expected = 3;
     }
-    if (items.size() != expected)
+    /* [ext:clang_diagnose_if]: a fourth argument names the warning's
+       group (libc++'s "nonnull") */
+    uint32_t most = expected;
+    if (diagnosing)
+        most = 4;
+    if (items.size() > most && diagnosing)
+        return context.ill_formed(arguments, "ext:clang_diagnose_if",
+                                  "'diagnose_if' attribute takes no more "
+                                  "than 4 arguments");
+    if (items.size() < expected || items.size() > most)
         return context.ill_formed(arguments, "ext:gnu_attributes",
                                   "'{}' attribute requires exactly {} "
                                   "arguments",
                                   attribute, ModelInteger{.value = expected});
-    auto message = context.string_name(items[1]);
+    if (items.size() == 4 && !context.string_name(items[3]))
+        return context.ill_formed(items[3], "ext:clang_diagnose_if",
+                                  "expected string literal as argument of "
+                                  "'diagnose_if' attribute");
+    /* (glibc's writes it parenthesized) */
+    auto message = context.string_name(syntax::without_parentheses(items[1]));
     if (!message)
         return context.ill_formed(items[1], "ext:gnu_attributes",
                                   "expected string literal as argument of "
