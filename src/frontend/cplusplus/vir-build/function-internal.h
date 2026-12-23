@@ -3,6 +3,7 @@
  * emitter of one function (doc/PLAN-cxx-vir.md CV2) and its helper types.
  */
 #pragma once
+#include "codegen/lane-operations.h"
 #include "common/int128.h"
 #include "frontend/cplusplus/vtable-layout.h"
 #include "frontend/c/ast-builder.h"
@@ -51,7 +52,15 @@ struct Local {
 struct Address {
     Value at;
     uint32_t align = 1;
+    /* a vector operator's scalar operand, in every lane: no object yet
+       (Emitter::splat_object makes it) */
+    Value every;
 };
+
+inline ::codegen::gen::LaneOperand lane_operand(const Address &x)
+{
+    return {.address = x.at, .align = x.align, .every = x.every};
+}
 
 /* [expr.new]/28: a placement argument's node, evaluated once for the
    allocation function and the deallocation one: its value, or a glvalue's
@@ -871,10 +880,6 @@ class Emitter
                         Optional<const Address &> into);
     void shuffled(const Address &x, const ::codegen::X86Shuffle &s,
                   const Address &first, const Address &second);
-    bool vector_compare(const Address &x, vir::Type type,
-                        PreprocessingOpOrPunc op, const Address &first,
-                        QualifiedType first_type, const Address &second,
-                        Scalar mask);
     /* x = the operator code of the vectors at first and second */
     void vector_operator(const Address &x, vir::Type type, uint32_t code,
                          const Address &first, const Address &second);
@@ -896,6 +901,15 @@ class Emitter
                       PreprocessingOpOrPunc op, const Address &first,
                       QualifiedType first_type, const Address &second,
                       QualifiedType second_type);
+    ::codegen::gen::LaneOperations lane_operations() const;
+    bool vector_registers(const Address &x, QualifiedType t,
+                          PreprocessingOpOrPunc op, const Address &first,
+                          QualifiedType first_type, const Address &second,
+                          QualifiedType second_type);
+    bool unary_registers(const Address &x, PreprocessingOpOrPunc op, Scalar s,
+                         uint64_t count, const Address &held);
+    void splat_object(Address &x, QualifiedType t);
+    void vector_splat(const Address &x, QualifiedType t, Value v);
     bool vector_unary(const Address &x, QualifiedType t,
                       PreprocessingOpOrPunc op, SemanticIndex operand);
     bool vector_builtin(const Address &x, QualifiedType t,

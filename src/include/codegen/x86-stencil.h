@@ -43,6 +43,14 @@ X86Operator x64_operator_of(cc::Context *c, uint32_t n, uint32_t fn);
    that constant */
 bool x64_operator_named(const char *mnemonic, int count, uint32_t *code);
 
+/* ... of the operator with an immediate byte (cmpps's predicate), of the one
+   that reads its first operand alone, and of one that is both */
+bool x64_operator_with_immediate(const char *mnemonic, uint32_t immediate,
+                                 uint32_t *code);
+bool x64_unary_operator_named(const char *mnemonic, uint32_t *code);
+bool x64_unary_operator_with_immediate(const char *mnemonic, uint32_t immediate,
+                                       uint32_t *code);
+
 /* a 16-byte shuffle as instructions */
 struct X86Shuffle {
     int first = 0, second = -1; /* the operands, 0 or 1; second < 0: one */

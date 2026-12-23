@@ -415,6 +415,8 @@ class FunctionBuilder
     /* v is a constant of the function (an address of a slot or symbol, a
        number): a landing pad may read it where it stands */
     bool is_constant(Value v) const;
+    /* an integer constant's bits, sign-extended to 64 */
+    bool constant_bits(Value v, uint64_t &bits) const;
     /* per bit: mask ? a : b, on 16-byte vectors of type t */
     Value bit_select(vir::Type t, Value mask, Value x, Value y);
     /* a 16-byte vector of zeros with the i32 v in lane 0 */
@@ -425,6 +427,12 @@ class FunctionBuilder
        lane, and one with v in lane `lane` of vector `vec` */
     Value splat_lanes(vir::Type t, Value v);
     Value insert_lane(vir::Type t, Value vec, Value v, uint32_t lane);
+    /* lane `lane` of vec, a t */
+    Value extract_lane(vir::Type t, Value vec, uint32_t lane);
+    bool targets_x86_64() const
+    {
+        return x86_64;
+    }
     void store(const Place &p, Value v);
     /* size bytes (a constant) from src to dst: the same or disjoint */
     void copy(Value dst, uint32_t dst_align, Value src, uint32_t src_align,

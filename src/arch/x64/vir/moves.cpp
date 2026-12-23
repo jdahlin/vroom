@@ -178,11 +178,16 @@ VPRIV void x64_vir_x86_wide_emit(X64VirContext *context, uint32_t code, int d,
         } else if (!strncmp(mnemonic, "pcmp", 4)) {
             /* AVX-512 compares into a mask register: its bits back to lanes
              * (k1 holds nothing across instructions here) */
+            std::array<char, 8> predicate = {};
+            if (code & X64X86Immediate)
+                snprintf(predicate.data(), sizeof predicate, "$%u, ",
+                         code >> 16 & 0xff);
             snprintf(text.data(), sizeof text,
-                     "\tv%s\t%%zmm%d, %%zmm%d, %%k1\n"
+                     "\tv%s\t%s%%zmm%d, %%zmm%d, %%k1\n"
                      "\tvpmovm2%c\t%%k1, %%zmm%d\n",
-                     mnemonic, x64_vector_index(b), x64_vector_index(a),
-                     mnemonic[strlen(mnemonic) - 1], x64_vector_index(d));
+                     mnemonic, predicate.data(), x64_vector_index(b),
+                     x64_vector_index(a), mnemonic[strlen(mnemonic) - 1],
+                     x64_vector_index(d));
             x64_vir_text_append(context, text.data());
             return;
         }

@@ -131,98 +131,129 @@ bool Emitter::vector_side(SemanticIndex index, QualifiedType other, Address &x,
         return false;
     v = b->convert(v, scalar, element);
     type = other;
-    x = temporary_object(other);
-    uint64_t step = ::codegen::gen::scalar_size(element);
-    for (uint64_t i = 0; i < record(other).bound; i++)
-        b->store({.address = b->offset(x.at, static_cast<int64_t>(i * step)),
-                  .scalar = element,
-                  .align = align_at(x.align, i * step)},
-                 v);
+    x = {.align = align_of(other), .every = v};
     return true;
 }
 
-/* the x86 instruction of a vector operator on lanes of element, else "" */
-static const char *lane_mnemonic(PreprocessingOpOrPunc op, Scalar element)
+/* the operation of a vector operator that is no comparison */
+static Optional<Binary> lane_arithmetic(PreprocessingOpOrPunc op)
 {
-    uint32_t lane = ::codegen::gen::scalar_size(element);
-    uint32_t width = 0;
-    if (lane == 2)
-        width = 1;
-    else if (lane == 4)
-        width = 2;
-    else if (lane == 8)
-        width = 3;
-    static constexpr std::array<const char *, 4> adds = {"paddb", "paddw",
-                                                         "paddd", "paddq"};
-    static constexpr std::array<const char *, 4> subs = {"psubb", "psubw",
-                                                         "psubd", "psubq"};
-    if (::codegen::gen::scalar_is_float(element))
-        return "";
     switch (op) {
     case PreprocessingOpOrPunc::Plus:
-        return adds[width];
+        return Binary::Add;
     case PreprocessingOpOrPunc::Minus:
-        return subs[width];
+        return Binary::Sub;
     case PreprocessingOpOrPunc::Star:
-        if (lane == 2)
-            return "pmullw";
-        if (lane == 4)
-            return "pmulld";
-        return "";
+        return Binary::Mul;
+    case PreprocessingOpOrPunc::Slash:
+        return Binary::Div;
+    case PreprocessingOpOrPunc::Percent:
+        return Binary::Rem;
     case PreprocessingOpOrPunc::Ampersand:
-        return "pand";
+        return Binary::And;
     case PreprocessingOpOrPunc::Bar:
-        return "por";
+        return Binary::Or;
     case PreprocessingOpOrPunc::Caret:
-        return "pxor";
+        return Binary::Xor;
+    case PreprocessingOpOrPunc::LessLess:
+        return Binary::Shl;
+    case PreprocessingOpOrPunc::GreaterGreater:
+        return Binary::Shr;
     default:
-        return "";
+        return none_value;
     }
 }
 
-/* ==, > and < of integer lanes of up to 4 bytes: pcmpeq and pcmpgt (the
-   order is the signed one), the mask as wide as the lanes */
-bool Emitter::vector_compare(const Address &x, vir::Type type,
-                             PreprocessingOpOrPunc op, const Address &first,
-                             QualifiedType first_type, const Address &second,
-                             Scalar mask)
+static Optional<Compare> lane_comparison(PreprocessingOpOrPunc op)
 {
-    Scalar s = Scalar::I64;
-    if (!scalar_of(record(first_type).operand, s) ||
-        ::codegen::gen::scalar_is_float(s) ||
-        ::codegen::gen::scalar_size(s) != ::codegen::gen::scalar_size(mask) ||
-        ::codegen::gen::scalar_size(s) > 4)
-        return false;
-    size_t lane = ::codegen::gen::scalar_size(s) / 2;
-    static constexpr std::array<const char *, 3> equal = {"pcmpeqb", "pcmpeqw",
-                                                          "pcmpeqd"};
-    static constexpr std::array<const char *, 3> greater = {
-        "pcmpgtb", "pcmpgtw", "pcmpgtd"};
-    const char *mnemonic = "";
-    bool swapped = false;
-    if (op == PreprocessingOpOrPunc::EqualEqual) {
-        mnemonic = equal[lane];
-    } else if (::codegen::gen::scalar_is_signed(s) &&
-               (op == PreprocessingOpOrPunc::Greater ||
-                op == PreprocessingOpOrPunc::Less)) {
-        mnemonic = greater[lane];
-        swapped = op == PreprocessingOpOrPunc::Less;
+    switch (op) {
+    case PreprocessingOpOrPunc::EqualEqual:
+        return Compare::Eq;
+    case PreprocessingOpOrPunc::ExclamationEqual:
+        return Compare::Ne;
+    case PreprocessingOpOrPunc::Less:
+        return Compare::Lt;
+    case PreprocessingOpOrPunc::LessEqual:
+        return Compare::Le;
+    case PreprocessingOpOrPunc::Greater:
+        return Compare::Gt;
+    case PreprocessingOpOrPunc::GreaterEqual:
+        return Compare::Ge;
+    default:
+        return none_value;
     }
-    uint32_t code = 0;
-    if (!*mnemonic || !::codegen::x64_operator_named(mnemonic, -1, &code))
+}
+
+::codegen::gen::LaneOperations Emitter::lane_operations() const
+{
+    return {*b, r.vector_bytes, r.integer_vector_bytes};
+}
+
+/* x = first op second in whole registers; false, with nothing built: not
+   with the function's instructions */
+bool Emitter::vector_registers(const Address &x, QualifiedType t,
+                               PreprocessingOpOrPunc op, const Address &first,
+                               QualifiedType first_type, const Address &second,
+                               QualifiedType second_type)
+{
+    Scalar to = Scalar::I64, s = Scalar::I64, other = Scalar::I64;
+    if (r.target != vir::Target::X8664linux ||
+        !scalar_of(record(t).operand, to) ||
+        !scalar_of(record(first_type).operand, s) ||
+        !scalar_of(record(second_type).operand, other) ||
+        ::codegen::gen::scalar_size(s) != ::codegen::gen::scalar_size(to) ||
+        ::codegen::gen::scalar_size(s) != ::codegen::gen::scalar_size(other) ||
+        ::codegen::gen::scalar_is_float(s) !=
+            ::codegen::gen::scalar_is_float(other) ||
+        record(first_type).bound != record(t).bound ||
+        record(second_type).bound != record(t).bound || x.align < 8 ||
+        first.align < 8 || second.align < 8)
         return false;
-    if (swapped)
-        vector_operator(x, type, code, second, first);
-    else
-        vector_operator(x, type, code, first, second);
-    return true;
+    const uint64_t count = record(t).bound;
+    auto operations = lane_operations();
+    if (auto comparison = lane_comparison(op))
+        return ::codegen::gen::scalar_is_signed(s) ==
+                   ::codegen::gen::scalar_is_signed(other) &&
+               operations.compare(lane_operand(x), *comparison, s, count,
+                                  lane_operand(first), lane_operand(second));
+    auto o = lane_arithmetic(op);
+    return o && operations.binary(lane_operand(x), *o, s, count,
+                                  lane_operand(first), lane_operand(second));
+}
+
+/* the operand's object made, where it is a scalar in every lane */
+void Emitter::splat_object(Address &x, QualifiedType t)
+{
+    if (!x.every)
+        return;
+    Value v = x.every;
+    x = temporary_object(t);
+    vector_splat(x, t, v);
+}
+
+/* the scalar v, of t's element type, in every lane of x */
+void Emitter::vector_splat(const Address &x, QualifiedType t, Value v)
+{
+    Scalar element = Scalar::I64;
+    if (!scalar_of(record(t).operand, element))
+        return;
+    if (x.align >= 8 &&
+        lane_operations().splat(lane_operand(x), element, record(t).bound, v))
+        return;
+    uint64_t step = ::codegen::gen::scalar_size(element);
+    for (uint64_t at = 0; at < a.size_of_type(t); at += step)
+        b->store({.address = b->offset(x.at, static_cast<int64_t>(at)),
+                  .scalar = element,
+                  .align = align_at(x.align, at)},
+                 v);
 }
 
 /* x = first op second, the operands vector objects: one instruction where
    VIR has the lanes' operation (SPEC-vir.md 7.5.2), else lane by lane */
 bool Emitter::vector_apply(const Address &x, QualifiedType t,
-                           PreprocessingOpOrPunc op, const Address &first,
-                           QualifiedType first_type, const Address &second,
+                           PreprocessingOpOrPunc op, const Address &given_first,
+                           QualifiedType first_type,
+                           const Address &given_second,
                            QualifiedType second_type)
 {
     Scalar element = Scalar::I64;
@@ -230,25 +261,16 @@ bool Emitter::vector_apply(const Address &x, QualifiedType t,
         !scalar_of(record(t).operand, element))
         return refuse("an operator on this vector");
     Scalar of_first = Scalar::I64;
-    vir::Type wide = integer_vector(a.size_of_type(t));
-    if (wide != vir::Type::Void && x.align >= 8 &&
-        a.size_of_type(first_type) == a.size_of_type(t) &&
-        vector_compare(x, wide, op, first, first_type, second, element))
+    /* (16 bytes of two objects: VIR's own operations below first, which its
+       passes know) */
+    bool registers =
+        a.size_of_type(t) != 16 || given_first.every || given_second.every;
+    if (registers && vector_registers(x, t, op, given_first, first_type,
+                                      given_second, second_type))
         return true;
-    if (wide != vir::Type::Void && x.align >= 8 &&
-        a.size_of_type(first_type) == a.size_of_type(t)) {
-        const char *mnemonic = lane_mnemonic(op, element);
-        uint32_t code = 0;
-        if (*mnemonic &&
-            (a.size_of_type(t) != 16 || vir::type_size(wide) != 16 ||
-             (::codegen::gen::scalar_size(element) == 1 &&
-              (op == PreprocessingOpOrPunc::Plus ||
-               op == PreprocessingOpOrPunc::Minus))) &&
-            ::codegen::x64_operator_named(mnemonic, -1, &code)) {
-            vector_operator(x, wide, code, first, second);
-            return true;
-        }
-    }
+    Address first = given_first, second = given_second;
+    splat_object(first, first_type);
+    splat_object(second, second_type);
     if (a.size_of_type(t) != 16 || a.size_of_type(first_type) != 16 ||
         !scalar_of(record(first_type).operand, of_first) ||
         ::codegen::gen::scalar_size(of_first) !=
@@ -293,7 +315,9 @@ bool Emitter::vector_apply(const Address &x, QualifiedType t,
         break;
     }
     if (!built)
-        return vector_lanes(x, t, op, first, first_type, second, second_type);
+        return vector_registers(x, t, op, first, first_type, second,
+                                second_type) ||
+               vector_lanes(x, t, op, first, first_type, second, second_type);
     vir::Type type = vir::Type::I64x2;
     if (floating && lane == 4)
         type = vir::Type::F32x4;
@@ -517,6 +541,23 @@ Value Emitter::lane_mask(Value truth_value, Scalar to)
     return b->negate(b->convert(truth_value, Scalar::I32, to));
 }
 
+/* x = op held in whole registers, count lanes of s */
+bool Emitter::unary_registers(const Address &x, PreprocessingOpOrPunc op,
+                              Scalar s, uint64_t count, const Address &held)
+{
+    auto operations = lane_operations();
+    if (op == PreprocessingOpOrPunc::Minus)
+        return operations.negate(lane_operand(x), s, count, lane_operand(held));
+    if (op == PreprocessingOpOrPunc::Tilde)
+        return operations.complement(lane_operand(x), s, count,
+                                     lane_operand(held));
+    if (op == PreprocessingOpOrPunc::Exclamation)
+        return operations.compare(lane_operand(x), Compare::Eq, s, count,
+                                  lane_operand(held),
+                                  {.every = constant(s, 0)});
+    return false;
+}
+
 /* [expr.unary.op] lane by lane */
 bool Emitter::vector_unary(const Address &x, QualifiedType t,
                            PreprocessingOpOrPunc op, SemanticIndex operand)
@@ -535,6 +576,9 @@ bool Emitter::vector_unary(const Address &x, QualifiedType t,
     if (!vector_operand(operand, held))
         return false;
     uint64_t step = ::codegen::gen::scalar_size(to);
+    if (x.align >= 8 && step == ::codegen::gen::scalar_size(from) &&
+        unary_registers(x, op, from, record(t).bound, held))
+        return true;
     for (uint64_t i = 0; i < record(t).bound; i++) {
         Value v = load_lane(held, from, i);
         if (op == PreprocessingOpOrPunc::Minus)
@@ -945,6 +989,16 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
         vector_operator(x, integer_vector(a.size_of_type(t)), code, first,
                         second);
         return true;
+    }
+    if (x.align >= 8) {
+        auto operations = lane_operations();
+        auto out = lane_operand(x), l = lane_operand(first),
+             m = lane_operand(second);
+        const uint64_t count = record(t).bound;
+        if ((builtin == 2 && operations.least(out, s, count, l, m)) ||
+            (builtin == 3 && operations.greatest(out, s, count, l, m)) ||
+            (builtin == 8 && operations.magnitude(out, s, count, l)))
+            return true;
     }
     /* (x may be an operand's object: built apart) */
     Address made = temporary_object(t);

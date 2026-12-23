@@ -926,6 +926,22 @@ bool FunctionBuilder::is_constant(Value v) const
     return v.id < f->insn_count && vir::opcode_is_constant(f->insns[v.id].op);
 }
 
+bool FunctionBuilder::constant_bits(Value v, uint64_t &bits) const
+{
+    if (v.id >= f->insn_count || f->insns[v.id].op != vir::Op::Iconst)
+        return false;
+    const vir::Insn &in = f->insns[v.id];
+    bits = static_cast<uint64_t>(int64_t{static_cast<int32_t>(in.b)});
+    if (in.type == vir::Type::I64)
+        bits = uint64_t{in.b} | uint64_t{in.c} << 32;
+    return true;
+}
+
+Value FunctionBuilder::extract_lane(vir::Type t, Value vec, uint32_t lane)
+{
+    return emit<vir::Op::Vextract>(t, 0, vec, lane);
+}
+
 Value FunctionBuilder::bit_select(vir::Type t, Value mask, Value x, Value y)
 {
     return emit<vir::Op::Vbitsel>(t, 0, mask, x, y);

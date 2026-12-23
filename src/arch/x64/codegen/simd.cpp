@@ -947,7 +947,15 @@ static constexpr const char *const x64_x86_operators[] = {
     "pmovqw",     "pmovdb",      "cmpps",       "cmppd",       "rsqrtps",
     "rsqrt14ps",  "cvttpd2dq",   "ptestz",      "ptestc",      "popcntb",
     "psubusw",    "pminub",      "pmaxub",      "paddsb",      "paddsw",
-    "paddusb",    "paddusw",     "psubsb",      "psubsw",      "psubusb"};
+    "paddusb",    "paddusw",     "psubsb",      "psubsw",      "psubusb",
+    "psllvw",     "psllvd",      "psllvq",      "psrlvw",      "psrlvd",
+    "psrlvq",     "psravw",      "psravd",      "psravq",      "pminuw",
+    "pminud",     "pminsb",      "pminsd",      "pmaxuw",      "pmaxud",
+    "pmaxsb",     "pmaxsd",      "pabsb",       "pabsw",       "pabsd",
+    "pmovzxbw",   "pmovzxwd",    "pmovsxbw",    "pmovsxwd",    "pcmpeqq",
+    "pcmpgtq",    "pcmpb",       "pcmpub",      "pcmpw",       "pcmpuw",
+    "pcmpd",      "pcmpud",      "pcmpq",       "pcmpuq",      "cvtps2pd",
+    "cvtpd2ps",   "cvtdq2pd",    "cvtudq2ps",   "cvttps2udq"};
 
 /* whether the operator can be emitted on zmm registers: a byte or word
    compare, through a mask register; no other compare, and no shuffle */
@@ -1399,6 +1407,32 @@ bool x64_operator_named(const char *mnemonic, int count, uint32_t *code)
         return false;
     if (count >= 0)
         *code |= X64X86Shift | static_cast<uint32_t>(count) << 16;
+    return true;
+}
+
+bool x64_operator_with_immediate(const char *mnemonic, uint32_t immediate,
+                                 uint32_t *code)
+{
+    if (!x64_x86_operator_find(mnemonic, code))
+        return false;
+    *code |= X64X86Immediate | immediate << 16;
+    return true;
+}
+
+bool x64_unary_operator_named(const char *mnemonic, uint32_t *code)
+{
+    if (!x64_x86_operator_find(mnemonic, code))
+        return false;
+    *code |= X64X86Unary;
+    return true;
+}
+
+bool x64_unary_operator_with_immediate(const char *mnemonic, uint32_t immediate,
+                                       uint32_t *code)
+{
+    if (!x64_operator_with_immediate(mnemonic, immediate, code))
+        return false;
+    *code |= X64X86Unary;
     return true;
 }
 
