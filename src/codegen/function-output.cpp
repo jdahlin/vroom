@@ -46,7 +46,8 @@ static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
        variable): a COMDAT of its own that any copy of satisfies, as MSVC's
        and clang's COFF objects (a weak external would have each object
        name its own default, which link.exe refuses) */
-    bool linkonce = global && (y.flags & cc::AstSymbolFlagWeak) && !a->section;
+    bool linkonce =
+        global && (y.flags & cc::AstSymbolFlagComdat) && !a->section;
 
     if (fn) {
         common::vtext_string_append(b, "\t.def\t");
@@ -295,7 +296,11 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
     }
     if (global) {
         const char *selected_2 = nullptr;
-        if ((y.flags & cc::AstSymbolFlagWeak) && !CODEGEN_IS_WIN64(c)) {
+        /* [ext:gnu_attributes] weak: on COFF a weak external, which a
+           definition of another object replaces; vague linkage there is a
+           COMDAT of external symbols (sym_header_coff) */
+        if ((y.flags & cc::AstSymbolFlagWeak) &&
+            !(CODEGEN_IS_WIN64(c) && (y.flags & cc::AstSymbolFlagComdat))) {
             selected_2 = "\t.weak\t";
         } else {
             selected_2 = "\t.globl\t";

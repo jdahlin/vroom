@@ -22,6 +22,8 @@ struct SymbolAttributes {
     bool nothrow = false;
     /* a weak definition may be replaced at link time (and so is not inlined) */
     bool weak = false;
+    /* the linker keeps one of its definitions (a COMDAT) */
+    bool selectany = false;
     /* an inline gnu_inline function: C's GNU extern inline */
     bool gnu_inline = false;
     PreserveRegisters preserve = PreserveRegisters::None;
