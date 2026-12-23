@@ -2348,10 +2348,13 @@ sema2-builtin-templates	compiles
 sema2-builtins-arithmetic	compiles
 sema2-builtins-core	compiles
 sema2-builtins-memory	compiles
+sema2-call-of-converted-parameter	compiles
 sema2-call-of-instantiated-return	compiles
+sema2-call-through-pointer-completes	compiles
 sema2-calls	compiles
 sema2-captured-packs	compiles
 sema2-cast-notation-private-member	compiles
+sema2-casts-through-dependent-base	compiles
 sema2-casts	compiles
 sema2-class-assignment-order	compiles
 sema2-class-large-arguments	compiles
@@ -2419,6 +2422,7 @@ sema2-deduced-types	compiles
 sema2-deduction-through-bases	compiles
 sema2-default-argument-alias-first	compiles
 sema2-default-arguments	compiles
+sema2-default-member-initializer-destructor	compiles
 sema2-default-member-initializers	compiles
 sema2-default-template-arguments	compiles
 sema2-defaulted-access	compiles
@@ -2451,6 +2455,7 @@ sema2-dependent-subscript	compiles
 sema2-dependent-template-id-key	compiles
 sema2-dependent-template-ids	compiles
 sema2-designator-order	compiles
+sema2-destructors-of-temporaries	compiles
 sema2-destructors-where-defined	compiles
 sema2-destructors	compiles
 sema2-elementwise-math	compiles
@@ -2484,6 +2489,7 @@ sema2-float128	compiles
 sema2-floating	compiles
 sema2-folded-conditions	compiles
 sema2-folded-statics	compiles
+sema2-fortify-attributes	compiles
 sema2-forwarded-value	compiles
 sema2-friend-constrained-declaration	compiles
 sema2-friend-declared-template	compiles
@@ -2590,6 +2596,7 @@ sema2-packed-bit-fields	compiles
 sema2-parameter-cv	compiles
 sema2-parameter-symbols	compiles
 sema2-parameters-named-in-signature	compiles
+sema2-partial-ordering-array-bound	compiles
 sema2-partial-own-arguments	compiles
 sema2-partial-specialization	compiles
 sema2-pointer-arithmetic	compiles
@@ -2597,9 +2604,12 @@ sema2-pointers	compiles
 sema2-predeclared-types	compiles
 sema2-preferred-name	compiles
 sema2-pretty-function-specifiers	compiles
+sema2-protected-member-of-this	compiles
 sema2-qualified-names	compiles
 sema2-qualified-template-id	compiles
+sema2-qualified-through-dependent-base	compiles
 sema2-range-for-current-instantiation	compiles
+sema2-range-for-dependent-base	compiles
 sema2-range-for-dependent-bound	compiles
 sema2-recorded-choices	compiles
 sema2-redeclared-expressions	compiles
@@ -2618,6 +2628,7 @@ sema2-statement-expressions	compiles
 sema2-statement-forms	compiles
 sema2-static-cast-reference-conversion	compiles
 sema2-static-local-main	compiles
+sema2-static-member-odr-use	compiles
 sema2-static-members-where-needed	compiles
 sema2-static-members	compiles
 sema2-storage	compiles

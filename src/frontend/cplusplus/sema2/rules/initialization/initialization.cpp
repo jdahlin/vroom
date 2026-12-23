@@ -47,6 +47,9 @@ InitializationRules::initialize(Type destination, const SyntaxElement &written)
             if (!clause.is_token() && BracedInitList::accepts(clause.kind()))
                 return list_initialize(destination, BracedInitList(clause),
                                        true);
+            Restore<NodeIndex> elided(context.elided_temporary);
+            if (entity.default_member && !clause.is_token())
+                context.elided_temporary = clause.index();
             /* [dcl.init]/15: the = form is copy-initialization */
             ExpressionRules expressions(context);
             auto value = expressions.operand_of_target(clause);
@@ -1644,7 +1647,9 @@ InitializationRules::convert_argument(Type parameter, Expression argument,
     if (sequence.form == ConversionSequence::Form::User ||
         argument.kind() == ExpressionKind::BracedList)
         return copy_initialize(parameter, argument);
-    if (sequence.reference &&
+    /* (of a class: a pointer's conversion to a base makes a temporary,
+       which the reference binds) */
+    if (sequence.reference && argument.type().as_class() &&
         sequence.conversion.operation == ConversionKind::DerivedToBase)
         return bind_to_base(*parameter.as_reference(), argument);
     /* [over.best.ics]/6: a class parameter of a derived class's argument

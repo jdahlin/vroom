@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include "lower/back-end.h"
 #include "lower/lowering.h"
+#include "rules/class/special-members.h"
 #include "rules/declaration/declarations.h"
 #include "rules/template/templates.h"
 
@@ -59,6 +60,19 @@ Analysis::Analysis(const SyntaxTree &tree, TokenStream &tokens,
 
 Analysis::~Analysis() = default;
 
+/* [abi:non-trivial-parameters]: the lowering asks how each class is passed.
+   One whose copy members no call, definition or trait had it declare
+   (completed after the call that names it was analysed) declares them now,
+   once for every path to the lowering */
+static void settle_class_passing(Context &context)
+{
+    OwnedArray<Class> classes;
+    context.defined_classes(classes);
+    SpecialMemberRules special(context);
+    for (Class c : classes)
+        special.prepare_calls(Type::of_class(c));
+}
+
 uint32_t Analysis::finish(Optional<cc::Context &> unit, const char *main_path)
 {
     State &s = *state;
@@ -76,6 +90,7 @@ uint32_t Analysis::finish(Optional<cc::Context &> unit, const char *main_path)
         s.context.print_statistics(s.errfd, analysis);
     if (s.context.errors() || !unit)
         return s.context.errors();
+    settle_class_passing(s.context);
     BackEnd back_end(*unit);
     Lowering lowering(s.context, back_end);
     lowering.translation_unit(main_path);

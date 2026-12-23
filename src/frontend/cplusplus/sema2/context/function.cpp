@@ -145,8 +145,10 @@ void Function::define(Context &context, Statement body,
        or emitted with a key function) */
     bool structor = is_constructor() || name().is_destructor();
     auto of = object_class();
+    /* (but a constructor destroys no object of its class,
+       [class.base.init]/12 its subobjects alone) */
     if (of && (structor || is_virtual()))
-        context.mark_constructed(*of, where());
+        context.mark_constructed(*of, where(), name().is_destructor());
     /* (those of a class that was marked while this was only declared) */
     if (of && structor)
         context.mark_subobjects(*of);

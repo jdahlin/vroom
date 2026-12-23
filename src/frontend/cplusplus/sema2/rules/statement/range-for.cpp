@@ -160,6 +160,8 @@ Analysed<bool> RangeForRules::ends_wait(Expression initializer)
         auto found = members.lookup(*c, context.name_of(spelled), where);
         if (!found)
             return found.failure();
+        /* [temp.dep.type]/6: a dependent base may have it */
+        waits = waits || (found->found.empty() && c->dependent_base_count());
         for (sema2::Declaration d : found->found)
             if (auto f = d.as_function())
                 waits = waits || (f->is_templated() &&

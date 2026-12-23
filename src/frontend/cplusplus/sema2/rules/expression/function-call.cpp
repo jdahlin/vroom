@@ -291,8 +291,39 @@ bool ExpressionRules::has_deduced_operator(Expression operand)
     return found;
 }
 
+/* `*this` is of a class of the current instantiation with dependent bases,
+   which may have any class for a base */
+bool ExpressionRules::inside_dependent_bases()
+{
+    auto object = this_object();
+    if (!object)
+        return false;
+    auto c = object->as_class();
+    return c && c->is_pattern() && c->dependent_base_count() != 0;
+}
+
+bool ExpressionRules::derives_from_this_class(Class base)
+{
+    auto object = this_object();
+    if (!object)
+        return false;
+    auto c = object->as_class();
+    return c && c->derives_from(base);
+}
+
 bool ExpressionRules::converts_at_instantiation(Type source, Type destination)
 {
+    /* (a pointer to it too, whose dependent bases may hold the other
+       class) */
+    if (auto pointer = source.as_pointer()) {
+        auto from = pointer->pointee().as_class();
+        auto to = destination.without_reference().as_pointer();
+        if (!from || !to || !from->is_pattern() ||
+            !from->dependent_base_count())
+            return false;
+        auto other = to->pointee().as_class();
+        return other && !(*other == *from) && !from->derives_from(*other);
+    }
     auto c = source.as_class();
     if (!c || !c->is_pattern())
         return false;
@@ -883,6 +914,11 @@ ExpressionRules::function_call(PostfixOperationCall written)
             for (Expression argument : arguments)
                 dependent = dependent ||
                             associates_current_instantiation(argument.type());
+            /* [temp.dep.type]/6: whether `this` is of the class named may
+               be a dependent base's to say */
+            dependent =
+                dependent || (non_static && !implies_object(*found->first()) &&
+                              inside_dependent_bases());
             if (functions && dependent) {
                 if (Checked captured =
                         LambdaRules(context).dependent_member_call(
@@ -1532,6 +1568,22 @@ ExpressionRules::called_value(const CallPlace &place, Expression target,
                                  written, unranked, 0, &converted);
     if (!passed)
         return passed.failure();
+    /* [basic.lval]/9: the call's type is complete, outside a decltype's
+       operand; [class.dtor]/15: its result is a temporary, destroyed */
+    if (auto c = function->return_type().as_class();
+        c && context.unevaluated == context.requirement_unevaluated) {
+        if (Checked made = TemplateRules(context).complete(*c); !made)
+            return made.failure();
+        if (!c->is_defined())
+            return context.ill_formed(
+                place.parenthesis, "expr.call",
+                "calling function with incomplete return type '{}'",
+                function->return_type());
+        if (Checked checked = AccessRules(context).destructor_accessible(
+                place.at, *c, AccessRules::Destroyed::Temporary);
+            !checked)
+            return checked.failure();
+    }
     SpecialMemberRules special(context);
     special.prepare_calls(function->return_type());
     for (Type parameter : parameters)

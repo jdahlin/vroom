@@ -232,6 +232,10 @@ class ExpressionRules
        dependent, by its place in its template's parameters */
     static bool of_template_block(Type type);
     static bool of_current_instantiation(Type type);
+    bool inside_dependent_bases();
+    /* `*this` is of a class derived from `base` */
+    bool derives_from_this_class(Class base);
+    static bool related_at_instantiation(Expression operand, Type to);
     /* [temp.dep.expr]/3: `operand` is of a class of the current instantiation
        with an operator function "of the current instantiation declared with
        a return type that contains a placeholder type" (not told by which

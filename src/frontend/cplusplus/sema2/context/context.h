@@ -328,6 +328,9 @@ class Context : public Diagnostics
     /* the index the next declaration will have: those made from here on
        compare greater or equal */
     DeclarationIndex next_declaration() const;
+    /* every class defined so far that is no template's pattern, those of
+       no scope (the specializations) among them */
+    void defined_classes(OwnedArray<Class> &out) const;
     LabelIndex next_label() const;
     /* [stmt.break]/1, [stmt.cont]/1, [stmt.switch]/2: the statements
        being analysed a break, a continue or a case label is in */
@@ -467,6 +470,10 @@ class Context : public Diagnostics
        new-expression */
     Optional<Location> callee_start;
     Optional<Location> constructed_at;
+    /* [dcl.init.general]: the initializer-clause of the default member
+       initializer being analysed: a T() that is the whole of it makes the
+       member itself, no temporary (0: none) */
+    NodeIndex elided_temporary = 0;
     /* [ext:gnu_statement_expressions]: jumps may not enter this scope */
     void restrict_entry(ScopeEntry entry);
     /* [stmt.dcl]/3: the jumps of the function's body so far, checked when

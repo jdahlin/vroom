@@ -281,6 +281,15 @@ DeclarationIndex Context::next_declaration() const
     return storage.declarations.next();
 }
 
+void Context::defined_classes(OwnedArray<Class> &out) const
+{
+    for (DeclarationIndex i : storage.declarations.indexes()) {
+        Declaration d(storage, i);
+        if (auto c = d.as_class(); c && c->is_defined() && !d.is_pattern())
+            out.append(*c);
+    }
+}
+
 LabelIndex Context::next_label() const
 {
     return storage.labels.next();

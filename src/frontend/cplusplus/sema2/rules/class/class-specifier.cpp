@@ -1907,7 +1907,8 @@ static Checked default_member_initializer(Context &context,
     ClosureIndex closures = context.next_closure();
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable,
-                  .written = deferred.initializer});
+                  .written = deferred.initializer,
+                  .default_member = true});
     InitializerChecks checks(context);
     auto value =
         initialization.initialize(deferred.member.type(), deferred.initializer);

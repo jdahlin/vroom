@@ -104,9 +104,15 @@ Checked InitializationRules::object_made(Location at, Class c)
        declared by the class makes its subobjects where it is defined) */
     bool allocated = entity.kind == InitializedEntity::Kind::Allocated;
     bool elsewhere = allocated && context.constructed_elsewhere(c);
-    if (!context.unevaluated && !elsewhere)
+    /* (a default member initializer's T() is the member: destroyed where
+       the class is, as one named in no T()) */
+    bool member = entity.default_member ||
+                  (entity.kind == InitializedEntity::Kind::Temporary &&
+                   entity.written && !entity.written.is_token() &&
+                   entity.written.index() == context.elided_temporary);
+    if (!context.unevaluated && !elsewhere && !member)
         context.mark_constructed(c, at, !allocated);
-    if (entity.kind == InitializedEntity::Kind::Temporary &&
+    if (entity.kind == InitializedEntity::Kind::Temporary && !member &&
         context.unevaluated == context.requirement_unevaluated)
         if (Checked checked = AccessRules(context).destructor_accessible(
                 at, c, AccessRules::Destroyed::Temporary);
@@ -668,6 +674,8 @@ Analysed<Expression> InitializationRules::user_converted(Class c,
                                   "invokes a deleted function",
                                   initializer.type(), destination);
     }
+    if (Checked checked = object_made(initializer.where(), c); !checked)
+        return checked.failure();
     if (Checked defined = use_constructor(constructor); !defined)
         return defined.failure();
     ScratchFrame<Expression> arguments(context.scratch);
@@ -800,6 +808,8 @@ InitializationRules::class_list_initialize(Class c, Expression list, bool copy)
             return context.ill_formed(at, "dcl.fct.def.delete",
                                       "call to deleted constructor of '{}'",
                                       Declaration(c));
+        if (Checked checked = object_made(at, c); !checked)
+            return checked.failure();
         if (Checked defined = use_constructor(*from_list->best); !defined)
             return defined.failure();
         arguments.append(list);

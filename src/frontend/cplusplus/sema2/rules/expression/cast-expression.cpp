@@ -163,6 +163,28 @@ Analysed<Expression> ExpressionRules::complex_cast(Location at, Type to,
         new (context) ConversionExpression(at, value, result, *kind, kinds));
 }
 
+/* [temp.dep]/3: a cast between pointers or to a reference of classes one of
+   which, of the current instantiation, has dependent bases that may make it
+   the other's derived class: related or not in each specialization */
+bool ExpressionRules::related_at_instantiation(Expression operand, Type to)
+{
+    Type source = operand.type();
+    Optional<Class> from, target;
+    if (auto reference = to.as_reference()) {
+        from = source.as_class();
+        target = reference->referred().as_class();
+    } else if (auto pointer = to.as_pointer()) {
+        if (auto held = source.as_pointer())
+            from = held->pointee().as_class();
+        target = pointer->pointee().as_class();
+    }
+    if (!from || !target || *from == *target || from->derives_from(*target) ||
+        target->derives_from(*from))
+        return false;
+    return (from->is_pattern() && from->dependent_base_count()) ||
+           (target->is_pattern() && target->dependent_base_count());
+}
+
 /* [expr.cast]/4: "The conversions performed by" a static_cast or a
    reinterpret_cast (each alone, or followed by a const_cast) "can be
    performed using the cast notation"; `kinds` says which a cast may
@@ -176,7 +198,8 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
     /* ([temp.dep]/3: a dependent base or a conversion function of the
        current instantiation may convert it) */
     if (to.is_dependent() || operand.is_type_dependent() ||
-        (converts_at_instantiation(operand.type(), to) && !to.is_void())) {
+        (converts_at_instantiation(operand.type(), to) && !to.is_void()) ||
+        (cast_by_static(kinds) && related_at_instantiation(operand, to))) {
         return made_dependent(at, DependentForm::Cast,
                               static_cast<uint8_t>(kinds),
                               CheckedSpan<const Expression>(&operand, 1), to);

@@ -330,6 +330,11 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
     /* [expr.ref]/7, [class.access.base]/5: the object as one of the class
        that names the member */
     if (naming && !(Declaration(*naming) == Declaration(*class_))) {
+        /* [temp.dep.type]/6: of the current instantiation, through a
+           dependent base as each specialization has it */
+        if (!class_->derives_from(*naming) && class_->is_pattern() &&
+            class_->dependent_base_count())
+            return dependent;
         if (!class_->derives_from(*naming))
             return context.ill_formed(member, "class.qual",
                                       "'{}' is not a member of class '{}'",

@@ -717,10 +717,22 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
             named->written, named->alias);
     if (found->empty())
         return not_found_in(context, identifier, *region, "member");
-    if (Checked checked =
-            AccessRules(context).accessible_found(identifier, *found);
-        !checked)
-        return checked.failure();
+    /* [class.protected]/1: (*this).X::m of a protected non-static member of
+       a base X of its class is through an object of that class, which the
+       name alone does not tell */
+    Optional<DataMember> member;
+    if (auto first = found->first())
+        member = first->as_data_member();
+    bool through_this = member &&
+                        member->member_access() == MemberAccess::Protected &&
+                        region->kind() == QualifiedRegion::Kind::Class &&
+                        derives_from_this_class(*region->owner()->as_class()) &&
+                        implies_object(*member);
+    if (!through_this)
+        if (Checked checked =
+                AccessRules(context).accessible_found(identifier, *found);
+            !checked)
+            return checked.failure();
     /* [class.static]/1: a static member is named X::s; a class's other
        members named so wait */
     if (region->kind() == QualifiedRegion::Kind::Class &&

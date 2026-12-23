@@ -870,8 +870,6 @@ OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
                 (void)TemplateRules(context).use(chosen, at);
                 return failed;
             }
-            /* (how the call returns a class just completed) */
-            SpecialMemberRules(context).prepare_calls(chosen.return_type());
             if (Checked checked = access.destructor_accessible(
                     at, *c, AccessRules::Destroyed::Temporary);
                 !checked)

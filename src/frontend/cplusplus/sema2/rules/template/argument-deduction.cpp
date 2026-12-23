@@ -851,7 +851,14 @@ bool TemplateRules::deduce_value(Expression parameter, TemplateArgument found,
     } else if (!given.is_dependent() && !(own == given)) {
         if (!array_bound && !matching_partial)
             return false;
-        if (!own.is_integral() || found.kind != TemplateArgumentKind::Value)
+        if (!own.is_integral())
+            return false;
+        /* ([temp.deduct.partial]: of an array's bound, another template's
+           parameter, which has no value) */
+        if (array_bound && found.kind == TemplateArgumentKind::Expression)
+            return deduce_parameter(parameter.template_parameter(), value,
+                                    deduced);
+        if (found.kind != TemplateArgumentKind::Value)
             return false;
         ConstantValue deduced_value = context.value_of(found);
         OperationValue converted = context.converted_value(

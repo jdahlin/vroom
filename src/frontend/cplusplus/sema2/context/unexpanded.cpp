@@ -89,8 +89,6 @@ struct StatementPacks {
         case StatementKind::RangeFor:
             unexpanded_packs(context, s.range_declared_type(), packs);
             add(s.range_variable().initializer());
-            if (auto init = s.init_statement())
-                (*this)(*init);
             break;
         case StatementKind::While:
         case StatementKind::Do:

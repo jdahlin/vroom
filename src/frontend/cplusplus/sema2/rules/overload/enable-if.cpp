@@ -37,7 +37,8 @@ Analysed<EnableIf> EnableIfRules::condition(SyntaxElement arguments,
                                   "'{}' attribute requires exactly {} "
                                   "arguments",
                                   attribute, ModelInteger{.value = expected});
-    auto message = context.string_name(items[1]);
+    /* (glibc's writes it parenthesized) */
+    auto message = context.string_name(syntax::without_parentheses(items[1]));
     if (!message)
         return context.ill_formed(items[1], "ext:gnu_attributes",
                                   "expected string literal as argument of "

@@ -48,6 +48,11 @@ struct InitializedEntity {
     /* [impl.clang]: a constexpr variable of namespace scope, whose
        initializer's changed value clang does not warn of */
     bool constant_context = false;
+    /* [class.mem]: a non-static data member, of its default member
+       initializer.  The member is made, and destroyed, by a constructor
+       or destructor of its class ([class.base.init]/12,
+       [class.dtor]/15), not where the initializer is written */
+    bool default_member = false;
 };
 
 /* [dcl.init.aggr]: the clauses of a BracedList given to an aggregate's

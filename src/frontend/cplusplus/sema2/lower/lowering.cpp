@@ -1651,10 +1651,17 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::VariableBound:
         variable_bound(e, b);
         return;
+    /* [impl.clang]: a variable defined only where it is used, a static
+       data member of a specialization or a constant, is emitted for being
+       named, though nothing of it is read */
+    case ExpressionKind::Name:
+        if (auto variable = e.named().as_variable();
+            variable && !variable->binding())
+            variable_named(*variable);
+        return;
     case ExpressionKind::VariableSize:
     case ExpressionKind::Literal:
     case ExpressionKind::StringLiteral:
-    case ExpressionKind::Name:
     case ExpressionKind::MemberAddress:
     case ExpressionKind::This:
     case ExpressionKind::Caught:
@@ -2270,7 +2277,11 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
                 variable && !variable->type().as_reference())
                 if (auto known =
                         modelled_value(e, folding.evaluate_read(named))) {
-                    discarded(e.operand(), b);
+                    /* (the objects before v, not v's own name) */
+                    for (Expression part = e.operand();
+                         part.kind() == ExpressionKind::Comma;
+                         part = part.right())
+                        discarded(part.left(), b);
                     if (*scalar == Scalar::Ptr)
                         return address_value(static_cast<uint64_t>(*known),
                                              e.where(), b);
