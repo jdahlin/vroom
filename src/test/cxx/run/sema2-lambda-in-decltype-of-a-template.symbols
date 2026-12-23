@@ -1,0 +1,5 @@
+_Z5applyIdEDaT_ weak comdat
+_Z5applyIiEDaT_ weak comdat
+_ZN3InvIiJcsEE4callEics weak comdat
+_ZN3InvIiJcsEEC2Ev weak comdat
+main global
