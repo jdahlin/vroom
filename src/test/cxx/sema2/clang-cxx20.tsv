@@ -123,7 +123,7 @@ CXX/drs/cwg6xx.cpp	not-yet	dcl.spec.auto
 CXX/drs/cwg722.cpp	agree
 CXX/drs/cwg787.cpp	agree
 CXX/drs/cwg7xx.cpp	not-yet	temp.class.spec
-CXX/drs/cwg8xx.cpp	not-yet	module.interface
+CXX/drs/cwg8xx.cpp	agree
 CXX/drs/cwg98.cpp	agree
 CXX/drs/cwg9xx.cpp	not-yet	dcl.enum
 CXX/except/except.spec/p11-2a.cpp	not-yet	class.compare.default
@@ -150,17 +150,17 @@ CXX/expr/expr.prim/expr.prim.req/simple-requirement.cpp	not-yet	dcl.pre
 CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp	not-yet	dcl.pre
 CXX/expr/expr.unary/expr.delete/p10.cpp	agree
 CXX/module/dcl.dcl/dcl.module/p2.cpp	agree
-CXX/module/module.interface/p2-2.cpp	not-yet	module.interface
-CXX/module/module.interface/p3.cpp	not-yet	module.interface
-CXX/module/module.interface/p5.cpp	not-yet	module.interface
-CXX/module/module.interface/p6.cpp	not-yet	module.interface
-CXX/module/module.unit/p3.cpp	not-parsed
-CXX/module/module.unit/p7/t1.cpp	not-parsed
-CXX/module/module.unit/p7/t2.cpp	not-parsed
-CXX/module/module.unit/p7/t3.cpp	not-parsed
-CXX/module/module.unit/p7/t4.cpp	not-parsed
-CXX/module/module.unit/p7/t5.cpp	not-parsed
-CXX/module/module.unit/p7/t7.cpp	not-parsed
+CXX/module/module.interface/p2-2.cpp	not-yet	dcl.pre
+CXX/module/module.interface/p3.cpp	agree
+CXX/module/module.interface/p5.cpp	agree
+CXX/module/module.interface/p6.cpp	agree
+CXX/module/module.unit/p3.cpp	agree
+CXX/module/module.unit/p7/t1.cpp	agree
+CXX/module/module.unit/p7/t2.cpp	agree
+CXX/module/module.unit/p7/t3.cpp	agree
+CXX/module/module.unit/p7/t4.cpp	agree
+CXX/module/module.unit/p7/t5.cpp	agree
+CXX/module/module.unit/p7/t7.cpp	agree
 CXX/over/over.built/ast-20.cpp	agree
 CXX/over/over.built/spaceship.cpp	agree
 CXX/over/over.load/p2-0x.cpp	agree
@@ -370,7 +370,7 @@ SemaCXX/cxx23-assume.cpp	not-yet	stmt.pre
 SemaCXX/cxx2a-adl-only-template-id.cpp	not-parsed
 SemaCXX/cxx2a-compat.cpp	not-yet	dcl.pre
 SemaCXX/cxx2a-consteval-default-params.cpp	not-yet	expr.const
-SemaCXX/cxx2a-consteval.cpp	not-yet	dcl.pre
+SemaCXX/cxx2a-consteval.cpp	not-yet	expr.const
 SemaCXX/cxx2a-constexpr-dynalloc-limits.cpp	agree
 SemaCXX/cxx2a-constexpr-dynalloc.cpp	not-yet	expr.const
 SemaCXX/cxx2a-constexpr-dynalloc.cpp#2	not-yet	expr.const
@@ -448,7 +448,7 @@ SemaCXX/libcxx_is_trivially_equality_comparable_hack.cpp	agree
 SemaCXX/libstdcxx_is_nothrow_convertible_hack.cpp	agree
 SemaCXX/literal-type.cpp	agree
 SemaCXX/lookup-template-name-extern-CXX.cpp	agree
-SemaCXX/lookup-through-export.cpp	not-yet	module.interface
+SemaCXX/lookup-through-export.cpp	agree
 SemaCXX/member-class-11.cpp	not-yet	class.ctor
 SemaCXX/member-enum-declarations.cpp	not-yet	dcl.enum
 SemaCXX/microsoft-constexpr.cpp	not-parsed

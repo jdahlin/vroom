@@ -313,11 +313,8 @@ NodeIndex Parser::declaration_alternative()
         n = linkage_specification();
     } else if (at_phase4_keyword(PreprocessingTokenKind::ImportKeyword)) {
         n = module_import_declaration();
-    } else if (at_phase4_keyword(PreprocessingTokenKind::ExportKeyword) &&
-               !at_module_declaration()) {
-        n = export_declaration();
     } else if (at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword) ||
-               at_phase4_keyword(PreprocessingTokenKind::ExportKeyword)) {
+               at_module_declaration()) {
         /* [basic.link]/2: a module-declaration, a global or private module
            fragment only where translation-unit puts them */
         n = expected("a declaration (a module-declaration only at the start "

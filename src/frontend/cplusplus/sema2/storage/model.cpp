@@ -1661,6 +1661,17 @@ bool Declaration::declared_internal() const
     return home->declarations[slot].internal;
 }
 
+bool Declaration::is_attached_to_module() const
+{
+    return home->declarations[slot].attached;
+}
+
+bool Declaration::has_module_linkage() const
+{
+    const Storage::DeclarationRecord &record = home->declarations[slot];
+    return record.attached && !record.exported && !has_internal_linkage();
+}
+
 uint32_t Function::first_sized_parameter() const
 {
     uint32_t position = 0;

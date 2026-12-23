@@ -26,6 +26,11 @@ struct CxxToken {
     uint32_t expansion;
 };
 
+/* [lex.pptoken]/1: the module-keyword or import-keyword phase 4 made of an
+   identifier that starts a directive ([cpp.module]/3, [cpp.import]/4) */
+enum class CxxDirectiveKeyword : uint8_t { None, Module, Import };
+CxxDirectiveKeyword cxx_directive_keyword(const pp::CxxToken &t);
+
 /* token_next for C++ ([lex.pptoken]); use one of the two for a whole
    translation unit */
 void cxx_token_next(pp::Context *p, pp::CxxToken *t);

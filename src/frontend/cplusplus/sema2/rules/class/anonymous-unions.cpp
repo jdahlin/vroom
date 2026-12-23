@@ -69,6 +69,13 @@ Checked DeclarationRules::anonymous_object(Type type,
     if (c.has_lost_members())
         failed.add(context.refused_quietly(context.last_refusal()));
     if (!member) {
+        /* [dcl.pre]/5: "the decl-specifier-seq shall introduce one or more
+           names into the program" (a member that
+           failed would have) */
+        if (!failed && !context.member_was_refused(c) && !c.members().last())
+            context.extension_warning(context.location(at),
+                                      "missing-declarations",
+                                      "declaration does not declare anything");
         failed.add(anonymous_variable(c, type, specifiers));
         if (failed)
             return failed.failed();

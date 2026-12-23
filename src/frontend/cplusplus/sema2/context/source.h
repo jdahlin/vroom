@@ -161,6 +161,8 @@ class SourceReader
     const char *spelling(Name name, size_t *length) const;
     /* a token as written, into `out`; its length */
     size_t spelling(SyntaxElement token, common::Buffer *out) const;
+    /* ... of all of a node's tokens, nothing between them */
+    void tokens_spelled(SyntaxRef written, common::Buffer *out) const;
     /* [dcl.attr.grammar]/4: an attribute-token: its identifier (a
        keyword is one there) without the __ around it that implementations
        allow, and

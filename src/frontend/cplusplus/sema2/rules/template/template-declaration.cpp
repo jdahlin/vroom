@@ -2204,6 +2204,8 @@ Analysed<Template> DeclarationRules::template_named(
         context.replace_template_parameters(*earlier, parameters);
     context.redeclare_template(*earlier, parameters, definition);
     context.access_as = *earlier;
+    if (Checked again = redeclared_in_module(context, id, *earlier); !again)
+        return again.failure();
     return *earlier;
 }
 
@@ -2369,6 +2371,8 @@ Analysed<Template> DeclarationRules::function_template_named(
                                "template's specialization");
     context.redeclare_template(*earlier, parameters, definition);
     context.access_as = *earlier;
+    if (Checked again = redeclared_in_module(context, id, *earlier); !again)
+        return again.failure();
     return *earlier;
 }
 

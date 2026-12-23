@@ -2633,7 +2633,10 @@ struct LinkageBody {
     SyntaxElement contained;
     bool braced = false;
 };
-inline LinkageBody linkage_body(LinkageSpecification written)
+template <typename Written>
+    requires std::same_as<Written, LinkageSpecification> ||
+             std::same_as<Written, ExportDeclaration>
+LinkageBody linkage_body(Written written)
 {
     LinkageBody body;
     for (SyntaxElement e : written.elements()) {
@@ -2643,6 +2646,33 @@ inline LinkageBody linkage_body(LinkageSpecification written)
             body.contained = e;
     }
     return body;
+}
+
+/* [module.unit]/2: "A module interface unit is a module unit whose
+   module-declaration starts with export-keyword" */
+inline bool is_interface(ModuleDeclaration written)
+{
+    for (SyntaxElement e : written.elements())
+        return e.is(StandardKeyword::Export);
+    return false;
+}
+
+/* [module.unit]/1: the identifier that is the whole module-name, after the
+   module-keyword or import-keyword (an identifier in phase 7 too); none
+   when the module-name is of several */
+template <typename Written>
+    requires std::same_as<Written, ModuleDeclaration> ||
+             std::same_as<Written, ModuleImportDeclaration>
+SyntaxElement module_identifier(Written written)
+{
+    SyntaxElement keyword;
+    for (SyntaxElement e : written.elements())
+        if (e.is_identifier()) {
+            if (keyword)
+                return e;
+            keyword = e;
+        }
+    return {};
 }
 
 /* [dcl.pre]/1: a declaration-seq's declarations, in order */

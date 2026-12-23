@@ -116,6 +116,15 @@ subclauses or rejected in its rules, and `sema2-run` passes at `-O0` and
 | with vector types | | 2,067 of 3,315 | 7 | 382 of 978 | |
 | with classes, lambdas, templates and names (thread_local, attributes) | | 2,790 of 3,356 | 2 | 503 of 978 | 3,191 |
 | 2026-12-23, with R1-R20 (the remaining programs) | | 3,429 of 3,429 | 0 | 660 of 1,017 | 2,391 |
+| 2026-12-23, with module units | | | | 689 of 1,017 | 2,104 |
+
+Module units (`rules/module/export-declaration.cpp`): the parser recognizes
+the module-keyword and import-keyword, and sema2 has the rules of
+[module.unit], [module.interface] and what [basic.link] says of a named
+module.  vcc writes and reads no compiled module interfaces, so an import, and
+an implementation unit's implicit one, is clang's "module not found"; the code
+of a module unit refuses (its names' mangling carries the module's, and it has
+an initializer of its own).
 
 M10's coroutines came after M5 (`rules/declaration/coroutine-definition.cpp`):
 the analysis only, as in the old one; lowering refuses a coroutine's code, and

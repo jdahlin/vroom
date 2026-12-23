@@ -92,6 +92,13 @@ uint32_t Analysis::finish(Optional<cc::Context &> unit, const char *main_path)
         s.context.print_statistics(s.errfd, analysis);
     if (s.context.errors() || !unit)
         return s.context.errors();
+    /* [impl.sema2]: the names of a module unit's entities carry its module's
+       (clang's W1X in _ZW1X1fv), and it has an initializer of its own */
+    if (s.context.module_name()) {
+        s.context.not_yet(s.context.translation_unit, "module.unit",
+                          "the code of a module unit");
+        return s.context.errors();
+    }
     settle_class_passing(s.context);
     BackEnd back_end(*unit);
     Lowering lowering(s.context, back_end);

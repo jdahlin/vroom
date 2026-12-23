@@ -1256,7 +1256,13 @@ class Parser
     NodeIndex module_import_declaration();
     NodeIndex export_declaration();
     NodeIndex module_unit_rest(bool global_fragment);
-    void declaration_seq_until_module(bool private_);
+    /* [basic.link]/2: what ends each part of a module unit */
+    enum class ModulePartEnd : uint8_t {
+        ModuleDeclaration, /* a global module fragment's */
+        PrivateFragment,   /* the purview's */
+        TranslationUnit,
+    };
+    void declaration_seq_until(ModulePartEnd part_end);
     bool in_export_declaration = false;
 
     ParserStatistics statistics();

@@ -393,6 +393,16 @@ struct SymbolAttributes {
                            const SymbolAttributes &) = default;
 };
 
+/* [module.unit]: the parts of a translation unit that say what a declaration
+   is attached to and whether it may be exported */
+enum class ModuleUnitPart : uint8_t {
+    Global,         /* no module unit, or its global module fragment */
+    Interface,      /* a module interface unit's purview */
+    Implementation, /* a module implementation unit's */
+    Partition,      /* ... that is a module partition */
+    Private,        /* [module.private.frag] */
+};
+
 class Declaration : public Handle<DeclarationIndex>
 {
     SEMA2_HANDLE_OPTIONAL(Declaration)
@@ -427,6 +437,12 @@ class Declaration : public Handle<DeclarationIndex>
     /* [basic.link]/3: ... by its own declaration (static, or a constant),
        not by the unnamed namespace it is in or the types it is made of */
     bool declared_internal() const;
+    /* [module.unit]/7: a namespace's member attached to the named module
+       of this translation unit, not to the global module */
+    bool is_attached_to_module() const;
+    /* [basic.link]/4: ... "and is not exported": its name has module
+       linkage */
+    bool has_module_linkage() const;
     /* [dcl.link]/1: a function or variable declared with C language
        linkage */
     bool has_c_language_linkage() const;

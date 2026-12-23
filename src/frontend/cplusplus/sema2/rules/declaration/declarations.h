@@ -161,6 +161,15 @@ Optional<AliasAlignment> expression_alias(const Context &context, Expression e);
    nothing */
 bool own_alignment(const Context &context, Type type, AliasAlignment named);
 
+/* `id`, at namespace scope, declares `earlier` again: attached to the same
+   module ([basic.link]/10), and exported only if it was ([module.interface]/6).
+   (The second is reported alone: it is that entity still.) */
+Checked redeclared_in_module(Context &context, SyntaxElement id,
+                             Declaration earlier);
+/* `id` declares a member of a class, outside it: [module.interface]/1's
+   export-declaration exports names of namespace scope */
+void member_not_exported(Context &context, SyntaxElement id);
+
 class DeclarationRules
 {
   public:
@@ -230,6 +239,21 @@ class DeclarationRules
     Analysed<Type> conversion_type(ConversionFunctionId written);
     Checked static_assert_holds(StaticAssertDeclaration written,
                                 Expression analysed);
+    /* [module.interface]/1: an export-declaration */
+    void export_declaration(ExportDeclaration written);
+    /* ... what was declared after `last`, exported */
+    void exported_names(Optional<Declaration> last);
+    /* [module.interface]/5: a using-declarator that names `target` */
+    Checked exported_target(SyntaxElement id, Declaration target);
+    /* [module.unit]: the purview a module-declaration begins */
+    void module_purview(ModuleDeclaration written);
+    /* [module.import]: a module-import-declaration, and a module that no
+       compiled interface is found of */
+    void module_import(ModuleImportDeclaration written);
+    void module_not_found(SyntaxElement written, Name module);
+    bool module_missing = false;
+    /* [module.private.frag]/1: ... and its private module fragment */
+    void private_fragment(PrivateModuleFragment written);
     /* [dcl.link]: a linkage-specification */
     void linkage_specification(LinkageSpecification written);
     /* [dcl.typedef]/2: an alias-declaration */

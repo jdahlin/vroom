@@ -321,7 +321,9 @@ PreprocessingToken TokenStream::rebuild(TokenIndex i, bool with_expansion)
         p.extent = preprocessing_tokens[k[0].first].extent;
     if (with_expansion)
         p.expansion = expansion(i);
-    if (p.kind == PreprocessingTokenKind::Identifier) {
+    if (p.kind == PreprocessingTokenKind::Identifier ||
+        p.kind == PreprocessingTokenKind::ModuleKeyword ||
+        p.kind == PreprocessingTokenKind::ImportKeyword) {
         if (t.kind == TokenKind::Identifier)
             p.identifier = t.identifier;
     } else if (t.literal == LiteralKind::UserDefinedLiteral)

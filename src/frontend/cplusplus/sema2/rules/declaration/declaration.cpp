@@ -24,30 +24,44 @@
 namespace cplusplus::sema2
 {
 
+/* a declaration that holds others, each a recovery point of its own */
+static bool holds_declarations(SyntaxKind kind)
+{
+    switch (kind) {
+    case SyntaxKind::NamedNamespaceDefinition:
+    case SyntaxKind::NestedNamespaceDefinition:
+    case SyntaxKind::UnnamedNamespaceDefinition:
+    case SyntaxKind::LinkageSpecification:
+    case SyntaxKind::ExportDeclaration:
+        return true;
+    default:
+        return false;
+    }
+}
+
 void DeclarationRules::declaration(syntax::Declaration written)
 {
+    if (module_missing)
+        return;
     /* after syntax errors, a declaration the parser did not finish is
-       reported already; a use of what it declares is no second error.  (A
-       namespace's and a linkage-specification's are each looked at.) */
-    if (context.after_syntax_errors &&
-        written.kind() != SyntaxKind::NamedNamespaceDefinition &&
-        written.kind() != SyntaxKind::NestedNamespaceDefinition &&
-        written.kind() != SyntaxKind::UnnamedNamespaceDefinition &&
-        written.kind() != SyntaxKind::LinkageSpecification &&
+       reported already; a use of what it declares is no second error */
+    bool holds = holds_declarations(written.kind());
+    if (context.after_syntax_errors && !holds &&
         !syntax::parsed_completely(context.scratch, written)) {
         context.names_refused(written);
         return;
     }
     uint32_t refusals = context.refusals();
+    Optional<Declaration> last = context.scope().last();
     analyse_declaration(written);
-    /* (a namespace's and a linkage-specification's declarations are
-       recovery points of their own) */
-    if (context.refusals() != refusals &&
-        written.kind() != SyntaxKind::NamedNamespaceDefinition &&
-        written.kind() != SyntaxKind::NestedNamespaceDefinition &&
-        written.kind() != SyntaxKind::UnnamedNamespaceDefinition &&
-        written.kind() != SyntaxKind::LinkageSpecification)
+    if (holds)
+        return;
+    if (context.refusals() != refusals)
         context.names_refused(written);
+    /* (what __extension__ is before is looked at as a declaration itself) */
+    if (context.exports() &&
+        written.kind() != SyntaxKind::GnuExtensionDeclaration)
+        exported_names(last);
 }
 
 void DeclarationRules::analyse_declaration(syntax::Declaration written)
@@ -107,12 +121,8 @@ void DeclarationRules::analyse_declaration(syntax::Declaration written)
             ScratchFrame<TemplateParameter> none(context.scratch);
             deduction_guide(d, none, {});
         },
-        [&](ExportDeclaration d) {
-            context.not_yet(d, "module.interface", "an export-declaration");
-        },
-        [&](ModuleImportDeclaration d) {
-            context.not_yet(d, "module.import", "a module-import-declaration");
-        },
+        [&](ExportDeclaration d) { export_declaration(d); },
+        [&](ModuleImportDeclaration d) { module_import(d); },
         [&](GnuExtensionDeclaration d) {
             /* [ext:gnu_extension_keyword]: it silences warnings of
                extensions, else the declaration alone */

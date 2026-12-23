@@ -118,10 +118,12 @@ Checked DeclarationRules::structured_binding(syntax::SimpleDeclaration written)
         return initial.failure();
     bool block = context.scope().is_block();
     bool static_ = specifiers.storage.kind == StorageClass::Static;
+    /* [basic.link]/3.2 */
+    bool const_internal = type->is_const() && context.const_is_internal();
     VariableSpecifics specifics{.duration = StorageDuration::Static,
                                 .constexpr_ = false,
                                 .internal =
-                                    !block && (static_ || type->is_const()),
+                                    !block && (static_ || const_internal),
                                 .defined = true};
     if (block && !static_)
         specifics.duration = StorageDuration::Automatic;

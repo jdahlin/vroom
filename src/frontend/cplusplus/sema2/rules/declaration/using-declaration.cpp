@@ -159,6 +159,8 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
             context.note(target.where(), "target of using declaration");
             return failed;
         }
+        if (Checked exported = exported_target(id, target); !exported)
+            return exported.failure();
         if (auto introduced = introduce(context.location(id), target);
             !introduced)
             return introduced.failure();

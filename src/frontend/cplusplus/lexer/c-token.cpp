@@ -221,6 +221,18 @@ void Lexer::convert_into(Token &out, const pp::CxxToken *pieces, size_t count,
         PreprocessingToken only;
         c_token_fields(*pieces, table, only);
         convert_from_into(out, only, {.pieces = &only, .c_first = *pieces});
+        /* [lex.pptoken]/1: phase 7 has no token kind for them, so they stay
+           identifiers, told apart by what they were in phase 4 */
+        switch (pp::cxx_directive_keyword(*pieces)) {
+        case pp::CxxDirectiveKeyword::Module:
+            out.preprocessing_kind = PreprocessingTokenKind::ModuleKeyword;
+            break;
+        case pp::CxxDirectiveKeyword::Import:
+            out.preprocessing_kind = PreprocessingTokenKind::ImportKeyword;
+            break;
+        case pp::CxxDirectiveKeyword::None:
+            break;
+        }
         return;
     }
     OwnedArray<PreprocessingToken> fields;

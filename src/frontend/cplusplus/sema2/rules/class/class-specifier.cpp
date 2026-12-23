@@ -484,6 +484,11 @@ DeclarationRules::member_class_definition(syntax::ClassSpecifier written,
         return context.ill_formed(id, "dcl.type.elab",
                                   "a class-key that does not agree with the "
                                   "class's declaration");
+    if (declared->scope().kind() == ScopeKind::Class)
+        member_not_exported(context, id);
+    else if (Checked again = redeclared_in_module(context, id, *declared);
+             !again)
+        return again.failure();
     /* [basic.scope.class]/1: its definition is in the region that declares
        it */
     Scope around = declared->scope();
@@ -940,6 +945,8 @@ static Analysed<Class> class_named(Context &context, SyntaxElement key_at,
                                   "redefinition of a class");
     if (context.scope().is_block())
         context.declared_again(*earlier);
+    if (Checked again = redeclared_in_module(context, id, *earlier); !again)
+        return again.failure();
     return *earlier;
 }
 

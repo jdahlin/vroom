@@ -359,6 +359,12 @@ size_t SourceReader::spelling(SyntaxElement token, common::Buffer *out) const
     return tokens.spelling(token.token(), out);
 }
 
+void SourceReader::tokens_spelled(SyntaxRef written, common::Buffer *out) const
+{
+    for (TokenIndex at = written.first_token(); at < written.end_token(); at++)
+        tokens.spelling(at, out);
+}
+
 bool SourceReader::spells(SyntaxElement identifier, const char *text)
 {
     return tokens.spells(identifier.token(), text);

@@ -899,6 +899,9 @@ DeclarationRules::enumeration_head(const syntax::EnumHeadParts &head,
         context.extension_warning(context.location(head.name),
                                   "redeclared-class-member",
                                   "class member cannot be redeclared");
+    if (Checked again = redeclared_in_module(context, head.name, *earlier);
+        !again)
+        return again.failure();
     return *earlier;
 }
 

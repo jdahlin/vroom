@@ -713,6 +713,11 @@ struct Storage {
         bool internal = false;
         /* [dcl.link]/1: C language linkage (of a function or variable) */
         bool c_language = false;
+        /* [module.unit]/7: a namespace's member, attached to the named
+           module, and [module.interface]/2: exported by its first
+           declaration */
+        bool attached = false;
+        bool exported = false;
         /* [class.access]: a member's MemberAccess, and 8 when an
            access-specifier gave it (0: public, of no class) */
         uint8_t access = 0;

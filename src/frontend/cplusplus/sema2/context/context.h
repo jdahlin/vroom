@@ -1327,6 +1327,43 @@ class Context : public Diagnostics
         return linkage_direct;
     }
 
+    /* [module.unit]: the part of the translation unit analysed now, and the
+       module it is of (none: no module unit) */
+    void enter_module(ModuleUnitPart part, Name module)
+    {
+        unit_part = part;
+        named_module = module;
+        attached = true;
+    }
+    ModuleUnitPart module_part() const
+    {
+        return unit_part;
+    }
+    /* [basic.link]/3.2: a "non-template variable of non-volatile
+       const-qualified type" has internal linkage unless exported; in a module
+       interface unit or a partition none has it, exported or not
+       ([impl.clang]) */
+    bool const_is_internal() const
+    {
+        return unit_part != ModuleUnitPart::Interface &&
+               unit_part != ModuleUnitPart::Partition;
+    }
+    Optional<Name> module_name() const
+    {
+        return named_module;
+    }
+    /* [module.unit]/7: a declaration made now is attached to the named
+       module */
+    bool attaches_to_module() const
+    {
+        return attached;
+    }
+    /* [module.interface]/1: ... and exported, when a namespace's member */
+    bool exports() const
+    {
+        return exporting;
+    }
+
     /* [dcl.fct.def.general]: the function whose body is being analysed */
     Optional<Type> enclosing_return_type() const
     {
@@ -1518,6 +1555,7 @@ class Context : public Diagnostics
     friend class Template;
     friend class EnteredScope;
     friend class LinkageSpecified;
+    friend class ExportedDeclarations;
     Storage::DeclarationRecord &get_declaration(Declaration declaration)
     {
         check_element(declaration.stored_in(storage));
@@ -1635,6 +1673,10 @@ class Context : public Diagnostics
   private:
     bool c_language = false;
     bool linkage_direct = false;
+    bool attached = false;
+    bool exporting = false;
+    ModuleUnitPart unit_part = ModuleUnitPart::Global;
+    Optional<Name> named_module;
 };
 
 /* [dcl.link]/2: while it lives, the declarations analysed have the
@@ -1644,12 +1686,31 @@ class LinkageSpecified
   public:
     LinkageSpecified(Context &context, bool c, bool direct)
         : language(context.c_language, c),
-          direct(context.linkage_direct, direct)
+          direct(context.linkage_direct, direct),
+          attached(context.attached, false)
     {
     }
 
   private:
     Restore<bool> language, direct;
+    /* [module.unit]/7.2: what "appears within a linkage-specification"
+       is "attached to the global module" */
+    Restore<bool> attached;
+};
+
+/* [module.interface]/1: while it lives, the declarations analysed are an
+   export-declaration's */
+class ExportedDeclarations
+{
+  public:
+    /* (`allowed`: the export-declaration may be where it is) */
+    ExportedDeclarations(Context &context, bool allowed)
+        : exporting(context.exporting, allowed)
+    {
+    }
+
+  private:
+    Restore<bool> exporting;
 };
 
 /* [namespace.def]/1, [class.mem]/1: while it lives, analysis is in the

@@ -13,15 +13,28 @@ namespace cplusplus::sema2
 
 void DeclarationRules::translation_unit(syntax::TranslationUnit written)
 {
-    /* [module.unit]/1: a module unit is one with a module-declaration */
-    if (written.module_declaration()) {
-        context.not_yet(written, "module.unit", "a module unit");
-        return;
+    /* [module.global.frag]/1: its declarations are attached to the global
+       module; the module-declaration it needs is after it (clang's words) */
+    if (GlobalModuleFragment fragment = written.global_module_fragment()) {
+        if (!written.module_declaration())
+            context.ill_formed(fragment, "module.global.frag",
+                               "missing 'module' declaration at end of global "
+                               "module fragment introduced here");
+        for (syntax::Declaration d : fragment.declaration_seq().declarations())
+            declaration(d);
     }
+    /* [module.unit]/1: a module unit is one with a module-declaration */
+    if (ModuleDeclaration module = written.module_declaration())
+        module_purview(module);
     /* [basic.link]/1: "A translation unit consists of a sequence of
        declarations." */
     for (syntax::Declaration d : written.declaration_seq().declarations())
         declaration(d);
+    if (PrivateModuleFragment fragment = written.private_module_fragment()) {
+        private_fragment(fragment);
+        for (syntax::Declaration d : fragment.declaration_seq().declarations())
+            declaration(d);
+    }
     TemplateRules(context).define_used();
 }
 

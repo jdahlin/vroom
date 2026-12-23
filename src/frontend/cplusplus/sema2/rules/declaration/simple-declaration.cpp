@@ -109,14 +109,23 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     if (specifiers.anonymous)
         return anonymous_object(*type, specifiers);
     /* [dcl.pre]/5: a class it declares is the whole declaration */
-    if (!list && (type->as_class() || type->is_enumeration()))
+    if (!list && type->as_class())
         return done;
+    if (auto enumeration = type->as_enumeration(); enumeration && !list)
+        if (!(enumeration->name() == Name(0)) ||
+            enumeration->enumerators().begin() !=
+                enumeration->enumerators().end())
+            return done;
     /* [dcl.pre]/5: "the optional init-declarator-list can be omitted only
-       when declaring a class or enumeration" (clang warns, as an extension:
-       sema2 has no warnings yet) */
+       when declaring a class or enumeration" and it shall declare a
+       name (clang's words of what it takes as an extension) */
     if (!list) {
-        return context.not_yet(written, "dcl.pre",
-                               "a declaration without declarators");
+        const char *message = "declaration does not declare anything";
+        if (specifiers.typedef_)
+            message = "typedef requires a name";
+        context.extension_warning(context.location(written),
+                                  "missing-declarations", message);
+        return done;
     }
     /* [dcl.decl]/3: "Each init-declarator in a declaration is analyzed
        separately as if it was in a declaration by itself." */
@@ -1012,6 +1021,9 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
                 merge_default_arguments(context, *function, meaning.parameters);
             !merged)
             return merged.failure();
+        if (Checked again = redeclared_in_module(context, id, *function);
+            !again)
+            return again.failure();
         return *function;
     }
     /* [namespace.memdef]/3: a function a friend declaration first
@@ -1549,13 +1561,12 @@ DeclarationRules::variable_defined(SyntaxElement id, Type type,
         if (Checked checked = const_initialized(id, type, constexpr_.kind);
             !checked)
             return checked.failure();
-    /* [basic.link]/3.2: a namespace-scope name has internal linkage when
-       it is "a non-template variable of non-volatile const-qualified type,
-       unless it is declared in the scope of a module interface unit ...
-       or explicitly declared extern" (no inline variable yet:
-       [dcl.inline]) */
+    /* [basic.link]/3.2: "a non-template variable of non-volatile
+       const-qualified type" has internal linkage, unless declared extern,
+       inline or in a module interface unit */
     bool const_internal = type.is_const() && !type.is_volatile() && !extern_ &&
-                          !inline_ && !class_member;
+                          !inline_ && !class_member &&
+                          context.const_is_internal();
     if (Checked checked =
             constexpr_variable(id, type, constexpr_, initializer || in_class);
         !checked)
@@ -1974,6 +1985,8 @@ DeclarationRules::variable_redeclaration(SyntaxElement id, Variable earlier,
         if (now->has_bound())
             context.complete_variable_type(earlier, type);
     }
+    if (Checked again = redeclared_in_module(context, id, earlier); !again)
+        return again.failure();
     /* [basic.def.odr]/1: "No translation unit shall contain more than one
        definition of any variable" */
     if (defines && earlier.is_defined())

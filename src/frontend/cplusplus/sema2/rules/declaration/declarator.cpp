@@ -136,6 +136,8 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
        namespace */
     if (befriends)
         return nominated;
+    if (region->kind() == QualifiedRegion::Kind::Class)
+        member_not_exported(context, identifier);
     if (here.kind() != ScopeKind::Namespace)
         return context.not_yet(written, "dcl.meaning",
                                "a qualified declarator-id outside namespace "
