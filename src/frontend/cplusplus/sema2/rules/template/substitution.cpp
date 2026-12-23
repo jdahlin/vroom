@@ -807,6 +807,19 @@ Analysed<bool> Substitution::substituted_arguments(
                                            point);
 }
 
+/* [temp.deduct]/8: a constraint check `trap` holds the diagnostics of,
+   whether it holds: a diagnosed failure makes the type invalid */
+static Analysed<bool> held_in_trap(Diagnostics::Trap &trap, Checked checked)
+{
+    if (!checked && checked.failure().why == Failure::Diagnosed) {
+        trap.answered();
+        return false;
+    }
+    if (!checked)
+        return checked.failure();
+    return true;
+}
+
 Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
 {
     /* [temp.mem]/1: a member template of the current instantiation is the
@@ -833,14 +846,13 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
             if (!*valid)
                 return invalid();
             Diagnostics::Trap trap(context);
-            Checked checked = TemplateRules(context).parameter_constraints_hold(
-                of, own, point);
-            if (!checked && checked.failure().why == Failure::Diagnosed) {
-                trap.answered();
+            auto held = held_in_trap(
+                trap, TemplateRules(context).parameter_constraints_hold(of, own,
+                                                                        point));
+            if (!held)
+                return held.failure();
+            if (!*held)
                 return invalid();
-            }
-            if (!checked)
-                return checked.failure();
         }
         if (found) {
             of = context.named_template(*found);
@@ -881,18 +893,14 @@ Substitution::template_type(Template of, ScratchFrame<TemplateArgument> &given)
            not satisfy makes no type */
         if (of.constraint() &&
             !TemplateRules(context).is_dependent(of, given)) {
-            OwnedArray<TemplateArgument> copied;
-            for (TemplateArgument argument : given)
-                copied.append(argument);
             Diagnostics::Trap trap(context);
-            Checked checked = TemplateRules(context).constraints_hold(
-                of, {copied.data(), copied.size()}, point);
-            if (!checked && checked.failure().why == Failure::Diagnosed) {
-                trap.answered();
+            auto held =
+                held_in_trap(trap, TemplateRules(context).constraints_hold(
+                                       of, given.span(), point));
+            if (!held)
+                return held.failure();
+            if (!*held)
                 return invalid();
-            }
-            if (!checked)
-                return checked.failure();
         }
         AliasAlignment named;
         auto aliased =

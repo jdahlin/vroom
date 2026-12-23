@@ -209,7 +209,7 @@ ExpressionRules::unique_extent(Location at, Class c, bool check_copyable)
         uint64_t offset;
         uint64_t size;
     };
-    OwnedArray<Piece> pieces;
+    ScratchFrame<Piece> pieces(context.scratch);
     bool union_ = c.key() == ClassKey::Union;
     bool in_union = false;
     for (BaseClass base : c.bases()) {
@@ -278,22 +278,23 @@ ExpressionRules::unique_extent(Location at, Class c, bool check_copyable)
     }
     if (union_)
         return UniqueExtent{.unique = in_union, .bits = 8 * layout->size};
-    uint64_t end = 0;
-    uint32_t taken = 0;
-    bool found = true;
-    while (found) {
-        /* the piece that starts at the end of those taken */
-        found = false;
-        for (const Piece &p : pieces)
-            if (p.offset == end && p.size) {
-                end += p.size;
-                taken++;
-                found = true;
-                break;
-            }
+    /* by offset (an insertion sort: they are nearly always in order) */
+    for (uint32_t i = 1; i < pieces.size(); i++) {
+        Piece one = pieces[i];
+        uint32_t to = i;
+        for (; to && pieces[to - 1].offset > one.offset; to--)
+            pieces.set(to, pieces[to - 1]);
+        pieces.set(to, one);
     }
-    /* (a piece left over starts after a gap) */
-    return UniqueExtent{.unique = taken == pieces.size(), .bits = end};
+    /* (each starts where the one before ends: a gap, an overlap or a piece
+       of no bits is not unique) */
+    uint64_t end = 0;
+    for (Piece p : pieces) {
+        if (p.offset != end || !p.size)
+            return none;
+        end += p.size;
+    }
+    return UniqueExtent{.unique = true, .bits = end};
 }
 
 /* __builtin_is_cpp_trivially_relocatable (P2786: a const or reference
