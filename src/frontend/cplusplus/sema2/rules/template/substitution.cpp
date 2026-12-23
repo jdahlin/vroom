@@ -244,7 +244,7 @@ Substituted<Type> Substitution::type(Type pattern)
     if (auto constraint = unqualified.placeholder_constraint()) {
         /* [temp.inst]: the type-constraint's arguments substituted */
         ScratchFrame<TemplateArgument> given(context.scratch);
-        auto valid = substituted_arguments(*constraint, given);
+        auto valid = substituted_complete_arguments(*constraint, given);
         if (!valid)
             return valid.failure();
         if (!*valid)
@@ -493,8 +493,7 @@ Substituted<Type> Substitution::written_name(Type written)
     Optional<SpecializationIndex> list_index;
     if (parts->arguments) {
         ScratchFrame<TemplateArgument> given(context.scratch);
-        Restore<bool> unmatched(unmatched_arguments, true);
-        auto valid = substituted_arguments(*parts->arguments, given, 0, true);
+        auto valid = substituted_written_arguments(*parts->arguments, given);
         if (!valid)
             return valid.failure();
         if (!*valid)
@@ -670,7 +669,8 @@ Substituted<Type> Substitution::member_type(Type written)
 /* [temp.arg]: one template-argument substituted (none: invalid,
    [temp.deduct]/8) */
 Substituted<TemplateArgument>
-Substitution::substituted_argument(TemplateArgument written)
+Substitution::substituted_argument(TemplateArgument written,
+                                   ArgumentMatching matching)
 {
     using Result = Optional<TemplateArgument>;
     switch (written.kind) {
@@ -684,9 +684,6 @@ Substitution::substituted_argument(TemplateArgument written)
         return Result(context.value_argument(**of, context.value_of(written)));
     }
     case TemplateArgumentKind::Type: {
-        /* (a template-id in it names a known template: its arguments are
-           matched) */
-        Restore<bool> matched(unmatched_arguments, false);
         auto substituted = type(context.bound_type(written.type));
         if (!substituted)
             return substituted.failure();
@@ -721,14 +718,14 @@ Substitution::substituted_argument(TemplateArgument written)
         ScratchFrame<TemplateArgument> elements(context.scratch);
         for (TemplateArgument one : context.elements(written).arguments()) {
             if (one.expansion) {
-                auto valid = expand(one, elements);
+                auto valid = expand(one, elements, matching);
                 if (!valid)
                     return valid.failure();
                 if (!*valid)
                     return Result();
                 continue;
             }
-            auto substituted = substituted_argument(one);
+            auto substituted = substituted_argument(one, matching);
             if (!substituted)
                 return substituted.failure();
             if (!*substituted)
@@ -742,7 +739,7 @@ Substitution::substituted_argument(TemplateArgument written)
     }
     /* an argument of a dependent name, whose parameter is not known yet:
        converted when the arguments are matched */
-    if (unmatched_arguments) {
+    if (matching == ArgumentMatching::AwaitingCandidate) {
         auto value = expression(context.expression(*written.dependent));
         if (!value)
             return value.failure();
@@ -781,41 +778,60 @@ Substitution::substituted_argument(TemplateArgument written)
     return Result(*constant);
 }
 
-Analysed<bool> Substitution::substituted_written_arguments(
-    SpecializationIndex written, ScratchFrame<TemplateArgument> &made)
-{
-    Restore<bool> as_written(unmatched_arguments, true);
-    return substituted_arguments(written, made, 0, true);
-}
-
-/* [temp.dep.type]/9.6: a dependent simple-template-id's arguments,
-   substituted (none: one invalid, [temp.deduct]/8) */
-Analysed<bool> Substitution::substituted_arguments(
-    SpecializationIndex written, ScratchFrame<TemplateArgument> &made,
-    uint32_t from, bool leading, Optional<Template> named)
+Analysed<bool> Substitution::each_argument(Specialization of, uint32_t from,
+                                           ArgumentMatching matching,
+                                           ScratchFrame<TemplateArgument> &made)
 {
     /* (each read by position: a specialization made below appends to
        their table) */
-    Specialization of = context.specialization(written);
-    bool expanded = false;
     for (uint32_t i = from; i < of.argument_count(); i++) {
         TemplateArgument argument = of.argument(i);
         if (argument.expansion) {
-            expanded = true;
-            auto valid = expand(argument, made);
+            auto valid = expand(argument, made, matching);
             if (!valid || !*valid)
                 return valid;
             continue;
         }
-        auto substituted = substituted_argument(argument);
+        auto substituted = substituted_argument(argument, matching);
         if (!substituted)
             return substituted.failure();
         if (!*substituted)
             return false;
         made.append(**substituted);
     }
+    return true;
+}
+
+Analysed<bool> Substitution::substituted_written_arguments(
+    SpecializationIndex written, ScratchFrame<TemplateArgument> &made)
+{
+    return each_argument(context.specialization(written), 0,
+                         ArgumentMatching::AwaitingCandidate, made);
+}
+
+Analysed<bool>
+Substitution::substituted_matched_prefix(SpecializationIndex written,
+                                         ScratchFrame<TemplateArgument> &made)
+{
+    return each_argument(context.specialization(written), 0,
+                         ArgumentMatching::Matched, made);
+}
+
+/* [temp.dep.type]/9.6: a dependent simple-template-id's arguments,
+   substituted (none: one invalid, [temp.deduct]/8) */
+Analysed<bool> Substitution::substituted_complete_arguments(
+    SpecializationIndex written, ScratchFrame<TemplateArgument> &made,
+    uint32_t from, Optional<Template> named)
+{
+    Specialization of = context.specialization(written);
+    bool expanded = false;
+    for (uint32_t i = from; i < of.argument_count(); i++)
+        expanded = expanded || of.argument(i).expansion;
+    auto valid = each_argument(of, from, ArgumentMatching::Matched, made);
+    if (!valid || !*valid)
+        return valid;
     /* (a builtin template has no parameters to arrange them among) */
-    if (leading || (!expanded && !named) ||
+    if ((!expanded && !named) ||
         context.builtin_template_of(named.value_or(of.of())))
         return true;
     Template among = named.value_or(of.of());
@@ -861,7 +877,7 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
             return invalid();
         if (found && of.constraint()) {
             ScratchFrame<TemplateArgument> own(context.scratch);
-            auto valid = substituted_arguments(written, own, 0, true);
+            auto valid = substituted_matched_prefix(written, own);
             if (valid && *valid)
                 valid = TemplateRules(context).arranged(of, own, point);
             if (!valid)
@@ -883,7 +899,7 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
         }
     }
     ScratchFrame<TemplateArgument> given(context.scratch);
-    auto valid = substituted_arguments(written, given, 0, false, named);
+    auto valid = substituted_complete_arguments(written, given, 0, named);
     if (!valid)
         return valid.failure();
     if (!*valid)
@@ -1173,7 +1189,8 @@ Analysed<Expression> Substitution::variable_template_id(Expression pattern)
 {
     Location at = pattern.where();
     ScratchFrame<TemplateArgument> made(context.scratch);
-    auto valid = substituted_arguments(pattern.written_variable(), made);
+    auto valid =
+        substituted_complete_arguments(pattern.written_variable(), made);
     if (!valid)
         return valid.failure();
     if (!*valid)
@@ -1685,17 +1702,14 @@ Analysed<Expression> Substitution::place(Expression pattern)
        deeply, a specialization naming the next, needs little stack) */
     if (pattern.kind() == ExpressionKind::VariableTemplateId)
         return variable_template_id(pattern);
-    bool by_operands = false;
-    auto made = of_kind(pattern, by_operands);
-    if (!made || !by_operands)
-        return made;
+    SubstitutedByKind special = of_kind(pattern);
+    if (!special.of_operands())
+        return special.made();
     return of_substituted_operands(pattern);
 }
 
-/* the kinds substituted by a rule of their own; `by_operands`: `pattern` is
-   what its substituted operands make */
-Analysed<Expression> Substitution::of_kind(Expression pattern,
-                                           bool &by_operands)
+/* the kinds substituted by a rule of their own */
+SubstitutedByKind Substitution::of_kind(Expression pattern)
 {
     Location at = pattern.where();
     auto location = SourceLocationRules(context).substituted(pattern);
@@ -1939,8 +1953,7 @@ Analysed<Expression> Substitution::of_kind(Expression pattern,
     default:
         break;
     }
-    by_operands = true;
-    return pattern;
+    return SubstitutedByKind::from_operands();
 }
 
 Analysed<Expression> Substitution::of_substituted_operands(Expression pattern)
@@ -2483,7 +2496,8 @@ Checked Substitution::member_specialization(Declaration named)
             given.append(argument);
             continue;
         }
-        auto substituted = substituted_argument(argument);
+        auto substituted =
+            substituted_argument(argument, ArgumentMatching::Matched);
         if (!substituted)
             return substituted.failure();
         if (!*substituted)

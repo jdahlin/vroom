@@ -105,7 +105,7 @@ ClassDeduction::substituted(Substitution &substitution,
     if (arguments.empty())
         return true;
     TemplateArgument packed = Specializations(context).pack(arguments);
-    return substitution.substituted_arguments(packed.pack(), made, 0, true);
+    return substitution.substituted_matched_prefix(packed.pack(), made);
 }
 
 Analysed<bool> ClassDeduction::deducible(Template alias, Template of, Type from,

@@ -19,10 +19,12 @@
  * Pack of them ([temp.variadic]/3), so a specialization's arguments are one
  * for each parameter.
  */
+#include "../../syntax/packs.h"
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../basic/name-lookup.h"
+#include "../basic/qualified-lookup.h"
 #include "../class/access.h"
 #include "templates.h"
 #include "../../context/unexpanded.h"
@@ -44,14 +46,55 @@ void template_argument_items(SyntaxElement list,
         written->append(list);
 }
 
+/* [temp.arg.template]/1: whether the type-id `argument` is the name of a
+   class or alias template alone (its injected-class-name is a type's) */
+static Analysed<bool> names_template(Context &context, SyntaxElement argument)
+{
+    SyntaxElement name = syntax::id_expression_in(argument);
+    if (name.is_identifier()) {
+        auto found = NameLookup(context).unqualified(context.name(name), name);
+        if (!found)
+            return found.failure();
+        auto first = found->first();
+        if (!first)
+            return false;
+        if (auto parameter = first->as_template_parameter())
+            return *parameter == TemplateParameterKind::Template;
+        return first->as_template().has_value();
+    }
+    if (!name || name.is_token() || SimpleTemplateId::accepts(name.kind()))
+        return false;
+    auto [nested, identifier] = syntax::qualified_name(name);
+    if (!nested || !identifier)
+        return false;
+    auto region = qualifier(context, NestedNameSpecifier(nested));
+    if (!region)
+        return region.failure();
+    if (region->dependent)
+        return false;
+    auto found = QualifiedNameRules(context).lookup(
+        *region->region, context.name(identifier), identifier);
+    if (!found)
+        return found.failure();
+    auto first = found->first();
+    return first && first->as_template();
+}
+
 /* [temp.arg]/1: the form a template-argument is written in, for one whose
-   parameter an expansion before it leaves unknown */
+   parameter is not known: an expansion's before it, or a dependent name's */
 static Analysed<TemplateParameterKind> written_form(Context &context,
                                                     SyntaxElement argument)
 {
-    if (!argument.is_token() && !cplusplus::TypeId::accepts(argument.kind()) &&
-        !SimpleTemplateId::accepts(argument.kind()))
+    if (!argument.is_token() && !cplusplus::TypeId::accepts(argument.kind())) {
+        /* [temp.names]/4: `H::template M` is a template's name */
+        SyntaxElement id = syntax::id_expression_in(argument);
+        if (!id.is_token() && QualifiedId::accepts(id.kind()))
+            if (auto [nested, identifier] = syntax::qualified_name(id);
+                nested && identifier &&
+                syntax::template_keyword_before(id, identifier))
+                return TemplateParameterKind::Template;
         return TemplateParameterKind::NonType;
+    }
     /* (a token: a type's keyword, or a literal) */
     if (argument.is_token() && !argument.is_identifier()) {
         SimpleTypeKeywords keywords;
@@ -59,8 +102,14 @@ static Analysed<TemplateParameterKind> written_form(Context &context,
             return TemplateParameterKind::Type;
         return TemplateParameterKind::NonType;
     }
-    if (!argument.is_identifier())
+    if (!argument.is_identifier()) {
+        auto template_ = names_template(context, argument);
+        if (!template_)
+            return template_.failure();
+        if (*template_)
+            return TemplateParameterKind::Template;
         return TemplateParameterKind::Type;
+    }
     auto found =
         NameLookup(context).unqualified(context.name(argument), argument);
     if (!found)
@@ -593,9 +642,12 @@ Checked DeclarationRules::template_argument(Optional<Template> of, uint32_t i,
                  TokenKind::Literal ||
              argument.is(StandardKeyword::True, StandardKeyword::False,
                          StandardKeyword::Nullptr, StandardKeyword::This));
+        /* (a simple-template-id that is no type-id is a variable's, a
+           function's or a concept's) */
         if (literal || (!argument.is_token() &&
                         !cplusplus::TypeId::accepts(argument.kind()) &&
-                        !SimpleTypeSpecifier::accepts(argument.kind())))
+                        (SimpleTemplateId::accepts(argument.kind()) ||
+                         !SimpleTypeSpecifier::accepts(argument.kind()))))
             return context.ill_formed(argument, "temp.arg.type",
                                       "template argument for template type "
                                       "parameter must be a type");

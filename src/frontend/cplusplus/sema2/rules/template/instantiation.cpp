@@ -1354,7 +1354,8 @@ TemplateRules::default_argument(Template of, uint32_t i,
         else
             written = TemplateArgument::of_dependent_template(
                 context.bound_type(parameter.default_type));
-        auto named = substitution.substituted_argument(written);
+        auto named = substitution.substituted_argument(
+            written, ArgumentMatching::Matched);
         if (!named)
             return named.failure();
         if (!*named)
@@ -1696,7 +1697,7 @@ Analysed<bool> TemplateRules::expanded(Substitution &substitution, Type pattern,
     ScratchFrame<TemplateArgument> made(context.scratch);
     TemplateArgument written = TemplateArgument::of_type(*repeated);
     written.expansion = true;
-    auto valid = substitution.expand(written, made);
+    auto valid = substitution.expand(written, made, ArgumentMatching::Matched);
     if (!valid || !*valid)
         return valid;
     for (TemplateArgument one : made) {

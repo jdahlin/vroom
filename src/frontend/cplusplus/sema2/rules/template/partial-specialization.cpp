@@ -528,7 +528,7 @@ TemplateRules::partial_matches(Template of, Template partial,
     (void)enclose(of, substitution);
     {
         ScratchFrame<TemplateArgument> made(context.scratch);
-        auto valid = substitution.substituted_arguments(written, made);
+        auto valid = substitution.substituted_complete_arguments(written, made);
         if (!valid || !*valid)
             return valid;
         if (made.size() != actual.size())

@@ -38,6 +38,54 @@ class Substitution;
    instantiated */
 template <class T> using Substituted = Analysed<Optional<T>>;
 
+/* [temp.arg]: what a substituted template-argument is made for */
+enum class ArgumentMatching : uint8_t {
+    /* a parameter that is known: a value is converted to its type */
+    Matched,
+    /* a dependent name's or call's, whose template is not known yet: a value
+       stays the expression written, which each candidate converts */
+    AwaitingCandidate,
+};
+
+/* what substituting an expression by a rule of its kind gave: the expression
+   made, a failure, or neither, its substituted operands making it */
+class SubstitutedByKind
+{
+  public:
+    template <class Made>
+        requires std::is_convertible_v<Made, Analysed<Expression>>
+    // NOLINTNEXTLINE(google-explicit-constructor): a rule returns what it made
+    SubstitutedByKind(Made made) : SubstitutedByKind(Analysed<Expression>(made))
+    {
+    }
+    // NOLINTNEXTLINE(google-explicit-constructor): ... or what another did
+    SubstitutedByKind(Analysed<Expression> made) : result(made.value())
+    {
+        if (!made)
+            result = made.failure();
+    }
+    static SubstitutedByKind from_operands()
+    {
+        return {};
+    }
+    bool of_operands() const
+    {
+        return result && !*result;
+    }
+    Analysed<Expression> made() const
+    {
+        if (!result)
+            return result.failure();
+        return **result;
+    }
+
+  private:
+    SubstitutedByKind() : result(Optional<Expression>())
+    {
+    }
+    Analysed<Optional<Expression>> result;
+};
+
 /* the template arguments a substitution reads: a specialization's, read
    from its table at each use (specializations made during the
    substitution grow it), or a copy of the operation's own (a scratch
@@ -786,17 +834,19 @@ class Substitution
     Analysed<bool>
     substituted_written_arguments(SpecializationIndex written,
                                   ScratchFrame<TemplateArgument> &made);
+    /* arguments converted already, not arranged among the parameters: more
+       are deduced, or the caller arranges them */
+    Analysed<bool>
+    substituted_matched_prefix(SpecializationIndex written,
+                               ScratchFrame<TemplateArgument> &made);
     /* [temp.dep.type]/9.6: a dependent specialization's arguments,
        substituted (false: one invalid, [temp.deduct]/8), from the
-       `from`th on; `leading`, the explicit arguments of a function
-       template's template-id, more to be deduced; `named`: the template
-       a template template-parameter's argument names, whose parameters
-       they are arranged among */
-    Analysed<bool> substituted_arguments(SpecializationIndex written,
-                                         ScratchFrame<TemplateArgument> &made,
-                                         uint32_t from = 0,
-                                         bool leading = false,
-                                         Optional<Template> named = {});
+       `from`th on, and arranged among its template's parameters; `named`:
+       the template a template template-parameter's argument names, whose
+       parameters they are arranged among */
+    Analysed<bool> substituted_complete_arguments(
+        SpecializationIndex written, ScratchFrame<TemplateArgument> &made,
+        uint32_t from = 0, Optional<Template> named = {});
     /* [temp.dep.candidate]/1: of a body: the first declaration after the
        pattern's definition */
     Optional<DeclarationIndex> definition;
@@ -811,10 +861,11 @@ class Substitution
     /* [temp.variadic]/7: the elements of the expansion `written` (false:
        invalid with these arguments) */
     Analysed<bool> expand(TemplateArgument written,
-                          ScratchFrame<TemplateArgument> &made);
+                          ScratchFrame<TemplateArgument> &made,
+                          ArgumentMatching matching);
     /* one template-argument that is no expansion */
     Substituted<TemplateArgument>
-    substituted_argument(TemplateArgument written);
+    substituted_argument(TemplateArgument written, ArgumentMatching matching);
     /* the variable `pattern` declared again, of `type` */
     Variable declared_instance(Variable pattern, Type type);
     /* [class.dtor]/15: a variable's definition potentially invokes its
@@ -1028,8 +1079,12 @@ class Substitution
     [[gnu::noinline]] Analysed<Expression>
     variable_template_id(Expression pattern);
     [[gnu::noinline]] Analysed<Expression> type_trait(Expression pattern);
-    [[gnu::noinline]] Analysed<Expression> of_kind(Expression pattern,
-                                                   bool &by_operands);
+    /* a list's arguments from the `from`th on, in order, none arranged:
+       whether each is valid */
+    Analysed<bool> each_argument(Specialization of, uint32_t from,
+                                 ArgumentMatching matching,
+                                 ScratchFrame<TemplateArgument> &made);
+    [[gnu::noinline]] SubstitutedByKind of_kind(Expression pattern);
     [[gnu::noinline]] Analysed<Expression>
     of_substituted_operands(Expression pattern);
     [[gnu::noinline]] Analysed<Expression> size_of(Expression pattern);
@@ -1049,8 +1104,6 @@ class Substitution
                                     ScratchFrame<TemplateArgument> &given);
     /* [temp.arg.template]/1: what a substituted dependent template
        template-argument names */
-    /* (set while a DependentName's arguments are substituted) */
-    bool unmatched_arguments = false;
     Substituted<TemplateArgument> dependent_template(Type named,
                                                      bool expansion);
     /* a DependentName's qualifier and arguments substituted (none:

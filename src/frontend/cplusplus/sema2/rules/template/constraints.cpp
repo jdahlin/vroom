@@ -303,7 +303,7 @@ Substitution::partly_invalid_concept(Expression constraint)
             concept_.parameter(i).pack)
             return Optional<bool>();
         used_invalid = false;
-        auto argument = substituted_argument(given);
+        auto argument = substituted_argument(given, ArgumentMatching::Matched);
         if (!argument)
             return argument.failure();
         if (*argument && !used_invalid) {
@@ -520,7 +520,8 @@ Analysed<bool> Substitution::requirement(Expression pattern)
     Type decltype_ = decltype_of_expression(context, e);
     ScratchFrame<TemplateArgument> made(context.scratch);
     made.append(TemplateArgument::of_type(decltype_));
-    auto valid = substituted_arguments(constraint->written_variable(), made, 1);
+    auto valid =
+        substituted_complete_arguments(constraint->written_variable(), made, 1);
     if (!valid)
         return valid.failure();
     if (!*valid)

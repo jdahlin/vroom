@@ -467,8 +467,8 @@ Checked DeclarationRules::instantiated_friend(Substitution &substitution,
                                   "template's arguments");
     ScratchFrame<TemplateArgument> given(context.scratch);
     for (uint32_t i = 0; i < kept.arguments; i++) {
-        auto argument =
-            substitution.substituted_argument(member.friend_argument(i));
+        auto argument = substitution.substituted_argument(
+            member.friend_argument(i), ArgumentMatching::Matched);
         if (!argument)
             return argument.failure();
         if (!*argument)

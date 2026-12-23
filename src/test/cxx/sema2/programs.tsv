@@ -2506,6 +2506,7 @@ sema2-explicit-specialization-members	compiles
 sema2-explicit-specialization-qualified	compiles
 sema2-explicit-specialization-state	compiles
 sema2-explicit-specialization	compiles
+sema2-explicit-template-argument-forms	compiles
 sema2-explicit-template-arguments	compiles
 sema2-explicit	compiles
 sema2-extended-temporary-identity	compiles
