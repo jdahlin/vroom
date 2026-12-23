@@ -261,7 +261,7 @@ block-extern-array-bound	compiles
 block-extern-late-namespace-declaration	compiles
 block-extern-variable-defined-later	compiles
 block-linkage	compiles
-block-pointer-declarator	not-yet	ext:clang_blocks
+block-pointer-declarator	compiles
 block-storage-pad	compiles
 block-storage-reuse	compiles
 block-using-global-operator	compiles
@@ -322,7 +322,7 @@ cast-reference-reinterpret	compiles
 cast-to-variably-modified-type	compiles
 casts-of-pointers-and-references	compiles
 casts	compiles
-catch-abstract-reference	not-yet	except.pre
+catch-abstract-reference	compiles
 clang-has-builtin-not-had	compiles
 clang-is-convertible	compiles
 clang-type-transformations	compiles
@@ -588,7 +588,7 @@ constant-evaluation-appends-nodes	compiles
 constant-float-control-pop	compiles
 constant-float-control-push-operands	compiles
 constant-goto-after-lambda	compiles
-constant-goto	not-yet	stmt.dcl
+constant-goto	compiles
 constant-if-condition	compiles
 constant-initialization-class	compiles
 constant-member-function-pointer-to-derived	compiles
@@ -1248,8 +1248,8 @@ ext.clang-enable-if-parameters	compiles
 ext.clang-enable-if-template-parameter	compiles
 ext.clang-ext-vector-swizzle-several-elements	compiles
 ext.clang-internal-linkage	compiles
-ext.clang-pack-dynamic-class	not-yet	cpp.pragma
-ext.clang-pack-indexing	not-yet	ext.clang
+ext.clang-pack-dynamic-class	compiles
+ext.clang-pack-indexing	compiles
 ext.clang-pragma-attribute-target	compiles
 ext.clang-trivially-equality-comparable-captureless-lambda-member	compiles
 ext.clang-trivially-equality-comparable-class	compiles
@@ -3283,7 +3283,7 @@ vir-direct-builtins	compiles
 vir-direct-by-callee-argument-throws	compiles
 vir-direct-clear-padding	compiles
 vir-direct-const-statics	compiles
-vir-direct-constant-goto	not-yet	stmt.dcl
+vir-direct-constant-goto	compiles
 vir-direct-constant-reads	compiles
 vir-direct-constant-references	compiles
 vir-direct-constexpr-members	compiles

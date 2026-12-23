@@ -379,7 +379,8 @@ ConversionRules::arithmetic_kind(Expression value, Type destination)
         return Optional<ConversionKind>();
     if (to == FundamentalType::Bool &&
         (source.is_integral() || source.is_floating_point() ||
-         source.as_pointer() || source.as_member_pointer()) &&
+         source.as_pointer() || source.as_member_pointer() ||
+         source.as_block_pointer()) &&
         !(source == destination))
         return Optional<ConversionKind>(ConversionKind::Boolean);
     if (source.is_floating_point() &&
@@ -451,6 +452,12 @@ ConversionRules::classify_pointer(Expression value, Type source,
     }
     auto from = source.as_pointer();
     auto to = destination.as_pointer();
+    /* [ext:clang_blocks]: a block pointer to a pointer to void */
+    if (to && source.as_block_pointer() && to->pointee().is_void()) {
+        classified.operation = ConversionKind::PointerToVoid;
+        classified.rank = conversion_rank(classified.operation);
+        return Optional<StandardConversion>(classified);
+    }
     if (!from || !to)
         return Optional<StandardConversion>();
     if (source.unqualified() == destination)
@@ -701,7 +708,8 @@ ConversionRules::sequence(Expression value, Type destination)
            pointer, or pointer-to-member type can be converted to a prvalue
            of type bool."  std::nullptr_t converts to bool only in a
            direct-initialization ([dcl.init]/17.8) */
-        if (!from.as_pointer() && !from.as_member_pointer())
+        if (!from.as_pointer() && !from.as_member_pointer() &&
+            !from.as_block_pointer())
             return Optional<StandardConversion>();
         return Optional<StandardConversion>(
             StandardConversion{.operation = ConversionKind::Boolean,
@@ -721,6 +729,17 @@ ConversionRules::sequence(Expression value, Type destination)
         return classify_pointer(value, from, destination);
     if (destination.as_member_pointer())
         return classify_member_pointer(value, from, destination);
+    /* [ext:clang_blocks]: a null pointer constant, or a block pointer of
+       its type */
+    if (destination.as_block_pointer()) {
+        ConversionKind kind = ConversionKind::Identity;
+        if (value.is_null_pointer_constant())
+            kind = ConversionKind::NullPointer;
+        else if (!(from.unqualified() == destination.unqualified()))
+            return Optional<StandardConversion>();
+        return Optional<StandardConversion>(StandardConversion{
+            .operation = kind, .rank = conversion_rank(kind)});
+    }
     return Optional<StandardConversion>();
 }
 

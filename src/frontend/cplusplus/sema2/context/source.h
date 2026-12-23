@@ -85,6 +85,11 @@ class SourceReader
     /* [cfenv.syn], [impl.clang]: the rounding mode the pragmas leave at
        `at`; none seen: the default */
     SourceFiles::FloatingRoundingMode rounding_at(Location at) const;
+    /* [ext:clang_blocks]: -fblocks */
+    bool blocks_enabled() const
+    {
+        return tokens.files.behavior.has(Extension::ClangBlocks);
+    }
     /* [ext:clang_matrix_type]: -fenable-matrix */
     bool matrix_enabled() const
     {

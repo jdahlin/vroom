@@ -366,6 +366,17 @@ Equivalence equivalent(const Context &context, Type a, Type b)
         return equivalent(context, *ea, *eb);
     if (ea || eb)
         return Equivalence::Different;
+    /* [ext:clang_pack_indexing]: the same element of the same pack */
+    auto ia = a.as_pack_indexed();
+    auto ib = b.as_pack_indexed();
+    if (ia && ib) {
+        Equivalence index =
+            equivalent(context, context.expression(a.pack_index()),
+                       context.expression(b.pack_index()));
+        if (index != Equivalence::Same)
+            return index;
+        return equivalent(context, *ia, *ib);
+    }
     auto da = a.as_dependent_decltype();
     auto db = b.as_dependent_decltype();
     if (da && db) {

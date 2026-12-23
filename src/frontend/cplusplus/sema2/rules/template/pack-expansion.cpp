@@ -352,6 +352,83 @@ Checked Substitution::expand(Expression written, ScratchFrame<Expression> &made)
     return done;
 }
 
+/* [ext:clang_pack_indexing]: the index substituted, and the element it names
+   when the packs and it are both known */
+Analysed<Substitution::PackElement>
+Substitution::pack_element(const UnexpandedPacks &named, Expression written)
+{
+    auto index = expression(written);
+    if (!index)
+        return index.failure();
+    auto expanding = expansion(named);
+    if (!expanding)
+        return expanding.failure();
+    if (expanding->state == Expansion::State::Invalid)
+        return context.ill_formed(point, "temp.variadic",
+                                  "pack expansion contains parameter packs "
+                                  "that have different lengths");
+    bool known = expanding->state == Expansion::State::Made;
+    PackElement chosen{.state = Expansion::State::Kept, .index = *index};
+    if (index->is_value_dependent()) {
+        if (known)
+            return context.not_yet(point, "ext:clang_pack_indexing",
+                                   "a pack index that depends on a parameter "
+                                   "of a member template, into a pack of its "
+                                   "class");
+        return chosen;
+    }
+    InitializationRules initialization(context);
+    auto constant = initialization.converted_constant(
+        Type::fundamental(context.size_type()), *index, "pack index");
+    if (!constant)
+        return constant.failure();
+    if (!*constant)
+        return context.ill_formed(point, "expr.const",
+                                  "pack index is not a constant expression");
+    if (!known)
+        return chosen;
+    uint64_t at = (**constant).low;
+    if (at >= expanding->count)
+        return context.ill_formed(point, "ext:clang_pack_indexing",
+                                  "invalid pack index: not less than the size "
+                                  "of the pack");
+    chosen.element = static_cast<uint32_t>(at);
+    if (element_expands(named, chosen.element))
+        return context.not_yet(point, "ext:clang_pack_indexing",
+                               "a pack index of an element that is itself an "
+                               "expansion");
+    chosen.state = Expansion::State::Made;
+    return chosen;
+}
+
+Analysed<Expression> Substitution::pack_indexed(Expression pattern)
+{
+    Expression pack = pattern.operand(0);
+    UnexpandedPacks named;
+    unexpanded_packs(context, pack, named);
+    auto chosen = pack_element(named, pattern.operand(1));
+    if (!chosen)
+        return chosen.failure();
+    bool kept = chosen->state == Expansion::State::Kept;
+    Optional<uint32_t> here = chosen->element;
+    if (kept)
+        here = none_value;
+    Restore<Optional<uint32_t>> at(element, here);
+    auto one = expression(pack);
+    if (!one)
+        return one.failure();
+    if (kept) {
+        const std::array operands = {*one, chosen->index};
+        return context.rebuilt(pattern, {operands.data(), operands.size()},
+                               pattern.type(), none_value);
+    }
+    /* ([dcl.type.decltype]/1: (p...[N]) is parenthesized as p's element
+       is) */
+    if (pattern.parentheses() != 0 && one->parentheses() == 0)
+        context.parenthesized(*one);
+    return *one;
+}
+
 /* [expr.prim.fold]: one operation of a fold's expansion */
 Analysed<Expression> Substitution::folded(Location at, FoldOperator operation,
                                           Expression left, Expression right)

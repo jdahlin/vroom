@@ -447,6 +447,12 @@ class ExpressionRules
     /* (pack-expressions.cpp) */
     Analysed<Expression> pack_expansion(SyntaxElement ellipsis,
                                         Expression pattern);
+    /* [ext:clang_pack_indexing]: `name`...[`index`] as an expression */
+    Analysed<Expression>
+    pack_index_expression(ClangPackIndexExpression written);
+    /* ... its index, a converted constant expression of std::size_t (left
+       as written for the instantiation when value-dependent) */
+    Analysed<Expression> pack_index(SyntaxElement written);
     Analysed<Expression> fold_expression(FoldExpression written);
     Analysed<Expression> sizeof_pack(SyntaxElement written,
                                      SyntaxElement identifier);

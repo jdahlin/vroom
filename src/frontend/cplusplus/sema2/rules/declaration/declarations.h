@@ -553,6 +553,8 @@ class DeclarationRules
     /* [dcl.spec.auto]/1: `base`, auto or decltype(auto), with the
        type-constraint `written` */
     Analysed<Type> constrained_auto(SyntaxElement written, Type base);
+    /* [ext:clang_pack_indexing]: `name`...[N] as a type */
+    Analysed<Type> pack_index_specifier(ClangPackIndexSpecifier written);
     /* [ext:clang_atomic] (atomic-type.cpp) */
     Analysed<Type> atomic_specifier(ClangAtomicTypeSpecifier written);
     /* [ext:clang_bit_int]: _BitInt(N) */

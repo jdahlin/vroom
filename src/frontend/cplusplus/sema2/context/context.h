@@ -208,6 +208,15 @@ class Context : public Diagnostics
     {
         return Type::pointer_to(storage, pointee);
     }
+    /* [ext:clang_blocks] */
+    Type pack_indexed(Type pattern, Expression index)
+    {
+        return Type::pack_indexed(storage, pattern, index.index());
+    }
+    Type block_pointer_to(Type function)
+    {
+        return Type::block_pointer_to(storage, function);
+    }
     /* [dcl.mptr]/1: "pointer to member of" `class_` "of type" `member` */
     Type member_pointer_to(Type class_, Type member)
     {

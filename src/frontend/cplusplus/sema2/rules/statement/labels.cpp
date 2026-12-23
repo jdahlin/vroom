@@ -270,31 +270,47 @@ void collect_entered(Scope to, Scope outer, DeclarationIndex before,
     }
 }
 
-/* [ext:gnu_labels_as_values], [impl.clang]: destructors are not run: a
-   computed goto out of `from`, into `outer`, leaves none to run */
-void collect_left(Scope from, Scope outer, DeclarationIndex before,
-                  ScratchFrame<Obstacle> &out)
+/* ... into `out`: the variables of `s` declared before `before` (after
+   `after`: of those, none) that leaving them would destroy */
+void collect_destroyed(Scope s, Optional<DeclarationIndex> after,
+                       DeclarationIndex before, ScratchFrame<Obstacle> &out)
 {
-    for (Scope s = from; !(s == outer); s = *s.enclosing())
-        for (Declaration d : s) {
-            if (!d.index().precedes(before))
-                break;
-            auto v = d.as_variable();
-            if (!v || v->storage_duration() != StorageDuration::Automatic)
-                continue;
-            if (v->symbol_attributes().cleanup)
-                out.append({.at = v->where(),
-                            .what = "jump exits scope of variable with "
-                                    "__attribute__((cleanup))"});
-            Type type = v->type();
-            while (auto array = type.as_array())
-                type = array->element();
-            if (auto class_ = type.as_class();
-                class_ && class_->has_nontrivial_destructor())
-                out.append({.at = v->where(),
-                            .what = "jump exits scope of variable with "
-                                    "non-trivial destructor"});
-        }
+    for (Declaration d : s) {
+        if (!d.index().precedes(before))
+            return;
+        if (after && d.index().precedes(*after))
+            continue;
+        auto v = d.as_variable();
+        if (!v || v->storage_duration() != StorageDuration::Automatic)
+            continue;
+        if (v->symbol_attributes().cleanup)
+            out.append({.at = v->where(),
+                        .what = "jump exits scope of variable with "
+                                "__attribute__((cleanup))"});
+        Type type = v->type();
+        while (auto array = type.as_array())
+            type = array->element();
+        if (auto class_ = type.as_class();
+            class_ && class_->has_nontrivial_destructor())
+            out.append({.at = v->where(),
+                        .what = "jump exits scope of variable with "
+                                "non-trivial destructor"});
+    }
+}
+
+/* [ext:gnu_labels_as_values], [impl.clang]: destructors are not run, and a
+   try block or handler is not left: a computed goto out of `from`, into
+   `outer`, leaves neither */
+void collect_left(Scope from, Scope outer, DeclarationIndex before,
+                  Location label, ScratchFrame<Obstacle> &out)
+{
+    for (Scope s = from; !(s == outer); s = *s.enclosing()) {
+        collect_destroyed(s, none_value, before, out);
+        if (s.entry() == ScopeEntry::Try)
+            out.append({.at = label, .what = "jump exits try block"});
+        if (s.entry() == ScopeEntry::Handler)
+            out.append({.at = label, .what = "jump exits catch block"});
+    }
 }
 
 } // namespace
@@ -332,7 +348,10 @@ Checked StatementRules::jump_allowed(const Context::PendingJump &jump, Label to)
         collect_bypassed(common, jump.before, to.declared_before(), obstacles);
     bool indirect = !jump.to || jump.assembly;
     if (indirect)
-        collect_left(jump.from, common, jump.before, obstacles);
+        collect_left(jump.from, common, jump.before, to.where(), obstacles);
+    /* (back to a label: what was declared after it is destroyed) */
+    if (indirect && to.declared_before().precedes(jump.before))
+        collect_destroyed(common, to.declared_before(), jump.before, obstacles);
     if (obstacles.empty())
         return done;
     const char *message = "cannot jump from this goto statement to its label";

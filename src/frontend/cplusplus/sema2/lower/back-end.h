@@ -159,6 +159,8 @@ class BackEnd
     /* [except]: exceptions unwind through this unit's functions (the
        Itanium C++ ABI's; Microsoft's are not lowered) */
     bool exceptions() const;
+    /* -fno-exceptions: nothing throws into a try block of this unit */
+    bool no_exceptions() const;
     /* -finstrument-functions, -ftrivial-auto-var-init=zero */
     bool instruments_functions() const;
     bool zeroes_variables() const;

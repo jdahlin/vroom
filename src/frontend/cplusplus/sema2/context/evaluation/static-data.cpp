@@ -135,7 +135,8 @@ bool Evaluator::fold_value(Expression e, Type type, uint64_t offset,
     if (result.status != EvaluationStatus::Value)
         return false;
     uint64_t held = result.value.low;
-    if (leaf.type().as_pointer() || !leaf.is_prvalue()) {
+    if (leaf.type().as_pointer() || leaf.type().as_block_pointer() ||
+        !leaf.is_prvalue()) {
         ConstantAddress pointed = ConstantAddress::from_value(held);
         if (auto number = number_of(pointed)) {
             held = *number;

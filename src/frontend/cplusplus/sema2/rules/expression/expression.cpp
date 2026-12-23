@@ -171,7 +171,7 @@ Analysed<Expression> ExpressionRules::unconverted_operand(SyntaxElement written)
             return SourceLocationRules(context).written(e);
         },
         [&](ClangPackIndexExpression e) -> Result {
-            return context.not_yet(e, "ext:clang_pack_index", "pack indexing");
+            return pack_index_expression(e);
         },
         [&](ClangBlockLiteral e) -> Result {
             return context.not_yet(e, "ext:clang_blocks", "a block literal");

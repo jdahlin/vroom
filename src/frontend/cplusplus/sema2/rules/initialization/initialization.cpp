@@ -381,7 +381,8 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
         return new (context) ValueInitialized(at, type);
     if (Checked known = initializers_known(at, type); !known)
         return known.failure();
-    if (type.as_pointer() || type.as_member_pointer()) {
+    if (type.as_pointer() || type.as_member_pointer() ||
+        type.as_block_pointer()) {
         Expression zero = new (context)
             LiteralExpression(at, Type::fundamental(FundamentalType::Int), 0,
                               LiteralCategory::Integer);
@@ -850,7 +851,8 @@ InitializationRules::converted_value(Type destination, Expression initializer)
         return new (context) ConversionExpression(
             *value, destination.unqualified(), ConversionKind::Boolean);
     }
-    if (destination.as_vector() || value->type().as_vector()) {
+    if (destination.as_vector() || value->type().as_vector() ||
+        destination.as_block_pointer()) {
         ConversionRules conversions(context);
         auto classified = conversions.sequence(*value, destination);
         if (!classified)
@@ -1310,6 +1312,14 @@ InitializationRules::pointer_conversion(Type declared, PointerType pointer,
         source = initializer.type();
     }
     auto from = source.as_pointer();
+    /* [ext:clang_blocks]: a block pointer to a pointer to void */
+    if (source.as_block_pointer() && pointer.pointee().is_void()) {
+        auto block = prvalue(initializer);
+        if (!block)
+            return block.failure();
+        return new (context) ConversionExpression(
+            *block, destination, ConversionKind::PointerToVoid);
+    }
     if (!from) {
         /* [conv]/1: no standard conversion makes a pointer of an integer
            other than a null pointer constant, of a floating-point type, of

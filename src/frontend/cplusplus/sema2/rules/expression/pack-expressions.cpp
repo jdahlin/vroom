@@ -9,6 +9,7 @@
 #include "../../context/expression-nodes.h"
 #include "../../context/unexpanded.h"
 #include "../basic/name-lookup.h"
+#include "../initialization/initialization.h"
 #include "lambda.h"
 #include <array>
 
@@ -28,6 +29,55 @@ Analysed<Expression> ExpressionRules::pack_expansion(SyntaxElement ellipsis,
     const std::array operand = {pattern};
     return made_dependent(pattern.where(), DependentForm::Expansion, 0,
                           {operand.data(), operand.size()}, none_value);
+}
+
+/* [ext:clang_pack_indexing] [expr.const]/10: "the index of a pack indexing
+   is ... a converted constant expression of type std::size_t"; its range is
+   checked where the pack's elements are known (pack-expansion.cpp) */
+Analysed<Expression> ExpressionRules::pack_index(SyntaxElement written)
+{
+    context.warning(context.location(written), "c++26-extensions",
+                    "pack indexing is a C++2c extension");
+    auto index = expression(written);
+    if (!index || index->is_value_dependent())
+        return index;
+    InitializationRules initialization(context);
+    auto constant = initialization.converted_constant(
+        Type::fundamental(context.size_type()), *index, "pack index");
+    if (!constant)
+        return constant.failure();
+    if (!*constant)
+        return context.ill_formed(index->where(), "expr.const",
+                                  "pack index is not a constant expression");
+    return index;
+}
+
+/*
+ * [ext:clang_pack_indexing] (C++26's P2662R3, which clang accepts in every
+ * mode):
+ *
+ *     clang-pack-index-expression:
+ *         identifier ... [ constant-expression ]
+ *
+ * the element of a pack, known when the template is instantiated
+ */
+Analysed<Expression>
+ExpressionRules::pack_index_expression(ClangPackIndexExpression written)
+{
+    auto [name, subscript] = syntax::pack_index_words(written);
+    auto pack = expression(name);
+    if (!pack)
+        return pack.failure();
+    if (!has_unexpanded_pack(context, *pack))
+        return context.ill_formed(name, "temp.variadic",
+                                  "pack indexing of what is no parameter "
+                                  "pack");
+    auto index = pack_index(subscript);
+    if (!index)
+        return index.failure();
+    const std::array operands = {*pack, *index};
+    return made_dependent(context.location(written), DependentForm::PackIndex,
+                          0, {operands.data(), operands.size()}, none_value);
 }
 
 /* [expr.prim.fold]/1: a fold-operator (none: not analysed) */

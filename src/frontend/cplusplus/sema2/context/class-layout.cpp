@@ -122,7 +122,8 @@ void ClassLayout::place_vptr()
     ObjectLayout pointer = context.pointer_layout();
     data_bits = pointer.size * 8;
     size = pointer.size;
-    alignment = std::max(alignment, pointer.alignment);
+    /* [impl.clang]: #pragma pack caps the pointer's alignment too */
+    alignment = std::max(alignment, limited(pointer.alignment));
 }
 
 /* II: the primary base first, at offset 0 */

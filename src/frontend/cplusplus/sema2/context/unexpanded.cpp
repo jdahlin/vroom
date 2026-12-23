@@ -229,6 +229,15 @@ void unexpanded_packs(const Context &context, Type pattern,
         unexpanded_packs(context, reference->referred(), packs);
         return;
     }
+    /* [ext:clang_pack_indexing]: the pack an index names one element of is
+       expanded by it: what is left is the index's */
+    if (auto indexed = pattern.as_pack_indexed()) {
+        unexpanded_packs(context, context.expression(pattern.pack_index()),
+                         packs);
+        if (packs.every)
+            unexpanded_packs(context, *indexed, packs);
+        return;
+    }
     Type unqualified = pattern.unqualified();
     if (auto position = unqualified.as_template_parameter())
         add(packs, *position);
@@ -276,6 +285,11 @@ void unexpanded_packs(const Context &context, Expression pattern,
             unexpanded_packs(context, pattern.type(), packs);
         else if (pattern.dependent_form() == DependentForm::Expansion)
             return;
+        if (pattern.dependent_form() == DependentForm::PackIndex &&
+            !packs.every) {
+            unexpanded_packs(context, pattern.operand(1), packs);
+            return;
+        }
         /* (a binary fold's other operand is in no expansion) */
         if (pattern.dependent_form() == DependentForm::Fold && !packs.every) {
             if (pattern.operand_count() > 1)

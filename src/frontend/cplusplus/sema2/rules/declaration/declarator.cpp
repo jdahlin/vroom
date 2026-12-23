@@ -821,14 +821,28 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
        it of f, as clang */
     if (declared && of_pointer.symbol.target)
         declared->symbol.target = of_pointer.symbol.target;
-    if (syntax::ptr_operator_token(written).is(PreprocessingOpOrPunc::Caret))
-        return context.not_yet(written, "ext:clang_blocks", "a block pointer");
+    bool block =
+        syntax::ptr_operator_token(written).is(PreprocessingOpOrPunc::Caret);
+    if (block) {
+        /* [ext:clang_blocks] "a block pointer to function type" */
+        if (!context.blocks_enabled())
+            return context.not_yet(written, "ext:clang_blocks",
+                                   "a block pointer without -fblocks");
+        if (operand.is_dependent())
+            return context.not_yet(written, "ext:clang_blocks",
+                                   "a dependent block pointer");
+        if (!operand.as_function_type())
+            return context.ill_formed(written, "ext:clang_blocks",
+                                      "block pointer to non-function type is "
+                                      "invalid");
+    }
     /* [dcl.ref]/5: "There shall be no references to references, ... and
        no pointers to references" (/6: but a reference a typedef-name
        denotes collapses) */
     NestedNameSpecifier of_class = written.nested_name_specifier();
-    bool reference = !of_class && !syntax::ptr_operator_token(written).is(
-                                      PreprocessingOpOrPunc::Star);
+    bool reference =
+        !block && !of_class &&
+        !syntax::ptr_operator_token(written).is(PreprocessingOpOrPunc::Star);
     const char *formed = "pointer to";
     if (reference)
         formed = "reference to";
@@ -890,7 +904,9 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
                                     syntax::ptr_operator_token(written).is(
                                         PreprocessingOpOrPunc::Ampersand));
     }
-    if (!of_class)
+    if (block)
+        pointer = context.block_pointer_to(operand);
+    else if (!of_class)
         pointer = context.pointer_to(operand);
     CvQualifiers cv;
     /* [ext:clang_atomic]: T *_Atomic is _Atomic(T *), the other

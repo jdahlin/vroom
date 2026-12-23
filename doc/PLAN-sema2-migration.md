@@ -115,6 +115,7 @@ subclauses or rejected in its rules, and `sema2-run` passes at `-O0` and
 | with M5 | 14.5% | 2,002 of 3,310 | 7 | 382 of 978 | |
 | with vector types | | 2,067 of 3,315 | 7 | 382 of 978 | |
 | with classes, lambdas, templates and names (thread_local, attributes) | | 2,790 of 3,356 | 2 | 503 of 978 | 3,191 |
+| 2026-12-23, with R1-R20 (the remaining programs) | | 3,429 of 3,429 | 0 | 660 of 1,017 | 2,391 |
 
 M10's coroutines came after M5 (`rules/declaration/coroutine-definition.cpp`):
 the analysis only, as in the old one; lowering refuses a coroutine's code, and
@@ -240,8 +241,9 @@ current; it is where work resumes.
 
 ## The remaining programs
 
-All of `cxx/run`'s C++20 programs compile when these packages are done
-(2026-12-23, `f725a7f69e`: 3,181 of 3,428; 246 refused, 1 rejected).  A
+All of `cxx/run`'s C++20 programs compile with these packages done
+(2026-12-23: 3,429 of 3,429; at their start, `f725a7f69e`, 3,181 of 3,428,
+246 refused, 1 rejected).  A
 package is a whole feature: sema1's implementation of it read and ported
 through analysis, constant evaluation, lowering and mangling, not only what
 its programs need.  They go one after another on one branch, a commit each,
@@ -273,7 +275,7 @@ A package is done when its programs are `compiles` in `programs.tsv`, pass
 | R17 | Templates | local statics as template arguments, packs in non-type parameters, variadic conversion functions, constraints' substitution, friends' access, `_BitInt` widths | 12 | 12 |
 | R18 | Mangling | dependent expressions in signatures and constraints, parameters of function types, local classes of templates, the run-time library's `type_info` | 9 | 9 |
 | R19 | Lambdas and expressions | captures of a generic lambda's instantiation, static and constrained lambdas, class operands of assignment and `->*`, `void *` arithmetic, casts to references, subscripts, literal operators, the address of an rvalue | 14 | 14 |
-| R20 | What is left | pack indexing, block pointers, `#pragma pack` of polymorphic classes, `try` without exceptions, computed gotos past destructors | 6 | |
+| R20 | What is left | pack indexing, block pointers, `#pragma pack` of polymorphic classes, `try` without exceptions, computed gotos past destructors | 6 | 6 |
 
 Their programs:
 
@@ -417,6 +419,14 @@ Their programs:
   `vir-direct-constant-goto`
 
 Left by the packages (refused):
+
+- R20: block literals, calls, casts and dependent forms of block pointers;
+  a block pointer without `-fblocks`.  A pack index that depends on a member
+  template's parameter where the pack is the class's, when only the class is
+  instantiated.  A `#pragma pack`ed class that is polymorphic under the
+  Microsoft layout, or `packed` by attribute.  Accepted but different: `try`
+  under `-fno-exceptions` is a warning (clang errors outside system headers;
+  sema1 accepts it too).
 
 - R19: a generic lambda in a template whose call, decided by the enclosing
   template alone, chooses among static and non-static members; a suffix with

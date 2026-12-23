@@ -3848,6 +3848,33 @@ Optional<ExpressionIndex> Type::as_dependent_decltype() const
     return TypeInterner::expression_of_bound(r.bound);
 }
 
+Type Type::pack_indexed(Storage &storage, Type pattern, ExpressionIndex index)
+{
+    VCHECK(!pattern.home || pattern.home == &storage);
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = CompoundKind::PackIndexed,
+                           .element = pattern.stored_,
+                           .bound = TypeInterner::bound_expression(index)});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<Type> Type::as_pack_indexed() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    const CompoundTypeRecord &r = home->compound_types[*record];
+    if (r.kind != CompoundKind::PackIndexed)
+        return none_value;
+    return bound(*home, r.element);
+}
+
+ExpressionIndex Type::pack_index() const
+{
+    return TypeInterner::expression_of_bound(
+        home->compound_types[*stored_.compound_record()].bound);
+}
+
 Declaration Specialization::argument_referent(uint32_t i) const
 {
     return {*home,
@@ -3878,6 +3905,25 @@ Template Specialization::argument_template(uint32_t i) const
 Specialization Specialization::elements(uint32_t i) const
 {
     return {*home, argument(i).pack()};
+}
+
+Type Type::block_pointer_to(Storage &storage, Type function)
+{
+    VCHECK(!function.home || function.home == &storage);
+    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
+        .kind = CompoundKind::BlockPointer, .element = function.stored_});
+    return bound(storage, StoredType::compound(made));
+}
+
+Optional<Type> Type::as_block_pointer() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    const CompoundTypeRecord &r = home->compound_types[*record];
+    if (r.kind != CompoundKind::BlockPointer)
+        return none_value;
+    return bound(*home, r.element);
 }
 
 Type Type::pack_expansion(Storage &storage, Type pattern)

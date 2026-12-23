@@ -1416,6 +1416,11 @@ ExpressionRules::called_value(const CallPlace &place, Expression target,
         if (auto to = target.type().as_pointer())
             function = to->pointee().as_function_type();
     }
+    /* ([ext:clang_blocks] its code takes the block itself first, which
+       is not lowered) */
+    if (!function && target.type().as_block_pointer())
+        return context.not_yet(place.parenthesis, "ext:clang_blocks",
+                               "a call of a block");
     if (!function)
         return context.ill_formed(
             place.parenthesis, "expr.call",
@@ -1583,7 +1588,8 @@ Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
     }
     if (!type.is_arithmetic() && !type.as_pointer() && !type.as_array() &&
         !type.as_function_type() && !type.as_enumeration() &&
-        !type.as_vector() && !type.as_member_pointer() && !type.as_complex())
+        !type.as_vector() && !type.as_member_pointer() && !type.as_complex() &&
+        !type.as_block_pointer())
         return context.not_yet(place, "expr.call",
                                "passing this type through an ellipsis");
     auto value = initialization.pointer_value(argument);

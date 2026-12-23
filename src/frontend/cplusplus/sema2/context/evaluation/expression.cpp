@@ -305,6 +305,12 @@ Evaluated Evaluator::binary(Expression e)
     Type right_type = r.type();
     if (left_type.as_complex() || right_type.as_complex())
         return complex_compare(e);
+    /* [ext:clang_blocks] [impl.clang]: no comparison of block pointers is
+       a constant */
+    if (left_type.as_block_pointer())
+        return unsupported(e.where(), "expr.const",
+                           "a comparison of block pointers in a constant "
+                           "expression");
     Evaluated left = prvalue(l);
     if (!left)
         return left;

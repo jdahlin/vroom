@@ -188,14 +188,15 @@ Checked DeclarationRules::template_attributes(SyntaxElement at, Template of,
     return done;
 }
 
-/* what ClassLayout does not place yet: a virtual table pointer without its
-   alignment ([ext:gnu_attributes] packed, #pragma pack) */
+/* what ClassLayout does not place yet: a virtual table pointer of a packed
+   class ([ext:gnu_attributes]), Microsoft's layout under #pragma pack */
 Checked DeclarationRules::close_layout(Class defined)
 {
     /* (each part's errors are its own) */
     Failures failed;
     SymbolAttributes of_class = defined.symbol_attributes();
-    if (of_class.alignment_limit && defined.is_polymorphic())
+    if (of_class.alignment_limit && defined.is_polymorphic() &&
+        context.microsoft_layout())
         return context.not_yet(defined.where(), "cpp.pragma",
                                "a polymorphic class under #pragma pack");
     if (of_class.packed && defined.is_polymorphic())

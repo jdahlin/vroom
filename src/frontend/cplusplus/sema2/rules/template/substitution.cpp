@@ -333,6 +333,8 @@ Substituted<Type> Substitution::type(Type pattern)
             return made(**named);
         return made(context.qualified(**named, cv));
     }
+    if (unqualified.as_pack_indexed())
+        return pack_indexed_type(unqualified, cv);
     if (auto operand = unqualified.as_dependent_decltype())
         return decltype_type(context.expression(*operand), cv);
     /* [ext:clang_type_traits]: a transformation, of the substituted type */
@@ -396,6 +398,39 @@ Substituted<Type> Substitution::type_outside(Declaration named)
     if ((*around)->is_dependent())
         return made(context.dependent_name_type(**around, named.name()));
     return member_type(context.dependent_name_type(**around, named.name()));
+}
+
+/* [ext:clang_pack_indexing]: T...[N], of the element N names */
+Substituted<Type> Substitution::pack_indexed_type(Type written, CvQualifiers cv)
+{
+    Type pattern = *written.as_pack_indexed();
+    UnexpandedPacks named;
+    unexpanded_packs(context, pattern, named);
+    Diagnostics::Trap trap(context);
+    auto chosen = pack_element(named, context.expression(written.pack_index()));
+    /* ([temp.deduct]/8: an index past the pack's end makes the type
+       invalid) */
+    if (!chosen && !chosen.unsupported() && trap.sprung())
+        return invalid();
+    if (!chosen)
+        return chosen.failure();
+    bool kept = chosen->state == Expansion::State::Kept;
+    Optional<uint32_t> here = chosen->element;
+    if (kept)
+        here = none_value;
+    Restore<Optional<uint32_t>> at(element, here);
+    auto one = type(pattern);
+    if (!one)
+        return one.failure();
+    if (!*one)
+        return invalid();
+    Type result = **one;
+    if (kept)
+        result = context.pack_indexed(result, chosen->index);
+    /* (as a typedef-name's, a reference's or function's cv is ignored) */
+    else if (result.as_reference() || result.as_function_type())
+        return made(result);
+    return made(context.qualified(result, cv));
 }
 
 /* [dcl.type.decltype]/1: of the substituted operand, "an unevaluated
@@ -1629,6 +1664,8 @@ Analysed<Expression> Substitution::of_kind(Expression pattern,
     case ExpressionKind::Dependent:
         if (pattern.dependent_form() == DependentForm::Fold)
             return fold(pattern);
+        if (pattern.dependent_form() == DependentForm::PackIndex)
+            return pack_indexed(pattern);
         if (pattern.dependent_form() == DependentForm::AddressOf) {
             Expression named = pattern.operand(0);
             if (named.kind() == ExpressionKind::DependentScopeName &&

@@ -227,6 +227,9 @@ static_assert(type_transformation_names.size() ==
 enum class CompoundKind : uint8_t {
     /* [dcl.ptr]: "pointer to T" */
     Pointer,
+    /* [ext:clang_blocks] "pointer to block of function type T", the
+       element T, a function type: no pointer type */
+    BlockPointer,
     /* [dcl.ref]/2: "lvalue reference to T", "rvalue reference to T",
        distinct types */
     LvalueReference,
@@ -266,6 +269,9 @@ enum class CompoundKind : uint8_t {
        its template is instantiated; `bound` its position, as
        TemplateParameterPosition::packed() */
     TemplateTypeParameter,
+    /* [ext:clang_pack_indexing]: T...[N]: `element` the pattern naming the
+       pack T, `bound` N's expression as VariableLengthArray's */
+    PackIndexed,
     /* [temp.dep.type]/7.8: an array whose bound is value-dependent:
        `bound` the bound's expression as VariableLengthArray's */
     DependentBoundArray,
@@ -456,7 +462,16 @@ class Type
     /* [temp.type]/4: decltype(`operand`), of a dependent operand */
     static Type dependent_decltype(Storage &storage, ExpressionIndex operand);
     Optional<ExpressionIndex> as_dependent_decltype() const;
+    /* [ext:clang_pack_indexing]: `pattern`...[`index`]; of one, its pattern
+       and its index */
+    static Type pack_indexed(Storage &storage, Type pattern,
+                             ExpressionIndex index);
+    Optional<Type> as_pack_indexed() const;
+    ExpressionIndex pack_index() const;
     /* [temp.variadic]/5: the expansion of `pattern`; the pattern of one */
+    static Type block_pointer_to(Storage &storage, Type function);
+    /* ... the function type of one */
+    Optional<Type> as_block_pointer() const;
     static Type pack_expansion(Storage &storage, Type pattern);
     Optional<Type> as_pack_expansion() const;
     /* [ext:clang_type_traits]: __remove_cv(T), ... of a dependent T */
@@ -1084,7 +1099,8 @@ constexpr bool Type::is_scalar() const
     if (form() == TypeForm::Enumeration)
         return true;
     /* [ext:gnu_complex]: a complex type is one ([impl.clang]) */
-    return as_pointer() || as_member_pointer() || as_complex();
+    return as_pointer() || as_member_pointer() || as_complex() ||
+           as_block_pointer();
 }
 
 struct Type::TransformationParts {

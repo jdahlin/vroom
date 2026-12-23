@@ -207,6 +207,7 @@ ITANIUM_TERMINAL(FFunctionType, "F")
 ITANIUM_TERMINAL(DoNonThrowing, "Do")
 ITANIUM_TERMINAL(DOComputedNoexcept, "DO")
 ITANIUM_TERMINAL(DpPackExpansion, "Dp")
+ITANIUM_TERMINAL(DyPackIndexing, "Dy")
 /*
  * [abi:mangle.decltype]:
  *
@@ -321,6 +322,7 @@ ITANIUM_TERMINAL(NxNoexcept, "nx")
 ITANIUM_TERMINAL(DtMemberAccess, "dt")
 ITANIUM_TERMINAL(OnOperatorFunctionId, "on")
 ITANIUM_TERMINAL(SZSizeofPack, "sZ")
+ITANIUM_TERMINAL(SyPackIndexing, "sy")
 ITANIUM_TERMINAL(SpPackExpansionExpression, "sp")
 /* a unary fold: left and right */
 ITANIUM_TERMINAL(FlLeftFold, "fl")

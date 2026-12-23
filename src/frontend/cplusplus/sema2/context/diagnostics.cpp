@@ -326,6 +326,10 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
     const char *mark = "*";
     if (auto pointer = type.as_pointer())
         inner = pointer->pointee();
+    if (auto block = type.as_block_pointer()) {
+        inner = *block;
+        mark = "^";
+    }
     if (auto reference = type.as_reference()) {
         inner = reference->referred();
         mark = "&&";
@@ -449,6 +453,9 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
     } else if (auto pattern = type.as_pack_expansion()) {
         spell(d, out, *pattern, DiagnosticText());
         out.append("...");
+    } else if (auto indexed = type.as_pack_indexed()) {
+        spell(d, out, *indexed, DiagnosticText());
+        out.append("...[<index>]");
     } else if (type.as_dependent_decltype()) {
         out.append("decltype(<dependent>)");
     } else if (auto of = type.as_deduced_class()) {

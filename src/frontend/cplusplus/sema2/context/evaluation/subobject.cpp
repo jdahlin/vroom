@@ -75,7 +75,7 @@ bool is_scalar_value(Type type)
     type = type.atomic_value();
     return type.is_integral() || type.is_floating_point() ||
            type.is_enumeration() || type.as_pointer() ||
-           type.as_member_pointer() ||
+           type.as_member_pointer() || type.as_block_pointer() ||
            type.fundamental_type() == FundamentalType::StdNullptrT;
 }
 

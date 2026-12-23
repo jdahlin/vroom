@@ -33,7 +33,7 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
     /* [ext:clang_atomic]: an atomic value is its T's */
     type = type.atomic_value();
     /* [basic.fundamental]/14: std::nullptr_t has a pointer's size */
-    if (type.as_pointer() || type.as_reference() ||
+    if (type.as_pointer() || type.as_reference() || type.as_block_pointer() ||
         type.fundamental_type() == FundamentalType::StdNullptrT)
         return Scalar::Ptr;
     /* [abi:member-pointers]: a pointer to data member is a ptrdiff_t (one

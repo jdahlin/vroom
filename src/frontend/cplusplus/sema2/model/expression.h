@@ -329,6 +329,8 @@ enum class DependentForm : uint8_t {
                     binary fold's other operand; `op` a FoldOperator */
     VaArg,         /* [ext:gnu_va_arg]: __builtin_va_arg(operands[0], T), T
                       the expression's type */
+    PackIndex,     /* [ext:clang_pack_indexing]: operands[0]...[operands[1]],
+                      operands[0] naming the pack */
 };
 
 /* [expr.prim.fold]/1: a fold-operator, the operation of `form` and `op`,

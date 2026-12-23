@@ -259,6 +259,16 @@ Analysed<Expression> ExpressionRules::explicit_conversion(Location at, Type to,
         return value.failure();
     Type from = value->type().unqualified();
     Type result = to.unqualified();
+    /* [ext:clang_blocks]: to a pointer to void, as implicitly */
+    if (auto pointer = result.as_pointer();
+        pointer && from.as_block_pointer() && pointer->pointee().is_void() &&
+        kinds != WrittenCast::Const && kinds != WrittenCast::Reinterpret)
+        return new (context) ConversionExpression(
+            at, *value, result, ConversionKind::PointerToVoid, kinds);
+    if ((from.as_block_pointer() || result.as_block_pointer()) &&
+        !(from == result))
+        return context.not_yet(at, "ext:clang_blocks",
+                               "a cast of a block pointer");
     if (from.as_vector() || result.as_vector())
         return vector_cast(at, to, *value, kinds);
     if (from.as_complex() && result.as_atomic())

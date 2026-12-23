@@ -924,6 +924,17 @@ class Substitution
         State state{};
         uint32_t count = 0;
     };
+    /* [ext:clang_pack_indexing]: the element `index` names of `named`'s
+       packs (Kept: with the index to keep them by) */
+    struct PackElement {
+        Expansion::State state{};
+        uint32_t element = 0;
+        Expression index;
+    };
+    Analysed<PackElement> pack_element(const UnexpandedPacks &named,
+                                       Expression written);
+    Substituted<Type> pack_indexed_type(Type written, CvQualifiers cv);
+    Analysed<Expression> pack_indexed(Expression pattern);
     Analysed<Expansion> expansion(const UnexpandedPacks &named);
     Optional<const PackBinding &> variables_of(Declaration pack) const;
     bool element_expands(const UnexpandedPacks &named, uint32_t i) const;

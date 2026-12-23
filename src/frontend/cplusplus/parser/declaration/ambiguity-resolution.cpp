@@ -64,6 +64,10 @@ bool Parser::cast_expression_follows()
             return false;
         }
     }
+    /* [ext:gnu_labels_as_values]: (char *)&&label */
+    if (at(PreprocessingOpOrPunc::AmpersandAmpersand))
+        return at_identifier(1) &&
+               tokens.files.behavior.has(Extension::GnuLabelsAsValues);
     return at(PreprocessingOpOrPunc::LeftParenthesis) ||
            at(PreprocessingOpOrPunc::LeftBracket) ||
            at(PreprocessingOpOrPunc::ColonColon) ||

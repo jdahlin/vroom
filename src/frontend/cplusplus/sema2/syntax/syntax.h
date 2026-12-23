@@ -2830,6 +2830,25 @@ inline bool has_friend_specifier(DeclSpecifierSeq seq)
 }
 
 /* [lex.string]/9: the string-literal tokens concatenated into one */
+/* [ext:clang_pack_indexing]: "identifier ... [ constant-expression ]", of a
+   specifier or an expression: its identifier and its index */
+struct PackIndexWords {
+    SyntaxElement identifier, index;
+};
+inline PackIndexWords pack_index_words(SyntaxElement written)
+{
+    PackIndexWords words;
+    uint32_t at = 0;
+    for (SyntaxElement e : written.elements()) {
+        if (at == 0)
+            words.identifier = e;
+        else if (at == 3)
+            words.index = e;
+        at++;
+    }
+    return words;
+}
+
 inline SyntaxElements string_literal_pieces(SyntaxElement literal)
 {
     return literal.elements();

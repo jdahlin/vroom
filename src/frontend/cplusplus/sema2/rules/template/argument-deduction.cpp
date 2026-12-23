@@ -1234,7 +1234,8 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
        are non-deduced contexts (the other forms not deduced from yet
        match nothing in partial ordering) */
     return !ordering || bare_parameter.as_dependent_name() ||
-           bare_parameter.as_dependent_decltype();
+           bare_parameter.as_dependent_decltype() ||
+           bare_parameter.as_pack_indexed();
 }
 
 /* /5, /7, /9 of one pair of types, `b`'s P deduced from `a`'s `argument` */

@@ -264,9 +264,13 @@ Analysed<Optional<Type>> composite_pointer_type(Context &context, Expression a,
     bool second = is_null_pointer_operand(b);
     if (first && second)
         return Optional<Type>(Type::fundamental(FundamentalType::StdNullptrT));
-    if (first && (y.as_pointer() || y.as_member_pointer()))
+    if (first &&
+        (y.as_pointer() || y.as_member_pointer() || y.as_block_pointer()))
         return Optional<Type>(y);
-    if (second && (x.as_pointer() || x.as_member_pointer()))
+    if (second &&
+        (x.as_pointer() || x.as_member_pointer() || x.as_block_pointer()))
+        return Optional<Type>(x);
+    if (x.as_block_pointer() && x == y)
         return Optional<Type>(x);
     if (x.as_pointer() && y.as_pointer())
         return composite_of_pointers(context, x, y);

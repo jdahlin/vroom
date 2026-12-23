@@ -587,6 +587,10 @@ void Mangler::dependent(Expression e)
     case DependentForm::Expansion:
         writer.write(itanium::Terminal::SpPackExpansionExpression);
         break;
+    /* [ext:clang_pack_indexing], clang's: "sy <expression> <expression>" */
+    case DependentForm::PackIndex:
+        writer.write(itanium::Terminal::SyPackIndexing);
+        break;
     case DependentForm::Fold:
         fold(e);
         return;

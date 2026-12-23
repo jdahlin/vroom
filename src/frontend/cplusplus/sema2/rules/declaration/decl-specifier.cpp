@@ -272,6 +272,9 @@ Analysed<Type> DeclarationRules::specified_type(
                 [&](ClangAtomicTypeSpecifier s) -> Analysed<Type> {
                     return atomic_specifier(s);
                 },
+                [&](ClangPackIndexSpecifier s) -> Analysed<Type> {
+                    return pack_index_specifier(s);
+                },
                 [&](ClangTypeTransformation s) -> Analysed<Type> {
                     /* ([impl.clang]: clang's keeps the operand's
                        typedef-name) */
@@ -820,6 +823,8 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
         return decltype_specifier(DecltypeSpecifier(written));
     if (written.is(SyntaxKind::ClangAtomicTypeSpecifier))
         return atomic_specifier(ClangAtomicTypeSpecifier(written));
+    if (written.is(SyntaxKind::ClangPackIndexSpecifier))
+        return pack_index_specifier(ClangPackIndexSpecifier(written));
     if (written.is(SyntaxKind::GnuTypeofSpecifier))
         return typeof_specifier(written);
     if (written.is(SyntaxKind::ClangBitIntTypeSpecifier))
@@ -843,6 +848,33 @@ Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
         return context.not_yet(written, "dcl.type.simple",
                                "this type-specifier");
     return Type::fundamental(*type);
+}
+
+/*
+ * [ext:clang_pack_indexing]:
+ *
+ *     clang-pack-index-specifier:
+ *         identifier ... [ constant-expression ]
+ *
+ * a simple-type-specifier: the element of a pack of types
+ */
+Analysed<Type>
+DeclarationRules::pack_index_specifier(ClangPackIndexSpecifier written)
+{
+    auto [identifier, subscript] = syntax::pack_index_words(written);
+    auto pack = type_name(identifier, none_value);
+    if (!pack)
+        return pack.failure();
+    UnexpandedPacks named;
+    unexpanded_packs(context, *pack, named);
+    if (named.empty())
+        return context.ill_formed(identifier, "temp.variadic",
+                                  "pack indexing of what is no parameter "
+                                  "pack");
+    auto index = ExpressionRules(context).pack_index(subscript);
+    if (!index)
+        return index.failure();
+    return context.pack_indexed(*pack, *index);
 }
 
 /* [impl.clang]: the typedef-names every translation unit starts with,

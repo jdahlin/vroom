@@ -2183,6 +2183,14 @@ void Mangler::compound_type(Type written)
         type(pointer->pointee());
         return;
     }
+    /* [ext:clang_blocks] [abi:mangling-type]'s vendor extended type
+       qualifier, on the function type */
+    if (auto block = written.as_block_pointer()) {
+        writer.write(itanium::Terminal::UVendorQualifier);
+        writer.source_name("block_pointer", strlen("block_pointer"));
+        type(*block);
+        return;
+    }
     /* [abi:mangle.pointer-to-member-type]:
      *
      *     <pointer-to-member-type> ::= M <class type> <member type>
@@ -2298,6 +2306,13 @@ void Mangler::compound_type(Type written)
     if (auto pattern = written.as_pack_expansion()) {
         writer.write(itanium::Terminal::DpPackExpansion);
         type(*pattern);
+        return;
+    }
+    /* [ext:clang_pack_indexing], clang's: "Dy <type> <expression>" */
+    if (auto pattern = written.as_pack_indexed()) {
+        writer.write(itanium::Terminal::DyPackIndexing);
+        type(*pattern);
+        expression(context.expression(written.pack_index()));
         return;
     }
     if (auto operand = written.as_dependent_decltype()) {

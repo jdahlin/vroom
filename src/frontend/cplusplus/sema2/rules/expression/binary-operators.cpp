@@ -186,8 +186,12 @@ Analysed<Expression> ExpressionRules::built_in_binary(Location at,
     bool members = x.as_member_pointer() || y.as_member_pointer();
     if (members && !compares(op))
         return invalid_operands(at, left, right);
-    bool pointers =
-        members || x.as_pointer() || y.as_pointer() || x == null || y == null;
+    /* [ext:clang_blocks]: block pointers are compared for equality */
+    bool blocks =
+        (op == BinaryOperator::Equal || op == BinaryOperator::NotEqual) &&
+        (x.as_block_pointer() || y.as_block_pointer());
+    bool pointers = members || blocks || x.as_pointer() || y.as_pointer() ||
+                    x == null || y == null;
     if (pointers && (compares(op) || op == BinaryOperator::Add ||
                      op == BinaryOperator::Subtract))
         return pointer_operation(at, op, *a, *b);
@@ -381,7 +385,8 @@ Analysed<Expression> ExpressionRules::pointer_comparison(Location at,
         }
     }
     bool pointer = x.as_pointer() || y.as_pointer() || x.as_member_pointer() ||
-                   y.as_member_pointer() ||
+                   y.as_member_pointer() || x.as_block_pointer() ||
+                   y.as_block_pointer() ||
                    x == Type::fundamental(FundamentalType::StdNullptrT) ||
                    y == Type::fundamental(FundamentalType::StdNullptrT);
     Optional<Type> composite;
