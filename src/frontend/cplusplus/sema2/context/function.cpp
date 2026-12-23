@@ -238,6 +238,11 @@ void Function::mark_friend_of_instance(Context &context, Class made)
     mutable_record(context).friend_of_instance = made.index();
 }
 
+void Function::mark_friend_constraint_enclosing(Context &context)
+{
+    mutable_record(context).friend_names_enclosing = true;
+}
+
 void Function::mark_constructor_of(Context &context, Class of, bool eligible)
 {
     /* [class.default.ctor]/1: "If there is no user-declared constructor for

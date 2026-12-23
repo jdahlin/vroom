@@ -117,7 +117,7 @@ static Equivalence equivalent_requires(const Context &context, Expression a,
     return both(result, equivalent_operands(context, a, b));
 }
 
-/* [ext:clang] `{ E };`, with no noexcept and no return-type-requirement,
+/* [impl.clang] `{ E };`, with no noexcept and no return-type-requirement,
    asserts what `E;` does, and clang takes the two for one */
 static RequirementKind asserted_kind(Expression requirement)
 {

@@ -22,6 +22,9 @@ struct UnexpandedPacks : OwnedArray<UnexpandedPack> {
     bool every = false;
     /* ... and those of each expression's type */
     bool types = false;
+    /* (with `every`: set where a class template's own pattern is named, as
+       its injected-class-name names it, [temp.local]/1) */
+    bool current_instantiation = false;
 };
 
 /* the unexpanded packs of `pattern`, each once, added to `packs` */

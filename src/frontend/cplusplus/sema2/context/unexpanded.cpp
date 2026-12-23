@@ -186,6 +186,24 @@ void unexpanded_packs(const Context &context, const TemplateArgument &pattern,
 void unexpanded_packs(const Context &context, Type pattern,
                       UnexpandedPacks &packs)
 {
+    /* (a class template's pattern is no dependent type by itself, and a
+       pointer or reference to it none either) */
+    if (packs.every) {
+        Type named = pattern;
+        while (true) {
+            if (auto pointer = named.as_pointer())
+                named = pointer->pointee();
+            else if (auto reference = named.as_reference())
+                named = reference->referred();
+            else if (auto array = named.as_array())
+                named = array->element();
+            else
+                break;
+        }
+        if (auto c = named.unqualified().as_class())
+            if (Declaration(*c).scope().is_template_parameters())
+                packs.current_instantiation = true;
+    }
     if (!pattern.is_dependent())
         return;
     if (auto expanded = pattern.as_pack_expansion()) {

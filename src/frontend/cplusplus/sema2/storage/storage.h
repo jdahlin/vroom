@@ -1124,6 +1124,9 @@ struct Storage {
         /* [temp.friend]/2: a friend definition's template pattern, in its
            parameters' region within the class and no member of it */
         bool befriended_pattern : 1 = false;
+        /* [temp.friend]/9: ... of a friend template whose constraint names
+           a parameter of a template around it */
+        bool friend_names_enclosing : 1 = false;
         /* [temp.inst]/1: of a friend definition of a class template, the
            specialization it was made with */
         Optional<DeclarationIndex> friend_of_instance;

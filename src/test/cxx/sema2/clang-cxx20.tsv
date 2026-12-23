@@ -603,7 +603,7 @@ SemaCXX/zero-length-arrays.cpp	agree
 SemaTemplate/GH161657.cpp	agree
 SemaTemplate/GH164330.cpp	not-yet	temp.alias
 SemaTemplate/GH176155.cpp	agree
-SemaTemplate/GH71595.cpp	not-yet	temp.friend
+SemaTemplate/GH71595.cpp	agree
 SemaTemplate/GH75426.cpp	not-yet	dcl.pre
 SemaTemplate/PR77189.cpp	agree
 SemaTemplate/aggregate-deduction-candidate.cpp	not-yet	over.match.class.deduct

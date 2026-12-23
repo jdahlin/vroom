@@ -534,7 +534,7 @@ bool written_signature(Context &context, Function function,
         return false;
     auto owner = function.member_of();
     bool lambda = owner && owner->is_closure();
-    /* [class.ctor.general]/1, [class.dtor]/1: a constructor's and a
+    /* [class.ctor]/1, [class.dtor]/1: a constructor's and a
        destructor's decl-specifiers name no return type; none is written */
     if (function.is_constructor() || function.name().is_destructor())
         return true;

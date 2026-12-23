@@ -1566,6 +1566,11 @@ Optional<Class> Function::friend_of_instance() const
     return Declaration(*home, *found).as_class();
 }
 
+bool Function::friend_constraint_enclosing() const
+{
+    return record().friend_names_enclosing;
+}
+
 Optional<Class> Function::object_class() const
 {
     if (is_static_member())
