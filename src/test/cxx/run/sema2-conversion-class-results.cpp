@@ -1,5 +1,4 @@
 /* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
-/* cxx-run-requires: os!=windows */
 /* [class.conv.fct]: a conversion function that yields an object of a class
    that is not trivial: made once ([dcl.init]/17.6.1), destroyed with the
    variable or at the end of the full-expression; the left operand of ->*

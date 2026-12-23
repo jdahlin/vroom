@@ -1,5 +1,4 @@
 /* cxx-run-flags: -std=c++20 -fsema2 -fno-exceptions */
-/* cxx-run-requires: os!=windows */
 /* sema2: [ext:gnu_no_exceptions]: a system header's try and throw compile
    with -fno-exceptions: the try block's body runs alone */
 extern "C" int printf(const char *, ...);

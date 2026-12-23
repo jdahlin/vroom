@@ -213,6 +213,55 @@ bool Lowering::atomic_class_passed_as(Type type, bool result, Passed &out) const
     return true;
 }
 
+/* a copy assignment operator of `c` or of an object it holds is provided by
+   the user, or there is none ([class.copy.assign]/7) */
+static bool assigns_nontrivially(Class c)
+{
+    Name assignment = Name::operator_of(PreprocessingOpOrPunc::Equal);
+    for (Declaration d : c.members()) {
+        if (auto f = d.as_function();
+            f && f->name() == assignment && f->parameters().size() == 1) {
+            Type type = (*f->parameters().begin()).type;
+            auto reference = type.as_reference();
+            if (reference)
+                type = reference->referred();
+            auto of = type.as_class();
+            bool copies =
+                of && *of == c && (!reference || reference->is_lvalue());
+            if (copies && (!f->is_defaulted() || f->is_deleted()))
+                return true;
+        }
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        if (member->type().as_reference() || member->element_type().is_const())
+            return true;
+        if (auto held = member->element_type().as_class();
+            held && assigns_nontrivially(*held))
+            return true;
+    }
+    bool found = false;
+    for (BaseClass base : c.bases())
+        found = found || assigns_nontrivially(base.base);
+    return found;
+}
+
+/* [impl.clang], the Microsoft ABI: a class is returned in a register only
+   if it is an aggregate as C++14 has it and copied by its bytes: no base
+   class, virtual function, private or protected member, or constructor or
+   assignment operator the user provided */
+static bool returned_in_memory(Class c)
+{
+    if (!c.bases().empty() || c.is_polymorphic() ||
+        (c.data_member_access() & ~static_cast<uint8_t>(MemberAccess::Public)))
+        return true;
+    for (Declaration d : c.members())
+        if (auto f = d.as_function();
+            f && f->is_constructor() && !f->is_defaulted())
+            return true;
+    return assigns_nontrivially(c);
+}
+
 bool Lowering::passed_as(Type type, bool result, Passed &out) const
 {
     if (auto scalar = scalar_of(type)) {
@@ -259,10 +308,10 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
                        .x87 = true};
         return true;
     }
+    if (result && context.microsoft_layout())
+        if (auto c = type.as_class())
+            nontrivial = *nontrivial || returned_in_memory(*c);
     if (*nontrivial) {
-        /* (Microsoft's rules not yet) */
-        if (back_end.windows())
-            return false;
         out.by_address = !result;
         out.passing = {.kind = Passing::Kind::Memory,
                        .size = layout->size,

@@ -1,5 +1,4 @@
 /* cxx-run-flags: -std=c++20 -fsema2 -fno-rtti */
-/* cxx-run-requires: os!=windows */
 /* [expr.unary.op]/3, [class.union.anon]: a pointer to an anonymous union's
    member is to a member of the class the union is in, at its offset there;
    bit-fields of an anonymous struct over a scalar */

@@ -21,16 +21,11 @@ struct AtomicOperation;
 codegen::gen::Scalar atomic_bits(uint32_t size);
 
 class BuiltinCode;
-/* a pointer to member function's type: an object of two words */
+/* the constant `value` of `scalar` */
+codegen::gen::Value constant_value(codegen::gen::Scalar scalar, int64_t value,
+                                   codegen::gen::FunctionBuilder &b);
+/* a pointer to member function's type: an object of two words, or one */
 bool points_to_member_function(Type type);
-/* [dcl.init]/6.1: a scalar's zero-initialized value (a pointer to data
-   member's is -1, [abi:member-pointers]) */
-inline int64_t zero_value(Type type)
-{
-    if (type.as_member_pointer())
-        return -1;
-    return 0;
-}
 class Mangler;
 /* a type's value VIR has no scalar of, held as an object of 16 bytes, or
    (_Float16 and __bf16) of 2 */
@@ -133,13 +128,26 @@ class Lowering
         int64_t adjustment = 0;
     };
     bool marks_adjustment() const;
+    /* the scalar a pointer to data member is, and its null value */
+    codegen::gen::Scalar data_member_scalar() const;
+    int64_t null_data_member(Type pointer) const;
+    /* [dcl.init]/6.1: a scalar's zero-initialized value */
+    int64_t zero_value(Type type) const;
+    /* a pointer to member function of `type` has the adjustment's word */
+    bool has_adjustment(Type type) const;
+    codegen::gen::Value load_adjustment(Type type, codegen::gen::Value at,
+                                        bool is_volatile,
+                                        codegen::gen::FunctionBuilder &b);
+    void store_adjustment(Type type, codegen::gen::Value at,
+                          codegen::gen::Value adjustment,
+                          codegen::gen::FunctionBuilder &b);
     int64_t member_adjustment(Type pointer, Class owner);
     int64_t data_member_offset(Type pointer, uint64_t value);
     MemberFunctionWords member_function_words(Type pointer, uint64_t value);
     Optional<uint64_t> member_value(Expression e);
     void member_function_pointer(Expression e, codegen::gen::Value at,
                                  codegen::gen::FunctionBuilder &b);
-    void store_member_function(const MemberFunctionWords &words,
+    void store_member_function(Type type, const MemberFunctionWords &words,
                                codegen::gen::Value at,
                                codegen::gen::FunctionBuilder &b);
     int64_t conversion_adjustment(Expression e);
@@ -205,8 +213,7 @@ class Lowering
     codegen::gen::Value two_word_builtin(Expression e,
                                          codegen::gen::FunctionBuilder &b,
                                          Optional<codegen::gen::Value> into);
-    /* [impl.clang] trivial_abi: a parameter of class `type` with a
-       destructor, passed by its bytes: the function called destroys it */
+    /* Context::destroyed_by_callee */
     bool destroyed_by_callee(Type type) const;
     /* ... which a call after the arguments made since `mark` does */
     void hand_over(uint32_t mark);
@@ -1224,8 +1231,15 @@ class Lowering
         VtableComponent entry;
         Symbol symbol;
         bool emitted = false;
+        /* it calls what the object's virtual table has for the function
+           (table_thunk_symbol), not the function */
+        bool through_table = false;
     };
     OwnedArray<ThunkBody> thunks;
+    /* [impl.clang], the Microsoft ABI: what a pointer to the virtual
+       member function `f` holds, a function that calls the final
+       overrider */
+    Symbol table_thunk_symbol(Function f);
     Symbol thunk_symbol(const VtableComponent &entry);
     void thunk_body(const ThunkBody &body);
     codegen::gen::Value adjusted(codegen::gen::Value pointer, int64_t constant,

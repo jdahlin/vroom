@@ -381,7 +381,8 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
         uint64_t member = v.constant_value();
         memcpy(bytes.data(), &member, sizeof member);
         member_pointer_bytes(type, bytes.data(), 0, relocations);
-        back_end.contents(symbol, bytes.data(), bytes.size(),
+        back_end.contents(symbol, bytes.data(),
+                          static_cast<uint32_t>(context.layout(type)->size),
                           CheckedSpan<const cc::RawRelocation>(
                               relocations.data(), relocations.size()));
         return StaticInitialization::Constant;
