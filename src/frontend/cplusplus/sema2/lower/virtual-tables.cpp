@@ -665,18 +665,18 @@ void Lowering::thunk_body(const ThunkBody &body)
     bool destructor = entry.kind != VtableComponent::Kind::Function;
     Location at = entry.of->where();
     Type returns = Type::fundamental(FundamentalType::Void);
-    OwnedArray<Type> parameters;
-    bool variadic = false;
+    CallShape shape{.member = true};
     if (!destructor) {
         at = entry.function->where();
         returns = entry.function->return_type();
-        variadic = entry.function->parameters().variadic();
-        declared_types(entry.function->parameters(), parameters);
+        shape.returns = returns;
+        shape.variadic = entry.function->parameters().variadic();
+        shape.declare(entry.function->parameters());
     }
     begin_function(body.symbol, false);
     AbiSignature abi;
-    abi_signature(returns, parameters, variadic, true, abi);
-    if (!abi.result_passed || !abi.parameters_passed || variadic) {
+    abi_signature(shape, abi);
+    if (abi.described != Described::Whole || shape.variadic) {
         context.not_yet(at, "abi:calls", "lowering a thunk of this signature");
         return;
     }
@@ -687,19 +687,7 @@ void Lowering::thunk_body(const ThunkBody &body)
     if (aggregate && abi.result.passing.kind == Passing::Kind::Result)
         arguments.append(b.result_pointer());
     uint32_t object = arguments.size();
-    arguments.append(b.parameter(0, Scalar::Ptr));
-    uint32_t slot = 1;
-    for (const Passed &p : abi.parameters) {
-        if (!p.aggregate)
-            arguments.append(b.parameter(slot, p.scalar));
-        else if (p.passing.kind == Passing::Kind::Registers)
-            for (uint32_t k = 0; k < p.passing.pieces; k++)
-                arguments.append(
-                    b.parameter_piece(slot, k, p.passing.classes[k]));
-        else
-            arguments.append(b.parameter(slot, Scalar::Ptr));
-        slot++;
-    }
+    incoming_pieces(abi, arguments, b);
     const Thunk &thunk = entry.thunk;
     arguments[object] = adjusted(arguments[object], thunk.this_constant,
                                  thunk.this_entry, false, b);

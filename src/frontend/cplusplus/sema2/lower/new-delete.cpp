@@ -74,34 +74,25 @@ Value Lowering::cookie_count(Value elements, FunctionBuilder &b)
 Value Lowering::call_with(Function f, const OwnedArray<Value> &given,
                           FunctionBuilder &b)
 {
-    OwnedArray<Type> types;
-    for (Parameter parameter : f.parameters())
-        types.append(parameter.type);
+    CallShape shape{.returns = f.return_type()};
+    shape.declare(f.parameters());
     AbiSignature abi;
-    abi_signature(f.return_type(), types, false, false, abi);
-    if (!abi.result_passed || !abi.parameters_passed || abi.result.aggregate ||
+    abi_signature(shape, abi);
+    if (abi.described != Described::Whole || abi.result.aggregate ||
         f.parameters().variadic() || f.first_sized_parameter() ||
-        given.size() != types.size()) {
+        given.size() != abi.groups.size()) {
         refuse(f.where(), "abi:calls",
                "an allocation or deallocation function of this signature");
         return b.integer(vir::Type::Ptr, 0);
     }
     OwnedArray<Value> pieces;
     for (uint32_t i = 0; i < given.size(); i++) {
-        const Passed &passed = abi.parameters[i];
-        if (!passed.aggregate) {
+        const Passed &passed = abi.groups[i].passed;
+        if (passed.aggregate)
+            append_pieces(given[i], shape.parameters[i].type, passed, pieces,
+                          b);
+        else
             pieces.append(b.to_piece(given[i], passed.scalar));
-            continue;
-        }
-        if (passed.passing.kind != Passing::Kind::Registers) {
-            pieces.append(given[i]);
-            continue;
-        }
-        std::array<Value, 4> loaded{};
-        b.load_pieces(passed.passing, given[i],
-                      context.layout(types[i])->alignment, loaded.data());
-        for (uint32_t k = 0; k < passed.passing.pieces; k++)
-            pieces.append(loaded[k]);
     }
     Value callee = b.symbol_address(function_symbol(f).reference());
     Scalar result = Scalar::I32;
@@ -437,8 +428,7 @@ void Lowering::call_destructor(Value callee, Value at, bool may_throw,
                                FunctionBuilder &b)
 {
     AbiSignature abi;
-    abi_signature(Type::fundamental(FundamentalType::Void), {}, false, true,
-                  abi);
+    abi_signature({.member = true}, abi);
     Value object = b.to_piece(at, Scalar::Ptr);
     before_call(may_throw, b);
     (void)b.call(callee, abi.signature, &object, 1, Scalar::I32, false);
@@ -566,11 +556,10 @@ void Lowering::destructor_body(const DestructorBody &body)
     Class c = body.of;
     begin_function(body.symbol, !destruction_throws(c));
     AbiSignature abi;
-    abi_signature(Type::fundamental(FundamentalType::Void), {}, false, true,
-                  abi);
+    abi_signature({.member = true}, abi);
     vir::Function built{};
     FunctionBuilder b = body_builder(built, abi.signature);
-    Value object = b.parameter(0, Scalar::Ptr);
+    Value object = b.parameter(object_group, Scalar::Ptr);
     if (auto declared = c.destructor())
         lowered = *declared;
     instrument(body.symbol, b);

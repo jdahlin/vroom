@@ -245,11 +245,10 @@ void Lowering::array_destroyer(const ArrayDestroyer &d)
 {
     begin_function(d.symbol, false);
     AbiSignature abi;
-    abi_signature(Type::fundamental(FundamentalType::Void), {}, false, true,
-                  abi);
+    abi_signature({.member = true}, abi);
     vir::Function built{};
     FunctionBuilder b = body_builder(built, abi.signature);
-    Value at = b.parameter(0, Scalar::Ptr);
+    Value at = b.parameter(object_group, Scalar::Ptr);
     destroy(d.type, at, b);
     (void)finish_void_body(d.at, built, b);
 }

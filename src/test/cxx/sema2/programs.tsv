@@ -2582,6 +2582,7 @@ sema2-half-vectors	compiles
 sema2-half	compiles
 sema2-has-coro-noop	compiles
 sema2-hidden-friend-substitution	compiles
+sema2-hidden-parameters	compiles
 sema2-if-constexpr	compiles
 sema2-if	compiles
 sema2-immediate	compiles

@@ -222,23 +222,68 @@ class Lowering
                        codegen::gen::FunctionBuilder &b);
     bool atomic_class_passed_as(Type type, bool result, Passed &out) const;
     bool passed_as(Type type, bool result, Passed &out) const;
-    /* [abi:calls]: how a function is called, the same for its definition
-       and each call of it: its result, the object pointer of a member
-       function ([class.this]/1), each parameter, and the signature VIR
-       is given in that order */
-    struct AbiSignature {
-        bool has_result = false;
-        /* the result is passed as the target classifies it */
-        bool result_passed = false;
-        Passed result;
-        /* every parameter is, and `signature` has them */
-        bool parameters_passed = false;
-        OwnedArray<Passed> parameters;
-        codegen::gen::Signature signature;
+    /* [abi:calls]: what a function takes, by the language: its result, the
+       object pointer of a member function ([class.this]/1), the VTT of a
+       base object constructor or destructor ([abi:vtable-ctor-vtt]), the
+       declared parameters, then a call's arguments through the ellipsis */
+    struct CallShape {
+        struct Taken {
+            Type type;
+            /* [ext:gnu_attributes]: a pass_object_size parameter's code,
+               which its size follows */
+            uint8_t object_size = 0;
+            bool unnamed = false;
+        };
+        Type returns = Type::fundamental(FundamentalType::Void);
+        bool member = false;
+        bool vtt = false;
+        bool variadic = false;
+        OwnedArray<Taken> parameters;
+
+        void declare(ParameterList declared);
     };
-    void abi_signature(Type returns, const OwnedArray<Type> &parameters,
-                       bool variadic, bool member, AbiSignature &out,
-                       uint32_t named = UINT32_MAX) const;
+    /* how much of a shape the target's classification describes */
+    enum class Described : uint8_t {
+        Whole,
+        /* a parameter is not: `signature` ends with the object pointer and
+           the VTT, enough for a definition that reads no other */
+        WithoutParameters,
+        /* the result is not */
+        Nothing,
+    };
+    /* ... how it is called, the same for its definition, each call of it
+       and its thunks: the signature VIR is given, and its groups of pieces
+       in that order (an sret pointer is none, SPEC-vir.md 9.2) */
+    struct AbiSignature {
+        struct Group {
+            Passed passed;
+            /* of the pieces of all groups, its first */
+            uint32_t first_piece = 0;
+        };
+        Described described = Described::Whole;
+        bool has_result = false;
+        Passed result;
+        OwnedArray<Group> groups;
+        /* the group of each of the shape's parameters (its size's is the
+           next) */
+        OwnedArray<uint32_t> places;
+        codegen::gen::Signature signature;
+
+        void add(const Passed &passed, bool unnamed);
+    };
+    static constexpr uint32_t object_group = 0, vtt_group = 1;
+    static uint32_t piece_count(const Passed &p);
+    void abi_signature(const CallShape &shape, AbiSignature &out) const;
+    /* a definition's or thunk's incoming pieces, all groups', appended */
+    static void incoming_pieces(const AbiSignature &abi,
+                                OwnedArray<codegen::gen::Value> &out,
+                                codegen::gen::FunctionBuilder &b);
+    /* `argument` for the parameter `at` of `shape`, and its size */
+    void pass_parameter(Expression argument, const CallShape &shape,
+                        uint32_t at, const AbiSignature &abi,
+                        OwnedArray<codegen::gen::Value> &arguments,
+                        codegen::gen::FunctionBuilder &b);
+    bool ignores_parameters(const CallShape &shape) const;
     /* [ext:clang_musttail]: why the frame cannot go before the call of
        `e` ("" when it can) */
     const char *no_tail_call(Expression e, bool non_throwing_callee,
@@ -518,7 +563,6 @@ class Lowering
                                Optional<BaseSubobject> base, bool overlapping);
     codegen::gen::Value expression(Expression e,
                                    codegen::gen::FunctionBuilder &b);
-    void declared_types(ParameterList parameters, OwnedArray<Type> &out) const;
     void sized_parameter(Variable of, uint8_t object_size,
                          codegen::gen::Value size,
                          codegen::gen::FunctionBuilder &b);
@@ -527,8 +571,9 @@ class Lowering
     codegen::gen::Value object_size_argument(Expression argument,
                                              uint8_t object_size,
                                              codegen::gen::FunctionBuilder &b);
-    void parameter_slots(Function f, const OwnedArray<Passed> &passed,
-                         uint32_t implicit, codegen::gen::FunctionBuilder &b);
+    void parameter_slots(Function f, const AbiSignature &abi,
+                         const OwnedArray<codegen::gen::Value> &incoming,
+                         codegen::gen::FunctionBuilder &b);
     /* [class.default.ctor]/4: the implicit default constructor of a class
        with default member initializers, run on the object at `at` */
     void default_initialize(Class c, codegen::gen::Value at,
@@ -1154,7 +1199,7 @@ class Lowering
                           Optional<BaseSubobject> base = none_value);
     /* the parameters every variant of a constructor or destructor of class
        `c` begins with, but the object: its VTT, of a base object one */
-    void vtt_parameter(Class c, bool complete, OwnedArray<Type> &out) const;
+    static bool takes_vtt(Class c, bool complete);
     /* [class.virtual] (virtual-tables.cpp): a polymorphic class's virtual
        table ([abi:vtable-components]) and type_info object
        ([abi:rtti-layout]), defined here or in the unit of its key

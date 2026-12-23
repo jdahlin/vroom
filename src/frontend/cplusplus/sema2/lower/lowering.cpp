@@ -291,30 +291,25 @@ Symbol Lowering::implicit_member(Class c, bool destructor, bool complete)
 }
 
 /* (a VTT is an array of pointers) */
-void Lowering::vtt_parameter(Class c, bool complete,
-                             OwnedArray<Type> &out) const
+bool Lowering::takes_vtt(Class c, bool complete)
 {
-    if (!complete && c.has_virtual_bases())
-        out.append(
-            context.pointer_to(Type::fundamental(FundamentalType::Void)));
+    return !complete && c.has_virtual_bases();
 }
 
 void Lowering::implicit_member_body(const ImplicitMember &member)
 {
     AbiSignature abi;
-    OwnedArray<Type> parameters;
-    vtt_parameter(member.of, member.complete, parameters);
+    bool vtt = takes_vtt(member.of, member.complete);
     bool throws = default_construction_throws(member.of);
     if (member.destructor)
         throws = destruction_throws(member.of);
     begin_function(member.symbol, !throws);
-    abi_signature(Type::fundamental(FundamentalType::Void), parameters, false,
-                  true, abi);
+    abi_signature({.member = true, .vtt = vtt}, abi);
     vir::Function built{};
     FunctionBuilder b = body_builder(built, abi.signature);
-    this_value = b.parameter(0, Scalar::Ptr);
-    if (!parameters.empty())
-        vtt_value = b.parameter(1, Scalar::Ptr);
+    this_value = b.parameter(object_group, Scalar::Ptr);
+    if (vtt)
+        vtt_value = b.parameter(vtt_group, Scalar::Ptr);
     instrument(member.symbol, b);
     /* [class.cdtor]/4: the destructor's own class's virtual functions */
     if (member.destructor) {
@@ -498,12 +493,12 @@ void Lowering::function(Function f, Optional<Symbol> as)
     Optional<Class> of = f.object_class();
     bool complete = as.has_value();
     bool structor = f.is_constructor() || f.name().is_destructor();
-    OwnedArray<Type> parameter_types;
-    if (structor)
-        vtt_parameter(*of, complete, parameter_types);
-    uint32_t first_parameter = parameter_types.size();
-    declared_types(parameters, parameter_types);
     bool member = of.has_value();
+    CallShape shape{.returns = returns,
+                    .member = member,
+                    .vtt = structor && takes_vtt(*of, complete),
+                    .variadic = parameters.variadic()};
+    shape.declare(parameters);
     /* (its instruction set says how a vector is passed) */
     Symbol symbol = as.value_or(function_symbol(f));
     begin_function(symbol, non_throwing(f));
@@ -511,15 +506,19 @@ void Lowering::function(Function f, Optional<Symbol> as)
     parameters_as_written =
         !f.specialization() && f.instantiation() == Instantiation::NotBegun;
     AbiSignature abi;
-    abi_signature(returns, parameter_types, parameters.variadic(), member, abi);
-    if (!abi.result_passed) {
+    abi_signature(shape, abi);
+    if (abi.described == Described::Nothing) {
         context.not_yet(f.where(), "abi:calls",
                         "lowering a function of this return type");
         return;
     }
+    if (abi.described == Described::WithoutParameters &&
+        !ignores_parameters(shape)) {
+        context.not_yet(f.where(), "abi:calls",
+                        "lowering a function of these parameter types");
+        return;
+    }
     const Passed &result = abi.result;
-    bool passed_parameters = abi.parameters_passed;
-    const OwnedArray<Passed> &passed = abi.parameters;
     vir::Function built{};
     FunctionBuilder b = body_builder(built, abi.signature);
     if (parameters.variadic())
@@ -530,12 +529,14 @@ void Lowering::function(Function f, Optional<Symbol> as)
         result_object = b.result_pointer();
         result_in_memory = true;
     }
+    OwnedArray<Value> incoming;
+    incoming_pieces(abi, incoming, b);
     if (member)
-        this_value = b.parameter(0, Scalar::Ptr);
-    if (first_parameter)
-        vtt_value = b.parameter(1, Scalar::Ptr);
-    if (passed_parameters) {
-        parameter_slots(f, passed, first_parameter, b);
+        this_value = incoming[object_group];
+    if (shape.vtt)
+        vtt_value = incoming[vtt_group];
+    if (abi.described == Described::Whole) {
+        parameter_slots(f, abi, incoming, b);
         parameter_bounds(f, b);
     }
     instrument(symbol, b);
@@ -658,45 +659,19 @@ void Lowering::parameter_bounds(Function f, FunctionBuilder &b)
 
 /* [basic.scope.param]/1: each named parameter is a variable of the
    function parameter scope, in order: its incoming value stored in its
-   own slot (every parameter is read before any other instruction);
-   `implicit`: how many of `passed` come before the declared ones (a
-   VTT) */
-void Lowering::parameter_slots(Function f, const OwnedArray<Passed> &passed,
-                               uint32_t implicit, FunctionBuilder &b)
+   own slot (every parameter is read before any other instruction) */
+void Lowering::parameter_slots(Function f, const AbiSignature &abi,
+                               const OwnedArray<Value> &incoming,
+                               FunctionBuilder &b)
 {
-    /* each group's pieces: a scalar's, an object's in registers, or the
-       address of one passed in memory (SPEC-vir.md 9.3) */
-    OwnedArray<Value> incoming;
-    OwnedArray<uint32_t> first;
-    for (uint32_t group = 0; group < passed.size(); group++) {
-        const Passed &p = passed[group];
-        first.append(incoming.size());
-        /* (a member function's object pointer is group 0) */
-        uint32_t slot = group;
-        if (f.object_class())
-            slot++;
-        if (!p.aggregate) {
-            incoming.append(b.parameter(slot, p.scalar));
-        } else if (p.passing.kind == Passing::Kind::Registers) {
-            for (uint32_t k = 0; k < p.passing.pieces; k++)
-                incoming.append(
-                    b.parameter_piece(slot, k, p.passing.classes[k]));
-        } else {
-            incoming.append(b.parameter(slot, Scalar::Ptr));
-        }
-    }
-    /* (the named parameters' variables, in the order of the list;
-       [ext:gnu_attributes]: a sized one is followed by its size) */
+    /* (the named parameters' variables, in the order of the list) */
     Scope::Members variable = f.parameter_scope()->begin();
-    uint32_t group = implicit;
+    uint32_t at = 0;
     uint32_t mark = live.size();
     for (Parameter parameter : f.definition_parameters()) {
-        const Passed &p = passed[group];
-        uint32_t pieces = first[group];
-        group++;
-        Value size{};
-        if (parameter.object_size)
-            size = incoming[first[group++]];
+        uint32_t place = abi.places[at++];
+        const Passed &p = abi.groups[place].passed;
+        uint32_t pieces = abi.groups[place].first_piece;
         if (!parameter.name && !destroyed_by_callee(parameter.type))
             continue;
         /* an object of class type: the caller's copy in memory, or a
@@ -731,7 +706,7 @@ void Lowering::parameter_slots(Function f, const OwnedArray<Passed> &passed,
                 b.from_piece(piece, scalar));
         if (parameter.object_size)
             sized_parameter(*(*variable).as_variable(), parameter.object_size,
-                            size, b);
+                            incoming[abi.groups[place + 1].first_piece], b);
         ++variable;
     }
     /* [impl.clang]: the Microsoft ABI's are destroyed in the order of the
@@ -739,18 +714,6 @@ void Lowering::parameter_slots(Function f, const OwnedArray<Passed> &passed,
     if (context.microsoft_layout())
         for (uint32_t end = live.size(); mark + 1 < end; mark++, end--)
             std::swap(live[mark], live[end - 1]);
-}
-
-/* the parameter types as passed: after a pass_object_size parameter the
-   size of what it points to */
-void Lowering::declared_types(ParameterList parameters,
-                              OwnedArray<Type> &out) const
-{
-    for (Parameter parameter : parameters) {
-        out.append(parameter.type);
-        if (parameter.object_size)
-            out.append(Type::fundamental(context.size_type()));
-    }
 }
 
 void Lowering::sized_parameter(Variable of, uint8_t object_size, Value size,
@@ -1321,17 +1284,13 @@ void Lowering::call_constructor(Symbol constructor, Value at,
                                 FunctionBuilder &b, bool may_throw,
                                 Optional<BaseSubobject> base)
 {
-    OwnedArray<Type> parameters;
+    bool vtt = base && base->vtt;
     std::array<Value, 2> arguments = {b.to_piece(at, Scalar::Ptr), Value{}};
     uint32_t count = 1;
-    if (base && base->vtt) {
-        parameters.append(
-            context.pointer_to(Type::fundamental(FundamentalType::Void)));
+    if (vtt)
         arguments[count++] = b.to_piece(*base->vtt, Scalar::Ptr);
-    }
     AbiSignature abi;
-    abi_signature(Type::fundamental(FundamentalType::Void), parameters, false,
-                  true, abi);
+    abi_signature({.member = true, .vtt = vtt}, abi);
     Value callee = b.symbol_address(constructor.reference());
     before_call(may_throw, b);
     (void)b.call(callee, abi.signature, arguments.data(), count, Scalar::I32,
@@ -1753,9 +1712,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
 
 {
     Optional<Function> named;
-    Type returns = Type::fundamental(FundamentalType::Void);
-    bool variadic = false;
-    OwnedArray<Type> parameter_types;
+    CallShape shape;
     /* (the calls made for the arguments are ordinary ones) */
     bool tail = std::exchange(pending_tail, false);
     if (tail && e.kind() == ExpressionKind::Call &&
@@ -1784,18 +1741,16 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         }
         named = f;
         check_inlined_features(f, e.where());
-        returns = f.return_type();
-        variadic = f.parameters().variadic();
-        /* (the VTT, before the declared parameters) */
-        if (base && base->vtt)
-            vtt_parameter(*f.object_class(), false, parameter_types);
-        declared_types(f.parameters(), parameter_types);
+        shape.returns = f.return_type();
+        shape.variadic = f.parameters().variadic();
+        shape.vtt = base && base->vtt;
+        shape.declare(f.parameters());
     } else {
         FunctionType f = e.callee_type();
-        returns = f.return_type();
-        variadic = f.is_variadic();
+        shape.returns = f.return_type();
+        shape.variadic = f.is_variadic();
         for (Type parameter : f.parameter_types())
-            parameter_types.append(parameter);
+            shape.parameters.append({.type = parameter});
     }
     /* [abi:calls]: scalars, and objects of class type as the target
        classifies them, as the definition is */
@@ -1803,34 +1758,22 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     bool through_member =
         e.kind() == ExpressionKind::IndirectCall &&
         e.callee().kind() == ExpressionKind::MemberPointerAccess;
-    bool member = e.kind() == ExpressionKind::MemberCall ||
-                  e.kind() == ExpressionKind::Construct || through_member;
+    shape.member = e.kind() == ExpressionKind::MemberCall ||
+                   e.kind() == ExpressionKind::Construct || through_member;
     /* [expr.call]/12: the arguments with no parameter, of the types the
        analysis promoted them to */
-    uint32_t named_parameters = parameter_types.size();
-    /* (which declared parameters a size follows) */
-    OwnedArray<uint8_t> sized;
-    uint32_t arguments_named = named_parameters;
-    if (named)
-        for (Parameter parameter : named->parameters()) {
-            sized.append(parameter.object_size);
-            if (parameter.object_size)
-                arguments_named--;
-        }
+    uint32_t named_parameters = shape.parameters.size();
     uint32_t position = 0;
     for (Expression argument : e.arguments())
-        if (position++ >= arguments_named)
-            parameter_types.append(argument.type());
-    abi_signature(returns, parameter_types, variadic, member, abi,
-                  named_parameters);
-    if (!abi.result_passed || !abi.parameters_passed) {
+        if (position++ >= named_parameters)
+            shape.parameters.append({.type = argument.type(), .unnamed = true});
+    abi_signature(shape, abi);
+    if (abi.described != Described::Whole) {
         refuse(e.where(), "abi:calls", "lowering a call of this signature");
         return b.integer(vir::Type::I32, 0);
     }
     bool has_result = abi.has_result;
     Passed &result = abi.result;
-    const OwnedArray<Passed> &passed = abi.parameters;
-    codegen::gen::Signature &signature = abi.signature;
     /* [expr.call]/7: "The postfix-expression is sequenced before each
        expression in the expression-list" */
     /* [class.this]/1: a member function's object pointer, `this`, comes
@@ -1841,18 +1784,10 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
        its right operand, the last argument, first ([expr.ass]/1) */
     OwnedArray<Value> right;
     uint32_t mark = live.size();
-    if (e.right_first() && !parameter_types.empty()) {
-        Expression last = e.argument(e.arguments().size() - 1);
-        uint32_t at = parameter_types.size() - 1;
-        uint8_t size = 0;
-        if (!sized.empty() && sized.size() == e.arguments().size())
-            size = sized[sized.size() - 1];
-        if (size)
-            at--;
-        pass_argument(last, parameter_types[at], passed[at], right, b);
-        if (size)
-            right.append(
-                b.to_piece(object_size_argument(last, size, b), Scalar::U64));
+    uint32_t last = e.arguments().size();
+    if (e.right_first() && last) {
+        last--;
+        pass_parameter(e.argument(last), shape, last, abi, right, b);
     }
     if (e.kind() == ExpressionKind::MemberCall)
         object_pointer = expression(e.object_pointer(), b);
@@ -1893,7 +1828,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     if (has_result && result.aggregate) {
         destination = into.value_or(Value{});
         if (!into)
-            destination = temporary(returns, b);
+            destination = temporary(shape.returns, b);
         if (result.passing.kind == Passing::Kind::Result)
             arguments.append(destination);
     }
@@ -1906,46 +1841,14 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
        unspecified: left to right here); a parameter of class type is a
        temporary the argument initializes, passed by its pieces or its
        address */
-    uint32_t given = 0;
-    if (base && base->vtt)
-        given = 1;
-    uint32_t declared = 0;
+    position = 0;
     for (Expression argument : e.arguments()) {
-        uint8_t size = 0;
-        if (declared < sized.size())
-            size = sized[declared];
-        declared++;
-        uint32_t taken = 1;
-        if (size)
-            taken = 2;
-        if (!right.empty() && given + taken == parameter_types.size()) {
-            for (Value piece : right)
-                arguments.append(piece);
+        if (position == last)
             break;
-        }
-        /* [expr.call]/12: past the parameters, through the ellipsis */
-        bool unnamed = given >= parameter_types.size();
-        Type type = argument.type();
-        Passed p;
-        if (!unnamed) {
-            type = parameter_types[given];
-            p = passed[given++];
-        } else if (!passed_as(type, false, p)) {
-            refuse(argument.where(), "abi:calls",
-                   "lowering this argument through an ellipsis");
-            return b.integer(vir::Type::I32, 0);
-        }
-        if (unnamed && p.aggregate)
-            signature.parameter(p.passing, true);
-        else if (unnamed)
-            signature.parameter(p.scalar, true);
-        pass_argument(argument, type, p, arguments, b);
-        if (size) {
-            given++;
-            arguments.append(b.to_piece(object_size_argument(argument, size, b),
-                                        Scalar::U64));
-        }
+        pass_parameter(argument, shape, position++, abi, arguments, b);
     }
+    for (Value piece : right)
+        arguments.append(piece);
     hand_over(mark);
     /* [except.spec]/6.1: the function called, or the pointer's type */
     bool may_throw = true;
@@ -1954,7 +1857,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     else
         may_throw = !e.callee_type().is_noexcept();
     if (tail) {
-        if (const char *why = no_tail_call(e, !may_throw, abi, variadic);
+        if (const char *why = no_tail_call(e, !may_throw, abi, shape.variadic);
             *why) {
             refuse_tail(e.where(), why);
             return b.integer(vir::Type::I32, 0);
@@ -1966,19 +1869,20 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     }
     if (has_result && result.aggregate) {
         std::array<Value, 4> pieces{};
-        b.call(callee, signature, arguments.data(), arguments.size(),
+        b.call(callee, abi.signature, arguments.data(), arguments.size(),
                &result.passing, pieces.data());
         b.unwind_to({});
         if (result.passing.kind == Passing::Kind::Registers)
             b.store_pieces(result.passing, destination,
-                           context.layout(returns)->alignment, pieces.data());
+                           context.layout(shape.returns)->alignment,
+                           pieces.data());
         return destination;
     }
     Scalar result_scalar = Scalar::I32;
     if (has_result)
         result_scalar = result.scalar;
-    Value value = b.call(callee, signature, arguments.data(), arguments.size(),
-                         result_scalar, has_result);
+    Value value = b.call(callee, abi.signature, arguments.data(),
+                         arguments.size(), result_scalar, has_result);
     b.unwind_to({});
     /* [dcl.attr.noreturn]/2: what follows is not reached, and not made */
     if (named && named->is_noreturn()) {
@@ -2000,6 +1904,18 @@ void Lowering::hand_over(uint32_t mark)
     for (uint32_t i = mark; i < live.size(); i++)
         if (live[i].argument && live[i].kind == LiveObject::Kind::Object)
             retire(i);
+}
+
+void Lowering::pass_parameter(Expression argument, const CallShape &shape,
+                              uint32_t at, const AbiSignature &abi,
+                              OwnedArray<Value> &arguments, FunctionBuilder &b)
+{
+    const CallShape::Taken &taken = shape.parameters[at];
+    pass_argument(argument, taken.type, abi.groups[abi.places[at]].passed,
+                  arguments, b);
+    if (taken.object_size)
+        arguments.append(b.to_piece(
+            object_size_argument(argument, taken.object_size, b), Scalar::U64));
 }
 
 /* [expr.call]/7: a parameter of type `type` initialized with `argument`: its

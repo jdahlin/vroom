@@ -384,41 +384,100 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
         layout->alignment, result, out.passing, vectors.bytes);
 }
 
-void Lowering::abi_signature(Type returns, const OwnedArray<Type> &parameters,
-                             bool variadic, bool member, AbiSignature &out,
-                             uint32_t named) const
+void Lowering::CallShape::declare(ParameterList declared)
 {
-    /* [expr.call]/12: `parameters` past the first `named` are a call's
-       arguments passed through the ellipsis */
-    out.has_result = !returns.is_void();
-    out.result_passed = !out.has_result || passed_as(returns, true, out.result);
+    for (Parameter parameter : declared)
+        parameters.append(
+            {.type = parameter.type, .object_size = parameter.object_size});
+}
+
+uint32_t Lowering::piece_count(const Passed &p)
+{
+    if (p.aggregate && p.passing.kind == Passing::Kind::Registers)
+        return p.passing.pieces;
+    return 1;
+}
+
+void Lowering::AbiSignature::add(const Passed &passed, bool unnamed)
+{
+    uint32_t first = 0;
+    if (!groups.empty()) {
+        const Group &before = groups[groups.size() - 1];
+        first = before.first_piece + piece_count(before.passed);
+    }
+    groups.append({.passed = passed, .first_piece = first});
+    if (passed.by_address)
+        signature.parameter(Scalar::Ptr, unnamed);
+    else if (passed.aggregate)
+        signature.parameter(passed.passing, unnamed);
+    else
+        signature.parameter(passed.scalar, unnamed);
+}
+
+void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
+{
+    out.has_result = !shape.returns.is_void();
+    if (out.has_result && !passed_as(shape.returns, true, out.result)) {
+        out.described = Described::Nothing;
+        return;
+    }
     if (out.has_result && out.result.aggregate)
         out.signature.result(out.result.passing);
     else if (out.has_result)
         out.signature.result(out.result.scalar);
-    if (member)
-        out.signature.parameter(Scalar::Ptr);
-    if (variadic)
+    if (shape.variadic)
         out.signature.variadic();
-    out.parameters_passed = true;
-    for (Type parameter : parameters) {
+    const Passed pointer{.scalar = Scalar::Ptr};
+    if (shape.member)
+        out.add(pointer, false);
+    if (shape.vtt)
+        out.add(pointer, false);
+    OwnedArray<Passed> parameters;
+    for (const CallShape::Taken &taken : shape.parameters) {
         Passed p;
-        out.parameters_passed =
-            out.parameters_passed && passed_as(parameter, false, p);
-        out.parameters.append(p);
+        if (!passed_as(taken.type, false, p)) {
+            out.described = Described::WithoutParameters;
+            return;
+        }
+        parameters.append(p);
     }
-    if (!out.parameters_passed)
-        return;
     uint32_t i = 0;
-    for (const Passed &p : out.parameters) {
-        bool unnamed = i++ >= named;
-        if (p.by_address)
-            out.signature.parameter(Scalar::Ptr, unnamed);
-        else if (p.aggregate)
-            out.signature.parameter(p.passing, unnamed);
-        else
-            out.signature.parameter(p.scalar, unnamed);
+    for (const CallShape::Taken &taken : shape.parameters) {
+        out.places.append(out.groups.size());
+        out.add(parameters[i++], taken.unnamed);
+        if (taken.object_size)
+            out.add({.scalar = Scalar::U64}, taken.unnamed);
     }
+}
+
+void Lowering::incoming_pieces(const AbiSignature &abi, OwnedArray<Value> &out,
+                               FunctionBuilder &b)
+{
+    /* (SPEC-vir.md 9.3: a scalar's piece, an object's in registers, or the
+       address of one passed in memory) */
+    uint32_t at = 0;
+    for (const AbiSignature::Group &group : abi.groups) {
+        const Passed &p = group.passed;
+        if (!p.aggregate)
+            out.append(b.parameter(at, p.scalar));
+        else if (p.passing.kind != Passing::Kind::Registers)
+            out.append(b.parameter(at, Scalar::Ptr));
+        else
+            for (uint32_t k = 0; k < p.passing.pieces; k++)
+                out.append(b.parameter_piece(at, k, p.passing.classes[k]));
+        at++;
+    }
+}
+
+/* a definition whose parameters the target's classification does not
+   describe may leave them where they are: nothing but its body reads them
+   (refused there), it does not destroy them, and no va_start counts them */
+bool Lowering::ignores_parameters(const CallShape &shape) const
+{
+    for (const CallShape::Taken &taken : shape.parameters)
+        if (destroyed_by_callee(taken.type))
+            return false;
+    return !shape.variadic;
 }
 
 /* (SPEC-vir.md 6.8: slots whose proposed places overlap may share bytes) */
