@@ -1119,6 +1119,8 @@ struct Storage {
         Optional<SymbolAttributesIndex> symbol;
         bool main : 1 = false;
         bool inline_ : 1 = false;
+        /* a member first declared inline after its class's definition */
+        bool inline_out_of_class : 1 = false;
         bool static_member : 1 = false;
         /* [dcl.fct.spec]/3: a constructor declared explicit */
         bool explicit_ : 1 = false;

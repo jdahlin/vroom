@@ -50,18 +50,20 @@ static bool instantiated(Class c, Explicitly &how)
 }
 
 /* [abi:vague-vtable]: the key function, "the first non-pure virtual
-   function that is not inline at the point of class definition" (a
-   function sema2 sees defined inline anywhere counts as inline); an
-   instantiation has none */
+   function that is not inline at the point of class definition" (Apple's
+   arm64: nor declared inline after it); an instantiation has none */
 Optional<Function> Lowering::key_function(Class c)
 {
     Explicitly how = Explicitly::No;
     if (!c.is_polymorphic() || instantiated(c, how))
         return {};
+    bool later_counts = back_end.target() == vir::Target::A64Darwin;
     for (Declaration d : c.members()) {
         auto f = d.as_function();
-        if (f && f->is_virtual() && !f->is_inline() && !f->is_pure() &&
-            f->constexpr_kind() == ConstexprKind::None)
+        if (!f || !f->is_virtual() || f->is_pure() ||
+            f->constexpr_kind() != ConstexprKind::None)
+            continue;
+        if (!f->is_inline() || (f->is_inline_out_of_class() && !later_counts))
             return f;
     }
     return {};
@@ -85,9 +87,12 @@ Lowering::TableHome Lowering::table_home(Class c)
     auto key = key_function(c);
     if (!key)
         return TableHome::Vague;
-    if (key->body())
-        return TableHome::Here;
-    return TableHome::Elsewhere;
+    if (!key->body())
+        return TableHome::Elsewhere;
+    /* ([impl.clang]: each unit that defines an inline one has the tables) */
+    if (key->is_inline())
+        return TableHome::Vague;
+    return TableHome::Here;
 }
 
 static void put_address(OwnedArray<cc::RawRelocation> &relocations,
@@ -168,10 +173,12 @@ Symbol Lowering::vtable_data(const VtableRequest &asked,
         for (const VtableComponent &entry : layout.beside)
             back_end.named(thunk_symbol(entry));
     /* [temp.explicit]/11: an explicit instantiation definition's, used here
-       or not */
+       or not, and the one of a key function defined here (weak when that is
+       inline) */
     Explicitly how = Explicitly::No;
-    bool kept = !asked.construction() && instantiated(asked.of, how) &&
-                how == Explicitly::Instantiated;
+    bool explicit_ =
+        instantiated(asked.of, how) && how == Explicitly::Instantiated;
+    bool kept = !asked.construction() && (explicit_ || key_function(asked.of));
     Symbol made =
         back_end.defined_data(name.data(), name.size(), bytes.data(), size, 8,
                               CheckedSpan<const cc::RawRelocation>(

@@ -1,0 +1,23 @@
+_ZN11SpecializedIiE1fEv weak comdat
+_ZN11SpecializedIiE1gEv global
+_ZN1VC2Ev weak comdat
+_ZN4Used1fEv weak comdat
+_ZN4Used1gEv global
+_ZN4UsedC1Ev weak comdat
+_ZN6Second1fEv weak comdat
+_ZN6Second1gEv global
+_ZN6Unused1fEv weak comdat
+_ZN6Unused1gEv global
+_ZN7Defined1fEv weak comdat
+_ZN7Defined1gEv global
+_ZN9Destroyed1gEv global
+_ZN9DestroyedD0Ev weak comdat
+_ZN9DestroyedD2Ev weak comdat
+_ZTT4Used weak comdat
+_ZTV11SpecializedIiE weak comdat
+_ZTV4Used weak comdat
+_ZTV6Second global
+_ZTV6Unused weak comdat
+_ZTV7Defined weak comdat
+_ZTV9Destroyed weak comdat
+main global

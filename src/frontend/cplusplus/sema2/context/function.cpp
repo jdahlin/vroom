@@ -44,6 +44,15 @@ void Function::mark_inline(Context &context)
     record.inline_ = true;
 }
 
+void Function::mark_inline_out_of_class(Context &context)
+{
+    auto &record = mutable_record(context);
+    if (record.inline_)
+        return;
+    record.inline_ = true;
+    record.inline_out_of_class = true;
+}
+
 void Function::mark_library_builtin(Context &context, BuiltinId id)
 {
     mutable_record(context).library_builtin = id;

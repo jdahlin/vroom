@@ -377,8 +377,16 @@ void Lowering::scope(Scope region)
             if (!defined_where_used(*f)) {
                 number_closures(*f);
                 function(*f);
-            } else if (f->body() && kept)
+                continue;
+            }
+            if (f->body() && kept)
                 function_symbol(*f);
+            /* [abi:vague-vtable]: a key function declared inline after its
+               class: the virtual table is where it is defined, used or not */
+            if (f->body() && f->is_inline_out_of_class())
+                if (auto of = f->object_class();
+                    of && f->is_virtual() && key_function(*of) == f)
+                    define_tables(*of);
         } else if (auto v = d.as_variable()) {
             explicit_variables(v->definition_where());
             variable(*v);

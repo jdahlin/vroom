@@ -1429,6 +1429,11 @@ Optional<Expression> Function::trailing_requires_clause() const
     return Expression(*home, *declared.record().trailing_requires_clause);
 }
 
+bool Function::is_inline_out_of_class() const
+{
+    return record().inline_out_of_class;
+}
+
 bool Function::is_ineligible() const
 {
     return record().ineligible;

@@ -2605,6 +2605,7 @@ sema2-int128-vectors	compiles
 sema2-int128	compiles
 sema2-integer-widths	compiles
 sema2-integral-conversions	compiles
+sema2-key-function-inline-later	compiles
 sema2-lambda-in-decltype-of-a-template	compiles
 sema2-lambda-target-pragma	compiles
 sema2-list-initialization	compiles
