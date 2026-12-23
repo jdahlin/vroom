@@ -152,33 +152,12 @@ struct StatementEffects {
     void operator()(Statement s)
     {
         switch (s.kind()) {
-        case StatementKind::Return:
-        case StatementKind::Expression:
-        case StatementKind::ComputedGoto:
-            add(s.operand());
-            break;
         case StatementKind::Declaration:
             for (Variable v : s.variables()) {
                 add(v.initializer());
                 if (v.storage_duration() == StorageDuration::Automatic)
                     found.add(object_destruction(v.type()));
             }
-            break;
-        case StatementKind::If:
-            add(s.condition());
-            if (auto init = s.init_statement())
-                (*this)(*init);
-            break;
-        case StatementKind::While:
-        case StatementKind::Do:
-        case StatementKind::For:
-        case StatementKind::Switch:
-            add(s.loop_condition());
-            add(s.increment());
-            if (auto init = s.init_statement())
-                (*this)(*init);
-            if (auto declared = s.condition_declaration())
-                (*this)(*declared);
             break;
         case StatementKind::Try: {
             /* [except.handle]/3: nothing of its block leaves a try-block
@@ -199,6 +178,7 @@ struct StatementEffects {
         default:
             break;
         }
+        each_in_header(s, *this);
         each_substatement(s, *this);
     }
 };
