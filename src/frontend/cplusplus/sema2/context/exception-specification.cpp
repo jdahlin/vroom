@@ -181,6 +181,18 @@ struct StatementEffects {
             if (auto declared = s.condition_declaration())
                 (*this)(*declared);
             break;
+        case StatementKind::Try: {
+            /* [except.handle]/3: nothing of its block leaves a try-block
+               with a handler `...` */
+            bool all = false;
+            for (Statement handler : s.handlers())
+                all = all || !handler.caught_type();
+            if (!all)
+                break;
+            for (Statement handler : s.handlers())
+                (*this)(handler);
+            return;
+        }
         case StatementKind::Assembly:
             for (AssemblyPart part : s.assembly().parts())
                 add(part.operand);

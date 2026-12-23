@@ -29,7 +29,7 @@ struct Evaluator::Extent {
     bool untold = false;
 };
 
-/* `member` ends its class: no data member is declared after it */
+/* [impl.clang]: `member` ends its class: no data member is declared after it */
 static bool ends_class(DataMember member)
 {
     auto c = member.scope().owner()->as_class();
@@ -42,7 +42,7 @@ static bool ends_class(DataMember member)
     return final_ && *final_ == member;
 }
 
-/* clang's Expr::HasSideEffects, of what designates an object */
+/* [impl.clang]: clang's Expr::HasSideEffects, of what designates an object */
 static bool has_effects(Expression e)
 {
     switch (e.kind()) {
@@ -73,7 +73,7 @@ static bool has_effects(Expression e)
     }
 }
 
-/* it reads an object's value */
+/* [impl.clang]: it reads an object's value */
 static bool reads_value(Expression e)
 {
     switch (e.kind()) {
@@ -95,8 +95,8 @@ static bool reads_value(Expression e)
     }
 }
 
-/* the base class subobject of type `to` of the object `derived`, of type
-   `from`: the same complete object, from the base's place */
+/* [impl.clang]: the base class subobject of type `to` of the object `derived`,
+   of type `from`: the same complete object, from the base's place */
 Optional<Evaluator::Extent> Evaluator::base_extent(Optional<Extent> derived,
                                                    Type from, Type to)
 {
@@ -117,6 +117,7 @@ Optional<Evaluator::Extent> Evaluator::base_extent(Optional<Extent> derived,
     return made;
 }
 
+/* [impl.clang] */
 Optional<Evaluator::Extent> Evaluator::extent_of(Expression glvalue)
 {
     switch (glvalue.kind()) {
@@ -167,8 +168,8 @@ Optional<Evaluator::Extent> Evaluator::extent_of(Expression glvalue)
     }
 }
 
-/* what `at`, a pointer to `pointee` into an object of type `root`, points
-   to */
+/* [impl.clang]: what `at`, a pointer to `pointee` into an object of type
+   `root`, points to */
 Optional<Evaluator::Extent> Evaluator::value_extent(ConstantAddress at,
                                                     Type root, Type pointee)
 {
@@ -192,6 +193,7 @@ Optional<Evaluator::Extent> Evaluator::value_extent(ConstantAddress at,
     return made;
 }
 
+/* [impl.clang] */
 Optional<Evaluator::Extent> Evaluator::pointer_extent(Expression pointer)
 {
     auto points = pointer.type().as_pointer();
@@ -297,9 +299,9 @@ Optional<Evaluator::Extent> Evaluator::pointer_extent(Expression pointer)
     return Extent{.type = points->pointee()};
 }
 
-/* an object the operand does not tell: the largest size, or the least of
-   the kinds that ask for a minimum, where the operand has effects; else no
-   constant (run-time code has the same answer) */
+/* [impl.clang]: an object the operand does not tell: the largest size, or
+   the least of the kinds that ask for a minimum, where the operand has
+   effects; else no constant (run-time code has the same answer) */
 Evaluated Evaluator::unknown_size(Expression call, Expression pointer,
                                   uint64_t kind)
 {
@@ -310,7 +312,8 @@ Evaluated Evaluator::unknown_size(Expression call, Expression pointer,
     return value(~uint64_t{0});
 }
 
-/* the value of a call of it; one with no answer is no constant expression */
+/* [impl.clang]: the value of a call of it; one with no answer is no constant
+   expression */
 Evaluated Evaluator::object_size(Expression call)
 {
     Expression::Arguments arguments = call.arguments();

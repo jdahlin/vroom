@@ -1224,6 +1224,12 @@ Checked DeclarationRules::non_type_parameter(
             return context.ill_formed(written, "temp.param",
                                       "a storage class, typedef, constexpr "
                                       "or inline on a template parameter");
+        if (type)
+            if (Checked checked = not_member_function(specifiers); !checked)
+                return checked;
+        if (type)
+            if (Checked checked = not_constinit(specifiers); !checked)
+                return checked;
     }
     if (!type)
         return type.failure();
@@ -1490,6 +1496,11 @@ DeclarationRules::function_template_storage(const DeclSpecifiers &specifiers)
 {
     if (Checked checked = not_thread_local(specifiers); !checked)
         return checked;
+    if (Checked checked = not_constinit(specifiers); !checked)
+        return checked;
+    /* (a member template's virtual is refused before, [temp.mem]/3) */
+    if (specifiers.virtual_)
+        return not_member_function(specifiers);
     if (specifiers.storage.kind == StorageClass::Mutable)
         return context.ill_formed(specifiers.storage.at, "dcl.stc",
                                   "a mutable function");

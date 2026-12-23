@@ -17,7 +17,9 @@
  *     (frontend/c/constant-eval.cpp) and its builtin nodes through the same
  *     operations;
  *   - the C++ front end evaluates a registry row only where the row has the
- *     C++ bit (ext/gnu/builtin-registry.cpp, constant-evaluation.cpp).
+ *     C++ bit (ext/gnu/builtin-registry.cpp, constant-evaluation.cpp);
+ *   - sema2's constant evaluation computes its bit builtins and vector
+ *     lanes with vfold_integer and vfold_stdc (context/evaluation/).
  *
  * The operation is the key, not the spelling: __builtin_clz, clzl and clzll
  * are one operation at three widths, and so are fabs, fabsf and fabsl; the
@@ -201,24 +203,21 @@ static inline unsigned vfold_count_ones(common::UInt128 value)
 static inline unsigned vfold_leading_zeros(common::UInt128 value,
                                            unsigned width)
 {
-    unsigned n = 0;
+    common::UInt128 bits = vfold_mask(value, width);
 
-    for (unsigned i = width; i-- > 0;) {
-        if ((value >> i) & 1)
-            break;
-        n++;
-    }
-    return n;
+    if (auto high = static_cast<uint64_t>(bits >> 64))
+        return width - 128 + static_cast<unsigned>(std::countl_zero(high));
+    return width - 64 +
+           static_cast<unsigned>(std::countl_zero(static_cast<uint64_t>(bits)));
 }
 
 /* the trailing zeros of a nonzero value */
 static inline unsigned vfold_trailing_zeros(common::UInt128 value)
 {
-    unsigned n = 0;
-
-    while (!((value >> n) & 1))
-        n++;
-    return n;
+    if (auto low = static_cast<uint64_t>(value))
+        return static_cast<unsigned>(std::countr_zero(low));
+    return 64 + static_cast<unsigned>(
+                    std::countr_zero(static_cast<uint64_t>(value >> 64)));
 }
 
 /*

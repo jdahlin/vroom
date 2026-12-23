@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <ranges>
+#include "../context/case-match.h"
 #include "../context/restore.h"
 
 namespace cplusplus::sema2
@@ -278,35 +279,14 @@ void Lowering::decided_switch(Statement s, uint64_t known, uint32_t mark,
                               FunctionBuilder &b)
 {
     using codegen::gen::Label;
-    struct Match {
-        uint64_t known = 0;
-        bool is_signed = false;
-        Optional<Statement> matched, fallback;
-        bool within(uint64_t first, uint64_t last) const
-        {
-            if (!is_signed)
-                return first <= known && known <= last;
-            auto value = static_cast<int64_t>(known);
-            return static_cast<int64_t>(first) <= value &&
-                   value <= static_cast<int64_t>(last);
-        }
-        void operator()(Statement label)
-        {
-            if (label.is_default())
-                fallback = label;
-            auto first = label.case_value();
-            if (first &&
-                within(first->low, label.case_last().value_or(*first).low))
-                matched = label;
-        }
-    };
-    Type type = s.loop_condition()->type();
-    Match match{.known = known,
-                .is_signed = context.is_signed(type.representation())};
+    FundamentalType type = s.loop_condition()->type().representation();
+    CaseMatch match{.context = context,
+                    .type = type,
+                    .known = context.integer_of(ConstantValue::of(known), type),
+                    .matched = none_value,
+                    .fallback = none_value};
     each_case(s.body(), match);
-    case_taken = match.matched;
-    if (!case_taken)
-        case_taken = match.fallback;
+    case_taken = match.target();
     Restore<uint32_t> outer_mark(switch_mark, live.size());
     Label body = b.label();
     Label exit = b.label();

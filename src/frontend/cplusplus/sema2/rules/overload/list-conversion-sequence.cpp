@@ -149,9 +149,8 @@ Analysed<Sequence> ConversionSequenceRules::list(Expression list, Type to)
         single = list.argument(0);
     if (auto array = to.as_array()) {
         /* /4 */
-        if (single && single->kind() == ExpressionKind::StringLiteral &&
-            context.unqualified(single->type().as_array()->element()) ==
-                context.unqualified(array->element())) {
+        if (single &&
+            InitializationRules::initializes_from_string(to, *single)) {
             Sequence identity;
             identity.form = Sequence::Form::Standard;
             identity.target = to;

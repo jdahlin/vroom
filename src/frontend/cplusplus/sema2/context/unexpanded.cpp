@@ -103,15 +103,9 @@ struct StatementPacks {
             if (auto declared = s.condition_declaration())
                 (*this)(*declared);
             break;
-        case StatementKind::Try:
-            (*this)(s.body());
-            for (Statement handler : s.handlers())
-                (*this)(handler);
-            break;
         case StatementKind::Handler:
             if (auto caught = s.caught_type())
                 unexpanded_packs(context, *caught, packs);
-            (*this)(s.body());
             break;
         default:
             break;

@@ -2062,6 +2062,16 @@ Checked TemplateRules::not_declared_twice(Location at, Name name, Type returns,
     return done;
 }
 
+/* [dcl.fct]/11: "Functions shall not have a return type of type array or
+   function", as a specialization's arguments make it */
+Checked TemplateRules::returnable(Location at, Type returns)
+{
+    if (returns.as_array() || returns.as_function_type())
+        return context.ill_formed(
+            at, "dcl.fct", "function cannot return the type '{}'", returns);
+    return done;
+}
+
 /* (instantiate_member's of a member function; apart, its locals out of
    the frame the instantiations recurse through) */
 [[gnu::noinline]] Checked
@@ -2097,11 +2107,8 @@ TemplateRules::instantiate_member_function(Substitution &substitution,
         return context.ill_formed(at, "temp.inst",
                                   "a member function's type invalid "
                                   "with the template's arguments");
-    /* [dcl.fct]/11: "Functions shall not have a return type of type
-       array or function" */
-    if (returns->as_array() || returns->as_function_type())
-        return context.ill_formed(
-            at, "dcl.fct", "function cannot return the type '{}'", *returns);
+    if (Checked returned = returnable(at, *returns); !returned)
+        return returned;
     if (!function->trailing_requires_clause() && !member.name().is_destructor())
         if (Checked once =
                 not_declared_twice(at, member.name(), *returns, *parameters);
@@ -2205,6 +2212,8 @@ TemplateRules::instantiate_member_template(Substitution &substitution,
                                   "a member function template's type "
                                   "invalid with the template's "
                                   "arguments");
+    if (Checked returned = returnable(at, *returns); !returned)
+        return returned;
     Function declared = context.declare_hidden_function(
         made.members(), at, member.name(), *returns, *parameters,
         pattern.constexpr_kind());

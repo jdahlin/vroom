@@ -65,7 +65,7 @@ bool Evaluator::castable(Expression at, Type type, bool from)
     return every;
 }
 
-/* the bytes of a place that holds a value, from its offset */
+/* [bit.cast]: the bytes of a place that holds a value, from its offset */
 static uint32_t place_size(const Context &context, const ValuePlace &place)
 {
     if (place.kind == ValuePlace::Kind::BitField)
@@ -74,7 +74,8 @@ static uint32_t place_size(const Context &context, const ValuePlace &place)
            place.count;
 }
 
-/* the bits of its byte `i` that are of the value representation */
+/* [bit.cast], [basic.types]: the bits of its byte `i` that are of the value
+   representation */
 static uint8_t value_bits(const ValuePlace &place, uint32_t i)
 {
     /* ([basic.fundamental]/14: a std::nullptr_t's are not) */
@@ -89,8 +90,9 @@ static uint8_t value_bits(const ValuePlace &place, uint32_t i)
     return static_cast<uint8_t>(bits << first >> (i * 8));
 }
 
-/* the source of the bit_cast `e` failed: a read of an uninitialized object
-   that is the source itself is the cast's failure, noted at the source */
+/* [bit.cast]: the source of the bit_cast `e` failed: a read of an uninitialized
+   object that is the source itself is the cast's failure, noted at the source
+   */
 bool Evaluator::no_source(Expression e)
 {
     if (failure.violation == Violation::Uninitialized &&

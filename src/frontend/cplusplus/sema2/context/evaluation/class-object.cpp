@@ -4,11 +4,13 @@
  * ([class.dtor]) (evaluator.h).
  */
 #include <ranges>
+#include "../../model/subobject-initializers.h"
 #include "evaluator.h"
 
 namespace cplusplus::sema2
 {
 
+/* [class.dtor] */
 static bool may_need_destruction(Type type)
 {
     auto c = innermost_element(type).as_class();
@@ -29,6 +31,7 @@ static uint32_t own_size(const Context &context, Type type)
     return 0;
 }
 
+/* [dcl.constexpr] */
 bool Evaluator::has_virtual_base(Type type)
 {
     auto c = innermost_element(type).as_class();
@@ -43,6 +46,7 @@ Evaluated Evaluator::virtual_base_object(Expression init)
                         "constructor");
 }
 
+/* [basic.life] */
 Evaluated Evaluator::make(Location at, Type type,
                           Optional<DeclarationIndex> name)
 {
@@ -179,44 +183,32 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
 bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
                           bool extend)
 {
-    Expression::Arguments elements = init.arguments();
-    auto element = elements.begin();
-    if (!elements.empty())
-        for (BaseClass base : c.bases()) {
-            if (element == elements.end())
-                break;
+    AggregateElements elements(c, init);
+    while (auto element = elements.next()) {
+        if (!element->member) {
             ConstantAddress at =
-                place.moved(static_cast<uint32_t>(base.offset));
-            if (!initialize(at, Type::of_class(base.base), *element, extend))
+                place.moved(static_cast<uint32_t>(element->offset));
+            if (!initialize(at,
+                            Type::of_class(*element->declaration.as_class()),
+                            element->initializer, extend))
                 return false;
-            ++element;
+            continue;
         }
-    bool union_ = c.key() == ClassKey::Union;
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member || (member->bit_width() && member->name() == Name(0)))
-            continue;
-        if (element == elements.end())
-            break;
-        if (union_ && init.declaration() && !(*init.declaration() == d))
-            continue;
-        if (union_)
-            activate(place, c, d);
+        if (c.key() == ClassKey::Union)
+            activate(place, c, element->declaration);
         /* (a default member initializer's `this` is the aggregate's,
            [class.mem]/9) */
         Restore<ConstantAddress> outer(frame.object);
-        auto by_default = member->default_initializer();
-        if (by_default && *by_default == *element)
+        if (element->by_default())
             frame.object = place;
-        if (!initialize_member(place, *member, *element, extend))
+        if (!initialize_member(place, *element->member, element->initializer,
+                               extend))
             return false;
-        if (union_)
-            break;
-        ++element;
     }
     return true;
 }
 
+/* [dcl.init] */
 bool Evaluator::initialize_member(ConstantAddress object, DataMember member,
                                   Expression init, bool extend)
 {
@@ -286,10 +278,10 @@ bool Evaluator::string_elements(ConstantAddress place, ArrayType array,
     uint8_t *to = in->bytes + place.offset();
     memset(to, 0, size_t{size} * array.bound());
     memset(in->mask + place.offset(), 0xff, size_t{size} * array.bound());
-    for (uint32_t i = 0; i < units.count && i < array.bound(); i++) {
-        uint32_t unit = context.code_unit(units, i);
-        memcpy(to + size_t{i} * size, &unit, size);
-    }
+    context.write_units(
+        units,
+        static_cast<uint32_t>(std::min<uint64_t>(units.count, array.bound())),
+        size, to);
     return true;
 }
 
@@ -397,48 +389,31 @@ bool Evaluator::initialize_members(ConstantAddress place, Class c,
                                    Optional<Function> constructor,
                                    Expression at)
 {
-    bool union_ = c.key() == ClassKey::Union;
-    /* (/9.1: of a union, the member a mem-initializer names, else the one
-       with a default member initializer) */
-    bool designated = constructor && constructor->initializes_member_of(c);
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        Optional<Expression> initializer;
-        if (constructor)
-            initializer = constructor->member_initializer(d);
-        if (!initializer &&
-            member->initializer_instantiation() == Instantiation::Used) {
+    ConstructedMembers members(c, constructor);
+    while (auto found = members.next()) {
+        DataMember member = found->member;
+        if (found->uninstantiated) {
             (void)unsupported(at.where(), "temp.inst",
                               "a default member initializer not instantiated");
             return false;
         }
-        auto inner = member->anonymous_class();
-        bool chosen = !union_ || initializer ||
-                      (!designated && member->has_variant_initializer());
-        if (union_ && designated && inner)
-            chosen = chosen || constructor->initializes_member_of(*inner);
-        if (!chosen)
-            continue;
-        if (union_)
-            activate(place, c, d);
-        if (!initializer && !(union_ && designated && !inner))
-            initializer = member->default_initializer();
+        if (c.key() == ClassKey::Union)
+            activate(place, c, Declaration(member));
         ConstantAddress there =
-            place.moved(static_cast<uint32_t>(member->offset()));
+            place.moved(static_cast<uint32_t>(member.offset()));
         /* [expr.prim.this]/3: `this` in a default member initializer is of
            the class the member is of, an anonymous one too */
         Restore<ConstantAddress> constructed(frame.object);
-        if (initializer == member->default_initializer())
+        if (found->by_default)
             frame.object = place;
         bool made = false;
-        if (initializer)
-            made = initialize_member(place, *member, *initializer, false);
-        else if (inner)
-            made = initialize_members(there, *inner, constructor, at);
+        if (found->initializer)
+            made = initialize_member(place, member, *found->initializer, false);
+        else if (found->anonymous)
+            made =
+                initialize_members(there, *found->anonymous, constructor, at);
         else
-            made = default_initialize(there, member->type(), at);
+            made = default_initialize(there, member.type(), at);
         if (!made)
             return false;
     }
@@ -506,6 +481,7 @@ bool Evaluator::copy(ConstantAddress to, ConstantAddress from, Type type,
     return true;
 }
 
+/* [class.union] */
 uint16_t Evaluator::union_position(Class c, Declaration member)
 {
     uint16_t position = 0;

@@ -380,13 +380,8 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
         return context.ill_formed(requires_clause, "dcl.decl",
                                   "trailing requires clause can only be used "
                                   "when declaring a function");
-    /* [dcl.stc]/8: "The mutable specifier shall appear only in the
-       declaration of a non-static data member" */
-    if (specifiers.storage.kind == StorageClass::Mutable) {
-        return context.ill_formed(meaning->id, "dcl.stc",
-                                  "mutable on a declaration that is not of a "
-                                  "data member");
-    }
+    if (Checked checked = not_mutable(specifiers, meaning->id); !checked)
+        return checked.failure();
     Analysed<Variable> defined =
         variable_definition(meaning->id, type, specifiers, parts.initializer);
     if (!defined)
@@ -465,6 +460,47 @@ DeclarationRules::through_function_type(const DeclaratorMeaning &meaning)
     made.parameters =
         context.parameters_of(*function, context.location(meaning.id));
     return made;
+}
+
+Checked DeclarationRules::not_member_function(const DeclSpecifiers &specifiers)
+{
+    /* [dcl.fct.spec]/2, /3 */
+    if (specifiers.virtual_)
+        return context.ill_formed(specifiers.virtual_, "dcl.fct.spec",
+                                  "'virtual' can only appear on non-static "
+                                  "member functions");
+    if (specifiers.explicit_)
+        return context.ill_formed(specifiers.explicit_, "dcl.fct.spec",
+                                  "'explicit' can only appear on non-static "
+                                  "member functions");
+    /* [class.friend]/1 */
+    if (specifiers.friend_)
+        return context.ill_formed(specifiers.friend_, "class.friend",
+                                  "'friend' used outside of class");
+    return done;
+}
+
+/* [dcl.stc]/8: "The mutable specifier shall appear only in the declaration
+   of a non-static data member" */
+Checked DeclarationRules::not_mutable(const DeclSpecifiers &specifiers,
+                                      SyntaxElement at)
+{
+    if (specifiers.storage.kind != StorageClass::Mutable)
+        return done;
+    return context.ill_formed(at, "dcl.stc",
+                              "mutable on a declaration that is not of a "
+                              "data member");
+}
+
+/* [dcl.ref]/5: a reference's declaration has an initializer, where the
+   declaration is not one of those excepted */
+Checked DeclarationRules::reference_initialized(SyntaxElement id, Type type,
+                                                bool initialized)
+{
+    if (!type.as_reference() || initialized)
+        return done;
+    return context.ill_formed(id, "dcl.ref",
+                              "a reference without an initializer");
 }
 
 Checked DeclarationRules::not_constinit(const DeclSpecifiers &specifiers)
@@ -1209,10 +1245,12 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        initializer ... except when the declaration contains an explicit
        extern specifier ..., is a class member ... declaration within a
        class definition" */
-    if (type.as_reference() && !initializer && !extern_ &&
-        !(static_member_declaration && constexpr_.kind == ConstexprKind::None))
-        return context.ill_formed(id, "dcl.ref",
-                                  "a reference without an initializer");
+    bool excepted = extern_ || (static_member_declaration &&
+                                constexpr_.kind == ConstexprKind::None);
+    if (Checked checked =
+            reference_initialized(id, type, initializer || excepted);
+        !checked)
+        return checked.failure();
     /* [depr.static.constexpr]/1: "For compatibility with prior C++
        International Standards, a constexpr static data member may be
        redundantly redeclared outside the class with no initializer" */

@@ -48,6 +48,7 @@ static uint32_t scalar_size(const Context &context, Type type)
     return static_cast<uint32_t>(layout->size);
 }
 
+/* [basic.life] */
 Optional<ConstantView> Evaluator::view(ConstantAddress at)
 {
     if (at.base() == Base::Temporary)
@@ -60,8 +61,8 @@ Optional<ConstantView> Evaluator::view(ConstantAddress at)
     return memory.view(*place);
 }
 
-/* an object is there: no null pointer, no object that has ended, none past
-   the end of an array */
+/* [basic.life], [expr.add]: an object is there: no null pointer, no object that
+   has ended, none past the end of an array */
 bool Evaluator::ready(ConstantAddress at, Expression why)
 {
     if (at.is_null()) {
@@ -81,8 +82,8 @@ bool Evaluator::ready(ConstantAddress at, Expression why)
     return true;
 }
 
-/* the subobject of `type` at `place` of `in` is in the active member of
-   each union around it */
+/* [class.union]: the subobject of `type` at `place` of `in` is in the active
+   member of each union around it */
 bool Evaluator::active(const ConstantView &in, ConstantAddress place,
                        Type type) const
 {
@@ -95,7 +96,7 @@ bool Evaluator::active(const ConstantView &in, ConstantAddress place,
 
 /* [class.bit]: the bits of `member` in `bytes`, which begin with its first
    one's byte: up to nine of a packed one's */
-static uint32_t bit_field_bytes(DataMember member)
+uint32_t bit_field_bytes(DataMember member)
 {
     return (uint32_t{member.bit_shift()} + member.bit_width() + 7) / 8;
 }
@@ -118,8 +119,7 @@ static common::UInt128 bit_field_bits(const uint8_t *bytes, DataMember member)
     return bits & low_wide_bits(member.bit_width());
 }
 
-static void set_bit_field_bits(uint8_t *bytes, DataMember member,
-                               common::UInt128 bits)
+void set_bit_field_bits(uint8_t *bytes, DataMember member, common::UInt128 bits)
 {
     common::UInt128 ones = low_wide_bits(member.bit_width());
     for (uint32_t i = 0; i < bit_field_bytes(member); i++) {
@@ -137,6 +137,7 @@ static void set_bit_field_bits(uint8_t *bytes, DataMember member,
     }
 }
 
+/* [conv.lval] */
 Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
                                 ConstantAddress place, Type type,
                                 Optional<DataMember> bit_field)
@@ -220,6 +221,7 @@ static Location first_place(Expression glvalue)
     return glvalue.where();
 }
 
+/* [dcl.init] */
 Evaluated Evaluator::uninitialized(Expression at, ConstantAddress from)
 {
     (void)violated(Violation::Uninitialized, at);
@@ -237,8 +239,8 @@ Evaluated Evaluator::uninitialized(Expression at, ConstantAddress from)
     return {};
 }
 
-/* the outermost union member on the way to `place` that is not active, as
-   `at` names it */
+/* [class.union]: the outermost union member on the way to `place` that is not
+   active, as `at` names it */
 Evaluated Evaluator::inactive(Expression at, const ConstantView &in,
                               ConstantAddress place)
 {
@@ -273,8 +275,8 @@ Evaluated Evaluator::inactive(Expression at, const ConstantView &in,
     return {};
 }
 
-/* the value of a local variable of integral type, when it has one: what a
-   loop reads, without the questions a class or a pointer asks */
+/* [conv.lval]: the value of a local variable of integral type, when it has one:
+   what a loop reads, without the questions a class or a pointer asks */
 Evaluated Evaluator::local_value(Expression name)
 {
     auto place = memory.named(name.named().index(), frame.base);
@@ -312,6 +314,7 @@ Evaluated Evaluator::load(Expression glvalue, ConstantAddress from)
     return loaded;
 }
 
+/* [conv.lval] */
 Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
                                  Type type, Optional<DataMember> bit_field)
 {
@@ -368,6 +371,7 @@ Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
     return violated(Violation::None, glvalue);
 }
 
+/* [expr.const] */
 Evaluated Evaluator::mutable_read(Expression at)
 {
     if (at.kind() != ExpressionKind::Member ||
@@ -379,6 +383,44 @@ Evaluated Evaluator::mutable_read(Expression at)
     return {};
 }
 
+/* [expr.ass]: the object at `place` may be assigned to, by `e` */
+bool Evaluator::assignable(Expression e, ConstantAddress place)
+{
+    Expression object = e.assigned_object();
+    if (!modifiable(object, place)) {
+        (void)noted_at(e.where());
+        return false;
+    }
+    if (object.type().is_volatile()) {
+        (void)violated(Violation::None, object);
+        return false;
+    }
+    /* [class.union]: through a pointer, which makes no member active */
+    if (auto in = view(place); in && in->unions &&
+                               object.kind() == ExpressionKind::Indirection &&
+                               !active(*in, place, object.type())) {
+        (void)stated(object, "assignment to an inactive member of a union "
+                             "is not allowed in a constant expression");
+        return false;
+    }
+    return true;
+}
+
+/* [expr.ass]: the value `e` gives its object, its right operand's and the
+   object's value until then at hand */
+Evaluated Evaluator::assigned_value(Expression e, ConstantValue right,
+                                    ConstantAddress place, ConstantValue before)
+{
+    Restore<Optional<Assignment>> active(assigning);
+    assigning = Assignment{.operand = e.assigned_operand(),
+                           .right = right,
+                           .object = e.assigned_object(),
+                           .place = place,
+                           .before = before};
+    return prvalue(e.assigned_value());
+}
+
+/* [expr.ass] */
 bool Evaluator::store(Expression at, ConstantAddress to, Type type,
                       ConstantValue stored, Optional<DataMember> bit_field)
 {
@@ -433,6 +475,7 @@ bool Evaluator::store(Expression at, ConstantAddress to, Type type,
 
 /* ---- variables ---- */
 
+/* [expr.const] */
 Evaluated Evaluator::variable_value(Expression name, Variable variable)
 {
     bool reference = static_cast<bool>(variable.type().as_reference());
@@ -509,6 +552,7 @@ Evaluated Evaluator::variable_value(Expression name, Variable variable)
     return {};
 }
 
+/* [expr.prim.id] */
 Evaluated Evaluator::locate_name(Expression name)
 {
     if (auto bound = structured_binding(name))
@@ -542,6 +586,7 @@ Evaluated Evaluator::locate_name(Expression name)
 
 /* ---- glvalues ---- */
 
+/* [conv.ptr], [class.derived] */
 Evaluated Evaluator::derived_to_base(Expression at, ConstantAddress object,
                                      Type derived, Type base)
 {
@@ -640,6 +685,7 @@ static Optional<Expression> captured_by_reference(Expression named)
     return none_value;
 }
 
+/* [impl.clang] */
 Evaluated Evaluator::share_common(Expression conditional)
 {
     auto operand = conditional.common_operand();
@@ -803,8 +849,8 @@ Evaluated Evaluator::locate_through_pointer(Expression access)
     return value(member_place(object.address(), member));
 }
 
-/* the subobject of `object`, the left operand of `access`, whose class
-   `owner` declares the member designated */
+/* [expr.ref]: the subobject of `object`, the left operand of `access`, whose
+   class `owner` declares the member designated */
 Evaluated Evaluator::member_object(Expression access, ConstantAddress object,
                                    Class owner)
 {
@@ -821,6 +867,7 @@ Evaluated Evaluator::member_object(Expression access, ConstantAddress object,
                            Type::of_class(owner));
 }
 
+/* [expr.ref] */
 ConstantAddress Evaluator::member_place(ConstantAddress object,
                                         DataMember member) const
 {
@@ -986,15 +1033,8 @@ Evaluated Evaluator::assign(Expression e, ConstantValue &before)
         place = locate_assigned(object);
     if (!place)
         return place;
-    if (!modifiable(object, place.address()))
-        return noted_at(e.where());
-    if (object.type().is_volatile())
-        return violated(Violation::None, object);
-    if (auto in = view(place.address());
-        in->unions && object.kind() == ExpressionKind::Indirection &&
-        !active(*in, place.address(), object.type()))
-        return stated(object, "assignment to an inactive member of a union "
-                              "is not allowed in a constant expression");
+    if (!assignable(e, place.address()))
+        return {};
     if (!either && object.kind() != ExpressionKind::Name)
         bit_field = designated_bit_field(object);
     Evaluated old = value(0);
@@ -1004,16 +1044,8 @@ Evaluated Evaluator::assign(Expression e, ConstantValue &before)
         old = load(object, place.address());
     if (!old)
         return noted_at(e.where());
-    Evaluated assigned;
-    {
-        Restore<Optional<Assignment>> active(assigning);
-        assigning = Assignment{.operand = operand,
-                               .right = right.constant(),
-                               .object = object,
-                               .place = place.address(),
-                               .before = old.constant()};
-        assigned = prvalue(e.assigned_value());
-    }
+    Evaluated assigned =
+        assigned_value(e, right.constant(), place.address(), old.constant());
     if (!assigned)
         return assigned;
     if (!store(object, place.address(), object.type(), assigned.constant(),

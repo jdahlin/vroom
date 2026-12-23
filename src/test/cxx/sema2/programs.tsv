@@ -2511,6 +2511,7 @@ sema2-namespace-symbols	compiles
 sema2-narrowing-dependent	compiles
 sema2-nested-default-member-initializer-in-template	compiles
 sema2-nested-default-member-initializer	compiles
+sema2-noexcept-try	compiles
 sema2-noexcept	compiles
 sema2-nullptr	compiles
 sema2-overlapping-members	compiles
@@ -2531,6 +2532,7 @@ sema2-qualified-names	compiles
 sema2-qualified-template-id	compiles
 sema2-range-for-dependent-bound	compiles
 sema2-recorded-choices	compiles
+sema2-redeclared-functions	compiles
 sema2-reference-members	compiles
 sema2-requires	compiles
 sema2-restrict	compiles

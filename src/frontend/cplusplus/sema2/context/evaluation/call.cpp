@@ -112,6 +112,7 @@ static bool right_first(Expression e)
     return e.right_first() && !order_free(e);
 }
 
+/* [expr.call], [expr.const] */
 Evaluated Evaluator::call(Expression e, ConstantAddress into)
 {
     Optional<Function> f;
@@ -209,6 +210,7 @@ bool Evaluator::bind_parameters(Expression call, Function f)
     return true;
 }
 
+/* [expr.call], [dcl.init] */
 bool Evaluator::bind_parameter(Expression call, Function f, Type type,
                                Expression argument)
 {
@@ -229,6 +231,7 @@ bool Evaluator::bind_parameter(Expression call, Function f, Type type,
     return true;
 }
 
+/* [expr.call], [dcl.constexpr] */
 Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
                             ConstantAddress into, bool arguments,
                             Optional<uint32_t> bound)

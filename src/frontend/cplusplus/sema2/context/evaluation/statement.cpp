@@ -2,6 +2,7 @@
  * statement.cpp: the execution of a constexpr function's statements
  * (evaluator.h).
  */
+#include "../case-match.h"
 #include "evaluator.h"
 
 namespace cplusplus::sema2
@@ -18,7 +19,7 @@ Evaluated Evaluator::full(Expression e)
     return result;
 }
 
-/* a block, whose objects end with it */
+/* [stmt.block]: a block, whose objects end with it */
 Evaluator::Flow Evaluator::block(Statement s)
 {
     uint32_t mark = memory.top();
@@ -138,29 +139,15 @@ Evaluator::Flow Evaluator::switched(Statement s)
             flow = failed();
         } else {
             FundamentalType type = s.loop_condition()->type().representation();
-            common::Int128 known = context.integer_of(
-                held(condition, s.loop_condition()->type()), type);
-            bool is_signed = context.is_signed(type);
-            Optional<Statement> matched;
-            Optional<Statement> otherwise;
-            auto visit = [&](Statement label) {
-                if (label.is_default()) {
-                    otherwise = label;
-                    return;
-                }
-                ConstantValue low = *label.case_value();
-                ConstantValue high = label.case_last().value_or(low);
-                if (common::integer_compare(
-                        common::Comparison::LessEqual, is_signed,
-                        context.integer_of(low, type), known) &&
-                    common::integer_compare(common::Comparison::LessEqual,
-                                            is_signed, known,
-                                            context.integer_of(high, type)))
-                    matched = label;
-            };
-            each_case(s.body(), visit);
-            if (!matched)
-                matched = otherwise;
+            CaseMatch match{
+                .context = context,
+                .type = type,
+                .known = context.integer_of(
+                    held(condition, s.loop_condition()->type()), type),
+                .matched = none_value,
+                .fallback = none_value};
+            each_case(s.body(), match);
+            Optional<Statement> matched = match.target();
             if (matched) {
                 Restore<Optional<Statement>> outer(frame.seeking);
                 frame.seeking = matched;
@@ -219,6 +206,7 @@ Evaluator::Flow Evaluator::declare(Variable variable, Location at,
     return {};
 }
 
+/* [stmt.return] */
 Evaluator::Flow Evaluator::returned(Statement s)
 {
     auto operand = s.operand();
@@ -242,6 +230,7 @@ Evaluator::Flow Evaluator::returned(Statement s)
     return {.value = result.constant(), .jump = Jump::Return};
 }
 
+/* [stmt.stmt] */
 Evaluator::Flow Evaluator::execute(Statement s)
 {
     /* (on the way to a case label the statements that may hold it are
@@ -334,8 +323,8 @@ Evaluator::Flow Evaluator::execute(Statement s)
     case StatementKind::Fallthrough:
     case StatementKind::StaticAssert:
         return {};
-    /* ([ext:clang_later_edition_features]) a goto statement is no part of a constant
-       expression */
+    /* ([ext:clang_later_edition_features]) a goto statement is no part of a
+       constant expression */
     case StatementKind::Goto:
     /* ([dcl.constexpr]/3.3: nor is an asm-definition) */
     case StatementKind::Assembly:
@@ -355,6 +344,7 @@ Evaluator::Flow Evaluator::execute(Statement s)
     return failed();
 }
 
+/* [impl.clang] */
 Evaluated Evaluator::statement_expression(Expression e, ConstantAddress into)
 {
     uint32_t mark = memory.top();

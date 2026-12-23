@@ -62,6 +62,10 @@ Checked DeclarationRules::variable_template(
                                   "non-static data member '{}' cannot be "
                                   "declared as a template",
                                   name);
+    if (Checked checked = not_member_function(specifiers); !checked)
+        return checked;
+    if (Checked checked = not_mutable(specifiers, meaning.id); !checked)
+        return checked;
     bool constexpr_ = specifiers.constexpr_.kind != ConstexprKind::None;
     bool inline_ = static_cast<bool>(specifiers.inline_);
     /* [class.static.data]/3: a static data member's declaration in its
@@ -99,11 +103,15 @@ Checked DeclarationRules::variable_template(
                 meaning.id, type, specifiers.constexpr_, initializer);
             !checked)
             return checked;
-    if (defines && !initializer && !member)
+    if (defines && !initializer && !member) {
+        if (Checked checked = reference_initialized(meaning.id, type, false);
+            !checked)
+            return checked;
         if (Checked checked =
                 const_initialized(meaning.id, type, specifiers.constexpr_.kind);
             !checked)
             return checked;
+    }
     Analysed<Template> declared = Failed{Failure::Diagnosed};
     if (syntax::is_template_id(meaning.id)) {
         SimpleTemplateId id(meaning.id);

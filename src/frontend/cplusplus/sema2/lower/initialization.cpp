@@ -5,6 +5,7 @@
  * Ported from vir-build's initialize.cpp and cleanup.cpp.
  */
 #include "../context/evaluation/subobject.h"
+#include "../model/subobject-initializers.h"
 #include "lowering.h"
 #include "../model/class.h"
 #include "../context/restore.h"
@@ -552,42 +553,29 @@ void Lowering::initialize_aggregate(Expression aggregate, Value at,
                                     bool extended, FunctionBuilder &b)
 {
     Class c = *aggregate.type().as_class();
-    uint32_t count = aggregate.argument_count();
-    uint32_t i = 0;
     uint32_t from = live.size();
-    for (BaseClass base : c.bases()) {
-        if (i == count)
-            break;
-        Value place = element_address(at, base.offset, b);
-        initialize_object(aggregate.argument(i++), place, extended, b);
-        constructed(Type::of_class(base.base), place);
-    }
+    AggregateElements elements(c, aggregate);
     Restore<Optional<Value>> outer(this_value);
     Optional<Value> enclosing = this_value;
-    /* [dcl.init.aggr]/5: a union's one element initializes its first
-       member, or the one whose default member initializer it is */
-    bool union_ = c.key() == ClassKey::Union;
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member || (member->bit_width() && member->name() == Name(0)))
-            continue;
+    while (auto element = elements.next()) {
         if (failed)
             return;
-        if (i == count)
-            break;
-        if (union_ && !(d == *aggregate.declaration()))
+        Value place = element_address(at, element->offset, b);
+        if (!element->member) {
+            initialize_object(element->initializer, place, extended, b);
+            constructed(Type::of_class(*element->declaration.as_class()),
+                        place);
             continue;
-        Expression element = aggregate.argument(i++);
+        }
         /* a default member initializer's `this` is the aggregate's
            ([class.mem]/9); an element's is the enclosing function's */
         this_value = enclosing;
-        if (auto initializer = member->default_initializer();
-            initializer && *initializer == element)
+        if (element->by_default())
             this_value = at;
-        Value place = element_address(at, member->offset(), b);
-        initialize_member(*member, element, place, extended, b);
+        initialize_member(*element->member, element->initializer, place,
+                          extended, b);
         /* [except.ctor]/3: destroyed if a later element's throws */
-        constructed(member->type(), place);
+        constructed(element->member->type(), place);
     }
     /* (the aggregate is the one to destroy now) */
     for (uint32_t k = from; k < live.size(); k++)
