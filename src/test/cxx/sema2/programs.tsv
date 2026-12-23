@@ -2345,6 +2345,7 @@ sema2-bit-int-constants	compiles
 sema2-bit-int-templates	compiles
 sema2-bit-int-thrown	compiles
 sema2-bit-int	compiles
+sema2-bit-precise-builtins	compiles
 sema2-bool-of-later-member-class	compiles
 sema2-boolean-conversions	compiles
 sema2-boolean-pointer	compiles
@@ -2569,6 +2570,7 @@ sema2-lambda-target-pragma	compiles
 sema2-list-initialization	compiles
 sema2-literal-by-inherited-constructor	compiles
 sema2-literal-suffix-macro	compiles
+sema2-literal-type-copy-constructors	compiles
 sema2-local-class-names	compiles
 sema2-local-class-template	compiles
 sema2-local-class	compiles
@@ -3575,3 +3577,4 @@ x86-string-compare	compiles
 zero-length-array-member	compiles
 zero-length-array-of-destructible-class	compiles
 generated-macro-parameters	compiles
+sema2-injected-class-name-templates	compiles

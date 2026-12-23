@@ -1,0 +1,3 @@
+sema2-access-through-this-dependent.cpp:25:19: error: cannot cast 'ThroughHidden' to its private base class 'Base' [class.access.base]
+sema2-access-through-this-dependent.cpp:13:17: note: constrained by private inheritance here
+sema2-access-through-this-dependent.cpp:35:65: note: in instantiation of member function 'ThroughHidden::read' requested here

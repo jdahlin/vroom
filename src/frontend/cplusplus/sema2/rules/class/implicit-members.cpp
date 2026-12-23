@@ -58,17 +58,18 @@ static Name assignment_name()
 }
 
 /* [class.copy.ctor]/1, /2: a non-template constructor whose first parameter
-   is a reference to its class, the rest with default arguments: a copy
-   constructor of an lvalue reference, a move constructor of an rvalue
-   reference; [class.copy.assign]/1, /3: an operator= of one parameter, the
+   is a reference to its class, the rest with default arguments (an ellipsis
+   is no parameter): a copy constructor of an lvalue reference, a move
+   constructor of an rvalue reference; [class.copy.assign]/1, /3: an operator= of one parameter, the
    class or a reference to it */
 Optional<CopyMember> copy_member(Function f, Class c)
 {
     bool constructor = f.is_constructor();
     ParameterList parameters = f.parameters();
-    if (f.specialization() || parameters.empty() || parameters.variadic() ||
-        (!constructor && (!(f.name() == assignment_name()) ||
-                          parameters.size() != 1 || f.is_static_member())) ||
+    if (f.specialization() || parameters.empty() ||
+        (!constructor &&
+         (!(f.name() == assignment_name()) || parameters.size() != 1 ||
+          parameters.variadic() || f.is_static_member())) ||
         parameters.required() > 1)
         return none_value;
     Type type = (*parameters.begin()).type;

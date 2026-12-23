@@ -797,6 +797,9 @@ struct Storage {
         Optional<ClosureIndex> closure;
         /* [temp.spec]/4: the specialization it is, if one */
         Optional<SpecializationIndex> specialization;
+        /* [temp.pre]/1: of a template's pattern, the template (a primary
+           or a partial specialization) whose declaration it is */
+        Optional<DeclarationIndex> templated_by;
         /* [dcl.align]: the alignment its class-head asks for, if any */
         Optional<SymbolAttributesIndex> attributes;
         /* [temp.inst]/1: the class its definition was instantiated from */

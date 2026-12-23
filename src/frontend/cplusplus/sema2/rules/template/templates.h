@@ -1066,8 +1066,11 @@ class Substitution
         Optional<Class> of;
         LookupResult found;
         bool waits = false;
+        /* &X::m, which names the member through no object */
+        bool address = false;
     };
-    Analysed<ScopedMember> scoped_member(Expression pattern, Location at);
+    Analysed<ScopedMember> scoped_member(Expression pattern, Location at,
+                                         bool address = false);
     Analysed<ScopedMember> looked_up_member(ScopedMember member, Location at);
     /* ... its value */
     Analysed<Expression> scoped_value(const ScopedMember &member, Location at);

@@ -2643,6 +2643,18 @@ Optional<Specialization> Class::specialization() const
     return Specialization(*home, *s);
 }
 
+Optional<Template> Class::class_template() const
+{
+    auto declared = record().templated_by;
+    if (!declared)
+        return none_value;
+    Template of = *Declaration(*home, *declared).as_template();
+    if (auto partial = of.partial_of())
+        return Specialization(*home, *partial->as_dependent_specialization())
+            .of();
+    return of;
+}
+
 Optional<Class> Scope::hidden_class(Name name) const
 {
     if (!home->hidden_names.first(slot, name))
