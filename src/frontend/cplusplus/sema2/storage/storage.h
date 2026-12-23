@@ -297,6 +297,12 @@ struct Storage {
         /* [over.match.oper]/2: a call written as an assignment operator,
            whose right operand is sequenced before the left ([expr.ass]/1) */
         bool right_first : 1 = false;
+        /* Call, MemberCall: an operator function's call written with the
+           operator, which its mangled name writes ([abi:expressions]) */
+        bool operator_syntax : 1 = false;
+        /* ... of a rewritten or reversed candidate ([over.match.oper]/8),
+           another operation than was written */
+        bool rewritten_operator : 1 = false;
         /* Indirection: [expr.sub]/1, a subscript with an array operand */
         bool array_element : 1 = false;
         /* Aggregate: [dcl.init]/16.6: initialized from parentheses, whose
@@ -465,6 +471,9 @@ struct Storage {
             /* its nested-name-specifier as written (a DependentScopeName's:
                what comes before the dependent type) */
             WrittenQualifier written;
+            /* DependentScopeName: the typedef-name that alone names the
+               qualifier, else Name(0) */
+            Name alias{0};
         };
         /* Requires: its requirements and its parameters' scope */
         struct Requirements {

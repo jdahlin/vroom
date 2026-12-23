@@ -130,6 +130,8 @@ Substituted<Type> Substitution::type(Type pattern)
         }
     }
     if (auto enumeration = pattern.as_enumeration()) {
+        if (Checked found = member_specialization(*enumeration); !found)
+            return found.failure();
         if (auto instance = instance_of(*enumeration))
             return made(Type::of_enumeration(*instance->as_enumeration())
                             .qualified(pattern.qualifiers()));
@@ -2115,8 +2117,9 @@ Analysed<Expression> Substitution::scoped_name(Expression pattern)
     if (!member)
         return member.failure();
     if (member->waits)
-        return new (context) DependentScopeNameNode(
-            at, member->named, pattern.written_qualifier());
+        return new (context) DependentScopeNameNode(at, member->named,
+                                                    pattern.written_qualifier(),
+                                                    pattern.scoped_alias());
     return scoped_value(*member, at);
 }
 
@@ -2229,6 +2232,16 @@ Checked Substitution::member_specialization(Declaration named)
                 TemplateRules(context).local_class(*this, *local->as_class());
             !made)
             return made.failure();
+    /* ... and an enumeration of it, by its name or an enumerator's */
+    Optional<Enumeration> enumeration = named.as_enumeration();
+    if (auto enumerator = named.as_enumerator())
+        enumeration = enumerator->enumeration();
+    if (enumeration && enumeration->scope().is_block() &&
+        enumeration->is_pattern() && !instance_of(*enumeration))
+        if (Checked made =
+                TemplateRules(context).local_enumeration(*this, *enumeration);
+            !made)
+            return made;
     if (instances.empty())
         return done;
     if (instance_of(named))

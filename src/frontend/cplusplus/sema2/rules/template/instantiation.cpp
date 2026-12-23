@@ -1105,6 +1105,41 @@ Analysed<Class> TemplateRules::local_class(Substitution &substitution,
     return made;
 }
 
+Checked TemplateRules::local_enumeration(Substitution &substitution,
+                                         Enumeration pattern)
+{
+    Restore<uint32_t> evaluated(context.unevaluated, 0);
+    Scope block = context.scope().namespace_or_block();
+    if (!block.is_block())
+        return context.not_yet(
+            pattern.where(), "class.local",
+            "a local enumeration of a template named outside "
+            "its function");
+    EnteredScope in(context, block);
+    FundamentalType fixed = FundamentalType::None;
+    FundamentalType promotion = fixed;
+    if (pattern.has_fixed_underlying_type()) {
+        fixed = pattern.underlying_type();
+        promotion = ConversionRules(context).promoted(fixed);
+    }
+    Enumeration made = context.declare_enumeration(
+        pattern.where(), pattern.name(), pattern.is_scoped(), fixed, promotion);
+    context.instantiated_from(made, pattern);
+    substitution.rename(pattern, made);
+    if (!pattern.is_defined())
+        return done;
+    if (Checked defined = DeclarationRules(context).instantiated_enumerators(
+            substitution, made, pattern);
+        !defined)
+        return defined;
+    auto of = made.enumerators().begin();
+    for (Enumerator from : pattern.enumerators()) {
+        substitution.rename(from, *of);
+        ++of;
+    }
+    return done;
+}
+
 Checked TemplateRules::defined_from(Substitution &substitution, Class pattern,
                                     Class made)
 {

@@ -77,6 +77,8 @@ bool encodable(const Context &context, Type type)
         return encodable_arguments(context, *constraint, 1);
     if (unqualified.as_template_parameter())
         return true;
+    if (unqualified.as_deduced_class())
+        return true;
     if (auto written = unqualified.as_dependent_specialization())
         return encodable_arguments(context, *written);
     if (auto name = unqualified.as_dependent_name())
@@ -119,6 +121,46 @@ static bool encodable_dependent_name(const Context &context, Type named)
     return !parts->arguments || encodable_arguments(context, *parts->arguments);
 }
 
+/* a name the mangler writes: an identifier or an operator's (a conversion
+   function's and a literal operator's are written otherwise) */
+static bool encodable_name(Name name)
+{
+    return name.is_identifier() || name.is_operator() || name.is_allocation();
+}
+
+static bool encodable_new(const Context &context, Expression e)
+{
+    NewForm form = e.new_form();
+    auto pointer = e.type().as_pointer();
+    if (!pointer || !encodable(context, e.type()) ||
+        (!form.counted && pointer->pointee().as_array()))
+        return false;
+    /* (of one that depends on nothing, the initialized object: not the
+       initializer as written) */
+    if (!form.dependent && form.written != NewInitializerForm::None)
+        return false;
+    bool all = true;
+    for (uint32_t i = e.placement_start(); i < e.operand_count(); i++) {
+        if (!form.dependent && i >= e.placement_start() + form.placement)
+            break;
+        all = all && encodable(context, e.operand(i));
+    }
+    return all;
+}
+
+/* a destructor's type, a template parameter's or a class's by its name */
+static bool encodable_destroy(const Context &context, Expression e)
+{
+    Type destroyed = e.destroyed_type();
+    if (!e.destroys_dependent() || !encodable(context, e.operand()))
+        return false;
+    if (destroyed.as_template_parameter())
+        return true;
+    /* (a qualified one is written with its qualifier, which is kept only as
+       the type) */
+    return e.destroys_virtually() && destroyed.as_class();
+}
+
 static bool encodable_requirement(const Context &context, Expression e)
 {
     switch (e.requirement_kind()) {
@@ -152,6 +194,7 @@ bool encodable(const Context &context, Expression e)
         return true;
     case ExpressionKind::Conversion:
     case ExpressionKind::LvalueToRvalue:
+    case ExpressionKind::Materialize:
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
     case ExpressionKind::Binary:
@@ -162,6 +205,8 @@ bool encodable(const Context &context, Expression e)
     case ExpressionKind::Comma:
     case ExpressionKind::Conditional:
         return encodable_operands(context, e);
+    case ExpressionKind::ValueInitialize:
+        return encodable(context, e.type());
     case ExpressionKind::Noexcept:
         return encodable(context, e.operand());
     case ExpressionKind::TypeTrait: {
@@ -180,13 +225,18 @@ bool encodable(const Context &context, Expression e)
        does not say which) */
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
-        return e.called().name().is_identifier() &&
+        if (e.written_as_operator())
+            return !e.from_rewritten_operator() &&
+                   e.called().name().operator_token() !=
+                       PreprocessingOpOrPunc::Arrow &&
+                   encodable_operands(context, e);
+        return encodable_name(e.called().name()) &&
                encodable_operands(context, e);
     case ExpressionKind::VariableTemplateId:
         return e.written_qualifier().levels != WrittenQualifier::Unnamed &&
                encodable_arguments(context, e.written_variable());
     case ExpressionKind::UnresolvedName: {
-        if (!e.unresolved_name().is_identifier() ||
+        if (!encodable_name(e.unresolved_name()) ||
             e.written_qualifier().levels == WrittenQualifier::Unnamed)
             return false;
         auto specified = e.type().as_dependent_specialization();
@@ -194,12 +244,27 @@ bool encodable(const Context &context, Expression e)
     }
     case ExpressionKind::DependentScopeName:
         return (e.written_qualifier().levels != WrittenQualifier::Unnamed ||
+                !(e.scoped_alias() == Name(0)) ||
                 starts_with_decltype(e.scoped_qualifier())) &&
                encodable(context, e.scoped_qualifier()) &&
                encodable_dependent_name(context, e.dependent_named());
     case ExpressionKind::DependentMember:
         return encodable(context, e.dependent_object()) &&
                encodable_dependent_name(context, e.dependent_named());
+    case ExpressionKind::New:
+        return encodable_new(context, e);
+    case ExpressionKind::Delete:
+        return encodable(context, e.operand());
+    case ExpressionKind::Destroy:
+        return encodable_destroy(context, e);
+    case ExpressionKind::Throw:
+        return !e.thrown() || encodable(context, *e.thrown());
+    case ExpressionKind::TypeId:
+        if (auto object = e.identified_object())
+            return encodable(context, *object);
+        return encodable(context, e.identified_type());
+    case ExpressionKind::DynamicCast:
+        return encodable(context, e.type()) && encodable(context, e.operand());
     case ExpressionKind::Requires: {
         bool all = true;
         for (Parameter parameter :
@@ -209,7 +274,9 @@ bool encodable(const Context &context, Expression e)
             all = all && encodable_requirement(context, requirement);
         return all;
     }
-    /* (a designated clause: not here yet) */
+    /* (an array's designators are kept by their values, not as written) */
+    case ExpressionKind::Designated:
+        return !e.designator().array && encodable(context, e.operand());
     case ExpressionKind::BracedList:
         return encodable_operands(context, e);
     /* (T(...), an implicit one and a list whose clauses are not the
@@ -232,6 +299,10 @@ bool encodable(const Context &context, Expression e)
         /* (Initialize is a statement's) */
         if (e.dependent_form() == DependentForm::Initialize ||
             e.dependent_form() == DependentForm::VaArg)
+            return false;
+        if (e.dependent_form() == DependentForm::Cast &&
+            static_cast<WrittenCast>(e.dependent_operator()) ==
+                WrittenCast::ConvertVector)
             return false;
         if ((e.dependent_form() == DependentForm::Cast ||
              e.dependent_form() == DependentForm::Construct) &&

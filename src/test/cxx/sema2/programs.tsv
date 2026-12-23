@@ -29,11 +29,11 @@ abi.mangle-dependent-member-template-values	compiles
 abi.mangle-expansion-in-call	compiles
 abi.mangle-fold-in-constraint	compiles
 abi.mangle-guard-inline-variable	compiles
-abi.mangle-index-pack-call	not-yet	temp.variadic
+abi.mangle-index-pack-call	compiles
 abi.mangle-inline-namespace-constraint	compiles
 abi.mangle-inline-variable-closure-argument	compiles
 abi.mangle-lambda-constraint	not-yet	temp.inst
-abi.mangle-local-enumeration	not-yet	abi:mangling-scope
+abi.mangle-local-enumeration	compiles
 abi.mangle-local-in-constructor	compiles
 abi.mangle-make-integer-seq-braced	compiles
 abi.mangle-member-of-decltype-alias	compiles
@@ -50,12 +50,12 @@ abi.mangle-requirement-template-argument	compiles
 abi.mangle-requires-decltype-parameter	compiles
 abi.mangle-requires-enumerator	compiles
 abi.mangle-requires-parameters	compiles
-abi.mangle-subscript-enumerator-qualified-cast	not-yet	abi:expressions
+abi.mangle-subscript-enumerator-qualified-cast	compiles
 abi.mangle-substituted-pack	compiles
 abi.mangle-unnamed-enumeration	compiles
 abi.mangle-unresolved-name-levels	compiles
 abi.mangle-unresolved-written-arguments	compiles
-abi.mangle.requires-class-template-member	not-yet	abi:mangle.template-arg
+abi.mangle.requires-class-template-member	compiles
 abi.mangle.requires-template-template-member	compiles
 abi.pod-tail-reused-constant	compiles
 abstract-defaulted-copy-virtual-base	compiles
@@ -467,7 +467,7 @@ class.copy.elision-template-constructor	compiles
 class.copy.elision-thrown-variable-moved	compiles
 class.copy.elision.object-keeps-its-address	compiles
 class.default.ctor-base-constructor-template-no-copy	compiles
-class.default.ctor-deleted-new-and-copy-only	not-yet	abi:expressions
+class.default.ctor-deleted-new-and-copy-only	compiles
 class.default.ctor-implicit-with-base	compiles
 class.default.ctor-none-beside-defaulted-move	compiles
 class.default.ctor-trivial-beside-template	compiles
@@ -779,7 +779,7 @@ crtp-default-member-initializer	compiles
 crtp-member-class-required-complete	compiles
 crtp-member-requires-clause	compiles
 ctad-alias-template	compiles
-ctad-constrained-guide	not-yet	abi:expressions
+ctad-constrained-guide	compiles
 ctad-constructor-template	compiles
 ctad-copy-of-prvalue	compiles
 ctad-deduction-guide	compiles
@@ -1631,7 +1631,7 @@ mangle-member-template-dependent-member	compiles
 mangle-member-template-own-value-param	compiles
 mangle-namespace-qualified-member	compiles
 mangle-pack-expansion-pattern-return-type	compiles
-mangle-parameter-in-parameter-type	not-yet	abi:mangle.function-param
+mangle-parameter-in-parameter-type	compiles
 mangle-requires-alias-argument	compiles
 mangle-requires-arithmetic	compiles
 mangle-requires-call-of-class-static-member	compiles
@@ -1765,7 +1765,7 @@ mutable-members	compiles
 namespace-declared-after-header-inline-function	compiles
 namespace-udecl-function-after-using	compiles
 namespace.memdef-friend-template-id	compiles
-namespace.qual-operator-function-call	not-yet	abi:expressions
+namespace.qual-operator-function-call	compiles
 namespace.qual-using-directive-search	compiles
 namespace.udecl-again-and-hidden	compiles
 namespace.udecl-base-assignment-from-derived-of-base	compiles
@@ -2301,7 +2301,7 @@ returns	compiles
 reversed-member-ambiguity	compiles
 review-overload-cases	compiles
 rtti-class-info	compiles
-rtti-fundamental-info	not-yet	abi:rtti-layout
+rtti-fundamental-info	compiles
 scalar-reference-from-class-with-conversion	compiles
 scoped-enum-alias	compiles
 scoped-enum-argument-integral-parameter	compiles

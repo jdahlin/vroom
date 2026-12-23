@@ -137,6 +137,78 @@ static void address_in(OwnedArray<cc::RawRelocation> &relocations,
                         .image_relative = false});
 }
 
+/*
+ * [abi:rtti]: "The C++ runtime library ... defines the type_info objects of
+ * the fundamental types and of pointers (and pointers to const) to them";
+ * [impl.clang] the translation unit that defines the key function of
+ * __cxxabiv1::__fundamental_type_info (its destructor) emits them, strong
+ * and with the default visibility: _ZTI T, _ZTS T for T, PT and PKT, by
+ * the types' Itanium codes (clang's EmitFundamentalRTTIDescriptors).
+ */
+void Lowering::fundamental_type_infos()
+{
+    static constexpr std::array<const char *, 25> codes = {
+        {"Dn", "v", "b", "w", "c",  "a", "h", "s", "t", "i",  "j",  "l", "m",
+         "x",  "y", "n", "o", "Dh", "f", "d", "e", "g", "Du", "Ds", "Di"}};
+    static constexpr std::array<const char *, 3> forms = {{"", "P", "PK"}};
+    for (const char *code : codes) {
+        Optional<Symbol> plain;
+        for (const char *form : forms) {
+            OwnedBuffer text;
+            common::buffer_string_append(text.get(), form);
+            common::buffer_string_append(text.get(), code);
+            OwnedBuffer name;
+            common::buffer_string_append(name.get(), "_ZTS");
+            common::buffer_string_append(name.get(), text.data());
+            OwnedArray<uint8_t> characters;
+            for (size_t i = 0; i < text.size(); i++)
+                characters.append(static_cast<uint8_t>(text.data()[i]));
+            characters.append(0);
+            Symbol spelled = back_end.defined_data(
+                name.data(), name.size(), characters.data(), characters.size(),
+                1, {}, ObjectLinkage::External);
+            give_visibility(spelled, SymbolVisibility::Default);
+            /* (a pointer's: its flags, 1 of a const pointee, and the
+               pointee's object) */
+            const char *kind = "_ZTVN10__cxxabiv123__fundamental_type_infoE";
+            uint32_t size = 16;
+            if (plain) {
+                kind = "_ZTVN10__cxxabiv119__pointer_type_infoE";
+                size = 32;
+            }
+            OwnedArray<uint8_t> bytes;
+            bytes.resize_zeroed(size);
+            OwnedArray<cc::RawRelocation> relocations;
+            address_in(relocations, 0, runtime_table(kind), 16);
+            address_in(relocations, 8, spelled, 0);
+            if (plain) {
+                bytes[16] = static_cast<uint8_t>(form == forms[2]);
+                address_in(relocations, 24, *plain, 0);
+            }
+            OwnedBuffer symbol;
+            common::buffer_string_append(symbol.get(), "_ZTI");
+            common::buffer_string_append(symbol.get(), text.data());
+            Symbol made = back_end.defined_data(
+                symbol.data(), symbol.size(), bytes.data(), size, 8,
+                {relocations.data(), relocations.size()},
+                ObjectLinkage::External);
+            give_visibility(made, SymbolVisibility::Default);
+            if (!plain)
+                plain = made;
+        }
+    }
+}
+
+Symbol Lowering::runtime_table(const char *kind)
+{
+    for (const RuntimeSymbol &made : runtime_symbols)
+        if (!strcmp(made.name, kind))
+            return made.symbol;
+    Symbol made = back_end.declared_bytes(kind, strlen(kind), 8, 8);
+    runtime_symbols.append({.name = kind, .symbol = made});
+    return made;
+}
+
 Symbol Lowering::type_info_object(Type type, const char *kind, uint32_t flags,
                                   Optional<Symbol> pointee,
                                   Optional<Symbol> member_of, bool internal)
@@ -162,14 +234,7 @@ Symbol Lowering::type_info_object(Type type, const char *kind, uint32_t flags,
                               characters.size(), 1, {}, linkage);
     if (linkage != ObjectLinkage::Internal)
         type_symbol_visibility(spelled, type);
-    Optional<Symbol> table;
-    for (const RuntimeSymbol &made : runtime_symbols)
-        if (!strcmp(made.name, kind))
-            table = made.symbol;
-    if (!table) {
-        table = back_end.declared_bytes(kind, strlen(kind), 8, 8);
-        runtime_symbols.append({.name = kind, .symbol = *table});
-    }
+    Symbol table = runtime_table(kind);
     uint32_t size = 16;
     if (pointee)
         size = 32;
@@ -179,7 +244,7 @@ Symbol Lowering::type_info_object(Type type, const char *kind, uint32_t flags,
     bytes.resize_zeroed(size);
     OwnedArray<cc::RawRelocation> relocations;
     /* (a virtual table's address point) */
-    address_in(relocations, 0, *table, 16);
+    address_in(relocations, 0, table, 16);
     address_in(relocations, 8, spelled, 0);
     if (pointee) {
         bytes[16] = static_cast<uint8_t>(flags);

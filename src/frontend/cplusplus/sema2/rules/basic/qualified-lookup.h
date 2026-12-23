@@ -113,6 +113,9 @@ struct Qualifier {
     Optional<Type> dependent;
     /* the names written before the dependent type */
     WrittenQualifier written;
+    /* the typedef-name of a dependent type that alone names it, else
+       Name(0) */
+    Name alias{0};
 };
 /* (`declarator`: a declarator-id's, whose nested classes are named as in
    the member declared, [class.access]/6) */

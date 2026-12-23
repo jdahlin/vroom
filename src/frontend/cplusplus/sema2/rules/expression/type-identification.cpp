@@ -88,8 +88,7 @@ Analysed<Expression> ExpressionRules::typeid_value(Location at, Type type,
     /* /2: the dynamic type of a glvalue of polymorphic class type */
     bool dynamic =
         operand && c && c->is_polymorphic() && !operand->is_prvalue();
-    if (!dynamic)
-        operand = none_value;
+    /* (kept when not: a symbol writes the operand, [abi:expressions]) */
     return new (context) TypeIdentity(at, result, type, operand, dynamic);
 }
 

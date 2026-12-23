@@ -299,6 +299,15 @@ ITANIUM_TERMINAL(FMemberLikeFriend, "F")
  * requirement, so of a subobject (clang's spelling of each).
  */
 ITANIUM_TERMINAL(DcDynamicCast, "dc")
+/* a throw-expression, a rethrow, typeid of a type and of an expression, a
+   destructor's name */
+ITANIUM_TERMINAL(TwThrow, "tw")
+ITANIUM_TERMINAL(TrRethrow, "tr")
+ITANIUM_TERMINAL(TiTypeidType, "ti")
+ITANIUM_TERMINAL(TeTypeidExpression, "te")
+ITANIUM_TERMINAL(DnDestructorName, "dn")
+/* a designated member of a braced list */
+ITANIUM_TERMINAL(DiDesignatedMember, "di")
 ITANIUM_TERMINAL(ScStaticCast, "sc")
 ITANIUM_TERMINAL(CcConstCast, "cc")
 ITANIUM_TERMINAL(RcReinterpretCast, "rc")

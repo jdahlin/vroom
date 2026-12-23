@@ -172,7 +172,8 @@ bool ExpressionRules::waits_for_instantiation(
 {
     bool decides = false;
     for (Expression argument : arguments)
-        decides = decides || argument.is_type_dependent();
+        decides = decides || argument.is_type_dependent() ||
+                  of_template_block(argument.type());
     for (Declaration d : found)
         if (auto f = d.as_function())
             decides =
@@ -180,6 +181,15 @@ bool ExpressionRules::waits_for_instantiation(
                 ((f->has_undeduced_return() || f->trailing_requires_clause()) &&
                  f->is_templated());
     return decides;
+}
+
+/* [temp.dep.type]/9: an enumeration of a template's block, another type in
+   each instantiation */
+bool ExpressionRules::of_template_block(Type type)
+{
+    auto enumeration = type.as_enumeration();
+    return enumeration && enumeration->scope().is_block() &&
+           enumeration->is_pattern();
 }
 
 /* whether a lookup found one function alone, a non-static member */
@@ -1250,7 +1260,8 @@ Analysed<Expression> ExpressionRules::member_function_call(
         bool plain = object.kind() == ExpressionKind::Name ||
                      (object.kind() == ExpressionKind::Indirection &&
                       object.operand().kind() == ExpressionKind::This);
-        Expression call = new (context) CallExpression(place, *best, converted);
+        Expression call = new (context)
+            CallExpression(place, *best, converted, false, qualified);
         if (best->constexpr_kind() == ConstexprKind::Consteval) {
             auto constant =
                 ConstantExpressionRules(context).immediate(place, call, *best);

@@ -179,6 +179,7 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
     Optional<QualifiedRegion> region;
     Optional<Type> dependent;
     WrittenQualifier before{.levels = 0, .global = parts.global};
+    Name alias{0};
     if (parts.global)
         region = QualifiedRegion::global(context.global_scope());
     for (SyntaxElement component : names) {
@@ -324,6 +325,8 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
             aliased && aliased->is_dependent()) {
             dependent = *aliased;
             before.levels = WrittenQualifier::Unnamed;
+            if (names.size() == 1 && !parts.global)
+                alias = context.name(component);
             continue;
         }
         /* [temp.names]: a template is named with its arguments.  [impl.sema2]:
@@ -376,8 +379,10 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                     return made.failure();
     }
     /* (a nested-name-specifier is :: or names one at least) */
-    return Qualifier{
-        .region = region, .dependent = dependent, .written = before};
+    return Qualifier{.region = region,
+                     .dependent = dependent,
+                     .written = before,
+                     .alias = alias};
 }
 
 Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,

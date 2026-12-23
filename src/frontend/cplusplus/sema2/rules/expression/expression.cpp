@@ -636,8 +636,8 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
             *named->dependent, parts);
         if (!member)
             return member.failure();
-        return new (context)
-            DependentScopeNameNode(parts.name, *member, named->written);
+        return new (context) DependentScopeNameNode(
+            parts.name, *member, named->written, named->alias);
     }
     /* [temp.names]/1: N::v<A>, a variable template of a namespace */
     SyntaxElement identifier = written.identifier();
@@ -668,8 +668,8 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
                 Type::of_class(*named->region->owner()->as_class()), parts);
             if (!member)
                 return member.failure();
-            return new (context)
-                DependentScopeNameNode(parts.name, *member, named->written);
+            return new (context) DependentScopeNameNode(
+                parts.name, *member, named->written, named->alias);
         }
         if (found->empty())
             return not_found_in(context, template_name, *named->region,
@@ -697,7 +697,7 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
             identifier,
             context.dependent_name_type(
                 Type::of_class(*region->owner()->as_class()), name),
-            named->written);
+            named->written, named->alias);
     if (found->empty())
         return not_found_in(context, identifier, *region, "member");
     if (Checked checked =

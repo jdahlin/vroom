@@ -325,6 +325,13 @@ Type Expression::scoped_qualifier() const
     return dependent_named().as_dependent_name()->qualifier;
 }
 
+Name Expression::scoped_alias() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::DependentScopeName)
+        .scoped.alias;
+}
+
 Type Expression::written_variable_type() const
 {
     return Type::bound(*home, home->expressions[slot]
@@ -711,6 +718,16 @@ bool Expression::involves_template_parameter() const
     for (Expression e : operands())
         any = any || e.involves_template_parameter();
     return any;
+}
+
+bool Expression::written_as_operator() const
+{
+    return home->expressions[slot].operator_syntax;
+}
+
+bool Expression::from_rewritten_operator() const
+{
+    return home->expressions[slot].rewritten_operator;
 }
 
 bool Expression::is_qualified_call() const

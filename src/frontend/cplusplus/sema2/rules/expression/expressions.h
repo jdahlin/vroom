@@ -204,6 +204,7 @@ class ExpressionRules
     }
     /* [temp.dep.type]/1: the class of the current instantiation, which is
        dependent, by its place in its template's parameters */
+    static bool of_template_block(Type type);
     static bool of_current_instantiation(Type type);
     Analysed<Expression> implicit_conversion_call(
         PostfixOperationCall written, ConversionFunctionId conversion,
@@ -489,10 +490,10 @@ class ExpressionRules
     Checked consider_member_operators(OverloadResolution &resolution,
                                       OperatorForm form,
                                       const OperandOrder &operands);
-    Analysed<Expression>
-    operator_call(Location at, Function f,
-                  const ScratchFrame<Expression> &operands,
-                  const ScratchFrame<ConversionSequence> &sequences);
+    Analysed<Expression> as_operator(Analysed<Expression> call);
+    Analysed<Expression> operator_call(
+        Location at, Function f, const ScratchFrame<Expression> &operands,
+        const ScratchFrame<ConversionSequence> &sequences, bool rewritten);
     Analysed<Expression> rewritten_comparison(Location at,
                                               PreprocessingOpOrPunc op,
                                               Candidate chosen,

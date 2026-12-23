@@ -515,7 +515,8 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
         operands.set(0, *right);
         operands.set(1, left);
     }
-    auto called = operator_call(at, chosen.function, operands, sequences);
+    auto called = operator_call(at, chosen.function, operands, sequences,
+                                chosen.rewritten || chosen.reversed);
     if (!called)
         return called.failure();
     if (!chosen.rewritten)
@@ -530,7 +531,7 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
    conversions are `sequences` */
 Analysed<Expression> ExpressionRules::operator_call(
     Location at, Function f, const ScratchFrame<Expression> &operands,
-    const ScratchFrame<ConversionSequence> &sequences)
+    const ScratchFrame<ConversionSequence> &sequences, bool rewritten)
 {
     ScratchFrame<Type> parameters(context.scratch);
     for (Parameter parameter : f.parameters())
@@ -581,6 +582,7 @@ Analysed<Expression> ExpressionRules::operator_call(
         call =
             Expression(new (context) CallExpression(at, f, converted, assigns));
     }
+    context.mark_operator_syntax(*call, rewritten);
     /* [expr.const]/13: an overloaded operator's call may be immediate */
     if (f.constexpr_kind() != ConstexprKind::Consteval)
         return *call;

@@ -109,7 +109,11 @@ class Mangler
                                  Optional<Function> inheriting = {});
     /* [impl.clang]: a function's trailing requires-clause, Q <expression>
        after its type */
-    void requires_clause(Optional<Expression> trailing);
+    void requires_clause(Optional<Expression> trailing, Function of);
+    /* [impl.clang]: in the requires-clause of a member of a class template's
+       specialization, a call of a member template of the class, written by
+       name and template-arguments as in the template (false: not one) */
+    bool member_template_call(Expression e);
     /* (`constrained`: a function template's, its parameters'
        type-constraints and its requires-clause written too; `from`: the
        arguments before it left out) */
@@ -178,6 +182,7 @@ class Mangler
     void qualifier_levels(Scope region, uint8_t levels);
     void member_access(Expression object, Name name, bool arrow);
     void member_object(Expression object, bool arrow);
+    bool parameter_qualifier(Type qualifier);
     /* a DependentMember: [sr <qualifier> E] <base-unresolved-name> */
     void dependent_member_access(Expression member);
     /* a DependentName's <base-unresolved-name> [<template-args>] */
@@ -185,6 +190,15 @@ class Mangler
     void dependent(Expression e);
     void fold(Expression e);
     void written_cast(WrittenCast written, Type to);
+    void operator_expression(Expression call);
+    static itanium::OperatorName allocation_name(Name name);
+    void later_arguments(Expression call, uint32_t from);
+    void new_operation(Expression e);
+    void delete_operation(Expression e);
+    void destroy_operation(Expression e);
+    bool single_function_reference(Expression unresolved);
+    bool single_function_member(Expression scoped);
+    bool builtin_reference(Expression unresolved);
     void requires_expression(Expression e);
     void measured(Expression e);
     void decltype_type(Expression operand);
@@ -196,6 +210,7 @@ class Mangler
     /* the function template whose signature is written, whether one of its
        parameters' types is, and the function types around */
     Optional<Function> signature_of;
+    Optional<Template> signature_template;
     bool in_parameters = false;
     uint32_t prototypes = 0;
     /* [impl.clang]: clang's enable_if */
@@ -292,6 +307,8 @@ class Mangler
     OwnedArray<Candidate> candidates;
     /* same_encoding's: no <substitution> is written */
     bool in_full = false;
+    /* the class of the member whose requires-clause is written */
+    Optional<Class> clause_class;
     /* the function whose enable_if is written */
     Optional<Function> condition_of;
 };

@@ -419,7 +419,7 @@ void Lowering::number_closures(Function f)
         if (within != f && !SourceReader::precedes(early.at, f.where()))
             return;
         if (!Context::closure_numbered(closure))
-            (void)context.unit_closure_number(closure);
+            (void)unit_local_number(context, closure.type());
     }
 }
 
@@ -522,9 +522,9 @@ void Lowering::function(Function f, Optional<Symbol> as)
             define_tables(*of);
         /* [abi:rtti-layout]: with this one come the type_infos of the
            fundamental types */
-        if (key && *key == f && of->is_fundamental_type_info())
-            refuse(f.where(), "abi:rtti-layout",
-                   "the run-time library's fundamental type_info objects");
+        if (key && *key == f && of->is_fundamental_type_info() &&
+            back_end.rtti())
+            fundamental_type_infos();
     }
     /* (an object returned in registers that has a destructor: the variable
        returned is made where they are loaded from, not copied) */

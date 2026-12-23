@@ -892,6 +892,11 @@ class Context : public Diagnostics
        first.  A mark is where an instantiation's start, released when it
        ends (instantiations nest) */
     /* [expr.sub]/1: `subscript`, just made, has an array operand */
+    void mark_operator_syntax(Expression call, bool rewritten)
+    {
+        storage.expressions[call.index()].operator_syntax = true;
+        storage.expressions[call.index()].rewritten_operator = rewritten;
+    }
     void mark_array_element(Expression subscript)
     {
         storage.expressions[subscript.index()].array_element = true;
@@ -947,10 +952,12 @@ class Context : public Diagnostics
     void redeclare_template(Template declared,
                             const ScratchFrame<TemplateParameter> &parameters,
                             bool definition);
-    /* [impl.clang]: the number of an unnamed class or enumeration of a
-       namespace among those a symbol names, in the order they are asked
-       for ($_0, $_1, ...) */
+    /* [impl.clang]: the number of an unnamed class, enumeration or closure
+       type among all those a symbol names, in the order they are asked for
+       ($_0, $_1, ...) */
     uint32_t unit_number(Declaration unnamed) const;
+    /* ... and among those of its function, one of them */
+    uint32_t unit_number_in_function(Declaration unnamed) const;
     /* [class.local], [dcl.enum]: a declaration of a class or enumeration of
        a block */
     struct BlockType {
@@ -1308,16 +1315,6 @@ class Context : public Diagnostics
     /* [abi:closure-types]: whether its name is by its place and signature
        (else it is unique to the translation unit) */
     static bool closure_numbered(Closure closure);
-    /* ... else its number in the unit, taken when first asked */
-    uint32_t unit_closure_number(Closure closure) const;
-    struct UnitNumbers {
-        /* its own, 1 the first (0: not named yet); of the first closure of
-           a function, how many of the function's have one */
-        uint32_t number, counted;
-    };
-    /* (by closure; the back end's, asked of a finished analysis) */
-    mutable Table<ClosureIndex, UnitNumbers> closure_numbers;
-    mutable uint32_t namespace_closures = 0;
     /* [impl.clang]: the generic lambda's call operator that a call at `at`
        instantiates at once is named there, before the function the call is
        in */

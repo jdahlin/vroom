@@ -386,6 +386,7 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
     Expression pointer = new (context) AddressOf(object.where(), object);
     Expression call = new (context)
         MemberCall(at, *best, pointer, converted, qualified, true);
+    context.mark_operator_syntax(call, false);
     if (best->constexpr_kind() != ConstexprKind::Consteval)
         return call;
     return ConstantExpressionRules(context).immediate(at, call, *best);

@@ -1345,6 +1345,11 @@ class Lowering
     Symbol runtime_function(const char *name);
     /* [abi:rtti-layout]: the std::type_info object of `type` */
     Symbol type_info(Type type);
+    /* [abi:rtti-emission]: the objects of the fundamental types and of the
+       pointers to them, which the run-time library's unit defines */
+    void fundamental_type_infos();
+    /* the run-time library's virtual table `kind` */
+    Symbol runtime_table(const char *kind);
     /* ... of `size` bytes: the virtual table of its class `kind`, its name,
        and of a pointer's `flags` and the pointee's object */
     Symbol type_info_object(Type type, const char *kind, uint32_t flags,

@@ -271,7 +271,7 @@ SemaCXX/co_await-range-for.cpp	not-parsed
 SemaCXX/compare-function-pointer.cpp	agree
 SemaCXX/concept-crash-on-diagnostic.cpp	not-yet	dcl.pre
 SemaCXX/concept-fatal-error.cpp	not-yet	dcl.pre
-SemaCXX/concepts-subsumption.cpp	not-yet	abi:mangle.template-arg
+SemaCXX/concepts-subsumption.cpp	not-yet	temp.over.link
 SemaCXX/constant-expression-cxx11.cpp	not-yet	expr.const
 SemaCXX/constant-expression-cxx14.cpp	not-parsed
 SemaCXX/constant-expression-cxx2a.cpp	not-yet	expr.const

@@ -467,9 +467,10 @@ Expression TemplateRules::argument_expression(const TemplateArgument &argument,
         Expression name = new (context) FunctionName(at, *function);
         if (reference)
             return name;
-        Type pointer = context.pointer_to(name.type());
-        Expression decayed = new (context) ConversionExpression(
-            name, pointer, ConversionKind::FunctionToPointer);
+        /* ([impl.clang]: of a pointer parameter, &f, as a symbol writes
+           it) */
+        Expression decayed = new (context) AddressOf(at, name);
+        Type pointer = decayed.type();
         if (pointer == type)
             return decayed;
         return new (context) ConversionExpression(

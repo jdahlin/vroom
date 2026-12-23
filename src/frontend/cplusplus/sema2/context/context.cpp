@@ -1688,6 +1688,17 @@ uint32_t Context::unit_number(Declaration unnamed) const
     return number;
 }
 
+uint32_t Context::unit_number_in_function(Declaration unnamed) const
+{
+    uint32_t number = 0;
+    auto function = unnamed.scope().function();
+    for (uint32_t i = 0; i < unit_number(unnamed); i++)
+        if (Declaration(storage, unit_numbers[i]).scope().function() ==
+            function)
+            number++;
+    return number;
+}
+
 static Type ultimate_element(Type type)
 {
     while (auto array = type.as_array())

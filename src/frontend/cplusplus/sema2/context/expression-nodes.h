@@ -537,12 +537,14 @@ struct CallExpression : ExpressionNode {
     template <class At>
     CallExpression(At at, Function function,
                    const ScratchFrame<Expression> &arguments,
-                   bool assignment = false)
+                   bool assignment = false, bool qualified = false)
         : ExpressionNode(at, function.return_type(), ValueCategory::Prvalue,
                          ExpressionKind::Call,
                          {.call = {.function = function.index()}})
     {
         returns(function.return_type());
+        /* (a static member's: named by a qualified-id) */
+        record.qualified_call = qualified;
         record.right_first = assignment;
         record.payload.call.arguments = made_in().listed(arguments.span());
     }
@@ -1100,11 +1102,13 @@ struct DependentMemberNode : ExpressionNode {
    at instantiation (`named` a DependentName type) */
 struct DependentScopeNameNode : ExpressionNode {
     template <class At>
-    DependentScopeNameNode(At at, Type named, WrittenQualifier written)
-        : ExpressionNode(
-              at, Type::placeholder(), ValueCategory::Lvalue,
-              ExpressionKind::DependentScopeName,
-              {.scoped = {.named = named.stored(), .written = written}})
+    DependentScopeNameNode(At at, Type named, WrittenQualifier written,
+                           Name alias = Name(0))
+        : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
+                         ExpressionKind::DependentScopeName,
+                         {.scoped = {.named = named.stored(),
+                                     .written = written,
+                                     .alias = alias}})
     {
         typed(made_in().dependent_type());
     }

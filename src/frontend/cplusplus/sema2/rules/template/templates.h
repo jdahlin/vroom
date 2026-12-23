@@ -411,6 +411,9 @@ class TemplateRules
     /* [class.local]: the class of an instantiation's body made from
        `pattern`, one of its template's */
     Analysed<Class> local_class(Substitution &substitution, Class pattern);
+    /* [temp.dep.type]/9: an enumeration of a template's body, another type in
+       each instantiation, made again when the instantiation names it */
+    Checked local_enumeration(Substitution &substitution, Enumeration pattern);
     /* the member template of the class template `of`, a member template
        of a specialization, is instantiated from (else `of`): its
        constraints and partial specializations are that one's */

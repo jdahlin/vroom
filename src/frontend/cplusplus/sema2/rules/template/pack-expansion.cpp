@@ -47,7 +47,9 @@ Substitution::expansion(const UnexpandedPacks &named)
                 !bound)
                 return bound.failure();
             auto variables = variables_of(*pack.variable);
-            if (!variables) {
+            /* (a member template's own, declared again, is a pack still) */
+            if (!variables || (variables->count == 1 &&
+                               names_pack(pack_variables[variables->first]))) {
                 kept = true;
                 continue;
             }

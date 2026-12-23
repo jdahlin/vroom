@@ -198,11 +198,15 @@ current; it is where work resumes.
     (`dcl.spec.auto.postponed-hidden-friend-multi`); a redeclaration whose
     return type is a dependent expression ([temp.over.link]); a signature
     with some dependent expressions ([abi:expressions], four programs).
-- **Wrong symbols** (compile, `sema2-run -O0`, seven `abi.mangle-*`-like
-  programs): an alias template written in a signature's expression is
-  expanded; a qualifier's template-id that substitution made a class loses
-  the levels and `E` it was written with (`sr5checkIilE`, clang
-  `sr5checkIilEE`).
+- **Wrong symbols** (compile, `sema2-run -O0`, 28 programs after R18): an
+  alias template written in a signature's expression or qualifier is
+  expanded (the model keeps no template-id of an alias there); a constrained
+  friend of a class template is written with other levels; closures of
+  default arguments and variable templates have other contexts; a lambda's
+  pack beside an outer one; the rest are no mangling (comdat, visibility,
+  functions and initializers clang folds or emits elsewhere).  Also, in no
+  test: a qualified-id of a static member template's call in a
+  requires-clause, and a consteval call that is folded there.
 - **Open dependencies**:
   - parser: `T::T z = x;` as a statement is kept as tokens (ill-formed).
   - codegen: an explicit instantiation's constructors and destructors are
@@ -267,7 +271,7 @@ A package is done when its programs are `compiles` in `programs.tsv`, pass
 | R15 | Names and declarations | using-declarations of enumerators, operators and allocation functions, a function template beside a class of its name, qualified enum-head-names and elaborated types, members of inline namespaces, kept tokens | 13 | 13 |
 | R16 | Placeholders and explicit specializations | constrained placeholder types, trailing return types of aliases, specializations of constructors and members, in a class template | 9 | 9 |
 | R17 | Templates | local statics as template arguments, packs in non-type parameters, variadic conversion functions, constraints' substitution, friends' access, `_BitInt` widths | 12 | 12 |
-| R18 | Mangling | dependent expressions in signatures and constraints, parameters of function types, local classes of templates, the run-time library's `type_info` | 9 | |
+| R18 | Mangling | dependent expressions in signatures and constraints, parameters of function types, local classes of templates, the run-time library's `type_info` | 9 | 9 |
 | R19 | Lambdas and expressions | captures of a generic lambda's instantiation, static and constrained lambdas, class operands of assignment and `->*`, `void *` arithmetic, casts to references, subscripts, literal operators, the address of an rvalue | 14 | |
 | R20 | What is left | pack indexing, block pointers, `#pragma pack` of polymorphic classes, `try` without exceptions, computed gotos past destructors | 6 | |
 
@@ -413,6 +417,12 @@ Their programs:
   `vir-direct-constant-goto`
 
 Left by the packages (refused):
+
+- R18: a non-dependent `C(x)` or `new T(x)` of a dependent context's
+  signature (the model keeps no written form of them); what clang cannot
+  mangle (`offsetof`, `__builtin_bit_cast`, `__builtin_choose_expr`,
+  `__builtin_convertvector`); array designators, an overloaded `->` and a
+  rewritten operator call in a signature.
 
 - R16: an explicit specialization in a class template that is no function
   definition, depends on the class's parameters in its signature or is

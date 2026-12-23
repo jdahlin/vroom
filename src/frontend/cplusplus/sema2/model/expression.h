@@ -781,8 +781,10 @@ class Expression : public Handle<ExpressionIndex>
     Declaration overload(uint32_t i) const;
     Optional<SpecializationIndex> overload_arguments() const;
     bool overload_address() const;
-    /* a DependentScopeName's nested-name-specifier's type */
+    /* a DependentScopeName's nested-name-specifier's type, and the
+       typedef-name that alone names it, else Name(0) */
     Type scoped_qualifier() const;
+    Name scoped_alias() const;
     /* a VariableTemplateId's template and arguments, as written */
     SpecializationIndex written_variable() const;
     Type written_variable_type() const;
@@ -846,6 +848,10 @@ class Expression : public Handle<ExpressionIndex>
     bool is_qualified_call() const;
     /* [expr.sub]/1: an Indirection that is a subscript of an array */
     bool is_array_element() const;
+    /* Call, MemberCall: an operator function's, written with the operator;
+       of a rewritten or reversed candidate */
+    bool written_as_operator() const;
+    bool from_rewritten_operator() const;
     /* an Aggregate's: initialized from parentheses */
     bool from_parentheses() const;
     /* [expr.call]/1: the prvalue of function pointer type an IndirectCall
