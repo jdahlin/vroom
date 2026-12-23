@@ -12,6 +12,7 @@
 #include <unistd.h>
 #include "common/attributes.h"
 #include "common/cmdlib.h"
+#include "frontend/cplusplus/compile.h"
 #include "driver/options-help.h"
 #include "driver-internal.h"
 
@@ -47,118 +48,152 @@ enum class StoreKind : uint8_t {
 using OptionHandler = bool (*)(Job *job, const char *arg, const char *val);
 
 struct OptionDef {
-    OptionGroup group;
-    const char *spelling;
-    const char *metavar;
-    const char *description; /* nullptr: alias/negation omitted from --help */
-    bool hidden;
-    ArgKind arg;
-    StoreKind store;
-    int Job::*int_field;
-    const char *Job::*str_field;
-    int value;
-    OptionHandler handler;
+    OptionGroup group{};
+    const char *spelling{};
+    const char *metavar{};
+    const char *description{}; /* nullptr: alias/negation omitted from --help */
+    bool hidden{};
+    ArgKind arg{};
+    StoreKind store{};
+    int Job::*int_field{};
+    const char *Job::*str_field{};
+    int value{};
+    OptionHandler handler{};
 };
 
 /* Helper constructors so every table row is concise and readable. */
 constexpr OptionDef opt_flag(OptionGroup g, const char *s, const char *desc,
                              int Job::*f, int v, bool hidden = false)
 {
-    return {
-        g, s,       nullptr, desc,   hidden, ArgKind::Flag, StoreKind::SetInt,
-        f, nullptr, v,       nullptr};
+    return {.group = g,
+            .spelling = s,
+            .description = desc,
+            .hidden = hidden,
+            .arg = ArgKind::Flag,
+            .store = StoreKind::SetInt,
+            .int_field = f,
+            .value = v};
 }
 
 constexpr OptionDef opt_bitor(OptionGroup g, const char *s, const char *desc,
                               int Job::*f, int mask, bool hidden = false)
 {
-    return {
-        g, s,       nullptr, desc,   hidden, ArgKind::Flag, StoreKind::BitOr,
-        f, nullptr, mask,    nullptr};
+    return {.group = g,
+            .spelling = s,
+            .description = desc,
+            .hidden = hidden,
+            .arg = ArgKind::Flag,
+            .store = StoreKind::BitOr,
+            .int_field = f,
+            .value = mask};
 }
 
 constexpr OptionDef opt_bitclr(OptionGroup g, const char *s, const char *desc,
                                int Job::*f, int mask, bool hidden = false)
 {
-    return {
-        g, s,       nullptr, desc,   hidden, ArgKind::Flag, StoreKind::BitClear,
-        f, nullptr, mask,    nullptr};
+    return {.group = g,
+            .spelling = s,
+            .description = desc,
+            .hidden = hidden,
+            .arg = ArgKind::Flag,
+            .store = StoreKind::BitClear,
+            .int_field = f,
+            .value = mask};
 }
 
 constexpr OptionDef opt_str(OptionGroup g, const char *s, const char *mv,
                             const char *desc, ArgKind ak, const char *Job::*f,
                             bool hidden = false)
 {
-    return {g,       s, mv, desc,   hidden, ak, StoreKind::SetStr,
-            nullptr, f, 0,  nullptr};
+    return {.group = g,
+            .spelling = s,
+            .metavar = mv,
+            .description = desc,
+            .hidden = hidden,
+            .arg = ak,
+            .store = StoreKind::SetStr,
+            .str_field = f};
 }
 
 constexpr OptionDef opt_atoi(OptionGroup g, const char *s, const char *mv,
                              const char *desc, int Job::*f, bool hidden = false)
 {
-    return {g, s,       mv, desc,   hidden, ArgKind::Equals, StoreKind::SetAtoi,
-            f, nullptr, 0,  nullptr};
+    return {.group = g,
+            .spelling = s,
+            .metavar = mv,
+            .description = desc,
+            .hidden = hidden,
+            .arg = ArgKind::Equals,
+            .store = StoreKind::SetAtoi,
+            .int_field = f};
 }
 
 constexpr OptionDef opt_limit(OptionGroup g, const char *s, const char *mv,
                               const char *desc, int Job::*f,
                               bool hidden = false)
 {
-    return {
-        g, s,       mv, desc,   hidden, ArgKind::Equals, StoreKind::SetLimit,
-        f, nullptr, 0,  nullptr};
+    return {.group = g,
+            .spelling = s,
+            .metavar = mv,
+            .description = desc,
+            .hidden = hidden,
+            .arg = ArgKind::Equals,
+            .store = StoreKind::SetLimit,
+            .int_field = f};
 }
 
 constexpr OptionDef opt_fn(OptionGroup g, const char *s, const char *mv,
                            const char *desc, ArgKind ak, OptionHandler fn,
                            bool hidden = false)
 {
-    return {g,       s,       mv, desc, hidden, ak, StoreKind::Handler,
-            nullptr, nullptr, 0,  fn};
+    return {.group = g,
+            .spelling = s,
+            .metavar = mv,
+            .description = desc,
+            .hidden = hidden,
+            .arg = ak,
+            .store = StoreKind::Handler,
+            .handler = fn};
 }
 
 constexpr OptionDef opt_ignore(OptionGroup g, const char *s,
                                ArgKind ak = ArgKind::Flag)
 {
-    return {g,       s,       nullptr, nullptr, true, ak, StoreKind::None,
-            nullptr, nullptr, 0,       nullptr};
+    return {.group = g,
+            .spelling = s,
+            .hidden = true,
+            .arg = ak,
+            .store = StoreKind::None};
 }
 
 constexpr OptionDef opt_unsupported(const char *s)
 {
-    return {OptionGroup::Preprocessor,
-            s,
-            nullptr,
-            nullptr,
-            true,
-            ArgKind::Flag,
-            StoreKind::Unsupported,
-            nullptr,
-            nullptr,
-            0,
-            nullptr};
+    return {.group = OptionGroup::Preprocessor,
+            .spelling = s,
+            .hidden = true,
+            .arg = ArgKind::Flag,
+            .store = StoreKind::Unsupported};
 }
 
 constexpr OptionDef opt_gcc_only(const char *s, ArgKind ak = ArgKind::Flag)
 {
-    return {OptionGroup::Target,    s,       nullptr, nullptr, true,   ak,
-            StoreKind::RejectedGcc, nullptr, nullptr, 0,       nullptr};
+    return {.group = OptionGroup::Target,
+            .spelling = s,
+            .hidden = true,
+            .arg = ak,
+            .store = StoreKind::RejectedGcc};
 }
 
 constexpr OptionDef opt_help(OptionGroup g, const char *s, const char *mv,
                              const char *desc, bool hidden = false)
 {
-    return {g,
-            s,
-            mv,
-            desc,
-            hidden,
-            ArgKind::HelpOnly,
-            StoreKind::None,
-            nullptr,
-            nullptr,
-            0,
-            nullptr};
+    return {.group = g,
+            .spelling = s,
+            .metavar = mv,
+            .description = desc,
+            .hidden = hidden,
+            .arg = ArgKind::HelpOnly,
+            .store = StoreKind::None};
 }
 
 /* -------------------------------------------------------------------------
@@ -206,7 +241,7 @@ bool handle_language_x(Job *job, const char *, const char *lang)
         if (!job->cxx_given)
             job->cxx = 0;
     }
-    job->raw_assembler = !strcmp(lang, "assembler") ? 1 : 0;
+    job->raw_assembler = static_cast<int>(!strcmp(lang, "assembler"));
     job->language_given = strcmp(lang, "none") != 0;
     return true;
 }
@@ -220,18 +255,22 @@ bool handle_emit_pch(Job *job, const char *, const char *)
 
 bool handle_wp_depfile(Job *job, const char *a, const char *)
 {
-    job->dependency_file_mode = (a[6] == 'M') ? 2 : 1;
+    job->dependency_file_mode = 1;
+    if (a[6] == 'M')
+        job->dependency_file_mode = 2;
     job->depfile = strchr(a + 4, ',') + 1;
     return true;
 }
 
 bool handle_dep_target(Job *job, const char *a, const char *t)
 {
-    static thread_local char q[4096];
-    size_t k = job->dependency_target ? strlen(q) : 0;
-    if (k && k + 1 < sizeof(q))
+    static thread_local std::array<char, 4096> q;
+    size_t k = 0;
+    if (job->dependency_target)
+        k = strlen(q.data());
+    if (k && k + 1 < q.size())
         q[k++] = ' ';
-    for (; *t && k + 3 < sizeof(q); t++) {
+    for (; *t && k + 3 < q.size(); t++) {
         if (a[2] == 'Q' && *t == '$')
             q[k++] = '$';
         else if (a[2] == 'Q' && (*t == ' ' || *t == '\t' || *t == '#'))
@@ -239,7 +278,7 @@ bool handle_dep_target(Job *job, const char *a, const char *t)
         q[k++] = *t;
     }
     q[k] = 0;
-    job->dependency_target = q;
+    job->dependency_target = q.data();
     return true;
 }
 
@@ -320,21 +359,42 @@ bool handle_macro_prefix_map(Job *job, const char *, const char *v)
     return true;
 }
 
+struct CxxStandard {
+    const char *name;
+    int year;
+};
+
+struct CStandard {
+    const char *name;
+    int year;
+    const char *version = nullptr; /* __STDC_VERSION__ when not the year's */
+};
+
 bool handle_std(Job *job, const char *a, const char *val)
 {
     if (!strncmp(val, "c++", 3) || !strncmp(val, "gnu++", 5)) {
-        static constexpr struct {
-            const char *s;
-            int v;
-        } cxx_stds[] = {
-            {"98", 98}, {"03", 98}, {"11", 11}, {"0x", 11}, {"14", 14},
-            {"1y", 14}, {"17", 17}, {"1z", 17}, {"20", 20}, {"2a", 20},
-            {"23", 23}, {"2b", 23}, {"26", 26}, {"2c", 26},
-        };
-        const char *ver = val + (val[0] == 'g' ? 5 : 3);
+        static constexpr auto cxx_stds = std::to_array<CxxStandard>({
+            {.name = "98", .year = 98},
+            {.name = "03", .year = 98},
+            {.name = "11", .year = 11},
+            {.name = "0x", .year = 11},
+            {.name = "14", .year = 14},
+            {.name = "1y", .year = 14},
+            {.name = "17", .year = 17},
+            {.name = "1z", .year = 17},
+            {.name = "20", .year = 20},
+            {.name = "2a", .year = 20},
+            {.name = "23", .year = 23},
+            {.name = "2b", .year = 23},
+            {.name = "26", .year = 26},
+            {.name = "2c", .year = 26},
+        });
+        const char *ver = val + 3;
+        if (val[0] == 'g')
+            ver = val + 5;
         for (const auto &entry : cxx_stds) {
-            if (!strcmp(ver, entry.s)) {
-                job->cxx = entry.v;
+            if (!strcmp(ver, entry.name)) {
+                job->cxx = entry.year;
                 job->cxx_given = 1;
                 job->strict_standard = val[0] != 'g';
                 return true;
@@ -345,32 +405,43 @@ bool handle_std(Job *job, const char *a, const char *val)
         return false;
     }
 
-    static constexpr struct {
-        const char *s;
-        int v;
-        const char *ver;
-    } c_stds[] = {
-        {"c89", 89, nullptr},          {"c90", 89, nullptr},
-        {"iso9899:1990", 89, nullptr}, {"iso9899:199409", 89, "199409L"},
-        {"gnu89", 89, nullptr},        {"gnu90", 89, nullptr},
-        {"c99", 99, nullptr},          {"iso9899:1999", 99, nullptr},
-        {"c9x", 99, nullptr},          {"iso9899:199x", 99, nullptr},
-        {"gnu99", 99, nullptr},        {"gnu9x", 99, nullptr},
-        {"c11", 11, nullptr},          {"iso9899:2011", 11, nullptr},
-        {"c1x", 11, nullptr},          {"iso9899:201x", 11, nullptr},
-        {"gnu11", 11, nullptr},        {"gnu1x", 11, nullptr},
-        {"c17", 17, nullptr},          {"iso9899:2017", 17, nullptr},
-        {"c18", 17, nullptr},          {"iso9899:2018", 17, nullptr},
-        {"gnu17", 17, nullptr},        {"gnu18", 17, nullptr},
-        {"c23", 23, nullptr},          {"iso9899:2024", 23, nullptr},
-        {"c2x", 23, nullptr},          {"gnu23", 23, nullptr},
-        {"gnu2x", 23, nullptr},        {"c2y", 23, "202400L"},
-        {"gnu2y", 23, "202400L"},
-    };
+    static constexpr auto c_stds = std::to_array<CStandard>({
+        {.name = "c89", .year = 89},
+        {.name = "c90", .year = 89},
+        {.name = "iso9899:1990", .year = 89},
+        {.name = "iso9899:199409", .year = 89, .version = "199409L"},
+        {.name = "gnu89", .year = 89},
+        {.name = "gnu90", .year = 89},
+        {.name = "c99", .year = 99},
+        {.name = "iso9899:1999", .year = 99},
+        {.name = "c9x", .year = 99},
+        {.name = "iso9899:199x", .year = 99},
+        {.name = "gnu99", .year = 99},
+        {.name = "gnu9x", .year = 99},
+        {.name = "c11", .year = 11},
+        {.name = "iso9899:2011", .year = 11},
+        {.name = "c1x", .year = 11},
+        {.name = "iso9899:201x", .year = 11},
+        {.name = "gnu11", .year = 11},
+        {.name = "gnu1x", .year = 11},
+        {.name = "c17", .year = 17},
+        {.name = "iso9899:2017", .year = 17},
+        {.name = "c18", .year = 17},
+        {.name = "iso9899:2018", .year = 17},
+        {.name = "gnu17", .year = 17},
+        {.name = "gnu18", .year = 17},
+        {.name = "c23", .year = 23},
+        {.name = "iso9899:2024", .year = 23},
+        {.name = "c2x", .year = 23},
+        {.name = "gnu23", .year = 23},
+        {.name = "gnu2x", .year = 23},
+        {.name = "c2y", .year = 23, .version = "202400L"},
+        {.name = "gnu2y", .year = 23, .version = "202400L"},
+    });
     for (const auto &entry : c_stds) {
-        if (!strcmp(val, entry.s)) {
-            job->standard = entry.v;
-            job->standard_version = entry.ver;
+        if (!strcmp(val, entry.name)) {
+            job->standard = entry.year;
+            job->standard_version = entry.version;
             job->strict_standard = strncmp(val, "gnu", 3) != 0;
             return true;
         }
@@ -403,7 +474,7 @@ bool handle_strict_flex_arrays(Job *job, const char *, const char *val)
 bool handle_exceptions(Job *job, const char *a, const char *)
 {
     bool off = a[2] == 'n';
-    job->no_exceptions = off ? 1 : 0;
+    job->no_exceptions = static_cast<int>(off);
     if (!strcmp(a, "-fno-exceptions"))
         job->c_exceptions = 0;
     else if (!strcmp(a, "-fexceptions"))
@@ -589,7 +660,9 @@ bool handle_sp_guard_reg(Job *job, const char *, const char *val)
 bool handle_opt_level(Job *job, const char *a, const char *)
 {
     job->optimization_level = driver::optimization_level(a + 2);
-    job->optimize = job->optimization_level ? 2 : 0;
+    job->optimize = 0;
+    if (job->optimization_level)
+        job->optimize = 2;
     job->optimize_size = !strcmp(a, "-Os") || !strcmp(a, "-Oz");
     job->optimize_minimum_size = !strcmp(a, "-Oz");
     return true;
@@ -597,14 +670,18 @@ bool handle_opt_level(Job *job, const char *a, const char *)
 
 bool handle_pie(Job *job, const char *a, const char *)
 {
-    job->pie = (a[2] == 'P') ? 2 : 1;
+    job->pie = 1;
+    if (a[2] == 'P')
+        job->pie = 2;
     job->pic = 0;
     return true;
 }
 
 bool handle_pic(Job *job, const char *a, const char *)
 {
-    job->pic = (a[2] == 'P') ? 2 : 1;
+    job->pic = 1;
+    if (a[2] == 'P')
+        job->pic = 2;
     job->pie = 0;
     return true;
 }
@@ -652,7 +729,9 @@ bool handle_patchable_entry(Job *job, const char *, const char *val)
 {
     job->patchable_entry_count = atoi(val);
     const char *comma = strchr(val, ',');
-    job->patchable_entry_before = comma ? atoi(comma + 1) : 0;
+    job->patchable_entry_before = 0;
+    if (comma)
+        job->patchable_entry_before = atoi(comma + 1);
     return true;
 }
 
@@ -669,7 +748,7 @@ bool handle_debug_flag(Job *job, const char *a, const char *)
  * and storage/handler all in one place.
  * ------------------------------------------------------------------------- */
 
-constexpr OptionDef option_defs[] = {
+constexpr auto option_defs = std::to_array<OptionDef>({
     /* Compilation modes and output */
     opt_flag(OptionGroup::Modes, "-E", "Run only the preprocessor.",
              &Job::preprocess_explicit, 1),
@@ -1246,7 +1325,7 @@ constexpr OptionDef option_defs[] = {
              "Bisect VIR transformations up to limit N.", true),
     opt_help(OptionGroup::Developer, "-fvir-probe=", "MASK",
              "Insert probe NOPs after allocator edits matching MASK.", true),
-};
+});
 
 /* -------------------------------------------------------------------------
  * O(1) hash table for exact-match Flag / Separate options
@@ -1263,7 +1342,7 @@ constexpr uint32_t fnv1a(const char *s)
 }
 
 struct ExactIndex {
-    const OptionDef *slots[ExactTableSize]{};
+    std::array<const OptionDef *, ExactTableSize> slots{};
 
     constexpr ExactIndex()
     {
@@ -1315,7 +1394,9 @@ bool apply_option(Job *job, const OptionDef &opt, const char *arg,
         return true;
     case StoreKind::SetLimit: {
         int n = atoi(val);
-        job->*opt.int_field = n ? n : -1;
+        if (!n)
+            n = -1;
+        job->*opt.int_field = n;
         return true;
     }
     case StoreKind::Handler:
@@ -1345,13 +1426,16 @@ int match_prefix_option(Job *job, const char *a, int &i, int argc, char **argv)
         const char *val = nullptr;
         switch (opt.arg) {
         case ArgKind::Equals:
-            val = a + n;
-            break;
         case ArgKind::Prefix:
             val = a + n;
             break;
         case ArgKind::JoinedOrSeparate:
-            val = a[n] ? (a + n) : (i + 1 < argc ? argv[++i] : "");
+            if (a[n])
+                val = a + n;
+            else if (i + 1 < argc)
+                val = argv[++i];
+            else
+                val = "";
             break;
         case ArgKind::EqualsOrSeparate:
             if (a[n] == '=')
@@ -1366,7 +1450,9 @@ int match_prefix_option(Job *job, const char *a, int &i, int argc, char **argv)
         case ArgKind::HelpOnly:
             continue;
         }
-        return apply_option(job, opt, a, val) ? 1 : -1;
+        if (!apply_option(job, opt, a, val))
+            return -1;
+        return 1;
     }
     return 0;
 }
@@ -1375,18 +1461,27 @@ int match_prefix_option(Job *job, const char *a, int &i, int argc, char **argv)
  * Input file suffixes, warning forwarding, and C++ argument forwarding
  * ------------------------------------------------------------------------- */
 
+/* the entry of `suffixes` that `path` ends in, after at least one byte, or
+   nullptr */
+template <size_t N>
+const char *matching_suffix(const char *path,
+                            const std::array<const char *, N> &suffixes)
+{
+    size_t l = strlen(path);
+    for (const auto *entry : suffixes) {
+        size_t n = strlen(entry);
+        if (l > n && !strcmp(path + l - n, entry))
+            return entry;
+    }
+    return nullptr;
+}
+
 bool has_cxx_suffix(const char *path)
 {
     static constexpr auto cxx_sfx =
         std::to_array<const char *const>({".cpp", ".cp", ".cc", ".cxx", ".c++",
                                           ".C", ".hpp", ".hh", ".hxx", ".ii"});
-    size_t l = strlen(path);
-    for (const auto *entry : cxx_sfx) {
-        size_t n = strlen(entry);
-        if (l > n && !strcmp(path + l - n, entry))
-            return true;
-    }
-    return false;
+    return matching_suffix(path, cxx_sfx) != nullptr;
 }
 
 bool input_is_source(const char *a)
@@ -1394,13 +1489,7 @@ bool input_is_source(const char *a)
     static constexpr auto sfx = std::to_array<const char *const>(
         {".c", ".h", ".i", ".S", ".s", ".sx", ".dts", ".cp", ".cpp", ".cc",
          ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx", ".ii"});
-    size_t l = strlen(a);
-    for (const auto *entry : sfx) {
-        size_t n = strlen(entry);
-        if (l > n && !strcmp(a + l - n, entry))
-            return true;
-    }
-    return false;
+    return matching_suffix(a, sfx) != nullptr;
 }
 
 bool is_cxx_argument(const char *a)
@@ -1432,7 +1521,7 @@ bool is_cxx_argument(const char *a)
         if (!strcmp(a, entry))
             return true;
     return (a[0] == '-' && a[1] == 'W' && a[2] && a[3] != ',') ||
-           !strncmp(a, "-fcxx-", 6) ||
+           !strncmp(a, "-fcxx-", 6) || cplusplus::is_template_depth(a) ||
            !strncmp(a, "-fsanitize-address-field-padding=", 33);
 }
 
@@ -1524,20 +1613,42 @@ struct GroupInfo {
     bool hidden;
 };
 
-constexpr GroupInfo option_groups[] = {
-    {OptionGroup::Modes, "Compilation modes and output", false},
-    {OptionGroup::Preprocessor, "Preprocessor and include paths", false},
-    {OptionGroup::Language, "Language standards and dialect (common)", false},
-    {OptionGroup::C, "C language options", false},
-    {OptionGroup::Cxx, "C++ language options", false},
-    {OptionGroup::Diagnostics, "Diagnostics and warnings", false},
-    {OptionGroup::Optimization, "Optimization and code generation", false},
-    {OptionGroup::Target, "Target and architecture", false},
-    {OptionGroup::Debug, "Debug information", false},
-    {OptionGroup::Pch, "Precompiled headers", false},
-    {OptionGroup::Link, "Link driver (Linux / MinGW)", false},
-    {OptionGroup::Developer, "Developer and IR inspection", true},
-};
+constexpr auto option_groups = std::to_array<GroupInfo>({
+    {.group = OptionGroup::Modes,
+     .title = "Compilation modes and output",
+     .hidden = false},
+    {.group = OptionGroup::Preprocessor,
+     .title = "Preprocessor and include paths",
+     .hidden = false},
+    {.group = OptionGroup::Language,
+     .title = "Language standards and dialect (common)",
+     .hidden = false},
+    {.group = OptionGroup::C, .title = "C language options", .hidden = false},
+    {.group = OptionGroup::Cxx,
+     .title = "C++ language options",
+     .hidden = false},
+    {.group = OptionGroup::Diagnostics,
+     .title = "Diagnostics and warnings",
+     .hidden = false},
+    {.group = OptionGroup::Optimization,
+     .title = "Optimization and code generation",
+     .hidden = false},
+    {.group = OptionGroup::Target,
+     .title = "Target and architecture",
+     .hidden = false},
+    {.group = OptionGroup::Debug,
+     .title = "Debug information",
+     .hidden = false},
+    {.group = OptionGroup::Pch,
+     .title = "Precompiled headers",
+     .hidden = false},
+    {.group = OptionGroup::Link,
+     .title = "Link driver (Linux / MinGW)",
+     .hidden = false},
+    {.group = OptionGroup::Developer,
+     .title = "Developer and IR inspection",
+     .hidden = true},
+});
 
 bool help_use_color(FILE *out)
 {
@@ -1561,8 +1672,11 @@ void print_option_line(FILE *out, const OptionHelp &opt, bool color)
     const char *sep = "";
     if (opt.metavar) {
         size_t len = strlen(opt.spelling);
-        char last = len > 0 ? opt.spelling[len - 1] : '\0';
-        sep = (last == '=' || last == ',') ? "" : " ";
+        char last = '\0';
+        if (len > 0)
+            last = opt.spelling[len - 1];
+        if (last != '=' && last != ',')
+            sep = " ";
         visible += strlen(sep) + strlen(opt.metavar);
     }
 
@@ -1585,8 +1699,7 @@ void print_option_line(FILE *out, const OptionHelp &opt, bool color)
 }
 
 struct HelpTable {
-    std::array<OptionHelp, sizeof(option_defs) / sizeof(option_defs[0])>
-        entries{};
+    std::array<OptionHelp, option_defs.size()> entries{};
     size_t count = 0;
 
     constexpr HelpTable()
@@ -1652,6 +1765,18 @@ void compiler_options_print(bool show_hidden, FILE *out)
     }
 }
 
+/* the target --version and -v name */
+static const char *selected_triple(const driver::Job &job)
+{
+    if (job.target_name)
+        return job.target_name;
+    if (job.target_x64)
+        return "x86_64-unknown-linux-gnu";
+    if (job.darwin)
+        return "arm64-apple-darwin";
+    return "aarch64-unknown-linux-gnu";
+}
+
 /* 0 to continue; 1 to end the job (job->status is set). */
 VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
 {
@@ -1681,6 +1806,19 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
             /* the front end's own developer options: nothing here */
             if (!strncmp(a, "-fcxx-", 6) || !strcmp(a, "-fsema2"))
                 continue;
+            /* (the C++ front end reads it; a C file takes it and clang
+               checks its value all the same) */
+            if (cplusplus::is_template_depth(a)) {
+                uint32_t depth = 0;
+                if (cplusplus::template_depth_value(a, depth))
+                    continue;
+                dprintf(2,
+                        "vcc: error: invalid integral value '%s' in "
+                        "'-ftemplate-depth=%s'\n",
+                        a + 17, a + 17);
+                job->status = 1;
+                return 1;
+            }
         }
 
         /* 1. O(1) exact-match table lookup (Flag & Separate). */
@@ -1738,10 +1876,7 @@ VPRIV int cmdline_check(driver::Job *job, int outfd)
         return 1;
     }
     if (job->version || (!job->main_file && job->verbose)) {
-        const char *selected = job->target_name  ? job->target_name
-                               : job->target_x64 ? "x86_64-unknown-linux-gnu"
-                               : job->darwin     ? "arm64-apple-darwin"
-                                                 : "aarch64-unknown-linux-gnu";
+        const char *selected = selected_triple(*job);
         if (job->version)
             dprintf(outfd,
                     "vcc clang version 23.1.6 (vcc 1.0)\nTarget: %s\nThread "

@@ -687,6 +687,47 @@ static uint64_t decimal_at(const char *s)
     return strtoul(s, &end, 10);
 }
 
+bool is_template_depth(const char *argument)
+{
+    return !strncmp(argument, "-ftemplate-depth", 16) &&
+           (argument[16] == '=' || argument[16] == '-');
+}
+
+bool template_depth_value(const char *argument, uint32_t &depth)
+{
+    const char *digit = argument + 17;
+    uint32_t radix = 10;
+    if (digit[0] == '0' && digit[1]) {
+        const char mark = static_cast<char>(digit[1] | 0x20);
+        radix = 8;
+        digit += 1;
+        if (mark == 'x')
+            radix = 16;
+        else if (mark == 'b')
+            radix = 2;
+        if (mark == 'x' || mark == 'b' || mark == 'o')
+            digit += 1;
+    }
+    if (!*digit)
+        return false;
+    uint64_t value = 0;
+    for (; *digit; digit++) {
+        uint32_t one = radix;
+        const char letter = static_cast<char>(*digit | 0x20);
+        if (*digit >= '0' && *digit <= '9')
+            one = static_cast<uint32_t>(*digit - '0');
+        else if (letter >= 'a' && letter <= 'f')
+            one = static_cast<uint32_t>(letter - 'a' + 10);
+        if (one >= radix)
+            return false;
+        value = value * radix + one;
+        if (value > UINT32_MAX)
+            return false;
+    }
+    depth = static_cast<uint32_t>(value);
+    return true;
+}
+
 /* the front end's own options (compile.h): what they change in behavior
    and settings, the outputs they ask for; false after an error on errfd */
 static bool compile_arguments(const CplusplusCompileOptions *o,
@@ -743,6 +784,9 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
             behavior.address_field_padding = decimal_at(a + 33) > 0;
         else if (!strcmp(a, "-fsema2"))
             behavior.sema2 = true;
+        else if (is_template_depth(a))
+            /* (the driver refused a value that is none) */
+            template_depth_value(a, behavior.template_depth);
         else if (!strcmp(a, "-fms-extensions"))
             behavior.microsoft_extensions = true;
         else if (!strcmp(a, "-fms-compatibility"))

@@ -1,0 +1,1 @@
+sema2-template-depth-signature-decltype.cpp:4:28: error: recursive template instantiation exceeded maximum depth of 3 [temp.inst]

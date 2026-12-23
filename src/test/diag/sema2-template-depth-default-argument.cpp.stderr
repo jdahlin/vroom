@@ -1,0 +1,1 @@
+sema2-template-depth-default-argument.cpp:5:27: error: recursive template instantiation exceeded maximum depth of 4 [temp.inst]

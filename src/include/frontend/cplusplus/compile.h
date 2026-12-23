@@ -120,6 +120,12 @@ void cplusplus_source_overlay_set(CplusplusSourceOverlay hook, void *context);
 namespace cplusplus
 {
 
+/* -ftemplate-depth=N, or GCC's -ftemplate-depth-N */
+bool is_template_depth(const char *argument);
+/* its N, as clang reads an unsigned value (decimal, or with a radix
+   prefix: 0x, 0b, 0o, 0); false: `argument` names none */
+bool template_depth_value(const char *argument, uint32_t &depth);
+
 /* High-level compilation passes of the C++ front end and back end. */
 enum class PipelineStage {
     Lex,
