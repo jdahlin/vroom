@@ -385,12 +385,7 @@ InitializationRules::initializer_list_object(Class c, Type element,
     ScratchFrame<Expression> elements(context.scratch);
     Failures failures;
     for (uint32_t i = 0; i < count; i++) {
-        Expression clause = list.argument(i);
-        Analysed<Expression> value(clause);
-        if (clause.kind() == ExpressionKind::BracedList)
-            value = list_initialize(element, clause, true);
-        else
-            value = list_element(element, clause);
+        Analysed<Expression> value = element_from(element, list.argument(i));
         if (!value) {
             failures.add(value);
             if (!goes_on(value.failure()))
@@ -447,6 +442,37 @@ Analysed<Expression> InitializationRules::initialize_later(Type destination,
         value.where(), DependentForm::Initialize,
         static_cast<uint8_t>(entity.kind),
         CheckedSpan<const Expression>(&list, 1), destination);
+}
+
+/* [dcl.init.list]/3: each element's */
+Analysed<Expression> InitializationRules::element_from(Type element,
+                                                       Expression clause)
+{
+    if (clause.kind() == ExpressionKind::BracedList)
+        return list_initialize(element, clause, true);
+    return list_element(element, clause);
+}
+
+/* [expr.new]/22 */
+Analysed<Expression>
+InitializationRules::new_array_list(Type element,
+                                    CheckedSpan<const Expression> clauses,
+                                    Optional<Expression> rest, Location at)
+{
+    ScratchFrame<Expression> elements(context.scratch);
+    for (Expression clause : clauses) {
+        Analysed<Expression> value = element_from(element, clause);
+        if (!value)
+            return value.failure();
+        elements.append(*value);
+    }
+    if (rest)
+        elements.append(*rest);
+    else
+        elements.append(elements[elements.size() - 1]);
+    Type array = context.array_of(element, elements.size());
+    Expression made = new (context) ArrayInitialization(at, array, elements);
+    return made;
 }
 
 /* /3.9: an object from a list's single element, narrowing checked */

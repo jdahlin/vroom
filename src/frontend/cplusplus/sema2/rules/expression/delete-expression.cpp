@@ -95,6 +95,7 @@ Analysed<Expression> ExpressionRules::delete_value(Location at, bool global,
         return function.failure();
     auto usual = usual_parameters(*function, allocation_types(context));
     form.usual = *usual;
+    form.replaceable = replaceable_function(context, *function);
     /* /7: "the delete-expression will invoke the destructor (if any) for the
        object or the elements of the array"; [impl.clang]: a destroying
        operator delete does instead, unless the destructor is virtual, which

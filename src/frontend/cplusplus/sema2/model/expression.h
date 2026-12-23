@@ -257,6 +257,8 @@ struct NewForm {
     bool deallocated : 1 = false;
     /* /15, [abi:array-cookies]: the count is kept before the elements */
     bool cookie : 1 = false;
+    /* the allocation function is a replaceable global one */
+    bool replaceable : 1 = false;
 };
 
 /* [expr.delete]: what a Delete is beyond its operand */
@@ -269,6 +271,8 @@ struct DeleteForm {
     /* /3: the object is destroyed by its dynamic type's destructor, which
        deallocates too */
     bool virtual_ : 1 = false;
+    /* the deallocation function is a replaceable global one */
+    bool replaceable : 1 = false;
 };
 
 /* [expr.prim.req]/1: "requirement: simple-requirement

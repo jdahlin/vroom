@@ -1234,7 +1234,7 @@ class Lowering
                                  uint64_t alignment, bool keep,
                                  codegen::gen::FunctionBuilder &b);
     codegen::gen::Value array_bytes(codegen::gen::Value count, uint64_t element,
-                                    uint64_t cookie,
+                                    uint64_t cookie, uint64_t least,
                                     codegen::gen::FunctionBuilder &b);
     uint64_t cookie_bytes(Type element) const;
     /* where the count is, before the `elements` */

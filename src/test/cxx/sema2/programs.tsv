@@ -633,7 +633,7 @@ constexpr-destroyed-after-argument-temporaries	compiles
 constexpr-destructor-instantiated	compiles
 constexpr-destructors	compiles
 constexpr-discarded-temporary-destroyed	compiles
-constexpr-downcast-array-element	not-yet	expr.const
+constexpr-downcast-array-element	compiles
 constexpr-downcast-static-variable	compiles
 constexpr-element-reference-address	compiles
 constexpr-empty-bases-of-members	compiles
@@ -663,7 +663,7 @@ constexpr-member-pointer-equality	compiles
 constexpr-member-redeclaration	compiles
 constexpr-members	compiles
 constexpr-memmove-builtin	compiles
-constexpr-new-delete	not-yet	expr.const
+constexpr-new-delete	compiles
 constexpr-nullptr-t-value	compiles
 constexpr-pointers	compiles
 constexpr-postponed-implicit-ctor	compiles
@@ -1182,7 +1182,7 @@ expr.dynamic.cast.pointer	compiles
 expr.eq-member-function-pointer-composite	compiles
 expr.mptr.oper-effects-in-both	compiles
 expr.mptr.oper-representation	compiles
-expr.new-array-list	not-yet	dcl.init.aggr
+expr.new-array-list	not-yet	expr.new
 expr.new-array-value-initialized	compiles
 expr.new-class-template-deduction	compiles
 expr.new-placement-and-rtti	compiles
@@ -1691,7 +1691,7 @@ member-operator-function-id	compiles
 member-overloads-defined-outside	compiles
 member-pointer-anonymous-union	compiles
 member-pointer-array-value-init	compiles
-member-pointer-class-result	not-yet	expr.const
+member-pointer-class-result	compiles
 member-pointer-dynamic-table	compiles
 member-pointer-substitution-failure	not-yet	expr.mptr.oper
 member-pointer-template-arg-sfinae	compiles
@@ -1810,6 +1810,7 @@ nested-default-member-initializer-later-member	compiles
 nested-name-lookup-ignores-variables	compiles
 nested-name-of-waiting-specialization	compiles
 new-aggregate-parenthesized-list	compiles
+new-array-initializer-list	compiles
 new-array-multiple-bounds	compiles
 new-array-type-id-value-initialized	compiles
 new-auto-initializer	compiles
@@ -3317,7 +3318,7 @@ vir-direct-named-return-destructor	compiles
 vir-direct-named-return-inner	compiles
 vir-direct-named-return-throwing-scope	compiles
 vir-direct-nested-extended	compiles
-vir-direct-new-arrays	not-yet	dcl.init.aggr
+vir-direct-new-arrays	compiles
 vir-direct-object-copies	not-yet	class.inhctor.init
 vir-direct-object-size-kind-expression	compiles
 vir-direct-object-size-unknown	compiles
@@ -3380,7 +3381,7 @@ virtual-base-copy-assignable	compiles
 virtual-bases-shapes	compiles
 virtual-bases	compiles
 virtual-call-effects	compiles
-virtual-covariant-adjusted	not-yet	expr.const
+virtual-covariant-adjusted	compiles
 virtual-covariant-empty-base	compiles
 virtual-covariant-return	compiles
 virtual-dataless-bases	compiles

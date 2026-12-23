@@ -133,7 +133,8 @@ void ExpressionNode::returns(Type result)
         if (reference->is_lvalue())
             category = ValueCategory::Lvalue;
         result = reference->referred();
-    } else if (!result.as_class()) {
+    } else if (!result.as_class() && !result.as_array()) {
+        /* (an array is no result: the call is in error) */
         result = result.unqualified();
     }
     record.type = result.stored();

@@ -882,7 +882,8 @@ Failed InitializationRules::incompatible_assignment(Type destination,
     const char *pattern = "assigning to '{}' from incompatible type '{}'";
     if (to && from && !from->pointee().is_void()) {
         pattern = "incompatible pointer types assigning to '{}' from '{}'";
-        if (to->pointee().unqualified() == from->pointee().unqualified())
+        if (context.unqualified(to->pointee()) ==
+            context.unqualified(from->pointee()))
             pattern = "assigning to '{}' from '{}' discards qualifiers";
     } else if (to && source.is_integral()) {
         pattern = "incompatible integer to pointer conversion assigning to "
@@ -890,7 +891,7 @@ Failed InitializationRules::incompatible_assignment(Type destination,
     } else if (from && destination.is_integral()) {
         pattern = "incompatible pointer to integer conversion assigning to "
                   "'{}' from '{}'";
-        if (from->pointee().unqualified() == destination.unqualified())
+        if (context.unqualified(from->pointee()) == destination.unqualified())
             pattern = "incompatible pointer to integer conversion assigning "
                       "to '{}' from '{}'; dereference with *";
     }

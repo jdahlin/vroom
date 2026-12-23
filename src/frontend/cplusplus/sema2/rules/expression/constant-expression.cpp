@@ -390,10 +390,20 @@ Checked ConstantExpressionRules::definition(Function f, Statement body)
         return done;
     failed = none_value;
     EvaluationResult result = evaluator.definition(f, body);
+    /* ([impl.clang]: what fails inside a call is that function's to
+       report) */
+    if (!evaluator.traced_calls().empty())
+        return done;
     /* (a parameter has no value here, and reading it ends the evaluation;
        a call reached before that, of arguments that need none either, is of
        every invocation ([impl.clang]: a constructor's whatever they are) */
-    if (f.definition_parameters().begin() != f.definition_parameters().end() &&
+    /* (a member function's object is one more: `this` has no value) */
+    if (result.violation == Violation::Stated &&
+        result.at->kind() == ExpressionKind::This)
+        return done;
+    if (f.parameters().begin() != f.parameters().end() &&
+        (result.violation != Violation::Operation ||
+         names_automatic(*result.at)) &&
         (result.violation != Violation::NonConstexprCall ||
          (result.at->kind() != ExpressionKind::Construct &&
           names_automatic(*result.at))))

@@ -124,6 +124,7 @@ template <class Run>
 EvaluationResult Evaluator::outermost(bool two_words, Run run)
 {
     uint32_t mark = memory.top();
+    uint32_t allocated = memory.allocation_count();
     if (!memory.evaluations++)
         memory.restart();
     trace.clear();
@@ -133,7 +134,11 @@ EvaluationResult Evaluator::outermost(bool two_words, Run run)
         Restore<Frame> outer(frame, {.base = mark});
         steps = 0;
         result = run();
+        if (auto made = memory.leaked(allocated); result && made)
+            result = stated(context.expression(*made),
+                            "allocation performed here was not deallocated");
     }
+    memory.release(allocated);
     memory.truncate(mark);
     memory.evaluations--;
     if (!result)
@@ -221,9 +226,13 @@ EvaluationResult Evaluator::definition(Function f, Statement body)
             if (!default_members(frame.object, *f.object_class(), f, at))
                 return Evaluated{};
         }
+        uint32_t allocated = memory.allocation_count();
         Flow flow = execute(body);
         if (flow.jump == Jump::Failed)
             return Evaluated{};
+        /* [impl.clang]: what the body allocates and returns is no leak
+           here: nothing takes the result */
+        memory.release(allocated);
         return value(0);
     });
 }

@@ -68,9 +68,13 @@ ReturnAdjustment return_adjustment(Function f, Function overridden)
     if (!from || !to || Declaration(*from) == Declaration(*to))
         return none;
     Class::BaseSubobjects found = from->find_base(*to);
+    none.repeated = found.count > 1;
     if (!found.virtual_base && !found.first_offset)
         return none;
-    return {.needed = true, .from = from, .found = found};
+    return {.needed = true,
+            .from = from,
+            .found = found,
+            .repeated = none.repeated};
 }
 
 /* the subobject at `inner` is in the one at `outer`, or is it */

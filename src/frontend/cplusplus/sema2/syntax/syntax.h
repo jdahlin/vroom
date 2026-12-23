@@ -1615,6 +1615,29 @@ inline SyntaxElement expression_statement_operand(ExpressionStatement written)
             return e;
     return {};
 }
+/* whether nothing under `written` is what the parser gave up on: a
+   member-declaration in error is left out of its class, which is analysed
+   without it */
+inline bool parsed_completely(Scratch &scratch, Declaration written)
+{
+    ScratchFrame<SyntaxElement> work(scratch);
+    work.append(SyntaxRef(written));
+    /* (a list walked as it grows: a tree is as deep as its source is
+       nested) */
+    for (uint32_t i = 0; i < work.size(); i++) {
+        SyntaxElement next = work[i];
+        if (next.is(SyntaxKind::Erroneous) || next.is(SyntaxKind::Unparsed))
+            return false;
+        if (next.is_token())
+            continue;
+        bool members = next.is(SyntaxKind::MemberSpecification);
+        for (SyntaxElement child : SyntaxRef(next).elements())
+            if (!(members && child.is(SyntaxKind::Erroneous)))
+                work.append(child);
+    }
+    return true;
+}
+
 /* what the parse kept as tokens of the block `written` (a template's, whose
    statements it did not finish), if anything */
 inline SyntaxElement unparsed_statements(CompoundStatement written)
