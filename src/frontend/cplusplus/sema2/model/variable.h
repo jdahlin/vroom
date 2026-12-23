@@ -121,7 +121,7 @@ class Variable : public Declaration
 
   private:
     /* its record, read (storage/model.cpp, where its queries are) */
-    const auto &record() const;
+    inline const auto &record() const;
 };
 
 } // namespace cplusplus::sema2

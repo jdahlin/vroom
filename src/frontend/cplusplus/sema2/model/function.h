@@ -343,7 +343,7 @@ class Function : public Declaration
        by each instantiation */
     bool is_templated() const;
     /* [temp.spec]/4: the specialization it is, if one */
-    Optional<Specialization> specialization() const;
+    inline Optional<Specialization> specialization() const;
     /* [temp.inst]/4: its instantiated definition's state (of a
        specialization or a class template specialization's member) */
     Instantiation instantiation() const;
@@ -364,7 +364,7 @@ class Function : public Declaration
         return Initializers(*this);
     }
     /* [dcl.fct]/3: its parameter-type-list */
-    ParameterList parameters() const;
+    inline ParameterList parameters() const;
     /* [dcl.fct.def.general]: its definition's parameters (their names are
        the definition's) and their variables, the function parameter scope
        ([basic.scope.param]/1), once it is defined */
@@ -489,7 +489,7 @@ class Function : public Declaration
     void constrain(Context &context, Expression trailing);
     Optional<Expression> trailing_requires_clause() const;
     void set_satisfied(Context &context, Satisfaction satisfied);
-    Optional<Satisfaction> satisfied() const;
+    inline Optional<Satisfaction> satisfied() const;
     /* [special]/6: a special member constraints leave out: overload
        resolution alone considers it */
     void mark_ineligible(Context &context);
@@ -597,7 +597,7 @@ class Function : public Declaration
        checks the owner); the model's queries read it through storage */
     auto &mutable_record(Context &context);
     /* its record, read (storage/model.cpp, where its queries are) */
-    const auto &record() const;
+    inline const auto &record() const;
 };
 
 } // namespace cplusplus::sema2

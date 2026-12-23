@@ -125,7 +125,8 @@ and `member.place(context, offset)` on `DataMember` (`context/class.cpp`).
 
 An entity reaches its record through two private accessors:
 - `record()` reads it (defined in `storage/model.cpp`, where the
-  queries are);
+  queries are, or, with the short accessors a unit calls most, in
+  `storage/model-inline.h`);
 - `mutable_record(context)` changes it in place (defined in the
   entity's `context/` file), through the context's private
   `get_record` overloads, whose `get_declaration` checks that the

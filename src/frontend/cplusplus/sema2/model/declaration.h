@@ -400,9 +400,9 @@ class Declaration : public Handle<DeclarationIndex>
         : Handle<DeclarationIndex>(storage, record)
     {
     }
-    DeclarationKind kind() const;
+    inline DeclarationKind kind() const;
     /* [basic.pre]/5: the name its declarations introduce */
-    Name name() const;
+    inline Name name() const;
     /* the declarator-id of its first declaration */
     Location where() const;
     /* [temp.inst]/3: of a member of a class template specialization (a
@@ -450,26 +450,26 @@ class Declaration : public Handle<DeclarationIndex>
     bool access_written() const;
     /* [basic.scope.namespace]/1: the declarative region it is a member
        of */
-    Scope scope() const;
+    inline Scope scope() const;
     /* the entity as its own class, when it is of that kind */
-    Optional<Function> as_function() const;
-    Optional<Variable> as_variable() const;
+    inline Optional<Function> as_function() const;
+    inline Optional<Variable> as_variable() const;
     Optional<Namespace> as_namespace() const;
-    Optional<Template> as_template() const;
-    Optional<Class> as_class() const;
-    Optional<DataMember> as_data_member() const;
+    inline Optional<Template> as_template() const;
+    inline Optional<Class> as_class() const;
+    inline Optional<DataMember> as_data_member() const;
     Optional<Property> as_property() const;
     Optional<MemberAssertion> as_static_assert() const;
     Optional<BaseUsing> as_base_using() const;
     Optional<DependentFriend> as_dependent_friend() const;
     /* ... the `i`th explicit argument of its template-id */
     TemplateArgument friend_argument(uint32_t i) const;
-    Optional<Enumeration> as_enumeration() const;
+    inline Optional<Enumeration> as_enumeration() const;
     Optional<Enumerator> as_enumerator() const;
     /* [dcl.typedef]/1: the type a typedef-name names */
-    Optional<Type> as_type_alias() const;
+    inline Optional<Type> as_type_alias() const;
     /* [temp.param]: the kind of the template-parameter it is */
-    Optional<TemplateParameterKind> as_template_parameter() const;
+    inline Optional<TemplateParameterKind> as_template_parameter() const;
     /* [namespace.memdef]/3: declared by a friend alone, so no lookup
        finds it */
     bool is_hidden() const;

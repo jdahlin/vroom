@@ -1360,3 +1360,6 @@ Optional<H> handle(const Storage &storage, Optional<I> index)
 }
 
 } // namespace cplusplus::sema2
+
+/* (the accessors that read it, in line) */
+#include "model-inline.h"

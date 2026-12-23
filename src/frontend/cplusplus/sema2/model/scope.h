@@ -51,27 +51,27 @@ class Scope : public Handle<ScopeIndex>
        global namespace's */
     bool is_global() const;
     /* [namespace.def]/7: a member is an inline namespace */
-    bool has_inline_namespaces() const;
+    inline bool has_inline_namespaces() const;
     /* ... the first of them; the others by Namespace::next_inline */
-    Optional<Namespace> first_inline_namespace() const;
+    inline Optional<Namespace> first_inline_namespace() const;
     /* [namespace.unnamed]/1: an unnamed namespace's region, or one in it
        ([basic.link]/4: its members have internal linkage) */
     bool in_unnamed_namespace() const;
     /* [namespace.udir]/1: the last using-directive in it, for
        Context::next_directive */
-    Optional<UsingDirectiveIndex> first_directive() const;
+    inline Optional<UsingDirectiveIndex> first_directive() const;
     /* [temp.local]/6: the region of a template-declaration's parameters
        (owned by no entity) */
-    bool is_template_parameters() const;
+    inline bool is_template_parameters() const;
     /* ... the innermost region around it, or it, that is none */
     Scope outside_template_parameters() const;
     /* [temp.mem]: how many template-heads are around what it declares (a
        parameter's depth is one less) */
-    uint16_t template_levels() const;
+    inline uint16_t template_levels() const;
     /* [temp.pre]/8: within a template's declaration, so that what it
        declares is a templated entity */
     bool is_templated() const;
-    ScopeKind kind() const;
+    inline ScopeKind kind() const;
     /* [basic.scope.block], [basic.scope.param]: a scope of a function's
        body, where a declaration declares a local entity ([basic.pre]/7) */
     bool is_block() const;
@@ -85,20 +85,20 @@ class Scope : public Handle<ScopeIndex>
     /* whether a jump may enter it */
     ScopeEntry entry() const;
     /* the scope it is in; none for the global namespace */
-    Optional<Scope> enclosing() const;
+    inline Optional<Scope> enclosing() const;
     /* whether `inner` is this scope or one in it */
     bool encloses(Scope inner) const;
     /* the namespace, class or function whose region it is; none for the
        global namespace, a template's parameters and a block */
-    Optional<Declaration> owner() const;
+    inline Optional<Declaration> owner() const;
     /* [basic.scope.declarative]/4: the entity declared here with this
        name, if one is (a list searched in order: a table when it
        matters) */
-    Optional<Declaration> find(Name name) const;
+    inline Optional<Declaration> find(Name name) const;
     /* the same, as the declaration that introduces the name here: the
        entity's own, or a using-declaration's ([namespace.udecl]/1,
        [enum.udecl]/2), which find() resolves to its target */
-    Optional<Declaration> introduction(Name name) const;
+    inline Optional<Declaration> introduction(Name name) const;
     /* [basic.scope.hiding]/2: the class or enumeration of this name
        declared here, found also where a variable, function or enumerator
        hides it ([basic.lookup.elab]) */
@@ -111,7 +111,7 @@ class Scope : public Handle<ScopeIndex>
       public:
         Members() = default;
         Declaration operator*() const;
-        Members &operator++();
+        inline Members &operator++();
         friend bool operator==(const Members &a, const Members &b)
         {
             return a.home == b.home && a.at == b.at;
@@ -127,7 +127,7 @@ class Scope : public Handle<ScopeIndex>
         const Storage *home{};
         Optional<DeclarationIndex> at;
     };
-    Members begin() const;
+    inline Members begin() const;
     Members end() const;
     /* the entities declared here after `last` (none: all of them), as a
        range: what a declaration declared that was not here before it.

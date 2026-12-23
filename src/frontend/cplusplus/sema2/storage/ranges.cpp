@@ -1,15 +1,13 @@
 /*
  * ranges.cpp: the model's ranges are standard ranges (iterator.h), so that
- * std::views take them; reverse needs the bidirectional ones.
+ * std::views take them; reverse needs the bidirectional ones.  (Here, not in
+ * model/: some of their accessors are in line in model-inline.h.)
  */
-#include "class.h"
-#include "enumeration.h"
-#include "expression.h"
-#include "function.h"
-#include "lookup.h"
-#include "template.h"
-#include "statement.h"
-#include "type.h"
+#include "storage.h"
+#include "../model/expression.h"
+#include "../model/lookup.h"
+#include "../model/statement.h"
+#include "../model/type.h"
 #include <ranges>
 
 namespace cplusplus::sema2

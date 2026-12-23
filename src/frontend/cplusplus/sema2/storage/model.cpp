@@ -12,16 +12,6 @@
 namespace cplusplus::sema2
 {
 
-Type Expression::type() const
-{
-    return Type::bound(*home, home->expressions[slot].type);
-}
-
-ValueCategory Expression::category() const
-{
-    return home->expressions[slot].category;
-}
-
 bool Expression::right_first() const
 {
     return home->expressions[slot].right_first;
@@ -30,11 +20,6 @@ bool Expression::right_first() const
 bool Expression::lowering_nonconstant() const
 {
     return home->expressions[slot].lowering_nonconstant;
-}
-
-ExpressionKind Expression::kind() const
-{
-    return home->expressions[slot].kind;
 }
 
 Declaration Expression::named() const
@@ -307,11 +292,6 @@ DesignatedElement Expression::designator() const
     return home->expressions[slot]
         .of(ExpressionKind::Designated)
         .designated.element;
-}
-
-DependentForm Expression::dependent_form() const
-{
-    return home->expressions[slot].of(ExpressionKind::Dependent).dependent.form;
 }
 
 uint8_t Expression::dependent_operator() const
@@ -812,11 +792,6 @@ Expression Expression::object_pointer() const
     return {*home, home->expression_lists[arguments.first]};
 }
 
-Location Expression::where() const
-{
-    return home->expressions[slot].where;
-}
-
 StatementKind Statement::kind() const
 {
     return home->statements[slot].kind;
@@ -1127,16 +1102,6 @@ Statement Statement::statement(uint32_t i) const
     return {*home, home->statement_lists[statements.first.after(i)]};
 }
 
-DeclarationKind Declaration::kind() const
-{
-    return home->declarations[slot].detail.kind();
-}
-
-Name Declaration::name() const
-{
-    return home->declarations[slot].name;
-}
-
 Location Declaration::where() const
 {
     return home->declarations[slot].where;
@@ -1147,18 +1112,6 @@ bool Declaration::is_defined() const
     return home->declarations[slot].defined;
 }
 
-Optional<Function> Declaration::as_function() const
-{
-    if (kind() != DeclarationKind::Function)
-        return none_value;
-    return Function(*home, slot);
-}
-
-Scope Declaration::scope() const
-{
-    return {*home, home->declarations[slot].scope};
-}
-
 Optional<Namespace> Declaration::as_namespace() const
 {
     if (kind() != DeclarationKind::Namespace)
@@ -1166,43 +1119,9 @@ Optional<Namespace> Declaration::as_namespace() const
     return Namespace(*home, slot);
 }
 
-Optional<Variable> Declaration::as_variable() const
-{
-    if (kind() != DeclarationKind::Variable)
-        return none_value;
-    return Variable(*home, slot);
-}
-
-/* an entity's own record, read: each model entity reads its record
-   through record(), and only here (its mutations: mutable_record, in
-   context/) */
-const auto &Function::record() const
-{
-    return home->functions[home->declarations[slot].detail.function_record()];
-}
-
-const auto &Class::record() const
-{
-    return home->classes[home->declarations[slot].detail.class_record()];
-}
-
 const auto &DataMember::record() const
 {
     return home->variables[home->declarations[slot].detail.variable_record()];
-}
-
-const auto &Variable::record() const
-{
-    return home->variables[home->declarations[slot].detail.variable_record()];
-}
-
-/* a variable-like declaration's record (a type alias's, a template
-   parameter's: no handle of their own) */
-static const Storage::VariableRecord &
-variable_record(const Storage &storage, DeclarationIndex declaration)
-{
-    return storage
-        .variables[storage.declarations[declaration].detail.variable_record()];
 }
 
 Type Function::declared_return_type() const
@@ -1262,11 +1181,6 @@ Type Variable::declared_type() const
 Type Function::return_type() const
 {
     return Type::bound(*home, record().return_type);
-}
-
-ParameterList Function::parameters() const
-{
-    return {*home, record().parameters};
 }
 
 ParameterList Function::definition_parameters() const
@@ -1504,11 +1418,6 @@ Optional<Expression> Function::trailing_requires_clause() const
         declared = *from;
     }
     return Expression(*home, *declared.record().trailing_requires_clause);
-}
-
-Optional<Satisfaction> Function::satisfied() const
-{
-    return record().satisfied;
 }
 
 bool Function::is_ineligible() const
@@ -2068,30 +1977,9 @@ Optional<Expression> Expression::trait_operand() const
     return none_value;
 }
 
-/* the declaration a name in a scope stands for: a using-declaration's,
-   its target's */
-static DeclarationIndex through_using(const Storage &storage,
-                                      DeclarationIndex at)
-{
-    const DeclarationDetail &detail = storage.declarations[at].detail;
-    if (detail.kind() == DeclarationKind::Using)
-        return detail.using_target();
-    return at;
-}
-
 bool Scope::is_global() const
 {
     return !home->scopes[slot].enclosing;
-}
-
-bool Scope::has_inline_namespaces() const
-{
-    return static_cast<bool>(home->scopes[slot].inline_namespaces);
-}
-
-Optional<Namespace> Scope::first_inline_namespace() const
-{
-    return handle<Namespace>(*home, home->scopes[slot].inline_namespaces);
 }
 
 bool Namespace::is_std() const
@@ -2100,22 +1988,9 @@ bool Namespace::is_std() const
         .std_;
 }
 
-Optional<Namespace> Namespace::next_inline() const
-{
-    return handle<Namespace>(
-        *home,
-        home->namespaces[home->declarations[slot].detail.namespace_record()]
-            .next_inline);
-}
-
 bool Scope::in_unnamed_namespace() const
 {
     return home->scopes[slot].unnamed;
-}
-
-Optional<UsingDirectiveIndex> Scope::first_directive() const
-{
-    return home->scopes[slot].directives;
 }
 
 Optional<Declaration> Scope::class_or_enumeration(Name name) const
@@ -2135,22 +2010,12 @@ bool LookupEntry::is_block_declaration() const
     return home->declarations[at].block_declaration;
 }
 
-uint16_t Scope::template_levels() const
-{
-    return home->scopes[slot].template_levels;
-}
-
 Scope Scope::outside_template_parameters() const
 {
     Scope scope = *this;
     while (scope.is_template_parameters())
         scope = *scope.enclosing();
     return scope;
-}
-
-bool Scope::is_template_parameters() const
-{
-    return kind() == ScopeKind::TemplateParameters;
 }
 
 Scope Scope::namespace_or_block() const
@@ -2191,19 +2056,9 @@ Optional<Function> Scope::function() const
     return Declaration(*home, *of).as_function();
 }
 
-ScopeKind Scope::kind() const
-{
-    return home->scopes[slot].kind;
-}
-
 ScopeEntry Scope::entry() const
 {
     return home->scopes[slot].entry;
-}
-
-Optional<Scope> Scope::enclosing() const
-{
-    return handle<Scope>(*home, home->scopes[slot].enclosing);
 }
 
 bool Scope::encloses(Scope inner) const
@@ -2214,62 +2069,9 @@ bool Scope::encloses(Scope inner) const
     return false;
 }
 
-Optional<Declaration> Scope::owner() const
-{
-    return handle<Declaration>(*home, home->scopes[slot].owner);
-}
-
-/* `at`, or the first after it of its name that a member function of the
-   class does not hide ([namespace.udecl]/14) */
-static Optional<DeclarationIndex> visible(const Storage &storage,
-                                          Optional<DeclarationIndex> at)
-{
-    while (at && storage.declarations[*at].hidden)
-        at = storage.declarations[*at].same_name;
-    return at;
-}
-
-Optional<Declaration> Scope::introduction(Name name) const
-{
-    return handle<Declaration>(*home,
-                               visible(*home, home->names_first(slot, name)));
-}
-
-Declaration LookupEntry::target() const
-{
-    return {*home, through_using(*home, at)};
-}
-
-Optional<Declaration> LookupResult::first() const
-{
-    if (!found)
-        return none_value;
-    return LookupEntry(*found).target();
-}
-
-Optional<Declaration> Scope::find(Name name) const
-{
-    auto found = visible(*home, home->names_first(slot, name));
-    if (!found)
-        return none_value;
-    return Declaration(*home, through_using(*home, *found));
-}
-
-Scope::Members Scope::begin() const
-{
-    return {home, home->scopes[slot].first};
-}
-
 Scope::Members Scope::end() const
 {
     return {home, none_value};
-}
-
-LookupResult::Iterator LookupResult::begin() const
-{
-    if (!found)
-        return end();
-    return {found->home, found->index(), bound, others, several};
 }
 
 Optional<Scope> LookupResult::scope() const
@@ -2277,11 +2079,6 @@ Optional<Scope> LookupResult::scope() const
     if (!found)
         return none_value;
     return found->scope();
-}
-
-Declaration LookupResult::Iterator::operator*() const
-{
-    return {*home, through_using(*home, *at)};
 }
 
 LookupEntry LookupResult::Iterator::entry() const
@@ -2325,13 +2122,6 @@ LookupResult LookupResult::conversion_function(Declaration f)
     /* (the others of the shared name are of other types) */
     itself.bound = f.index();
     return itself;
-}
-
-Optional<Class> LookupResult::naming() const
-{
-    if (!naming_)
-        return none_value;
-    return naming_->as_class();
 }
 
 void LookupResult::named_in(Class c)
@@ -2402,42 +2192,10 @@ Declaration Scope::Members::operator*() const
     return {*home, *at};
 }
 
-Scope::Members &Scope::Members::operator++()
-{
-    at = home->declarations[*at].next;
-    return *this;
-}
-
-Scope Namespace::members() const
-{
-    return {*home,
-            home->namespaces[home->declarations[slot].detail.namespace_record()]
-                .members};
-}
-
 bool Namespace::is_inline() const
 {
     return home->namespaces[home->declarations[slot].detail.namespace_record()]
         .inline_;
-}
-
-Optional<Template> Declaration::as_template() const
-{
-    if (kind() != DeclarationKind::Template)
-        return none_value;
-    return Template(*home, slot);
-}
-
-static const Storage::TemplateRecord &
-template_record(const Storage &storage, DeclarationIndex declaration)
-{
-    return storage
-        .templates[storage.declarations[declaration].detail.template_record()];
-}
-
-DeclarationKind Template::templated() const
-{
-    return template_record(*home, slot).templated;
 }
 
 Optional<uint32_t> Template::first_pack() const
@@ -2449,31 +2207,6 @@ Optional<uint32_t> Template::first_pack() const
         i++;
     }
     return none_value;
-}
-
-Optional<TemplateParameterPosition> Template::parameter_position() const
-{
-    const Storage::TemplateRecord &t = template_record(*home, slot);
-    if (!t.is_parameter)
-        return none_value;
-    return TemplateParameterPosition::unpacked(t.position);
-}
-
-uint32_t Template::parameter_count() const
-{
-    return template_record(*home, slot).count;
-}
-
-TemplateParameter Template::parameter(uint32_t i) const
-{
-    const Storage::TemplateRecord &t = template_record(*home, slot);
-    check_element(i < t.count);
-    return home->template_parameters[t.first.after(i)];
-}
-
-Optional<Declaration> Template::pattern() const
-{
-    return handle<Declaration>(*home, template_record(*home, slot).pattern);
 }
 
 bool Template::is_concept() const
@@ -2498,31 +2231,14 @@ Optional<Expression> Template::trailing_requires_clause() const
         *home, template_record(*home, slot).trailing_requires_clause);
 }
 
-Template Specialization::of() const
-{
-    return {*home, home->specializations[slot].of};
-}
-
 Declaration Specialization::declaration() const
 {
     return {*home, home->specializations[slot].made};
 }
 
-uint32_t Specialization::argument_count() const
-{
-    return home->specializations[slot].arguments.count;
-}
-
 Type Specialization::argument_type(uint32_t i) const
 {
     return Type::bound(*home, argument(i).type);
-}
-
-TemplateArgument Specialization::argument(uint32_t i) const
-{
-    Run<TemplateArgument> run = home->specializations[slot].arguments;
-    check_element(i < run.count);
-    return home->template_arguments[run.first.after(i)];
 }
 
 ConstantValue Specialization::argument_value(uint32_t i) const
@@ -2707,15 +2423,6 @@ Optional<Class> Scope::hidden_class(Name name) const
     return none_value;
 }
 
-Optional<Specialization> Function::specialization() const
-{
-    auto s = home->functions[home->declarations[slot].detail.function_record()]
-                 .specialization;
-    if (!s)
-        return none_value;
-    return Specialization(*home, *s);
-}
-
 bool Variable::is_defined_outside() const
 {
     return record().defined_outside;
@@ -2896,11 +2603,6 @@ Expression Expression::operand(uint32_t i) const
         home->expression_lists[shape.list->first.after(i - shape.field_count)]};
 }
 
-Optional<Template> Template::first_partial() const
-{
-    return handle<Template>(*home, template_record(*home, slot).first_partial);
-}
-
 Optional<Declaration> Template::guide_of() const
 {
     return handle<Declaration>(*home, template_record(*home, slot).guide_of);
@@ -2944,28 +2646,6 @@ Optional<uint32_t> Template::obligation_default(uint32_t i) const
     return obligation_of(*home, template_record(*home, slot), i).default_of;
 }
 
-uint16_t Template::depth() const
-{
-    const Storage::TemplateRecord &t = template_record(*home, slot);
-    if (t.count == 0)
-        return 0;
-    return home->template_parameters[t.first].position.depth;
-}
-
-Optional<Class> Declaration::as_class() const
-{
-    if (kind() != DeclarationKind::Class)
-        return none_value;
-    return Class(*home, slot);
-}
-
-Optional<DataMember> Declaration::as_data_member() const
-{
-    if (kind() != DeclarationKind::DataMember)
-        return none_value;
-    return DataMember(*home, slot);
-}
-
 Optional<Property> Declaration::as_property() const
 {
     if (kind() != DeclarationKind::Property)
@@ -2991,11 +2671,6 @@ Optional<Name> Property::getter() const
 Optional<Name> Property::setter() const
 {
     return record().put;
-}
-
-Scope Class::members() const
-{
-    return {*home, record().members};
 }
 
 bool Class::has_failed_member() const
@@ -3692,13 +3367,6 @@ Type DataMember::type() const
     return Type::bound(*home, record().type);
 }
 
-Optional<TemplateParameterKind> Declaration::as_template_parameter() const
-{
-    if (kind() != DeclarationKind::TemplateParameter)
-        return none_value;
-    return template_parameter().kind;
-}
-
 Optional<TemplateParameterPosition>
 Declaration::template_parameter_position() const
 {
@@ -3842,14 +3510,6 @@ bool Type::is_variably_modified() const
     }
 }
 
-bool Type::is_dependent() const
-{
-    if (auto record = stored_.compound_record())
-        return home->compound_types[*record].dependent;
-    auto enumeration = as_enumeration();
-    return enumeration && enumeration->is_dependent();
-}
-
 bool Type::is_instantiation_dependent() const
 {
     if (is_dependent())
@@ -3893,17 +3553,6 @@ Optional<Specialization> Type::dependent_specialization() const
     return Specialization(*home, *index);
 }
 
-Optional<SpecializationIndex> Type::as_dependent_specialization() const
-{
-    auto record = stored_.compound_record();
-    if (!record)
-        return none_value;
-    const CompoundTypeRecord &r = home->compound_types[*record];
-    if (r.kind != CompoundKind::DependentSpecialization)
-        return none_value;
-    return TypeInterner::specialization_of_bound(r.bound);
-}
-
 Type Type::dependent_name(Storage &storage, Type qualifier, Name name,
                           Optional<SpecializationIndex> arguments,
                           ElaboratedKeyword keyword)
@@ -3941,17 +3590,6 @@ Type Type::deduced_class(Storage &storage, DeclarationIndex of)
         CompoundTypeRecord{.kind = CompoundKind::DeducedClass,
                            .bound = TypeInterner::bound_template(of)});
     return bound(storage, StoredType::compound(made));
-}
-
-Optional<Template> Type::as_deduced_class() const
-{
-    auto record = stored_.compound_record();
-    if (!record)
-        return none_value;
-    const CompoundTypeRecord &r = home->compound_types[*record];
-    if (r.kind != CompoundKind::DeducedClass)
-        return none_value;
-    return Template(*home, TypeInterner::template_of_bound(r.bound));
 }
 
 Optional<Type::TransformationParts> Type::as_transformation() const
@@ -4123,13 +3761,6 @@ Optional<TemplateParameterPosition> Type::as_template_parameter() const
     if (r.kind != CompoundKind::TemplateTypeParameter)
         return none_value;
     return TemplateParameterPosition::unpacked(r.bound);
-}
-
-Optional<Type> Declaration::as_type_alias() const
-{
-    if (kind() != DeclarationKind::TypeAlias)
-        return none_value;
-    return Type::bound(*home, variable_record(*home, slot).type);
 }
 
 Optional<MemberAssertion> Declaration::as_static_assert() const
@@ -4770,27 +4401,11 @@ Optional<ReferenceType> Type::compound_as_reference() const
     return ReferenceType(*this);
 }
 
-Type ReferenceType::referred() const
-{
-    const Storage &storage = *reference.home;
-    return Type::bound(
-        storage,
-        storage.compound_types[*reference.stored_.compound_record()].element);
-}
-
 bool ReferenceType::is_lvalue() const
 {
     const Storage &storage = *reference.home;
     return storage.compound_types[*reference.stored_.compound_record()].kind ==
            CompoundKind::LvalueReference;
-}
-
-Type PointerType::pointee() const
-{
-    const Storage &storage = *pointer.home;
-    return Type::bound(
-        storage,
-        storage.compound_types[*pointer.stored_.compound_record()].element);
 }
 
 bool Type::is_complete() const
@@ -4837,13 +4452,6 @@ enumerator_record(const Storage &storage, DeclarationIndex declaration)
 {
     return storage.enumerators[storage.declarations[declaration]
                                    .detail.enumerator_record()];
-}
-
-Optional<Enumeration> Declaration::as_enumeration() const
-{
-    if (kind() != DeclarationKind::Enumeration)
-        return none_value;
-    return Enumeration(*home, slot);
 }
 
 Optional<Enumerator> Declaration::as_enumerator() const
