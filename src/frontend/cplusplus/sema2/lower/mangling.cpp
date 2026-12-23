@@ -53,6 +53,19 @@ static constexpr std::array<char, 13> unnamed_namespace = {"_GLOBAL__N_1"};
 /* tags, each once */
 struct Mangler::AbiTags {
     OwnedArray<Name> names;
+    /* the classes and function types whose tags are in: P<L, L> nested n
+       deep names its innermost class 2^n times */
+    OwnedArray<Type> walked;
+
+    /* whether `type` is walked for the first time */
+    bool enter(Type type)
+    {
+        for (Type before : walked)
+            if (before == type)
+                return false;
+        walked.append(type);
+        return true;
+    }
 
     bool has(Name tag) const
     {
@@ -1572,6 +1585,8 @@ void Mangler::type_tags(Type type, AbiTags &tags) const
         return;
     }
     if (auto function = type.as_function_type()) {
+        if (!tags.enter(type))
+            return;
         type_tags(function->return_type(), tags);
         for (Type parameter : function->parameter_types())
             type_tags(parameter, tags);
@@ -1582,7 +1597,7 @@ void Mangler::type_tags(Type type, AbiTags &tags) const
         return;
     }
     auto class_ = type.as_class();
-    if (!class_)
+    if (!class_ || !tags.enter(type.unqualified()))
         return;
     declared_tags(*class_, tags);
 }
