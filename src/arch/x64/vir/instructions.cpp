@@ -1515,14 +1515,12 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         bool callms = vir::signature_is_ms(context->function->extra[i->b]);
         int total = 0, nf = 0;
         bool stacked = false; /* (an argument on the stack) */
+        X64Arguments counted(context->function, i->b, callms);
         for (uint32_t k = 0; k < ng; k++) {
-            int off = 0;
-            uint8_t r = x64_vir_argument_register(context->function, i->b, k,
-                                                  &off, callms);
-            if (r == vir::VirRegisterNone) {
+            X64Argument argument = counted.next();
+            if (argument.reg == vir::VirRegisterNone) {
                 stacked = true;
-                uint32_t bytes = x64_vir_stack_object_size(context->function,
-                                                           i->b, k, callms);
+                uint32_t bytes = argument.object_size;
                 int word_bytes = 8;
                 if (bytes)
                     word_bytes = static_cast<int>(bytes);
@@ -1534,8 +1532,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                         context->function
                             ->insns[context->function->extra[i->c + 1 + k]]
                             .type));
-                total = off - 16 + word_bytes;
-            } else if (VIR_REGISTER_CLASS(r))
+                total = argument.stack - 16 + word_bytes;
+            } else if (VIR_REGISTER_CLASS(argument.reg))
                 nf++;
         }
         if (callms && total < 32)
@@ -1563,15 +1561,15 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                                      context->tail, b, v);
         if (total && (!musttail || stacked))
             x64_record_emit(e, X64OpAdjsp)->immediate = -total;
+        X64Arguments stored(context->function, i->b, callms);
         for (uint32_t k = 0; k < ng; k++) {
-            int off = 0;
-            if (x64_vir_argument_register(context->function, i->b, k, &off,
-                                          callms) != vir::VirRegisterNone)
+            X64Argument argument = stored.next();
+            if (argument.reg != vir::VirRegisterNone)
                 continue;
+            int off = argument.stack;
             uint32_t value = context->function->extra[i->c + 1 + k];
             uint8_t r = p[k + 1];
-            uint32_t bytes =
-                x64_vir_stack_object_size(context->function, i->b, k, callms);
+            uint32_t bytes = argument.object_size;
             if (bytes) {
                 for (uint32_t pos = 0; pos < bytes;) {
                     uint32_t left = bytes - pos;
@@ -1643,14 +1641,14 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                rsp first (a value may still be read from an incoming one), go
                to the caller's own incoming words at (%rbp + off), where the
                callee finds them after the jump (as clang) */
+            X64Arguments moved(context->function, i->b, callms);
             for (uint32_t k = 0; k < ng; k++) {
-                int off = 0;
-                if (x64_vir_argument_register(context->function, i->b, k, &off,
-                                              callms) != vir::VirRegisterNone)
+                X64Argument argument = moved.next();
+                if (argument.reg != vir::VirRegisterNone)
                     continue;
+                int off = argument.stack;
                 uint32_t value = context->function->extra[i->c + 1 + k];
-                uint32_t bytes = x64_vir_stack_object_size(context->function,
-                                                           i->b, k, callms);
+                uint32_t bytes = argument.object_size;
                 uint32_t width = 8;
                 if (bytes)
                     width = bytes;
@@ -1686,18 +1684,18 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             callee_register = a;
         else if (indirect)
             x64_mov(e, R11, a);
-        if (callms && VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]))
+        if (callms &&
+            VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b])) {
+            X64Arguments arguments(context->function, i->b, true);
             for (uint32_t k = 0; k < ng && k < 4;
                  k++) { /* a float also in its integer register */
-                int off = 0;
-                uint8_t r = x64_vir_argument_register(context->function, i->b,
-                                                      k, &off, true);
+                uint8_t r = arguments.next().reg;
                 if (VIR_REGISTER_CLASS(r))
                     x64_record_emit_three_registers(
                         e, X64OpMov, 8, x64w_argreg(static_cast<int>(k)),
                         x64_vir_register_number(r), X64RegisterNone);
             }
-        else if (VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]))
+        } else if (VIR_SIGNATURE_IS_VARIADIC(context->function->extra[i->b]))
             x64_record_emit_move_immediate(e, Rax, nf);
         if (musttail || sibling) {
             if (indirect)
@@ -1748,15 +1746,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         return;
     }
     case vir::Op::Param: {
-        int stack = 0;
-        uint32_t word = x64_vir_param_word(context->function, i);
-        if (x64_vir_argument_register(
-                context->function, context->function->signature, word, &stack,
-                context->ms) == vir::VirRegisterNone) {
-            CodegenLvalue at = {.kind = CodegenLvalueFrame, .offset = stack};
-            bool mem = x64_vir_stack_object_size(context->function,
-                                                 context->function->signature,
-                                                 word, context->ms) != 0;
+        X64Argument argument = x64_vir_parameter(context, i);
+        if (argument.reg == vir::VirRegisterNone) {
+            CodegenLvalue at = {.kind = CodegenLvalueFrame,
+                                .offset = argument.stack};
+            bool mem = argument.object_size != 0;
             int selected_3 = 0;
             if (mem) {
                 selected_3 = X64OpLea;

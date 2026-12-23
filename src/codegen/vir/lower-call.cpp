@@ -1049,17 +1049,20 @@ static uint32_t virbuild_call_signature_make(CodegenContext *e,
     context->f.extra[o] = VIR_SIGNATURE_HEADER((uint32_t)n, variadic);
     if (CODEGEN_IS_X64(c) && e->msabi)
         context->f.extra[o] |= vir::VIR_SIGNATURE_MS;
-    if (KIND(c, rt) == cc::AstTypeVoid ||
-        codegen_type_size(c, rt) ==
-            0) { /* (an empty record: nothing, as clang) */
+    WalkArgument r;
+    bool none = KIND(c, rt) == cc::AstTypeVoid;
+    if (!none) {
+        virbuild_classify(e, rt, &r, false);
+        /* (an empty record: nothing, as clang; Microsoft's convention returns
+           it in memory) */
+        none = !codegen_type_size(c, rt) && !r.is_in_memory;
+    }
+    if (none) {
         context->f.extra[o + 1] =
             VIR_GROUP_WORD0(vir::VirGroupNone, 0, 0, 0, 0, 0, 0),
                              context->f.extra[o + 2] = 0;
         *rpc = 0;
     } else {
-        WalkArgument r;
-
-        virbuild_classify(e, rt, &r, false);
         virbuild_register_result(&r);
         uint32_t lanes = 0, es = 0, stride = 0;
         int bool_kind = codegen::virbuild_bool_vector_result(e, rt, &lanes);
@@ -2153,6 +2156,7 @@ VPRIV void virbuild_ecx_free(CodegenContext *e)
     free(context->lowering_slots), free(context->lowering_spills),
         free(context->lowering_labels), free(context->lowering_uses),
         free(context->lowering_edge_labels), free(context->lowering_layout);
+    free(context->lowering_parameters);
     free(context->eh_pad_blocks), free(context->eh_node_slots),
         free(context->eh_run_blocks);
     free(context);
