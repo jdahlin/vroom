@@ -32,10 +32,11 @@ bool LocalClassRules::encloses(Variable variable) const
 /* a default argument is analysed, and `variable` is not of a lambda in it */
 bool LocalClassRules::outside_default_argument(Variable variable) const
 {
-    if (!context.in_default_argument || !context.default_argument_of)
-        return context.in_default_argument;
+    if (!context.within.in_default_argument ||
+        !context.within.default_argument_of)
+        return context.within.in_default_argument;
     for (Optional<Scope> s = variable.scope(); s; s = s->enclosing())
-        if (*s == *context.default_argument_of)
+        if (*s == *context.within.default_argument_of)
             return false;
     return true;
 }
@@ -44,7 +45,7 @@ Failed LocalClassRules::odr_used(Location at, Variable variable)
 {
     /* [dcl.fct.default]/7: "A local variable cannot be odr-used in a
        default argument." */
-    if (context.in_default_argument)
+    if (context.within.in_default_argument)
         return context.ill_formed(at, "dcl.fct.default",
                                   "default argument references local variable "
                                   "'{}' of enclosing function",
@@ -74,7 +75,7 @@ Failed LocalClassRules::variable_used(Location at, Variable variable)
 
 Checked LocalClassRules::named(Location at, Variable variable)
 {
-    if (context.unevaluated || !is_automatic(variable) ||
+    if (context.within.unevaluated || !is_automatic(variable) ||
         variable.scope() == context.scope())
         return done;
     if (!outside_default_argument(variable) && !encloses(variable))
@@ -241,7 +242,7 @@ void LocalClassRules::initializer(Expression e, Type type)
 {
     EnclosingUses uses{.context = context, .in = none_value, .found = {}};
     /* (a default argument is converted where it is used) */
-    uses.add(e, context.in_default_argument && !type.as_reference());
+    uses.add(e, context.within.in_default_argument && !type.as_reference());
     for (ExpressionIndex at : uses.found) {
         Expression used = context.expression(at);
         (void)odr_used(used.where(), *used.named().as_variable());

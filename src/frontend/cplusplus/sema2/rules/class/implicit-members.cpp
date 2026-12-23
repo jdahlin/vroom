@@ -836,26 +836,6 @@ SpecialMemberRules::assigned_subobjects(CopyMember kind, Location at,
     return done;
 }
 
-bool SpecialMemberRules::default_constructs_constant(Class c)
-{
-    auto declared = selected_default_constructor(c);
-    if (declared && !declared->is_defaulted())
-        return declared->constexpr_kind() != ConstexprKind::None;
-    if (c.has_virtual_bases())
-        return false;
-    bool all = true;
-    for (BaseClass base : c.bases())
-        all = all && default_constructs_constant(base.base);
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member || member->has_variant_initializer())
-            continue;
-        if (auto inner = member->element_type().as_class())
-            all = all && default_constructs_constant(*inner);
-    }
-    return all;
-}
-
 void SpecialMemberRules::constexpr_defaulted(Class c)
 {
     if (c.is_pattern())
@@ -879,7 +859,7 @@ void SpecialMemberRules::constexpr_defaulted(Class c)
                        found.defined_deleted;
         } else if (f->is_constructor()) {
             constant = uninitialized_subobject(c, {}, true).has_value() ||
-                       default_constructs_constant(c);
+                       c.has_constexpr_default_constructor();
         } else if (f->name().is_destructor()) {
             what = "destructor";
             constant = c.has_constexpr_destructor();
@@ -930,7 +910,7 @@ Checked SpecialMemberRules::define_defaulted(Function f)
 {
     auto of = f.object_class();
     if (!of || f.body() || (f.is_trivial() && !f.copies_atomic_class()) ||
-        context.unevaluated)
+        context.within.unevaluated)
         return done;
     auto kind = copy_member(f, *of);
     if (!kind)
@@ -954,7 +934,7 @@ Checked SpecialMemberRules::define_addressed(Function f)
 {
     auto of = f.object_class();
     if (!of || f.body() || !f.is_defaulted() || !f.is_trivial() ||
-        context.unevaluated)
+        context.within.unevaluated)
         return done;
     auto kind = copy_member(f, *of);
     if (!kind || is_constructor(*kind))

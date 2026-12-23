@@ -42,18 +42,46 @@ static Checked complete_result(Context &context, const CallResult &result)
 
 Checked call_result(Context &context, const CallResult &result)
 {
-    if (context.decltype_unevaluated == 0 ||
-        context.unevaluated != context.decltype_unevaluated)
+    if (context.within.decltype_unevaluated == 0 ||
+        context.within.unevaluated != context.within.decltype_unevaluated)
         return complete_result(context, result);
     if (result.type.as_class())
         context.decltype_calls.append(result);
     return done;
 }
 
+/* the function `call` calls (none: through a pointer) */
+static Optional<Function> called_function(Expression call)
+{
+    if (call.kind() == ExpressionKind::IndirectCall)
+        return none_value;
+    return call.called();
+}
+
+Expression call_made(Context &context, Expression call)
+{
+    if (context.within.decltype_unevaluated == 0 ||
+        context.within.unevaluated != context.within.decltype_unevaluated ||
+        !call.type().as_class())
+        return call;
+    /* (the calls its arguments' conversions made have theirs) */
+    for (uint32_t i = context.decltype_calls.size(); i-- > 0;) {
+        CallResult result = context.decltype_calls[i];
+        if (result.call || !(result.at == call.where()) ||
+            !(result.chosen == called_function(call)))
+            continue;
+        result.call = call.index();
+        context.decltype_calls[i] = result;
+        break;
+    }
+    return call;
+}
+
 DecltypeOperand::DecltypeOperand(Context &context)
     : context(context),
-      unevaluated(context.unevaluated, context.unevaluated + 1),
-      of_operand(context.decltype_unevaluated, context.unevaluated),
+      unevaluated(context.within.unevaluated, context.within.unevaluated + 1),
+      of_operand(context.within.decltype_unevaluated,
+                 context.within.unevaluated),
       first(context.decltype_calls.size())
 {
 }
@@ -63,18 +91,6 @@ DecltypeOperand::~DecltypeOperand()
     context.decltype_calls.truncate(first);
 }
 
-/* `e` is the call whose result `result` is */
-static bool is_call_of(Expression e, const CallResult &result)
-{
-    if (!(e.where() == result.at))
-        return false;
-    if (e.kind() == ExpressionKind::IndirectCall)
-        return !result.chosen;
-    return (e.kind() == ExpressionKind::Call ||
-            e.kind() == ExpressionKind::MemberCall) &&
-           result.chosen && e.called() == *result.chosen;
-}
-
 Checked DecltypeOperand::finish(Expression e)
 {
     while (e.kind() == ExpressionKind::Comma)
@@ -82,7 +98,7 @@ Checked DecltypeOperand::finish(Expression e)
     /* (completing a class may find more calls) */
     for (uint32_t i = first; i < context.decltype_calls.size(); i++) {
         CallResult result = context.decltype_calls[i];
-        if (is_call_of(e, result))
+        if (result.call == Optional<ExpressionIndex>(e.index()))
             continue;
         if (Checked checked = complete_result(context, result); !checked)
             return checked;

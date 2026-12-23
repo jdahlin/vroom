@@ -568,8 +568,8 @@ ExpressionRules::new_initializer(const NewParts &parts,
     if (parts.form == NewInitializerForm::None) {
         /* [dcl.init]/7 */
         if (c) {
-            Restore<Optional<Location>> constructed(context.constructed_at,
-                                                    parts.type_at);
+            Restore<Optional<Location>> constructed(
+                context.within.constructed_at, parts.type_at);
             return initialization.default_initialize(parts.written, at, *c);
         }
         if (object.is_const())
@@ -593,8 +593,8 @@ ExpressionRules::new_initializer(const NewParts &parts,
         if (empty) {
             if (c) {
                 ScratchFrame<Expression> none(context.scratch);
-                Restore<Optional<Location>> constructed(context.constructed_at,
-                                                        parts.type_at);
+                Restore<Optional<Location>> constructed(
+                    context.within.constructed_at, parts.type_at);
                 made = initialization.construct(parts.written, at, *c, none);
             } else {
                 made = initialization.value_initialize(object, at);
@@ -626,7 +626,7 @@ ExpressionRules::new_initializer(const NewParts &parts,
                 parts.allocated,
                 Expression(new (context) BracedListNode(at, clauses)), false);
     } else if (c) {
-        Restore<Optional<Location>> constructed(context.constructed_at,
+        Restore<Optional<Location>> constructed(context.within.constructed_at,
                                                 parts.type_at);
         made = initialization.construct(parts.written, at, *c, clauses);
     } else if (clauses.empty()) {
@@ -690,17 +690,17 @@ ExpressionRules::allocation_for(const NewParts &parts, bool aligned,
                                none_value, none_value);
             !considered)
             return considered.failure();
-        ScratchFrame<ConversionSequence> sequences(context.scratch);
+        OverloadResolution::Attempt attempt(resolution);
         /* (none viable with the alignment is no error: a lone candidate of
            that many parameters is otherwise chosen, to say why) */
         if (with_alignment) {
-            auto viable = resolution.any_viable();
+            auto viable = resolution.any_viable(attempt);
             if (!viable)
                 return viable.failure();
             if (!*viable)
                 continue;
         }
-        auto best = resolution.best_viable_function(sequences);
+        auto best = resolution.best_viable_function(attempt);
         if (!best)
             return best.failure();
         chosen = *best;
@@ -709,8 +709,9 @@ ExpressionRules::allocation_for(const NewParts &parts, bool aligned,
             parameters.append(parameter.type);
         ScratchFrame<SyntaxElement> written(context.scratch);
         ScratchFrame<Expression> values(context.scratch);
-        auto given = pass_arguments(parts.written, at, parameters, arguments,
-                                    written, sequences, 0, &values, *chosen);
+        auto given =
+            pass_arguments(parts.written, at, parameters, arguments, written,
+                           attempt.sequences, 0, &values, *chosen);
         if (!given)
             return given.failure();
         for (Expression value : values)

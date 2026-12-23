@@ -1540,8 +1540,9 @@ DeclarationRules::parameter_clause(SyntaxRef written, FunctionParameters list)
 Analysed<Expression> DeclarationRules::default_argument(SyntaxElement written,
                                                         Type type)
 {
-    Restore<Optional<Scope>> of(context.default_argument_of, context.scope());
-    Restore<bool> analysing(context.in_default_argument, true);
+    Restore<Optional<Scope>> of(context.within.default_argument_of,
+                                context.scope());
+    Restore<bool> analysing(context.within.in_default_argument, true);
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Parameter,
                   .written = written,

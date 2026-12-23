@@ -25,7 +25,8 @@ DeclarationRules::typeof_specifier(SyntaxElement written,
     SyntaxElement operand = syntax::typeof_operand(written);
     if (operand.is(SyntaxKind::TypeId))
         return type_id(operand, false, alias);
-    Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
+    Restore<uint32_t> operand_of(context.within.unevaluated,
+                                 context.within.unevaluated + 1);
     auto e = ExpressionRules(context).expression(operand);
     if (!e)
         return e.failure();

@@ -554,8 +554,11 @@ TemplateRules::partial_matches(Template of, Template partial,
     Optional<Expression> constraint = partial.constraint();
     if (!constraint)
         return true;
-    return constraint_satisfied(*constraint, partial, arguments_of(deduced),
-                                partial.where(), of);
+    auto satisfied = constraint_satisfied(
+        *constraint, partial, arguments_of(deduced), partial.where(), of);
+    if (!satisfied)
+        return satisfied.failure();
+    return holds(*satisfied);
 }
 
 /* [temp.class.order]/1's order over the matching partial

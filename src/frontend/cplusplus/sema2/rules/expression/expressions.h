@@ -87,9 +87,6 @@ struct Destruction {
     bool subobject_deleted = false;
     /* declared, or implicitly, public */
     bool public_ = true;
-    bool nothrow = true;
-    /* a destructor whose exception specification is not known */
-    Optional<Function> unknown;
     bool accessible() const
     {
         return !subobject_deleted && public_;
@@ -209,6 +206,8 @@ class ExpressionRules
                             const char *what = "noexcept specifier argument");
     /* the error of `needed`'s not known yet */
     Failed exception_unknown(Location at, Function needed);
+    /* [except.spec]/8: the destructor of `c` does not throw, trivial or not */
+    Analysed<bool> nothrow_destructible(Location at, Class c);
     /* [expr.call]/1: a call of `target`, no function's name, at `place`
        (`callee` when it is written); the parentheses at `parenthesis` and
        `end` */

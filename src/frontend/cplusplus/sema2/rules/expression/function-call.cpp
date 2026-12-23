@@ -758,11 +758,11 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 return also_items(looked_up.failure(), written.arguments());
             member = *looked_up;
         }
-    Restore<Optional<Location>> start(context.callee_start,
+    Restore<Optional<Location>> start(context.within.callee_start,
                                       Optional<Location>());
     ScratchFrame<Expression> arguments(context.scratch);
     if (!member)
-        context.callee_start = context.location(written.node);
+        context.within.callee_start = context.location(written.node);
     if (Checked analysed = call_arguments(written_arguments, &arguments);
         !analysed)
         return analysed.failure();
@@ -1499,8 +1499,8 @@ Analysed<Expression> ExpressionRules::resolved_call(
     const ScratchFrame<Expression> &arguments,
     const ScratchFrame<SyntaxElement> &written, Optional<Class> naming)
 {
-    ScratchFrame<ConversionSequence> sequences(context.scratch);
-    auto best = resolution.best_viable_function(sequences);
+    OverloadResolution::Attempt attempt(resolution);
+    auto best = resolution.best_viable_function(attempt);
     if (!best)
         return best.failure();
     /* [expr.const]/13: "An expression or conversion is an immediate
@@ -1523,7 +1523,7 @@ Analysed<Expression> ExpressionRules::resolved_call(
         parameters.append(parameter.type);
     ScratchFrame<Expression> converted(context.scratch);
     auto passed = pass_arguments(callee, place, parameters, arguments, written,
-                                 sequences, 0, &converted, *best);
+                                 attempt.sequences, 0, &converted, *best);
     if (!passed)
         return passed.failure();
     if (converted.size() == 1)
@@ -1539,7 +1539,8 @@ Analysed<Expression> ExpressionRules::resolved_call(
             !defined && defined.failure().why != Failure::Diagnosed)
             return defined.failure();
     }
-    Expression call = new (context) CallExpression(place, *best, converted);
+    Expression call = call_made(
+        context, new (context) CallExpression(place, *best, converted));
     if (best->constexpr_kind() != ConstexprKind::Consteval)
         return call;
     return ConstantExpressionRules(context).immediate(place, call, *best);
@@ -1589,8 +1590,8 @@ Analysed<Expression> ExpressionRules::member_function_call(
                                             explicit_, substituted);
         !considered)
         return considered.failure();
-    ScratchFrame<ConversionSequence> sequences(context.scratch);
-    auto best = resolution.best_viable_function(sequences);
+    OverloadResolution::Attempt attempt(resolution);
+    auto best = resolution.best_viable_function(attempt);
     if (!best)
         return best.failure();
     if (qualified && best->is_pure())
@@ -1621,10 +1622,10 @@ Analysed<Expression> ExpressionRules::member_function_call(
     /* (the row's first sequence is the implied object's) */
     if (best->has_explicit_object())
         passed = pass_arguments(callee, place, parameters, all, written,
-                                sequences, 0, &converted, *best);
+                                attempt.sequences, 0, &converted, *best);
     else
         passed = pass_arguments(callee, place, parameters, arguments, written,
-                                sequences, 1, &converted, *best);
+                                attempt.sequences, 1, &converted, *best);
     if (!passed)
         return passed.failure();
     if (best->has_explicit_object()) {
@@ -1640,8 +1641,9 @@ Analysed<Expression> ExpressionRules::member_function_call(
         bool plain = object.kind() == ExpressionKind::Name ||
                      (object.kind() == ExpressionKind::Indirection &&
                       object.operand().kind() == ExpressionKind::This);
-        Expression call = new (context)
-            CallExpression(place, *best, converted, false, qualified);
+        Expression call =
+            call_made(context, new (context) CallExpression(
+                                   place, *best, converted, false, qualified));
         if (best->constexpr_kind() == ConstexprKind::Consteval) {
             auto constant =
                 ConstantExpressionRules(context).immediate(place, call, *best);
@@ -1655,7 +1657,7 @@ Analysed<Expression> ExpressionRules::member_function_call(
     }
     /* (an implied object the lambda-expression has not captured, of a set
        with static members: [expr.prim.lambda.capture]/8 captures it now) */
-    if (context.active_lambda() && context.unevaluated == 0 &&
+    if (context.active_lambda() && context.within.unevaluated == 0 &&
         object.kind() == ExpressionKind::Indirection &&
         object.operand().kind() == ExpressionKind::This) {
         auto pointer = this_expression(place);
@@ -1673,7 +1675,8 @@ Analysed<Expression> ExpressionRules::member_function_call(
                                   (*best->parameters().begin()).type);
     Expression pointer = new (context) AddressOf(object.where(), object);
     Expression call =
-        new (context) MemberCall(place, *best, pointer, converted, qualified);
+        call_made(context, new (context) MemberCall(place, *best, pointer,
+                                                    converted, qualified));
     if (best->constexpr_kind() != ConstexprKind::Consteval)
         return call;
     return ConstantExpressionRules(context).immediate(place, call, *best);
@@ -1771,7 +1774,7 @@ ExpressionRules::called_value(const CallPlace &place, Expression target,
        operator() or a surrogate call function */
     if (type.as_class()) {
         Restore<Optional<Location>> start(
-            context.callee_start, Optional<Location>(place.parenthesis));
+            context.within.callee_start, Optional<Location>(place.parenthesis));
         return object_call(place, target, arguments, written);
     }
     /* [expr.mptr.oper]/6: "If the result of .* or ->* is a function, then
@@ -1823,7 +1826,8 @@ ExpressionRules::called_value(const CallPlace &place, Expression target,
     special.prepare_calls(function->return_type());
     for (Type parameter : parameters)
         special.prepare_calls(parameter);
-    return new (context) IndirectCall(place.at, target, converted);
+    return call_made(context,
+                     new (context) IndirectCall(place.at, target, converted));
 }
 
 /* [expr.call]/7: "When a function is called, each parameter ([dcl.fct])
@@ -1852,7 +1856,8 @@ Analysed<bool> ExpressionRules::pass_arguments(
            function with a return type or argument type of type T is
            defined ... or called" */
         if (auto c = parameters[at].as_class();
-            c && context.unevaluated == context.requirement_unevaluated) {
+            c && context.within.unevaluated ==
+                     context.within.requirement_unevaluated) {
             if (Checked made = TemplateRules(context).complete(*c); !made)
                 return made.failure();
             if (!c->is_defined())
@@ -1872,7 +1877,7 @@ Analysed<bool> ExpressionRules::pass_arguments(
             auto value = initialization.copy_initialize(parameters[at], *given);
             if (value)
                 value = SourceLocationRules(context).used_at(
-                    *value, context.callee_start.value_or(place));
+                    *value, context.within.callee_start.value_or(place));
             if (!value) {
                 failures.add(value);
                 if (context.is_trapping() || value.diagnosed())
@@ -1952,7 +1957,7 @@ Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
            destructor is an error, unless it is not evaluated */
         if (c->is_nontrivial_for_calls().value_or(true) ||
             c->has_nontrivial_destructor()) {
-            if (context.unevaluated)
+            if (context.within.unevaluated)
                 return argument;
             return context.ill_formed(
                 place, "expr.call",

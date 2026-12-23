@@ -135,12 +135,12 @@ ClassDeduction::deduced(Type placeholder, Location at,
                 consider({.list_only = true}, guides, arguments, resolution);
             !considered)
             return considered.failure();
-        auto viable = resolution.any_viable();
+        OverloadResolution::Attempt attempt(resolution);
+        auto viable = resolution.any_viable(attempt);
         if (!viable)
             return viable.failure();
         if (*viable) {
-            ScratchFrame<ConversionSequence> sequences(context.scratch);
-            auto best = resolution.best_guide(sequences);
+            auto best = resolution.best_guide(attempt);
             if (!best)
                 return best.failure();
             chosen = **best;
@@ -153,8 +153,8 @@ ClassDeduction::deduced(Type placeholder, Location at,
                                           *elements, resolution);
             !considered)
             return considered.failure();
-        ScratchFrame<ConversionSequence> sequences(context.scratch);
-        auto best = resolution.best_guide(sequences);
+        OverloadResolution::Attempt attempt(resolution);
+        auto best = resolution.best_guide(attempt);
         if (!best)
             return best.failure();
         chosen = **best;
@@ -572,7 +572,8 @@ Analysed<Optional<Expression>> ClassDeduction::constraint(Template guide)
     (void)TemplateRules(context).enclose(guide, substitution);
     substitution.outside(*from->scope().owner()->as_class(),
                          guide.pattern()->as_function()->return_type());
-    Restore<uint32_t> unevaluated(context.unevaluated, context.unevaluated + 1);
+    Restore<uint32_t> unevaluated(context.within.unevaluated,
+                                  context.within.unevaluated + 1);
     auto made = substitution.expression(*constructors);
     if (!made)
         return made.failure();
@@ -653,8 +654,10 @@ TemplateRules::guide_holds(Template guide,
     if (constraint) {
         auto satisfied = substitution.satisfied(*constraint);
         if (!satisfied)
-            return satisfied;
-        holds = *satisfied;
+            return satisfied.failure();
+        holds = sema2::holds(*satisfied);
+        context.deductions_failed_by_assignment +=
+            *satisfied == Satisfaction::UnsatisfiedByAssignment;
     }
     if (holds && obligations) {
         auto valid = TemplateRules(context).obligations_valid(

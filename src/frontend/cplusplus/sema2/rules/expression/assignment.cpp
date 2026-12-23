@@ -378,8 +378,8 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
         }
         resolution.consider(*d.as_function(), it.entry().using_introduction());
     }
-    ScratchFrame<ConversionSequence> sequences(context.scratch);
-    auto best = resolution.best_viable_function(sequences);
+    OverloadResolution::Attempt attempt(resolution);
+    auto best = resolution.best_viable_function(attempt);
     if (!best)
         return best.failure();
     AccessRules access(context);
@@ -393,8 +393,9 @@ Analysed<Expression> ExpressionRules::class_assignment(Location at,
     parameters.append(parameter);
     ScratchFrame<SyntaxElement> written(context.scratch);
     ScratchFrame<Expression> converted(context.scratch);
-    auto passed = pass_arguments(SyntaxElement(), at, parameters, arguments,
-                                 written, sequences, 1, &converted, *best);
+    auto passed =
+        pass_arguments(SyntaxElement(), at, parameters, arguments, written,
+                       attempt.sequences, 1, &converted, *best);
     if (!passed)
         return passed.failure();
     Expression object = to_member_class(left, *best);

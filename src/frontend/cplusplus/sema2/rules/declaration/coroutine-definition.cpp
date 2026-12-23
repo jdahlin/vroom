@@ -297,7 +297,8 @@ Checked CoroutineRules::promise_constructed(Function function, Class promise)
                 resolution.consider(*candidate);
         }
         if (resolution.has_candidates()) {
-            auto any = resolution.any_viable();
+            OverloadResolution::Attempt attempt(resolution);
+            auto any = resolution.any_viable(attempt);
             if (!any)
                 return any.failure();
             viable = *any;
@@ -340,13 +341,13 @@ Checked CoroutineRules::storage_function(Class promise, bool delete_,
         OverloadResolution resolution(context, at, name, *arguments);
         for (Declaration d : found->found)
             resolution.consider(*d.as_function());
-        auto viable = resolution.any_viable();
+        OverloadResolution::Attempt attempt(resolution);
+        auto viable = resolution.any_viable(attempt);
         if (!viable)
             return viable.failure();
         if (!*viable)
             continue;
-        ScratchFrame<ConversionSequence> sequences(context.scratch);
-        auto best = resolution.best_viable_function(sequences);
+        auto best = resolution.best_viable_function(attempt);
         if (!best)
             return best.failure();
         *chosen = *best;
@@ -434,8 +435,8 @@ Checked CoroutineRules::allocation(Class promise)
             resolution.consider(*f);
         }
         {
-            ScratchFrame<ConversionSequence> sequences(context.scratch);
-            auto called = resolution.best_viable_function(sequences);
+            OverloadResolution::Attempt attempt(resolution);
+            auto called = resolution.best_viable_function(attempt);
             if (!called)
                 return called.failure();
         }

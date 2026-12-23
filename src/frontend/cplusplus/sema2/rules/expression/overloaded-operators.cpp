@@ -4,6 +4,7 @@
  * chooses ([over.unary], [over.binary], [over.ass]).
  */
 #include "constant-expression.h"
+#include "decltype-operand.h"
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/restore.h"
@@ -526,8 +527,8 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
             return built_in.failure();
         resolution.built_in(built_in->types);
     }
-    ScratchFrame<ConversionSequence> sequences(context.scratch);
-    auto best = resolution.best_operator(sequences);
+    OverloadResolution::Attempt attempt(resolution);
+    auto best = resolution.best_operator(attempt);
     if (!best)
         return best.failure();
     if (!*best)
@@ -535,14 +536,15 @@ ExpressionRules::overloaded_operator(Location at, PreprocessingOpOrPunc op,
     Candidate chosen = resolution.chosen();
     /* (the reversed candidate's operands in the order of its parameters) */
     if (chosen.reversed) {
-        ConversionSequence first = sequences[0];
-        sequences.set(0, sequences[1]);
-        sequences.set(1, first);
+        ConversionSequence first = attempt.sequences[0];
+        attempt.sequences.set(0, attempt.sequences[1]);
+        attempt.sequences.set(1, first);
         operands.set(0, *right);
         operands.set(1, left);
     }
-    auto called = operator_call(at, chosen.function, operands, sequences,
-                                chosen.rewritten || chosen.reversed);
+    auto called =
+        operator_call(at, chosen.function, operands, attempt.sequences,
+                      chosen.rewritten || chosen.reversed);
     if (!called)
         return called.failure();
     if (!chosen.rewritten)
@@ -610,6 +612,7 @@ Analysed<Expression> ExpressionRules::operator_call(
             Expression(new (context) CallExpression(at, f, converted, assigns));
     }
     context.mark_operator_syntax(*call, rewritten);
+    call = call_made(context, *call);
     /* [expr.const]/13: an overloaded operator's call may be immediate */
     if (f.constexpr_kind() != ConstexprKind::Consteval)
         return *call;

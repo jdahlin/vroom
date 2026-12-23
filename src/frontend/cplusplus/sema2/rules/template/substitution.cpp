@@ -112,8 +112,7 @@ Analysed<Expression> Substitution::variable_template_id(Expression pattern)
             TemplateRules(context).concept_satisfied(of, made.span(), at);
         if (!satisfied)
             return satisfied.failure();
-        return new (context) LiteralExpression(at, pattern.type(), *satisfied,
-                                               LiteralCategory::Boolean);
+        return context.satisfaction_value(at, *satisfied);
     }
     auto variable =
         TemplateRules(context).variable_specialization(of, made.span(), at);
@@ -140,8 +139,8 @@ Analysed<Expression> Substitution::type_trait(Expression pattern)
                                    "the template's arguments");
     }
     if (auto written = pattern.trait_operand()) {
-        Restore<uint32_t> unevaluated(context.unevaluated,
-                                      context.unevaluated + 1);
+        Restore<uint32_t> unevaluated(context.within.unevaluated,
+                                      context.within.unevaluated + 1);
         auto dimension = expression(*written);
         if (!dimension)
             return dimension.failure();
@@ -173,8 +172,8 @@ Analysed<Expression> Substitution::size_of(Expression pattern)
     if (auto e = pattern.measured_operand()) {
         /* [expr.sizeof]/1: unevaluated, where a non-static member may be
            named alone */
-        Restore<uint32_t> unevaluated(context.unevaluated,
-                                      context.unevaluated + 1);
+        Restore<uint32_t> unevaluated(context.within.unevaluated,
+                                      context.within.unevaluated + 1);
         auto made = expression(*e);
         if (!made)
             return made.failure();
@@ -406,8 +405,8 @@ Analysed<Expression> Substitution::type_identity(Expression pattern)
         /* [expr.typeid]/3: unevaluated until its type is known to be a
            polymorphic class, as in type_identification() */
         {
-            Restore<uint32_t> unevaluated(context.unevaluated,
-                                          context.unevaluated + 1);
+            Restore<uint32_t> unevaluated(context.within.unevaluated,
+                                          context.within.unevaluated + 1);
             auto made = expression(*object);
             if (!made)
                 return made.failure();
@@ -757,9 +756,7 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
         auto held = requirements(pattern);
         if (!held)
             return held.failure();
-        return new (context)
-            LiteralExpression(at, Type::fundamental(FundamentalType::Bool),
-                              *held, LiteralCategory::Boolean);
+        return context.satisfaction_value(at, *held);
     }
     case ExpressionKind::Requirement:
         VBUG("a requirement substituted apart from its requires-expression");
@@ -777,8 +774,8 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
     }
     /* [expr.unary.noexcept]/3: of the substituted operand, unevaluated */
     case ExpressionKind::Noexcept: {
-        Restore<uint32_t> operand_of(context.unevaluated,
-                                     context.unevaluated + 1);
+        Restore<uint32_t> operand_of(context.within.unevaluated,
+                                     context.within.unevaluated + 1);
         auto made = expression(pattern.operand());
         if (!made)
             return made.failure();

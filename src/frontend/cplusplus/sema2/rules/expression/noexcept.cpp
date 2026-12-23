@@ -15,9 +15,26 @@
 namespace cplusplus::sema2
 {
 
+/* [except.spec]/13.1: the exception specification of a function that `found`
+   calls is needed: whether it is known now, `found` to be asked again (one
+   is not when that failed or is still to come) */
+static bool made_known(Context &context, const OperandEffects &found)
+{
+    /* (a failure is diagnosed) */
+    if (found.uninstantiated)
+        return static_cast<bool>(
+            TemplateRules(context).member_initializer(*found.uninstantiated));
+    if (!found.unknown || found.unknown->parameters().exception_state() !=
+                              ExceptionState::Uninstantiated)
+        return false;
+    /* (a failure is in the state) */
+    (void)TemplateRules(context).exception_needed(*found.unknown);
+    return found.unknown->parameters().exception_state() !=
+           ExceptionState::Uninstantiated;
+}
+
 /* what `e` does, `temporary`: destroying the temporary object it may be
-   too.  [except.spec]/13.1: the exception specification of a function it
-   calls is needed (one not known when that failed or is still to come) */
+   too */
 static OperandEffects known_effects(Context &context, Expression e,
                                     bool temporary)
 {
@@ -27,22 +44,19 @@ static OperandEffects known_effects(Context &context, Expression e,
             found = temporary_effects(e);
         else
             found = operand_effects(e);
-        /* (a failure is diagnosed) */
-        if (found.uninstantiated) {
-            if (!TemplateRules(context).member_initializer(
-                    *found.uninstantiated))
-                return found;
-            continue;
-        }
-        if (!found.unknown || found.unknown->parameters().exception_state() !=
-                                  ExceptionState::Uninstantiated)
-            return found;
-        /* (a failure is in the state) */
-        (void)TemplateRules(context).exception_needed(*found.unknown);
-        if (found.unknown->parameters().exception_state() ==
-            ExceptionState::Uninstantiated)
+        if (!made_known(context, found))
             return found;
     }
+}
+
+Analysed<bool> ExpressionRules::nothrow_destructible(Location at, Class c)
+{
+    OperandEffects found = destructor_effects(c);
+    while (made_known(context, found))
+        found = destructor_effects(c);
+    if (found.unknown)
+        return exception_unknown(at, *found.unknown);
+    return !found.throwing;
 }
 
 Analysed<bool> ExpressionRules::potentially_throwing(Expression e)
@@ -77,7 +91,8 @@ bool ExpressionRules::may_have_side_effects(Context &context, Expression e)
 Analysed<Expression>
 ExpressionRules::noexcept_expression(NoexceptExpression written)
 {
-    Restore<uint32_t> operand_of(context.unevaluated, context.unevaluated + 1);
+    Restore<uint32_t> operand_of(context.within.unevaluated,
+                                 context.within.unevaluated + 1);
     SyntaxElement written_operand = syntax::noexcept_operand(written);
     if (!written_operand)
         return context.not_yet(written, "expr.unary.noexcept",
