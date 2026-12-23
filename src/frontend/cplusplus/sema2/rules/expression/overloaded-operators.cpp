@@ -4,6 +4,7 @@
  * chooses ([over.unary], [over.binary], [over.ass]).
  */
 #include "constant-expression.h"
+#include "decltype-operand.h"
 #include "expressions.h"
 #include "../../context/expression-nodes.h"
 #include "../../context/restore.h"
@@ -605,6 +606,7 @@ Analysed<Expression> ExpressionRules::operator_call(
             Expression(new (context) CallExpression(at, f, converted, assigns));
     }
     context.mark_operator_syntax(*call, rewritten);
+    call = call_made(context, *call);
     /* [expr.const]/13: an overloaded operator's call may be immediate */
     if (f.constexpr_kind() != ConstexprKind::Consteval)
         return *call;

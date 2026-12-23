@@ -747,7 +747,7 @@ Analysed<Expression> ExpressionRules::implicit_object(Location at,
         /* [expr.prim.id]/2.3: "if that id-expression denotes a non-static
            data member and it appears in an unevaluated operand": of an
            object that is never evaluated */
-        if (context.unevaluated && member.as_data_member()) {
+        if (context.within.unevaluated && member.as_data_member()) {
             Type object = Type::of_class(*member.scope().owner()->as_class());
             return new (context) Indirection(
                 at, new (context) ThisPointer(at, context.pointer_to(object)),
@@ -759,7 +759,7 @@ Analysed<Expression> ExpressionRules::implicit_object(Location at,
                                       "without an object argument");
         /* [expr.prim.id]/2.3: "if that id-expression denotes a non-static
            data member and it appears in an unevaluated operand" */
-        if (context.unevaluated)
+        if (context.within.unevaluated)
             return context.not_yet(at, "expr.prim.id",
                                    "a non-static data member named without "
                                    "an object in an unevaluated operand");
@@ -795,9 +795,9 @@ ExpressionRules::implied_object(Location at, const LookupResult &functions)
         return Optional<Expression>();
     /* [expr.prim.lambda.capture]/8: a lambda-expression captures the object
        only once a non-static member is chosen (member_function_call) */
-    Restore<uint32_t> unused(context.unevaluated);
+    Restore<uint32_t> unused(context.within.unevaluated);
     if (static_too && context.active_lambda())
-        context.unevaluated++;
+        context.within.unevaluated++;
     auto object = implicit_object(at, *non_static);
     if (!object)
         return object.failure();

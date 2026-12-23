@@ -850,7 +850,7 @@ Analysed<Optional<Function>> OverloadResolution::best_operator(Attempt &attempt)
         !checked)
         return checked.failure();
     /* [class.dtor]/15: the parameters are destroyed */
-    if (context.unevaluated == context.requirement_unevaluated) {
+    if (context.within.unevaluated == context.within.requirement_unevaluated) {
         AccessRules access(context);
         for (Parameter parameter : chosen.parameters())
             if (auto c = parameter.type.as_class())
@@ -862,7 +862,8 @@ Analysed<Optional<Function>> OverloadResolution::best_operator(Attempt &attempt)
     /* [basic.def.odr]/2: an unevaluated operand uses no definition (but
        the one constant evaluation runs) */
     /* ([dcl.spec.auto]/12: a deduced return type needs it all the same) */
-    if (context.unevaluated && chosen.constexpr_kind() == ConstexprKind::None &&
+    if (context.within.unevaluated &&
+        chosen.constexpr_kind() == ConstexprKind::None &&
         !chosen.has_undeduced_return())
         return found;
     /* [basic.def.odr]/7: a pure virtual function is not odr-used by a

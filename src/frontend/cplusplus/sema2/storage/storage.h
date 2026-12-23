@@ -847,6 +847,10 @@ struct Storage {
         /* Class::has_constexpr_destructor, Class::is_literal: not so */
         bool nonconstexpr_destructor : 1 = false;
         bool nonliteral : 1 = false;
+        /* Class::has_constexpr_default_constructor: not so;
+           Class::has_nothrow_destruction */
+        bool nonconstexpr_default_constructor : 1 = false;
+        bool nothrow_destruction : 1 = false;
         /* [class.virtual]/1: a polymorphic class: it declares or inherits
            a virtual function */
         bool polymorphic : 1 = false;

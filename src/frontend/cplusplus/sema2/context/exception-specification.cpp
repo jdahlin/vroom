@@ -6,7 +6,6 @@ namespace cplusplus::sema2
 {
 
 static OperandEffects construction_effects(Class c);
-static OperandEffects destruction_effects(Class c);
 
 static bool may_throw(const OperandEffects &found)
 {
@@ -54,11 +53,11 @@ static OperandEffects subobject_destruction(Class c)
 {
     OperandEffects found;
     for (BaseClass base : c.bases())
-        found.add(destruction_effects(base.base));
+        found.add(destructor_effects(base.base));
     for (Declaration d : c.members())
         if (auto member = d.as_data_member())
             if (auto inner = member->element_type().as_class())
-                found.add(destruction_effects(*inner));
+                found.add(destructor_effects(*inner));
     return found;
 }
 
@@ -98,13 +97,22 @@ static OperandEffects construction_effects(Class c)
     return subobject_construction(c, none_value);
 }
 
-static OperandEffects destruction_effects(Class c)
+OperandEffects destructor_effects(Class c)
 {
-    if (!c.has_nontrivial_destructor())
+    if (c.has_nothrow_destruction())
         return {};
     if (auto declared = c.destructor())
         return call_effects(*declared);
     return subobject_destruction(c);
+}
+
+/* ([impl.clang]: a trivial destructor is not called, whatever its exception
+   specification) */
+static OperandEffects destruction_effects(Class c)
+{
+    if (!c.has_nontrivial_destructor())
+        return {};
+    return destructor_effects(c);
 }
 
 bool default_construction_throws(Class c)

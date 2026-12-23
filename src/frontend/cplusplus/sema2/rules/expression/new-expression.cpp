@@ -567,8 +567,8 @@ ExpressionRules::new_initializer(const NewParts &parts,
     if (parts.form == NewInitializerForm::None) {
         /* [dcl.init]/7 */
         if (c) {
-            Restore<Optional<Location>> constructed(context.constructed_at,
-                                                    parts.type_at);
+            Restore<Optional<Location>> constructed(
+                context.within.constructed_at, parts.type_at);
             return initialization.default_initialize(parts.written, at, *c);
         }
         if (object.is_const())
@@ -592,8 +592,8 @@ ExpressionRules::new_initializer(const NewParts &parts,
         if (empty) {
             if (c) {
                 ScratchFrame<Expression> none(context.scratch);
-                Restore<Optional<Location>> constructed(context.constructed_at,
-                                                        parts.type_at);
+                Restore<Optional<Location>> constructed(
+                    context.within.constructed_at, parts.type_at);
                 made = initialization.construct(parts.written, at, *c, none);
             } else {
                 made = initialization.value_initialize(object, at);
@@ -625,7 +625,7 @@ ExpressionRules::new_initializer(const NewParts &parts,
                 parts.allocated,
                 Expression(new (context) BracedListNode(at, clauses)), false);
     } else if (c) {
-        Restore<Optional<Location>> constructed(context.constructed_at,
+        Restore<Optional<Location>> constructed(context.within.constructed_at,
                                                 parts.type_at);
         made = initialization.construct(parts.written, at, *c, clauses);
     } else if (clauses.empty()) {

@@ -93,8 +93,8 @@ uint32_t PrettyNames::shown_arguments(Class c, Specialization s) const
         bool same = false;
         {
             /* (one invalid with these arguments is no default) */
-            Restore<uint32_t> unevaluated(context.unevaluated,
-                                          context.unevaluated + 1);
+            Restore<uint32_t> unevaluated(context.within.unevaluated,
+                                          context.within.unevaluated + 1);
             Diagnostics::Trap trap(context);
             auto made = TemplateRules(context).default_argument(
                 of, shown - 1, {arguments.data(), shown - 1});

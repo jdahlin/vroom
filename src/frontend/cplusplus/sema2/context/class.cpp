@@ -174,6 +174,9 @@ void Class::record_properties(Context &context, const ClassProperties &found)
     record.restricted_destructor = found.restricted_destructor;
     record.assignment_declared = found.declares_assignment;
     record.nonconstexpr_destructor = !found.constexpr_destructor;
+    record.nonconstexpr_default_constructor =
+        !found.constexpr_default_constructor;
+    record.nothrow_destruction = found.nothrow_destruction;
     record.nonliteral = !found.literal;
 }
 

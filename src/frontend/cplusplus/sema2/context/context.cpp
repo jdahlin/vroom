@@ -270,10 +270,10 @@ bool Context::in_template() const
 {
     if (instantiating)
         return false;
-    bool within = false;
     for (Optional<Scope> s = current; s; s = s->enclosing())
-        within = within || s->is_template_parameters();
-    return within;
+        if (s->is_template_parameters())
+            return true;
+    return false;
 }
 
 DeclarationIndex Context::next_declaration() const

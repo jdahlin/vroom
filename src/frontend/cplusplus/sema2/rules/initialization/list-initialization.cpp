@@ -144,9 +144,9 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
         return excess_elements(analysed->where());
     /* [ext:clang_source_location]: copy-list-initialization names the
        brace's place */
-    Restore<Optional<Location>> constructed(context.constructed_at);
+    Restore<Optional<Location>> constructed(context.within.constructed_at);
     if (copy)
-        context.constructed_at = analysed->where();
+        context.within.constructed_at = analysed->where();
     return list_initialize(destination, *analysed, copy);
 }
 

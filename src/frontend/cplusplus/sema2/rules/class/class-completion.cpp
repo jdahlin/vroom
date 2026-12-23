@@ -7,32 +7,35 @@
 #include "../../context/overriders.h"
 #include "../expression/literal-type.h"
 
+#include <algorithm>
+
 namespace cplusplus::sema2
 {
 
 /* each base class subobject of `c`, by its class, depth first */
-static void base_subobjects(Class c, OwnedArray<Class> &out)
+static void base_subobjects(Class c, OwnedArray<DeclarationIndex> &out)
 {
     for (BaseClass base : c.bases()) {
-        out.append(base.base);
+        out.append(Declaration(base.base).index());
         base_subobjects(base.base, out);
     }
 }
 
 /* [class.prop]/3: "S has at most one base class subobject of any given
-   type": no class is a base of `c` along two paths */
+   type": no class is a base of `c`, whose bases are standard-layout
+   classes, along two paths */
 static bool repeated_base(Class c)
 {
-    OwnedArray<Class> subobjects;
+    /* (one base's own are not repeated: it is a standard-layout class) */
+    if (c.bases().size() < 2)
+        return false;
+    OwnedArray<DeclarationIndex> subobjects;
     base_subobjects(c, subobjects);
-    for (const Class &later : subobjects)
-        for (const Class &earlier : subobjects) {
-            if (&earlier == &later)
-                break;
-            if (Declaration(earlier) == Declaration(later))
-                return true;
-        }
-    return false;
+    std::sort(
+        subobjects.begin(), subobjects.end(),
+        [](DeclarationIndex a, DeclarationIndex b) { return a.precedes(b); });
+    return std::adjacent_find(subobjects.begin(), subobjects.end()) !=
+           subobjects.end();
 }
 
 /* [class.prop]/3, a class in the set M(X) of types: `x` holds an object of class `c`
@@ -110,16 +113,72 @@ static bool standard_layout(Class c)
            !base_at_first_member(c, c);
 }
 
+/* [dcl.constexpr]/3, /4: the defaulted or implicit default constructor of
+   `c` would be constexpr: no virtual base classes, and each constructor it
+   selects for a base or a member is ([impl.clang]: a union's calls none) */
+static bool default_constructs_constant(Class c)
+{
+    if (c.has_virtual_bases())
+        return false;
+    bool all = true;
+    for (BaseClass base : c.bases())
+        all = all && base.base.has_constexpr_default_constructor();
+    if (c.key() == ClassKey::Union)
+        return all;
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member();
+            member && !member->has_variant_initializer())
+            if (auto inner = member->element_type().as_class())
+                all = all && inner->has_constexpr_default_constructor();
+    return all;
+}
+
+/* [class.default.ctor]/1: a default constructor is one "for which each
+   parameter that is not a function parameter pack has a default argument" */
+static bool needs_no_argument(Function f)
+{
+    uint32_t required = f.parameters().required();
+    uint32_t i = 0;
+    uint32_t needed = 0;
+    for (Parameter parameter : f.parameters())
+        if (i++ < required && !parameter.type.as_pack_expansion())
+            needed++;
+    return needed == 0;
+}
+
+/* Class::has_constexpr_default_constructor, a constructor template's too */
+static bool constexpr_default_constructor(Class c)
+{
+    bool implied = default_constructs_constant(c);
+    if (!c.has_constructors() || c.default_constructor_is_implicit())
+        return implied;
+    bool found = false;
+    for (Declaration d : c.members()) {
+        Optional<Function> f = d.as_function();
+        if (auto t = d.as_template(); t && t->pattern())
+            f = t->pattern()->as_function();
+        if (!f || !f->is_constructor() || !needs_no_argument(*f))
+            continue;
+        if (f->is_defaulted())
+            found = found || implied;
+        else
+            found = found || f->constexpr_kind() != ConstexprKind::None;
+    }
+    return found;
+}
+
 /* [basic.types]/10.5.2: a constexpr constructor or constructor template of
    `c`'s, declared or inherited, that is no copy or move constructor */
-static bool has_constexpr_constructor(Class c)
+static bool has_constexpr_constructor(Class c, bool default_)
 {
     bool found = false;
     for (Declaration d : c.members()) {
         if (auto using_ = d.as_base_using();
             using_ && using_->constructors && using_->qualifier.as_class()) {
-            found = found ||
-                    has_constexpr_constructor(*using_->qualifier.as_class());
+            Class base = *using_->qualifier.as_class();
+            found =
+                found || has_constexpr_constructor(
+                             base, base.has_constexpr_default_constructor());
             continue;
         }
         Optional<Function> f = d.as_function();
@@ -131,9 +190,9 @@ static bool has_constexpr_constructor(Class c)
         }
         if (!f || !f->is_constructor())
             continue;
-        /* (a defaulted default constructor's subobjects are literal) */
-        bool constexpr_ = f->constexpr_kind() != ConstexprKind::None ||
-                          (f->is_defaulted() && f->parameters().empty());
+        bool constexpr_ =
+            f->constexpr_kind() != ConstexprKind::None ||
+            (f->is_defaulted() && f->parameters().empty() && default_);
         if (constexpr_)
             found = found || templated || !copy_member(*f, c);
     }
@@ -144,13 +203,13 @@ static bool has_constexpr_constructor(Class c)
    has at least one constexpr constructor or constructor template
    (possibly inherited from a base class) that is not a copy or move
    constructor" */
-static bool constexpr_constructible(Class c)
+static bool constexpr_constructible(Class c, bool default_)
 {
     if (c.is_aggregate())
         return true;
     if (!c.has_constructors())
-        return !c.has_virtual_bases();
-    return has_constexpr_constructor(c);
+        return default_;
+    return has_constexpr_constructor(c, default_);
 }
 
 /* [dcl.constexpr]/5, [class.dtor]/9: "A defaulted destructor is a constexpr
@@ -179,9 +238,10 @@ static bool constexpr_destructor(Class c)
    data members is of non-volatile literal type"; /10.5.4: "if it is not a
    union, all of its non-static data members and base classes are of
    non-volatile literal types" */
-static bool literal_class(Class c, bool constexpr_destructor)
+static bool literal_class(Class c, const ClassProperties &found)
 {
-    if (!constexpr_destructor || !constexpr_constructible(c))
+    if (!found.constexpr_destructor ||
+        !constexpr_constructible(c, found.constexpr_default_constructor))
         return false;
     uint32_t members = 0;
     uint32_t literal = 0;
@@ -208,22 +268,16 @@ static bool literal_class(Class c, bool constexpr_destructor)
    either */
 static bool nontrivial_default_constructor(Class c)
 {
-    if (!c.has_trivial_default_constructor() || c.is_dynamic())
-        return true;
+    bool found = !c.has_trivial_default_constructor() || c.is_dynamic();
     for (BaseClass base : c.bases())
-        if (!base.base.has_trivial_default_constructor())
-            return true;
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        auto inner = member->element_type().as_class();
-        if (inner && (!inner->has_trivial_default_constructor() ||
-                      !(inner->default_constructor() ||
-                        inner->default_constructor_is_implicit())))
-            return true;
-    }
-    return false;
+        found = found || !base.base.has_trivial_default_constructor();
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto inner = member->element_type().as_class())
+                found = found || !inner->has_trivial_default_constructor() ||
+                        !(inner->default_constructor() ||
+                          inner->default_constructor_is_implicit());
+    return found;
 }
 
 /* [class.copy.ctor]/11: no virtual functions and no virtual base classes
@@ -276,6 +330,22 @@ static bool restricted_destructor(Class c)
     return found;
 }
 
+/* Class::has_nothrow_destruction */
+static bool nothrow_destruction(Class c)
+{
+    if (auto destructor = c.destructor();
+        destructor && destructor->parameters().noexcept_written())
+        return false;
+    bool all = true;
+    for (BaseClass base : c.bases())
+        all = all && base.base.has_nothrow_destruction();
+    for (Declaration d : c.members())
+        if (auto member = d.as_data_member())
+            if (auto inner = member->element_type().as_class())
+                all = all && inner->has_nothrow_destruction();
+    return all;
+}
+
 static bool declares_assignment(Class c)
 {
     Name assign = Name::operator_of(PreprocessingOpOrPunc::Equal);
@@ -299,8 +369,10 @@ void ClassCompletion::complete(Class defined)
         .restricted_destructor = restricted_destructor(defined),
         .declares_assignment = declares_assignment(defined),
         .constexpr_destructor = constexpr_destructor(defined),
+        .constexpr_default_constructor = constexpr_default_constructor(defined),
+        .nothrow_destruction = nothrow_destruction(defined),
     };
-    found.literal = literal_class(defined, found.constexpr_destructor);
+    found.literal = literal_class(defined, found);
     defined.record_properties(context, found);
 }
 
