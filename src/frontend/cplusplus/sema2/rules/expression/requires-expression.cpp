@@ -145,7 +145,7 @@ ExpressionRules::requires_expression(RequiresExpression written)
     /* (the expression kept: [temp.over.link]/5 compares its requirements,
        which the value alone does not tell apart) */
     return new (context) ConstantResult(
-        made, ConstantValue::of(static_cast<uint64_t>(*satisfied)));
+        made, ConstantValue::of(static_cast<uint64_t>(holds(*satisfied))));
 }
 
 /*

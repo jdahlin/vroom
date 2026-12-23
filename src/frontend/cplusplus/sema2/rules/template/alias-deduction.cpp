@@ -158,9 +158,12 @@ Analysed<bool> ClassDeduction::deducible(Template alias, Template of, Type from,
         auto satisfied = templates.constraint_satisfied(*constraint, alias,
                                                         found.span(), at);
         if (!satisfied)
-            return satisfied;
-        if (!*satisfied)
+            return satisfied.failure();
+        if (!holds(*satisfied)) {
+            context.deductions_failed_by_assignment +=
+                *satisfied == Satisfaction::UnsatisfiedByAssignment;
             return false;
+        }
     }
     auto valid = templates.obligations_hold(alias, deduced, found.span());
     if (!valid || !*valid)

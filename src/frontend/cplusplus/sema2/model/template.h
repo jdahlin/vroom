@@ -70,6 +70,10 @@ enum class Satisfaction : uint8_t {
     Unsatisfied,
     UnsatisfiedByAssignment,
 };
+constexpr bool holds(Satisfaction s)
+{
+    return s == Satisfaction::Satisfied;
+}
 
 enum class TemplateArgumentKind : uint8_t {
     Type,

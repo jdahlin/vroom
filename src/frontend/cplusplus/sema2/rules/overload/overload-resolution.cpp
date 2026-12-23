@@ -25,7 +25,7 @@ namespace cplusplus::sema2
    parameters have default arguments (/2.3) */
 bool OverloadResolution::viable_by_count(Function f) const
 {
-    if (!f.satisfied().value_or(true))
+    if (!holds(f.satisfied().value_or(Satisfaction::Satisfied)))
         return false;
     ParameterList parameters = f.parameters();
     uint32_t count = parameters.size() + object_operand(f);
@@ -114,7 +114,7 @@ Checked OverloadResolution::count_matches(
 
 void OverloadResolution::count_note(Function f)
 {
-    if (!f.satisfied().value_or(true)) {
+    if (!holds(f.satisfied().value_or(Satisfaction::Satisfied))) {
         context.note(f.where(),
                      "candidate {} not viable: constraints not satisfied",
                      candidate_kind());
@@ -987,7 +987,11 @@ Checked OverloadResolution::append_sequences(
    the errors of an assignment that a candidate's constraint asked about */
 Failed OverloadResolution::unexplained(Failed failed)
 {
-    if (context.unsatisfied_assignments == assignments || context.is_trapping())
+    bool assignment = context.deductions_failed_by_assignment != assignments;
+    for (Candidate c : candidates)
+        assignment = assignment || c.function.satisfied() ==
+                                       Satisfaction::UnsatisfiedByAssignment;
+    if (!assignment || context.is_trapping())
         return failed;
     return context.not_yet(at, "temp.constr.atomic",
                            "explaining an unsatisfied constraint on an "
@@ -1018,7 +1022,8 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
     uint32_t viable_count = attempt.size();
     if (!viable_count && !of_guides && !name.is_constructor() &&
         !name.is_operator() && candidates.size() == 1 &&
-        !candidates[0].function.satisfied().value_or(true))
+        !holds(candidates[0].function.satisfied().value_or(
+            Satisfaction::Satisfied)))
         return unexplained(
             ExpressionRules(context).unsatisfied(at, candidates[0].function));
     /* (clang: a lone member function, by its argument count) */

@@ -293,10 +293,14 @@ class TemplateRules
                          Location at);
     /* [temp.names]/8: whether the concept `concept_` is satisfied by
        `arguments` */
-    Analysed<bool>
+    Analysed<Satisfaction>
     concept_satisfied(Template concept_,
                       CheckedSpan<const TemplateArgument> arguments,
                       Location at);
+    /* whether clang explains why the static_assert condition `failed` is
+       false by performing an assignment again: of its conjuncts the first
+       false one is a concept-id false by one */
+    bool explained_by_assignment(Expression failed);
     /* [temp.names]/7: "the associated constraints ([temp.constr.decl])
        of the constrained template shall be satisfied
        ([temp.constr.constr])", of a non-function template's
@@ -345,7 +349,7 @@ class TemplateRules
        `of`, is satisfied by `arguments`; `within` the member template of a
        class specialization whose enclosing arguments its partial
        specialization's constraint names ([temp.spec.partial.member]) */
-    Analysed<bool>
+    Analysed<Satisfaction>
     constraint_satisfied(Expression constraint, Template of,
                          CheckedSpan<const TemplateArgument> arguments,
                          Location at, Optional<Template> within = none_value);
@@ -820,10 +824,10 @@ class Substitution
     Analysed<Statement> statement(Statement pattern);
     /* [temp.constr.constr]: whether `constraint` is satisfied by these
        arguments (requirements.cpp) */
-    Analysed<bool> satisfied(Expression constraint);
+    Analysed<Satisfaction> satisfied(Expression constraint);
     /* [expr.prim.req]/6: whether the requirements of the
        requires-expression `pattern` hold with these arguments */
-    Analysed<bool> requirements(Expression pattern);
+    Analysed<Satisfaction> requirements(Expression pattern);
     /* the explicit arguments of a dependent call or overload set,
        substituted and still as written: each template converts its own */
     Analysed<bool>
@@ -971,7 +975,8 @@ class Substitution
     mutable bool used_invalid = false;
     /* whether the concept-id `constraint` is satisfied, one of its arguments
        invalid with these (none: they all substitute) */
-    Analysed<Optional<bool>> partly_invalid_concept(Expression constraint);
+    Analysed<Optional<Satisfaction>>
+    partly_invalid_concept(Expression constraint);
     struct Binding {
         Declaration from, to;
     };
@@ -1161,7 +1166,7 @@ class Substitution
     Analysed<Optional<Expression>> scoped_member_address(Location at,
                                                          Expression named);
     Analysed<MemberLookup> dependent_member(Expression pattern);
-    Analysed<bool> requirement(Expression pattern);
+    Analysed<Satisfaction> requirement(Expression pattern);
     /* a substituted expression (none: invalid with these arguments, its
        error trapped, [temp.deduct]/8; of `operand_of`, which finishes
        within the trap) */

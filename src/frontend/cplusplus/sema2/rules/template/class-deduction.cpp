@@ -654,8 +654,10 @@ TemplateRules::guide_holds(Template guide,
     if (constraint) {
         auto satisfied = substitution.satisfied(*constraint);
         if (!satisfied)
-            return satisfied;
-        holds = *satisfied;
+            return satisfied.failure();
+        holds = sema2::holds(*satisfied);
+        context.deductions_failed_by_assignment +=
+            *satisfied == Satisfaction::UnsatisfiedByAssignment;
     }
     if (holds && obligations) {
         auto valid = TemplateRules(context).obligations_valid(

@@ -69,8 +69,12 @@ class OverloadResolution
                        const ScratchFrame<Expression> &arguments)
         : context(context), at(at), name(name), arguments(arguments),
           candidates(context.scratch), ranking(context),
-          assignments(context.unsatisfied_assignments)
+          assignments(context.deductions_failed_by_assignment)
     {
+    }
+    ~OverloadResolution()
+    {
+        context.deductions_failed_by_assignment = assignments;
     }
     OverloadResolution(const OverloadResolution &) = delete;
     OverloadResolution &operator=(const OverloadResolution &) = delete;
@@ -267,7 +271,7 @@ class OverloadResolution
        when the best is asked for) */
     ScratchFrame<Candidate> candidates;
     ConversionSequenceRules ranking;
-    /* context.unsatisfied_assignments before the candidates were
+    /* context.deductions_failed_by_assignment before the candidates were
        gathered */
     uint32_t assignments;
 };

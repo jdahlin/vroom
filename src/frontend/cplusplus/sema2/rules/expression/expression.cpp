@@ -228,8 +228,8 @@ Analysed<Expression> ExpressionRules::variable_template_id(
             *of, given.span(), context.location(written));
         if (!satisfied)
             return satisfied.failure();
-        return new (context) LiteralExpression(written, bool_, *satisfied,
-                                               LiteralCategory::Boolean);
+        return context.satisfaction_value(context.location(written),
+                                          *satisfied);
     }
     if (dependent) {
         Type type = context.dependent_type();
