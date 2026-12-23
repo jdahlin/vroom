@@ -1082,6 +1082,7 @@ class Substitution
     still_dependent(Expression pattern,
                     const ScratchFrame<Expression> &operands);
     Analysed<Expression> callee(Expression pattern);
+    Analysed<Expression> waiting_callee(Expression target);
     bool waits(Type named) const;
     Failed invalid_arguments(Location at);
     Analysed<Expression> condition(Expression pattern);

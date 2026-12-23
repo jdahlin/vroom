@@ -795,6 +795,11 @@ class Expression : public Handle<ExpressionIndex>
     /* [temp.dep.candidate]: the first declaration made after its
        template's definition */
     DeclarationIndex unresolved_before() const;
+    /* [basic.lookup.qual]: the one function that qualified lookup of an
+       UnresolvedName or a DependentScopeName found
+       (LookupResult::only_function), its call dependent on the arguments
+       alone */
+    Optional<Function> only_function() const;
     Expression dependent_object() const;
     /* an OverloadSet's functions and function templates, the explicit
        template arguments (the first template's written specialization),

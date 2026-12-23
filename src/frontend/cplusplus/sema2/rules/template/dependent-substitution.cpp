@@ -40,6 +40,8 @@ Analysed<Expression> Substitution::callee(Expression pattern)
                                                  pattern.written_qualifier());
     }
     if (pattern.kind() == ExpressionKind::DependentScopeName) {
+        if (pattern.only_function())
+            return pattern;
         auto named = written_name(pattern.dependent_named());
         if (!named)
             return named.failure();
@@ -83,6 +85,35 @@ Analysed<Expression> Substitution::callee(Expression pattern)
         pattern.written_qualifier());
 }
 
+/* [temp.dep.expr]: whether an argument of a call, its operands after the
+   callee, is type-dependent */
+static bool waits_for_arguments(const ScratchFrame<Expression> &operands)
+{
+    for (uint32_t i = 1; i < operands.size(); i++)
+        if (operands[i].is_type_dependent())
+            return true;
+    return false;
+}
+
+/* the callee `target` of a call that waits for its arguments' types, with
+   the one function its qualifier, which depends on nothing now, names */
+Analysed<Expression> Substitution::waiting_callee(Expression target)
+{
+    if (target.kind() != ExpressionKind::DependentScopeName ||
+        target.only_function() || target.scoped_qualifier().is_dependent() ||
+        target.dependent_named().as_dependent_name()->arguments)
+        return target;
+    Location at = target.where();
+    auto member = scoped_member(target, at);
+    if (!member)
+        return member.failure();
+    auto only = member->found.only_function();
+    if (!only)
+        return target;
+    return new (context) DependentScopeNameNode(
+        at, member->named, target.written_qualifier(), only);
+}
+
 Failed Substitution::invalid_arguments(Location at)
 {
     return context.ill_formed(at, "temp.inst",
@@ -123,6 +154,8 @@ Substitution::still_dependent(Expression pattern,
             continue;
         }
         auto target = callee(operand);
+        if (target && waits_for_arguments(operands))
+            target = waiting_callee(*target);
         if (!target)
             return target.failure();
         made.append(*target);

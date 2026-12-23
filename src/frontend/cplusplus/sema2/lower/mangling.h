@@ -197,8 +197,7 @@ class Mangler
     void new_operation(Expression e);
     void delete_operation(Expression e);
     void destroy_operation(Expression e);
-    bool single_function_reference(Expression unresolved);
-    bool single_function_member(Expression scoped);
+    bool single_function_reference(Expression named);
     bool builtin_reference(Expression unresolved);
     void requires_expression(Expression e);
     void measured(Expression e);

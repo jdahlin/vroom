@@ -449,12 +449,14 @@ struct Storage {
             ScopeIndex scope;
             /* UnresolvedName: its nested-name-specifier as written */
             WrittenQualifier written = {};
+            /* no declaration of it is found: a builtin's name */
+            bool builtin = false;
             /* [temp.dep.candidate]: of a dependent call's name, the
                declarations made before its template's definition (the
                ones its ordinary lookup may find) end before this one */
             DeclarationIndex before;
-            /* no declaration of it is found: a builtin's name */
-            bool builtin = false;
+            /* Expression::only_function */
+            Optional<DeclarationIndex> only;
         };
         /* OverloadSet: the functions and templates; the template-id's
            explicit arguments, a written specialization's type */
@@ -487,6 +489,8 @@ struct Storage {
             /* DependentScopeName: the typedef-name that alone names the
                qualifier, else Name(0) */
             Name alias{0};
+            /* Expression::only_function */
+            Optional<DeclarationIndex> only;
         };
         /* Requires: its requirements and its parameters' scope */
         struct Requirements {

@@ -1034,19 +1034,23 @@ struct DependentOperationNode : ExpressionNode {
    whose meaning in a call waits for the instantiation's arguments */
 struct UnresolvedNameNode : ExpressionNode {
     /* ([basic.lookup.argdep]/1: a qualified name, `scope` the namespace or
-       class it names, is not looked up by the arguments) */
+       class it names, is not looked up by the arguments; `only`: what
+       its lookup found, Expression::only_function) */
     template <class At>
     UnresolvedNameNode(At at, Name name, Scope scope, DeclarationIndex before,
-                       WrittenQualifier written = {}, bool builtin = false)
+                       WrittenQualifier written = {}, bool builtin = false,
+                       Optional<Function> only = {})
         : ExpressionNode(at, Type::placeholder(), ValueCategory::Lvalue,
                          ExpressionKind::UnresolvedName,
                          {.unresolved = {.name = name,
                                          .scope = scope.index(),
                                          .written = written,
-                                         .before = before,
-                                         .builtin = builtin}})
+                                         .builtin = builtin,
+                                         .before = before}})
     {
         typed(made_in().dependent_type());
+        if (only)
+            record.payload.unresolved.only = only->index();
     }
     /* [temp.arg.explicit]: a template-id's name, its explicit arguments
        kept as the dependent specialization `specified` of the template
@@ -1116,6 +1120,16 @@ struct DependentScopeNameNode : ExpressionNode {
                                      .alias = alias}})
     {
         typed(made_in().dependent_type());
+    }
+    /* a name of a class that depends on nothing, whose lookup found `only`
+       and nothing else (Expression::only_function) */
+    template <class At>
+    DependentScopeNameNode(At at, Type named, WrittenQualifier written,
+                           Optional<Function> only)
+        : DependentScopeNameNode(at, named, written)
+    {
+        if (only)
+            record.payload.scoped.only = only->index();
     }
 };
 
