@@ -25,6 +25,7 @@
 
 #include "simplify/load-forwarding.cpp"
 #include "simplify/rules.cpp"
+#include "simplify/lanes.cpp"
 #include "simplify/value-numbering.cpp"
 
 namespace vir::simplify

@@ -5,11 +5,13 @@
 // STAGE: overwritten-stores
 // COUNT: f: store.4: 2
 int a, b;
-void f(void)
+void f(int c)
 {
+    int next = 2;
+
     a = 0;
     b = 7;
-    goto next; /* the late row's: the blocks are joined after the early one */
-next:
-    a = 1;
+    if (c) /* the late row's: one block only once this is a select */
+        next = 1;
+    a = next;
 }

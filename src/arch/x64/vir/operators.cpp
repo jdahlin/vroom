@@ -306,7 +306,6 @@ bool address_goes_along(const Operators &operators, uint32_t z)
 
 } // namespace
 
-/* the pass (pass-table.cpp's x86-operators row); whether it changed f */
 /* a scalar floating-point add or multiply whose second operand dies here and whose first lives
    on (a hoisted constant): the operands trade places, so the tied first operand is the one that
    dies and no copy is needed (x86's two-address form overwrites it).  A load stays second: it
@@ -325,7 +324,52 @@ bool commutative_swap(Operators &operators, uint32_t q)
     return true;
 }
 
-VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes)
+/* lane 0 of a vector right in front of its lane 1 */
+static bool low_lane_first(const vir::Function *f, const vir::Block &b,
+                           uint32_t q)
+{
+    if (q + 1 >= b.first + b.insn_count)
+        return false;
+    const vir::Insn &low = f->insns[q], &high = f->insns[q + 1];
+    return low.op == vir::Op::Vextract && high.op == vir::Op::Vextract &&
+           !low.b && high.b && low.a == high.a && low.type == high.type;
+}
+
+/* ... the other way round, so that the vector can end at lane 0, which then is its register
+   and no copy; how many pairs */
+static uint32_t low_lanes_last(vir::Function *f)
+{
+    uint32_t pairs = 0;
+    const uint32_t block_count = f->block_count;
+    vir::Editor ed(f);
+
+    for (uint32_t b = 0; b < block_count; b++) {
+        const vir::Block old = f->blocks[b];
+        bool here = false;
+
+        for (uint32_t q = old.first; q < old.first + old.insn_count; q++)
+            here = here || low_lane_first(f, old, q);
+        if (!here)
+            continue;
+        ed.block_restart(b);
+        for (uint32_t q = old.first; q < old.first + old.insn_count; q++) {
+            if (low_lane_first(f, old, q)) {
+                ed.copy(q + 1);
+                ed.copy(q);
+                q++;
+                pairs++;
+            } else {
+                ed.copy(q);
+            }
+        }
+    }
+    if (pairs)
+        ed.finish();
+    return pairs;
+}
+
+/* one instruction for what several compute (above) */
+static bool operators_combine(vir::Function *f, uint64_t *changes)
 {
     Operators operators{.f = f, .uses = f->scratch};
     uint32_t changed = 0;
@@ -410,5 +454,15 @@ VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes)
     }
     vir::dead_values_remove(f);
     return true;
+}
+
+/* the pass (pass-table.cpp's x86-operators row); whether it changed f */
+VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes)
+{
+    const bool combined = operators_combine(f, changes);
+    const uint32_t lanes = low_lanes_last(f);
+
+    *changes += lanes;
+    return combined || lanes;
 }
 } // namespace codegen

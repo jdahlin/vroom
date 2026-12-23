@@ -2,12 +2,14 @@
 // registers (vsplat, vinsert); the slot goes.
 // ROW: vector-elements
 // AFTER: promote-again
-// CHECK: bar: vinsert
+// CHECK: bar: vsplat
 // CHECK-NOT: bar: slot \$
-typedef long long v2di __attribute__((vector_size(16)));
+// (elements of 4 and 8 bytes are pair-loads' too: of 2 they are this row's alone)
+typedef short v8hi __attribute__((vector_size(16)));
 int cnt;
-v2di bar(void)
+v8hi bar(void)
 {
-    v2di v = {cnt, cnt + 1};
+    short c = cnt;
+    v8hi v = {c, c, c, c, c, c, c, c};
     return v;
 }

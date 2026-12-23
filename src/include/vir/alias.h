@@ -33,6 +33,9 @@ bool slot_address(const vir::Function *f, uint32_t v, uint32_t *slot,
 uint32_t access_bytes(const vir::Function *f, const vir::Insn *in);
 /* an integer constant's value */
 bool integer_constant(const vir::Function *f, uint32_t v, int64_t *value);
+/* v without the constants added to it, which go to *offset */
+uint32_t without_constants(const vir::Function *f, uint32_t v,
+                           uint64_t *offset);
 /* a memset with 0 of a constant, positive length: that length */
 bool memset_zero_length(const vir::Function *f, const vir::Insn *in,
                         int64_t *length);

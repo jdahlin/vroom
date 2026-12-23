@@ -37,6 +37,19 @@ bool integer_constant(const vir::Function *f, uint32_t v, int64_t *value)
     return true;
 }
 
+uint32_t without_constants(const vir::Function *f, uint32_t v, uint64_t *offset)
+{
+    int64_t k = 0;
+
+    while (
+        (f->insns[v].op == vir::Op::Add || f->insns[v].op == vir::Op::Ptradd) &&
+        integer_constant(f, f->insns[v].b, &k)) {
+        *offset += static_cast<uint64_t>(k);
+        v = f->insns[v].a;
+    }
+    return v;
+}
+
 bool memset_zero_length(const vir::Function *f, const vir::Insn *in,
                         int64_t *length)
 {

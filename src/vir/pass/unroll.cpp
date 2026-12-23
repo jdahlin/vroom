@@ -613,35 +613,21 @@ struct Moving {
     uint64_t offset, step;
 };
 
-/* v without the constants added to it, which go to *offset */
-uint32_t without_constants(const vir::Function *f, uint32_t v, uint64_t *offset)
-{
-    int64_t k = 0;
-
-    while (
-        (f->insns[v].op == vir::Op::Add || f->insns[v].op == vir::Op::Ptradd) &&
-        integer_constant(f, f->insns[v].b, &k)) {
-        *offset += static_cast<uint64_t>(k);
-        v = f->insns[v].a;
-    }
-    return v;
-}
-
 /* how v moves from round to round; false when it is not by a constant from outside */
 bool moving(const vir::Function *f, const Loop *loop, uint32_t v, Moving *out)
 {
     *out = {};
-    v = without_constants(f, v, &out->offset);
+    v = vir::alias::without_constants(f, v, &out->offset);
     const uint32_t first = f->blocks[loop->header].first;
     if (v >= first && v < first + loop->parameter_count) {
         const uint32_t latch = vir::block_terminator(
             f, predecessor(f, loop->header, loop->latch_index));
-        if (without_constants(f, br_argument(f, latch, v - first),
-                              &out->step) != v)
+        if (vir::alias::without_constants(f, br_argument(f, latch, v - first),
+                                          &out->step) != v)
             return false;
         const uint32_t entry = vir::block_terminator(f, loop->entry);
-        v = without_constants(f, br_argument(f, entry, v - first),
-                              &out->offset);
+        v = vir::alias::without_constants(f, br_argument(f, entry, v - first),
+                                          &out->offset);
     }
     int64_t k = 0;
     if (integer_constant(f, v, &k)) {

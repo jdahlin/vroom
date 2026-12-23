@@ -231,6 +231,17 @@ static const VirbuildPass virbuild_passes[] = {
        destination, a callee's memory result written in place, a zeroed record's fields
        stored at the copy's destination): more slots promotable.  A temporary it empties is
        dropped */
+    /* inlined bodies are chains of blocks until now, and what follows a slot's bytes (pair-loads,
+       overwritten-stores) follows them in one block */
+    {.name = "join-blocks-inlined",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("join-blocks", 11)},
+    {.name =
+         "slot-copies-simplified", /* (the copies whose slots it would read as words) */
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("slot-copies", 11)},
     {.name = "aggregate-copy",
      .run = virbuild_pass_slots_drop_unused,
      .flags = 0,
@@ -377,6 +388,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("join-blocks", 11)}, /* vir/pass/join-blocks.cpp */
+    /* a vector stored by its two lanes is stored at once (vir/pass/pair-stores.cpp) */
+    {.name = "pair-stores",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("pair-stores", 11)},
     /* a store that a later one to the same address overwrites, nothing reading between, goes */
     {.name = "overwritten-stores",
      .run = nullptr,

@@ -2590,7 +2590,6 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     case vir::Op::Vsplat: {
         std::array<char, 160> s;
         int lane = x64_vir_type_size(vir::type_element(i->type));
-        int64_t k = 0;
 
         if (x64_vir_is_constant_splat(context->function, i)) {
             x64_vir_constant_splat_lower(context, i, d);
@@ -2615,14 +2614,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         if (d != a)
             x64_record_emit_three_registers(e, X64OpMov, lane, d, a,
                                             X64RegisterNone);
-        /* (read only by the zeroing of the upper 64 bits that follows, which keeps the
-           low ones: movq has them there) */
+        /* (read only by the insert into the upper 64 bits that follows, which keeps the
+           low ones: they are there) */
         if (lane == 8 && context->uses[v] == 1 &&
             v + 1 < context->function->insn_count) {
             const vir::Insn &next = context->function->insns[v + 1];
 
-            if (next.op == vir::Op::Vinsert && next.a == v && next.c == 1 &&
-                x64_vir_value_immediate(context->function, next.b, &k) && !k)
+            if (next.op == vir::Op::Vinsert && next.a == v && next.c == 1)
                 return;
         }
         if (i->type == vir::Type::I16x8) { /* the low word to all eight */
@@ -2714,8 +2712,6 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         unsigned perm = 0;
         if (width == 4) {
             perm = swap32[i->c];
-        } else if (i->c) {
-            perm = 78;
         } else {
             perm = 228;
         }
@@ -2727,6 +2723,20 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_value_immediate(context->function, i->b, &k) && !k) {
             snprintf(text.data(), sizeof text, "\tmovq\t%%xmm%d, %%xmm%d\n",
                      a - Xmm0, d - Xmm0);
+            x64_vir_text_append(context, text.data());
+            return;
+        }
+        if (width == 8 && i->c) { /* the two low lanes joined */
+            int high = c;
+
+            if (high < Xmm0 || (high == d && d != a)) {
+                high = Xmm0 + 14;
+                x64_record_emit_three_registers(e, X64OpMov, 8, high, c,
+                                                X64RegisterNone);
+            }
+            x64_mov(e, d, a);
+            snprintf(text.data(), sizeof text, "\tunpcklpd\t%%xmm%d, %%xmm%d\n",
+                     x64_vector_index(high), x64_vector_index(d));
             x64_vir_text_append(context, text.data());
             return;
         }
@@ -2749,10 +2759,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_text_append(context, text.data());
             return;
         }
-        if (!i->c || width == 8) {
-            /* the low lane, or the high one of two: no lane to swap down */
-            if (i->c)
-                selected_22 = "unpcklpd";
+        if (!i->c) { /* the low lane: none to swap down */
             snprintf(text.data(), sizeof text,
                      "\tmovaps %%xmm%d, %%xmm15\n\t%s %%xmm14, "
                      "%%xmm15\n\tmovaps %%xmm15, %%xmm%d\n",
@@ -2786,9 +2793,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_text_append(context, text.data());
             return;
         }
-        snprintf(text.data(), sizeof text,
-                 "\tmovaps %%xmm%d, %%xmm14\n\tpsrldq $%d, %%xmm14\n", a - Xmm0,
-                 static_cast<int>(i->b) * x64_vir_type_size(i->type));
+        unsigned order = i->b; /* (the lane to the low one of a scratch) */
+        if (x64_vir_type_size(i->type) == 8)
+            order = 0xee;
+        snprintf(text.data(), sizeof text, "\tpshufd $%u, %%xmm%d, %%xmm14\n",
+                 order, a - Xmm0);
         x64_vir_text_append(context, text.data());
         x64_record_emit_three_registers(e, X64OpMov, x64_vir_type_size(i->type),
                                         d, Xmm0 + 14, X64RegisterNone);

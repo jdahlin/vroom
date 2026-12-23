@@ -127,9 +127,9 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
 3. **Canonical form** (`canon`): blocks in reverse postorder, unreachable
    ones dropped.
 4. **Promotion and slot memory** on VIR, in this order: `slot-copies`
-   (`vir/pass/slot-copies.cpp`, from `-O1`, and once more before the second promotion) makes a
+   (`vir/pass/slot-copies.cpp`, from `-O1`, and twice more before the second promotion) makes a
    `memcpy` of one register's bytes into or out of a slot, or of up to four vectors of a type
-   the slot is accessed as, loads and stores, which promotion takes; `promote`
+   the slot is accessed as, or of two doubles, loads and stores, which promotion takes; `promote`
    (`vir/pass/slot-promotion.cpp`) makes frame slots whose address does not escape SSA
    values; `slot-forwarding` (`vir/pass/slot-forwarding.cpp`) makes a load of a slot's
    bytes the value the last store wrote (at `-O2` also 0 for bytes a zero memset still
@@ -145,7 +145,11 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    earlier loads, dead stores to slots and dead code removed.  Promotion, the block parameters and
    simplification run a second time
    when simplification freed a slot's address.
-   After it, on VIR, in this order: `aggregate-copy`
+   The lanes of vectors have rules of their own (`simplify/lanes.cpp`): a vector rebuilt of its
+   own lanes is that vector, a lane of a splat or of an insert is the scalar.
+   After it, on VIR, in this order: `join-blocks-inlined` (`vir/pass/join-blocks.cpp`) makes the
+   chain of blocks that inlined calls leave one block, in which the passes that follow a slot's
+   bytes work; `slot-copies` again; `aggregate-copy`
    (`vir/pass/aggregate-copy.cpp`) copies records no further than needed: a
    temporary filled and copied once is filled at the copy's destination, a
    callee's memory result is written where it is copied to, and a zeroed
@@ -162,10 +166,13 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    the loaded values, so that the slots can be promoted;
    `overwritten-stores-early` (`vir/pass/overwritten-stores.cpp`) drops a constructor's stores
    to a slot that the object assigned over it covers, and `pair-loads`
-   (`vir/pass/pair-loads.cpp`) makes an 8-byte load of two 4-byte stores of the two values (two
-   floats are one `unpcklps`, not a stalled load); then the second
+   (`vir/pass/pair-loads.cpp`) makes a load of bytes stored in pieces, or inside a wider store, of
+   the values stored (two floats are one `unpcklps`, the two halves of an inlined call's
+   16-byte result the vector they came from, not a load that waits for two stores); then the second
    promotion (`promote-again`, `vir/pass/slot-promotion.cpp`, its rules in
    `vir/alias.cpp`).
+   Late, after `join-blocks`, `pair-stores` (`vir/pass/pair-stores.cpp`) makes the two lanes of a
+   vector stored side by side the vector's store.
    From `-O1`, `delete-loops` (`vir/pass/delete-loops.cpp`) first removes a loop that has
    no effect and ends: its back edge is marked `finite` (C11 and later and C++ let a loop whose
    condition is not constant be taken to end, as clang; `-f[no-]finite-loops`), or a counter

@@ -1527,10 +1527,9 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
         break;
     }
     case vir::Op::Bitcast:
-        /* the bits of the bits: back to the first value's type is that value */
-        if (f->insns[in.a].op == vir::Op::Bitcast &&
-            f->insns[f->insns[in.a].a].type == in.type)
-            *r = f->insns[in.a].a;
+    case vir::Op::Vextract:
+    case vir::Op::Vinsert:
+        rewritten = lanes_simplify(state, q, r);
         break;
     case vir::Op::
         Store: { /* only the low bytes go to memory: not their extension, nor a
