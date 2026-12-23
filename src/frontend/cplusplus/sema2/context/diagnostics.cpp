@@ -445,9 +445,7 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         }
         spell(d, out, dependent->qualifier, DiagnosticText());
         out.append("::");
-        size_t length = 0;
-        const char *name = d.spelling(dependent->name, &length);
-        out.append(name, length);
+        d.append_name(out, dependent->name);
         if (auto arguments = type.dependent_name_arguments())
             spell_arguments(d, out, *arguments);
     } else if (auto pattern = type.as_pack_expansion()) {
@@ -559,9 +557,7 @@ void Diagnostics::append_qualified_name(DiagnosticText &out,
         out.append(")");
         return;
     }
-    size_t length = 0;
-    const char *name = spelling(d.name(), &length);
-    out.append(name, length);
+    append_name(out, d.name());
     append_conversion_type(out, d);
 }
 

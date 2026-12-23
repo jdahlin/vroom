@@ -1614,12 +1614,8 @@ void Context::define_enumeration(Enumeration defined,
 Property Context::declare_property(Location at, Name name, Type type,
                                    Optional<Name> get, Optional<Name> put)
 {
-    PropertyRecordIndex record =
-        storage.properties.append({.type = type.stored(),
-                                   .get = get.value_or(Name(0)),
-                                   .put = put.value_or(Name(0)),
-                                   .has_get = get.has_value(),
-                                   .has_put = put.has_value()});
+    PropertyRecordIndex record = storage.properties.append(
+        {.type = type.stored(), .get = get, .put = put});
     return Property(storage,
                     declare(name, at,
                             {.detail = DeclarationDetail::property(record),

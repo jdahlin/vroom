@@ -1205,11 +1205,10 @@ struct Storage {
     Table<ParameterIndex, ParameterRecord> parameters;
     Table<VariableRecordIndex, VariableRecord> variables;
     /* [ext:microsoft_declspec]: a property: its type and its accessors'
-       names (an empty name: not given) */
+       names (none: not given) */
     struct PropertyRecord {
         StoredType type;
-        Name get, put;
-        bool has_get = false, has_put = false;
+        Optional<Name> get, put;
     };
     Table<PropertyRecordIndex, PropertyRecord> properties;
     Table<ScopeIndex, ScopeRecord> scopes;

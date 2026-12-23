@@ -2871,15 +2871,11 @@ Type Property::type() const
 
 Optional<Name> Property::getter() const
 {
-    if (!record().has_get)
-        return none_value;
     return record().get;
 }
 
 Optional<Name> Property::setter() const
 {
-    if (!record().has_put)
-        return none_value;
     return record().put;
 }
 
