@@ -284,20 +284,20 @@ builtin-atomics-and-lists	compiles
 builtin-bit-cast	compiles
 builtin-bits-and-classes	compiles
 builtin-body-calls	compiles
-builtin-c23-va-start-result-address	not-yet	lex.name
+builtin-c23-va-start-result-address	compiles
 builtin-char-memchr-result	compiles
 builtin-common-type	compiles
 builtin-constant-p-enumeration	compiles
 builtin-elementwise-abs	compiles
 builtin-expression-in-parentheses	compiles
-builtin-flt-rounds	not-yet	lex.name
+builtin-flt-rounds	compiles
 builtin-get-vtable-pointer	compiles
 builtin-modify-conversion	compiles
 builtin-object-size-constant	compiles
 builtin-object-size-variable	compiles
 builtin-offsetof	compiles
 builtin-operator-explicit-conversion	compiles
-builtin-operator-new	not-yet	lex.name
+builtin-operator-new	compiles
 builtin-setjmp-longjmp	compiles
 builtin-source-location-type	compiles
 builtin-source-location-values	compiles
@@ -558,7 +558,7 @@ class_template_type_constraint	compiles
 classes	compiles
 classify-type-body	compiles
 cleanup-header-function	compiles
-clear-padding	not-yet	expr.call
+clear-padding	compiles
 closure-default-argument-constructor-template	compiles
 closure-in-default-argument-as-template-argument	compiles
 closure-of-variable-template-as-argument	compiles
@@ -1227,7 +1227,7 @@ expr.type.conv.parenthesized-aggregate	compiles
 expr.typeid-static-type-and-constant-address	not-yet	expr.const
 expr.unary.noexcept-temporary-destructor	compiles
 expr.unary.noexcept.member-pointer	compiles
-ext-clang-builtin-thread-pointer	not-yet	lex.name
+ext-clang-builtin-thread-pointer	compiles
 ext-clang-type-pack-element-cv	compiles
 ext-vector-bool-reduce	compiles
 ext-vector-bool	compiles
@@ -1255,7 +1255,7 @@ ext.clang-trivially-equality-comparable-class	compiles
 ext.clang-using-declarator-attributes	compiles
 ext.clang.coroutine-handle-builtins	compiles
 ext.clang.half-types	compiles
-ext.clang.intrinsic-headers	not-yet	ext:clang_builtin_functions
+ext.clang.intrinsic-headers	compiles
 ext.clang.relocatable-constructor-template	compiles
 ext.clang.source-location-object	compiles
 ext.flexible-array-of-class	compiles
@@ -1387,14 +1387,14 @@ gnu-builtin-assume-aligned	compiles
 gnu-builtin-assume-separate-storage	compiles
 gnu-builtin-assume-trap	compiles
 gnu-builtin-atomic-types	compiles
-gnu-builtin-bswapg	not-yet	expr.call
+gnu-builtin-bswapg	compiles
 gnu-builtin-clear-padding	compiles
 gnu-builtin-complex	compiles
 gnu-builtin-constexpr-integers	compiles
 gnu-builtin-constexpr-strings	not-yet	expr.const
 gnu-builtin-coroutine	compiles
 gnu-builtin-destructible	compiles
-gnu-builtin-eh-return-data-regno	not-yet	expr.call
+gnu-builtin-eh-return-data-regno	compiles
 gnu-builtin-fp-classify	not-yet	expr.const
 gnu-builtin-invoke	compiles
 gnu-builtin-launder	compiles
@@ -1430,7 +1430,7 @@ gnu-symbol-attributes	compiles
 gnu-typeof	compiles
 gnu-va-arg-class	compiles
 gnu-va-arg	compiles
-gnu-vector-casts	not-yet	conv
+gnu-vector-casts	compiles
 gnu-vector-conditional	compiles
 gnu-vector-init	compiles
 gnu-vector-operators	compiles
@@ -1884,7 +1884,7 @@ old-builtin-bit-count	compiles
 old-builtin-bit-generic	compiles
 old-builtin-common-type	compiles
 old-builtins-table	compiles
-old-builtins	not-yet	lex.name
+old-builtins	compiles
 old-builtins2	compiles
 old-cast-to-reference	compiles
 old-casts-returns	compiles
@@ -3276,18 +3276,18 @@ vir-direct-bit-field-odd-bytes	compiles
 vir-direct-bit-fields	compiles
 vir-direct-blendvb	compiles
 vir-direct-builtin-conversions	compiles
-vir-direct-builtin-leftovers	not-yet	lex.name
+vir-direct-builtin-leftovers	compiles
 vir-direct-builtin-values	not-yet	expr.const
 vir-direct-builtins	compiles
 vir-direct-by-callee-argument-throws	compiles
-vir-direct-clear-padding	not-yet	expr.call
+vir-direct-clear-padding	compiles
 vir-direct-const-statics	compiles
 vir-direct-constant-goto	not-yet	stmt.dcl
 vir-direct-constant-reads	compiles
 vir-direct-constant-references	compiles
 vir-direct-constexpr-members	compiles
 vir-direct-coro-noop	compiles
-vir-direct-cpu-builtins	not-yet	lex.name
+vir-direct-cpu-builtins	compiles
 vir-direct-crc32	compiles
 vir-direct-default-argument-reference	compiles
 vir-direct-default-arguments	compiles
@@ -3374,7 +3374,7 @@ vir-direct-unsigned-to-float	compiles
 vir-direct-varargs	compiles
 vir-direct-variadic-definition	compiles
 vir-direct-variadic-strings	compiles
-vir-direct-vector-minmax	not-yet	lex.name
+vir-direct-vector-minmax	compiles
 vir-direct-vector-operators	compiles
 vir-direct-vector-shuffle	compiles
 vir-direct-vectors	compiles
@@ -3387,9 +3387,9 @@ vir-direct-wide-arithmetic	compiles
 vir-direct-wide	compiles
 vir-direct-worklist-deep-chain	compiles
 vir-direct-wrapv	compiles
-vir-direct-x86-builtins	not-yet	ext:clang_builtin_functions
+vir-direct-x86-builtins	compiles
 vir-direct-x86-header-calls	compiles
-vir-direct-x86-operators	not-yet	ext:clang_builtin_functions
+vir-direct-x86-operators	compiles
 vir-direct-x87-class-argument	compiles
 virtual-base-address-of-variable	compiles
 virtual-base-conversions	compiles
@@ -3413,13 +3413,13 @@ visibility-explicit-instantiation	compiles
 vla-parameter	compiles
 vla-type-ids	compiles
 void-t-detection	compiles
-volatile-vector-local	not-yet	ext:gnu_vector_size
+volatile-vector-local	compiles
 wide-thread-local	compiles
 x86-builtin-constexpr-immediate	compiles
 x86-builtin-pause-rdtsc	compiles
 x86-const-array-written-at-startup	compiles
 x86-fences	compiles
-x86-header-calls	not-yet	ext:clang_builtin_functions
+x86-header-calls	compiles
 x86-invoke-clobbers-memory	compiles
 x86-sse2-intrinsics	compiles
 x86-sse2-ops	compiles

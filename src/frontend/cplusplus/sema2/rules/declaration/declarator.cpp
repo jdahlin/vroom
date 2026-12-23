@@ -400,13 +400,21 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
             return trailing_return_declarator(d, specified, composed);
         },
         [&](PointerDeclarator d) -> Analysed<DeclaratorMeaning> {
-            auto made = ptr_operator(d.ptr_operator(), specified, composed);
+            AttributeEffects passed;
+            auto made =
+                ptr_operator(d.ptr_operator(), specified, composed, passed);
             if (!made)
                 return made.failure();
             /* (the inner declarator, or the declarator-id as a token) */
-            if (SyntaxElement inner = d.ptr_declarator())
-                return declarator(inner, *made, true);
-            return declarator(d.identifier(), *made, true);
+            SyntaxElement inner = d.ptr_declarator();
+            if (!inner)
+                inner = d.identifier();
+            auto meaning = declarator(inner, *made, true);
+            if (!meaning)
+                return meaning;
+            DeclaratorMeaning with = *meaning;
+            with.effects.merge(passed);
+            return with;
         },
         [&](PackDeclaratorId d) -> Analysed<DeclaratorMeaning> {
             if (!pack_declarator)
@@ -776,22 +784,29 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
  * the type of D1 in `T ptr-operator D1`: [dcl.ptr]/1 "cv pointer to T",
  * [dcl.ref]/1 "reference to T"
  */
-Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
-                                              Type operand, bool composed)
+Analysed<Type>
+DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
+                               bool composed,
+                               Optional<AttributeEffects &> declared)
 {
     /* [dcl.ptr]/1, [dcl.ref]/1: "The optional attribute-specifier-seq
        appertains to the pointer and not to the object pointed to" */
     AttributeEffects of_pointer;
     of_pointer.sizes_only = true;
+    of_pointer.passes_target = declared.has_value();
     Optional<AttributeEffects &> taking;
-    if (parameter_effects)
+    if (parameter_effects || declared)
         taking = of_pointer;
     if (Checked checked = attributes(context, written.attribute_specifier_seq(),
                                      AttributeSubject::Type, taking);
         !checked)
         return checked.failure();
-    if (of_pointer.object_size)
+    if (of_pointer.object_size && parameter_effects)
         parameter_effects->merge(of_pointer);
+    /* [ext:gnu_attributes]: `void *__attribute__((target("x"))) f()` asks
+       it of f, as clang */
+    if (declared && of_pointer.symbol.target)
+        declared->symbol.target = of_pointer.symbol.target;
     if (syntax::ptr_operator_token(written).is(PreprocessingOpOrPunc::Caret))
         return context.not_yet(written, "ext:clang_blocks", "a block pointer");
     /* [dcl.ref]/5: "There shall be no references to references, ... and

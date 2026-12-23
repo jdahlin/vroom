@@ -546,6 +546,10 @@ static bool object_bits(const Context &context, Type type, uint64_t base,
             bits[base + i] = 0xff;
         return true;
     }
+    /* (a virtual base is placed by the complete object, which this does
+       not ask) */
+    if (of->has_virtual_bases())
+        return false;
     if (of->is_polymorphic())
         for (uint64_t i = 0; i < 8; i++)
             bits[base + i] = 0xff;
@@ -705,6 +709,211 @@ Value Lowering::variadic_argument(Expression e, FunctionBuilder &b,
     return object;
 }
 
+/* FLT_ROUNDS: arm64's FPCR.RMode plus one, mod 4; x86-64's x87 control
+   word's RC (nearest, down, up, zero) as 1, 3, 2, 0, as clang reads it */
+Value Lowering::rounding_mode(FunctionBuilder &b)
+{
+    using codegen::gen::Binary;
+    if (back_end.target() == vir::Target::X8664linux) {
+        Value held = b.slot(2, 2);
+        OwnedArray<BackEnd::AssemblyOperand> operands;
+        operands.append({.name = {}, .constraint = {"r", 1}});
+        static constexpr std::string_view text = "fnstcw (%q0)";
+        uint32_t statement =
+            back_end.assembly({.text = {text.data(), text.size()},
+                               .volatile_ = true,
+                               .extended = true,
+                               .outputs = 0},
+                              operands, {}, {});
+        const std::array<uint32_t, 6> words = {0, 1, 0, held.id, 0, 0};
+        b.inline_assembly(statement, words.data(), words.size(),
+                          vir::Type::Void);
+        Value word =
+            b.load({.address = held, .scalar = Scalar::U16, .align = 2});
+        Value rc = b.binary(
+            Binary::And,
+            b.binary(Binary::Shr, b.convert(word, Scalar::U16, Scalar::I32),
+                     b.integer(vir::Type::I32, 10), false, false),
+            b.integer(vir::Type::I32, 3), false, false);
+        Value shifted =
+            b.binary(Binary::Shr, b.integer(vir::Type::I32, 0x2d),
+                     b.binary(Binary::Shl, rc, b.integer(vir::Type::I32, 1),
+                              false, false),
+                     false, false);
+        return b.binary(Binary::And, shifted, b.integer(vir::Type::I32, 3),
+                        false, false);
+    }
+    Value x =
+        b.binary(Binary::Add, b.fp_control(),
+                 b.integer(vir::Type::I64, int64_t{1} << 22), false, false);
+    x = b.binary(Binary::Shr, x, b.integer(vir::Type::I64, 22), false, false);
+    return b.binary(Binary::And, b.convert(x, Scalar::I64, Scalar::I32),
+                    b.integer(vir::Type::I32, 3), false, false);
+}
+
+/* [ext:clang_builtin_functions]: the thread pointer, TPIDR_EL0 or %fs:0 */
+Value Lowering::thread_pointer(Expression e, FunctionBuilder &b)
+{
+    const char *text = "movq %%fs:0, %0";
+    if (back_end.target() == vir::Target::A64Linux)
+        text = "mrs %0, TPIDR_EL0";
+    else if (back_end.target() != vir::Target::X8664linux) {
+        refuse(e.where(), "expr.call", "the thread pointer of this target");
+        return b.integer(vir::Type::Ptr, 0);
+    }
+    OwnedArray<BackEnd::AssemblyOperand> operands;
+    operands.append({.name = {}, .constraint = {"=r", 2}});
+    uint32_t statement = back_end.assembly({.text = {text, strlen(text)},
+                                            .volatile_ = false,
+                                            .extended = true,
+                                            .outputs = 1},
+                                           operands, {}, {});
+    /* one register output, x0 or rax, no inputs or clobbers */
+    const std::array<uint32_t, 5> words = {1, 0, 0, 1, 0};
+    return b.inline_assembly(statement, words.data(), words.size(),
+                             vir::Type::Ptr);
+}
+
+/* arm64's hints and barriers: the instruction's word, a barrier's CRm (its
+   constant operand) in bits 8-11, as the C walker does */
+struct ArmHint {
+    std::string_view name;
+    uint32_t word;
+};
+static constexpr std::array<ArmHint, 10> arm_hints = {
+    {{.name = "__builtin_arm_nop", .word = 0xd503201f},
+     {.name = "__builtin_arm_yield", .word = 0xd503203f},
+     {.name = "__builtin_arm_wfe", .word = 0xd503205f},
+     {.name = "__builtin_arm_wfi", .word = 0xd503207f},
+     {.name = "__builtin_arm_sev", .word = 0xd503209f},
+     {.name = "__builtin_arm_sevl", .word = 0xd50320bf},
+     {.name = "__builtin_arm_clrex", .word = 0xd5033f5f},
+     {.name = "__builtin_arm_isb", .word = 0xd50330df},
+     {.name = "__builtin_arm_dmb", .word = 0xd50330bf},
+     {.name = "__builtin_arm_dsb", .word = 0xd503309f}}};
+
+/* [ext:clang_builtin_functions] <arm_acle.h>'s hints, barriers, trap and
+   system register read */
+Value Lowering::arm_builtin(Expression e, FunctionBuilder &b)
+{
+    Value none = b.integer(vir::Type::I32, 0);
+    BuiltinId id = e.called().builtin();
+    Optional<Expression> argument;
+    for (Expression given : e.arguments())
+        argument = given;
+    if (id == BuiltinId::ArmTrap) {
+        if (auto number = constant(*argument))
+            b.debugtrap(static_cast<uint32_t>(*number));
+        return none;
+    }
+    if (id == BuiltinId::ArmHint) {
+        std::string_view name = e.called().builtin_descriptor()->spelling;
+        for (const ArmHint &hint : arm_hints) {
+            if (hint.name != name)
+                continue;
+            uint32_t word = hint.word;
+            if (argument)
+                if (auto option = constant(*argument))
+                    word |= static_cast<uint32_t>(*option) << 8;
+            b.hint(word);
+        }
+        return none;
+    }
+    /* (the register a string literal names, as clang's llvm.read_register) */
+    Expression text = *argument;
+    while (text.kind() == ExpressionKind::Conversion)
+        text = text.operand();
+    std::array<char, 80> written = {"mrs %0, "};
+    size_t size = strlen(written.data());
+    bool named = text.kind() == ExpressionKind::StringLiteral;
+    if (named) {
+        StringUnits units = text.string_units();
+        for (uint32_t i = 0; named && i < units.count; i++) {
+            auto c = static_cast<char>(context.code_unit(units, i));
+            if (!c)
+                break;
+            named = ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                     (c >= '0' && c <= '9') || c == '_') &&
+                    size + 1 < written.size();
+            if (named)
+                written[size++] = c;
+        }
+    }
+    if (!named) {
+        refuse(e.where(), "expr.call", "a system register that is not a name");
+        return b.integer(vir::Type::I64, 0);
+    }
+    OwnedArray<BackEnd::AssemblyOperand> operands;
+    operands.append(
+        {.name = {}, .constraint = {"=r", 2}, .scalar = Scalar::U64});
+    uint32_t statement = back_end.assembly({.text = {written.data(), size},
+                                            .volatile_ = true,
+                                            .extended = true,
+                                            .outputs = 1},
+                                           operands, {}, {});
+    const std::array<uint32_t, 5> words = {1, 0, 0, 1, 0};
+    return b.inline_assembly(statement, words.data(), words.size(),
+                             vir::Type::I64);
+}
+
+/* [ext:clang_builtin_functions] __builtin_cpu_init, _supports and _is: as
+   clang, reads of the tables libgcc or compiler-rt fills */
+Value Lowering::cpu_builtin(Expression e, FunctionBuilder &b)
+{
+    using codegen::gen::Binary;
+    Value none = b.integer(vir::Type::I32, 0);
+    BuiltinId id = e.called().builtin();
+    if (back_end.target() != vir::Target::X8664linux) {
+        refuse(e.where(), "expr.call", "a CPU builtin of this target");
+        return none;
+    }
+    if (id == BuiltinId::CpuInit) {
+        codegen::gen::Signature signature;
+        Symbol fill = back_end.declared_function("__cpu_indicator_init", 20);
+        b.call(b.symbol_address(fill.reference()), signature, {}, 0,
+               Scalar::Ptr, false);
+        return none;
+    }
+    bool is = id == BuiltinId::CpuIs;
+    Expression text = *e.arguments().begin();
+    while (text.kind() == ExpressionKind::Conversion)
+        text = text.operand();
+    if (text.kind() != ExpressionKind::StringLiteral) {
+        refuse(e.where(), "expr.call", "a CPU builtin's name");
+        return none;
+    }
+    StringUnits units = text.string_units();
+    std::array<char, 64> name{};
+    if (units.count > name.size()) {
+        refuse(e.where(), "expr.call", "a CPU builtin's name");
+        return none;
+    }
+    for (uint32_t i = 0; i < units.count; i++)
+        name[i] = static_cast<char>(context.code_unit(units, i));
+    auto query = back_end.x86_cpu_query(name.data(), is);
+    if (!query) {
+        refuse(e.where(), "expr.call", "a CPU builtin's name");
+        return none;
+    }
+    if (!query->table[0])
+        return none;
+    uint32_t words = 3;
+    if (!strcmp(query->table, "__cpu_model"))
+        words = 4;
+    Symbol table = back_end.declared_bytes(query->table, strlen(query->table),
+                                           uint64_t{4} * words, 4);
+    Value at =
+        b.offset(b.symbol_address(table.reference()), int64_t{4} * query->word);
+    Value word = b.load({.address = at, .scalar = Scalar::U32, .align = 4});
+    if (is)
+        return b.compare(codegen::gen::Compare::Eq, word,
+                         b.integer(vir::Type::I32, query->value), false);
+    word = b.binary(Binary::Shr, word, b.integer(vir::Type::I32, query->value),
+                    false, false);
+    return b.binary(Binary::And, word, b.integer(vir::Type::I32, 1), false,
+                    false);
+}
+
 /* a function <immintrin.h> declares and defines nowhere, an instruction;
    none: `e` calls no such function */
 Optional<Value> Lowering::header_instruction(Expression e, FunctionBuilder &b)
@@ -735,6 +944,29 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
     /* (no operand of these is evaluated) */
     if (id == BuiltinId::Assume)
         return none;
+    switch (id) {
+    case BuiltinId::FltRounds:
+        return rounding_mode(b);
+    case BuiltinId::ThreadPointer:
+        return thread_pointer(e, b);
+    /* the stack pointer, after the prologue (as clang) */
+    case BuiltinId::StackAddress:
+        return b.stack_save();
+    case BuiltinId::ResultAddress:
+        if (result_in_memory)
+            return *result_object;
+        return b.integer(vir::Type::Ptr, 0);
+    case BuiltinId::ArmHint:
+    case BuiltinId::ArmTrap:
+    case BuiltinId::ArmRsr64:
+        return arm_builtin(e, b);
+    case BuiltinId::CpuInit:
+    case BuiltinId::CpuIs:
+    case BuiltinId::CpuSupports:
+        return cpu_builtin(e, b);
+    default:
+        break;
+    }
     if (id == BuiltinId::ObjectSize) {
         /* [ext:gnu_attributes]: the size the caller passed */
         auto asked = constant(*std::next(e.arguments().begin()));
@@ -822,6 +1054,12 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
     case BuiltinId::Debugtrap:
         b.debugtrap(0xf000);
         return none;
+    case BuiltinId::Bswapg:
+    case BuiltinId::Bitreverseg:
+        /* (of one bit, itself) */
+        if (operands[0].scalar == Scalar::Bool)
+            return values[0];
+        return code.bits(id, operands[0], to);
     case BuiltinId::Clzg:
     case BuiltinId::Ctzg:
         if (count == 2)
@@ -835,9 +1073,7 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
     case BuiltinId::Ffs:
     case BuiltinId::Clrsb:
     case BuiltinId::Bswap:
-    case BuiltinId::Bswapg:
     case BuiltinId::Bitreverse:
-    case BuiltinId::Bitreverseg:
     case BuiltinId::StdcBitCeil:
     case BuiltinId::StdcBitFloor:
     case BuiltinId::StdcBitWidth:
@@ -935,6 +1171,22 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
     case BuiltinId::GetVtablePointer:
         return b.load(
             {.address = values[0], .scalar = Scalar::Ptr, .align = 8});
+    case BuiltinId::TriviallyRelocate: {
+        auto layout = context.layout(pointee(0));
+        Value size = b.binary(
+            codegen::gen::Binary::Mul, values[2],
+            b.integer(vir::Type::I64, static_cast<int64_t>(layout->size)),
+            false, false);
+        codegen::gen::Signature signature;
+        signature.result(Scalar::Ptr);
+        signature.parameter(Scalar::Ptr);
+        signature.parameter(Scalar::Ptr);
+        signature.parameter(Scalar::U64);
+        Symbol move = back_end.declared_function("memmove", 7);
+        const std::array<Value, 3> passed = {values[0], values[1], size};
+        return b.call(b.symbol_address(move.reference()), signature,
+                      passed.data(), 3, Scalar::Ptr, true);
+    }
     case BuiltinId::VaStart:
         b.start_list(values[0]);
         return none;

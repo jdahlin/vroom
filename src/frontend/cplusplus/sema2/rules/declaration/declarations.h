@@ -563,8 +563,11 @@ class DeclarationRules
     declarator(SyntaxElement written, Type specified, bool composed = false);
     Analysed<DeclaratorMeaning> parameter_declarator(SyntaxElement written,
                                                      Type specified);
-    Analysed<Type> ptr_operator(syntax::PtrOperator written, Type operand,
-                                bool composed);
+    /* `declared`: takes what an attribute of the ptr-operator asks of the
+       function declared */
+    Analysed<Type>
+    ptr_operator(syntax::PtrOperator written, Type operand, bool composed,
+                 Optional<AttributeEffects &> declared = none_value);
     Analysed<Type>
     array_suffixes(const ScratchFrame<syntax::DeclaratorSuffix> &suffixes,
                    SyntaxElement declared, Type element);

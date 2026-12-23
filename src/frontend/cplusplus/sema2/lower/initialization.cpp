@@ -7,6 +7,7 @@
 #include "../context/evaluation/subobject.h"
 #include "../model/subobject-initializers.h"
 #include "lowering.h"
+#include "vectors.h"
 #include "../model/class.h"
 #include "../context/restore.h"
 #include "../context/exception-specification.h"
@@ -165,6 +166,16 @@ void Lowering::initialize(Type type, Expression initializer, Value at,
         ObjectLayout layout = *context.layout(type);
         b.copy(at, layout.alignment, address(initializer, b), layout.alignment,
                layout.size);
+        return;
+    }
+    /* [intro.execution]/7: a volatile vector is written by volatile
+       accesses, from an object made first */
+    if (type.is_volatile() && type.as_vector()) {
+        ObjectLayout layout = *context.layout(type);
+        Value made = temporary(type, b);
+        initialize_object(initializer, made, extended, b);
+        VectorLowering(*this, b).volatile_copy(at, layout.alignment, made,
+                                               layout.alignment, layout.size);
         return;
     }
     if (held_in_memory(type) || type.as_array()) {

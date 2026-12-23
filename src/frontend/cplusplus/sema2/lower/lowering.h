@@ -171,6 +171,13 @@ class Lowering
            makes and destroys, a pointer to the signature */
         bool by_address = false;
     };
+    codegen::gen::Value rounding_mode(codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value thread_pointer(Expression e,
+                                       codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value arm_builtin(Expression e,
+                                    codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value cpu_builtin(Expression e,
+                                    codegen::gen::FunctionBuilder &b);
     /* [impl.clang]: `e` calls a function of the x86 headers that is one
        instruction, emitted here */
     Optional<codegen::gen::Value>
@@ -826,6 +833,7 @@ class Lowering
     void initialize_dynamically(Variable v);
     void dynamic_initializer(uint32_t index);
     void dynamic_initialization(const char *main_path);
+    void check_inlined_features(Function f, Location at);
     void refuse(Location at, const char *subclause, const char *what);
 
     Context &context;
@@ -1360,6 +1368,8 @@ class Lowering
        returned in memory the caller's object (SPEC-vir.md 9.2) */
     Passed returned;
     Optional<codegen::gen::Value> result_object;
+    /* the result is returned in memory: result_object is the caller's */
+    bool result_in_memory = false;
     /* [class.copy.elision]/1.1 (named-return.cpp): the local variables made
        in the result object */
     OwnedArray<Variable> elided;

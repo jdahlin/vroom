@@ -1022,14 +1022,23 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         if (subject == AttributeSubject::Statement &&
             (token.names("noinline") || token.names("forceinline")))
             return done;
+        /* [ext:gnu_attributes] align_value, a hint about the alignment a
+           pointer's value has, which vcc does not use: passed over in a
+           system header (<movdirintrin.h>), whose operand clang allows */
+        if (token.names("align_value") &&
+            context.in_system_header(context.location(a.name)))
+            return done;
         DiagnosticText what;
         context.format(what, "the attribute '{}'", named.text());
         return context.not_yet(a.name, "dcl.attr.grammar", what.text());
     }
     const AttributeRule &r = *found;
     /* (a ptr-operator's: a parameter's pass_object_size alone) */
-    bool taken = effects && (!effects->sizes_only ||
-                             r.meaning == AttributeMeaning::PassObjectSize);
+    bool taken =
+        effects &&
+        (!effects->sizes_only ||
+         r.meaning == AttributeMeaning::PassObjectSize ||
+         (r.meaning == AttributeMeaning::Target && effects->passes_target));
     /* [dcl.attr.grammar]/5: "If an attribute-specifier-seq that
        appertains to some entity or statement contains an attribute ...
        that is not allowed to apply to that entity or statement, the

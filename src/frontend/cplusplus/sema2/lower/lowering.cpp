@@ -318,6 +318,7 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
     locals.resize_zeroed(context.next_declaration());
     lowered = none_value;
     result_object = none_value;
+    result_in_memory = false;
     elided.resize(0);
     static_locals.resize(0);
     bool throws = default_construction_throws(member.of);
@@ -482,13 +483,16 @@ void Lowering::function(Function f, Optional<Symbol> as)
     lowered = f;
     returned = result;
     result_object = none_value;
+    result_in_memory = false;
     static_locals.resize(0);
     sized_parameters.resize(0);
     begin_function(non_throwing(f));
     this_value = none_value;
     /* (SPEC-vir.md 9.3: the sret pointer read first, with the parameters) */
-    if (result.aggregate && result.passing.kind == Passing::Kind::Result)
+    if (result.aggregate && result.passing.kind == Passing::Kind::Result) {
         result_object = b.result_pointer();
+        result_in_memory = true;
+    }
     if (member)
         this_value = b.parameter(0, Scalar::Ptr);
     vtt_value = none_value;
@@ -1125,7 +1129,10 @@ void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
             b.fill(object, layout->alignment, 0, layout->size);
         /* [dcl.init]/7: default-initialized by the default constructor, or
            of an indeterminate value (/12) */
-        if (auto initializer = v.initializer())
+        if (auto initializer = v.initializer();
+            initializer && v.type().is_volatile() && v.type().as_vector())
+            initialize(v.type(), *initializer, object, true, b);
+        else if (initializer)
             initialize_object(*initializer, object, true, b);
         else
             default_initialize(v.type(), object, b);
@@ -1730,6 +1737,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
             return b.integer(vir::Type::I32, 0);
         }
         named = f;
+        check_inlined_features(f, e.where());
         returns = f.return_type();
         variadic = f.parameters().variadic();
         /* (the VTT, before the declared parameters) */
@@ -3813,6 +3821,41 @@ Value Lowering::variable_address(Variable v, Location at, FunctionBuilder &b)
 }
 
 /* a refusal in a function's body: the function is not emitted */
+/* [ext:gnu_attributes]: an always_inline function of more of x86's features
+   than its caller has cannot be inlined there, as clang */
+void Lowering::check_inlined_features(Function f, Location at)
+{
+    if (back_end.target() != vir::Target::X8664linux || !building)
+        return;
+    SymbolAttributes asked = asked_of(f);
+    if (!asked.always_inline || !asked.target)
+        return;
+    Symbol callee = function_symbol(f);
+    size_t length = 0;
+    const char *next = context.spelling(*asked.target, &length);
+    const char *end = next + length;
+    while (next < end) {
+        /* (a name of the comma-separated list, without its quotes and
+           spaces) */
+        std::array<char, 32> feature = {};
+        size_t size = 0;
+        for (; next < end && *next != ','; next++)
+            if (*next != ' ' && *next != '"' && size + 1 < feature.size())
+                feature[size++] = *next;
+        next++;
+        if (back_end.has_x86_feature(callee, feature.data()) &&
+            !back_end.has_x86_feature(*building, feature.data())) {
+            context.ill_formed(at, "ext:gnu_attributes",
+                               "an always_inline function requires the target "
+                               "feature '{}', which its caller is compiled "
+                               "without",
+                               feature.data());
+            failed = true;
+            return;
+        }
+    }
+}
+
 void Lowering::refuse(Location at, const char *subclause, const char *what)
 {
     context.not_yet(at, subclause, what);

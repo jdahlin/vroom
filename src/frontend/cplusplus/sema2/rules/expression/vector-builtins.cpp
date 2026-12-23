@@ -165,6 +165,13 @@ OperandRule operand_rule(VectorOperator op)
     }
 }
 
+bool has_half_code(VectorOperator op)
+{
+    return op == VectorOperator::MultiplyAdd ||
+           op == VectorOperator::SquareRoot || op == VectorOperator::Minimum ||
+           op == VectorOperator::Maximum;
+}
+
 const char *wanted_lanes(OperandRule rule)
 {
     if (rule.reduces && rule.lanes == LaneClass::Any)
@@ -237,6 +244,10 @@ ExpressionRules::lane_builtin(const BuiltinDescriptor &builtin, Location place,
     auto vector = type.as_vector();
     if (vector)
         element = vector->element();
+    /* (clang takes an unscoped enumeration's lanes as integers: not yet) */
+    if (element.is_enumeration())
+        return context.not_yet(place, "ext:clang_builtin_functions",
+                               "a vector builtin of an enumeration's value");
     OperandRule rule = operand_rule(op);
     /* (a scalar bool has no lesser: clang) */
     bool wrong =
@@ -256,7 +267,10 @@ ExpressionRules::lane_builtin(const BuiltinDescriptor &builtin, Location place,
     if (element.is_floating_point() && rule.reduces)
         return context.not_yet(place, "ext:clang_builtin_functions",
                                builtin.spelling);
-    if (is_half(element.representation()) && element.is_floating_point())
+    /* (of half lanes the back end has code for the operations clang's
+       headers use) */
+    if (is_half(element.representation()) && element.is_floating_point() &&
+        !has_half_code(op))
         return context.not_yet(place, "ext:clang_builtin_functions",
                                "a vector builtin of _Float16 or __bf16");
     if (vector)
@@ -390,7 +404,8 @@ static Type signature_type(Context &context, const char *&next)
             pointee = pointee.qualified({.const_ = true});
         return context.pointer_to(pointee);
     }
-    if (letter >= '0' && letter <= '9') {
+    /* (':', after '9': 1024 bytes) */
+    if (letter >= '0' && letter <= ':') {
         Type element = signature_type(context, next);
         auto bytes = uint32_t{1} << (letter - '0');
         auto size = static_cast<uint32_t>(context.layout(element)->size);

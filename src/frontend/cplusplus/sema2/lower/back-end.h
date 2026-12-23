@@ -109,6 +109,14 @@ class BackEnd
     };
     VectorRegisters vector_registers(Symbol function);
     bool has_x86_feature(Symbol function, const char *name);
+    /* what __builtin_cpu_supports or _is of `name` reads: a bit, or a
+       value, of word `word` of the run-time library's table ("": none) */
+    struct CpuQuery {
+        const char *table;
+        int word;
+        int value;
+    };
+    Optional<CpuQuery> x86_cpu_query(const char *name, bool is);
     /* a builtin that is x86-64 code of the back end's: its record, the
        operands its code reads from the block FunctionBuilder::stencil()
        gives it (the others are constants in it), and the one operator it
@@ -122,6 +130,8 @@ class BackEnd
     struct InstructionType {
         Optional<codegen::gen::Scalar> lane;
         uint32_t lanes = 0;
+        /* the lanes are _Float16s (`lane` their size's) */
+        bool half = false;
     };
     struct InstructionOperand {
         InstructionType type;

@@ -793,6 +793,12 @@ class ExpressionRules
     Analysed<bool> layout_compatible(Location at, Type a, Type b);
     /* [impl.clang]: __builtin_constant_p(operand) */
     Analysed<Expression> constant_probe(Location place, Expression operand);
+    /* __builtin_operator_new and __builtin_operator_delete */
+    Analysed<Expression>
+    replaceable_allocation(const BuiltinDescriptor &builtin,
+                           SyntaxElement callee, Location place, Name name,
+                           const ScratchFrame<Expression> &arguments,
+                           const ScratchFrame<SyntaxElement> &written);
     /* [impl.clang]: a call of the builtin `name` names, none when it names
        none; `callee` and `written` empty in an instantiation */
     [[gnu::cold]] Failed

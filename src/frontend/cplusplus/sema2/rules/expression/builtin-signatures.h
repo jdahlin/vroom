@@ -51,6 +51,7 @@ class BuiltinSignatures
     Analysed<Type> alignment();
     Analysed<Type> assume_aligned();
     Analysed<Type> object_pointer();
+    Analysed<Type> relocation();
     Analysed<Type> virtual_table_pointer();
     Analysed<Type> argument_list();
     /* (atomic-builtins.cpp) */

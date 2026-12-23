@@ -260,7 +260,7 @@ A package is done when its programs are `compiles` in `programs.tsv`, pass
 | R8 | Variable length arrays | type-ids, parameters, casts, new, references, `sizeof`, aligned ones; `alignof` of an expression | 12 | 12 |
 | R9 | Types of another alignment | `aligned` on typedefs, below and above the type's own, in members, objects, pointers, casts and signatures; scoped attributes | 6 | 6 |
 | R10 | `_Complex` | C1 of "Arithmetic types": the type, `__real__` and `__imag__`, imaginary literals, arithmetic, lists, constant evaluation, calling convention, `_Atomic`, builtins | 12 | 12 |
-| R11 | Builtins and intrinsic headers | the builtins sema2 does not know, vector builtins of `_Float16`, `align_value`, `target`; volatile vectors, vector casts | 18 | |
+| R11 | Builtins and intrinsic headers | the builtins sema2 does not know, vector builtins of `_Float16`, `align_value`, `target`; volatile vectors, vector casts | 18 | 18 |
 | R12 | Constant evaluation | allocation, `typeid`, members through pointers to members of bases, static variables, rounding pragmas, the builtins evaluated | 15 | |
 | R13 | Initialization, new and delete | parenthesized arrays and references, designators, array new with braces, class operands of delete, incomplete deletes, mem-initializer packs, string literals to `char *`, structured bindings of bit-fields | 17 | |
 | R14 | Class template argument deduction | alias templates, constructor templates with template template-parameters | 5 | |
@@ -414,6 +414,11 @@ Their programs:
 
 Left by the packages (refused):
 
+- R11: `__builtin_os_log_format` and its buffer size, a bare
+  `__builtin_counted_by_ref` and `__builtin_is_within_lifetime`; vector
+  builtins of an enumeration's lanes; `_Float16` and `__bf16` lanes in any
+  vector builtin but fma, sqrt, min and max; lowering AMX's `_internal`
+  builtins.
 - R10: arithmetic, comparisons and conversions of `_Complex _Float16`;
   `_Complex` of `__int128` and `_BitInt`; a complex non-type template
   argument; an imaginary literal in a signature's expression (mangling); a

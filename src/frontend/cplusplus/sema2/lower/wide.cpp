@@ -9,6 +9,7 @@
  */
 #include "lowering.h"
 #include "complex.h"
+#include "vectors.h"
 
 namespace cplusplus::sema2
 {
@@ -522,6 +523,9 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
     case ExpressionKind::SizeOf:
         store_wide_constant(at, e.value(), e.type(), b);
         return true;
+    case ExpressionKind::VectorOperation:
+        return kind == WideKind::Half &&
+               VectorLowering(*this, b).half_scalar(e, at);
     case ExpressionKind::Conversion: {
         Expression operand = e.operand();
         Type from = operand.type();
@@ -530,6 +534,11 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
         case ConversionKind::Qualification:
         case ConversionKind::ToAtomic:
             initialize_object(operand, at, false, b);
+            return true;
+        /* [ext:gnu_vector_size]: a vector's bytes as an integer of its size */
+        case ConversionKind::VectorBits:
+            b.copy(at, wide_bytes(kind), expression(operand, b),
+                   context.layout(from)->alignment, wide_bytes(kind));
             return true;
         case ConversionKind::IntegralPromotion:
         case ConversionKind::Integral:

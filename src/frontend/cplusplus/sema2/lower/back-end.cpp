@@ -176,6 +176,15 @@ Symbol BackEnd::explicitly_instantiated_function(const char *name,
     return Symbol(s);
 }
 
+Optional<BackEnd::CpuQuery> BackEnd::x86_cpu_query(const char *name, bool is)
+{
+    cc::AstCpuQuery found{};
+    if (!cc::ast_builder_x86_cpu_query(name, is, &found))
+        return none_value;
+    return CpuQuery{
+        .table = found.table, .word = found.word, .value = found.value};
+}
+
 Symbol BackEnd::declared_function(const char *name, size_t length)
 {
     cc::AstQualifiedType type = untold_function_type(unit);
@@ -318,6 +327,8 @@ static cc::AstQualifiedType instruction_type(cc::Context &unit,
     if (!type.lane)
         return cc::ast_builder_type_basic(cc::AstTypeVoid);
     cc::AstQualifiedType lane = object_type(unit, *type.lane);
+    if (type.half)
+        lane = cc::ast_builder_type_basic(cc::AstTypeFloat16);
     if (!type.lanes)
         return lane;
     return cc::ast_builder_type_vector(&unit, lane, type.lanes);

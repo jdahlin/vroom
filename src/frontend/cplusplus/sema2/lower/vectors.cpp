@@ -123,6 +123,39 @@ void VectorLowering::copy(Value to, uint32_t to_align, Value from,
     b.store_vector(to, b.load_vector(from, whole, from_align), to_align);
 }
 
+/* by volatile accesses of the widest word the size is a multiple of (a
+   4-byte vector must not touch what follows it) */
+void VectorLowering::volatile_copy(Value to, uint32_t to_align, Value from,
+                                   uint32_t from_align, uint64_t size)
+{
+    Scalar word = Scalar::U64;
+    uint32_t bytes = 8;
+    if (size % 8 != 0) {
+        word = Scalar::U32;
+        bytes = 4;
+    }
+    if (size % 4 != 0) {
+        word = Scalar::U16;
+        bytes = 2;
+    }
+    if (size % 2 != 0) {
+        word = Scalar::U8;
+        bytes = 1;
+    }
+    for (uint64_t at = 0; at < size; at += bytes) {
+        auto offset = static_cast<int64_t>(at);
+        Value v = b.load({.address = b.offset(from, offset),
+                          .scalar = word,
+                          .align = alignment_past(from_align, at),
+                          .is_volatile = true});
+        b.store({.address = b.offset(to, offset),
+                 .scalar = word,
+                 .align = alignment_past(to_align, at),
+                 .is_volatile = true},
+                v);
+    }
+}
+
 /* ---- lanes ---- */
 
 VectorLowering::Value VectorLowering::lane_at(const Vector &x, uint64_t i)
@@ -970,11 +1003,20 @@ static const char *stencil_name(VectorOperator op, bool floating)
     }
 }
 
+/* an elementwise builtin of _Float16 scalars, made at `at` by the back
+   end's code; false: it has none */
+bool VectorLowering::half_scalar(Expression e, Value at)
+{
+    const char *name = stencil_name(e.vector_operator(), true);
+    return *name && X86Builtins(lowering, b).generic(name, e, at);
+}
+
 bool VectorLowering::operation(Expression e, const Vector &out)
 {
     VectorOperator which = e.vector_operator();
     if (const char *name =
-            stencil_name(which, !out.packed && scalar_is_float(out.lane));
+            stencil_name(which, !out.packed && (scalar_is_float(out.lane) ||
+                                                out.half != WideKind::None));
         *name && X86Builtins(lowering, b).generic(name, e, out.at))
         return true;
     bool moves =
@@ -1467,9 +1509,6 @@ Value Lowering::assign_vector(Expression e, FunctionBuilder &b)
 {
     Expression object = e.assigned_object();
     ObjectLayout layout = *context.layout(object.type());
-    if (object.type().is_volatile())
-        refuse(e.where(), "ext:gnu_vector_size",
-               "lowering an assignment to a volatile vector");
     VectorLowering code(*this, b);
     Expression given = e.assigned_operand();
     /* [impl.clang]: a half vector's compound operand kept in
@@ -1489,8 +1528,12 @@ Value Lowering::assign_vector(Expression e, FunctionBuilder &b)
         Optional<Value> old_left;
         if (e.compound_operator()) {
             old_left = temporary(object.type(), b);
-            code.copy(*old_left, layout.alignment, left, alignment,
-                      layout.size);
+            if (object.type().is_volatile())
+                code.volatile_copy(*old_left, layout.alignment, left, alignment,
+                                   layout.size);
+            else
+                code.copy(*old_left, layout.alignment, left, alignment,
+                          layout.size);
         }
         Restore<Optional<AssignmentState>> active(
             assignment, AssignmentState{.operand = e.assigned_operand(),
@@ -1499,7 +1542,11 @@ Value Lowering::assign_vector(Expression e, FunctionBuilder &b)
                                         .right_float = right_float});
         assigned = expression(e.assigned_value(), b);
     }
-    code.copy(left, alignment, assigned, layout.alignment, layout.size);
+    if (object.type().is_volatile())
+        code.volatile_copy(left, alignment, assigned, layout.alignment,
+                           layout.size);
+    else
+        code.copy(left, alignment, assigned, layout.alignment, layout.size);
     return left;
 }
 

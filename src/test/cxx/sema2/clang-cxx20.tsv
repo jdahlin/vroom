@@ -297,11 +297,11 @@ SemaCXX/constexpr-string.cpp#2	not-yet	expr.const
 SemaCXX/constexpr-string.cpp#3	not-yet	dcl.pre
 SemaCXX/constexpr-turing-cxx2a.cpp	agree
 SemaCXX/constexpr-vectors-access-elements.cpp	agree
-SemaCXX/constexpr-x86-avx-builtins.cpp	not-yet	ext:clang_builtin_functions
-SemaCXX/constexpr-x86-avx512f-builtins.cpp	not-yet	ext:clang_builtin_functions
-SemaCXX/constexpr-x86-avx512fp16-builtins.cpp	not-yet	ext:clang_builtin_functions
-SemaCXX/constexpr-x86-avx512vl-builtins.cpp	not-yet	ext:clang_builtin_functions
-SemaCXX/constexpr-x86-sse2-builtins.cpp	not-yet	ext:clang_builtin_functions
+SemaCXX/constexpr-x86-avx-builtins.cpp	not-yet	expr.const
+SemaCXX/constexpr-x86-avx512f-builtins.cpp	not-yet	expr.const
+SemaCXX/constexpr-x86-avx512fp16-builtins.cpp	not-yet	expr.const
+SemaCXX/constexpr-x86-avx512vl-builtins.cpp	not-yet	expr.const
+SemaCXX/constexpr-x86-sse2-builtins.cpp	not-yet	expr.const
 SemaCXX/constrained-special-member-functions.cpp	agree
 SemaCXX/conversion-function.cpp	not-yet	class.conv.fct
 SemaCXX/copy-initialization.cpp	not-yet	over.match.copy
@@ -372,7 +372,7 @@ SemaCXX/cxx2a-compat.cpp	not-yet	dcl.pre
 SemaCXX/cxx2a-consteval-default-params.cpp	not-yet	expr.const
 SemaCXX/cxx2a-consteval.cpp	not-yet	dcl.pre
 SemaCXX/cxx2a-constexpr-dynalloc-limits.cpp	not-yet	expr.const
-SemaCXX/cxx2a-constexpr-dynalloc.cpp	not-yet	lex.name
+SemaCXX/cxx2a-constexpr-dynalloc.cpp	not-yet	expr.const
 SemaCXX/cxx2a-constexpr-dynalloc.cpp#2	not-yet	expr.const
 SemaCXX/cxx2a-destroying-delete.cpp	not-yet	namespace.udecl
 SemaCXX/cxx2a-explicit-bool-deferred.cpp	not-yet	dcl.fct.spec
@@ -984,13 +984,13 @@ SemaCXX/builtin-assume-dereferenceable.cpp	agree
 SemaCXX/builtin-bitreverseg.cpp	not-yet	expr.call
 SemaCXX/builtin-bswapg.cpp	not-yet	expr.call
 SemaCXX/builtin-classify-type.cpp	not-yet	ext:clang_blocks
-SemaCXX/builtin-clear-padding.cpp	not-yet	expr.call
+SemaCXX/builtin-clear-padding.cpp	agree
 SemaCXX/builtin-exception-spec.cpp	agree
 SemaCXX/builtin-invoke.cpp	agree
 SemaCXX/builtin-is-bitwise-cloneable-fsanitize.cpp	agree
 SemaCXX/builtin-is-bitwise-cloneable.cpp	not-yet	dcl.pre
 SemaCXX/builtin-metafunctions.cpp	agree
-SemaCXX/builtin-operator-new-delete.cpp	not-yet	lex.name
+SemaCXX/builtin-operator-new-delete.cpp	not-parsed
 SemaCXX/builtin-ptrtomember-ambig.cpp	agree
 SemaCXX/builtin-ptrtomember-overload-1.cpp	agree
 SemaCXX/builtin-ptrtomember-overload.cpp	agree

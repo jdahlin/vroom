@@ -470,10 +470,13 @@ void Lowering::initialize_object(Expression initializer, Value at,
         }
         if (initializer.kind() == ExpressionKind::LvalueToRvalue) {
             Expression from = initializer.operand();
-            if (from.type().is_volatile())
-                refuse(initializer.where(), "ext:gnu_vector_size",
-                       "lowering a read of a volatile vector");
             Value source = address(from, b);
+            if (from.type().is_volatile()) {
+                code.volatile_copy(at, alignment, source,
+                                   alignment_of(from, alignment),
+                                   context.layout(type)->size);
+                return;
+            }
             code.copy(at, alignment, source, alignment_of(from, alignment),
                       context.layout(type)->size);
             return;
