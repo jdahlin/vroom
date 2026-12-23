@@ -341,6 +341,12 @@ TemplateRules::function_default_argument(Function used, Expression pattern)
         return room.failure();
     Restore<uint32_t> deeper(context.instantiation_depth,
                              context.instantiation_depth + 1);
+    /* [class.access]/8: "The names in a default argument are bound at the
+       point of declaration, and access is checked at that point rather than
+       at any points of use of the default argument" */
+    DeferredAccessCheck access(context);
+    context.access_as = Declaration(used);
+    context.access_from = used.scope();
     if (Optional<Specialization> specialization = used.specialization()) {
         Template of = specialization->of();
         Substitution substitution(context, used.where(), of.depth(),
@@ -2002,6 +2008,11 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
         }
         written++;
         OwnedArray<Class> of_specifier;
+        /* [class.access]/7: a base-specifier's names are used as from the
+           class */
+        DeferredAccessCheck access_check(context);
+        context.access_as = Declaration(made);
+        context.access_from = made.members();
         failed_bases.add(
             instantiate_base(substitution, pattern_type, where, of_specifier));
         for (Class base : of_specifier)

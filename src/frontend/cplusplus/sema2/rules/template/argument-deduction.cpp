@@ -1207,8 +1207,13 @@ bool TemplateRules::deduce_type(Type parameter, Type argument,
         if (!deduce_type(array->element(), a->element(), deduced))
             return false;
         /* [temp.deduct.type]/8: T[i], i a non-type parameter */
+        /* [temp.deduct.type]/3: "An array type includes the array element
+           type and the value of the array bound",
+           which one of no parameter has to be A's */
         if (!array->has_dependent_bound())
-            return true;
+            return !a->has_dependent_bound() &&
+                   array->has_bound() == a->has_bound() &&
+                   (!array->has_bound() || array->bound() == a->bound());
         /* (in partial ordering A's bound is its own parameter) */
         Type size = Type::fundamental(context.size_type());
         TemplateArgument found;

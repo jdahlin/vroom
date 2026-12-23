@@ -1071,6 +1071,11 @@ Checked DeclarationRules::base_clause(Class derived, BaseClause written)
        at instantiation (their members not found before: [temp.dep]/3) */
     OwnedArray<DependentBaseRecord> dependent;
     uint32_t written_before = 0;
+    /* [class.access]/7: "checking of base-specifiers must be deferred until
+       the entire base-specifier-list has been seen", as the class's own */
+    DeferredAccessCheck access(context);
+    context.access_as = Declaration(derived);
+    context.access_from = derived.members();
     /* (each specifier's errors are its own) */
     Failures failed;
     for (syntax::BaseSpecifierParts parts : specifiers)

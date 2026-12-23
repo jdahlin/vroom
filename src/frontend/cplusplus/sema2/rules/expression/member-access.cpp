@@ -296,6 +296,9 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
             auto pointed = arrow_operand(op, object);
             if (!pointed)
                 return pointed.failure();
+            /* (the specialization's operator-> names the class) */
+            if (pointed->type().is_dependent())
+                return dependent;
             object = *pointed;
             type = object.type();
         }

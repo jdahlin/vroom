@@ -117,6 +117,16 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
     if (*clause)
         placeholder_parameters(SyntaxRef(*clause), &placeholders);
     ScratchFrame<TemplateParameter> parameters(context.scratch);
+    /* [temp.mem]/1: a member template's head after its class template's: that
+       template with those parameters is its class here too
+       ([temp.dep.type]/1) */
+    Restore<Optional<const TemplateHeads &>> member_heads(
+        context.nesting.member_heads, context.nesting.member_heads);
+    Optional<Declaration> around_defined = context.nesting.member_defined;
+    Restore<Optional<Declaration>> member_defined(
+        context.nesting.member_defined, around_defined);
+    if (heads)
+        context.nesting.member_heads = heads;
     if (!template_head(written.template_head(), &parameters))
         return;
     bool abbreviated = !placeholders.empty();
@@ -139,6 +149,8 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
     TemplateConstraints constraints;
     if (!head_constraints(written.template_head(), parameters, constraints))
         return;
+    context.nesting.member_heads = none_value;
+    context.nesting.member_defined = around_defined;
     AbbreviatedHead invents{.placeholders = placeholders,
                             .parameters = parameters};
     Restore<Optional<const AbbreviatedHead &>> with_placeholders(

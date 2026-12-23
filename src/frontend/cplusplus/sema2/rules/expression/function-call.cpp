@@ -289,25 +289,58 @@ static bool instantiation_decides(Optional<Template> t)
     return pattern && (t->constraint() || pattern->has_undeduced_return());
 }
 
-/* [impl.clang]: a call of non-static members of the current instantiation,
-   whose object is type-dependent, that none of them takes `count` arguments
-   for: an error of the instantiation, if there is one ([temp.res]/8) */
-static bool none_takes(const LookupResult &found, uint32_t count)
+/* whether the arguments of a call may convert to `parameters`: one of a
+   dependent type, or an argument whose conversion overload resolution alone
+   knows, may */
+static bool may_take(Context &context, ParameterList parameters,
+                     const ScratchFrame<Expression> &arguments)
 {
+    uint32_t i = 0;
+    for (Parameter parameter : parameters) {
+        if (i == arguments.size() || parameter.type.as_pack_expansion())
+            break;
+        Expression argument = arguments[i++];
+        if (parameter.type.is_dependent() ||
+            argument.type() == parameter.type ||
+            argument.kind() == ExpressionKind::BracedList ||
+            argument.kind() == ExpressionKind::OverloadSet)
+            continue;
+        auto sequence =
+            ConversionSequenceRules(context).implicit(argument, parameter.type);
+        if (sequence && sequence->form == ConversionSequence::Form::Bad)
+            return false;
+    }
+    return true;
+}
+
+/* [impl.clang]: a call of non-static members of the current instantiation,
+   whose object is type-dependent, that none of them takes `arguments`: an
+   error of the instantiation, if there is one ([temp.res]/8) */
+static bool none_takes(Context &context, const LookupResult &found,
+                       const ScratchFrame<Expression> &arguments)
+{
+    uint32_t count = arguments.size();
     for (Declaration d : found) {
         Optional<Function> f = d.as_function();
         if (auto t = d.as_template(); t && t->pattern())
             f = t->pattern()->as_function();
         if (!f || f->is_static_member() || f->has_explicit_object())
             return false;
-        auto of = f->object_class();
-        ParameterList parameters = f->parameters();
-        if (!of || !of->is_pattern() || parameters.variadic() ||
-            (count >= parameters.required() && count <= parameters.size()))
+        /* (a base class's too, named in the class or of an object of it) */
+        auto of = found.naming();
+        if (!of)
+            of = f->object_class();
+        if (!of || !of->is_pattern())
             return false;
+        ParameterList parameters = f->parameters();
+        bool pack = false;
         for (Parameter parameter : parameters)
-            if (parameter.type.as_pack_expansion())
-                return false;
+            pack = pack || parameter.type.as_pack_expansion();
+        bool counted =
+            pack || (count >= parameters.required() &&
+                     (parameters.variadic() || count <= parameters.size()));
+        if (counted && may_take(context, parameters, arguments))
+            return false;
     }
     return !found.empty();
 }
@@ -337,7 +370,7 @@ bool ExpressionRules::waits_for_instantiation(
             decides = decides || instantiation_decides(d.as_template());
         }
     return decides || ranking.waits() || told_apart_by_heads(found) ||
-           none_takes(found, arguments.size());
+           none_takes(context, found, arguments);
 }
 
 /* a parameter list's place among others: equal lists have equal keys */
@@ -428,6 +461,8 @@ static bool names_one_member(const LookupResult &found)
 
 bool ExpressionRules::of_current_instantiation(Type type)
 {
+    if (auto enumeration = type.as_enumeration())
+        return enumeration->is_pattern();
     auto c = type.as_class();
     return c && c->is_pattern();
 }
@@ -1948,6 +1983,21 @@ Analysed<Expression> ExpressionRules::ellipsis_argument(Location place,
     return ConversionRules(context).promote(*value);
 }
 
+/* the function of a template's definition `f` is an instance of */
+static Optional<Function> made_from(Function f)
+{
+    if (auto made = f.specialization()) {
+        auto pattern = made->of().pattern();
+        if (!pattern)
+            return none_value;
+        return pattern->as_function();
+    }
+    auto from = f.instantiated_from();
+    if (!from)
+        return none_value;
+    return from->as_function();
+}
+
 Analysed<Expression> ExpressionRules::default_argument_of(Function called,
                                                           uint32_t i)
 {
@@ -1957,6 +2007,16 @@ Analysed<Expression> ExpressionRules::default_argument_of(Function called,
     for (Parameter parameter : called.parameters()) {
         if (at++ != i)
             continue;
+        /* [class.mem]/6: an instance made while a class around its template
+           was incomplete: the template's, analysed since */
+        for (auto pattern = made_from(called);
+             pattern && !parameter.default_argument;
+             pattern = made_from(*pattern))
+            for (Parameter written : pattern->parameters())
+                if (written.default_argument &&
+                    written.where == parameter.where)
+                    return TemplateRules(context).function_default_argument(
+                        called, *written.default_argument);
         if (!parameter.default_argument)
             return context.not_yet(parameter.where, "dcl.fct.default",
                                    "a default argument used before it is "

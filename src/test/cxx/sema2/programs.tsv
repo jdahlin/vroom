@@ -2324,7 +2324,9 @@ sema2-anonymous-initializers	compiles
 sema2-anonymous-member-pointers	compiles
 sema2-anonymous-unions	compiles
 sema2-array-alignment	compiles
+sema2-array-bound-deduction	compiles
 sema2-array-bound-ordering	compiles
+sema2-arrow-to-dependent-class	compiles
 sema2-assignment	compiles
 sema2-atomic-expected-kept	compiles
 sema2-atomic-known-alignment	compiles
@@ -2338,6 +2340,7 @@ sema2-base-after-instantiated-base	compiles
 sema2-base-class-tail-padding	compiles
 sema2-base-classes	compiles
 sema2-base-conversions	compiles
+sema2-base-specifier-access	compiles
 sema2-befriended-twice	compiles
 sema2-binary-operators	compiles
 sema2-bit-field-layouts	compiles
@@ -2450,8 +2453,10 @@ sema2-deduced-return-member	compiles
 sema2-deduced-types	compiles
 sema2-deduction-constraint-names-member	compiles
 sema2-deduction-through-bases	compiles
+sema2-default-argument-access	compiles
 sema2-default-argument-alias-first	compiles
 sema2-default-argument-of-current-instantiation	compiles
+sema2-default-argument-of-nested-template	compiles
 sema2-default-arguments	compiles
 sema2-default-constructed-after-unevaluated	compiles
 sema2-default-member-initializer-destructor	compiles
@@ -2618,9 +2623,11 @@ sema2-member-access	compiles
 sema2-member-alias	compiles
 sema2-member-call-completes-class	compiles
 sema2-member-call-results	compiles
+sema2-member-call-taking-no-argument	compiles
 sema2-member-call-with-this-in-template	compiles
 sema2-member-class-definition	compiles
 sema2-member-class-templates	compiles
+sema2-member-enumeration-of-template	compiles
 sema2-member-functions	compiles
 sema2-member-hides-adl	compiles
 sema2-member-hides-argument-dependent	compiles
@@ -2632,6 +2639,7 @@ sema2-member-partial-specialization-constraint	compiles
 sema2-member-partial-specialization	compiles
 sema2-member-template-declaration	compiles
 sema2-member-template-defaults-pack	compiles
+sema2-member-template-head-names-class	compiles
 sema2-member-template-overload	compiles
 sema2-member-template-requires	compiles
 sema2-member-templates-by-head	compiles
