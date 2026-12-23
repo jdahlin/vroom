@@ -241,8 +241,7 @@ class SyntaxRef
         if (!c.is_token())
             return false;
         const Token &t = syntax_ambient->tokens[TokenIndex{c.index()}];
-        return t.kind == TokenKind::OperatorOrPunctuator &&
-               preprocessing_op_or_punc_primary(t.op_or_punc) == op;
+        return t.kind == TokenKind::OperatorOrPunctuator && t.op_or_punc == op;
     }
 
 #define SYNTAX_VIEWS_ACCESSORS

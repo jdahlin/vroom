@@ -65,9 +65,19 @@ class TokenStream
 
     /* the token at i; every index from the end of the translation unit on is
        the end_of_file token */
-    const Token &operator[](TokenIndex i);
+    const Token &operator[](TokenIndex i)
+    {
+        make_through(i);
+        if (i.index() < tokens.size())
+            return tokens[i];
+        return tokens.back();
+    }
     /* whether i is at or after the end of the translation unit */
-    bool at_end(TokenIndex i);
+    bool at_end(TokenIndex i)
+    {
+        make_through(i);
+        return i.index() + 1 >= tokens.size() && complete;
+    }
     /* the preprocessing tokens token i was made of: more than one for
        concatenated string literals ([lex.phases]/1.6) */
     const PreprocessingToken *pieces(TokenIndex i, size_t *count,
@@ -196,8 +206,9 @@ class TokenStream
     pp::CxxToken read_c();
     void add_c_spelling(const pp::CxxToken *pieces, size_t count);
     Optional<pp::Context &> c_source;
-    /* the spellings, a space between a token's pieces: piece k's is from
-       c_piece_end[k - 1] to [k], token i's pieces end at c_token_end[i] */
+    /* the spellings, a space between a token's pieces: token i's ends at
+       c_token_end[i].  Of a token of several pieces (kept), each piece's end,
+       in step with preprocessing_tokens */
     OwnedArray<char> c_spellings;
     OwnedArray<uint32_t> c_piece_end;
     OwnedArray<uint32_t> c_token_end;
@@ -517,9 +528,8 @@ class DeclaredNames
     void share_from(const DeclaredNames &base)
     {
         scopes.copy_on_access(base.scopes, [](Scope &dst, const Scope &src) {
-            dst.names.slots.clone_from(src.names.slots);
-            dst.names.previous.clone_from(src.names.previous);
-            dst.names.used = src.names.used;
+            /* (its ByName is made again when asked for) */
+            dst.by_name = 0;
             dst.kind = src.kind;
             dst.enclosing = src.enclosing;
             dst.declarations.clone_from(src.declarations);
@@ -808,10 +818,13 @@ class DeclaredNames
         OwnedArray<uint32_t> previous;
         size_t used = 0;
         Slot &of(uint32_t name);
+        /* the entries of the declarations added since the last call */
+        void index(const OwnedArray<Declaration> &declarations);
     };
     struct Scope {
-        mutable ByName names;
         ScopeKind kind;
+        /* its ByName, counted from 1 (0: none yet; few regions are large) */
+        mutable uint32_t by_name = 0;
         ScopeIndex enclosing;
         OwnedArray<Declaration> declarations;
         struct Searched {
@@ -837,11 +850,20 @@ class DeclaredNames
        index, 0 after the last:
            for (size_t i = latest_named(s, name); i;
                 i = named_before(s, name, i))
-       A large region is walked through its index (Scope::names), so
+       A large region is walked through its index (Scope::by_name), so
        nothing may be declared in s meanwhile. */
     size_t latest_named(const Scope &s, uint32_t name) const;
     size_t named_before(const Scope &s, uint32_t name, size_t i) const;
+    /* (append to a region: most declare a few names) */
+    static void add(Scope &to, const Declaration &d)
+    {
+        to.declarations.start_with_room(4);
+        to.declarations.append(d);
+    }
     OwnedObjects<Scope, ScopeIndex> scopes;
+    mutable OwnedObjects<ByName> name_indexes;
+    /* the region's, every declaration of it entered */
+    ByName &names_of(const Scope &s) const;
     ScopeIndex current_scope = 0;
     /* each change, to undo: a declaration added (where) or a scope searched
        with another (where, with the high bit) */
@@ -1252,9 +1274,19 @@ class Parser
             return split_rest;
         return tokens[position + ahead];
     }
-    bool at(PreprocessingOpOrPunc op, unsigned ahead = 0);
-    bool at(StandardKeyword k, unsigned ahead = 0);
-    bool at_identifier(unsigned ahead = 0);
+    bool at(PreprocessingOpOrPunc op, unsigned ahead = 0)
+    {
+        const Token &t = peek(ahead);
+        return t.kind == TokenKind::OperatorOrPunctuator && t.op_or_punc == op;
+    }
+    bool at(StandardKeyword k, unsigned ahead = 0)
+    {
+        return keyword_of(peek(ahead)) == k;
+    }
+    bool at_identifier(unsigned ahead = 0)
+    {
+        return peek(ahead).kind == TokenKind::Identifier;
+    }
     bool at_end()
     {
         return tokens.at_end(position);
@@ -1264,9 +1296,30 @@ class Parser
         split_active = false;
         position++;
     }
-    StandardKeyword keyword_of(const Token &t) const;
-    ExtensionKeyword extension_keyword_of(const Token &t) const;
-    bool at(ExtensionKeyword k, unsigned ahead = 0);
+    StandardKeyword keyword_of(const Token &t) const
+    {
+        if (t.kind != TokenKind::Keyword || t.keyword < 0 ||
+            static_cast<size_t>(t.keyword) >= keyword_kinds.size())
+            return StandardKeyword::None;
+        return keyword_kinds[static_cast<size_t>(t.keyword)];
+    }
+    ExtensionKeyword extension_keyword_of(const Token &t) const
+    {
+        if (t.kind != TokenKind::Keyword || t.keyword < 0 ||
+            static_cast<size_t>(t.keyword) >= extension_kinds.size())
+            return ExtensionKeyword::None;
+        /* __fp16 is a type of its own that promotes to float, which is not
+           analysed: <f16cintrin.h> only casts bits to it, where _Float16
+           gives the same value, so only a system header has it */
+        if (t.keyword == fp16_keyword &&
+            !tokens.files.in_system_header(t.location)) [[unlikely]]
+            return ExtensionKeyword::None;
+        return extension_kinds[static_cast<size_t>(t.keyword)];
+    }
+    bool at(ExtensionKeyword k, unsigned ahead = 0)
+    {
+        return extension_keyword_of(peek(ahead)) == k;
+    }
     bool at_expression_extension_keyword();
     bool has(Extension e) const
     {

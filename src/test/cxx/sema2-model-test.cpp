@@ -55,6 +55,21 @@ template <typename Fixture> bool fails(Fixture &fixture, void (*body)(Fixture &)
 struct Nothing {
 };
 
+/* in an ASan build a small array has no spare room, asked for or not, so
+   that a reference kept across an append is reported (OwnedArray::grow) */
+void small_array_growth(Nothing &)
+{
+    cplusplus::OwnedArray<int> array;
+    for (int i = 0; i < 4; i++) {
+        array.start_with_room(4);
+        array.append(i);
+        if constexpr (VCC_ASAN)
+            VCHECK(array.room() == array.size());
+        else
+            VCHECK(array.room() == 4);
+    }
+}
+
 /* the first index of an empty table, and the last that is not none */
 ParameterIndex first()
 {
@@ -144,7 +159,7 @@ struct UsingEnumerator {
         record.detail = detail;
         record.scope = scope;
         DeclarationIndex made = storage.declarations.append(record);
-        storage.names.add(scope, name, made);
+        storage.add_first_name(scope, name, made);
         return made;
     }
     UsingEnumerator()
@@ -925,6 +940,8 @@ int main()
     expect(fails(contexts, mutation_through_its_own_context), false,
            "a function changed through its own context");
     Nothing nothing;
+    expect(fails(nothing, small_array_growth), false,
+           "a small array's room, asked for before its appends");
     TwoScopes two;
     OneLiteral literal;
     OneCompound compound;

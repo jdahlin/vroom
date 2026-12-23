@@ -2232,7 +2232,7 @@ static Optional<DeclarationIndex> visible(const Storage &storage,
 Optional<Declaration> Scope::introduction(Name name) const
 {
     return handle<Declaration>(*home,
-                               visible(*home, home->names.first(slot, name)));
+                               visible(*home, home->names_first(slot, name)));
 }
 
 Declaration LookupEntry::target() const
@@ -2249,7 +2249,7 @@ Optional<Declaration> LookupResult::first() const
 
 Optional<Declaration> Scope::find(Name name) const
 {
-    auto found = visible(*home, home->names.first(slot, name));
+    auto found = visible(*home, home->names_first(slot, name));
     if (!found)
         return none_value;
     return Declaration(*home, through_using(*home, *found));

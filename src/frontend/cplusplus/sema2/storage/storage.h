@@ -735,6 +735,8 @@ struct Storage {
         Optional<DeclarationIndex> owner;
         Optional<ScopeIndex> enclosing;
         ScopeKind kind{};
+        /* [namespace.unnamed]/1: an unnamed namespace's, or in one */
+        bool unnamed = false;
         /* [temp.mem]: the template-heads around what it declares */
         uint16_t template_levels = 0;
         /* its members, a list through DeclarationRecord::next */
@@ -749,8 +751,6 @@ struct Storage {
         Optional<DeclarationIndex> hidden_types;
         /* [namespace.udir]: its using-directives, the latest first */
         Optional<UsingDirectiveIndex> directives;
-        /* [namespace.unnamed]/1: an unnamed namespace's, or in one */
-        bool unnamed = false;
         /* [namespace.def]/7: the first of its members that is an inline
            namespace, a list through NamespaceRecord::next_inline (its
            inline namespace set is searched with it) */
@@ -760,6 +760,10 @@ struct Storage {
         /* [basic.scope.param]/1: a function parameter scope of a function's
            definition: the function */
         Optional<DeclarationIndex> function;
+        /* OPTIMIZATION: a bit for each name `names` has here
+           (names_first): most lookups in a scope find nothing, and are
+           answered without a probe of the unit's table */
+        uint32_t names_present = 0;
     };
     /* [stmt.label]: a label of a function, or of a block that declares it
        with __label__ */
@@ -1082,32 +1086,38 @@ struct Storage {
         Optional<ScopeIndex> parameter_scope;
         /* the first declaration after its definition */
         Optional<DeclarationIndex> defined_before;
-        ConstexprKind constexpr_kind{};
         Optional<StatementIndex> body;
-        bool main : 1 = false;
-        /* the compiler-declared builtin it is: its row of builtin_table and
-           then x86_builtin_table, counted from 1 (0: none) */
-        uint16_t builtin = 0;
-        /* Function::header_instruction */
-        X86Operation header_instruction = X86Operation::None;
-        /* Function::library_builtin, of a declaration */
-        BuiltinId library_builtin = BuiltinId::None;
-        /* Function::is_replaceable_allocation (a byte: GCC 14 takes no
-           designated initializer of a record with an enumeration's
-           bit-field that has a default) */
-        ReplaceableAllocation replaceable_allocation =
-            ReplaceableAllocation::None;
-        bool inline_ : 1 = false;
-        bool static_member : 1 = false;
-        /* [dcl.fct.spec]/3: a constructor declared explicit */
-        bool explicit_ : 1 = false;
         /* ... /4: explicit ( constant-expression ), value-dependent */
         Optional<ExpressionIndex> explicit_condition;
         /* [dcl.decl]/4: a templated function's trailing requires-clause;
            [temp.constr.decl]/3: whether an instantiated member satisfies
            it, once asked */
         Optional<ExpressionIndex> trailing_requires_clause;
-        Optional<Satisfaction> satisfied;
+        uint32_t vtable_slot = 0;
+        Run<DeclarationIndex> initialized;
+        Run<ExpressionIndex> initializers;
+        /* [ext:clang_deleted_function_message]: ": message" */
+        Optional<Name> deleted_message;
+        /* [temp.inst]/1: of a friend definition of a class template, the
+           specialization it was made with */
+        Optional<DeclarationIndex> friend_of_instance;
+        /* [temp.spec]/4: the specialization it is, if one */
+        Optional<SpecializationIndex> specialization;
+        /* [temp.inst]/3: a member of a class template specialization: the
+           template's member it was instantiated from */
+        Optional<DeclarationIndex> instantiated_from;
+        /* [abi:closure-types]: the last closure type written in it */
+        Optional<ClosureIndex> last_closure;
+        /* [class.inhctor.init]: the base class's constructor it is in a
+           class that inherits it */
+        Optional<DeclarationIndex> inherited_from;
+        /* [ext:gnu_attributes]: what is asked of its symbol, if anything */
+        Optional<SymbolAttributesIndex> symbol;
+        bool main : 1 = false;
+        bool inline_ : 1 = false;
+        bool static_member : 1 = false;
+        /* [dcl.fct.spec]/3: a constructor declared explicit */
+        bool explicit_ : 1 = false;
         bool ineligible : 1 = false;
         /* [class.ctor]: a constructor; its ctor-initializer's
            mem-initializers ([class.base.init]): the base class or data
@@ -1120,13 +1130,8 @@ struct Storage {
         bool final_ : 1 = false;
         /* [class.abstract]/2: declared with a pure-specifier */
         bool pure : 1 = false;
-        uint32_t vtable_slot = 0;
-        Run<DeclarationIndex> initialized;
-        Run<ExpressionIndex> initializers;
         /* [dcl.fct.def.delete]/1: defined as deleted */
         bool deleted : 1 = false;
-        /* [ext:clang_deleted_function_message]: ": message" */
-        Optional<Name> deleted_message;
         /* [dcl.attr.noreturn]/1: its first declaration says noreturn */
         bool noreturn_ : 1 = false;
         bool nonnull_ : 1 = false;
@@ -1154,25 +1159,24 @@ struct Storage {
         /* [temp.friend]/9: ... of a friend template whose constraint names
            a parameter of a template around it */
         bool friend_names_enclosing : 1 = false;
-        /* [temp.inst]/1: of a friend definition of a class template, the
-           specialization it was made with */
-        Optional<DeclarationIndex> friend_of_instance;
-        /* [temp.spec]/4: the specialization it is, if one */
-        Optional<SpecializationIndex> specialization;
-        /* [temp.inst]/3: a member of a class template specialization: the
-           template's member it was instantiated from */
-        Optional<DeclarationIndex> instantiated_from;
-        /* [abi:closure-types]: the last closure type written in it */
-        Optional<ClosureIndex> last_closure;
-        /* [class.inhctor.init]: the base class's constructor it is in a
-           class that inherits it */
-        Optional<DeclarationIndex> inherited_from;
+        ConstexprKind constexpr_kind{};
+        Optional<Satisfaction> satisfied;
         /* [temp.inst]/4: its definition, instantiated: a specialization's
            or a class template specialization's member's */
         Instantiation instantiation{};
         Explicitly explicitly{};
-        /* [ext:gnu_attributes]: what is asked of its symbol, if anything */
-        Optional<SymbolAttributesIndex> symbol;
+        /* the compiler-declared builtin it is: its row of builtin_table and
+           then x86_builtin_table, counted from 1 (0: none) */
+        uint16_t builtin = 0;
+        /* Function::header_instruction */
+        X86Operation header_instruction = X86Operation::None;
+        /* Function::library_builtin, of a declaration */
+        BuiltinId library_builtin = BuiltinId::None;
+        /* Function::is_replaceable_allocation (a byte: GCC 14 takes no
+           designated initializer of a record with an enumeration's
+           bit-field that has a default) */
+        ReplaceableAllocation replaceable_allocation =
+            ReplaceableAllocation::None;
     };
     struct VariableRecord {
         StoredType type;
@@ -1193,11 +1197,6 @@ struct Storage {
         /* of a bit-field ([class.bit]): its width (0: not one), and where
            its bits begin in the unit of its type at `value` */
         uint8_t bit_width = 0, bit_shift = 0;
-        /* [temp.inst]/3: a member of a class template specialization: the
-           template's member it was instantiated from */
-        Optional<DeclarationIndex> instantiated_from;
-        /* [temp.spec]/4: of a variable template's specialization */
-        Optional<SpecializationIndex> specialization;
         /* [temp.static]/1: of a class template: defined outside it, and
            initialized there */
         bool defined_outside = false;
@@ -1205,6 +1204,11 @@ struct Storage {
         /* [temp.inst]/3: such a member's definition, instantiated */
         Instantiation instantiation{};
         Explicitly explicitly{};
+        /* [temp.inst]/3: a member of a class template specialization: the
+           template's member it was instantiated from */
+        Optional<DeclarationIndex> instantiated_from;
+        /* [temp.spec]/4: of a variable template's specialization */
+        Optional<SpecializationIndex> specialization;
         /* [ext:gnu_attributes]: what is asked of its symbol, if anything */
         Optional<SymbolAttributesIndex> symbol;
         /* [temp.param]/8: a template parameter object's value */
@@ -1249,6 +1253,19 @@ struct Storage {
     };
     Table<PropertyRecordIndex, PropertyRecord> properties;
     Table<ScopeIndex, ScopeRecord> scopes;
+    /* the first declaration of `name` in the scope, if any */
+    Optional<DeclarationIndex> names_first(ScopeIndex in, Name name) const
+    {
+        if (!(scopes[in].names_present & NameIndex::bit(name)))
+            return none_value;
+        return names.first(in, name);
+    }
+    /* ... which names_first then finds */
+    void add_first_name(ScopeIndex in, Name name, DeclarationIndex made)
+    {
+        names.add(in, name, made);
+        scopes[in].names_present |= NameIndex::bit(name);
+    }
     Table<NamespaceRecordIndex, NamespaceRecord> namespaces;
     Table<TemplateRecordIndex, TemplateRecord> templates;
     Table<ClassRecordIndex, ClassRecord> classes;

@@ -38,6 +38,17 @@ void table(int fd, const char *name, const Table<I, R> &t)
             t.size(), t.room(), sizeof(R), growths);
 }
 
+/* a name index: its slots, 12 bytes each (name-index.h) */
+static void name_index(int fd, const char *name, const NameIndex &names)
+{
+    uint32_t room = names.room();
+    uint32_t growths = 0;
+    if (room)
+        growths = static_cast<uint32_t>(std::bit_width(room / 64));
+    dprintf(fd, "sema2-statistics: table\t%s\t%u\t%u\t%zu\t%u\n", name,
+            names.size(), room, size_t{12}, growths);
+}
+
 /* temporary growths: the scratch's allocations, apart from the tables'
    (bounded by the deepest nesting met, not by the program's size) */
 void scratch_line(int fd, const Scratch &scratch)
@@ -98,15 +109,8 @@ void Context::print_statistics(int fd, const Measurement &analysis) const
     table(fd, "parameters", storage.parameters);
     table(fd, "variables", storage.variables);
     table(fd, "scopes", storage.scopes);
-    /* the name index: its slots, 12 bytes each (name-index.h) */
-    {
-        uint32_t room = storage.names.room();
-        uint32_t growths = 0;
-        if (room)
-            growths = static_cast<uint32_t>(std::bit_width(room / 64));
-        dprintf(fd, "sema2-statistics: table\tnames\t%u\t%u\t%zu\t%u\n",
-                storage.names.size(), room, size_t{12}, growths);
-    }
+    name_index(fd, "names", storage.names);
+    name_index(fd, "hidden names", storage.hidden_names);
     table(fd, "labels", storage.labels);
     table(fd, "assemblies", storage.assemblies);
     table(fd, "assembly parts", storage.assembly_parts);

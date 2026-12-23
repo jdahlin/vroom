@@ -150,6 +150,11 @@ static void c_token_fields(const pp::CxxToken &c, IdentifierTable &table,
         size_t length = 0;
 
         out.kind = K::Identifier;
+        if (t.id && !out.spelling_differs) {
+            out.identifier = table.intern_written(t.id, t.s, t.len) + 1;
+            return;
+        }
+        /* (only a spliced spelling is made in the room) */
         if (out.spelling_differs)
             room.resize(t.len);
         const char *s = pp::cxx_token_spell(&c, room.data(), &length);

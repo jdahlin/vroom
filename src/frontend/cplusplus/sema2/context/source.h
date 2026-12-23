@@ -171,10 +171,10 @@ class SourceReader
         std::array<char, 64> identifier{};
         size_t length = 0;
         AttributeNamespace scope = AttributeNamespace::None;
-        bool names(const char *text) const
+        bool names(std::string_view text) const
         {
-            return strlen(text) == length &&
-                   !memcmp(identifier.data(), text, length);
+            return text.size() == length &&
+                   !memcmp(identifier.data(), text.data(), length);
         }
     };
     AttributeToken attribute_token(const syntax::SyntaxAttribute &a);

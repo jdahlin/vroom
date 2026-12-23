@@ -31,7 +31,7 @@ bool is_unary_operator(const Token &t)
 {
     if (t.kind != TokenKind::OperatorOrPunctuator)
         return false;
-    switch (preprocessing_op_or_punc_primary(t.op_or_punc)) {
+    switch (t.op_or_punc) {
     case PreprocessingOpOrPunc::Star:
     case PreprocessingOpOrPunc::Ampersand:
     case PreprocessingOpOrPunc::Plus:

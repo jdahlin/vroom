@@ -265,7 +265,7 @@ struct AttributeEffects {
                                      AttributeEffects &effects);
 
 struct AttributeRule {
-    const char *identifier = "";
+    std::string_view identifier;
     AttributeMeaning meaning = AttributeMeaning::NotAnalysed;
     /* the namespaces it is in: bits of SourceReader::AttributeNamespace */
     uint8_t scopes = 0;

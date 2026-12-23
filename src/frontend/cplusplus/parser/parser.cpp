@@ -161,19 +161,6 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
                          NameKind::TemplateName);
 }
 
-ExtensionKeyword Parser::extension_keyword_of(const Token &t) const
-{
-    if (t.kind != TokenKind::Keyword || t.keyword < 0 ||
-        static_cast<size_t>(t.keyword) >= extension_kinds.size())
-        return ExtensionKeyword::None;
-    /* __fp16 is a type of its own that promotes to float, which is not
-       analysed: <f16cintrin.h> only casts bits to it, where _Float16 gives
-       the same value, so only a system header has it */
-    if (t.keyword == fp16_keyword && !tokens.files.in_system_header(t.location))
-        return ExtensionKeyword::None;
-    return extension_kinds[static_cast<size_t>(t.keyword)];
-}
-
 bool Parser::later_edition_extension(LanguageFeature feature, TokenIndex at)
 {
     if (tokens.files.behavior.has(feature) || at < extension_diagnosed_at ||
@@ -181,11 +168,6 @@ bool Parser::later_edition_extension(LanguageFeature feature, TokenIndex at)
         return false;
     extension_diagnosed_at = at;
     return true;
-}
-
-bool Parser::at(ExtensionKeyword k, unsigned ahead)
-{
-    return extension_keyword_of(peek(ahead)) == k;
 }
 
 /* whether the current token is an extension's keyword that only an
@@ -207,29 +189,6 @@ bool Parser::at_expression_extension_keyword()
     default:
         return false;
     }
-}
-
-StandardKeyword Parser::keyword_of(const Token &t) const
-{
-    if (t.kind != TokenKind::Keyword || t.keyword < 0 ||
-        static_cast<size_t>(t.keyword) >= keyword_kinds.size())
-        return StandardKeyword::None;
-    return keyword_kinds[static_cast<size_t>(t.keyword)];
-}
-
-bool Parser::at(PreprocessingOpOrPunc op, unsigned ahead)
-{
-    return is_operator(peek(ahead), op);
-}
-
-bool Parser::at(StandardKeyword k, unsigned ahead)
-{
-    return keyword_of(peek(ahead)) == k;
-}
-
-bool Parser::at_identifier(unsigned ahead)
-{
-    return peek(ahead).kind == TokenKind::Identifier;
 }
 
 bool Parser::accept(PreprocessingOpOrPunc op)

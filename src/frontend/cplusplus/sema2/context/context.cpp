@@ -402,10 +402,10 @@ ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
     return storage.scopes.append({.owner = owner,
                                   .enclosing = enclosing,
                                   .kind = kind,
+                                  .unnamed = unnamed,
                                   .template_levels = levels,
                                   .first = none_value,
-                                  .last = none_value,
-                                  .unnamed = unnamed});
+                                  .last = none_value});
 }
 
 DeclarationIndex Context::create(Name name, Location at, Declared declared,
@@ -524,7 +524,7 @@ Optional<Variable> Context::local_instance(Variable pattern,
    later one hides */
 void Context::chain_name(ScopeIndex in, Name name, DeclarationIndex made)
 {
-    if (auto same = storage.names.first(in, name)) {
+    if (auto same = storage.names_first(in, name)) {
         /* [basic.scope.hiding]/2: "A class name or enumeration name can be
            hidden by the name of a variable, data member, function, or
            enumerator declared in the same scope", in either order */
@@ -546,8 +546,9 @@ void Context::chain_name(ScopeIndex in, Name name, DeclarationIndex made)
         while (auto after = storage.declarations[tail].same_name)
             tail = *after;
         storage.declarations[tail].same_name = made;
-    } else
-        storage.names.add(in, name, made);
+    } else {
+        storage.add_first_name(in, name, made);
+    }
 }
 
 Declaration Context::declare_using(Location at, Declaration target)
@@ -670,9 +671,9 @@ FunctionRecordIndex Context::function_record(Type returns,
                                      .parameters = parameters,
                                      .definition_parameters = parameters,
                                      .parameter_scope = none_value,
-                                     .constexpr_kind = constexpr_kind,
                                      .body = none_value,
-                                     .main = main});
+                                     .main = main,
+                                     .constexpr_kind = constexpr_kind});
 }
 
 Function Context::declare_function(Location at, Name name, Type returns,
