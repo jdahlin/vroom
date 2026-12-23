@@ -29,6 +29,35 @@ DeclaredNames::DeclaredNames()
     global.enclosing = global_namespace;
 }
 
+/* a region with more declarations than this is indexed by name */
+static constexpr size_t searched_linearly = 16;
+
+size_t DeclaredNames::latest_named(const Scope &s, uint32_t name) const
+{
+    size_t count = s.declarations.size();
+    if (count <= searched_linearly)
+        return named_before(s, name, count + 1);
+    /* (indexed as far as it is declared) */
+    ByName &names = s.names;
+    for (size_t k = names.previous.size(); k < count; k++) {
+        ByName::Slot &at = names.of(s.declarations[k].name);
+        names.previous.append(at.latest);
+        at.latest = static_cast<uint32_t>(k + 1);
+    }
+    return names.of(name).latest;
+}
+
+size_t DeclaredNames::named_before(const Scope &s, uint32_t name,
+                                   size_t i) const
+{
+    if (s.declarations.size() > searched_linearly)
+        return s.names.previous[i - 1];
+    i--;
+    while (i && s.declarations[i - 1].name != name)
+        i--;
+    return i;
+}
+
 Optional<const DeclaredNames::Declaration &>
 DeclaredNames::find(ScopeIndex in, uint32_t name, unsigned depth,
                     Optional<bool &> concrete) const
@@ -58,30 +87,12 @@ DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
     /* the latest declaration first: a later one of another kind is the one
        in effect, except for a class (below) */
     const Declaration *declarations = s.declarations.data();
-    /* a large region is indexed by name as far as it is declared */
-    bool indexed = s.declarations.size() > 16;
-    size_t i = s.declarations.size();
-    if (indexed) {
-        ByName &names = s.names;
-        for (size_t k = names.previous.size(); k < i; k++) {
-            ByName::Slot &at = names.of(declarations[k].name);
-            names.previous.append(at.latest);
-            at.latest = static_cast<uint32_t>(k + 1);
-        }
-        i = names.of(name).latest;
-    }
     /* [basic.scope.hiding]/2: in one scope a function or object hides a
        class of its name whichever is declared first, so a type found is the
        result only when no earlier declaration is one of those */
     size_t hidden = 0; /* one past its index */
-    while (i) {
+    for (size_t i = latest_named(s, name); i; i = named_before(s, name, i)) {
         const Declaration &d = declarations[i - 1];
-        if (indexed)
-            i = s.names.previous[i - 1];
-        else
-            i--;
-        if (d.name != name)
-            continue;
         if (ignoring_non_types && d.kind != NameKind::TypeName &&
             d.kind != NameKind::TemplateName)
             continue;
@@ -177,10 +188,10 @@ ScopeIndex DeclaredNames::enter_namespace(uint32_t name, bool inline_)
        extends the previously-declared namespace." */
     if (name) {
         const Scope &here = scopes[current_scope];
-        for (size_t i = here.declarations.size(); i-- > 0;)
-            if (here.declarations[i].name == name &&
-                here.declarations[i].kind == NameKind::NamespaceName) {
-                current_scope = here.declarations[i].scope;
+        for (size_t i = latest_named(here, name); i;
+             i = named_before(here, name, i))
+            if (here.declarations[i - 1].kind == NameKind::NamespaceName) {
+                current_scope = here.declarations[i - 1].scope;
                 return current_scope;
             }
     }
@@ -258,10 +269,14 @@ void DeclaredNames::declare_in(ScopeIndex in, uint32_t name, NameKind kind,
        ... an overload set that contains a function template": a function
        declared beside a function template of the same name does not hide
        it */
-    if (kind == NameKind::Function)
-        for (const Declaration &d : scopes[in].declarations)
-            if (d.name == name && d.kind == NameKind::FunctionTemplate)
+    if (kind == NameKind::Function) {
+        const Scope &s = scopes[in];
+        for (size_t i = latest_named(s, name); i; i = named_before(s, name, i))
+            if (s.declarations[i - 1].kind == NameKind::FunctionTemplate) {
                 kind = NameKind::FunctionTemplate;
+                break;
+            }
+    }
     /* what is declared in a template-parameter scope is a template
        parameter: a non-type one's name is value-dependent
        ([temp.dep.constexpr]/2), so a simple-template-id it is an argument
@@ -440,18 +455,15 @@ void DeclaredNames::define_class(ScopeIndex in, uint32_t name,
                                  ScopeIndex region)
 {
     const Scope &s = scopes[in];
-    for (size_t i = s.declarations.size(); i-- > 0;) {
-        const Declaration &d = s.declarations[i];
-        if (d.name != name)
-            continue;
-        if ((d.kind == NameKind::TypeName ||
-             d.kind == NameKind::TemplateName) &&
-            d.scope && d.scope != region) {
-            scopes[d.scope].searched_with.append(
-                {.region = region, .concrete = false});
-            journal.append(d.scope.index() | 0x80000000u);
-        }
+    size_t latest = latest_named(s, name);
+    if (!latest)
         return;
+    const Declaration &d = s.declarations[latest - 1];
+    if ((d.kind == NameKind::TypeName || d.kind == NameKind::TemplateName) &&
+        d.scope && d.scope != region) {
+        scopes[d.scope].searched_with.append(
+            {.region = region, .concrete = false});
+        journal.append(d.scope.index() | 0x80000000u);
     }
 }
 

@@ -48,7 +48,8 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written,
     QualifiedId qualified_id =
         syntax::qualified_declarator_id(syntax::function_declarator(written));
     DeferredAccessCheck access(context);
-    DeclSpecifiers specifiers{.placeholder_allowed = true};
+    DeclSpecifiers specifiers{.typeless = !written.decl_specifier_seq(),
+                              .placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written.decl_specifier_seq())
         return_type =
@@ -125,9 +126,6 @@ Analysed<Function> DeclarationRules::function_defined(
     Scope named = target;
     if (head)
         named = head_scope(target);
-    Restore<bool> constructor(constructor_declarator,
-                              !written.decl_specifier_seq() ||
-                                  specifiers.typeless);
     Analysed<DeclaratorMeaning> meaning = [&] {
         EnteredScope in_head(context, named);
         auto declared =
@@ -150,12 +148,12 @@ Analysed<Function> DeclarationRules::function_defined(
     if (!meaning)
         return meaning.failure();
     /* [class.dtor]/1: a destructor's class-name is its class's */
-    if (!names_typeless(*meaning) && qualified_id &&
+    if (!names_typeless(specifiers.typeless, *meaning) && qualified_id &&
         syntax::destructor_declarator_id(qualified_id))
         return context.ill_formed(meaning->id, "class.dtor",
                                   "expected the class name after '~' to "
                                   "name a destructor");
-    if (!names_typeless(*meaning))
+    if (!names_typeless(specifiers.typeless, *meaning))
         return context.not_yet(written, "class.ctor",
                                "a function definition without "
                                "decl-specifiers that declares no "
@@ -179,7 +177,7 @@ Analysed<Function> DeclarationRules::function_defined(
     if (head) {
         bool templated = false, plain = false;
         for (Declaration d :
-             context.lookup_in(context.scope(), declared_name(meaning->id))) {
+             context.lookup_in(context.scope(), declared_name(*meaning))) {
             templated = templated || d.as_template();
             plain = plain || d.as_function();
         }
@@ -188,7 +186,7 @@ Analysed<Function> DeclarationRules::function_defined(
                                       "too few template parameter lists in "
                                       "the definition of the member template "
                                       "'{}'",
-                                      declared_name(meaning->id));
+                                      declared_name(*meaning));
     }
 
     /* the function, perhaps declared before */
@@ -200,7 +198,7 @@ Analysed<Function> DeclarationRules::function_defined(
     bool redeclared = context.scope().last() == last;
     /* (a hidden friend it defines was declared before too) */
     if (qualified_id && function->where() == context.location(meaning->id)) {
-        Failed failed = no_previous_declaration(meaning->id, true, true);
+        Failed failed = no_previous_declaration(*meaning, true, true);
         /* (its body analysed all the same) */
         EnteredScope in_head(context, named);
         (void)function_body(written.function_body(), meaning->type,

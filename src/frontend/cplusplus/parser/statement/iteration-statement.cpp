@@ -136,7 +136,8 @@ NodeIndex Parser::for_range_declaration()
         structured_binding_identifiers();
         if (failed())
             return 0;
-        return finish_node(SyntaxKind::ForRangeDeclaration, mark, first);
+        return finish_node(SyntaxKind::ForRangeDeclaration, mark, first,
+                           SyntaxFact::StructuredBinding);
     }
     DeclaratorFacts facts;
     declarator(DeclaratorForm::Concrete, facts);

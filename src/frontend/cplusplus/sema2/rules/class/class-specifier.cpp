@@ -1391,9 +1391,6 @@ void DeclarationRules::member_declaration(
         (!attributes(context, flags.attributes, AttributeSubject::Declared) ||
          !no_effects(context, flags.effects)))
         return;
-    /* (virtual ~C(); declares a destructor, as one with no
-       decl-specifiers) */
-    Restore<bool> constructor(constructor_declarator, flags.typeless);
     /* [dcl.spec.auto]: a friend function may have one, declared or
        defined */
     if (flags.placeholder &&
@@ -1583,7 +1580,7 @@ void DeclarationRules::member_declarator(SyntaxElement member,
     if (static_) {
         Class in = *context.scope().owner()->as_class();
         if (!LocalClassRules(context).static_data_member(
-                context.location(meaning->id), declared_name(meaning->id), in,
+                context.location(meaning->id), declared_name(*meaning), in,
                 class_key_spelling(in.key())))
             return;
         Restore<bool> in_class(static_member_declaration, true);
@@ -1673,7 +1670,7 @@ void DeclarationRules::property_member(
         get = context.name(accessors.get);
     if (accessors.put)
         put = context.name(accessors.put);
-    context.declare_property(at, declared_name(meaning.id), type, get, put);
+    context.declare_property(at, declared_name(meaning), type, get, put);
 }
 
 /* what the attributes of a bit-field ask of it: packed and aligned */
@@ -1942,7 +1939,8 @@ void DeclarationRules::member_function_definition(
 {
     /* [class.ctor]/1, /7: a constructor, of no decl-specifiers and no
        return type */
-    DeclSpecifiers specifiers{.placeholder_allowed = true};
+    DeclSpecifiers specifiers{.typeless = !written.decl_specifier_seq(),
+                              .placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written.decl_specifier_seq())
         return_type =
@@ -1959,7 +1957,7 @@ void DeclarationRules::member_function_definition(
     bool deduced_order =
         written.function_body().defaulted() && meaning->function &&
         meaning->type.is_placeholder() &&
-        declared_name(meaning->id) ==
+        declared_name(*meaning) ==
             Name::operator_of(PreprocessingOpOrPunc::Spaceship);
     carry_alias(meaning->type, specifiers.alias, true);
     if (!deduced_order && !return_placeholder(specifiers, *meaning))
@@ -1973,12 +1971,7 @@ void DeclarationRules::member_function_definition(
                                 AttributeSubject::Function);
     if (!meaning)
         return;
-    Restore<bool> constructor(constructor_declarator,
-                              !written.decl_specifier_seq() ||
-                                  specifiers.typeless);
-    if (!written.decl_specifier_seq())
-        specifiers.typeless = true;
-    if (!names_typeless(*meaning)) {
+    if (!names_typeless(specifiers.typeless, *meaning)) {
         context.not_yet(written, "class.ctor",
                         "a function definition without decl-specifiers "
                         "that declares no constructor");
@@ -2143,8 +2136,7 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
                                   "'virtual' can only appear on non-static "
                                   "member functions");
     }
-    if (virtuals.virtual_ && constructor_declarator &&
-        !context.name(id).is_destructor()) {
+    if (virtuals.virtual_ && meaning.names_constructor) {
         context.drop_parameters(meaning.parameters);
         return context.ill_formed(id, "class.ctor",
                                   "constructor cannot be declared "
@@ -2163,7 +2155,7 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
                                   "qualifier",
                                   meaning.parameters.object_qualifiers());
     }
-    Name name = declared_name(id);
+    Name name = declared_name(meaning);
     /* [class.dtor]/1: "A prospective destructor shall take no
        arguments" */
     if (name.is_destructor() &&
@@ -2251,12 +2243,12 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
     Class of = *context.scope().owner()->as_class();
     if (name.is_destructor())
         declared.mark_destructor_of(context, of);
-    else if (constructor_declarator) {
+    else if (meaning.names_constructor) {
         declared.mark_constructor_of(context, of);
         if (copy_member(declared, of))
             declared.mark_copying_constructor(context, of);
     }
-    if (!static_ && (!constructor_declarator || name.is_destructor()))
+    if (!static_ && !meaning.names_constructor)
         if (Checked checked = virtual_function(id, declared, of, virtuals);
             !checked)
             return checked.failure();
@@ -2296,33 +2288,30 @@ Checked DeclarationRules::overloads_by_object(SyntaxElement id,
     return result;
 }
 
-Name DeclarationRules::declared_name(SyntaxElement id)
+Name DeclarationRules::declared_name(const DeclaratorMeaning &meaning,
+                                     SyntaxElement id)
 {
     Name name = context.name(id);
-    if (constructor_declarator && !name.is_destructor())
+    if (meaning.names_constructor)
         return Name::constructor_of(name);
     return name;
 }
 
-/* [class.ctor]/1: the declarator-id is the class's injected-class-name;
-   [class.dtor]/1: or ~ followed by it */
-static bool names_constructor(Context &context,
-                              const DeclaratorMeaning &meaning)
+/* [class.dtor]/1: ~ followed by the class's injected-class-name */
+static bool names_destructor(Context &context, const DeclaratorMeaning &meaning)
 {
-    /* ([temp.mem]: a constructor template's declarator is in its
-       parameters' region, inside the class) */
+    DestructorTypeId destructor = syntax::destructor_declarator_id(meaning.id);
+    if (!destructor)
+        return false;
+    /* (a member template's declarator is in its parameters' region, inside
+       the class) */
     Scope around = context.scope();
     if (around.is_template_parameters())
         around = *around.enclosing();
     auto owner = around.owner();
-    if (!meaning.function || !owner || !owner->as_class())
-        return false;
-    SyntaxElement id = meaning.id;
-    if (DestructorTypeId destructor = syntax::destructor_declarator_id(id))
-        id = destructor.identifier();
-    if (!id || !id.is_identifier())
-        return false;
-    return context.name(id) == owner->name();
+    SyntaxElement id = destructor.identifier();
+    return owner && owner->as_class() && id && id.is_identifier() &&
+           context.name(id) == owner->name();
 }
 
 /* [class.ctor]/1: a member-declaration without decl-specifiers declares
@@ -2343,11 +2332,9 @@ void DeclarationRules::constructor_declaration(
                 syntax::list_items(many, &declarators);
             },
         });
-    Restore<bool> constructor(constructor_declarator, true);
     Restore<DeclaratorOf> of(declarator_of, DeclaratorOf::NonStaticMember);
     for (SyntaxElement member : declarators) {
         SyntaxElement requires_clause = syntax::member_requires_clause(written);
-        constructor_declarator = true;
         /* (a destructor's virt-specifiers: ~C() override) */
         VirtualSpecifiers virtuals;
         AttributeEffects own;
@@ -2376,7 +2363,7 @@ void DeclarationRules::constructor_declaration(
                                   Type::fundamental(FundamentalType::Void));
         if (!meaning)
             continue;
-        if (!names_typeless(*meaning)) {
+        if (!names_typeless(true, *meaning)) {
             context.not_yet(member, "class.mem",
                             "a member-declaration without decl-specifiers "
                             "that declares no constructor");
@@ -2461,11 +2448,13 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
                                        mutable_);
 }
 
-bool DeclarationRules::names_typeless(const DeclaratorMeaning &meaning)
+bool DeclarationRules::names_typeless(bool typeless,
+                                      const DeclaratorMeaning &meaning)
 {
-    if (meaning.function && context.name(meaning.id).is_conversion())
-        constructor_declarator = false;
-    return !constructor_declarator || names_constructor(context, meaning);
+    if (!typeless || meaning.names_constructor)
+        return true;
+    return meaning.function && (context.name(meaning.id).is_conversion() ||
+                                names_destructor(context, meaning));
 }
 
 /* [dcl.fct.spec]/3: explicit is a constructor's or conversion function's
@@ -2475,15 +2464,13 @@ Checked
 DeclarationRules::constructor_specifiers(const DeclSpecifiers &specifiers,
                                          const DeclaratorMeaning &meaning)
 {
-    bool constructor = constructor_declarator && meaning.function &&
-                       names_constructor(context, meaning);
     bool conversion =
         meaning.function && context.name(meaning.id).is_conversion();
     bool static_ = specifiers.storage.kind == StorageClass::Static;
-    if (conversion) {
-        constructor_declarator = false;
+    if (conversion)
         return conversion_specifiers(specifiers, meaning.id);
-    }
+    /* (or a destructor) */
+    bool constructor = specifiers.typeless && names_typeless(true, meaning);
     if (constructor && static_) {
         const char *what = "constructor";
         if (context.name(meaning.id).is_destructor())

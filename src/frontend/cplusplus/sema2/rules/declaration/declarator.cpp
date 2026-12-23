@@ -188,11 +188,13 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
 /* clang: "no member named 'q' in namespace 'N'" for a variable, "out-of-line
    definition of 'g' does not match any declaration in namespace 'N'" for
    a function */
-Failed DeclarationRules::no_previous_declaration(SyntaxElement id,
-                                                 bool function, bool definition)
+Failed
+DeclarationRules::no_previous_declaration(const DeclaratorMeaning &meaning,
+                                          bool function, bool definition)
 {
+    SyntaxElement id = meaning.id;
     Scope here = context.scope();
-    Name name = declared_name(id);
+    Name name = declared_name(meaning);
     if (!function) {
         Optional<QualifiedRegion> region;
         if (auto owner = here.owner(); owner && owner->as_class())
@@ -407,6 +409,8 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
             if (!meaning)
                 return meaning;
             DeclaratorMeaning with = *meaning;
+            with.names_constructor =
+                with.function && SyntaxRef(d).has(SyntaxFact::Constructor);
             with.effects.merge(effects);
             return with;
         },
@@ -1323,6 +1327,8 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
                                "than a function's");
     DeclaratorMeaning trailing = *meaning;
     trailing.trailing_return = true;
+    trailing.names_constructor =
+        SyntaxRef(function).has(SyntaxFact::Constructor);
     trailing.effects.merge(effects);
     return trailing;
 }

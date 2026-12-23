@@ -468,6 +468,8 @@ Checked DeclarationRules::explicit_function_specialization(
     if (written.decl_specifier_seq())
         returns =
             decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    else
+        specifiers.typeless = true;
     if (!returns)
         return returns.failure();
     auto target = specialized_in(declarator_written);
@@ -477,9 +479,6 @@ Checked DeclarationRules::explicit_function_specialization(
     Restore<bool> qualified(
         qualified_declarator,
         static_cast<bool>(syntax::qualified_declarator_id(declarator_written)));
-    Restore<bool> constructor(constructor_declarator,
-                              !written.decl_specifier_seq() ||
-                                  specifiers.typeless);
     auto meaning = declarator(declarator_written, *returns);
     access.waived();
     if (meaning)
@@ -488,14 +487,14 @@ Checked DeclarationRules::explicit_function_specialization(
         return meaning.failure();
     /* [class.ctor]/1 (CWG1435): "out-of-line constructor ... cannot have
        template arguments" (clang) */
-    if (constructor_declarator && syntax::is_template_id(meaning->id) &&
+    if (specifiers.typeless && syntax::is_template_id(meaning->id) &&
         target->kind() == ScopeKind::Class &&
         context.name(syntax::unqualified_name(meaning->id).name) ==
             target->owner()->name())
         return context.ill_formed(meaning->id, "class.ctor",
                                   "a constructor's declarator-id shall not be "
                                   "a template-id");
-    if (constructor_declarator && !names_typeless(*meaning))
+    if (!names_typeless(specifiers.typeless, *meaning))
         return context.not_yet(written, "temp.expl.spec",
                                "this explicit specialization");
     if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
@@ -743,6 +742,8 @@ Checked DeclarationRules::specialization_declarator(
     Analysed<Type> type = Type::fundamental(FundamentalType::Void);
     if (written_specifiers)
         type = decl_specifier_seq(written_specifiers, true, specifiers);
+    else
+        specifiers.typeless = true;
     if (!type)
         return type.failure();
     auto target = specialized_in(parts.declarator);
@@ -752,13 +753,11 @@ Checked DeclarationRules::specialization_declarator(
     Restore<bool> qualified(
         qualified_declarator,
         static_cast<bool>(syntax::qualified_declarator_id(parts.declarator)));
-    Restore<bool> constructor(constructor_declarator,
-                              !written_specifiers || specifiers.typeless);
     auto meaning = declarator(parts.declarator, *type);
     access.waived();
     if (!meaning)
         return meaning.failure();
-    if (constructor_declarator && !names_typeless(*meaning))
+    if (!names_typeless(specifiers.typeless, *meaning))
         return context.not_yet(written, "temp.expl.spec",
                                "this explicit-specialization");
     meaning =
@@ -887,7 +886,7 @@ DeclarationRules::named_specialization(
         specified = id;
         id = syntax::unqualified_name(id).name;
     }
-    NamedSpecialization named{.id = id, .name = declared_name(id)};
+    NamedSpecialization named{.id = id, .name = declared_name(meaning, id)};
     ParameterList declared = context.parameter_list(meaning.parameters);
     /* [temp.expl.spec]/21: "Default function arguments shall not be
        specified" for an explicit specialization; [temp.friend]/8, and

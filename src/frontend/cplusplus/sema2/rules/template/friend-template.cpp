@@ -226,7 +226,7 @@ void DeclarationRules::qualified_friend_template(
     const TemplateConstraints &constraints, bool definition, bool of_template)
 {
     Class befriending = *context.scope().enclosing()->owner()->as_class();
-    Name name = declared_name(meaning.id);
+    Name name = declared_name(meaning);
     /* (one a specialization's arguments make another: not told apart) */
     if (of_template &&
         signature_names_enclosing(context, meaning, constraints,
@@ -324,8 +324,7 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
         /* one equivalent to a template declared in the namespace names
            nothing of the classes around the friend declaration */
         Optional<Template> matched;
-        for (Declaration d :
-             context.lookup_in(target, declared_name(meaning.id)))
+        for (Declaration d : context.lookup_in(target, declared_name(meaning)))
             if (auto t = d.as_template();
                 t && t->templated() == DeclarationKind::Function &&
                 equivalent_function_template(*t, meaning, parameters,
@@ -342,7 +341,7 @@ Optional<MemberFunctionBody> DeclarationRules::friend_function_template(
     Optional<Template> declared;
     if (of_template) {
         declared = context.declare_hidden_template(
-            target, context.location(meaning.id), declared_name(meaning.id),
+            target, context.location(meaning.id), declared_name(meaning),
             DeclarationKind::Function, parameters);
         declared->constrain(context, constraints);
         context.redeclare_template(*declared, parameters, definition);

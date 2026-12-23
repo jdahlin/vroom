@@ -107,7 +107,8 @@ NodeIndex Parser::parameters_and_qualifiers(Optional<ScopeIndex &> parameters)
     if (parameters)
         parameters.value() = made;
     explicit_object_clause = true;
-    parameter_declaration_clause();
+    bool placeholder = false;
+    parameter_declaration_clause(placeholder);
     if (failed())
         return 0;
     if (!accept(PreprocessingOpOrPunc::RightParenthesis))
@@ -130,7 +131,9 @@ NodeIndex Parser::parameters_and_qualifiers(Optional<ScopeIndex &> parameters)
     attribute_specifier_seq(true);
     if (failed())
         return 0;
-    return finish_node(SyntaxKind::ParametersAndQualifiers, mark, first);
+    return finish_node(
+        SyntaxKind::ParametersAndQualifiers, mark, first,
+        SyntaxFacts().with(SyntaxFact::PlaceholderParameter, placeholder));
 }
 
 /*
@@ -142,9 +145,10 @@ NodeIndex Parser::parameters_and_qualifiers(Optional<ScopeIndex &> parameters)
  *         parameter-declaration
  *         parameter-declaration-list , parameter-declaration
  *
- * Nothing when the clause is empty.
+ * Nothing when the clause is empty.  Sets placeholder when a parameter's
+ * decl-specifier-seq has one ([dcl.fct]/18).
  */
-NodeIndex Parser::parameter_declaration_clause()
+NodeIndex Parser::parameter_declaration_clause(Optional<bool &> placeholder)
 {
     size_t mark = begin_node();
     TokenIndex first = position;
@@ -160,7 +164,7 @@ NodeIndex Parser::parameter_declaration_clause()
     bool ellipsis = false;
     for (;;) {
         explicit_object_ok = explicit_object && count == 0;
-        parameter_declaration();
+        parameter_declaration(placeholder);
         if (failed())
             return 0;
         count++;
@@ -202,7 +206,7 @@ NodeIndex Parser::parameter_declaration_clause()
  * parameter-declaration this initializer-clause is used as a default
  * argument."
  */
-NodeIndex Parser::parameter_declaration()
+NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
 {
     bool explicit_object = explicit_object_ok;
     explicit_object_ok = false;
@@ -242,6 +246,8 @@ NodeIndex Parser::parameter_declaration()
         return 0;
     if (!specifiers.node)
         return expected("a decl-specifier-seq", "dcl.fct");
+    if (placeholder && specifiers.placeholder)
+        placeholder.value() = true;
     /* [dcl.typedef]/1: "it shall not be used in the decl-specifier-seq of
        a parameter-declaration" */
     if (specifiers.typedef_)

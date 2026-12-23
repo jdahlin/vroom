@@ -473,9 +473,9 @@ DeclarationRules::member_function_template_declared(
         return none_value;
     /* [class.ctor]/1: a declarator of the class's name and no
        type-specifier declares a constructor */
-    Restore<bool> constructor(constructor_declarator,
-                              !written_specifiers || specifiers.typeless);
-    if (!names_typeless(*meaning)) {
+    if (!written_specifiers)
+        specifiers.typeless = true;
+    if (!names_typeless(specifiers.typeless, *meaning)) {
         context.not_yet(declarator_written, "temp.mem",
                         "this member function template");
         return none_value;
@@ -496,8 +496,6 @@ DeclarationRules::member_function_template_declared(
     /* [class.conv.fct] */
     bool conversion =
         meaning->function && context.name(meaning->id).is_conversion();
-    if (!written_specifiers)
-        specifiers.typeless = true;
     if (conversion && !specifiers.friend_ &&
         !conversion_specifiers(specifiers, meaning->id))
         return none_value;
@@ -510,7 +508,7 @@ DeclarationRules::member_function_template_declared(
                                         constraints, specifiers, definition);
     if (specifiers.typedef_ || specifiers.friend_ ||
         (specifiers.storage.kind != StorageClass::None && !static_) ||
-        (specifiers.explicit_ && !constructor_declarator && !conversion) ||
+        (specifiers.explicit_ && !meaning->names_constructor && !conversion) ||
         !meaning->function) {
         context.not_yet(declarator_written, "temp.mem",
                         "this member function template");
@@ -542,7 +540,7 @@ DeclarationRules::member_function_template_declared(
         pattern.mark_inline(context);
     if (static_)
         pattern.mark_static_member(context);
-    if (constructor_declarator && !pattern.is_constructor())
+    if (meaning->names_constructor && !pattern.is_constructor())
         pattern.mark_constructor_template_of(
             context, *context.scope().enclosing()->owner()->as_class());
     declared_explicit(pattern, specifiers);
@@ -884,12 +882,11 @@ Checked DeclarationRules::explicitly_instantiated_function(
     EnteredScope entered(context, target);
     Restore<bool> qualified(qualified_declarator,
                             static_cast<bool>(qualified_id));
-    Restore<bool> constructor(constructor_declarator, specifiers.typeless);
     auto meaning = declarator(declarator_written, returns);
     access.waived();
     if (!meaning)
         return meaning.failure();
-    if (constructor_declarator && !names_typeless(*meaning))
+    if (!names_typeless(specifiers.typeless, *meaning))
         return context.not_yet(written, "temp.explicit",
                                "this explicit-instantiation");
     if (Checked checked = return_placeholder(specifiers, *meaning); !checked)
@@ -1520,7 +1517,7 @@ DeclarationRules::static_member_definition(syntax::SimpleDeclaration written,
         return meaning.failure();
     auto previous = nominated->find(context.name(meaning->id));
     if (!previous)
-        return no_previous_declaration(meaning->id, false, true);
+        return no_previous_declaration(*meaning, false, true);
     if (!previous->as_variable())
         return context.ill_formed(meaning->id, "basic.scope.declarative",
                                   "redefinition as a different kind of "
@@ -1921,11 +1918,10 @@ void DeclarationRules::function_template_definition(
     if (written.decl_specifier_seq())
         return_type =
             decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
+    else
+        specifiers.typeless = true;
     if (!return_type)
         return;
-    Restore<bool> constructor(constructor_declarator,
-                              !written.decl_specifier_seq() ||
-                                  specifiers.typeless);
     auto meaning =
         declarator(syntax::function_declarator(written), *return_type);
     context.defer_access = false;
@@ -1944,7 +1940,7 @@ void DeclarationRules::function_template_definition(
                            "definition");
         return;
     }
-    if (!names_typeless(*meaning)) {
+    if (!names_typeless(specifiers.typeless, *meaning)) {
         context.not_yet(written, "temp.mem", "a constructor template");
         return;
     }
@@ -1970,7 +1966,7 @@ void DeclarationRules::function_template_definition(
         /* (its body analysed all the same) */
         Function alone = context.declare_hidden_function(
             context.scope(), context.location(meaning->id),
-            declared_name(meaning->id), meaning->type, meaning->parameters,
+            declared_name(*meaning), meaning->type, meaning->parameters,
             specifiers.constexpr_.kind);
         (void)function_body(written.function_body(), meaning->type,
                             meaning->parameters, alone);
@@ -2021,9 +2017,8 @@ Function DeclarationRules::function_pattern(Template declared,
         return *earlier->as_function();
     }
     Function pattern = context.declare_hidden_function(
-        context.scope(), context.location(meaning.id),
-        declared_name(meaning.id), meaning.type, meaning.parameters,
-        constexpr_kind);
+        context.scope(), context.location(meaning.id), declared_name(meaning),
+        meaning.type, meaning.parameters, constexpr_kind);
     declared.set_pattern(context, pattern);
     return pattern;
 }
@@ -2204,7 +2199,7 @@ Analysed<Template> DeclarationRules::function_template_named(
     /* (the signature is analysed: the body has none) */
     context.collecting_obligations = false;
     SyntaxElement id = meaning.id;
-    Name name = declared_name(id);
+    Name name = declared_name(meaning);
     for (TemplateParameter parameter : parameters)
         if (parameter.name && *parameter.name == name)
             return context.ill_formed(id, "temp.local",
@@ -2305,7 +2300,7 @@ Analysed<Template> DeclarationRules::function_template_named(
     /* [dcl.meaning]/1 */
     if (!earlier && qualified_declarator) {
         EnteredScope named(context, around);
-        return no_previous_declaration(id, true, definition);
+        return no_previous_declaration(meaning, true, definition);
     }
     if (!earlier) {
         Optional<Template> made;
@@ -2368,7 +2363,7 @@ Checked DeclarationRules::static_overload_allowed(
     const ScratchFrame<TemplateParameter> &parameters, bool is_static)
 {
     Scope around = *context.scope().enclosing();
-    for (Declaration d : context.lookup_in(around, declared_name(meaning.id))) {
+    for (Declaration d : context.lookup_in(around, declared_name(meaning))) {
         auto t = d.as_template();
         if (!t || t->templated() != DeclarationKind::Function || !t->pattern())
             continue;

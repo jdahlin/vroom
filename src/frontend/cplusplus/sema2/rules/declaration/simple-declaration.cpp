@@ -410,7 +410,7 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
     type = meaning->type;
     if (qualified_id && !meaning->function && !type.as_function_type() &&
         !context.declarations_here(context.name(meaning->id)).first())
-        return no_previous_declaration(meaning->id, false, false);
+        return no_previous_declaration(*meaning, false, false);
     /* [dcl.fct]/12: "A typedef of function type may be used to declare a
        function but shall not be used to define a function": a declarator
        of function type that is no function declarator declares a function
@@ -719,7 +719,7 @@ DeclarationRules::function_declarator(const DeclaratorMeaning &meaning,
     context.access_as = *declared;
     if (qualified_declarator &&
         declared->where() == context.location(meaning.id))
-        return no_previous_declaration(meaning.id, true, false);
+        return no_previous_declaration(meaning, true, false);
     if (declared->is_defaulted() &&
         declared->where() != context.location(meaning.id))
         return context.not_yet(meaning.id, "class.compare.default",
@@ -888,7 +888,7 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
             return checked.failure();
     if (Checked named = named_types(id, returns, parameters); !named)
         return named.failure();
-    Name name = declared_name(id);
+    Name name = declared_name(meaning);
     if (name.is_allocation() && !member)
         if (Checked checked = AllocationRules(context).declaration(
                 id, name, returns, parameters, static_, specifiers.inline_);

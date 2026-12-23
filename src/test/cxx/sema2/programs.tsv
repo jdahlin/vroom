@@ -2416,6 +2416,7 @@ sema2-constraint-alias-symbol	compiles
 sema2-constraint-private-member	compiles
 sema2-construct-in-allocated-element	compiles
 sema2-constructible-of-closure	compiles
+sema2-constructor-declarators	compiles
 sema2-constructor-template	compiles
 sema2-constructors	compiles
 sema2-conversion-choice	compiles
@@ -2645,6 +2646,7 @@ sema2-partial-own-arguments	compiles
 sema2-partial-specialization-const-reference	compiles
 sema2-partial-specialization-inline-namespace	compiles
 sema2-partial-specialization	compiles
+sema2-placeholder-parameter-declarators	compiles
 sema2-pointer-arithmetic	compiles
 sema2-pointers	compiles
 sema2-predeclared-types	compiles

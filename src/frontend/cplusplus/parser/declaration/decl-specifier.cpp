@@ -639,6 +639,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                type-constraint is P7's */
             add_token();
             facts.has_defining_type_specifier = true;
+            facts.placeholder = true;
         } else if (k == StandardKeyword::Decltype) {
             /* decltype-specifier :: is a nested-name-specifier
                ([expr.prim.id.qual]): of a declarator's ptr-operator, or of
@@ -651,7 +652,9 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                    /1), so the name is a type's */
                 simple_type_specifier_with_name();
             } else {
-                decltype_specifier();
+                NodeIndex made = decltype_specifier();
+                if (tree[made].kind == SyntaxKind::PlaceholderTypeSpecifier)
+                    facts.placeholder = true;
             }
             if (failed())
                 return 0;
@@ -792,6 +795,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                 finish_node(SyntaxKind::PlaceholderTypeSpecifier,
                             placeholder_mark, placeholder_first);
                 facts.has_defining_type_specifier = true;
+                facts.placeholder = true;
                 k = StandardKeyword::Auto;
             } else if (c == NameClass::Type ||
                        (c == NameClass::Dependent && facts.implicit_typename) ||

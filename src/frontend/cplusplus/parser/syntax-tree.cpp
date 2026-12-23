@@ -92,6 +92,7 @@ SyntaxTree::SyntaxTree()
     kind_counts = {};
     /* node 0 is no node */
     nodes.append({.kind = SyntaxKind::Count,
+                  .facts = {},
                   .first_child = 0,
                   .child_count = 0,
                   .first_token = 0,
@@ -100,9 +101,11 @@ SyntaxTree::SyntaxTree()
 
 NodeIndex SyntaxTree::make(SyntaxKind kind,
                            CheckedSpan<const SyntaxChild> children,
-                           TokenIndex first_token, TokenIndex end_token)
+                           TokenIndex first_token, TokenIndex end_token,
+                           SyntaxFacts facts)
 {
     SyntaxNode n = {.kind = kind,
+                    .facts = facts,
                     .first_child = child_lists.size(),
                     .child_count = children.size(),
                     .first_token = first_token,
