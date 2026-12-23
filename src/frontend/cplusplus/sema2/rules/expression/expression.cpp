@@ -2,7 +2,6 @@
  * expression.cpp: [expr.pre] the expressions by their form.
  */
 #include "source-location.h"
-#include "source-location.h"
 #include "../overload/enable-if.h"
 #include "../declaration/coroutine-definition.h"
 #include "constant-expression.h"

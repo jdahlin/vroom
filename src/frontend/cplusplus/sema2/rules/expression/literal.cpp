@@ -2,6 +2,7 @@
  * literal.cpp: [expr.prim.literal] Literals, [lex.icon] Integer literals,
  * [lex.fcon] Floating-point literals, [lex.string] String literals.
  */
+#include "source-location.h"
 #include "expressions.h"
 #include "../template/templates.h"
 #include "../../context/expression-nodes.h"
@@ -219,14 +220,9 @@ Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
         } else if (raw) {
             /* operator "" X("n"): /3, the source characters, digit
                separators too */
-            StringUnits units =
-                context.synthesized_units(before.data(), before.size());
-            arguments.append(new (context) StringLiteralExpression(
-                token,
-                context.array_of(Type::fundamental(FundamentalType::Char)
-                                     .qualified({.const_ = true}),
-                                 Optional<uint32_t>(units.count + 1)),
-                units));
+            arguments.append(made_string_literal(context,
+                                                 context.location(token),
+                                                 before.data(), before.size()));
         } else if (has_template(*found)) {
             /* operator "" X<'c1', 'c2', ..., 'ck'>(), digit separators
                too ([impl.clang]) */

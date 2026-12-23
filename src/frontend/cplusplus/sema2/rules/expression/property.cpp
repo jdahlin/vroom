@@ -113,10 +113,7 @@ Analysed<Expression> ExpressionRules::property_call(Expression property,
     if (value)
         arguments.append(*value);
     ScratchFrame<SyntaxElement> written(context.scratch);
-    bool functions = true;
-    for (Declaration d : found->found)
-        functions = functions && (d.as_function() || d.as_template());
-    if (!functions)
+    if (!found->found.all_functions())
         return context.not_yet(at, "ext:microsoft_declspec",
                                "a property accessor that is no function");
     if (waits_for_instantiation(found->found, arguments)) {

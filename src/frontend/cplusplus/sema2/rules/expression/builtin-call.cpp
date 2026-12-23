@@ -316,12 +316,10 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
 
 /* the levels of __builtin_return_address and __builtin_frame_address and
    the kind of __builtin_object_size are constants */
-Checked ExpressionRules::constant_argument(const BuiltinDescriptor &builtin,
-                                           Location place, Expression argument,
-                                           uint64_t most)
+Analysed<ConstantValue>
+ExpressionRules::constant_integer(const BuiltinDescriptor &builtin,
+                                  Location place, Expression &argument)
 {
-    if (argument.is_value_dependent())
-        return done;
     if (!argument.is_prvalue())
         argument = new (context) LvalueToRvalue{argument};
     ConstantExpressionRules rules(context);
@@ -333,12 +331,24 @@ Checked ExpressionRules::constant_argument(const BuiltinDescriptor &builtin,
         return context.ill_formed(place, "expr.const",
                                   "argument to '{}' must be a constant integer",
                                   builtin.spelling);
-    if ((**value).bits() > most)
+    return **value;
+}
+
+Checked ExpressionRules::constant_argument(const BuiltinDescriptor &builtin,
+                                           Location place, Expression argument,
+                                           uint64_t most)
+{
+    if (argument.is_value_dependent())
+        return done;
+    auto value = constant_integer(builtin, place, argument);
+    if (!value)
+        return value.failure();
+    if (value->bits() > most)
         return context.ill_formed(
             place, "expr.call",
             "argument value {} is outside the valid "
             "range [0, {}]",
-            context.shown_integer(**value, argument.type().representation()),
+            context.shown_integer(*value, argument.type().representation()),
             most);
     return done;
 }
@@ -490,19 +500,10 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
        -1 */
     case BuiltinId::EhReturnDataRegno: {
         Expression index = arguments[0];
-        if (!index.is_prvalue())
-            index = new (context) LvalueToRvalue{index};
-        ConstantExpressionRules rules(context);
-        auto value =
-            rules.evaluate(index, ConstantExpressionRules::Report::Refusals);
+        auto value = constant_integer(*builtin, place, index);
         if (!value)
             return value.failure();
-        if (!*value)
-            return context.ill_formed(place, "expr.const",
-                                      "argument to '{}' must be a constant "
-                                      "integer",
-                                      builtin->spelling);
-        auto number = static_cast<uint64_t>((**value).bits());
+        auto number = static_cast<uint64_t>(value->bits());
         if (number > 1)
             number = ~uint64_t{0};
         return Optional<Expression>(new (context) LiteralExpression(

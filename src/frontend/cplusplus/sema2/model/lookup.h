@@ -103,6 +103,9 @@ class LookupResult
     /* whether some are non-static member functions, or templates of them
        ([over.call.func]/3: called through (*this)) */
     [[nodiscard]] bool has_non_static_member_function() const;
+    /* whether each is a function or a function template (or another
+       template) */
+    [[nodiscard]] bool all_functions() const;
     /* the first as it was found */
     [[nodiscard]] Optional<LookupEntry> first_entry() const
     {

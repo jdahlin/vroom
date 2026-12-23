@@ -2239,6 +2239,14 @@ void LookupResult::named_in(Class c)
     naming_ = c;
 }
 
+bool LookupResult::all_functions() const
+{
+    bool all = true;
+    for (Declaration d : *this)
+        all = all && (d.as_function() || d.as_template());
+    return all;
+}
+
 bool LookupResult::has_non_static_member_function() const
 {
     for (Declaration d : *this) {

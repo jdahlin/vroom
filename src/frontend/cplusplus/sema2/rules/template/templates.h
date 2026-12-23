@@ -1030,8 +1030,10 @@ class Substitution
     Checked declared_too_late(Expression callee,
                               const ScratchFrame<Expression> &arguments,
                               Location at);
-    Analysed<Expression> scoped_call(Expression callee, Location at,
-                                     const ScratchFrame<Expression> &operands);
+    Analysed<Expression>
+    scoped_call(Expression callee, Location at,
+                const ScratchFrame<Expression> &call_arguments,
+                const ScratchFrame<SyntaxElement> &written);
     [[gnu::noinline]] Analysed<Expression> overload_set(Expression pattern);
     [[gnu::noinline]] Analysed<Expression>
     of_operands(Expression pattern, const ScratchFrame<Expression> &substituted,

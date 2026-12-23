@@ -24,6 +24,13 @@
 namespace cplusplus::sema2
 {
 
+Optional<DeclarationIndex> SourceLocationRules::function_here() const
+{
+    if (auto function = context.enclosing_function())
+        return function->index();
+    return none_value;
+}
+
 Analysed<Expression>
 SourceLocationRules::written(ClangSourceLocationExpression e)
 {
@@ -37,9 +44,7 @@ SourceLocationRules::written(ClangSourceLocationExpression e)
              {"__builtin_LINE", SourceLocationKind::Line},
              {"__builtin_COLUMN", SourceLocationKind::Column},
              {"__builtin_source_location", SourceLocationKind::Object}}};
-    Optional<DeclarationIndex> in;
-    if (auto function = context.enclosing_function())
-        in = function->index();
+    auto in = function_here();
     for (auto [name, which] : builtins)
         if (context.spells(builtin, name))
             return make(which, at, at, in);
@@ -51,9 +56,7 @@ Analysed<Expression> SourceLocationRules::predefined(SourceLocationKind which,
                                                      SyntaxElement token)
 {
     Location at = context.location(token);
-    Optional<DeclarationIndex> in;
-    if (auto function = context.enclosing_function())
-        in = function->index();
+    auto in = function_here();
     return make(which, at, at, in);
 }
 
@@ -96,9 +99,7 @@ Analysed<Expression> SourceLocationRules::used_at(Expression e, Location at)
 {
     if (!names_place(e))
         return e;
-    Optional<DeclarationIndex> in;
-    if (auto function = context.enclosing_function())
-        in = function->index();
+    auto in = function_here();
     return rebound(e, at, in);
 }
 
@@ -156,9 +157,7 @@ SourceLocationRules::substituted(Expression pattern)
     auto use = use_of(pattern.index());
     if (!use)
         return Optional<Expression>();
-    Optional<DeclarationIndex> in;
-    if (auto function = context.enclosing_function())
-        in = function->index();
+    auto in = function_here();
     if (in == use->in)
         return Optional<Expression>(pattern);
     auto made = make(use->which, use->written, use->at, in);
@@ -243,41 +242,44 @@ SourceLocationRules::named_array(SourceLocationKind which, Location written,
             return context.not_yet(written, "ext:clang_predefined_names",
                                    "the name of this function");
     }
-    StringUnits units = context.synthesized_units(name.text(), name.size());
+    Expression literal =
+        made_string_literal(context, written, name.text(), name.size());
+    if (!pattern)
+        return literal;
+    StringUnits units = literal.string_units();
+    Type size = Type::fundamental(context.size_type());
+    std::array<Expression, 1> length{Expression(new (context) LiteralExpression(
+        written, size, uint64_t{units.count + 1}, LiteralCategory::Integer))};
+    Expression bound = new (context)
+        DependentOperationNode(written, DependentForm::Initialize, 0,
+                               {length.data(), length.size()}, size);
+    return Expression(new (context) StringLiteralExpression(
+        written,
+        context.dependent_array_of(literal.type().as_array()->element(), bound),
+        units));
+}
+
+Expression made_string_literal(Context &context, Location at, const char *text,
+                               size_t length)
+{
+    StringUnits units = context.synthesized_units(text, length);
     Type element =
         Type::fundamental(FundamentalType::Char).qualified({.const_ = true});
-    Type array = context.array_of(element, Optional<uint32_t>(units.count + 1));
-    if (pattern) {
-        std::array<Expression, 1> length{
-            Expression(new (context) LiteralExpression(
-                written, Type::fundamental(context.size_type()),
-                uint64_t{units.count + 1}, LiteralCategory::Integer))};
-        Expression bound = new (context)
-            DependentOperationNode(written, DependentForm::Initialize, 0,
-                                   {length.data(), length.size()},
-                                   Type::fundamental(context.size_type()));
-        array = context.dependent_array_of(element, bound);
-    }
-    return Expression(new (context)
-                          StringLiteralExpression(written, array, units));
+    return new (context) StringLiteralExpression(
+        at, context.array_of(element, Optional<uint32_t>(units.count + 1)),
+        units);
 }
 
 /* a string of `length` characters, as a string-literal's value */
 Analysed<Expression>
 SourceLocationRules::string(Location written, const char *text, size_t length)
 {
-    StringUnits units = context.synthesized_units(text, length);
-    Expression literal = new (context) StringLiteralExpression(
-        written,
-        context.array_of(Type::fundamental(FundamentalType::Char)
-                             .qualified({.const_ = true}),
-                         Optional<uint32_t>(units.count + 1)),
-        units);
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Argument,
                   .written = SyntaxElement(),
                   .place = written});
-    return initialization.pointer_value(literal);
+    return initialization.pointer_value(
+        made_string_literal(context, written, text, length));
 }
 
 /* std::source_location::__impl, which clang asks to be defined before */

@@ -419,19 +419,33 @@ Analysed<Expression> ExpressionRules::with_bounds(Optional<Expression> bounds,
 Analysed<Expression> ExpressionRules::cast_notation(CastNotation written)
 {
     auto cast = written.cast();
+    return written_cast(written, cast.type(), cast.operand(),
+                        WrittenCast::Notation);
+}
+
+Analysed<Expression> ExpressionRules::written_cast(SyntaxElement at,
+                                                   SyntaxElement type_id,
+                                                   SyntaxElement written,
+                                                   WrittenCast kinds)
+{
     /* [ext:clang_vla]: the type-id's bounds are evaluated with the cast */
     BoundsCollector bounds(context);
-    auto to = DeclarationRules(context).type_id(cast.type());
+    auto to = [&] {
+        /* [temp.res]/5: a named cast's type-id alone, not the operand */
+        Restore<bool> implied(context.typename_implied,
+                              context.typename_implied ||
+                                  kinds != WrittenCast::Notation);
+        return DeclarationRules(context).type_id(type_id);
+    }();
     if (!to)
-        return also(to.failure(), cast.operand());
+        return also(to.failure(), written);
     Optional<Expression> written_bounds =
-        bounds.take(context.location(cast.type()));
-    auto operand = operand_of_target(cast.operand());
+        bounds.take(context.location(type_id));
+    auto operand = operand_of_target(written);
     if (!operand)
         return operand.failure();
-    return with_bounds(
-        written_bounds,
-        explicit_conversion(written, *to, *operand, WrittenCast::Notation));
+    return with_bounds(written_bounds,
+                       explicit_conversion(at, *to, *operand, kinds));
 }
 
 /* [expr.static.cast]/1: "The result of the expression static_cast<T>(v)
@@ -449,24 +463,9 @@ ExpressionRules::named_cast(PostfixOperation at,
         kinds = WrittenCast::Const;
     else if (keyword.is(StandardKeyword::DynamicCast))
         kinds = WrittenCast::Dynamic;
-    /* [temp.res]/5: the type-id alone, not the operand */
-    BoundsCollector bounds(context);
-    auto to = [&] {
-        Restore<bool> implied(context.typename_implied, true);
-        return DeclarationRules(context).type_id(written.type_id());
-    }();
-    if (!to)
-        return also(to.failure(), written.operand());
-    Optional<Expression> written_bounds =
-        bounds.take(context.location(written.type_id()));
-    auto operand = operand_of_target(written.operand());
-    if (!operand)
-        return operand.failure();
-    return with_bounds(written_bounds,
-                       explicit_conversion(at, *to, *operand, kinds));
+    return written_cast(at, written.type_id(), written.operand(), kinds);
 }
 
-/* whether `here` is within a template-declaration ([temp.res]) */
 /* [expr.type.conv]/2: "Otherwise, the expression is a prvalue of the
    specified type whose result object is direct-initialized ([dcl.init])
    with the initializer.": T{...}, list-initialization ([dcl.init.list]) */

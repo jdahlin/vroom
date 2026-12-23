@@ -462,9 +462,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
                               arguments);
     }
     if (member) {
-        bool functions = true;
-        for (Declaration d : member->found)
-            functions = functions && (d.as_function() || d.as_template());
+        bool functions = member->found.all_functions();
         /* [temp.dep]/1: a type-dependent argument: overload resolution is
            the instantiation's (its object analysed already, `->` gone) */
         bool waits = waits_for_instantiation(member->found, arguments);
@@ -656,9 +654,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
            function ... the function call is an ordinary unqualified
            function call": a name of functions; of an object, the call is
            through its value (below) */
-        bool functions = true;
-        for (Declaration d : found)
-            functions = functions && (d.as_function() || d.as_template());
+        bool functions = found.all_functions();
         /* [over.call.func]/3: "If the keyword this is in scope and refers
            to class T, or a derived class of T, then the implied object
            argument is (*this)" */

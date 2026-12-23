@@ -2112,7 +2112,8 @@ Substitution::declared_too_late(Expression callee,
    called */
 Analysed<Expression>
 Substitution::scoped_call(Expression callee, Location at,
-                          const ScratchFrame<Expression> &operands)
+                          const ScratchFrame<Expression> &call_arguments,
+                          const ScratchFrame<SyntaxElement> &written)
 {
     auto member = scoped_member(callee, at);
     if (!member)
@@ -2121,15 +2122,8 @@ Substitution::scoped_call(Expression callee, Location at,
         return context.not_yet(at, "temp.dep.expr",
                                "a call of a dependent callee");
     auto parts = member->named.as_dependent_name();
-    ScratchFrame<Expression> call_arguments(context.scratch);
-    for (uint32_t i = 1; i < operands.size(); i++)
-        call_arguments.append(operands[i]);
-    ScratchFrame<SyntaxElement> written(context.scratch);
     ExpressionRules expressions(context);
-    bool functions = true;
-    for (Declaration d : member->found)
-        functions = functions && (d.as_function() || d.as_template());
-    if (!functions || !member->of) {
+    if (!member->found.all_functions() || !member->of) {
         auto target = scoped_value(*member, at);
         if (!target)
             return target.failure();
@@ -2709,18 +2703,15 @@ Substitution::dependent(Expression pattern,
            both contexts (the instantiation's: the functions declared
            before the end of the translation unit, [temp.point]/7) */
         Expression callee = operands[0];
+        ScratchFrame<Expression> call_arguments(context.scratch);
+        for (uint32_t i = 1; i < operands.size(); i++)
+            call_arguments.append(operands[i]);
+        ScratchFrame<SyntaxElement> written(context.scratch);
         if (callee.kind() == ExpressionKind::DependentMember) {
             auto member = dependent_member(callee);
             if (!member)
                 return member.failure();
-            ScratchFrame<Expression> call_arguments(context.scratch);
-            for (uint32_t i = 1; i < operands.size(); i++)
-                call_arguments.append(operands[i]);
-            ScratchFrame<SyntaxElement> written(context.scratch);
-            bool functions = !member->found.empty();
-            for (Declaration d : member->found)
-                functions = functions && (d.as_function() || d.as_template());
-            if (!functions) {
+            if (member->found.empty() || !member->found.all_functions()) {
                 auto target = expressions.member_expression(*member);
                 if (target && target->kind() == ExpressionKind::Property)
                     target = expressions.property_read(*target);
@@ -2746,28 +2737,18 @@ Substitution::dependent(Expression pattern,
                 substituted, member->qualified);
         }
         if (callee.kind() == ExpressionKind::DependentScopeName)
-            return scoped_call(callee, at, operands);
+            return scoped_call(callee, at, call_arguments, written);
         /* [over.call.func]: (&f)(...), of the overload set the callee
            became */
         if (callee.kind() == ExpressionKind::OverloadSet &&
-            !callee.is_type_dependent()) {
-            ScratchFrame<Expression> call_arguments(context.scratch);
-            for (uint32_t i = 1; i < operands.size(); i++)
-                call_arguments.append(operands[i]);
-            ScratchFrame<SyntaxElement> written(context.scratch);
+            !callee.is_type_dependent())
             return expressions.overload_set_call(SyntaxElement(), at, callee,
                                                  call_arguments, written);
-        }
         /* (a callee of any other form is substituted already) */
-        if (callee.kind() != ExpressionKind::UnresolvedName) {
-            ScratchFrame<Expression> call_arguments(context.scratch);
-            for (uint32_t i = 1; i < operands.size(); i++)
-                call_arguments.append(operands[i]);
-            ScratchFrame<SyntaxElement> written(context.scratch);
+        if (callee.kind() != ExpressionKind::UnresolvedName)
             return expressions.called_value(
                 {.callee = {}, .at = at, .parenthesis = at, .closing = at},
                 callee, call_arguments, written);
-        }
         Name name = callee.unresolved_name();
         LookupResult found;
         bool qualified = pattern.dependent_operator() == 1;
@@ -2806,20 +2787,15 @@ Substitution::dependent(Expression pattern,
                 return context.not_yet(at, "temp.dep.candidate",
                                        "a dependent call through an object");
         if (found.empty() && !qualified) {
-            ScratchFrame<Expression> builtin_arguments(context.scratch);
-            for (uint32_t i = 1; i < operands.size(); i++)
-                builtin_arguments.append(operands[i]);
-            ScratchFrame<SyntaxElement> unwritten(context.scratch);
             auto builtin = expressions.builtin_call(
-                SyntaxElement(), at, name, builtin_arguments, unwritten, at);
+                SyntaxElement(), at, name, call_arguments, written, at);
             if (!builtin)
                 return builtin.failure();
             if (*builtin)
                 return **builtin;
             /* [lex.name]/3: a reserved name nothing declares */
             if (context.is_reserved(name) &&
-                !ArgumentDependentLookup(context, name, found,
-                                         builtin_arguments)
+                !ArgumentDependentLookup(context, name, found, call_arguments)
                      .next())
                 return context.not_yet(at, "lex.name",
                                        "a builtin of the implementation");
@@ -2850,15 +2826,11 @@ Substitution::dependent(Expression pattern,
                  (*named)->dependent_name_arguments()->arguments())
                 specified.append(argument);
         }
-        ScratchFrame<Expression> call_arguments(context.scratch);
-        for (uint32_t i = 1; i < operands.size(); i++)
-            call_arguments.append(operands[i]);
         if (found.empty() && !qualified) {
             if (Checked visible = declared_too_late(callee, call_arguments, at);
                 !visible)
                 return visible.failure();
         }
-        ScratchFrame<SyntaxElement> written(context.scratch);
         Optional<CheckedSpan<const TemplateArgument>> given;
         if (explicit_ || unfound)
             given = CheckedSpan<const TemplateArgument>(specified.span());

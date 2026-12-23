@@ -675,6 +675,8 @@ class ExpressionRules
        [expr.reinterpret.cast] (`kinds`: the cast written, which says
        which conversions it may perform) */
     Analysed<Expression> cast_notation(CastNotation written);
+    Analysed<Expression> written_cast(SyntaxElement at, SyntaxElement type_id,
+                                      SyntaxElement written, WrittenCast kinds);
     Analysed<Expression> named_cast(PostfixOperation at,
                                     PostfixOperationNamedCast written);
     Analysed<Expression> braced_type_conversion(SyntaxElement at,
@@ -866,7 +868,11 @@ class ExpressionRules
     Analysed<Optional<Expression>>
     constant_builtin(const BuiltinDescriptor &builtin, Location place,
                      const ScratchFrame<Expression> &arguments);
-    /* `argument` shall be a constant expression, at most `most` */
+    /* `argument` shall be a constant expression: its value */
+    Analysed<ConstantValue> constant_integer(const BuiltinDescriptor &builtin,
+                                             Location place,
+                                             Expression &argument);
+    /* ... unless value-dependent, at most `most` */
     Checked constant_argument(const BuiltinDescriptor &builtin, Location place,
                               Expression argument, uint64_t most);
     Checked explicit_arguments(Location place,
@@ -1023,18 +1029,6 @@ class ExpressionRules
                    const ScratchFrame<ConversionSequence> &chosen,
                    uint32_t first, ScratchFrame<Expression> *converted,
                    Optional<Function> called = none_value);
-    Analysed<bool>
-    pass_arguments(SyntaxElement callee, const ScratchFrame<Type> &parameters,
-                   const ScratchFrame<Expression> &arguments,
-                   const ScratchFrame<SyntaxElement> &written,
-                   const ScratchFrame<ConversionSequence> &chosen,
-                   uint32_t first, ScratchFrame<Expression> *converted,
-                   Optional<Function> called = none_value)
-    {
-        return pass_arguments(callee, context.location(callee), parameters,
-                              arguments, written, chosen, first, converted,
-                              called);
-    }
 
   public:
     /* [meta.trans.other]/3.3.3: the type of false ? declval<A>() :

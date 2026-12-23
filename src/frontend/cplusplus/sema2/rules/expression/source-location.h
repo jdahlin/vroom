@@ -36,6 +36,7 @@ class SourceLocationRules
     Checked bind_constructor(Function constructor);
 
   private:
+    Optional<DeclarationIndex> function_here() const;
     Optional<SourceLocationUse> use_of(ExpressionIndex node) const;
     Analysed<Expression> make(SourceLocationKind which, Location written,
                               Location at, Optional<DeclarationIndex> in);
@@ -55,5 +56,10 @@ class SourceLocationRules
                          Optional<Function> implicit = {});
     Context &context;
 };
+
+/* [lex.string]/5: an ordinary string-literal the implementation makes, of
+   type "array of n const char" */
+Expression made_string_literal(Context &context, Location at, const char *text,
+                               size_t length);
 
 } // namespace cplusplus::sema2
