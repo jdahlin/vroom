@@ -61,6 +61,7 @@ class ComplexLowering
     void store_pair(const Part &p, Value at, const Pair &x);
     Value part_value(Expression e, const Part &p);
     Value zero(const Part &p);
+    Value imaginary(const Pair &x, const Part &p);
     Value convert(Value v, const Part &from, const Part &to);
     Value arithmetic(BinaryOperator op, Value x, Value y, const Part &p);
     Value negate(Value x, const Part &p);
