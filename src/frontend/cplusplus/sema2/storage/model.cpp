@@ -1591,6 +1591,23 @@ Optional<Expression> Variable::binding() const
     return handle<Expression>(*home, record().binding);
 }
 
+Optional<Variable> Variable::held_binding() const
+{
+    if (binding())
+        return none_value;
+    auto after = Declaration(*this).scope().members_after(*this);
+    if (after.begin() == after.end())
+        return none_value;
+    auto next = (*after.begin()).as_variable();
+    if (!next || !next->binding())
+        return none_value;
+    Expression lvalue = *next->binding();
+    if (lvalue.kind() != ExpressionKind::Name ||
+        !(lvalue.named() == Declaration(*this)))
+        return none_value;
+    return next;
+}
+
 bool Variable::is_potentially_constant() const
 {
     Type t = type();

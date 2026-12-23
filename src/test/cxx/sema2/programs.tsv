@@ -2392,6 +2392,7 @@ sema2-class-template-deduction	compiles
 sema2-class-template-member-templates	compiles
 sema2-class-templates	compiles
 sema2-comma-temporary	compiles
+sema2-comparison-returns	compiles
 sema2-complete-constructor-elsewhere	compiles
 sema2-completion-on-demand	compiles
 sema2-concepts	compiles
@@ -2786,6 +2787,7 @@ sema2-trailing-return	compiles
 sema2-traits-bases-lifetime	compiles
 sema2-traits	compiles
 sema2-trivial-abi-calls	compiles
+sema2-tuple-static	compiles
 sema2-type-of-member-class	compiles
 sema2-type-traits	compiles
 sema2-typedef-natural-alignment	compiles

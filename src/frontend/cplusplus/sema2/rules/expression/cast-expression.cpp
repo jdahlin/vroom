@@ -511,8 +511,20 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
     auto to = DeclarationRules(context).converted_type(type);
     if (!to)
         return also(to.failure(), list);
-    if (to->is_void())
-        return context.not_yet(at, "expr.type.conv", "void{}");
+    /* [impl.clang] CWG2351, a defect report clang applies: void{} is void() */
+    if (to->is_void()) {
+        ScratchFrame<Expression> none(context.scratch);
+        if (!syntax::is_empty_braces(list))
+            return context.ill_formed(at, "expr.type.conv",
+                                      "illegal initializer type '{}'", *to);
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Temporary,
+                      .written = at,
+                      .destination = destination_of(at)});
+        return initialization.of_type(
+            initialization.direct_initialize(*to, context.location(at), none),
+            *to);
+    }
     if (Checked made =
             TemplateRules(context).complete(*to, context.location(at));
         !made)

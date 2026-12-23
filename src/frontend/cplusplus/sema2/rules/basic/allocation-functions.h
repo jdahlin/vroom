@@ -68,6 +68,8 @@ class AllocationRules
     bool new_extended(Type type) const;
 
   private:
+    Failed dependent_first_parameter(SyntaxElement id, Name name,
+                                     bool destroying, Type wanted);
     /* (chosen and usable, not yet instantiated) */
     Analysed<Function> selected(Deallocated of, Location at);
     Analysed<DestructorDeallocation> for_destructor(Class c, Location at);

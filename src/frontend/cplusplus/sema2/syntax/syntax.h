@@ -1741,6 +1741,24 @@ inline SyntaxElement expression_statement_operand(ExpressionStatement written)
             return e;
     return {};
 }
+/* [dcl.init]/1: whether the braced-init-list `written` is {} */
+inline bool is_empty_braces(SyntaxElement written)
+{
+    if (!written.is(SyntaxKind::BracedInitList))
+        return false;
+    uint32_t items = 0;
+    for (SyntaxElement e : SyntaxRef(written).elements())
+        if (!e.is(PreprocessingOpOrPunc::LeftBrace) &&
+            !e.is(PreprocessingOpOrPunc::RightBrace))
+            items++;
+    return items == 0;
+}
+/* whether the parser reported an error in place of `written`: it left
+   nothing there, or the tokens */
+inline bool in_error(SyntaxElement written)
+{
+    return !written || written.is(SyntaxKind::Erroneous);
+}
 /* whether nothing under `written` is what the parser gave up on: a
    member-declaration in error is left out of its class, which is analysed
    without it */

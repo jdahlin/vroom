@@ -96,12 +96,12 @@ Checked AllocationRules::declaration(SyntaxElement id, Name name, Type returns,
                                   name);
     Parameter first = *parameters.begin();
     Type given = first.type.unqualified();
-    if (given.is_dependent())
-        return done;
     if (!name.is_deallocation()) {
         /* "The first parameter shall have type std::size_t.  The first
            parameter shall not have an associated default argument" */
         Type size = Type::fundamental(context.size_type());
+        if (given.is_dependent() && !(given == size))
+            return dependent_first_parameter(id, name, false, size);
         if (!(given == size))
             return context.ill_formed(id, "basic.stc.dynamic.allocation",
                                       "'{}' takes type size_t ('{}') as first "
@@ -120,25 +120,55 @@ Checked AllocationRules::declaration(SyntaxElement id, Name name, Type returns,
     Type wanted = context.pointer_to(void_);
     AllocationTypes types = allocation_types(context);
     bool destroying = false;
+    bool usual = true;
     uint32_t i = 0;
-    for (Parameter parameter : parameters)
-        if (i++ == 1 && types.destroying &&
-            parameter.type.unqualified() == *types.destroying)
-            destroying = true;
-    if (destroying && !of)
-        return done;
-    if (destroying && name.is_array_allocation())
+    for (Parameter parameter : parameters) {
+        Type type = parameter.type.unqualified();
+        if (i == 1)
+            destroying = types.destroying && type == *types.destroying;
+        /* /3: "additional optional parameters": a size, then an alignment */
+        bool size = i == 2 && type == types.size;
+        bool alignment = types.align && type == *types.align &&
+                         (i == 2 || (i == 3 && parameters.size() == 4));
+        usual = usual && (i < 2 || size || alignment);
+        i++;
+    }
+    if (destroying && of && name.is_array_allocation())
         return context.ill_formed(id, "basic.stc.dynamic.deallocation",
                                   "destroying operator delete can only be a "
                                   "class member named operator delete");
-    if (destroying)
+    if (destroying && of)
         wanted = context.pointer_to(Type::of_class(*of));
+    if (of && destroying && !usual)
+        return context.ill_formed(id, "basic.stc.dynamic.deallocation",
+                                  "destroying operator delete can have only an "
+                                  "optional size and optional alignment "
+                                  "parameter");
+    if (given.is_dependent() && !(given == wanted))
+        return dependent_first_parameter(id, name, destroying, wanted);
     if (!(given == wanted))
         return context.ill_formed(id, "basic.stc.dynamic.deallocation",
                                   "first parameter of '{}' must have type "
                                   "'{}'",
                                   name, wanted);
     return done;
+}
+
+/* [basic.stc.dynamic.allocation]/1, [basic.stc.dynamic.deallocation]/2: the
+   first parameter's type is the one required in the template already
+   (clang's words) */
+Failed AllocationRules::dependent_first_parameter(SyntaxElement id, Name name,
+                                                  bool destroying, Type wanted)
+{
+    if (destroying)
+        return context.ill_formed(id, "basic.stc.dynamic.deallocation",
+                                  "destroying '{}' cannot take a dependent "
+                                  "type as its 1st parameter; use '{}' instead",
+                                  name, wanted);
+    return context.ill_formed(id, "basic.stc.dynamic.deallocation",
+                              "'{}' cannot take a dependent type as its 1st "
+                              "parameter; use '{}' instead",
+                              name, wanted);
 }
 
 /* one implicit declaration, unless the program declared the function */
@@ -297,6 +327,22 @@ Checked AllocationRules::destructor_deallocation(Class c, Location at)
     auto chosen = for_destructor(c, at);
     if (!chosen)
         return chosen.failure();
+    /* [expr.delete]/10: a destroying one is given `this`, converted to its
+       parameter's type in the destructor's context */
+    if (chosen->function && chosen->parameters.destroying) {
+        Parameter object = *chosen->function->parameters().begin();
+        auto base = object.type.as_pointer()->pointee().as_class();
+        if (base && !(*base == c)) {
+            EnteredScope member(context, c.members());
+            if (Checked checked = AccessRules(context).base_accessible(
+                    object.where, c, *base);
+                !checked) {
+                context.note(at, "while checking implicit 'delete this' for "
+                                 "virtual destructor");
+                return checked;
+            }
+        }
+    }
     context.set_deallocation(c, *chosen);
     /* [temp.inst]/4 */
     if (chosen->function)

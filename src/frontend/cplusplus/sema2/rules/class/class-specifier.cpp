@@ -13,6 +13,7 @@
  * alone, with no declarator, is analysed; a class named as the type of
  * something is refused.
  */
+#include "../basic/linkage.h"
 #include "class-completion.h"
 #include "../template/implied-checks.h"
 #include "../expression/source-location.h"
@@ -1268,6 +1269,9 @@ void DeclarationRules::member_specification(
         ImpliedChecks checks(context, context.saved_checks);
         MemberDeclaration(e).visit(Overloaded{
             [&](MemberDeclaration d) {
+                /* (the parser's error: the class is analysed without it) */
+                if (context.after_syntax_errors && syntax::in_error(d))
+                    return;
                 context.not_yet(d, syntax_kind_subclause(d.kind()),
                                 syntax_kind_name(d.kind()));
             },
@@ -1489,8 +1493,8 @@ void DeclarationRules::member_declarator(SyntaxElement member,
             },
         });
     if (parts.bit_field && flags.placeholder) {
-        context.not_yet(flags.placeholder, "dcl.spec.auto",
-                        "a placeholder type");
+        context.ill_formed(flags.placeholder, "dcl.spec.auto",
+                           "'auto' not allowed in non-static struct member");
         return;
     }
     AttributeEffects own;
@@ -2205,10 +2209,6 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
                                   "destructor cannot have any parameters");
     }
     ParameterList parameters = context.parameter_list(meaning.parameters);
-    if (Checked named = named_types(id, returns, parameters); !named) {
-        context.drop_parameters(meaning.parameters);
-        return named.failure();
-    }
     if (name.is_allocation())
         if (Checked checked = AllocationRules(context).declaration(
                 id, name, returns, parameters, static_);
@@ -2276,6 +2276,7 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
     Function declared = context.declare_function(context.location(id), name,
                                                  returns, meaning.parameters,
                                                  false, constexpr_.kind, false);
+    LinkageRules(context).declared(declared);
     bind_default_arguments(declared, meaning.parameters);
     if (static_)
         declared.mark_static_member(context);
@@ -2472,6 +2473,15 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
                                        AbstractUse::DataMember);
         !checked)
         return checked.failure();
+    /* [dcl.stc]/8: "The mutable specifier shall appear only in the declaration
+       of a non-static data member ([class.mem]) whose type is neither
+       const-qualified nor a reference type." (clang's words) */
+    if (mutable_ && type.as_reference() && !context.microsoft_extensions())
+        return context.ill_formed(id, "dcl.stc",
+                                  "'mutable' cannot be applied to references");
+    if (mutable_ && type.is_const())
+        return context.ill_formed(id, "dcl.stc",
+                                  "'mutable' and 'const' cannot be mixed");
     Name name = context.name(id);
     if (Checked checked =
             no_reference_in_union(*context.scope().owner()->as_class(),

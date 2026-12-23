@@ -339,7 +339,7 @@ Substitution::of_operands(Expression pattern,
     if (!same_declaration) {
         if (auto variable = renamed->as_variable()) {
             if (Checked defined =
-                    TemplateRules(context).variable_named(*variable);
+                    TemplateRules(context).variable_named(*variable, at);
                 !defined)
                 return defined.failure();
             /* (the bound its definition gave it) */
@@ -443,7 +443,7 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
     if (auto bound = renamed(from))
         if (auto variable = bound->as_variable()) {
             if (Checked defined =
-                    TemplateRules(context).variable_named(*variable);
+                    TemplateRules(context).variable_named(*variable, at);
                 !defined)
                 return defined.failure();
             return Optional<Expression>(new (context)
@@ -486,7 +486,7 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
     if (pattern.is_type_dependent())
         if (auto variable = declaration(from)->as_variable()) {
             if (Checked defined =
-                    TemplateRules(context).variable_named(*variable);
+                    TemplateRules(context).variable_named(*variable, at);
                 !defined)
                 return defined.failure();
             return Optional<Expression>(new (context)

@@ -41,6 +41,9 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
                         context.name(untyped.first),
                         context.name(untyped.name));
             }
+            /* (the parser's error) */
+            if (context.after_syntax_errors && syntax::in_error(s))
+                return Failed{Failure::Diagnosed};
             return context.not_yet(s, "stmt.pre", "this statement");
         },
         [&](CompoundStatement s) -> Result { return compound_statement(s); },

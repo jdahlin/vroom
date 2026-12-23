@@ -438,11 +438,8 @@ Analysed<Type> BuiltinSignatures::argument_list()
     auto taken = argument_lists(lists);
     if (!taken)
         return taken.failure();
-    /* C++20's second operand names the last parameter ([cstdarg.syn]/1),
-       C23's are not evaluated */
-    for (uint32_t i = lists; i < arguments.size(); i++)
-        if (!passed(i).is_scalar())
-            return not_yet("va_start after a parameter of this type");
+    /* (C++20's second operand names the last parameter, [cstdarg.syn]/1:
+       of any type, and not evaluated) */
     return Type::fundamental(FundamentalType::Void);
 }
 

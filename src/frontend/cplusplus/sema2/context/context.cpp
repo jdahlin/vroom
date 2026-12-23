@@ -1095,7 +1095,7 @@ uint32_t Context::local_static_number(Variable local) const
         if (at == local.index())
             break;
         Declaration other(storage, at);
-        if (other.name() == local.name() &&
+        if (same_symbol_name(other, local) &&
             other.scope().function() == function)
             number++;
     }
@@ -1817,6 +1817,66 @@ bool Context::carries_alignment(Type type, Carried by) const
     return found != 0;
 }
 
+/* the next binding of the structured binding declaration that `after`, its
+   variable or a binding, is of */
+static Optional<Variable> next_binding(Variable after)
+{
+    for (Declaration next : Declaration(after).scope().members_after(after)) {
+        auto variable = next.as_variable();
+        if (variable && variable->binding())
+            return variable;
+        if (!variable || !variable->held_binding())
+            break;
+    }
+    return none_value;
+}
+
+/* the variable of a structured binding declaration (none: another entity) */
+static Optional<Variable> bound_variable(Declaration entity)
+{
+    auto variable = entity.as_variable();
+    if (!variable || variable->binding() || variable->held_binding() ||
+        !next_binding(*variable))
+        return none_value;
+    return variable;
+}
+
+bool Context::is_bound_variable(Declaration entity)
+{
+    return bound_variable(entity).has_value();
+}
+
+Name Context::symbol_name(Declaration entity)
+{
+    if (auto variable = entity.as_variable())
+        if (auto binding = variable->held_binding())
+            return Declaration(*binding).name();
+    return entity.name();
+}
+
+/* [abi:mangle.name]: whether a block's entities have one name in a symbol:
+   for the variables of structured binding declarations, that of all of
+   their bindings */
+bool Context::same_symbol_name(Declaration left, Declaration right)
+{
+    if (!(symbol_name(left) == symbol_name(right)))
+        return false;
+    /* (a binding is no object, and has no symbol) */
+    for (Declaration one : {left, right})
+        if (auto variable = one.as_variable(); variable && variable->binding())
+            return false;
+    auto one = bound_variable(left);
+    auto other = bound_variable(right);
+    while (one && other) {
+        one = next_binding(*one);
+        other = next_binding(*other);
+        if (one && other &&
+            !(Declaration(*one).name() == Declaration(*other).name()))
+            return false;
+    }
+    return one.has_value() == other.has_value();
+}
+
 uint32_t Context::local_unit_number(Declaration local) const
 {
     uint32_t number = 0;
@@ -1825,7 +1885,7 @@ uint32_t Context::local_unit_number(Declaration local) const
         if (asked == local.index())
             return number;
         Declaration other(storage, asked);
-        if (other.name() == local.name() &&
+        if (same_symbol_name(other, local) &&
             other.scope().function() == function)
             number++;
     }
@@ -1847,7 +1907,7 @@ uint32_t Context::local_number(Declaration local, bool entities) const
         Declaration other(storage, at.type);
         if (at.type == local.index() && !at.redundant)
             number = declared;
-        if (other.name() == local.name() &&
+        if (same_symbol_name(other, local) &&
             other.scope().function() == function)
             declared++;
     }

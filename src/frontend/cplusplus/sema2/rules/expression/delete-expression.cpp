@@ -167,6 +167,21 @@ Analysed<Expression> ExpressionRules::delete_value(Location at, bool global,
             return checked.failure();
         form.virtual_ = !array && virtual_destructor(*c);
     }
+    /* [expr.delete]/10: the destroying function is given the operand
+       converted to its parameter's type, whose access is checked */
+    if (c && form.usual.destroying && !form.virtual_) {
+        Type parameter = (*function->parameters().begin()).type;
+        InitializationRules initialization(
+            context, {.kind = InitializedEntity::Kind::Parameter, .place = at});
+        /* (/1 Note: a pointer to a cv-qualified object can be deleted) */
+        Expression unqualified = new (context) ConversionExpression(
+            at, *pointer, context.pointer_to(object.unqualified()),
+            ConversionKind::Qualification, WrittenCast::Implicit);
+        auto converted = initialization.copy_initialize(parameter, unqualified);
+        if (!converted)
+            return converted.failure();
+        pointer = *converted;
+    }
     return new (context) DeleteNode(at, *pointer, form, *function);
 }
 

@@ -1,0 +1,35 @@
+/*
+ * linkage.h: [basic.link] what a declaration's type says of its linkage, and
+ * [basic.def.odr]/10: the entities used here that only this translation unit
+ * can define.
+ */
+#pragma once
+
+#include "../../context/context.h"
+
+namespace cplusplus::sema2
+{
+
+class LinkageRules
+{
+  public:
+    explicit LinkageRules(Context &context) : context(context)
+    {
+    }
+    /* [basic.link]/4: a function type naming an unnamed class or
+       enumeration, or a closure type no other translation unit has */
+    static bool has_unnamed_type(Type returns, ParameterList parameters);
+    /* a function of a type without linkage, not declared static, was first
+       declared */
+    void declared(Function function);
+    /* `used` is odr-used at `at` */
+    void use(Declaration used, Location at);
+    /* the end of the translation unit: every one used is defined */
+    void check_used();
+
+  private:
+    void undefined(Declaration entity, Location at, bool without_linkage);
+    Context &context;
+};
+
+} // namespace cplusplus::sema2

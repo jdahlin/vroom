@@ -560,10 +560,6 @@ Checked DeclarationRules::bind_tuple(Variable e, Type type,
                                      const VariableSpecifics &specifics,
                                      const ScratchFrame<BoundName> &names)
 {
-    if (specifics.duration == StorageDuration::Static)
-        return context.not_yet(e.where(), "dcl.struct.bind",
-                               "a tuple-like type of static storage "
-                               "duration");
     /* (each element is its own type's) */
     Failures failed;
     for (uint32_t i = 0; i < names.size(); i++)
@@ -605,7 +601,10 @@ Checked DeclarationRules::bind_tuple_element(Variable e, Type type,
     auto initializer = tuple_get(object, i);
     if (!initializer)
         return initializer.failure();
-    Type held = context.reference_to(*element, initializer->is_lvalue());
+    /* ([impl.clang], CWG3135: a prvalue initializes a variable of type Ti) */
+    Type held = *element;
+    if (!initializer->is_prvalue())
+        held = context.reference_to(*element, initializer->is_lvalue());
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .place = at});
     auto value = initialization.copy_initialize(held, *initializer);

@@ -434,7 +434,8 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                 context.location(identifier), *variable);
             !checked)
             return checked.failure();
-        if (Checked defined = TemplateRules(context).variable_named(*variable);
+        if (Checked defined = TemplateRules(context).variable_named(
+                *variable, context.location(identifier));
             !defined)
             return defined.failure();
         auto value =

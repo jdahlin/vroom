@@ -452,6 +452,13 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
             if (!qualified_declarator) {
                 if (SyntaxElement own = extra_qualification(d))
                     return declarator(own, specified, composed);
+                /* [dcl.meaning]/1 (clang's words) */
+                if (SyntaxElement member = d.identifier();
+                    member && context.scope().kind() == ScopeKind::Class)
+                    return context.ill_formed(d, "dcl.meaning",
+                                              "non-friend class member '{}' "
+                                              "cannot have a qualified name",
+                                              context.name(member));
                 return context.not_yet(d, "dcl.meaning", "a qualified name");
             }
             SyntaxElement id = d.identifier();

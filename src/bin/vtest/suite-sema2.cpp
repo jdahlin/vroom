@@ -266,7 +266,8 @@ void run_one(Run &r)
         if (!error)
             if (char *note = strstr(line, ": note: while checking "))
                 if (strstr(note, " requested here") ||
-                    strstr(note, " required here"))
+                    strstr(note, " required here") ||
+                    strstr(note, " for virtual destructor"))
                     error = note;
         /* (and the use of a defaulted comparison, of its definition's: clang
            prints it with the definition's first diagnostic, which may be a

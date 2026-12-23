@@ -201,6 +201,10 @@ Checked LambdaRules::operator_constraints(
     if (declared && declared.requires_clause()) {
         /* [dcl.decl]/4: "The optional requires-clause ... shall be present
            only if the declarator declares a templated function" */
+        if (parameters.empty() && !context.scope().is_templated())
+            return context.ill_formed(declared.requires_clause(), "dcl.decl",
+                                      "non-templated function cannot have a "
+                                      "requires clause");
         if (parameters.empty())
             return context.not_yet(declared.requires_clause(), "dcl.decl",
                                    "a requires-clause of a lambda that is not "

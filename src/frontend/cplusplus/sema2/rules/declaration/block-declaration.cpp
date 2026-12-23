@@ -13,6 +13,7 @@
  * namespace.  However such a declaration does not introduce the member name
  * in its namespace scope."
  */
+#include "../basic/linkage.h"
 #include "declarations.h"
 #include "../basic/name-lookup.h"
 
@@ -117,19 +118,21 @@ DeclarationRules::block_function(const DeclaratorMeaning &meaning, Type returns,
             return context.not_yet(id, "dcl.fct.default",
                                    "a default argument of a block-scope "
                                    "function declaration");
-    if (Checked named = named_types(id, returns, parameters); !named)
-        return named.failure();
     Scope target = innermost_namespace(context.scope());
     Name name = declared_name(meaning);
     Optional<Function> earlier = earlier_function(target, name, parameters);
-    if (!earlier)
+    bool first = !earlier;
+    if (first)
         earlier = context.declare_hidden_function(
             target, context.location(id), name, returns, meaning.parameters,
             specifiers.constexpr_.kind);
-    else if (Checked same = redeclares(id, *earlier, returns, parameters,
-                                       specifiers.constexpr_.kind);
-             !same)
-        return same.failure();
+    if (first)
+        LinkageRules(context).declared(*earlier);
+    if (!first)
+        if (Checked same = redeclares(id, *earlier, returns, parameters,
+                                      specifiers.constexpr_.kind);
+            !same)
+            return same.failure();
     if (Checked introduced =
             block_name(context, context.location(id), *earlier);
         !introduced)

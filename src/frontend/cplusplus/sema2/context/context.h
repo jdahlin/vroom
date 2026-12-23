@@ -643,6 +643,15 @@ class Context : public Diagnostics
         uint32_t within = 0;
     };
     OwnedArray<UsedInstantiation> used_instantiations;
+    /* [basic.def.odr]/10: the functions and variables used before a
+       definition, and the functions whose type has no linkage
+       (rules/basic/linkage.cpp) */
+    struct UndefinedUse {
+        DeclarationIndex entity;
+        Location at;
+    };
+    OwnedArray<UndefinedUse> undefined_uses;
+    OwnedArray<DeclarationIndex> without_linkage;
     /* ... of the entry being defined */
     uint32_t defining_use = 0;
     /* [class.compare.default]: what the definition of a defaulted
@@ -1077,6 +1086,11 @@ class Context : public Diagnostics
        `entities`: they are numbered, not their declarations */
     uint32_t local_number(Declaration local, bool entities) const;
     /* ... among those a symbol names, in the order they are asked for */
+    /* [abi:mangle.name], [impl.clang]: the name a symbol gives `entity`: the
+       binding's for the variable that holds its element */
+    static bool is_bound_variable(Declaration entity);
+    static Name symbol_name(Declaration entity);
+    static bool same_symbol_name(Declaration left, Declaration right);
     uint32_t local_unit_number(Declaration local) const;
     /* ... `local` is declared again */
     void declared_again(Class local)

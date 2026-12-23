@@ -14,6 +14,7 @@
  * instantiation is analysed in the template's own scope, not the
  * user's.
  */
+#include "../basic/linkage.h"
 #include "../class/class-completion.h"
 #include "../expression/source-location.h"
 #include "../basic/allocation-functions.h"
@@ -172,6 +173,7 @@ Checked TemplateRules::use(Function used, Location at)
        instantiation of it does; a return type to deduce is needed in it) */
     if (context.scope().is_templated() && !used.has_undeduced_return())
         return done;
+    LinkageRules(context).use(used, at);
     Context::UsedInstantiation use{.function = used.index(),
                                    .depth = context.instantiation_depth,
                                    .at = at};
@@ -640,8 +642,9 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
     return done;
 }
 
-Checked TemplateRules::variable_named(Variable named)
+Checked TemplateRules::variable_named(Variable named, Location at)
 {
+    LinkageRules(context).use(named, at);
     if (!named.instantiated_from() || named.is_defined())
         return done;
     bool unused =

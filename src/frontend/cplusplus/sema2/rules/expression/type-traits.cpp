@@ -366,8 +366,8 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
             continue;
         SyntaxElement id = syntax::trait_argument_type_id(argument[i]);
         if (!id) {
-            failures.add(context.not_yet(argument[i], "ext:clang_type_traits",
-                                         "a type trait of an expression"));
+            failures.add(context.ill_formed(
+                argument[i], "ext:clang_type_traits", "expected a type"));
             continue;
         }
         auto type = declarations.type_id(id);

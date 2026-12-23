@@ -578,7 +578,8 @@ ExpressionRules::member_expression(const MemberLookup &member)
             return variable.failure();
         named = Expression(new (context) VariableName(member.place, *variable));
     } else if (auto variable = member.found.first()->as_variable()) {
-        if (Checked defined = TemplateRules(context).variable_named(*variable);
+        if (Checked defined =
+                TemplateRules(context).variable_named(*variable, member.place);
             !defined)
             return defined.failure();
         named = Expression(new (context) VariableName(member.place, *variable));

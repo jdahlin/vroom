@@ -92,14 +92,8 @@ bool Mangler::is_exempt(Declaration entity) const
         variable && variable->specialization())
         return false;
     /* (a structured binding declaration's variable has no name) */
-    if (auto variable = entity.as_variable();
-        variable && !variable->binding()) {
-        auto after = entity.scope().members_after(entity);
-        if (!(after.begin() == after.end()))
-            if (auto next = (*after.begin()).as_variable();
-                next && next->binding())
-                return false;
-    }
+    if (Context::is_bound_variable(entity))
+        return false;
     /* ([impl.clang]: a variable with abi tags is mangled) */
     return entity.scope().is_global() && !entity.declared_internal() &&
            tags_of(entity).names.empty();
@@ -238,7 +232,8 @@ void Mangler::symbol(Declaration entity)
     }
     if (is_exempt(entity)) {
         size_t length = 0;
-        const char *identifier = context.spelling(entity.name(), &length);
+        const char *identifier =
+            context.spelling(Context::symbol_name(entity), &length);
         common::buffer_append(out, identifier, length);
         return;
     }
@@ -1789,6 +1784,10 @@ void Mangler::unqualified_name_without_tags(Declaration entity)
             internal = pattern->declared_internal();
     if (internal && !entity.scope().in_unnamed_namespace())
         names_unit_local = true;
+    /* ([impl.clang]: one internal by its type alone is not named so) */
+    if (internal && entity.as_function())
+        for (DeclarationIndex one : context.without_linkage)
+            internal = internal && !(one == entity.index());
     if (entity.name().is_allocation()) {
         writer.write(allocation_name(entity.name()));
         return;
@@ -1820,10 +1819,13 @@ void Mangler::unqualified_name_without_tags(Declaration entity)
     /* [abi:mangle.name]: "<unqualified-name> ::= DC <source-name>+ E", the
        variable of a structured binding declaration: its bindings' names,
        declared after it */
-    if (entity.as_variable() && !entity.as_variable()->binding()) {
+    if (entity.as_variable() && !entity.as_variable()->binding() &&
+        !entity.as_variable()->held_binding()) {
         bool bindings = false;
         for (Declaration next : entity.scope().members_after(entity)) {
             auto variable = next.as_variable();
+            if (variable && variable->held_binding())
+                continue;
             if (!variable || !variable->binding())
                 break;
             if (!bindings)
@@ -1860,7 +1862,7 @@ void Mangler::unqualified_name_without_tags(Declaration entity)
                         "an unnamed class or enumeration in a mangled name");
         return;
     }
-    source_name(entity.name());
+    source_name(Context::symbol_name(entity));
 }
 
 /* the <type> of a conversion function's name; of a template's specialization

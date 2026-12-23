@@ -179,6 +179,8 @@ void DeclarationRules::templated_declaration(
     syntax::Declaration(declaration)
         .visit(Overloaded{
             [&](syntax::Declaration d) {
+                if (context.after_syntax_errors && syntax::in_error(d))
+                    return;
                 context.not_yet(d, syntax_kind_subclause(d.kind()),
                                 syntax_kind_name(d.kind()));
             },

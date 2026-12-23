@@ -3,6 +3,7 @@
  * classes and functions, and [namespace.memdef]/3's functions a friend
  * declaration first declares.
  */
+#include "../basic/linkage.h"
 #include "../declaration/declarations.h"
 #include "../basic/name-lookup.h"
 #include "access.h"
@@ -527,8 +528,6 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
                                   "qualifier",
                                   meaning.parameters.object_qualifiers());
     ParameterList parameters = context.parameter_list(meaning.parameters);
-    if (Checked named = named_types(id, meaning.type, parameters); !named)
-        return named.failure();
     Name name = declared_name(meaning);
     if (name.is_allocation())
         return context.not_yet(id, "class.free",
@@ -582,6 +581,7 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
     Function declared = context.declare_hidden_function(
         target, context.location(id), name, meaning.type, meaning.parameters,
         flags.constexpr_.kind);
+    LinkageRules(context).declared(declared);
     bind_default_arguments(declared, meaning.parameters);
     context.befriend(befriending, declared);
     return declared;

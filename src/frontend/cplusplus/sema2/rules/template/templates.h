@@ -278,7 +278,7 @@ class TemplateRules
     /* a variable's name in an expression: [temp.inst]/3, its definition is
        instantiated when it is used so as to require it (odr-used, a
        constant's, or for the bound of its type) */
-    Checked variable_named(Variable named);
+    Checked variable_named(Variable named, Location at);
     /* [except.spec]/13, [temp.inst]/15: the exception specification of
        `used` is needed: a specialization's is instantiated, once */
     Checked exception_needed(Function used);

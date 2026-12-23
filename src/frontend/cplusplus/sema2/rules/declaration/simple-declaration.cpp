@@ -7,6 +7,7 @@
  *         attribute-specifier-seq decl-specifier-seq init-declarator-list ;
  *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ] initializer ;
  */
+#include "../basic/linkage.h"
 #include "x86-header-functions.h"
 #include "../expression/constant-expression.h"
 #include "../class/abstract-classes.h"
@@ -310,14 +311,17 @@ static Checked declare_typedef_name(Context &context, SyntaxElement id,
         /* [dcl.typedef]/9: "If the typedef declaration defines an unnamed
            class or enumeration, the first typedef-name declared by the
            declaration to be that type is used to denote the type for
-           linkage purposes only" (and clang names it so in messages) */
+           linkage purposes only" (and clang names it so in messages): of
+           its own type, no const one, and a closure type is no class the
+           typedef declaration defines */
         if (auto enumeration = type.as_enumeration();
             enumeration && enumeration->name() == Name(0) &&
+            type == type.unqualified() &&
             enumeration->scope() == context.scope())
             context.name_for_linkage(*enumeration, name);
-        if (auto class_ = type.as_class(); class_ &&
-                                           class_->name() == Name(0) &&
-                                           class_->scope() == context.scope())
+        if (auto class_ = type.as_class();
+            class_ && class_->name() == Name(0) && !class_->is_closure() &&
+            type == type.unqualified() && class_->scope() == context.scope())
             context.name_for_linkage(*class_, name);
         context.declare_type_alias(context.location(id), name, type)
             .add_symbol_attributes(context, aliased(alias));
@@ -894,8 +898,6 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
                 main.check_parameters(context.location(id), parameters);
             !checked)
             return checked.failure();
-    if (Checked named = named_types(id, returns, parameters); !named)
-        return named.failure();
     Name name = declared_name(meaning);
     if (name.is_allocation() && !member)
         if (Checked checked = AllocationRules(context).declaration(
@@ -1050,6 +1052,8 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
     Function declared = context.declare_function(
         context.location(id), name, returns, meaning.parameters, is_main,
         constexpr_.kind, static_);
+    if (!static_)
+        LinkageRules(context).declared(declared);
     AllocationRules(context).recognize(declared);
     if (context.c_linkage()) {
         size_t length = 0;
@@ -1130,45 +1134,6 @@ static Checked merge_default_arguments(Context &context, Function function,
     }
     if (failed)
         return failed.failed();
-    return done;
-}
-
-/* an unnamed class or enumeration that no typedef names for linkage, of
-   a type (through pointers and references) */
-static bool unnamed_type(Type type)
-{
-    while (true) {
-        if (auto pointer = type.as_pointer()) {
-            type = pointer->pointee();
-            continue;
-        }
-        if (auto reference = type.as_reference()) {
-            type = reference->referred();
-            continue;
-        }
-        break;
-    }
-    if (auto enumeration = type.as_enumeration())
-        return enumeration->name() == Name(0);
-    if (auto class_ = type.as_class())
-        return class_->name() == Name(0);
-    return false;
-}
-
-/* [basic.link]/4: an unnamed class or enumeration has linkage only through a
-   typedef-name or an enumerator for linkage purposes; a function of one
-   that has neither clang gives internal linkage and a symbol of its own
-   (`_Z1f3$_0`, [impl.clang]): refused */
-Checked DeclarationRules::named_types(SyntaxElement id, Type returns,
-                                      ParameterList parameters)
-{
-    bool unnamed = unnamed_type(returns);
-    for (Parameter parameter : parameters)
-        unnamed = unnamed || unnamed_type(parameter.type);
-    if (unnamed)
-        return context.not_yet(id, "basic.link",
-                               "a function of an unnamed class or enumeration "
-                               "type");
     return done;
 }
 

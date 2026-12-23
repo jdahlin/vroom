@@ -118,6 +118,7 @@ subclauses or rejected in its rules, and `sema2-run` passes at `-O0` and
 | 2026-12-23, with R1-R20 (the remaining programs) | | 3,429 of 3,429 | 0 | 660 of 1,017 | 2,391 |
 | 2026-12-23, with module units | | | | 689 of 1,017 | 2,104 |
 | 2026-12-23, with defaulted comparisons | | | | 699 of 1,017 | 2,046 |
+| 2026-12-23, with undefined used entities, static tuple bindings | | | | 712 of 1,017 | 1,940 |
 
 Module units (`rules/module/export-declaration.cpp`): the parser recognizes
 the module-keyword and import-keyword, and sema2 has the rules of

@@ -37,21 +37,6 @@ static bool inherits_constructors(Context &context, NestedNameSpecifier written,
     return last && last.is_identifier() && context.name(last) == name;
 }
 
-/* [class.free]: a destroying operator delete, its second parameter
-   std::destroying_delete_t */
-static bool destroying_delete(Context &context, Declaration target)
-{
-    auto f = target.as_function();
-    auto destroying = allocation_types(context).destroying;
-    if (!f || !destroying)
-        return false;
-    uint32_t at = 0;
-    for (Parameter parameter : f->parameters())
-        if (at++ == 1)
-            return parameter.type.unqualified() == *destroying;
-    return false;
-}
-
 /* clang: "using declaration refers into 'B::', which is not a base class of
    'D'" */
 static Checked is_base(Context &context, Location at, Class of, Class base)
@@ -444,12 +429,6 @@ Checked DeclarationRules::introduce_members(Location at, Class base, Name name,
         }
         if (hidden)
             continue;
-        /* (the conversion a delete expression makes of its operand to the
-           destroying function's parameter is not checked for access) */
-        if (name.is_deallocation() && destroying_delete(context, target))
-            return context.not_yet(at, "namespace.udecl",
-                                   "a using-declaration of a destroying "
-                                   "operator delete");
         auto introduced = introduce(at, target);
         if (!introduced)
             return introduced.failure();
