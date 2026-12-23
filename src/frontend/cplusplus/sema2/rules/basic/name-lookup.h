@@ -58,6 +58,10 @@ class NameLookup
     {
         horizon = limit;
     }
+    /* [namespace.def]/7: the namespaces of `region`'s inline namespace
+       set, itself among them, that declare `name` (a using-declaration
+       declares no member) */
+    void declaring(Scope region, Name name, ScratchFrame<Scope> &out);
     /* [namespace.def]/7: the declarations of this name in `region` and its
        inline namespace set */
     Analysed<LookupResult> in_scope(Scope region, Name name, Location at);

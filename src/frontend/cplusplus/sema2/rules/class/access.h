@@ -157,6 +157,10 @@ class AccessRules
        object of P or of a class derived from it, [class.protected]/1) */
     bool granted(const Site &r, MemberAccess access, Class n,
                  Optional<Class> object) const;
+    /* [class.access.base]/5.4: `member`, an enumerator a base of `naming`
+       declares for itself, accessible through a base */
+    bool inherited_accessible(Declaration member, Class naming);
+
     /* [class.access.base]/5: `member` named in `naming` is accessible */
     bool named_accessible(const Site &r, Declaration member, Class naming,
                           Optional<Class> object) const;

@@ -331,10 +331,36 @@ Declaration AccessRules::introduced(Class naming, Declaration member)
     if (!looked_up)
         return member;
     LookupResult found = looked_up->found;
+    /* (of an enumerator the class has twice, the last declaration's
+       access, [impl.clang]) */
+    Declaration last = member;
     for (auto it = found.begin(); it != found.end(); ++it)
-        if (it.entry().is_using() && *it == target)
-            return it.entry().introduction();
-    return member;
+        if (it.entry().is_using() && *it == target) {
+            last = it.entry().introduction();
+            if (!member.as_enumerator())
+                break;
+        }
+    return last;
+}
+
+bool AccessRules::inherited_accessible(Declaration member, Class naming)
+{
+    uint32_t through = 0;
+    for (BaseClass edge : naming.bases()) {
+        if (!granted(here(), edge.access, naming, Optional<Class>()))
+            continue;
+        auto looked_up = MemberLookupRules(context).lookup(
+            edge.base, member.name(), member.where());
+        if (!looked_up)
+            continue;
+        auto first = looked_up->found.first();
+        through += static_cast<uint32_t>(
+            first && *first == member &&
+            (named_accessible(here(), introduced(edge.base, member), edge.base,
+                              Optional<Class>()) ||
+             inherited_accessible(member, edge.base)));
+    }
+    return through != 0;
 }
 
 Checked AccessRules::nameable(Location at, Declaration member, Class naming)
@@ -403,6 +429,8 @@ Checked AccessRules::accessible(Location at, Declaration member, Class naming)
     if (member.as_data_member() || (called && called->object_class()))
         object = naming;
     if (named_accessible(here(), declaration, naming, object))
+        return done;
+    if (member.as_enumerator() && inherited_accessible(member, naming))
         return done;
     if (context.defer_access) {
         context.deferred_access.append(

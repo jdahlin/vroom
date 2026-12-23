@@ -1686,8 +1686,14 @@ void DeclarationRules::class_template(
         [&](ElaboratedClassSpecifier s) {
             /* [temp.class.spec]/1: a partial specialization declared alone */
             if (SimpleTemplateId id = s.simple_template_id();
-                id && !s.nested_name_specifier() &&
-                !s.attribute_specifier_seq()) {
+                id && !s.attribute_specifier_seq()) {
+                /* /4: by a qualified name, in the template's region and
+                   with its parameters */
+                if (s.nested_name_specifier()) {
+                    qualified_partial_declaration(s, id, parameters,
+                                                  constraints);
+                    return;
+                }
                 auto of = specialized_template(id, DeclarationKind::Class);
                 if (of)
                     (void)partial_specialization(*of, id, parameters,
@@ -1767,6 +1773,34 @@ void DeclarationRules::qualified_class_template(
                                    constraints, true);
     if (declared)
         (void)class_specifier(written, *declared);
+}
+
+void DeclarationRules::qualified_partial_declaration(
+    ElaboratedClassSpecifier written, SimpleTemplateId id,
+    const ScratchFrame<TemplateParameter> &parameters,
+    const TemplateConstraints &constraints)
+{
+    DeferredAccessCheck access(context);
+    Restore<Optional<Declaration>> member(context.nesting.member_defined,
+                                          context.nesting.member_defined);
+    auto region = member_region(written.nested_name_specifier());
+    if (!region)
+        return;
+    auto own = own_head(*region, written);
+    if (!own)
+        return;
+    if (!*own || region->kind() != QualifiedRegion::Kind::Namespace) {
+        context.not_yet(written, "temp.class.spec",
+                        "a partial specialization of a member template "
+                        "declared by a qualified name");
+        return;
+    }
+    context.access_from = region->members();
+    access.collected();
+    EnteredScope in_head(context, head_scope(region->members()));
+    auto of = specialized_template(id, DeclarationKind::Class);
+    if (of)
+        (void)partial_specialization(*of, id, parameters, constraints);
 }
 
 /* [temp.pre]/2: a function template's definition */
@@ -2142,11 +2176,10 @@ Analysed<Template> DeclarationRules::function_template_named(
         Declaration d = *it;
         /* [basic.scope.declarative]/4: "they shall all refer to the same
            entity, or all refer to functions and function templates" (a
-           class of the name is hidden by them: not analysed yet) */
+           class or enumeration of the name is hidden by them,
+           [basic.scope.hiding]/2) */
         if (d.as_class() || d.as_enumeration())
-            return context.not_yet(id, "basic.scope.hiding",
-                                   "a function template of a class's or "
-                                   "enumeration's name");
+            continue;
         auto t = d.as_template();
         if (d.as_base_using())
             continue;

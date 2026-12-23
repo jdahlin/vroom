@@ -710,6 +710,8 @@ class ExpressionRules
                                                           WrittenCast kinds,
                                                           Expression operand,
                                                           ReferenceType to);
+    Analysed<Class> enumerator_class(Enumeration e, QualifiedRegion region,
+                                     Expression object, SyntaxElement id);
     /* [expr.call] */
     Analysed<Expression> function_call(PostfixOperationCall written);
     Expression

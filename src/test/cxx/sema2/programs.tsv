@@ -217,14 +217,14 @@ basic.lookup.argdep-ignores-class-template	compiles
 basic.lookup.argdep-initializer-list-template	compiles
 basic.lookup.argdep-overloads-beside-template	compiles
 basic.lookup.argdep.sfinae-not-found	compiles
-basic.lookup.classref-qualifier-found-in-object-class	not-yet	class.qual
+basic.lookup.classref-qualifier-found-in-object-class	compiles
 basic.lookup.elab-mem-initializer	compiles
 basic.lookup.qual.enumeration-through-alias	compiles
 basic.scope.enum-member-enumerator-in-member-body	compiles
 basic.scope.hiding-by-using-enumerator	compiles
-basic.scope.hiding-class-then-function-template	not-yet	basic.scope.hiding
+basic.scope.hiding-class-then-function-template	compiles
 basic.scope.hiding-enum-after-data-member	compiles
-basic.scope.hiding-enum-beside-function-template	not-yet	basic.scope.hiding
+basic.scope.hiding-enum-beside-function-template	compiles
 basic.scope.hiding-enumerator-hides-nested-class	compiles
 basic.scope.hiding-using-enum-hides-class	compiles
 basic.scope.hiding-using-enum-redeclared-enumeration	compiles
@@ -1447,7 +1447,7 @@ guide-noexcept-and-lambda-requires	compiles
 harfbuzz-operators	compiles
 harfbuzz-shapes	compiles
 has-trivial-constructor-pair-like	compiles
-hidden-class-forward-declaration	not-yet	dcl.type.elab
+hidden-class-forward-declaration	compiles
 hiding-and-elaborated	compiles
 hold-names-template-declarator	compiles
 horizon-first-template	compiles
@@ -1509,7 +1509,7 @@ is-pod-constructor-template	compiles
 is-trivial-template-ctor	compiles
 is-trivially-copyable-special-members	compiles
 isfpclass	compiles
-kept-tokens-declarations	not-yet	expr.prim.id.unqual
+kept-tokens-declarations	compiles
 labels-as-values	compiles
 lambda-bound-to-reference	compiles
 lambda-c-variadic-immediate-call	compiles
@@ -1767,10 +1767,10 @@ namespace-udecl-function-after-using	compiles
 namespace.memdef-friend-template-id	compiles
 namespace.qual-operator-function-call	not-yet	abi:expressions
 namespace.qual-using-directive-search	compiles
-namespace.udecl-again-and-hidden	not-yet	namespace.udecl
+namespace.udecl-again-and-hidden	compiles
 namespace.udecl-base-assignment-from-derived-of-base	compiles
 namespace.udecl-base-implicit-assignment	compiles
-namespace.udecl-enumerator-access-binding	not-yet	namespace.udecl
+namespace.udecl-enumerator-access-binding	compiles
 namespace.udecl-functions-of-several-bases	compiles
 namespace.udecl-inherited-constructor-access	compiles
 namespace.udecl-inherited-constructor-later-defaults	compiles
@@ -2020,7 +2020,7 @@ old-tn-member-templates	compiles
 old-ttp-patterns-vdtor	compiles
 old-typedef-unnamed-linkage	compiles
 old-union-converting-assign	compiles
-old-using-operator	not-yet	namespace.udecl
+old-using-operator	compiles
 old-value-init-braces	compiles
 old-value-init-scalars	compiles
 old-value-init	compiles
@@ -2029,7 +2029,7 @@ old-varargs	compiles
 old-variable-length-array	compiles
 old-virtual	compiles
 old-void-expression	compiles
-opaque-enum	not-yet	dcl.enum
+opaque-enum	compiles
 oper-reversed-pack-template-order	compiles
 oper-reversed-template-order	compiles
 operator-after-template-not-candidate	compiles
@@ -2223,7 +2223,7 @@ partial-specialization-noexcept-parameter-mismatch	compiles
 partial-specialization-outofline-ctor	compiles
 partial-specialization-pack-position	compiles
 partial-specialization-parameter-of-another-type	compiles
-partial-specialization-qualified-declaration	not-yet	dcl.type.elab
+partial-specialization-qualified-declaration	compiles
 partial-specialization-subsumption	compiles
 partial-specialization-type-constraint	compiles
 partial-specialization-typed-parameter	compiles
@@ -2256,7 +2256,7 @@ qualified-call-several-namespaces	compiles
 qualified-global-builtin	compiles
 qualified-member-template-call	compiles
 qualified-member-template-dependent-base	compiles
-qualified-names	not-yet	dcl.meaning
+qualified-names	compiles
 qualified-nonstatic-only-set-in-sfinae	compiles
 qualified-operator-id	compiles
 qualified-overload-set-nested-inline	compiles
@@ -3178,11 +3178,11 @@ using-declaration-variable-hides-class	compiles
 using-dependent-base-member-template	compiles
 using-directive-after-template	compiles
 using-directive-function-address	compiles
-using-enum-access-of-the-declaration	not-yet	namespace.udecl
+using-enum-access-of-the-declaration	compiles
 using-enum-alias-template-access	compiles
 using-enum-in-class	compiles
 using-enum-in-template-not-dependent	compiles
-using-enum-mixed-using-declarations	not-yet	namespace.udecl
+using-enum-mixed-using-declarations	compiles
 using-enum-protected-enumerators	compiles
 using-enum-qualified-names-in-template	compiles
 using-enumerator-public-reexport-at-namespace	compiles

@@ -137,6 +137,19 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
     return LookupResult();
 }
 
+void NameLookup::declaring(Scope region, Name name, ScratchFrame<Scope> &out)
+{
+    LookupResult here = context.lookup_in(region, name);
+    for (auto it = here.begin(); it != here.end(); ++it)
+        if (!it.entry().is_using()) {
+            out.append(region);
+            break;
+        }
+    for (auto inner = region.first_inline_namespace(); inner;
+         inner = inner->next_inline())
+        declaring(inner->members(), name, out);
+}
+
 Optional<uint32_t> NameLookup::refused(Scope region, Name name) const
 {
     if (auto origin = context.refused(region, name))

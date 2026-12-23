@@ -34,7 +34,7 @@ Optional<Declaration> QualifiedRegion::lookup(Name name) const
 
 /* [namespace.qual]/2, by NameLookup */
 Analysed<LookupResult> QualifiedNameRules::lookup(QualifiedRegion region,
-                                                  Name name, SyntaxElement at,
+                                                  Name name, Location at,
                                                   LookupFor which)
 {
     NameLookup names(context, which);

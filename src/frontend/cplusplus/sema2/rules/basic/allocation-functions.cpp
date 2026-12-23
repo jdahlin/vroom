@@ -244,8 +244,10 @@ Analysed<Function> AllocationRules::selected(Deallocated of, Location at)
                      Declaration(*chosen));
         return failed;
     }
+    /* (named in the class looked in: a using-declaration's access) */
     if (found->in_class)
-        if (Checked checked = AccessRules(context).accessible(at, *chosen);
+        if (Checked checked =
+                AccessRules(context).accessible(at, *chosen, *of.of);
             !checked)
             return checked.failure();
     return *chosen;

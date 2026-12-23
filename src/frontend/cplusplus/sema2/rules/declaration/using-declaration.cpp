@@ -10,8 +10,8 @@
  * introduces a set of declarations into the declarative region in which
  * the using-declaration appears."  The old analysis's rules
  * (sema/declaration/using-declaration.cpp) come across here for a
- * namespace's or a block's members; a class's (a base's members,
- * inheriting constructors) are not analysed yet.
+ * namespace's or a block's members; a class's are
+ * rules/class/member-using.cpp.
  */
 
 #include "declarations.h"
@@ -76,14 +76,16 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
 {
     SyntaxElement id = written.identifier();
     if (!id)
-        if (SyntaxElement other = written.unqualified_id();
-            other && OperatorFunctionId::accepts(other.kind()) &&
-            syntax::operator_function_operator(OperatorFunctionId(other)))
-            id = other;
-    if (!id)
-        return context.not_yet(written, "namespace.udecl",
-                               "a using-declarator of an operator, "
-                               "conversion or template-id");
+        id = written.unqualified_id();
+    /* [namespace.udecl]/7: a conversion function is a class member */
+    if (id && syntax::conversion_declarator_id(id))
+        return context.ill_formed(id, "namespace.udecl",
+                                  "using declaration cannot refer to class "
+                                  "member");
+    if (!id ||
+        (!id.is_identifier() && !OperatorFunctionId::accepts(id.kind()) &&
+         !LiteralOperatorId::accepts(id.kind())))
+        return template_id_named(written);
     auto region =
         nested_name_specifier(context, written.nested_name_specifier());
     if (!region)
@@ -164,6 +166,13 @@ Checked DeclarationRules::using_declarator(UsingDeclarator written,
     return done;
 }
 
+Failed DeclarationRules::template_id_named(UsingDeclarator written)
+{
+    return context.ill_formed(written, "namespace.udecl",
+                              "using declaration cannot refer to a template "
+                              "specialization");
+}
+
 /* [namespace.udecl]/1: `target` introduced in the current scope */
 Analysed<Optional<Declaration>> DeclarationRules::introduce(Location id,
                                                             Declaration target)
@@ -200,6 +209,12 @@ Analysed<Optional<Declaration>> DeclarationRules::introduce(Location id,
             continue;
         auto function = target.as_function();
         auto other = earlier.as_function();
+        /* two using-declarations of a namespace or block may introduce
+           functions of one signature: a call of them is ambiguous */
+        bool in_class =
+            context.scope().owner() && context.scope().owner()->as_class();
+        if (entry.entry().is_using() && !in_class && function && other)
+            continue;
         /* [namespace.udecl]/14: functions of other parameter-type-lists
            overload one another */
         if (function && other &&

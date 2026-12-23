@@ -7,6 +7,7 @@
  */
 #include "../../context/specializations.h"
 #include "../basic/qualified-lookup.h"
+#include "../basic/usual-deallocation.h"
 #include "../declaration/declarations.h"
 #include "../template/templates.h"
 #include "access.h"
@@ -36,12 +37,19 @@ static bool inherits_constructors(Context &context, NestedNameSpecifier written,
     return last && last.is_identifier() && context.name(last) == name;
 }
 
-/* an operator-function-id with a name of its own (new and delete have none
-   yet) */
-static bool operator_named(SyntaxElement id)
+/* [class.free]: a destroying operator delete, its second parameter
+   std::destroying_delete_t */
+static bool destroying_delete(Context &context, Declaration target)
 {
-    return !id.is_token() && OperatorFunctionId::accepts(id.kind()) &&
-           syntax::operator_function_operator(OperatorFunctionId(id));
+    auto f = target.as_function();
+    auto destroying = allocation_types(context).destroying;
+    if (!f || !destroying)
+        return false;
+    uint32_t at = 0;
+    for (Parameter parameter : f->parameters())
+        if (at++ == 1)
+            return parameter.type.unqualified() == *destroying;
+    return false;
 }
 
 /* clang: "using declaration refers into 'B::', which is not a base class of
@@ -100,9 +108,10 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
     if (!id)
         id = written.unqualified_id();
     ConversionFunctionId conversion = syntax::conversion_declarator_id(id);
-    if (!id || (!id.is_identifier() && !operator_named(id) && !conversion))
-        return context.not_yet(written, "namespace.udecl",
-                               "a using-declarator of an allocation function");
+    if (!id || (!id.is_identifier() && !conversion &&
+                !OperatorFunctionId::accepts(id.kind()) &&
+                !LiteralOperatorId::accepts(id.kind())))
+        return template_id_named(written);
     Optional<Type> converts_to;
     if (conversion) {
         auto type = conversion_type(conversion);
@@ -132,26 +141,52 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
                                   "using declaration contains unexpanded "
                                   "parameter pack");
     Optional<Class> base;
+    bool constructors = false;
     if (!named->dependent) {
-        if (auto owner = named->region->owner())
+        auto owner = named->region->owner();
+        if (owner)
             base = owner->as_class();
+        constructors = inherits_constructors(context, nested, name, base);
         /* [namespace.udecl]/3: "In a using-declaration used as a
            member-declaration, each using-declarator shall either name an
            enumerator or have a nested-name-specifier naming a base class of
-           the class being defined." (an enumerator's: not analysed yet) */
-        bool enumerator = false;
-        if (!base) {
+           the class being defined." */
+        if (!constructors && !conversion && !(base && of.derives_from(*base))) {
             auto found =
                 QualifiedNameRules(context).lookup(*named->region, name, id);
             if (!found)
                 return found.failure();
-            for (Declaration d : *found)
-                enumerator = enumerator || d.as_enumerator();
+            if (found->empty() && !base &&
+                named->region->kind() == QualifiedRegion::Kind::Enumeration)
+                return not_found_in(context, id, *named->region, "member");
+            auto first = found->first();
+            /* (a name of a class or enumeration that the enumerator hides
+               is introduced with it: none is a member here) */
+            bool hides_type = false;
+            if (first && first->as_enumerator() &&
+                named->region->kind() != QualifiedRegion::Kind::Enumeration) {
+                auto types = QualifiedNameRules(context).lookup(
+                    *named->region, name, id, LookupFor::Type);
+                if (!types)
+                    return types.failure();
+                hides_type = !types->empty() && !(*types->first() == *first);
+            }
+            if (first && first->as_enumerator() && !hides_type) {
+                if (typename_)
+                    return context.ill_formed(at, "namespace.udecl",
+                                              "'typename' keyword used on a "
+                                              "non-type");
+                if (Checked checked =
+                        AccessRules(context).accessible_found(at, *found);
+                    !checked)
+                    return checked;
+                Optional<DeclarationIndex> qualified_by;
+                if (owner)
+                    qualified_by = owner->index();
+                return member_enumerator_declarator(at, *first->as_enumerator(),
+                                                    qualified_by, access);
+            }
         }
-        if (enumerator)
-            return context.not_yet(nested, "namespace.udecl",
-                                   "a member using-declaration of an "
-                                   "enumerator");
         if (!base)
             return context.ill_formed(qualifier_at, "namespace.udecl",
                                       "using declaration in class refers into "
@@ -159,9 +194,9 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
     }
     BaseUsing kept{.qualifier = Type::of_class(of),
                    .typename_ = typename_,
-                   .constructors =
-                       inherits_constructors(context, nested, name, base)};
+                   .constructors = constructors};
     if (named->dependent) {
+        kept.constructors = inherits_constructors(context, nested, name, base);
         kept.qualifier = *named->dependent;
         if (conversion)
             kept.qualifier =
@@ -196,7 +231,7 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
     LookupResult here = context.declarations_here(name);
     for (auto it = here.begin(); it != here.end(); ++it)
         if (it.entry().is_using() && (*it).scope() == base->members() &&
-            !conversion)
+            !conversion && !(*it).as_enumerator())
             return context.ill_formed(at, "class.mem",
                                       "redeclaration of using declaration");
     /* (of a dependent type, introduced at instantiation alone) */
@@ -205,10 +240,43 @@ Checked DeclarationRules::member_using_declarator(UsingDeclarator written,
                                                    access, converts_to);
             !introduced)
             return introduced;
-    if (of.is_pattern())
+    /* (an enumerator's is made again from its own record) */
+    if (of.is_pattern() && !names_enumerator(*base, name, at))
         context.member_accessed(context.declare_base_using(at, name, kept),
                                 access.access, access.written);
     return done;
+}
+
+bool DeclarationRules::names_enumerator(Class base, Name name, Location at)
+{
+    auto found = MemberLookupRules(context).lookup(base, name, at);
+    if (!found)
+        return false;
+    auto first = found->found.first();
+    return first && first->as_enumerator();
+}
+
+/* [namespace.udecl]/19: the class's member is the enumerator, with this
+   declaration's access */
+Checked DeclarationRules::member_enumerator_declarator(
+    Location at, Enumerator e, Optional<DeclarationIndex> qualifier,
+    MemberAccessGiven access)
+{
+    Declaration of = *context.scope().owner();
+    /* (a specialization's is another enumerator: not mapped to it) */
+    if (of.as_class()->is_pattern() && Declaration(e).scope().is_templated())
+        return context.not_yet(at, "namespace.udecl",
+                               "a using-declaration in a class template of "
+                               "an enumerator of a template");
+    if (!record_member_enumerator_using({.of = of.index(),
+                                         .qualifier = qualifier,
+                                         .enumerator = Declaration(e).index(),
+                                         .at = at,
+                                         .access = access.access,
+                                         .access_written = access.written}))
+        return context.ill_formed(at, "namespace.udecl",
+                                  "redeclaration of using declaration");
+    return enumerator_used(e, at, access);
 }
 
 /* a using-declarator of a conversion function kept for instantiation:
@@ -242,6 +310,28 @@ Checked DeclarationRules::instantiated_using(Class made, Declaration member,
             context.declare_base_using(at, member.name(), using_),
             access.access, access.written);
         return done;
+    }
+    /* [namespace.udecl]/3: an enumerator's qualifier need be no base */
+    Optional<QualifiedRegion> region;
+    if (auto e = qualifier.as_enumeration())
+        region = QualifiedRegion::of_enumeration(*e);
+    if (auto c = qualifier.as_class();
+        c && !using_.constructors && !made.derives_from(*c))
+        region = QualifiedRegion::of_class(*c);
+    if (region) {
+        auto found =
+            QualifiedNameRules(context).lookup(*region, member.name(), at);
+        if (!found)
+            return found.failure();
+        if (auto first = found->first(); first && first->as_enumerator())
+            return member_enumerator_declarator(
+                at, *first->as_enumerator(), region->owner()->index(), access);
+        /* (no note of the instantiation that needs it is made) */
+        if (qualifier.as_enumeration())
+            return context.not_yet(at, "namespace.udecl",
+                                   "a using-declarator that names no "
+                                   "enumerator of a specialization's "
+                                   "enumeration");
     }
     if (!qualifier.as_class())
         return context.ill_formed(at, "namespace.udecl", "'{}' is not a class",
@@ -295,6 +385,7 @@ Checked DeclarationRules::introduce_members(Location at, Class base, Name name,
         }
         bool type = target.as_class() || target.as_enumeration() ||
                     target.as_type_alias();
+        auto enumerator = target.as_enumerator();
         if (typename_ && !type) {
             Failed failed = context.ill_formed(
                 at, "namespace.udecl", "'typename' keyword used on a non-type");
@@ -306,6 +397,13 @@ Checked DeclarationRules::introduce_members(Location at, Class base, Name name,
         if (Checked checked = AccessRules(context).nameable(at, target, base);
             !checked)
             return checked;
+        if (enumerator) {
+            if (Checked used = member_enumerator_declarator(
+                    at, *enumerator, Declaration(base).index(), access);
+                !used)
+                return used;
+            continue;
+        }
         /* /14: a function the class declares hides the base's */
         bool hidden = false;
         LookupResult own = context.declarations_here(name);
@@ -338,6 +436,12 @@ Checked DeclarationRules::introduce_members(Location at, Class base, Name name,
         }
         if (hidden)
             continue;
+        /* (the conversion a delete expression makes of its operand to the
+           destroying function's parameter is not checked for access) */
+        if (name.is_deallocation() && destroying_delete(context, target))
+            return context.not_yet(at, "namespace.udecl",
+                                   "a using-declaration of a destroying "
+                                   "operator delete");
         auto introduced = introduce(at, target);
         if (!introduced)
             return introduced.failure();

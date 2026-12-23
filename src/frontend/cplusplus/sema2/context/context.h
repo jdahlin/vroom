@@ -496,17 +496,23 @@ class Context : public Diagnostics
     /* [temp.friend]: the templates only friend declarations declared, which
        a declaration in their namespace finds (reveal) */
     OwnedArray<DeclarationIndex> friend_templates;
-    /* [enum.udecl]/2: the using-enum-declarations of class templates, which
-       each specialization makes again (their names are no members of the
-       list it instantiates) */
-    struct ClassUsingEnum {
+    /* [namespace.udecl]/1, [enum.udecl]/2: a class's
+       using-enum-declarations and its using-declarations of enumerators,
+       in the order written: what says one is repeated, and what each
+       specialization of a class template makes again (their names are no
+       members of the list it instantiates) */
+    struct MemberEnumeratorUsing {
         DeclarationIndex of;
-        DeclarationIndex enumeration;
+        /* the enumeration of a using-enum-declaration; a
+           using-declarator's qualifier (none: the global namespace) */
+        Optional<DeclarationIndex> qualifier;
+        /* a using-declarator's (none: a using-enum-declaration's) */
+        Optional<DeclarationIndex> enumerator;
         Location at;
         MemberAccess access{};
         bool access_written = false;
     };
-    OwnedArray<ClassUsingEnum> class_using_enums;
+    OwnedArray<MemberEnumeratorUsing> member_enumerator_usings;
     /* [over.match.class.deduct]/1: the guides of every class template: a
        function or function template, and the place plus one of the same
        template's guide before it */

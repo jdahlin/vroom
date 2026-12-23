@@ -575,7 +575,17 @@ DeclarationRules::friend_function(const DeclaratorMeaning &meaning,
 Analysed<Type>
 DeclarationRules::friend_class(syntax::ElaboratedClassSpecifier written)
 {
-    if (written.attribute_specifier_seq())
+    /* [ext:gnu_attributes]: a visibility is that of a class the friend
+       declaration first declares; of one declared before, ignored
+       ([impl.clang]) */
+    AttributeEffects effects;
+    if (Checked checked = attributes(context, written.attribute_specifier_seq(),
+                                     AttributeSubject::Class, effects);
+        !checked)
+        return checked.failure();
+    if (!(effects.symbol.without_visibility() == SymbolAttributes()) ||
+        (written.attribute_specifier_seq() &&
+         (written.nested_name_specifier() || written.simple_template_id())))
         return context.not_yet(written, "dcl.type.elab",
                                "this elaborated-type-specifier");
     auto key = ClassKey::Struct;
@@ -628,9 +638,12 @@ DeclarationRules::friend_class(syntax::ElaboratedClassSpecifier written)
        (one declared before, hidden, again) */
     Class befriending = *context.scope().owner()->as_class();
     Optional<Class> declared = target.hidden_class(name);
-    if (!declared)
+    if (!declared) {
         declared = context.declare_hidden_class(
             target, context.location(written.identifier()), name, key);
+        if (!(effects.symbol == SymbolAttributes()))
+            declared->add_symbol_attributes(context, effects.symbol);
+    }
     context.befriend(befriending, *declared);
     return Type::of_class(*declared);
 }

@@ -83,7 +83,7 @@ CXX/drs/cwg23xx.cpp	not-yet	dcl.fct.default
 CXX/drs/cwg2406.cpp	agree
 CXX/drs/cwg24xx.cpp	not-yet	dcl.pre
 CXX/drs/cwg2504.cpp	agree
-CXX/drs/cwg25xx.cpp	not-yet	namespace.udecl
+CXX/drs/cwg25xx.cpp	not-yet	dcl.spec.auto
 CXX/drs/cwg26xx.cpp	not-yet	expr.const
 CXX/drs/cwg273.cpp	not-yet	expr.call
 CXX/drs/cwg2771.cpp	agree
@@ -122,10 +122,10 @@ CXX/drs/cwg672.cpp	agree
 CXX/drs/cwg6xx.cpp	not-yet	dcl.spec.auto
 CXX/drs/cwg722.cpp	agree
 CXX/drs/cwg787.cpp	agree
-CXX/drs/cwg7xx.cpp	not-yet	dcl.type.elab
+CXX/drs/cwg7xx.cpp	not-yet	temp.class.spec
 CXX/drs/cwg8xx.cpp	not-yet	module.interface
 CXX/drs/cwg98.cpp	agree
-CXX/drs/cwg9xx.cpp	not-yet	dcl.meaning
+CXX/drs/cwg9xx.cpp	not-yet	dcl.enum
 CXX/except/except.spec/p11-2a.cpp	not-yet	class.compare.default
 CXX/except/except.spec/p11-2a.cpp#2	not-yet	class.compare.default
 CXX/expr/expr.arith.conv/p2.cpp	agree
@@ -316,7 +316,7 @@ SemaCXX/coroutine-allocs.cpp	agree
 SemaCXX/coroutine-builtins.cpp	agree
 SemaCXX/coroutine-dealloc.cpp	agree
 SemaCXX/coroutine-final-suspend-noexcept.cpp	not-yet	dcl.fct.def.coroutine
-SemaCXX/coroutine-inherited-allocator.cpp	not-yet	namespace.udecl
+SemaCXX/coroutine-inherited-allocator.cpp	agree
 SemaCXX/coroutine-new-operator.cpp	agree
 SemaCXX/coroutine-no-move-ctor.cpp	agree
 SemaCXX/coroutine-no-valid-dealloc.cpp	agree
@@ -364,7 +364,7 @@ SemaCXX/cxx20-designated-initializer-fixits.cpp	agree
 SemaCXX/cxx20-lambda-decltype-this.cpp	agree
 SemaCXX/cxx20-lambda-decltype-this.cpp#2	agree
 SemaCXX/cxx20-p0388-unbound-ary.cpp	agree
-SemaCXX/cxx20-using-enum.cpp	not-yet	namespace.udecl
+SemaCXX/cxx20-using-enum.cpp	not-parsed
 SemaCXX/cxx20-warn-dangling-paren-list-agg-init.cpp	agree
 SemaCXX/cxx23-assume.cpp	not-yet	stmt.pre
 SemaCXX/cxx2a-adl-only-template-id.cpp	not-parsed
@@ -771,7 +771,7 @@ src/test/cxx/sema/gram/defaulted-constructor-access.cpp	agree
 src/test/cxx/sema/gram/defaulted-three-way-implicit-equality.cpp	agree
 src/test/cxx/sema/gram/deleted-move.cpp	agree
 src/test/cxx/sema/gram/enum.udecl-dependent.cpp	agree
-src/test/cxx/sema/gram/enum.udecl-enumerators.cpp	not-yet	namespace.udecl
+src/test/cxx/sema/gram/enum.udecl-enumerators.cpp	agree
 src/test/cxx/sema/gram/enum.udecl-scopes.cpp	agree
 src/test/cxx/sema/gram/enum.udecl-typedef-name.cpp	agree
 src/test/cxx/sema/gram/expr.alignof-variable.cpp	agree

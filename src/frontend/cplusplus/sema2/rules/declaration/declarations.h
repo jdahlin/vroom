@@ -170,7 +170,7 @@ class DeclarationRules
     Checked instantiated_enumeration(Substitution &substitution,
                                      Enumeration pattern);
     /* ... and its enumerator-list's */
-    Checked member_enumeration_definition(EnumSpecifier written);
+    Analysed<Enumeration> member_enumeration_definition(EnumSpecifier written);
     Checked instantiated_enumerators(Substitution &substitution,
                                      Enumeration made, Enumeration pattern);
     /* [stmt.pre]/4: the variable a condition declares, in the current
@@ -282,6 +282,19 @@ class DeclarationRules
     enumeration_of_template_id(ElaboratedEnumSpecifier written);
     Checked enumerators_used(Enumeration named, Location at,
                              Optional<MemberAccessGiven> member);
+    Checked enumerator_used(Enumerator e, Location at,
+                            Optional<MemberAccessGiven> member);
+    bool record_member_enumerator_using(
+        const Context::MemberEnumeratorUsing &written);
+    /* a using-declarator of an enumerator in a class: `qualifier` its
+       nested-name-specifier's owner */
+    Checked member_enumerator_declarator(Location at, Enumerator e,
+                                         Optional<DeclarationIndex> qualifier,
+                                         MemberAccessGiven access);
+    bool names_enumerator(Class base, Name name, Location at);
+    /* [namespace.udecl]/5: "A using-declaration shall not name a
+       template-id." (clang's words) */
+    [[nodiscard]] Failed template_id_named(UsingDeclarator written);
     Checked namespace_alias_definition(NamespaceAliasDefinition written);
     /* ... in a member-specification */
     Checked member_using_declaration(UsingDeclaration written,
@@ -1178,6 +1191,10 @@ class DeclarationRules
                              syntax::DeclSpecifierSeq specifiers,
                              const ScratchFrame<TemplateParameter> &parameters,
                              const TemplateConstraints &constraints);
+    void qualified_partial_declaration(
+        syntax::ElaboratedClassSpecifier written, SimpleTemplateId id,
+        const ScratchFrame<TemplateParameter> &parameters,
+        const TemplateConstraints &constraints);
     void templated_function_definition(
         syntax::FunctionDefinition written,
         const ScratchFrame<TemplateParameter> &parameters,

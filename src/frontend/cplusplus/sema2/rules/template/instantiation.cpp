@@ -1747,18 +1747,24 @@ Checked TemplateRules::instantiate_using_enums(Class pattern)
 {
     DeclarationIndex of = pattern.members().owner()->index();
     /* (copied: an instantiation may append) */
-    OwnedArray<Context::ClassUsingEnum> own;
-    for (const Context::ClassUsingEnum &written : context.class_using_enums)
+    OwnedArray<Context::MemberEnumeratorUsing> own;
+    for (const Context::MemberEnumeratorUsing &written :
+         context.member_enumerator_usings)
         if (written.of == of)
             own.append(written);
-    for (const Context::ClassUsingEnum &written : own) {
-        Declaration enumeration = context.declaration(written.enumeration);
-        if (Checked used = DeclarationRules(context).enumerators_used(
-                *enumeration.as_enumeration(), written.at,
-                DeclarationRules::MemberAccessGiven{
-                    .access = written.access,
-                    .written = written.access_written});
-            !used)
+    for (const Context::MemberEnumeratorUsing &written : own) {
+        DeclarationRules::MemberAccessGiven access{
+            .access = written.access, .written = written.access_written};
+        Checked used = done;
+        if (written.enumerator)
+            used = DeclarationRules(context).enumerator_used(
+                *context.declaration(*written.enumerator).as_enumerator(),
+                written.at, access);
+        else
+            used = DeclarationRules(context).enumerators_used(
+                *context.declaration(*written.qualifier).as_enumeration(),
+                written.at, access);
+        if (!used)
             return used;
     }
     return done;
@@ -2513,6 +2519,9 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
             else
                 written = of;
         }
+        /* (a member its qualifier names that the class may not is the
+           using-declaration's error) */
+        Restore<Location> naming(substitution.point, at);
         auto valid = expanded(substitution, written, qualifiers);
         if (!valid)
             return valid.failure();

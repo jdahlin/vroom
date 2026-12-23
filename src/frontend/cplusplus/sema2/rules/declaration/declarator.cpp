@@ -26,6 +26,7 @@
 #include "../../context/unexpanded.h"
 #include "../../context/expression-nodes.h"
 #include "../expression/expressions.h"
+#include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
 #include "../../model/namespace.h"
 #include "../conversion/standard-conversions.h"
@@ -148,7 +149,20 @@ Analysed<Scope> DeclarationRules::declarator_qualifier(QualifiedId written,
     /* [class.qual]/2: the class's own name names its constructor */
     if (found->is_injected())
         found = LookupResult();
-    if (found->scope() && !(*found->scope() == nominated))
+    /* [namespace.def]/7: a member of an element of the inline namespace
+       set, declared through the enclosing namespace */
+    if (region->kind() != QualifiedRegion::Kind::Class) {
+        ScratchFrame<Scope> declaring(context.scratch);
+        NameLookup(context).declaring(nominated, name, declaring);
+        if (declaring.size() > 1)
+            return context.not_yet(identifier, "dcl.meaning",
+                                   "a member that several namespaces of an "
+                                   "inline namespace set declare");
+        if (declaring.size() == 1)
+            nominated = declaring[0];
+    }
+    if (found->scope() && !(*found->scope() == nominated) &&
+        region->kind() == QualifiedRegion::Kind::Class)
         return context.not_yet(identifier, "dcl.meaning",
                                "a member of an inline namespace declared "
                                "through the enclosing one");

@@ -56,7 +56,7 @@ DeclarationRules::new_type_id(NewTypeId written)
     DeclSpecifiers specifiers{.placeholder_allowed = true,
                               .class_template_allowed = true};
     auto type =
-        decl_specifier_seq(written.type_specifier_seq(), false, specifiers);
+        decl_specifier_seq(written.type_specifier_seq(), true, specifiers);
     using Part = syntax::NewDeclaratorPart;
     ScratchFrame<Part> parts(context.scratch);
     syntax::new_declarator_parts(written, &parts);
@@ -134,8 +134,7 @@ DeclarationRules::new_parenthesized_type(SyntaxElement type_id)
     cplusplus::TypeId view(type_id);
     DeclSpecifiers specifiers{.placeholder_allowed = true,
                               .class_template_allowed = true};
-    auto type =
-        decl_specifier_seq(view.type_specifier_seq(), false, specifiers);
+    auto type = decl_specifier_seq(view.type_specifier_seq(), true, specifiers);
     if (!type)
         return type.failure();
     Type specified = *type;
@@ -853,7 +852,8 @@ ExpressionRules::placement_deallocation(const NewParts &parts,
         return context.ill_formed(at, "dcl.fct.def.delete",
                                   "attempt to use a deleted function");
     if (found->in_class)
-        if (Checked checked = AccessRules(context).accessible(at, *matching);
+        if (Checked checked =
+                AccessRules(context).accessible(at, *matching, *c);
             !checked)
             return checked.failure();
     if (Checked defined = TemplateRules(context).define(*matching); !defined)

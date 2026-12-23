@@ -57,8 +57,16 @@ ExpressionRules::object_qualifier(NestedNameSpecifier written,
             return member.failure();
         if (auto first = member->found.first()) {
             Optional<Class> named = first->as_class();
-            if (auto aliased = first->as_type_alias())
+            Optional<Enumeration> enumeration = first->as_enumeration();
+            if (auto aliased = first->as_type_alias()) {
                 named = aliased->as_class();
+                enumeration = aliased->as_enumeration();
+            }
+            if (enumeration)
+                return Qualifier{
+                    .region = QualifiedRegion::of_enumeration(*enumeration),
+                    .dependent = {},
+                    .written = {.levels = 1}};
             if (!named)
                 return context.not_yet(written, "class.qual",
                                        "a member of this qualifier");
@@ -71,10 +79,34 @@ ExpressionRules::object_qualifier(NestedNameSpecifier written,
     if (!named)
         return named.failure();
     if (!named->dependent &&
-        named->region->kind() != QualifiedRegion::Kind::Class)
+        named->region->kind() != QualifiedRegion::Kind::Class &&
+        named->region->kind() != QualifiedRegion::Kind::Enumeration)
         return context.not_yet(written, "class.qual",
                                "a member of this qualifier");
     return *named;
+}
+
+/* [expr.ref]/7.5: E1.E::e: the enumerator of an unscoped member
+   enumeration is a member of its class ([class.mem]/4), the class that
+   names it; of another enumeration it is none (clang's words) */
+Analysed<Class> ExpressionRules::enumerator_class(Enumeration e,
+                                                  QualifiedRegion region,
+                                                  Expression object,
+                                                  SyntaxElement id)
+{
+    Name name = context.name(id);
+    auto owner = Declaration(e).scope().owner();
+    if (!region.lookup(name))
+        return not_found_in(context, id, region, "member");
+    if (e.is_scoped() || !owner || !owner->as_class()) {
+        Type type = object.type();
+        if (auto pointer = type.as_pointer())
+            type = pointer->pointee();
+        return context.ill_formed(id, "class.qual",
+                                  "'{}::{}' is not a member of class '{}'",
+                                  Declaration(e), name, type.unqualified());
+    }
+    return *owner->as_class();
 }
 
 /* [expr.ref]/2: "For the first option (dot) the first expression shall be
@@ -124,7 +156,12 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
         levels = named->written;
         if (named->dependent)
             dependent_qualifier = *named->dependent;
-        else
+        else if (auto e = named->region->owner()->as_enumeration()) {
+            auto of = enumerator_class(*e, *named->region, *object, id);
+            if (!of)
+                return of.failure();
+            naming = *of;
+        } else
             naming = *named->region->owner()->as_class();
     }
     Optional<Type> converts_to;

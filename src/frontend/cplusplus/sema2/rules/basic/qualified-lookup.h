@@ -85,8 +85,14 @@ class QualifiedNameRules
        set); empty when there are none ([namespace.qual]/3's error is the
        caller's: what it names differs, not_found_in) */
     Analysed<LookupResult> lookup(QualifiedRegion region, Name name,
-                                  SyntaxElement at,
+                                  Location at,
                                   LookupFor which = LookupFor::Any);
+    Analysed<LookupResult> lookup(QualifiedRegion region, Name name,
+                                  SyntaxElement at,
+                                  LookupFor which = LookupFor::Any)
+    {
+        return lookup(region, name, context.location(at), which);
+    }
 
   private:
     Context &context;

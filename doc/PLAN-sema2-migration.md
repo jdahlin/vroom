@@ -264,7 +264,7 @@ A package is done when its programs are `compiles` in `programs.tsv`, pass
 | R12 | Constant evaluation | allocation, `typeid`, members through pointers to members of bases, static variables, rounding pragmas, the builtins evaluated | 15 | 15 |
 | R13 | Initialization, new and delete | parenthesized arrays and references, designators, array new with braces, class operands of delete, incomplete deletes, mem-initializer packs, string literals to `char *`, structured bindings of bit-fields | 17 | 17 |
 | R14 | Class template argument deduction | alias templates, constructor templates with template template-parameters | 5 | 5 |
-| R15 | Names and declarations | using-declarations of enumerators, operators and allocation functions, a function template beside a class of its name, qualified enum-head-names and elaborated types, members of inline namespaces, kept tokens | 13 | |
+| R15 | Names and declarations | using-declarations of enumerators, operators and allocation functions, a function template beside a class of its name, qualified enum-head-names and elaborated types, members of inline namespaces, kept tokens | 13 | 13 |
 | R16 | Placeholders and explicit specializations | constrained placeholder types, trailing return types of aliases, specializations of constructors and members, in a class template | 9 | |
 | R17 | Templates | local statics as template arguments, packs in non-type parameters, variadic conversion functions, constraints' substitution, friends' access, `_BitInt` widths | 12 | |
 | R18 | Mangling | dependent expressions in signatures and constraints, parameters of function types, local classes of templates, the run-time library's `type_info` | 9 | |
@@ -413,6 +413,11 @@ Their programs:
   `vir-direct-constant-goto`
 
 Left by the packages (refused):
+
+- R15: a using-declaration of a destroying operator delete; an unscoped
+  enumeration of a namespace, or one of an inline namespace, defined outside
+  it; a partial specialization of a member template declared by a qualified
+  name; a member that several namespaces of an inline namespace set declare.
 
 - R14: deduction from a designated-initializer-list; a template
   template-parameter that is constrained, or whose own parameters have

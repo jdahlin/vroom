@@ -75,7 +75,7 @@ Optional<Class> ComparisonCategoryRules::type(ComparisonCategory category)
         return none_value;
     auto found = QualifiedNameRules(context).lookup(
         QualifiedRegion::of_namespace(*std_->as_namespace()),
-        context.name_of(category_spelling(category)), {});
+        context.name_of(category_spelling(category)), SyntaxElement());
     if (!found || found->empty())
         return none_value;
     return found->first()->as_class();
