@@ -327,6 +327,14 @@ enum class SyntaxFact : uint16_t {
        declarator-id is an identifier that names its class's constructors
        ([class.ctor]/1, [class.qual]/2) */
     Constructor = 4,
+    /* nested-name-specifier: its first name is one lookup finds in the
+       global namespace, a namespace's or an alias of one (std::), and no
+       scope around the specifier declares another */
+    GlobalNamespace = 8,
+    /* postfix-expression ( expression-list_opt ): the postfix-expression
+       is an identifier that names no type, so this is a call
+       ([expr.call]), no conversion ([expr.type.conv]) */
+    Call = 16,
 };
 template <> inline constexpr bool is_flag_enum<SyntaxFact> = true;
 using SyntaxFacts = Flags<SyntaxFact>;
@@ -1847,8 +1855,9 @@ class Parser
        name is the object's class's to look up ([basic.lookup.classref]) */
     NodeIndex id_expression(bool member);
     NodeIndex postfix_expression();
+    /* no_type: n is an identifier that names no type (SyntaxFact::Call) */
     NodeIndex postfix_expression_suffixes(size_t mark, TokenIndex first,
-                                          NodeIndex n);
+                                          NodeIndex n, bool no_type = false);
     NodeIndex expression_list();
     /* ( expression-list_opt ) at the current '(': false after
        expected(what, subclause) or another failure */

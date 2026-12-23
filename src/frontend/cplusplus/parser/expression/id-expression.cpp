@@ -182,6 +182,7 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
     *scope = names.current();
     qualifier_dependent = false;
     last_qualifier_name = 0;
+    bool global_namespace = false;
     if (at(PreprocessingOpOrPunc::ColonColon)) {
         add_token();
         *scope = DeclaredNames::global_namespace;
@@ -247,6 +248,15 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
                "is implicitly assumed to name a type"; after another type
                the parser cannot look into it is unknown */
         } else if (kind == NameKind::NamespaceName && !arguments) {
+            if (!qualified && !found_dependent) {
+                ScopeIndex outermost = 0;
+                bool outermost_dependent = false;
+                global_namespace =
+                    names.lookup_qualified_nested(
+                        DeclaredNames::global_namespace, name, outermost,
+                        outermost_dependent) == NameKind::NamespaceName &&
+                    outermost == found;
+            }
             *scope = found;
         } else if (kind == NameKind::TemplateName && arguments && found &&
                    names.kind_of(found) == ScopeKind::Class) {
@@ -325,7 +335,9 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
         return 0;
     if (qualifier_dependent)
         names.dependent_found++;
-    return finish_node(SyntaxKind::NestedNameSpecifier, mark, first);
+    return finish_node(
+        SyntaxKind::NestedNameSpecifier, mark, first,
+        SyntaxFacts().with(SyntaxFact::GlobalNamespace, global_namespace));
 }
 
 /*

@@ -26,9 +26,13 @@ static Optional<Class> scope_class(Scope s)
    unscoped enumeration's enumerator is a member of ([class.mem]/4) */
 static Optional<Class> member_class(Declaration member)
 {
-    for (Optional<Scope> s = member.scope(); s; s = s->enclosing())
+    for (Optional<Scope> s = member.scope(); s; s = s->enclosing()) {
         if (auto owner = scope_class(*s))
             return owner;
+        /* (a local entity, or a namespace's, is no member) */
+        if (s->is_block() || s->kind() == ScopeKind::Namespace)
+            return none_value;
+    }
     return none_value;
 }
 

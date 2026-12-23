@@ -1212,6 +1212,9 @@ struct Storage {
     List<ExpressionIndex> expression_lists;
     Table<DeclarationIndex, DeclarationRecord> declarations;
     NameIndex names;
+    /* ... the newest hidden declaration of a name in a scope, for those
+       that ever had one (ScopeRecord::hidden has them all) */
+    NameIndex hidden_names;
     Table<LabelIndex, LabelRecord> labels;
     Table<AssemblyIndex, AssemblyRecord> assemblies;
     Table<AssemblyPartIndex, AssemblyPartRecord> assembly_parts;

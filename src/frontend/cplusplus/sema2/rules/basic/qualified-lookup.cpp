@@ -239,7 +239,14 @@ Analysed<Qualifier> qualifier(Context &context, NestedNameSpecifier written,
                                       "'{}' is not a class, namespace, or "
                                       "enumeration",
                                       name);
-        auto looked_up = qualifier_lookup(context, region, name, id);
+        /* (std::, found by the parser in the global namespace: no scope
+           between is searched again; a friend's declarator looks in the
+           class it names first) */
+        Optional<QualifiedRegion> searched = region;
+        if (!region && !context.friend_declarator &&
+            SyntaxRef(written).has(SyntaxFact::GlobalNamespace))
+            searched = QualifiedRegion::global(context.global_scope());
+        auto looked_up = qualifier_lookup(context, searched, name, id);
         if (!looked_up)
             return looked_up.failure();
         Optional<Declaration> found = looked_up->first();

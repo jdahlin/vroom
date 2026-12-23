@@ -2645,6 +2645,8 @@ Optional<Specialization> Class::specialization() const
 
 Optional<Class> Scope::hidden_class(Name name) const
 {
+    if (!home->hidden_names.first(slot, name))
+        return none_value;
     for (Optional<DeclarationIndex> d = home->scopes[slot].hidden; d;
          d = home->declarations[*d].next) {
         Declaration declared(*home, *d);
