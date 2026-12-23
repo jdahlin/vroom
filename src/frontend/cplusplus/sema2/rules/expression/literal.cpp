@@ -121,7 +121,10 @@ Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
         at = spelling.find_last_of("\"'") + 1;
     if (!at || at >= length)
         return context.not_yet(token, "lex.ext", "this user-defined-literal");
-    Name name = context.literal_operator_name(spelling.substr(at));
+    /* (not substr, which can throw: the C++ library is not linked) */
+    std::string_view before(text.data(), at);
+    std::string_view suffix(text.data() + at, length - at);
+    Name name = context.literal_operator_name(suffix);
     auto found = NameLookup(context).unqualified(name, token);
     if (!found)
         return found.failure();
@@ -136,7 +139,7 @@ Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
         /* the literal without its ud-suffix and separators */
         std::array<char, 256> digits{};
         size_t count = 0;
-        for (char c : spelling.substr(0, at))
+        for (char c : before)
             if (c != '\'')
                 digits[count++] = c;
         std::string_view n(digits.data(), count);
@@ -166,7 +169,7 @@ Analysed<Expression> ExpressionRules::user_defined_literal(SyntaxElement token)
         } else if (has_template(*found)) {
             /* operator "" X<'c1', 'c2', ..., 'ck'>() */
             Type character = Type::fundamental(FundamentalType::Char);
-            for (char c : spelling.substr(0, at))
+            for (char c : before)
                 if (c != '\'')
                     characters.append(context.value_argument(
                         character,
