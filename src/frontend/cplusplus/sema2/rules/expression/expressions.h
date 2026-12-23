@@ -608,8 +608,7 @@ class ExpressionRules
     Analysed<LookupResult> operator_lookup(Location at, Name name);
     Checked consider_operators(OverloadResolution &resolution,
                                OperatorForm form, bool reversed,
-                               const LookupResult &unqualified,
-                               ArgumentDependentLookup &dependent,
+                               const ScratchFrame<Declaration> &functions,
                                const OperandOrder &forwards,
                                const OperandOrder &backwards);
     std::array<Type, 2> built_in_operands(PreprocessingOpOrPunc op,

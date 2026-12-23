@@ -7,26 +7,10 @@
  */
 #pragma once
 
-#include "implicit-conversion-sequence.h"
+#include "better-function.h"
 
 namespace cplusplus::sema2
 {
-
-/* a candidate function of [over.match]: of a comparison operator perhaps a
-   rewritten one ([over.match.oper]/3.4), or a synthesized one "with
-   reversed order of parameters" (/3.4.2) */
-struct Candidate {
-    Function function;
-    bool rewritten = false;
-    bool reversed = false;
-    /* [over.match.class.deduct]: it is a guide */
-    GuideKind guide = GuideKind::None;
-    /* [ext:gnu_attributes]: the message of the enable_if condition that
-       makes it not viable */
-    Optional<Name> disabled;
-    /* the using-declaration member lookup found it through */
-    Optional<Declaration> introduction;
-};
 
 class OverloadResolution
 {
@@ -134,6 +118,18 @@ class OverloadResolution
         closing = parenthesis;
         written_arguments = &list;
     }
+    /* [impl.clang]: `d` is to be considered: where a function takes the
+       arguments exactly no specialization is better ([over.match.best]/2.4),
+       and none is deduced nor its constraints checked */
+    void foresee(Declaration d)
+    {
+        if (auto f = d.as_function())
+            taken_exactly = taken_exactly || takes_exactly(*f);
+    }
+    bool deduces_templates() const
+    {
+        return !taken_exactly;
+    }
     /* [over.match.viable]: a candidate function */
     void consider(Function candidate,
                   Optional<Declaration> introduction = none_value);
@@ -170,9 +166,6 @@ class OverloadResolution
         return *selected;
     }
 
-    /* the function template `f` is a specialization of, if it is one */
-    static Optional<Template> template_of(Function f);
-
   private:
     Failed unexplained(Failed failed);
     Analysed<Optional<Function>> choose(Attempt &attempt);
@@ -183,6 +176,9 @@ class OverloadResolution
     built_in_is_better(Function best,
                        const ScratchFrame<ConversionSequence> &sequences);
     bool viable_by_count(Function f) const;
+    /* each argument, and the implied object, is of the type the unconstrained
+       `f` takes: a value, or bound by a reference of its value category */
+    bool takes_exactly(Function f) const;
     Checked check_constraints();
     /* the candidates that viable_by_count() and their constraints leave,
        appended to `rows` */
@@ -218,14 +214,9 @@ class OverloadResolution
     Checked append_sequences(const Candidate &c,
                              ScratchFrame<ConversionSequence> &sequences);
 
-  public:
-    static bool same_parameters(Function a, Function b);
-
-  private:
     void warn_ambiguous_reversed(uint32_t best, const Attempt &attempt);
     /* [over.match.best]/2: the viable function of row `f1` of
        `sequences` is better than that of row `f2` */
-    int inherited_order(Function f1, Function f2) const;
     void candidate_note(Function f);
     /* clang: "candidate disabled: MESSAGE" */
     [[gnu::cold]] void disabled_note(const Candidate &c);
@@ -270,6 +261,7 @@ class OverloadResolution
     const ScratchFrame<SyntaxElement> *written_arguments = {};
     bool operator_form = false;
     bool of_guides = false;
+    bool taken_exactly = false;
     /* a viable candidate has enable_if conditions */
     bool conditional = false;
     Optional<std::array<Type, 2>> built_in_types;

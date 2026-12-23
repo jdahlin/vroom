@@ -475,7 +475,6 @@ ConstraintOrder::most_constrained(CheckedSpan<const Function> functions)
 int ConstraintOrder::compare(Function a, Function b)
 {
     if ((!a.trailing_requires_clause() && !b.trailing_requires_clause()) ||
-        a.specialization() || b.specialization() ||
         !a.parameters().same_types(b.parameters()))
         return 0;
     return static_cast<int>(more_constrained(b, a)) -

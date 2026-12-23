@@ -27,6 +27,17 @@ struct UserConversion {
    object, [impl.clang]: of whatever type) */
 bool yields_lvalue(Function f);
 
+/* a viable user-defined conversion of one argument */
+struct ViableConversion {
+    Function function;
+    /* of the argument to the function's parameter, or implicit object
+       parameter */
+    ConversionSequence first;
+    /* of a conversion function's result to the destination type (a
+       constructor's: the identity) */
+    ConversionSequence second;
+};
+
 class UserConversionRules
 {
   public:
@@ -73,23 +84,16 @@ class UserConversionRules
     /* [class.conv.fct]/4: the conversion functions of `c`, and those of its
        base classes its own do not hide: functions and templates */
     Checked visible(Class c, OwnedArray<Declaration> &out);
+    /* [over.match.best]/3 of these */
+    Analysed<UserConversion>
+    best(const OwnedArray<ViableConversion> &candidates);
 
   private:
-    struct Candidate {
-        Function function;
-        ConversionSequence first;
-        ConversionSequence second;
-        bool by_constructor = false;
-        /* (none is best among the constructors) */
-        bool ambiguous = false;
-    };
     enum class Yields : uint8_t { Value, Lvalue, Rvalue };
     /* the conversion functions of `a`'s class that yield what a standard
        conversion sequence converts to `to`, appended to `candidates` */
     Checked functions(Expression a, Type to, Yields yields,
-                      OwnedArray<Candidate> &candidates);
-    Analysed<UserConversion> best(const OwnedArray<Candidate> &candidates);
-    Analysed<bool> better(const Candidate &a, const Candidate &b);
+                      OwnedArray<ViableConversion> &candidates);
     Checked deduced_return(Location at, Function f);
     Context &context;
     bool direct;

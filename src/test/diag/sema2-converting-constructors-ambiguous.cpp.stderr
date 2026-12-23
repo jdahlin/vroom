@@ -1,0 +1,3 @@
+sema2-converting-constructors-ambiguous.cpp:26:10: error: conversion from 'Derived' to 'Last' is ambiguous [dcl.init]
+sema2-converting-constructors-ambiguous.cpp:27:11: error: conversion from 'Derived' to 'First' is ambiguous [dcl.init]
+sema2-converting-constructors-ambiguous.cpp:28:5: error: conversion from 'Derived' to 'Last' is ambiguous [dcl.init]

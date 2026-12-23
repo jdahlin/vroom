@@ -1121,6 +1121,26 @@ under 260 bytes has more than 1.4% of the analysis.
   Concepts' satisfaction is remembered already.  The parser reads 0.3% of its
   tokens twice.
 
+### Overload sets (2026-12-24)
+
+`rules/overload/better-function.h` is [over.match.best]/2's one owner: calls,
+operators, user-defined conversions and converting constructors compare two
+viable functions through it.  Beside a function that takes the arguments
+exactly no template is deduced, and the first argument without a conversion
+sequence ends its candidate, as clang does.
+
+Argument-dependent lookup compared each declaration with every one that
+unqualified lookup had found, so N calls of N overloads took N^3 steps.  A
+declaration met in order is now known by its scope and index.  N calls of N
+overloads, `-fsyntax-only`, M instructions (the `vcc` preset):
+
+| N | functions | function templates | clang++-23 (functions, templates) |
+| --- | --- | --- | --- |
+| 300 | 3,280 -> 438 | 3,413 -> 550 | 1,665, 837 |
+| 400 | 7,532 -> 767 | 7,759 -> 957 | 2,920, 1,469 |
+
+Six standard headers: 1,873 -> 1,821 M; `<ranges>`: 1,470 -> 1,407 M.
+
 ## With the parser
 
 Semantic availability is kept apart from semantic scheduling: sema2 can

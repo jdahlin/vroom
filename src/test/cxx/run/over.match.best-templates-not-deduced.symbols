@@ -1,0 +1,9 @@
+_Z13first_decidesii global
+_Z5namedii global
+_Z8convertsIiEiT_ weak comdat
+_Z8convertsl global
+_ZN5space10associatedENS_7OperandE global
+_ZN5spaceplENS_7OperandES0_ global
+_ZN6Object6memberEi weak comdat
+_ZN6ObjectclEi weak comdat
+main global

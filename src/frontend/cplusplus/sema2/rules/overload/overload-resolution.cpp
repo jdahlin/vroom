@@ -12,7 +12,6 @@
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../expression/decltype-operand.h"
-#include "../template/constraint-order.h"
 #include "../template/templates.h"
 #include <ranges>
 
@@ -54,6 +53,37 @@ Optional<Expression> OverloadResolution::object_of(const Candidate &c) const
     if (object_operand(c.function))
         return arguments[operand_of(c, 0)];
     return object;
+}
+
+bool OverloadResolution::takes_exactly(Function f) const
+{
+    ParameterList parameters = f.parameters();
+    uint32_t i = object_operand(f);
+    if (parameters.size() + i != arguments.size() || f.is_ignored() ||
+        f.has_explicit_object() || f.trailing_requires_clause() ||
+        EnableIfRules::has_conditions(f))
+        return false;
+    auto implied = object_of({.function = f});
+    if (implied && f.is_called_on_object() &&
+        (!implied->is_lvalue() || f.ref_qualifier() != RefQualifier::None ||
+         !(implied->type().qualifiers() == f.object_qualifiers()) ||
+         implied->type().as_class() != f.object_class()))
+        return false;
+    for (Parameter parameter : parameters) {
+        Expression argument = arguments[i++];
+        if (argument.kind() == ExpressionKind::BracedList)
+            return false;
+        Type type = parameter.type;
+        if (auto reference = type.as_reference()) {
+            if (reference->referred() != argument.type() ||
+                reference->is_lvalue() != argument.is_lvalue())
+                return false;
+        } else if (argument.type().as_array() ||
+                   type.unqualified() != argument.type().unqualified()) {
+            return false;
+        }
+    }
+    return true;
 }
 
 void OverloadResolution::consider(Function candidate,
@@ -362,159 +392,15 @@ bool OverloadResolution::has_sequences(const Attempt &attempt, uint32_t f) const
     return !conditional || !candidate_at(attempt, f).disabled;
 }
 
-/* /2.7: "F1 is a constructor for a class D, F2 is a constructor for a base
-   class B of D, and for all arguments the corresponding parameters of F1 and
-   F2 have the same type": 1; F2 of F1: -1; 0: neither */
-int OverloadResolution::inherited_order(Function f1, Function f2) const
-{
-    if (!f1.is_constructor() || !f2.is_constructor())
-        return 0;
-    f1 = f1.original_constructor();
-    f2 = f2.original_constructor();
-    Class d = *f1.object_class();
-    Class b = *f2.object_class();
-    int order = 0;
-    if (d.derives_from(b))
-        order = 1;
-    else if (b.derives_from(d))
-        order = -1;
-    ParameterList parameters = f2.parameters();
-    auto other = parameters.begin();
-    uint32_t argument = 0;
-    for (Parameter parameter : f1.parameters()) {
-        if (argument == arguments.size() || argument == parameters.size())
-            break;
-        if (!(parameter.type == (*other).type))
-            return 0;
-        ++other;
-        argument++;
-    }
-    return order;
-}
-
-/* [over.match.best]/2: "a viable function F1 is defined to be a better
-   function than another viable function F2 if for all arguments i,
-   ICSi(F1) is not a worse conversion sequence than ICSi(F2), and then
-   (2.1) for some argument j, ICSj(F1) is a better conversion sequence
-   than ICSj(F2)" (/2.2 and after order what the model has none of:
-   user-defined conversions, templates, constraints, rewritten
-   candidates) */
 bool OverloadResolution::better(const Attempt &attempt, uint32_t f1,
                                 uint32_t f2)
 {
     uint32_t width = this->width();
-    bool some = false;
-    /* [impl.clang]: an operator function and one of the same parameters
-       reversed, ambiguous by /2.1, are ordered by /2.8 and /2.9, with a
-       warning (warn_ambiguous_reversed) */
-    const Candidate first = candidate_at(attempt, f1);
-    const Candidate second = candidate_at(attempt, f2);
-    bool worse = false;
-    bool preferred = first.reversed != second.reversed &&
-                     same_parameters(first.function, second.function);
-    /* [impl.clang]: since C++11 a function that converts a string literal
-       to char * is worse than any viable one that does not, whatever the
-       other arguments */
-    bool first_writes = false;
-    bool second_writes = false;
-    for (uint32_t i = 0; i < width; i++) {
-        first_writes =
-            first_writes ||
-            attempt.sequences[f1 * width + i].conversion.writable_string;
-        second_writes =
-            second_writes ||
-            attempt.sequences[f2 * width + i].conversion.writable_string;
-    }
-    if (first_writes != second_writes)
-        return second_writes;
-    for (uint32_t i = 0; i < width; i++) {
-        int c = ranking.compare(attempt.sequences[f1 * width + i],
-                                attempt.sequences[f2 * width + i]);
-        if (c > 0 && !preferred)
-            return false;
-        some = some || c < 0;
-        worse = worse || c > 0;
-    }
-    if (some && !worse)
-        return true;
-    /* /2.4: "F1 is not a function template specialization and F2 is a
-       function template specialization"; /2.5: "F1 and F2 are function
-       template specializations, and the function template for F1 is more
-       specialized than the template for F2 according to the partial
-       ordering rules described in [temp.func.order]" */
-    Optional<Template> t1 = template_of(first.function);
-    Optional<Template> t2 = template_of(second.function);
-    if (static_cast<bool>(t1) != static_cast<bool>(t2))
-        return !t1;
-    if (t1) {
-        TemplateRules templates(context);
-        bool reversed = first.reversed != second.reversed;
-        uint32_t count = arguments.size() + explicit_object(first.function);
-        if (templates.more_specialized(*t1, *t2, count, reversed))
-            return true;
-        if (templates.more_specialized(*t2, *t1, count, reversed))
-            return false;
-    }
-    /* /2.6: "F1 and F2 are non-template functions with the same
-       parameter-type-lists, and F1 is more constrained than F2 according to
-       the partial ordering of constraints described in
-       [temp.constr.order]" */
-    bool constrained = first.function.trailing_requires_clause().has_value() ||
-                       second.function.trailing_requires_clause().has_value();
-    if (!t1 && constrained &&
-        first.function.parameters().same_types(second.function.parameters())) {
-        if (ConstraintOrder(context).more_constrained(first.function,
-                                                      second.function))
-            return true;
-        if (ConstraintOrder(context).more_constrained(second.function,
-                                                      first.function))
-            return false;
-    }
-    if (int c = inherited_order(first.function, second.function))
-        return c > 0;
-    /* /2.8: "F2 is a rewritten candidate ([over.match.oper]) and F1 is
-       not"; /2.9: "F1 and F2 are rewritten candidates, and F2 is a
-       synthesized candidate with reversed order of parameters and F1 is
-       not" */
-    if (first.rewritten != second.rewritten)
-        return second.rewritten;
-    /* /2.10: "F1 is generated from a deduction-guide
-       ([over.match.class.deduct]) and F2 is not"; /2.11: "F1 is the copy
-       deduction candidate ([over.match.class.deduct]) and F2 is not";
-       /2.12: "F1 is generated from a non-template constructor and F2 is
-       generated from a constructor template" */
-    if (first.guide != second.guide)
-        return first.guide > second.guide;
-    if (first.reversed != second.reversed)
-        return second.reversed;
-    return EnableIfRules(context).order(first.function, second.function) > 0;
-}
-
-/* the same function, or two of the same parameter types, the object
-   parameter's too */
-bool OverloadResolution::same_parameters(Function a, Function b)
-{
-    if (a == b)
-        return true;
-    auto of_a = a.object_class();
-    auto of_b = b.object_class();
-    if (static_cast<bool>(of_a) != static_cast<bool>(of_b))
-        return false;
-    if (of_a && !(*of_a == *of_b))
-        return false;
-    if (of_a && !(a.object_qualifiers() == b.object_qualifiers()))
-        return false;
-    ParameterList pa = a.parameters();
-    ParameterList pb = b.parameters();
-    if (pa.size() != pb.size())
-        return false;
-    bool same = true;
-    auto other = pb.begin();
-    for (Parameter parameter : pa) {
-        same = same && parameter.type == (*other).type;
-        ++other;
-    }
-    return same;
+    BetterFunction order(context, arguments.size(), object.has_value());
+    for (uint32_t i = 0; i < width; i++)
+        order.argument(attempt.sequences[f1 * width + i],
+                       attempt.sequences[f2 * width + i]);
+    return order.better(candidate_at(attempt, f1), candidate_at(attempt, f2));
 }
 
 /* [impl.clang]: "ISO C++20 considers use of overloaded operator '==' (with
@@ -530,7 +416,8 @@ void OverloadResolution::warn_ambiguous_reversed(uint32_t best,
     for (uint32_t row = 0; row < attempt.size(); row++) {
         Candidate other = candidate_at(attempt, row);
         if (!other.reversed || !has_sequences(attempt, row) ||
-            !same_parameters(other.function, chosen_one.function))
+            !BetterFunction::same_parameters(other.function,
+                                             chosen_one.function))
             continue;
         bool better_somewhere = false;
         for (uint32_t i = 0; i < width; i++)
@@ -563,22 +450,12 @@ void OverloadResolution::disabled_note(const Candidate &c)
    arguments: "candidate function [with T = int]" */
 void OverloadResolution::candidate_note(Function f)
 {
-    if (template_of(f)) {
+    if (BetterFunction::template_of(f)) {
         context.note(f.where(), "candidate {} [with {}]", candidate_kind(),
                      TemplateBindings{*f.specialization()});
         return;
     }
     context.note(f.where(), "candidate {}", candidate_kind());
-}
-
-/* the function template `f` is a specialization of, if it is one */
-Optional<Template> OverloadResolution::template_of(Function f)
-{
-    auto specialization = f.specialization();
-    if (!specialization ||
-        specialization->of().templated() != DeclarationKind::Function)
-        return none_value;
-    return specialization->of();
 }
 
 uint32_t OverloadResolution::width() const
@@ -965,7 +842,7 @@ Analysed<bool> OverloadResolution::built_in_is_better(
        same parameter-type-list as any non-member candidate that is not a
        function template specialization"; [over.match.best]/2.4: of
        another, the function that is no specialization is better */
-    return static_cast<bool>(template_of(best));
+    return static_cast<bool>(BetterFunction::template_of(best));
 }
 
 Checked OverloadResolution::append_sequences(
@@ -973,36 +850,42 @@ Checked OverloadResolution::append_sequences(
 {
     Function f = c.function;
     uint32_t before = explicit_object(f);
-    if (object && !before)
-        sequences.append(ranking.implicit_object(*object, f, c.introduction));
+    uint32_t end = sequences.size() + width();
+    bool viable = true;
+    if (object && !before) {
+        auto sequence = ranking.implicit_object(*object, f, c.introduction);
+        sequences.append(sequence);
+        viable = sequence.form != ConversionSequence::Form::Bad;
+    }
     uint32_t row = sequences.size();
     uint32_t i = object_operand(f);
-    if (i)
-        sequences.append(ranking.implicit_object(arguments[operand_of(c, 0)], f,
-                                                 c.introduction));
+    if (i) {
+        auto sequence = ranking.implicit_object(arguments[operand_of(c, 0)], f,
+                                                c.introduction);
+        sequences.append(sequence);
+        viable = sequence.form != ConversionSequence::Form::Bad;
+    }
+    /* ([impl.clang]: the first argument without a sequence decides; the
+       others' types are not completed for it) */
     for (Parameter parameter : f.parameters()) {
-        if (before) {
-            auto sequence = ranking.implicit(*object, parameter.type);
-            if (!sequence)
-                return sequence.failure();
-            sequences.append(*sequence);
-            before = 0;
-            continue;
-        }
         /* (the rest are default arguments) */
-        if (i == arguments.size())
+        if (!viable || (!before && i == arguments.size()))
             break;
-        auto sequence =
-            ranking.implicit(arguments[operand_of(c, i++)], parameter.type);
+        Optional<Expression> given = object;
+        if (!before)
+            given = arguments[operand_of(c, i++)];
+        before = 0;
+        auto sequence = ranking.implicit(*given, parameter.type);
         if (!sequence)
             return sequence.failure();
         sequences.append(*sequence);
+        viable = sequence->form != ConversionSequence::Form::Bad;
     }
-    for (; i < arguments.size(); i++) {
-        ConversionSequence ellipsis;
-        ellipsis.form = ConversionSequence::Form::Ellipsis;
-        sequences.append(ellipsis);
-    }
+    ConversionSequence rest;
+    if (viable)
+        rest.form = ConversionSequence::Form::Ellipsis;
+    while (sequences.size() < end)
+        sequences.append(rest);
     /* (in the order of the operands, as every other row) */
     if (c.reversed) {
         ConversionSequence first = sequences[row];
