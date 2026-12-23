@@ -251,43 +251,6 @@ static bool x64_abi_type_is_wide_record(cc::Context *c, cc::AstQualifiedType t)
     return true;
 }
 
-/* the registers (bit = register) a System V result of type t is returned in;
-   none for a result in memory or on the x87 stack */
-VPRIV uint32_t x64_abi_result_registers(CodegenContext *e,
-                                        cc::AstQualifiedType t)
-{
-    cc::Context *c = e->compile_context;
-
-    if (KIND(c, t) == cc::AstTypeVoid)
-        return 0;
-    uint64_t size = codegen_type_size(c, t);
-
-    if (size > 16) {
-        /* wide vectors, in up to four registers */
-        if (codegen_type_is_vector(c, t))
-            return UINT32_C(0xf) << Xmm0;
-        if (x64_abi_type_is_wide_record(c, t))
-            return UINT32_C(1) << Xmm0;
-        return 0;
-    }
-    std::array<int, 2> cls = {X64AbiClassNone, X64AbiClassNone};
-
-    if (!x64_abi_classes_find(c, t, 0, cls.data()))
-        return 0;
-    static std::array<const uint8_t, 2> general_results = {Rax, Rdx};
-    uint32_t registers = 0;
-    int general = 0, vector = 0;
-
-    for (int word : cls) {
-        if (word == X64AbiClassInteger)
-            registers |= UINT32_C(1)
-                         << general_results[static_cast<size_t>(general++)];
-        else if (word == X64AbiClassSse)
-            registers |= UINT32_C(1) << (Xmm0 + vector++);
-    }
-    return registers;
-}
-
 /* Clang retains the i1-vector ABI through singleton aggregate wrappers. */
 static uint32_t x64_abi_bool_lane_count(cc::Context *c, cc::AstQualifiedType t)
 {

@@ -936,7 +936,10 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         /* (what `leave` destroyed is no longer live in the statements after
            this one, reached by a label) */
         uint32_t mark = live.size();
-        return_statement(s, b);
+        if (s.is_musttail())
+            tail_return(s, b);
+        else
+            return_statement(s, b);
         live.resize(mark);
         return;
     }
@@ -1034,6 +1037,33 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
         static_local(v, b);
         return;
     }
+    automatic_variable(v, b);
+    /* [ext:gnu_attributes]: made after its destructor's entry, so run
+       before it */
+    auto asked = v.symbol_attributes().cleanup;
+    if (!asked || failed)
+        return;
+    Function cleanup = *context.declaration(*asked).as_function();
+    live.append({.of = v.type(),
+                 .at = *locals[v.index()],
+                 .kind = LiveObject::Kind::Cleanup,
+                 .function = cleanup});
+}
+
+void Lowering::run_cleanup(const LiveObject &entry, FunctionBuilder &b)
+{
+    Function f = *entry.function;
+    codegen::gen::Signature signature;
+    signature.parameter(Scalar::Ptr);
+    Value callee = b.symbol_address(function_symbol(f).reference());
+    Value address = b.to_piece(entry.at, Scalar::Ptr);
+    before_call(!non_throwing(f), b);
+    (void)b.call(callee, signature, &address, 1, Scalar::I32, false);
+    b.unwind_to({});
+}
+
+void Lowering::automatic_variable(Variable v, FunctionBuilder &b)
+{
     /* [dcl.constexpr]/10: the value its constant evaluation found */
     if (v.is_constexpr() && v.constant_state() == ConstantState::Constant) {
         constant_local(v, b);
@@ -1562,6 +1592,13 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     Type returns = Type::fundamental(FundamentalType::Void);
     bool variadic = false;
     OwnedArray<Type> parameter_types;
+    /* (the calls made for the arguments are ordinary ones) */
+    bool tail = std::exchange(pending_tail, false);
+    if (tail && e.kind() == ExpressionKind::Call &&
+        e.called().builtin() != BuiltinId::None) {
+        refuse_tail(e.where(), "a musttail call of a builtin function");
+        return b.integer(vir::Type::I32, 0);
+    }
     if (e.kind() == ExpressionKind::Call &&
         e.called().builtin() != BuiltinId::None &&
         !*e.called().builtin_descriptor()->library)
@@ -1752,10 +1789,22 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     }
     hand_over(mark);
     /* [except.spec]/6.1: the function called, or the pointer's type */
+    bool may_throw = true;
     if (named)
-        before_call(!non_throwing(*named), b);
+        may_throw = !non_throwing(*named);
     else
-        before_call(!e.callee_type().is_noexcept(), b);
+        may_throw = !e.callee_type().is_noexcept();
+    if (tail) {
+        if (const char *why = no_tail_call(e, !may_throw, abi, variadic);
+            *why) {
+            refuse_tail(e.where(), why);
+            return b.integer(vir::Type::I32, 0);
+        }
+        b.unwind_to({});
+        b.musttail_next();
+    } else {
+        before_call(may_throw, b);
+    }
     if (has_result && result.aggregate) {
         std::array<Value, 4> pieces{};
         b.call(callee, signature, arguments.data(), arguments.size(),
@@ -1945,6 +1994,7 @@ void Lowering::explicit_instantiation(Function f)
         made =
             back_end.explicitly_instantiated_function(name.data(), name.size());
     symbols[f.index()] = made;
+    back_end.preserve(made, f.parameters().declared().convention);
     symbol_attributes(f, made);
     inline_used.append(f);
 }
@@ -1973,6 +2023,7 @@ Symbol Lowering::function_symbol(Function f)
     mangler.symbol(f);
     bool emitted = false;
     Symbol made = variant_symbol(f, unit_local(f, mangler), name, emitted);
+    back_end.preserve(made, f.parameters().declared().convention);
     /* ([impl.clang]: one gnu_inline and always_inline has a body for the
        calls here, its symbol another unit's) */
     bool copied = inlined_alone(f) && f.body() && asked_of(f).always_inline;
@@ -2018,6 +2069,7 @@ Symbol Lowering::constructor_symbol(Function f, bool complete)
     mangler.complete_constructor_symbol(f);
     bool emitted = false;
     Symbol symbol = variant_symbol(f, unit_local(f, mangler), name, emitted);
+    back_end.preserve(symbol, f.parameters().declared().convention);
     variant_visibility(symbol, f, *f.object_class());
     complete_constructors.append(
         {.function = f, .symbol = symbol, .emitted = emitted});

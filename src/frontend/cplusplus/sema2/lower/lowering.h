@@ -207,6 +207,10 @@ class Lowering
     void abi_signature(Type returns, const OwnedArray<Type> &parameters,
                        bool variadic, bool member, AbiSignature &out,
                        uint32_t named = UINT32_MAX) const;
+    /* [ext:clang_musttail]: why the frame cannot go before the call of
+       `e` ("" when it can) */
+    const char *no_tail_call(Expression e, bool non_throwing_callee,
+                             const AbiSignature &abi, bool variadic);
     bool fields_of(Type type, uint64_t base,
                    OwnedArray<codegen::gen::Field> &out) const;
     /* a frame object for an object of `type` (one with a layout) */
@@ -438,6 +442,11 @@ class Lowering
     void variable(Variable v);
     void statement(Statement s, codegen::gen::FunctionBuilder &b);
     void return_statement(Statement s, codegen::gen::FunctionBuilder &b);
+    /* [ext:clang_musttail] (musttail.cpp): a return whose call is a jump,
+       and what stops one */
+    void tail_return(Statement s, codegen::gen::FunctionBuilder &b);
+    void refuse_tail(Location at, const char *what);
+    bool nothing_to_destroy() const;
     void substatement(Statement s, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value expression(Expression e,
                                    codegen::gen::FunctionBuilder &b);
@@ -461,6 +470,7 @@ class Lowering
     codegen::gen::Value zeroed_allocation(codegen::gen::Value bytes,
                                           codegen::gen::FunctionBuilder &b);
     void local_variable(Variable v, codegen::gen::FunctionBuilder &b);
+    void automatic_variable(Variable v, codegen::gen::FunctionBuilder &b);
     void variable_length_array(Variable v, ArrayType array,
                                codegen::gen::FunctionBuilder &b);
     codegen::gen::Value local_slot(Variable v, codegen::gen::Scalar scalar,
@@ -889,6 +899,9 @@ class Lowering
             /* [abi:guards]: the initialization the guard variable `at` is
                held for */
             Guard,
+            /* [ext:gnu_attributes]: cleanup's `function`, called with the
+               variable's address `at` */
+            Cleanup,
             Done, /* nothing: it was undone, or has an owner now */
         };
         Optional<Type> of;
@@ -913,6 +926,8 @@ class Lowering
         Optional<codegen::gen::Value> extent;
         /* a base class subobject: its base object destructor */
         Optional<BaseSubobject> base;
+        /* Cleanup's */
+        Optional<Function> function;
     };
     OwnedArray<LiveObject> live;
     /* [basic.start.dynamic]: the variables to initialize before main (or
@@ -1192,6 +1207,8 @@ class Lowering
     /* [except.spec]/5: an exception leaving the function calls
        std::terminate */
     bool function_terminates = false;
+    /* the next call made is a musttail return's */
+    bool pending_tail = false;
     /* an array or class object among its variables, which -fstack-protector
        guards */
     bool stack_object = false;
@@ -1219,6 +1236,8 @@ class Lowering
     void landing_pad(uint32_t node, codegen::gen::FunctionBuilder &b);
     void unwind_block(uint32_t node, codegen::gen::FunctionBuilder &b);
     void go_on_unwinding(uint32_t outer, codegen::gen::FunctionBuilder &b);
+    /* [ext:gnu_attributes]: the cleanup function's call */
+    void run_cleanup(const LiveObject &entry, codegen::gen::FunctionBuilder &b);
     void clean_up(const LiveObject &entry, codegen::gen::FunctionBuilder &b);
     /* entry `index` of `live` needs no undoing from here on */
     void retire(uint32_t index);

@@ -226,6 +226,9 @@ class BackEnd
     /* a call of `function` is replaced by its body at every level, or at
        none */
     void always_inline(Symbol function);
+    /* [ext:gnu_attributes]: the function's calls and definition keep
+       `convention`'s registers */
+    void preserve(Symbol function, CallingConvention convention);
     /* `member` is kept or dropped with the COMDAT group of `name`'s (ELF) */
     void in_group(Symbol member, const char *name, size_t length);
     /* COMDAT groups may hold a function of this unit alone and its entry in

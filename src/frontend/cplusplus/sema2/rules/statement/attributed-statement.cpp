@@ -25,6 +25,7 @@ struct StatementAttributes {
     Context &context;
     SyntaxElement fallthrough;
     SyntaxElement other;
+    SyntaxElement musttail;
     syntax::SyntaxAttribute assume{};
     bool several_assumptions = false;
 
@@ -34,6 +35,10 @@ struct StatementAttributes {
         if (found && found->meaning == AttributeMeaning::Fallthrough) {
             if (!fallthrough)
                 fallthrough = a.name;
+            return;
+        }
+        if (found && found->meaning == AttributeMeaning::Musttail) {
+            musttail = a.name;
             return;
         }
         if (found && found->meaning == AttributeMeaning::Assume) {
@@ -128,6 +133,16 @@ StatementRules::attributed_statement(AttributedStatement written)
         if (!operand)
             return operand.failure();
         return assume(context.location(written), *operand, assumed.gnu);
+    }
+    if (seen.musttail) {
+        auto made = statement(syntax::Statement(parts.statement));
+        if (!made)
+            return made;
+        if (made->kind() != StatementKind::Return)
+            return context.ill_formed(seen.musttail, "ext:clang_musttail",
+                                      "'clang::musttail' attribute only "
+                                      "applies to return statements");
+        return tail_return(*made);
     }
     if (!seen.fallthrough)
         return statement(syntax::Statement(parts.statement));

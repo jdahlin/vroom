@@ -183,7 +183,7 @@ attr-assume	compiles
 attribute-clang-scoped-member	compiles
 attribute-lifetimebound-declarator	compiles
 attribute-minsize	compiles
-attribute-no-destroy-redeclaration	not-yet	dcl.attr.grammar
+attribute-no-destroy-redeclaration	compiles
 attribute-no-destroy	compiles
 attribute-nomerge	compiles
 attribute-preferred-type	compiles
@@ -557,7 +557,7 @@ class_template_requires	compiles
 class_template_type_constraint	compiles
 classes	compiles
 classify-type-body	compiles
-cleanup-header-function	not-yet	dcl.attr.grammar
+cleanup-header-function	compiles
 clear-padding	not-yet	expr.call
 closure-default-argument-constructor-template	compiles
 closure-in-default-argument-as-template-argument	compiles
@@ -1273,7 +1273,7 @@ ext.gnu-used-member-function	compiles
 ext.gnu-vector-lax-integer-conversion-overload	not-yet	ext:gnu_attributes
 ext.gnu.builtin-va-list-signature	compiles
 ext.gnu.builtin-vprintf-chk	compiles
-ext.gnu.cleanup-order	not-yet	dcl.attr.grammar
+ext.gnu.cleanup-order	compiles
 ext.gnu.conditional-omitted-values	compiles
 ext.gnu.definition-hint-attributes	compiles
 ext.gnu.fortify-attributes	compiles
@@ -1405,7 +1405,7 @@ gnu-builtin-shufflevector	compiles
 gnu-builtin-trivially-constructible	compiles
 gnu-builtin-vector	compiles
 gnu-builtin-virtual-base	compiles
-gnu-cleanup	not-yet	dcl.attr.grammar
+gnu-cleanup	compiles
 gnu-code-align	compiles
 gnu-complex-arithmetic	not-yet	expr.unary
 gnu-complex-types	not-yet	ext:gnu_complex
@@ -1753,11 +1753,11 @@ ms-friend-class-declares	compiles
 ms-sealed-mutable-reference	compiles
 multiple-inheritance	compiles
 multiple_packs	compiles
-musttail-call-always-inline	not-yet	dcl.attr.grammar
-musttail-not-claimed	not-yet	dcl.attr.grammar
-musttail-preserve-most	not-yet	dcl.attr.grammar
-musttail-stack-args	not-yet	dcl.attr.grammar
-musttail	not-yet	dcl.attr.grammar
+musttail-call-always-inline	compiles
+musttail-not-claimed	compiles
+musttail-preserve-most	compiles
+musttail-stack-args	compiles
+musttail	compiles
 mutable-alias-name-only	compiles
 mutable-member-of-extended-temporary	compiles
 mutable-members	compiles
@@ -2239,7 +2239,7 @@ pragma-pack-layout	compiles
 predefined-func-name	compiles
 predefined-name-unnamed-template-parameter	compiles
 predefined-pretty-function-clang	compiles
-preserve-most-fallback	not-yet	dcl.attr.grammar
+preserve-most-fallback	compiles
 pretty-function-generic-lambda	compiles
 pretty-function-lambda-trailing-return	compiles
 primary-base-nonfirst	compiles
@@ -2625,7 +2625,7 @@ specified-parameter-dependent-default	compiles
 specified-parameter-nontype-default	compiles
 statement-expression-class	compiles
 statement-inlining-attribute	compiles
-statement-msvc-inline	not-yet	dcl.attr.grammar
+statement-msvc-inline	compiles
 static-aggregate-dynamic	compiles
 static-and-nonstatic-overload	compiles
 static-array-dynamic-initialization	compiles
@@ -3266,7 +3266,7 @@ vir-direct-assignment-order	compiles
 vir-direct-atomic-bits	compiles
 vir-direct-atomic-bool	compiles
 vir-direct-atomic-complex	not-yet	ext:gnu_complex
-vir-direct-attributed-calls	not-yet	dcl.attr.grammar
+vir-direct-attributed-calls	compiles
 vir-direct-auto-var-init	compiles
 vir-direct-avx-class	compiles
 vir-direct-avx-values	compiles
@@ -3301,7 +3301,7 @@ vir-direct-empty-classes	compiles
 vir-direct-extended-subobjects	compiles
 vir-direct-fallbacks-assign	compiles
 vir-direct-fallbacks-types	compiles
-vir-direct-fallbacks	not-yet	dcl.attr.grammar
+vir-direct-fallbacks	compiles
 vir-direct-ffs-expect-probability	compiles
 vir-direct-ffs-zero	compiles
 vir-direct-float-builtins	compiles
@@ -3329,7 +3329,7 @@ vir-direct-member-functions	compiles
 vir-direct-member-pointer-bases	compiles
 vir-direct-member-pointers	compiles
 vir-direct-mixed-overflow	compiles
-vir-direct-musttail	not-yet	dcl.attr.grammar
+vir-direct-musttail	compiles
 vir-direct-named-return-destructor	compiles
 vir-direct-named-return-inner	compiles
 vir-direct-named-return-throwing-scope	compiles

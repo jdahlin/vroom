@@ -381,6 +381,12 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
         }
         if (function->is_noexcept())
             next.append(" noexcept");
+        if (CallingConvention convention = function->qualifiers().convention;
+            convention != CallingConvention::Standard) {
+            next.append(" __attribute__((");
+            next.append(convention_attribute(convention));
+            next.append("))");
+        }
         spell(d, out, function->return_type(), next);
         return;
     }

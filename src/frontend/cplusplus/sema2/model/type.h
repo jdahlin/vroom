@@ -97,6 +97,7 @@ struct FunctionQualifiers {
     bool non_throwing : 1 = false;
     /* [temp.dep.type]/7: a value-dependent one, of a template's type */
     bool dependent_noexcept : 1 = false;
+    CallingConvention convention : 2 = CallingConvention::Standard;
     /* it has a cv-qualifier-seq or a ref-qualifier */
     constexpr bool of_object() const
     {

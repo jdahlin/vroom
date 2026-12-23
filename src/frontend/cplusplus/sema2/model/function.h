@@ -139,6 +139,8 @@ struct FunctionParameters {
     /* [dcl.fct]/1: its ref-qualifier, the kind of reference its implicit
        object parameter is ([over.match.funcs]/4) */
     RefQualifier object_ref = RefQualifier::None;
+    /* [ext:gnu_attributes]: preserve_most, preserve_all */
+    CallingConvention convention = CallingConvention::Standard;
 
     /* [dcl.fct]/1: everything beside the parameters of `other`'s, for the
        list of its parameters substituted or renamed */
@@ -152,6 +154,7 @@ struct FunctionParameters {
         diagnoses = other.diagnoses;
         object_cv = other.object_cv;
         object_ref = other.object_ref;
+        convention = other.convention;
         scope = other.scope;
     }
     void set_qualifiers(FunctionQualifiers given)
@@ -160,6 +163,7 @@ struct FunctionParameters {
         object_ref = given.ref;
         variadic = given.variadic;
         non_throwing = given.non_throwing;
+        convention = given.convention;
     }
     /* [dcl.fct]/6: a cv-qualifier-seq or a ref-qualifier */
     bool of_object() const
@@ -267,7 +271,8 @@ class ParameterList
             .ref = list.object_ref,
             .variadic = list.variadic,
             .non_throwing = exception_state() != ExceptionState::Dependent &&
-                            non_throwing()};
+                            non_throwing(),
+            .convention = list.convention};
     }
     [[nodiscard]] FunctionQualifiers object_qualifiers() const
     {

@@ -92,6 +92,19 @@ enum class MemberAccess : uint8_t {
     Private = 4,
 };
 
+/* [ext:gnu_attributes] preserve_most and preserve_all: a function type's
+   calling convention (the callee keeps more registers), which clang makes
+   part of the type ([abi:mangling]: the Itanium ABI does not encode it) */
+enum class CallingConvention : uint8_t { Standard, PreserveMost, PreserveAll };
+
+/* the attribute clang spells it with (none for the standard one) */
+constexpr const char *convention_attribute(CallingConvention convention)
+{
+    constexpr std::array<const char *, 3> spellings = {"", "preserve_most",
+                                                       "preserve_all"};
+    return spellings[static_cast<size_t>(convention)];
+}
+
 /* [ext:gnu_attributes]: a symbol's ELF visibility */
 enum class SymbolVisibility : uint8_t { Unsaid, Default, Hidden, Protected };
 
@@ -190,6 +203,9 @@ struct SymbolAttributes {
     /* [abi:mangle.abi-tag]: abi_tag("tag"): of a class, function,
        variable or inline namespace */
     Optional<Name> abi_tag;
+    /* cleanup(f): the function an automatic variable's address is passed
+       to as its scope ends */
+    Optional<DeclarationIndex> cleanup;
     SymbolVisibility visibility = SymbolVisibility::Unsaid;
     /* type_visibility: of a class's virtual tables and type_info alone */
     SymbolVisibility type_visibility = SymbolVisibility::Unsaid;
@@ -285,6 +301,8 @@ struct SymbolAttributes {
             unavailable_message = other.unavailable_message;
         if (other.abi_tag)
             abi_tag = other.abi_tag;
+        if (other.cleanup)
+            cleanup = other.cleanup;
         if (other.visibility != SymbolVisibility::Unsaid)
             visibility = other.visibility;
         if (other.type_visibility != SymbolVisibility::Unsaid)

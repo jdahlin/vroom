@@ -180,6 +180,12 @@ Evaluator::Flow Evaluator::declare(Variable variable, Location at,
                           "a static variable in a constexpr function");
         return failed();
     }
+    /* (no clang rule to follow: its call at the scope's end) */
+    if (variable.symbol_attributes().cleanup) {
+        (void)unsupported(at, "expr.const",
+                          "a cleanup attribute in a constant evaluation");
+        return failed();
+    }
     auto init = variable.initializer();
     Evaluated made = make(at, type, variable.index());
     if (!made)

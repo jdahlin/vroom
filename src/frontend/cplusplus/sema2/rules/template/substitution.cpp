@@ -2800,10 +2800,15 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         auto operand = optional(pattern.operand());
         if (!operand)
             return operand.failure();
-        if (pattern.kind() == StatementKind::Return && deduces_return())
-            return StatementRules(context).returned(at, *operand, false);
-        if (pattern.kind() == StatementKind::Return)
-            return new (context) ReturnNode(at, *operand);
+        if (pattern.kind() == StatementKind::Return) {
+            Analysed<Statement> made =
+                Statement(new (context) ReturnNode(at, *operand));
+            if (deduces_return())
+                made = StatementRules(context).returned(at, *operand, false);
+            if (!made || !pattern.is_musttail())
+                return made;
+            return StatementRules(context).tail_return(*made);
+        }
         return new (context) ExpressionStatementNode(at, *operand);
     }
     case StatementKind::Declaration:
@@ -3295,6 +3300,11 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                     *this, variable, instance, found->type);
                 !aligned)
                 return aligned.failure();
+            if (Checked carried =
+                    DeclarationRules(context).cleanup_instantiated(variable,
+                                                                   instance);
+                !carried)
+                return carried.failure();
             if (Checked made = initialized(instance, found->initializer); !made)
                 return made.failure();
             continue;
@@ -3328,6 +3338,10 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
                 *this, variable, instance, *declared);
             !aligned)
             return aligned.failure();
+        if (Checked carried = DeclarationRules(context).cleanup_instantiated(
+                variable, instance);
+            !carried)
+            return carried.failure();
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Variable,
                       .place = variable.where()});

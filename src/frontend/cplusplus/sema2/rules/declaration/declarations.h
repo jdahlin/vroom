@@ -600,6 +600,16 @@ class DeclarationRules
        declaration ask, given to it */
     Checked variable_effects(Variable variable,
                              const AttributeEffects &effects);
+    /* [ext:gnu_attributes]: cleanup (cleanup-attribute.cpp): the function
+       `written` names, for `variable`; its parameter checked; and an
+       instantiation's of its pattern's */
+    Checked cleanup_of(Variable variable, SyntaxElement written);
+    Checked cleanup_compatible(Variable variable, Function f, Location at);
+
+  public:
+    Checked cleanup_instantiated(Variable pattern, Variable made);
+
+  private:
     /* a message's string-literal, its text without its quotes appended to
        `message`; false for one with a prefix or an escape */
     static bool message_text(Context &context, SyntaxElement literal,

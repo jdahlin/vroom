@@ -227,7 +227,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("transparent_union"),
     /* x86-32's calling conventions, which none of vcc's targets has: "calling
        convention is not supported for this target" (ms_abi, sysv_abi,
-       vectorcall, preserve_most, ... count there, and have no row) */
+       vectorcall, preserve_most, ... count there) */
     hint("fastcall"),
     hint("stdcall"),
     hint("thiscall"),
@@ -292,6 +292,15 @@ constexpr auto rules = std::to_array<AttributeRule>({
          anything, "", "ext:gnu_attributes", true),
     rule("diagnose_if", AttributeMeaning::DiagnoseIf, vendor, function,
          "functions", "ext:clang_diagnose_if", true),
+    rule("cleanup", AttributeMeaning::Cleanup, vendor, anything, "",
+         "ext:gnu_attributes", true),
+    rule("preserve_most", AttributeMeaning::Convention, vendor, anything, "",
+         "ext:gnu_attributes", true),
+    rule("preserve_all", AttributeMeaning::Convention, vendor, anything, "",
+         "ext:gnu_attributes", true),
+    rule("musttail", AttributeMeaning::Musttail, vendor,
+         subject_bit(AttributeSubject::Statement), "return statements",
+         "ext:clang_musttail"),
     /* What the code generator or a call's rules do */
     request("noinline", SymbolRequest::Noinline),
     request("noipa", SymbolRequest::Noinline),
@@ -648,6 +657,33 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::DiagnoseIf:
         effects.add_diagnosis(a.arguments);
         return done;
+    case AttributeMeaning::Cleanup: {
+        SyntaxElement only = syntax::attribute_only_argument(a.arguments);
+        if (!only)
+            return context.ill_formed(a.name, "ext:gnu_attributes",
+                                      "'cleanup' attribute takes one "
+                                      "argument");
+        if (effects.cleanup)
+            return context.not_yet(a.name, "ext:gnu_attributes",
+                                   "a second cleanup attribute");
+        effects.cleanup = only;
+        return done;
+    }
+    case AttributeMeaning::Convention: {
+        if (a.arguments && syntax::attribute_only_argument(a.arguments))
+            return context.ill_formed(a.name, "ext:gnu_attributes",
+                                      "this attribute takes no arguments");
+        CallingConvention asked = CallingConvention::PreserveMost;
+        if (context.attribute_token(a).names("preserve_all"))
+            asked = CallingConvention::PreserveAll;
+        if (effects.convention != CallingConvention::Standard &&
+            effects.convention != asked)
+            return context.ill_formed(a.name, "ext:gnu_attributes",
+                                      "preserve_most and preserve_all "
+                                      "attributes are not compatible");
+        effects.convention = asked;
+        return done;
+    }
     case AttributeMeaning::TlsModel:
         return thread_model(context, a, effects);
     case AttributeMeaning::EnableIf:
@@ -840,6 +876,11 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     DiagnosticText named;
     named.append(token.identifier.data());
     if (!found) {
+        /* [ext:gnu_attributes] MSVC's spellings of how the calls of a
+           statement are inlined, an optimization vcc does not take */
+        if (subject == AttributeSubject::Statement &&
+            (token.names("noinline") || token.names("forceinline")))
+            return done;
         DiagnosticText what;
         context.format(what, "the attribute '{}'", named.text());
         return context.not_yet(a.name, "dcl.attr.grammar", what.text());
@@ -874,6 +915,7 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
         return context.not_yet(a.name, "basic.scope.param",
                                "the lock a parameter's attribute names");
     /* (a statement's: attributed-statement.cpp) */
+    case AttributeMeaning::Musttail:
     case AttributeMeaning::Assume:
         if (subject == AttributeSubject::Statement)
             return done;
@@ -946,6 +988,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::InitPriority:
     case AttributeMeaning::PassObjectSize:
     case AttributeMeaning::DiagnoseIf:
+    case AttributeMeaning::Cleanup:
+    case AttributeMeaning::Convention:
         if (taken)
             return effect(context, a, r, *effects);
         /* (it changes nothing where a function is not declared) */

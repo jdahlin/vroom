@@ -99,6 +99,9 @@ class StatementRules
   public:
     Analysed<Statement> returned(Location at, Optional<Expression> value,
                                  bool checked);
+    /* [ext:clang_musttail]: the return statement `made`, its call a tail
+       call (musttail.cpp) */
+    Analysed<Statement> tail_return(Statement made);
 
   private:
     /* [stmt.select] */
@@ -110,6 +113,7 @@ class StatementRules
     Analysed<Statement> switch_statement(SelectionStatement written,
                                          syntax::SelectionParts parts);
     Analysed<Statement> labeled_statement(LabeledStatement written);
+    Checked nothing_left(Location at);
     /* [dcl.attr.grammar]/5: the attributes that appertain to a statement */
     Analysed<Statement> attributed_statement(AttributedStatement written);
     Checked fallthrough_precedes_label(Statement block, bool last);

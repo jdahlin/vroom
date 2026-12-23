@@ -233,6 +233,19 @@ entity_attributes(Context &context, SyntaxElement leading,
     if (Checked checked = gnu_declarator(context, gnu, effects); !checked)
         return checked.failure();
     meaning.effects = effects;
+    if (CallingConvention convention = meaning.effects.take_convention();
+        convention != CallingConvention::Standard) {
+        if (meaning.function) {
+            meaning.parameters.convention = convention;
+        } else if (auto type =
+                       context.with_convention(meaning.type, convention)) {
+            meaning.type = *type;
+        } else {
+            context.warning(context.location(meaning.id), "ignored-attributes",
+                            "'{}' attribute only applies to function types",
+                            convention_attribute(convention));
+        }
+    }
     if (effects.condition_count || effects.diagnose_count)
         if (Checked checked = EnableIfRules(context).declared(
                 effects, before_declarator, meaning);

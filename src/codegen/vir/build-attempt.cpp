@@ -187,6 +187,13 @@ constexpr uint32_t INLINE_COST_ONCE_MAX = 2000;
 constexpr uint32_t INLINE_CALLER_MAX = 40000;
 constexpr uint32_t INLINE_ROUNDS = 64;
 
+static bool virbuild_inline_always(void *context, uint32_t s)
+{
+    auto *e = static_cast<CodegenContext *>(context);
+    SymbolInfo y = SymbolInfo::of(e->compile_context, s, false);
+    return (y.flags & cc::AstSymbolFlagAlwaysInline) != 0;
+}
+
 static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
 {
     auto *e = static_cast<CodegenContext *>(context);
@@ -339,6 +346,7 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
         c->prebuilt_functions->has_always_inline()) {
         vir::InlineHost host = {.context = e,
                                 .callee = virbuild_inline_callee,
+                                .always = virbuild_inline_always,
                                 .caller_max = INLINE_CALLER_MAX,
                                 .rounds = INLINE_ROUNDS};
         uint32_t inlined = vir::inline_calls(&context->f, host);

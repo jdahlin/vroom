@@ -171,6 +171,10 @@ const char *bypassed(Variable v)
 {
     if (v.storage_duration() != StorageDuration::Automatic)
         return "";
+    /* [ext:gnu_attributes]: its function runs as the scope is left */
+    if (v.symbol_attributes().cleanup)
+        return "jump bypasses initialization of variable with "
+               "__attribute__((cleanup))";
     Type type = v.type();
     /* (an instantiation knows it) */
     if (type.is_dependent())
@@ -278,6 +282,10 @@ void collect_left(Scope from, Scope outer, DeclarationIndex before,
             auto v = d.as_variable();
             if (!v || v->storage_duration() != StorageDuration::Automatic)
                 continue;
+            if (v->symbol_attributes().cleanup)
+                out.append({.at = v->where(),
+                            .what = "jump exits scope of variable with "
+                                    "__attribute__((cleanup))"});
             Type type = v->type();
             while (auto array = type.as_array())
                 type = array->element();

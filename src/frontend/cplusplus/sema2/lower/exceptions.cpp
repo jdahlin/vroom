@@ -350,6 +350,9 @@ void Lowering::clean_up(const LiveObject &entry, FunctionBuilder &b)
     case LiveObject::Kind::Guard:
         runtime_call("__cxa_guard_abort", {&entry.at, 1}, none_value, false, b);
         break;
+    case LiveObject::Kind::Cleanup:
+        run_cleanup(entry, b);
+        break;
     case LiveObject::Kind::Try:
     case LiveObject::Kind::Done:
         break;

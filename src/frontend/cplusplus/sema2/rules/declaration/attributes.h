@@ -95,6 +95,12 @@ enum class AttributeMeaning : uint8_t {
     PassObjectSize,
     /* clang's diagnose_if */
     DiagnoseIf,
+    /* GNU's cleanup, of a local variable */
+    Cleanup,
+    /* clang's preserve_most and preserve_all, of a function type */
+    Convention,
+    /* clang's musttail, of a return statement (statements.h) */
+    Musttail,
     /* what it changes sema2 does not do yet */
     NotAnalysed,
 };
@@ -116,6 +122,10 @@ struct AttributeEffects {
         bool extended = false;
     };
     VectorSize vector;
+    /* cleanup(f)'s f */
+    SyntaxElement cleanup;
+    /* preserve_most, preserve_all: of the function type declared */
+    CallingConvention convention = CallingConvention::Standard;
     /* pass_object_size, pass_dynamic_object_size: its parameter's (0:
        none; see Parameter::object_size) */
     uint8_t object_size = 0;
@@ -160,6 +170,10 @@ struct AttributeEffects {
             mode = other.mode;
         if (other.vector.at)
             vector = other.vector;
+        if (other.cleanup)
+            cleanup = other.cleanup;
+        if (other.convention != CallingConvention::Standard)
+            convention = other.convention;
         for (uint32_t i = 0; i < other.condition_count; i++)
             add_condition(other.conditions[std::min(i, most_conditions - 1)]);
         if (other.at)
@@ -170,9 +184,23 @@ struct AttributeEffects {
     {
         VectorSize taken = vector;
         vector = {};
-        if (taken.at && symbol == SymbolAttributes() && !mode)
+        if (taken.at && asks_nothing_else())
             at = {};
         return taken;
+    }
+    /* the calling convention, given to the type: likewise */
+    CallingConvention take_convention()
+    {
+        CallingConvention taken = convention;
+        convention = CallingConvention::Standard;
+        if (taken != CallingConvention::Standard && asks_nothing_else())
+            at = {};
+        return taken;
+    }
+    bool asks_nothing_else() const
+    {
+        return symbol == SymbolAttributes() && !mode && !vector.at &&
+               !cleanup && convention == CallingConvention::Standard;
     }
 };
 

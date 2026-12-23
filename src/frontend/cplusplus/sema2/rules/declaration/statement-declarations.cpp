@@ -66,7 +66,13 @@ DeclarationRules::condition_variable(ConditionDeclaration written)
                           {}, *meaning, meaning->declared(false, false));
     if (!meaning)
         return meaning.failure();
-    if (Checked checked = no_effects(context, meaning->effects); !checked)
+    /* [ext:gnu_attributes] cleanup alone of a condition's */
+    AttributeEffects others = meaning->effects;
+    SyntaxElement cleanup = others.cleanup;
+    others.cleanup = {};
+    if (cleanup && others.asks_nothing_else())
+        others.at = {};
+    if (Checked checked = no_effects(context, others); !checked)
         return checked.failure();
     if (meaning->function || meaning->type.as_function_type())
         return context.ill_formed(meaning->id, "stmt.pre",
@@ -74,8 +80,12 @@ DeclarationRules::condition_variable(ConditionDeclaration written)
     if (meaning->type.as_array())
         return context.ill_formed(meaning->id, "stmt.pre",
                                   "an array type is not allowed here");
-    return variable_definition(meaning->id, meaning->type, specifiers,
-                               written.brace_or_equal_initializer());
+    auto made = variable_definition(meaning->id, meaning->type, specifiers,
+                                    written.brace_or_equal_initializer());
+    if (made && cleanup)
+        if (Checked checked = cleanup_of(*made, cleanup); !checked)
+            return checked.failure();
+    return made;
 }
 
 Analysed<RangeDeclaration>

@@ -563,6 +563,8 @@ struct Storage {
         /* While, For: the init-statement is the condition's declaration,
            made anew by each iteration ([stmt.while]/2) */
         bool condition_declared{};
+        /* Return: [ext:clang_musttail], its call a jump */
+        bool tail{};
         Location where;
         /* Binary: the operands and the operator */
         struct Operands {

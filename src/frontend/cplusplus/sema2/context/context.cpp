@@ -914,6 +914,36 @@ Type Context::function_type(Type returns, FunctionParameters list)
                              parameter_list(list).qualifiers(), condition);
 }
 
+Optional<Type> Context::with_convention(Type type, CallingConvention convention)
+{
+    if (auto function = type.as_function_type()) {
+        FunctionQualifiers given = function->qualifiers();
+        given.convention = convention;
+        return function->with_qualifiers(storage, given);
+    }
+    CvQualifiers cv = type.qualifiers();
+    if (auto pointer = type.as_pointer()) {
+        auto made = with_convention(pointer->pointee(), convention);
+        if (!made)
+            return none_value;
+        return qualified(pointer_to(*made), cv);
+    }
+    if (auto reference = type.as_reference()) {
+        auto made = with_convention(reference->referred(), convention);
+        if (!made)
+            return none_value;
+        return Type::reference_to(storage, *made, reference->is_lvalue());
+    }
+    if (auto member = type.as_member_pointer()) {
+        auto made = with_convention(member->member_type(), convention);
+        if (!made)
+            return none_value;
+        return qualified(
+            Type::member_pointer_to(storage, member->class_type(), *made), cv);
+    }
+    return none_value;
+}
+
 Type Context::pointer_to_throwing(FunctionType function)
 {
     return pointer_to(function.without_noexcept(storage));

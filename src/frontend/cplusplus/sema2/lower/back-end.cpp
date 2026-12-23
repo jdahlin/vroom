@@ -408,6 +408,16 @@ void BackEnd::always_inline(Symbol function)
     cc::ast_builder_prebuilt_functions(&unit, target())->always_inline_note();
 }
 
+void BackEnd::preserve(Symbol function, CallingConvention convention)
+{
+    if (convention == CallingConvention::Standard)
+        return;
+    AstPreserve kept = AstPreserveMost;
+    if (convention == CallingConvention::PreserveAll)
+        kept = AstPreserveAll;
+    cc::ast_builder_symbol_preserve(&unit, function.reference(), kept);
+}
+
 void BackEnd::in_group(Symbol member, const char *name, size_t length)
 {
     cc::ast_builder_symbol_comdat(&unit, member.reference(), name, length);

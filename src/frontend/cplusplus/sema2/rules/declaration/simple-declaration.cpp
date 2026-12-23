@@ -410,6 +410,15 @@ Checked DeclarationRules::variable_effects(Variable variable,
     /* (an automatic variable has no symbol; register's asm label names a
        machine register) */
     bool automatic = variable.storage_duration() != StorageDuration::Static;
+    if (effects.cleanup) {
+        if (!automatic || !variable.scope().is_block())
+            context.warning(context.location(effects.at), "ignored-attributes",
+                            "'cleanup' attribute only applies to local "
+                            "variables");
+        else if (Checked checked = cleanup_of(variable, effects.cleanup);
+                 !checked)
+            return checked;
+    }
     if (asked.asks(SymbolRequest::NoDestroy) &&
         variable.storage_duration() == StorageDuration::Automatic)
         return context.ill_formed(effects.at, "ext:gnu_attributes",
@@ -799,6 +808,19 @@ DeclarationRules::function_entity(const DeclaratorMeaning &meaning,
                 same_exception_specification(id, *function, parameters);
             !same)
             return same.failure();
+        /* [ext:gnu_attributes]: a later declaration may leave the calling
+           convention out, the type being the first one's, but add none */
+        if (CallingConvention asked = parameters.declared().convention;
+            asked != CallingConvention::Standard &&
+            asked != function->parameters().declared().convention) {
+            Failed failed = context.ill_formed(
+                id, "ext:gnu_attributes",
+                "function declared '{}' here was previously declared without "
+                "calling convention",
+                convention_attribute(asked));
+            context.note(function->where(), "previous declaration is here");
+            return failed;
+        }
         /* [dcl.stc]/6: "each declaration declaring ... the same
            overloading of a function name shall imply the same linkage"
            (one without static keeps the earlier's: [basic.link]/3.1) */
