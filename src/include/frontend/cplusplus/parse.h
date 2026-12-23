@@ -531,10 +531,7 @@ class DeclaredNames
        (not one a using-directive nominates) */
     bool declares_itself(uint32_t name) const
     {
-        bool found = false;
-        for (const Declaration &d : scopes[declaring_scope()].declarations)
-            found = found || d.name == name;
-        return found;
+        return latest_named(scopes[declaring_scope()], name) != 0;
     }
     /* whether lookup in the declaring scope searches namespaces beside it */
     bool searches_other_scopes() const
@@ -801,6 +798,14 @@ class DeclaredNames
            template's specialization, a decltype) */
         bool unknown_base = false;
     };
+    /* the declarations of name in s, latest first, each as one past its
+       index, 0 after the last:
+           for (size_t i = latest_named(s, name); i;
+                i = named_before(s, name, i))
+       A large region is walked through its index (Scope::names), so
+       nothing may be declared in s meanwhile. */
+    size_t latest_named(const Scope &s, uint32_t name) const;
+    size_t named_before(const Scope &s, uint32_t name, size_t i) const;
     OwnedObjects<Scope, ScopeIndex> scopes;
     ScopeIndex current_scope = 0;
     /* each change, to undo: a declaration added (where) or a scope searched
