@@ -371,8 +371,8 @@ Analysed<Expression> UserConversionRules::converted(Expression a, Function f)
     OverloadResolution resolution(context, a.where(), f.name(), none);
     resolution.implied_object(a);
     resolution.consider(f);
-    ScratchFrame<ConversionSequence> sequences(context.scratch);
-    if (auto chosen = resolution.best_viable_function(sequences); !chosen)
+    OverloadResolution::Attempt attempt(resolution);
+    if (auto chosen = resolution.best_viable_function(attempt); !chosen)
         return chosen.failure();
     if (Checked checked = AccessRules(context).accessible(a.where(), f, of);
         !checked)

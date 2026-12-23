@@ -2637,6 +2637,7 @@ sema2-out-of-line-special-members	compiles
 sema2-out-of-line-static-members	compiles
 sema2-overaligned-placement-new	compiles
 sema2-overlapping-members	compiles
+sema2-overload-attempts	compiles
 sema2-overload-classes	compiles
 sema2-overload-pointers	compiles
 sema2-overload	compiles

@@ -1,0 +1,18 @@
+sema2-overload-attempts-ill-formed.cpp:20:11: error: call to deleted function 'operator new' [dcl.fct.def.delete]
+sema2-overload-attempts-ill-formed.cpp:10:18: note: candidate function has been explicitly deleted
+sema2-overload-attempts-ill-formed.cpp:11:18: note: candidate function not viable: requires 1 argument, but 2 were provided
+sema2-overload-attempts-ill-formed.cpp:21:11: error: call to 'operator new' is ambiguous [over.match.best]
+sema2-overload-attempts-ill-formed.cpp:14:18: note: candidate function
+sema2-overload-attempts-ill-formed.cpp:15:18: note: candidate function
+sema2-overload-attempts-ill-formed.cpp:36:5: error: no matching function for call to 'f' [over.match.viable]
+sema2-overload-attempts-ill-formed.cpp:26:6: note: candidate function not viable: requires 2 arguments, but 3 were provided
+sema2-overload-attempts-ill-formed.cpp:27:6: note: candidate function not viable: requires 1 argument, but 3 were provided
+sema2-overload-attempts-ill-formed.cpp:31:6: note: candidate function not viable: requires 1 argument, but 3 were provided
+sema2-overload-attempts-ill-formed.cpp:32:6: note: candidate function not viable: requires 1 argument, but 3 were provided
+sema2-overload-attempts-ill-formed.cpp:33:6: note: candidate function not viable: requires 1 argument, but 3 were provided
+sema2-overload-attempts-ill-formed.cpp:37:5: error: call to deleted function 'f' [dcl.fct.def.delete]
+sema2-overload-attempts-ill-formed.cpp:33:6: note: candidate function has been explicitly deleted
+sema2-overload-attempts-ill-formed.cpp:27:6: note: candidate function not viable: no known conversion from 'short' to 'S' for 1st argument
+sema2-overload-attempts-ill-formed.cpp:31:6: note: candidate function not viable: no known conversion from 'short' to 'void *' for 1st argument
+sema2-overload-attempts-ill-formed.cpp:32:6: note: candidate disabled: never
+sema2-overload-attempts-ill-formed.cpp:26:6: note: candidate function not viable: requires 2 arguments, but 1 was provided

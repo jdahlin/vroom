@@ -89,13 +89,13 @@ ExpressionRules::chosen_surrogate(Location at, Expression object,
     resolution.operands();
     for (Candidate candidate : candidates)
         resolution.consider(candidate);
-    auto viable = resolution.any_viable();
+    OverloadResolution::Attempt attempt(resolution);
+    auto viable = resolution.any_viable(attempt);
     if (!viable)
         return viable.failure();
     if (!*viable)
         return Optional<Function>();
-    ScratchFrame<ConversionSequence> sequences(context.scratch);
-    auto best = resolution.best_viable_function(sequences);
+    auto best = resolution.best_viable_function(attempt);
     if (!best)
         return best.failure();
     for (uint32_t i = 0; i < made.size(); i++)
