@@ -1939,8 +1939,8 @@ void DeclarationRules::member_function_definition(
 {
     /* [class.ctor]/1, /7: a constructor, of no decl-specifiers and no
        return type */
-    DeclSpecifiers specifiers{.placeholder_allowed = true,
-                              .typeless = !written.decl_specifier_seq()};
+    DeclSpecifiers specifiers{.typeless = !written.decl_specifier_seq(),
+                              .placeholder_allowed = true};
     Analysed<Type> return_type = Type::fundamental(FundamentalType::Void);
     if (written.decl_specifier_seq())
         return_type =
