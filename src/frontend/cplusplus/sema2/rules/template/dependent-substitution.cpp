@@ -362,7 +362,7 @@ Substitution::dependent(Expression pattern,
             return expressions.member_function_call(
                 SyntaxElement(), at, member->name, member->object,
                 member->found, call_arguments, written, at, none_value,
-                substituted, member->qualified);
+                substituted, member->qualified, member->through);
         }
         if (callee.kind() == ExpressionKind::DependentScopeName)
             return scoped_call(callee, at, call_arguments, written);

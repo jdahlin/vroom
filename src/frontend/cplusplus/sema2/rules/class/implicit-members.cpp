@@ -863,7 +863,9 @@ void SpecialMemberRules::constexpr_defaulted(Class c)
         return;
     for (Declaration d : c.members()) {
         auto f = d.as_function();
-        if (!f || !f->is_defaulted() || f->instantiated_from() ||
+        /* (an implicit one is constexpr or not, [class.copy.assign]/10) */
+        if (!f || !f->is_defaulted() || f->is_implicit() ||
+            f->instantiated_from() ||
             f->constexpr_kind() == ConstexprKind::None)
             continue;
         const char *what = "default constructor";

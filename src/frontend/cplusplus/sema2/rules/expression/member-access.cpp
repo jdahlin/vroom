@@ -328,6 +328,7 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
         return MemberLookup{
             .object = object, .place = member, .name = name, .arrow = arrow};
     auto class_ = type.as_class();
+    Optional<Class> through;
     /* [impl.clang]: a member of an _Atomic class has no access */
     if (!class_ && type.atomic_value().as_class())
         return context.ill_formed(op, "ext:clang_atomic",
@@ -375,6 +376,7 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
             object = new (context) Materialize(object);
         object = new (context) BaseSubobject(object, *naming);
         type = object.type();
+        through = class_;
         class_ = naming;
     }
     /* [class.member.lookup]/3: "The lookup set for f in C, called S(f,C),
@@ -416,7 +418,8 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
                         .place = member,
                         .name = name,
                         .found = found,
-                        .arrow = arrow};
+                        .arrow = arrow,
+                        .through = through};
 }
 
 Analysed<LookupResult> ExpressionRules::conversion_lookup(Location at, Class c,
@@ -529,7 +532,8 @@ ExpressionRules::member_expression(const MemberLookup &member)
         return vector_component(member.place, member.object, member.name);
     if (auto property = member.found.first()->as_property()) {
         if (Checked checked = AccessRules(context).accessible(
-                member.place, *property, *member.object.type().as_class());
+                member.place, *property, *member.object.type().as_class(),
+                none_value, member.through);
             !checked)
             return checked.failure();
         return property_node(member.place, *property, member.object);
@@ -537,7 +541,8 @@ ExpressionRules::member_expression(const MemberLookup &member)
     auto data_member = member.found.first()->as_data_member();
     if (data_member)
         if (Checked checked = AccessRules(context).accessible(
-                member.place, *data_member, *member.object.type().as_class());
+                member.place, *data_member, *member.object.type().as_class(),
+                none_value, member.through);
             !checked)
             return checked.failure();
     /* /6.1: "If E2 is a static data member and the type of E2 is

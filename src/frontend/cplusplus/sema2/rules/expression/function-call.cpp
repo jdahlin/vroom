@@ -580,10 +580,10 @@ Analysed<Expression> ExpressionRules::implicit_conversion_call(
             written.node,
             new (context) DependentMemberNode(at, object, named, false, levels),
             arguments);
-    return member_function_call(conversion, at, name, member->object,
-                                member->found, arguments, written_arguments,
-                                context.last_location(written.node), none_value,
-                                none_value, naming.has_value());
+    return member_function_call(
+        conversion, at, name, member->object, member->found, arguments,
+        written_arguments, context.last_location(written.node), none_value,
+        none_value, naming.has_value(), member->through);
 }
 
 /* [temp.arg.explicit]: a call of the function templates `found` by the
@@ -806,7 +806,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
                 member->member, member->place, member->name, member->object,
                 member->found, arguments, written_arguments,
                 context.last_location(written.node), member->specified,
-                none_value, member->qualified);
+                none_value, member->qualified, member->through);
         /* (a data member's value is called through: [expr.call]/1;
            its object, analysed already, is not analysed again) */
         if (!member->found.first()->as_data_member() &&
@@ -1144,11 +1144,11 @@ ExpressionRules::function_call(PostfixOperationCall written)
                                             name, false, naming);
                 if (!target)
                     return target.failure();
-                return member_function_call(identifier, place, name,
-                                            target->object, target->found,
-                                            arguments, written_arguments,
-                                            context.last_location(written.node),
-                                            none_value, none_value, true);
+                return member_function_call(
+                    identifier, place, name, target->object, target->found,
+                    arguments, written_arguments,
+                    context.last_location(written.node), none_value, none_value,
+                    true, target->through);
             }
             if (functions)
                 return named_call(identifier, name, *found, false, arguments,
@@ -1545,17 +1545,6 @@ Analysed<Expression> ExpressionRules::resolved_call(
     return ConstantExpressionRules(context).immediate(place, call, *best);
 }
 
-/* `object` is *this, as one of a base class or not: its class is the one
-   whose member names it ([class.protected]/1) */
-static bool names_this_object(Expression object)
-{
-    while (object.kind() == ExpressionKind::Conversion &&
-           object.conversion() == ConversionKind::DerivedToBase)
-        object = object.operand();
-    return object.kind() == ExpressionKind::Indirection &&
-           object.operand().kind() == ExpressionKind::This;
-}
-
 /* [expr.call]/2: "For a call to a non-static member function, the postfix
    expression shall be an implicit ([class.mfct.non-static],
    [class.static]) or explicit class member access ([expr.ref]) whose
@@ -1570,7 +1559,8 @@ Analysed<Expression> ExpressionRules::member_function_call(
     LookupResult found, const ScratchFrame<Expression> &arguments,
     const ScratchFrame<SyntaxElement> &written, Location closing,
     Optional<SyntaxElement> specified,
-    Optional<CheckedSpan<const TemplateArgument>> substituted, bool qualified)
+    Optional<CheckedSpan<const TemplateArgument>> substituted, bool qualified,
+    Optional<Class> through)
 {
     ScratchFrame<SyntaxElement> items(context.scratch);
     if (specified)
@@ -1612,13 +1602,8 @@ Analysed<Expression> ExpressionRules::member_function_call(
     Optional<Declaration> introduction;
     if (!qualified)
         introduction = resolution.chosen().introduction;
-    Checked accessible = done;
-    if (names_this_object(object))
-        accessible =
-            AccessRules(context).nameable(place, *best, naming, introduction);
-    else
-        accessible =
-            AccessRules(context).accessible(place, *best, naming, introduction);
+    Checked accessible = AccessRules(context).accessible(place, *best, naming,
+                                                         introduction, through);
     if (!accessible)
         return accessible.failure();
     ScratchFrame<Type> parameters(context.scratch);

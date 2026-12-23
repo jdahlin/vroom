@@ -2578,6 +2578,7 @@ sema2-hidden-friend-substitution	compiles
 sema2-if-constexpr	compiles
 sema2-if	compiles
 sema2-immediate	compiles
+sema2-implicit-assignment-not-constexpr	compiles
 sema2-implied-subsumption	compiles
 sema2-indirect-calls	compiles
 sema2-inherited-default-constructor-template	compiles
@@ -2700,6 +2701,7 @@ sema2-private-names-in-nested-template-heads	compiles
 sema2-protected-inherited-constructor	compiles
 sema2-protected-member-of-this	compiles
 sema2-protected-of-dependent-base	compiles
+sema2-protected-through-object	compiles
 sema2-qualified-names	compiles
 sema2-qualified-template-id	compiles
 sema2-qualified-through-dependent-base	compiles

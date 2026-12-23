@@ -293,7 +293,8 @@ Substitution::scoped_call(Expression callee, Location at,
             return target.failure();
         return expressions.member_function_call(
             SyntaxElement(), at, name, target->object, target->found,
-            call_arguments, written, at, none_value, substituted, true);
+            call_arguments, written, at, none_value, substituted, true,
+            target->through);
     }
     return expressions.named_call(SyntaxElement(), at, name, member->found,
                                   false, call_arguments, written, none_value,

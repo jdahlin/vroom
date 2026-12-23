@@ -42,6 +42,9 @@ struct MemberLookup {
     bool qualified = false;
     /* ... and the class that qualified-id names */
     Optional<Class> naming;
+    /* [class.protected]/1: the class of the object expression, where
+       `object` is its subobject of class `naming` */
+    Optional<Class> through;
     /* a dependent one's name as written, a DependentName type, and the
        names of its nested-name-specifier */
     Optional<Type> written;
@@ -826,7 +829,7 @@ class ExpressionRules
         const ScratchFrame<SyntaxElement> &written, Location closing,
         Optional<SyntaxElement> specified = none_value,
         Optional<CheckedSpan<const TemplateArgument>> substituted = none_value,
-        bool qualified = false);
+        bool qualified = false, Optional<Class> through = none_value);
     using ExplicitEnds = std::array<uint32_t, 64>;
     /* (in an end: the arguments are none of this template's,
        [temp.deduct]/2) */
