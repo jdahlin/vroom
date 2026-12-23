@@ -953,10 +953,13 @@ default.
 One program is rejected: `address_of_temporary` takes the address of an
 rvalue, an error clang lets a flag turn into a warning.
 
-Refused for the Microsoft ABI target, where sema1 has them: pointers to
-members (values, locals, calls; their sizes are laid out), classes with a
-destructor or `_Atomic` passed or returned by value, exceptions, dynamic thread_local
-variables, `__float128` and some vector and `__int128` passing.  Bit-fields
+Refused for the Microsoft ABI target, where sema1 has them: exceptions,
+dynamic thread_local variables, `__float128` and some vector and `__int128`
+passing.  Classes passed and returned by value and pointers to members
+(of virtual functions too) are done (2026-12-23), compared with cl 19.52's
+output; left of them: pointers to members of a class that is incomplete or
+has virtual bases, and `this` before the result's address in a member
+function that returns a class in memory.  Bit-fields
 of MinGW's Microsoft layout are refused too.  The programs of `cxx/run`
 that need one of these say `cxx-run-requires: os!=windows`; drop that when
 it is done.
