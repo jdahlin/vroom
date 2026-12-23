@@ -508,6 +508,10 @@ class Lowering
     enum class StaticInitialization : uint8_t { Refused, Constant, Dynamic };
     StaticInitialization static_object(Variable v, const OwnedBuffer &name,
                                        ObjectLinkage linkage);
+    StaticInitialization flexible_object(Variable v, const OwnedBuffer &name,
+                                         ObjectLayout layout,
+                                         ObjectLinkage linkage,
+                                         Expression initializer);
     bool has_mutable_member(Type type) const;
     void contents(Symbol symbol, ConstantView kept, Location at);
     Optional<Symbol> designated_symbol(ConstantAddress address, Location at);

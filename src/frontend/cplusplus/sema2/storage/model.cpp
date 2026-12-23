@@ -3234,6 +3234,11 @@ Optional<uint32_t> Class::virtual_destructor_slot() const
     return record().destructor_slot;
 }
 
+bool Class::has_flexible_array_member() const
+{
+    return record().flexible_array;
+}
+
 bool Class::is_final() const
 {
     return record().final_;

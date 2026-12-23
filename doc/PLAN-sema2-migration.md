@@ -256,7 +256,7 @@ A package is done when its programs are `compiles` in `programs.tsv`, pass
 | R4 | Attributes that change code | `cleanup`, `musttail`, `preserve_most`, `forceinline` and `noinline` statements | 14 | 14 |
 | R5 | Copying class objects | arrays of classes copied and assigned, a direct base that is a virtual base too, inherited constructors' parameters, `trivial_abi`, lambdas' invokers, classes through an ellipsis, implicit moves | 18 | 18 |
 | R6 | Microsoft spellings | `__declspec` (`align`, `dllimport`, `property`), `__unaligned`, calling conventions in abstract declarators, extra qualification | 8 | 8 |
-| R7 | Arrays of no elements and flexible array members | layout, initialization, `sizeof`, constant evaluation, elements of class type | 9 | |
+| R7 | Arrays of no elements and flexible array members | layout, initialization, `sizeof`, constant evaluation, elements of class type | 9 | 9 |
 | R8 | Variable length arrays | type-ids, parameters, casts, new, references, `sizeof`, aligned ones; `alignof` of an expression | 12 | |
 | R9 | Types of another alignment | `aligned` on typedefs, below and above the type's own, in members, objects, pointers, casts and signatures; scoped attributes | 6 | |
 | R10 | `_Complex` | C1 of "Arithmetic types": the type, `__real__` and `__imag__`, imaginary literals, arithmetic, lists, constant evaluation, calling convention, `_Atomic`, builtins | 12 | |
@@ -445,6 +445,10 @@ Left by the packages (refused):
   be evaluated twice and needs more than one value shared (a postfix
   increment of `f()->p`); `__declspec(naked)`, `cpu_dispatch`, and the
   Microsoft layout's `empty_bases`, `layout_version` and `code_seg`.
+- R7: a flexible array member of a union given elements, or one whose
+  elements are not constants (clang compiles no other; `long double` ones too
+  do not fold), a mem-initializer giving it elements, and pointer
+  arithmetic in a constant expression on objects of no bytes.
 
 ## Conditional operator and composite types
 

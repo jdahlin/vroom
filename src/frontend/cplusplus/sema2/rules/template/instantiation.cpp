@@ -2332,6 +2332,7 @@ Checked TemplateRules::instantiate_member(Substitution &substitution,
         return done;
     }
     if (auto data = member.as_data_member()) {
+        Restore<bool> empty(substitution.empty_arrays, true);
         auto type_substituted = substitution.type(data->type());
         if (!type_substituted)
             return type_substituted.failure();

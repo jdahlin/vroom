@@ -712,6 +712,8 @@ class Context : public Diagnostics
     next_hidden_friend(Name name, Optional<FriendIndex> &cursor) const;
     /* [class.pre]/5: `c` is marked final */
     void make_final(Class c);
+    /* Class::has_flexible_array_member */
+    void make_flexible_array(Class c);
     /* a variable's record, for either declaration below */
     VariableRecordIndex variable_record(Type type, VariableSpecifics specifics);
     /* [temp.spec]/4: a variable template's specialization, of `target`,
@@ -1043,6 +1045,14 @@ class Context : public Diagnostics
        for an incomplete type, a function type, and one the model does
        not lay out */
     Optional<ObjectLayout> layout(Type type) const;
+    /* ... of a data member: a flexible array member, of unknown bound,
+       takes no bytes at its element's alignment
+       ([ext:gnu_zero_length_array]) */
+    Optional<ObjectLayout> member_object_layout(Type type) const;
+    /* ... the bytes of an object of class type `type` that `initializer`, a
+       braced one, gives a flexible array member elements: up to the last
+       of them, when past its size; else none */
+    Optional<uint64_t> flexible_extent(Type type, Expression initializer) const;
     Optional<ObjectLayout>
     microsoft_member_pointer_layout(MemberPointerType member) const;
     Optional<ObjectLayout> vector_layout(VectorType vector) const;

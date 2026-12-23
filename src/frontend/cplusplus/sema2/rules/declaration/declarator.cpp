@@ -740,10 +740,8 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
                                   "size",
                                   context.name(declared));
     }
+    /* [ext:gnu_zero_length_array]: an array of no elements, of no bytes */
     auto n = static_cast<common::UInt128>(asked);
-    if (n == 0)
-        return context.not_yet(bound, "ext:gnu_zero_length_array",
-                               "an array of no elements");
     if (n > UINT32_MAX)
         return context.not_yet(bound, "dcl.array",
                                "an array of more than 2^32 - 1 elements");

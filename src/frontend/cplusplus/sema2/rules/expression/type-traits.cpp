@@ -45,6 +45,11 @@ struct WithoutExtents {
     Type element;
     bool array = false, unbounded = false;
 };
+static bool of_no_elements(ArrayType array)
+{
+    return array.has_bound() && !array.bound();
+}
+
 static WithoutExtents without_extents(Type t)
 {
     WithoutExtents w{.element = t};
@@ -364,10 +369,13 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
         return u.is_floating_point();
     case TypeTraitKind::IsArithmetic:
         return u.is_arithmetic();
+    /* [ext:gnu_zero_length_array] [impl.clang]: T[0] is no array of
+       [dcl.array]/1, whose bound is greater than zero */
     case TypeTraitKind::IsArray:
-        return static_cast<bool>(u.as_array());
+        return u.as_array() && !of_no_elements(*u.as_array());
     case TypeTraitKind::IsBoundedArray:
-        return u.as_array() && u.as_array()->has_bound();
+        return u.as_array() && u.as_array()->has_bound() &&
+               !of_no_elements(*u.as_array());
     case TypeTraitKind::IsUnboundedArray:
         return u.as_array() && !u.as_array()->has_bound();
     case TypeTraitKind::IsPointer:

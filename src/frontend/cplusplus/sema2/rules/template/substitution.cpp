@@ -158,7 +158,7 @@ Substituted<Type> Substitution::type(Type pattern)
             if (!value)
                 return value.failure();
             /* [dcl.array]/1: "its value shall be greater than zero" */
-            if (!*value || **value == ConstantValue{} ||
+            if (!*value || (**value == ConstantValue{} && !empty_arrays) ||
                 (**value).bits() > UINT32_MAX)
                 return invalid();
             return made(
@@ -2790,6 +2790,7 @@ Analysed<Substitution::Deduced> Substitution::deduced(Variable pattern)
 
 Analysed<Statement> Substitution::statement(Statement pattern)
 {
+    Restore<bool> empty(empty_arrays, true);
     Location at = pattern.where();
     switch (pattern.kind()) {
     case StatementKind::Compound: {

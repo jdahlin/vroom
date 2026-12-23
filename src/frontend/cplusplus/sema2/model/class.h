@@ -318,6 +318,8 @@ class Class : public Declaration
     Optional<uint32_t> virtual_destructor_slot() const;
     /* [class.pre]/5: marked with the class-virt-specifier final */
     bool is_final() const;
+    /* [ext:gnu_zero_length_array]: it ends in a flexible array member */
+    bool has_flexible_array_member() const;
     /* [dcl.init]/7: a const object of it may be default-initialized */
     bool is_const_default_constructible() const;
     bool has_default_constructor_template() const;

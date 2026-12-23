@@ -27,6 +27,9 @@ struct Evaluator::Extent {
     bool last = true;
     /* the subobject is one the address of a value does not tell */
     bool untold = false;
+    /* an element of a flexible array member, of as many as its object
+       holds */
+    bool flexible = false;
 };
 
 /* [impl.clang]: `member` ends its class: no data member is declared after it */
@@ -133,7 +136,15 @@ Optional<Evaluator::Extent> Evaluator::extent_of(Expression glvalue)
         auto layout = context.layout(type);
         if (!layout)
             return none_value;
-        return Extent{.whole = layout->size, .type = type};
+        uint64_t whole = layout->size;
+        /* [ext:gnu_zero_length_array]: with the elements its initializer
+           gives a flexible array member */
+        if (glvalue.kind() == ExpressionKind::Name)
+            if (auto initializer = glvalue.named().as_variable()->initializer())
+                whole = std::max(
+                    whole,
+                    context.flexible_extent(type, *initializer).value_or(0));
+        return Extent{.whole = whole, .type = type};
     }
     case ExpressionKind::Member: {
         DataMember member = glvalue.accessed_member();
@@ -216,12 +227,26 @@ Optional<Evaluator::Extent> Evaluator::pointer_extent(Expression pointer)
                 return none_value;
             Extent array = *found;
             auto type = array.type.as_array();
-            if (!type || !type->has_bound())
+            if (!type || type->is_variable() || type->has_dependent_bound())
                 return none_value;
+            uint64_t bound = 0;
+            if (type->has_bound()) {
+                bound = type->bound();
+            } else {
+                /* [ext:gnu_zero_length_array] [impl.clang]: a flexible
+                   array member's, of a known object */
+                auto one = context.layout(type->element());
+                if (!one || !one->size || !array.whole)
+                    return none_value;
+                auto from = static_cast<uint64_t>(array.offset);
+                if (array.whole > from)
+                    bound = (array.whole - from) / one->size;
+                array.flexible = true;
+            }
             array.last = array.last &&
                          array.index + 1 == static_cast<int64_t>(array.bound);
             array.type = type->element();
-            array.bound = type->bound();
+            array.bound = bound;
             array.index = 0;
             array.complete = false;
             return array;
@@ -348,6 +373,9 @@ Evaluated Evaluator::bytes_left(Expression call, Expression pointer,
         if ((closest && minimum && !found->complete) || !end)
             return unknown_size(call, pointer, kind);
     } else {
+        /* [impl.clang]: a flexible array member has no minimum */
+        if (found->flexible && minimum)
+            return value(0);
         /* a last array member may be one of more elements than declared,
            where the object's own size is not known */
         if (!found->whole && found->last && !minimum)

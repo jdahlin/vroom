@@ -211,9 +211,12 @@ Value Lowering::array_bytes(Value count, uint64_t element, uint64_t cookie,
                     holds);
         b.place(holds);
     }
-    b.branch_if(b.compare(Compare::Gt, count,
-                          word((UINT64_MAX - cookie) / element, b), false),
-                done_, fits);
+    /* ([ext:gnu_zero_length_array]: elements of no bytes fit any count) */
+    uint64_t most = UINT64_MAX;
+    if (element)
+        most = (UINT64_MAX - cookie) / element;
+    b.branch_if(b.compare(Compare::Gt, count, word(most, b), false), done_,
+                fits);
     b.place(fits);
     Value bytes = b.binary(Binary::Mul, count, word(element, b), false, false);
     b.store(size, b.binary(Binary::Add, bytes, word(cookie, b), false, false));

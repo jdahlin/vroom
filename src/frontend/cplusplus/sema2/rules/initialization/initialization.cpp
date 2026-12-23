@@ -337,9 +337,14 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
     /* /8.2: "if T is an array type, then each element is
        value-initialized" */
     if (auto array = destination.as_array()) {
-        if (!array->has_bound())
-            return context.not_yet(at, "dcl.init",
-                                   "value-initialization of this array");
+        /* [ext:gnu_zero_length_array]: of a flexible array member, no
+           element */
+        if (!array->has_bound()) {
+            ScratchFrame<Expression> none(context.scratch);
+            Type empty =
+                context.array_of(array->element(), Optional<uint32_t>(0u));
+            return new (context) ArrayInitialization(at, empty, none);
+        }
         Type innermost = array->element();
         while (auto inner = innermost.as_array())
             innermost = inner->element();

@@ -122,6 +122,11 @@ class ConstructedMembers
             auto data = d.as_data_member();
             if (!data)
                 continue;
+            /* [ext:gnu_zero_length_array]: no element of a flexible array
+               member is constructed */
+            if (auto array = data->type().as_array();
+                array && !array->has_bound())
+                continue;
             Optional<Expression> written;
             if (constructor)
                 written = constructor->member_initializer(d);

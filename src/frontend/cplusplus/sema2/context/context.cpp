@@ -5,6 +5,7 @@
 #include "context.h"
 #include "class-layout.h"
 #include "evaluation/subobject.h"
+#include "../model/subobject-initializers.h"
 #include "overriders.h"
 #include "lists.h"
 #include "expression-nodes.h"
@@ -852,6 +853,12 @@ Context::next_hidden_friend(Name name, Optional<FriendIndex> &cursor) const
             return friend_;
     }
     return none_value;
+}
+
+void Context::make_flexible_array(Class c)
+{
+    storage.classes[storage.declarations[c.index()].detail.class_record()]
+        .flexible_array = true;
 }
 
 void Context::make_final(Class c)
@@ -2171,7 +2178,7 @@ Optional<ObjectLayout>
 Context::microsoft_member_pointer_layout(MemberPointerType member) const
 {
     auto of = member.class_type().as_class();
-    if (!of || !of->size() || of->has_virtual_bases())
+    if (!of || !of->alignment() || of->has_virtual_bases())
         return none_value;
     if (!member.to_function())
         return ObjectLayout{.size = 4, .alignment = 4};
@@ -2179,6 +2186,42 @@ Context::microsoft_member_pointer_layout(MemberPointerType member) const
     if (multiple_inheritance_model(*of))
         word.size *= 2;
     return word;
+}
+
+Optional<ObjectLayout> Context::member_object_layout(Type type) const
+{
+    auto array = type.as_array();
+    if (!array || array->has_bound() || array->is_variable() ||
+        array->has_dependent_bound())
+        return layout(type);
+    auto element = layout(array->element());
+    if (!element)
+        return none_value;
+    return ObjectLayout{.size = 0, .alignment = element->alignment};
+}
+
+Optional<uint64_t> Context::flexible_extent(Type type,
+                                            Expression initializer) const
+{
+    auto c = type.as_class();
+    if (!c || !c->has_flexible_array_member() || c->key() == ClassKey::Union ||
+        initializer.kind() != ExpressionKind::Aggregate)
+        return none_value;
+    Optional<uint64_t> found;
+    AggregateElements elements(*c, initializer);
+    while (auto element = elements.next()) {
+        if (!element->member)
+            continue;
+        auto array = element->member->type().as_array();
+        if (!array || array->has_bound())
+            continue;
+        auto made = element->initializer.type().as_array();
+        auto one = layout(array->element());
+        if (!made || !made->has_bound() || !made->bound() || !one)
+            continue;
+        found = element->offset + made->bound() * one->size;
+    }
+    return found;
 }
 
 Optional<ObjectLayout> Context::layout(Type type) const
@@ -2230,7 +2273,7 @@ Optional<ObjectLayout> Context::layout(Type type) const
                             .alignment = element->alignment};
     }
     if (auto class_ = type.as_class()) {
-        if (!class_->is_defined() || !class_->size())
+        if (!class_->is_defined() || !class_->alignment())
             return none_value;
         return ObjectLayout{.size = class_->size(),
                             .alignment = class_->alignment()};

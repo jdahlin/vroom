@@ -112,6 +112,13 @@ class InitializationRules
         : context(context), constants(context), entity(entity)
     {
     }
+    /* [ext:gnu_zero_length_array]: the initializer is the braced-init-list
+       of a variable of static or thread storage duration, of a class: the
+       one place a flexible array member is given elements */
+    void fills_flexible_array()
+    {
+        may_fill_flexible = true;
+    }
     /* [dcl.init]/15: "The initialization that occurs in the = form of a
        brace-or-equal-initializer or condition, as well as in argument
        passing, function return, ... is called copy-initialization":
@@ -427,8 +434,11 @@ class InitializationRules
     warn_fault(Expression binary, const OperationValue &value, bool known_left);
     Context &context;
     ConstantExpressionRules constants;
+    /* `value` gives the flexible array member of type `member` elements */
+    static bool fills_flexible(Type member, Expression value);
     /* a constant's narrowing was diagnosed ([dcl.init.list]/7) */
     bool narrowed = false;
+    bool may_fill_flexible = false;
     InitializedEntity entity{.kind = InitializedEntity::Kind::Variable,
                              .written = {}};
 };

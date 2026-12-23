@@ -264,7 +264,7 @@ SemaCXX/builtin-std-move.cpp#2	agree
 SemaCXX/builtin-type-order.cpp	not-yet	dcl.pre
 SemaCXX/builtin-type-order.cpp#2	not-yet	dcl.pre
 SemaCXX/builtin_vectorelements.cpp	not-yet	stmt.pre
-SemaCXX/c99.cpp	not-yet	ext:gnu_zero_length_array
+SemaCXX/c99.cpp	not-yet	dcl.init.aggr
 SemaCXX/char8_t.cpp	not-yet	dcl.typedef
 SemaCXX/co_await-ast.cpp	agree
 SemaCXX/co_await-range-for.cpp	not-parsed
@@ -468,14 +468,14 @@ SemaCXX/overload-bitint.cpp	agree
 SemaCXX/overload-resolution-deferred-templates.cpp	not-yet	temp.constr.atomic
 SemaCXX/overloaded-builtin-operators-arithmetic-pruning.cpp	not-yet	over.match.oper
 SemaCXX/overloaded-operator-decl.cpp	not-yet	over.oper
-SemaCXX/paren-list-agg-init.cpp	not-yet	ext:gnu_zero_length_array
-SemaCXX/paren-list-agg-init.cpp#2	not-yet	ext:gnu_zero_length_array
+SemaCXX/paren-list-agg-init.cpp	not-yet	dcl.init
+SemaCXX/paren-list-agg-init.cpp#2	not-yet	dcl.init
 SemaCXX/paren-list-init-expr.cpp	agree
 SemaCXX/pr62174.cpp	agree
 SemaCXX/pr64462.cpp	not-yet	temp.inst
 SemaCXX/pr98102.cpp	agree
 SemaCXX/ptrauth-qualifier.cpp	not-yet	dcl.pre
-SemaCXX/recovery-expr-type.cpp	not-yet	dcl.init
+SemaCXX/recovery-expr-type.cpp	not-yet	dcl.enum
 SemaCXX/remove-nested-immediate-invocation-crash.cpp	not-parsed
 SemaCXX/reserved-identifier.cpp	not-yet	over.literal
 SemaCXX/return-stack-addr.cpp	agree
@@ -495,7 +495,7 @@ SemaCXX/type-traits-unsatisfied-diags-std.cpp	not-yet	temp.constr.atomic
 SemaCXX/type-traits-unsatisfied-diags-std.cpp#2	not-yet	temp.constr.atomic
 SemaCXX/type-traits-unsatisfied-diags-std.cpp#3	not-yet	temp.constr.atomic
 SemaCXX/type-traits-unsatisfied-diags.cpp	not-yet	ext:clang_type_traits
-SemaCXX/type-traits.cpp	not-yet	ext:gnu_zero_length_array
+SemaCXX/type-traits.cpp	not-yet	dcl.attr.grammar
 SemaCXX/typeid-requires-typeinfo.cpp	agree
 SemaCXX/typo-correction.cpp	not-yet	dcl.meaning
 SemaCXX/undefined-partial-specialization.cpp	agree
@@ -525,7 +525,7 @@ SemaCXX/warn-unsafe-buffer-usage-array.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-c-linkage.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-debug-unclaimed/warn-unsafe-buffer-usage-debug-unclaimed.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-debug.cpp	agree
-SemaCXX/warn-unsafe-buffer-usage-field-attr.cpp	not-yet	ext:gnu_zero_length_array
+SemaCXX/warn-unsafe-buffer-usage-field-attr.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-add-assign.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-addressof-arraysubscript.cpp	agree
 SemaCXX/warn-unsafe-buffer-usage-fixits-array-assign-to-ptr.cpp	agree
@@ -599,7 +599,7 @@ SemaCXX/warn-unused-parameters-coroutine.cpp	agree
 SemaCXX/warn-unused-private-field.cpp	not-yet	class.spaceship
 SemaCXX/warn-zero-nullptr-cxx20.cpp	agree
 SemaCXX/wasm-refs-and-tables.cpp	agree
-SemaCXX/zero-length-arrays.cpp	not-yet	ext:gnu_zero_length_array
+SemaCXX/zero-length-arrays.cpp	agree
 SemaTemplate/GH161657.cpp	agree
 SemaTemplate/GH164330.cpp	not-yet	class.base.init
 SemaTemplate/GH176155.cpp	agree
@@ -760,7 +760,7 @@ src/test/cxx/sema/gram/dcl.init.aggr-union-unnamed-bit-field.cpp	agree
 src/test/cxx/sema/gram/dcl.init.aggr.default-member-names-members.cpp	agree
 src/test/cxx/sema/gram/dcl.init.list.cpp	agree
 src/test/cxx/sema/gram/dcl.link.cpp	agree
-src/test/cxx/sema/gram/dcl.meaning.cpp	not-yet	ext:gnu_zero_length_array
+src/test/cxx/sema/gram/dcl.meaning.cpp	agree
 src/test/cxx/sema/gram/dcl.mptr-incomplete-class.cpp	agree
 src/test/cxx/sema/gram/dcl.spec.auto-forbidden.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/dcl.spec.auto.decltype-auto-return-name.cpp	agree
@@ -973,7 +973,7 @@ src/test/cxx/sema/gram/temp.spec-explicit-access.cpp	agree
 src/test/cxx/sema/gram/temp.static.member-variable-template-outside.cpp	agree
 src/test/cxx/sema/gram/temp.variadic-pack-not-last.cpp	agree
 src/test/cxx/sema/gram/temp.variadic.empty-fold.ill-formed.cpp	agree
-src/test/cxx/sema/gram/type-traits-arrays.cpp	not-yet	ext:gnu_zero_length_array
+src/test/cxx/sema/gram/type-traits-arrays.cpp	agree
 src/test/cxx/sema/gram/using-overload-set-unusable.cpp	agree
 src/test/cxx/sema/gram/variable-template-no-init.cpp	agree
 src/test/cxx/sema/gram/variable-template-placeholder.cpp	agree
@@ -994,7 +994,7 @@ SemaCXX/builtin-operator-new-delete.cpp	not-yet	lex.name
 SemaCXX/builtin-ptrtomember-ambig.cpp	agree
 SemaCXX/builtin-ptrtomember-overload-1.cpp	agree
 SemaCXX/builtin-ptrtomember-overload.cpp	agree
-SemaCXX/builtin-structured-binding-size.cpp	not-yet	ext:gnu_zero_length_array
+SemaCXX/builtin-structured-binding-size.cpp	not-yet	dcl.pre
 SemaCXX/builtin_objc_msgSend.cpp	agree
 SemaCXX/builtin_templates_invalid_parameters.cpp	agree
 SemaCXX/builtins-arm.cpp	agree

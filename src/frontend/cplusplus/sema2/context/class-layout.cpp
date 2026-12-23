@@ -399,7 +399,7 @@ ObjectLayout ClassLayout::member_layout(DataMember member,
 
 bool ClassLayout::place_member(DataMember member)
 {
-    auto natural = context.layout(member.type());
+    auto natural = context.member_object_layout(member.type());
     if (!natural)
         return false;
     pod = pod && member.is_pod_for_layout();
@@ -535,7 +535,10 @@ void ClassLayout::finalize()
     /* (an empty base raises sizeof(C) and leaves dsize(C) where it was) */
     uint64_t covered = std::max(size, data_bytes());
     uint64_t total = aligned(std::max(covered, padded_size), alignment);
-    if (!total)
+    /* [ext:gnu_zero_length_array] [impl.clang]: a class of no bytes that
+       is not empty (its members are arrays of no elements, or of such
+       classes) stays of no bytes */
+    if (!total && c.is_empty())
         total = alignment;
     uint64_t data_size = data_bytes();
     if (pod) {

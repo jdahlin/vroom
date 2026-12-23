@@ -824,6 +824,9 @@ struct Storage {
         bool abstract : 1 = false;
         /* [class.pre]/5: its class-virt-specifier final */
         bool final_ : 1 = false;
+        /* [ext:gnu_zero_length_array]: it ends in a flexible array member,
+           its own or its last member's (a union's, any member's) */
+        bool flexible_array : 1 = false;
         /* [abi:class-types]: its primary base class is a (nearly empty)
            virtual one */
         bool primary_virtual : 1 = false;

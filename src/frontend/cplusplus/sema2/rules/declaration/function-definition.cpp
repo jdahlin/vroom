@@ -499,14 +499,27 @@ static Checked constexpr_subobjects(Context &context, Function destructor)
     return done;
 }
 
+/* [ext:gnu_zero_length_array]: an array of no elements, of which nothing
+   is destroyed */
+static bool no_elements(Type type)
+{
+    while (auto array = type.as_array()) {
+        if (array->has_bound() && !array->bound())
+            return true;
+        type = array->element();
+    }
+    return false;
+}
+
 /* [class.dtor]/15: the destructors a destructor of `c` invokes are
    accessible */
 static Checked subobject_destructors(Context &context, Class c)
 {
     AccessRules access(context);
     for (Declaration d : c.members())
-        if (auto member = d.as_data_member();
-            member && !member->is_anonymous_union())
+        if (auto member = d.as_data_member(); member &&
+                                              !member->is_anonymous_union() &&
+                                              !no_elements(member->type()))
             if (auto inner = destroyed_class(member->type()))
                 if (Checked checked = access.destructor_accessible(
                         member->where(), *inner, AccessRules::Destroyed::Field);

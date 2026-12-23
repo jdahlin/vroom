@@ -1548,6 +1548,10 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
          .written = id,
          .constant_context = constexpr_.kind == ConstexprKind::Constexpr &&
                              !block && !class_member});
+    if (type.as_class() &&
+        defined->storage_duration() != StorageDuration::Automatic &&
+        !type.is_dependent())
+        initialization.fills_flexible_array();
     uint32_t binaries = context.binary_count();
     /* (a deduced variable's initializer is analysed already: the forms
        deduction takes, = E and (E), copy-initialize it here) */

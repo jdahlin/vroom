@@ -35,6 +35,16 @@ void InitializationRules::class_elements(Class c,
             out->append(d);
 }
 
+bool InitializationRules::fills_flexible(Type member, Expression value)
+{
+    auto array = member.as_array();
+    if (!array || array->has_bound() || array->is_variable() ||
+        array->has_dependent_bound())
+        return false;
+    auto made = value.type().as_array();
+    return made && made->has_bound() && made->bound() != 0;
+}
+
 Type InitializationRules::element_type(Declaration element)
 {
     if (auto member = element.as_data_member())
@@ -168,6 +178,14 @@ Analysed<Expression> InitializationRules::omitted_element(Declaration element,
 {
     Type type = element_type(element);
     if (auto member = element.as_data_member()) {
+        /* [ext:gnu_zero_length_array]: a flexible array member no clause
+           reaches has no element */
+        if (auto array = type.as_array(); array && !array->has_bound()) {
+            ScratchFrame<Expression> none(context.scratch);
+            Type empty =
+                context.array_of(array->element(), Optional<uint32_t>(0u));
+            return new (context) ArrayInitialization(at, empty, none);
+        }
         if (Checked made = TemplateRules(context).member_initializer(*member);
             !made)
             return made.failure();
@@ -295,6 +313,9 @@ Checked InitializationRules::reordered(Name before, Name member,
 Analysed<Expression>
 InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
 {
+    /* (of this class's members alone, not of its subobjects') */
+    bool top = may_fill_flexible;
+    Restore<bool> fills(may_fill_flexible, false);
     if (c.key() == ClassKey::Union)
         return aggregate_union(c, cursor, elided);
     Location at = cursor.list.where();
@@ -363,6 +384,11 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
             position++;
             continue;
         }
+        if (!top && fills_flexible(element_type(elements[position]), *value))
+            return context.ill_formed(clause.where(),
+                                      "ext:gnu_zero_length_array",
+                                      "initialization of flexible array "
+                                      "member is not allowed");
         given.set(position++, Optional<Expression>(*value));
     }
     /* /7: "An initializer-list is ill-formed if the number of
@@ -460,6 +486,10 @@ InitializationRules::aggregate_union(Class c, ListCursor &cursor, bool elided)
     auto value = aggregate_element(member->type(), cursor);
     if (!value)
         return value.failure();
+    if (fills_flexible(member->type(), *value))
+        return context.not_yet(clause.where(), "ext:gnu_zero_length_array",
+                               "a flexible array member of a union given "
+                               "elements");
     if (!elided && !cursor.done())
         return context.ill_formed(cursor.clause().where(), "dcl.init.aggr",
                                   "excess elements in union initializer");
@@ -514,6 +544,13 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
     ArrayType array = *type.as_array();
     Type element = array.element();
     Location at = cursor.list.where();
+    /* (a flexible array member's elements are subobjects of it) */
+    Restore<bool> fills(may_fill_flexible, false);
+    /* /16, clang's words: a subaggregate with no elements takes no clause */
+    if (elided && array.has_bound() && !array.bound())
+        return context.ill_formed(cursor.clause().where(), "dcl.init.aggr",
+                                  "initializer for aggregate with no elements "
+                                  "requires explicit braces");
     if (array.is_variable())
         return context.not_yet(at, "ext:clang_vla",
                                "an initialized variable length array");
@@ -585,10 +622,9 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
     if (!elided && !cursor.done())
         return context.ill_formed(cursor.clause().where(), "dcl.init.aggr",
                                   "excess elements in array initializer");
-    if (!bound && given.empty())
-        return context.not_yet(at, "dcl.init.aggr", "an array of no elements");
+    /* ([ext:gnu_zero_length_array]: none of them, of no elements) */
     if (!bound)
-        type = context.array_of(element, given.size());
+        type = context.array_of(element, Optional<uint32_t>(given.size()));
     /* /5: the others, each from an empty initializer list: one initializer
        for them all */
     bool rest = bound && given.size() < *bound;

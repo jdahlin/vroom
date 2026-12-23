@@ -227,6 +227,16 @@ bool SpecialMemberRules::default_constructible(Class c)
     return !uninitialized_subobject(c, {}, true);
 }
 
+static bool of_no_elements(Type type)
+{
+    while (auto array = type.as_array()) {
+        if (array->has_bound() && !array->bound())
+            return true;
+        type = array->element();
+    }
+    return false;
+}
+
 /* [class.base.init]/9: "if the entity is an anonymous union or a variant
    member ([class.union.anon]), no initialization is performed"; of the
    implicit constructor of a union, /2.5: "X is a union and all of its
@@ -297,6 +307,11 @@ Optional<UninitializedSubobject> SpecialMemberRules::uninitialized_subobject(
         uint32_t named = 0;
         for (Declaration e : initialized)
             named += static_cast<uint32_t>(e == d);
+        /* [ext:gnu_zero_length_array] [impl.clang]: a constructor written
+           constructs none of no elements, which an implicit one is deleted
+           for all the same */
+        if (!implicit && of_no_elements(member->type()))
+            continue;
         if (named || member->has_default_initializer())
             continue;
         if (auto reason = default_initialization(of, member->type(), false))

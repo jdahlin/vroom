@@ -243,6 +243,15 @@ bool Evaluator::array_elements(ConstantAddress place, ArrayType array,
     Type element = array.element();
     auto layout = context.layout(element);
     Expression::Arguments elements = init.arguments();
+    /* [ext:gnu_zero_length_array] [impl.clang]: a flexible array member
+       given no element is in a constant expression, one given elements not */
+    if (!array.has_bound() && !array.is_variable()) {
+        if (elements.empty())
+            return true;
+        return static_cast<bool>(
+            stated(init, "initialization of a flexible array member is not "
+                         "allowed in a constant expression"));
+    }
     if (!layout || !array.has_bound() || elements.empty())
         return array.has_bound() && !array.bound();
     auto size = static_cast<uint32_t>(layout->size);
@@ -292,6 +301,11 @@ bool Evaluator::string_elements(ConstantAddress place, ArrayType array,
     StringUnits units = literal.string_units();
     auto layout = context.layout(array.element());
     auto in = view(place);
+    /* [ext:gnu_zero_length_array] [impl.clang] */
+    if (!array.has_bound() && !array.is_variable())
+        return static_cast<bool>(
+            stated(literal, "initialization of a flexible array member is not "
+                            "allowed in a constant expression"));
     if (!in || !layout || !array.has_bound()) {
         (void)unsupported(literal, "this initialization of an object");
         return false;

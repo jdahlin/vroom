@@ -341,8 +341,8 @@ void Context::write_layout_claims(common::Buffer *out)
         name.clear();
         /* (a class with a refused or ill-formed member is laid out without
            it, and a pattern's is none) */
-        if (!c || !c->is_defined() || !c->size() || c->has_lost_members() ||
-            c->has_failed_member() || d.is_pattern() ||
+        if (!c || !c->is_defined() || !c->alignment() ||
+            c->has_lost_members() || c->has_failed_member() || d.is_pattern() ||
             !write_class_name(*this, d, name.get()))
             continue;
         print(out, "record\t");

@@ -227,6 +227,63 @@ Checked DeclarationRules::close_layout(Class defined)
     }
     if (failed)
         return failed.failed();
+    return flexible_array_members(defined);
+}
+
+/* [ext:gnu_zero_length_array] [impl.clang]: a member of an array of unknown
+   bound, a flexible array member, ends its class (a union's members may all
+   be), its elements' destruction runs no code, and the class it ends in has
+   one too */
+Checked DeclarationRules::flexible_array_members(Class defined)
+{
+    bool union_ = defined.key() == ClassKey::Union;
+    Failures failed;
+    Optional<DataMember> flexible;
+    Optional<DataMember> last;
+    bool ends = false;
+    for (Declaration d : defined.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        if (flexible && !union_) {
+            failed.add(context.ill_formed(
+                flexible->where(), "ext:gnu_zero_length_array",
+                "flexible array member '{}' with type '{}' is not at the end "
+                "of struct",
+                Declaration(*flexible), flexible->type()));
+            flexible = none_value;
+        }
+        last = *member;
+        Type type = member->type();
+        auto array = type.as_array();
+        if (array && !array->has_bound() && !array->has_dependent_bound() &&
+            !array->is_variable()) {
+            flexible = *member;
+            ends = true;
+            Type element = array->element();
+            while (auto inner = element.as_array())
+                element = inner->element();
+            if (auto c = element.as_class();
+                c && c->has_nontrivial_destructor())
+                failed.add(context.ill_formed(
+                    member->where(), "ext:gnu_zero_length_array",
+                    "flexible array member '{}' of type '{}' with non-trivial "
+                    "destruction",
+                    Declaration(*member), type));
+            continue;
+        }
+        if (auto c = type.as_class();
+            union_ && c && c->has_flexible_array_member())
+            ends = true;
+    }
+    if (!union_ && last)
+        if (auto c = last->type().as_class();
+            c && c->has_flexible_array_member())
+            ends = true;
+    if (ends)
+        context.make_flexible_array(defined);
+    if (failed)
+        return failed.failed();
     return done;
 }
 
@@ -988,6 +1045,10 @@ Checked DeclarationRules::direct_base(Class derived, Class base, Location at)
                                       "base class '{}' specified more than "
                                       "once as a direct base class",
                                       Declaration(base));
+    if (base.has_flexible_array_member())
+        return context.ill_formed(at, "ext:gnu_zero_length_array",
+                                  "base class '{}' has a flexible array member",
+                                  Declaration(base));
     if (base.is_final()) {
         Failed failed = context.ill_formed(
             at, "class.pre", "base '{}' is marked 'final'", Declaration(base));
@@ -1780,6 +1841,11 @@ static Checked default_member_initializer(Context &context,
         of = *holder->scope().owner()->as_class();
     }
     EnteredScope in(context, of.members());
+    if (auto array = deferred.member.type().as_array();
+        array && !array->has_bound() && !array->has_dependent_bound())
+        return context.ill_formed(deferred.initializer, "dcl.array",
+                                  "array bound cannot be deduced from a "
+                                  "default member initializer");
     MemberInitializerScope scope(context, declaring);
     ClosureIndex closures = context.next_closure();
     InitializationRules initialization(
@@ -2275,14 +2341,15 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
 {
     /* [class.mem]/15: "The type of a non-static data member shall not be
        an incomplete type" */
-    /* a flexible array member, the last member of an array of unknown
-       bound (GCC and clang take it, [ext:gnu_zero_length_array]) */
+    /* a flexible array member, of unknown bound, has complete elements
+       (GCC and clang take it, [ext:gnu_zero_length_array]; its place in the
+       class: flexible_array_members) */
+    Type object = type;
     if (auto array = type.as_array();
         array && !array->has_bound() && !array->has_dependent_bound())
-        return context.not_yet(id, "ext:gnu_zero_length_array",
-                               "a flexible array member");
+        object = array->element();
     /* (a dependent type is complete or not in each specialization) */
-    if (Checked made = TemplateRules(context).complete(type); !made)
+    if (Checked made = TemplateRules(context).complete(object); !made)
         return made.failure();
     /* (a member class's member of the class template around it, whose
        specialization is complete where the member class's is) */
@@ -2298,8 +2365,8 @@ Analysed<DataMember> DeclarationRules::data_member(SyntaxElement id, Type type,
        whose members' classes are defined with it complete) */
     bool own = element.as_class() &&
                context.scope().owner() == Declaration(*element.as_class());
-    if (!type.is_complete() &&
-        (own || (!type.is_instantiation_dependent() && !around)))
+    if (!object.is_complete() &&
+        (own || (!object.is_instantiation_dependent() && !around)))
         return context.ill_formed(id, "class.mem",
                                   "a data member of an incomplete type");
     if (Checked checked = not_abstract(context, context.location(id), type,

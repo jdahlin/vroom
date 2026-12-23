@@ -271,6 +271,13 @@ Checked DeclarationRules::mem_initializer(
     auto value = subobject_initializer(type, parts, !target->as_data_member());
     if (!value)
         return value.failure();
+    /* [ext:gnu_zero_length_array]: clang stores past the object */
+    if (auto array = type.as_array(); array && !array->has_bound())
+        if (auto made = value->type().as_array();
+            made && made->has_bound() && made->bound())
+            return context.not_yet(parts.at, "ext:gnu_zero_length_array",
+                                   "a mem-initializer giving a flexible array "
+                                   "member elements");
     initialized.append(*target);
     initializers.append(*value);
     return done;

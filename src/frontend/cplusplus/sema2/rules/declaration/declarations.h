@@ -178,6 +178,7 @@ class DeclarationRules
     /* what a class's layout has no rules for refused, before it is laid
        out */
     Checked close_layout(Class defined);
+    Checked flexible_array_members(Class defined);
     /* [class.union.anon]/1: the names of the members of the anonymous union
        (`what`: or struct) `c`, declared in the current scope */
     Checked bind_anonymous(Class c, const char *what);

@@ -125,7 +125,7 @@ anonymous-struct-member-array	compiles
 anonymous-struct-member-constructor	compiles
 anonymous-struct-nontrivial	compiles
 anonymous-struct-template-unused-constructor	compiles
-anonymous-union-flexible	not-yet	ext:gnu_zero_length_array
+anonymous-union-flexible	compiles
 anonymous-union-nontrivial-member-constructor	compiles
 anonymous-union-trivial-member	compiles
 anonymous-union-variables	compiles
@@ -501,7 +501,7 @@ class.inhctor.init-template-constructor	compiles
 class.inhctor.init-through-classes	compiles
 class.inhctor.init-virtual-base	compiles
 class.local-decltype-member	compiles
-class.mem-flexible-array-only-size-zero	not-yet	ext:gnu_zero_length_array
+class.mem-flexible-array-only-size-zero	compiles
 class.mem-friend-default-argument	compiles
 class.mem-nested-auto-member-before-outer-body	compiles
 class.mem-nested-base-member-in-sibling	compiles
@@ -583,7 +583,7 @@ const-member-move-deleted	compiles
 const-type-functional-cast	compiles
 constant-bit-cast-padding	compiles
 constant-data-addresses-and-union	compiles
-constant-data-nullptr-boolvector-empty	not-yet	dcl.init.aggr
+constant-data-nullptr-boolvector-empty	compiles
 constant-evaluation-appends-nodes	compiles
 constant-float-control-pop	compiles
 constant-float-control-push-operands	compiles
@@ -641,7 +641,7 @@ constexpr-empty-copy-reference	compiles
 constexpr-empty-default	compiles
 constexpr-empty-union	compiles
 constexpr-evaluation-order	compiles
-constexpr-flexible-array-member	not-yet	ext:gnu_zero_length_array
+constexpr-flexible-array-member	compiles
 constexpr-float-pragma	not-yet	expr.const
 constexpr-float128-literal	compiles
 constexpr-floating-builtins	compiles
@@ -1258,7 +1258,7 @@ ext.clang.half-types	compiles
 ext.clang.intrinsic-headers	not-yet	ext:gnu_complex
 ext.clang.relocatable-constructor-template	compiles
 ext.clang.source-location-object	compiles
-ext.flexible-array-of-class	not-yet	ext:gnu_zero_length_array
+ext.flexible-array-of-class	compiles
 ext.gnu-attribute-uninitialized	compiles
 ext.gnu-computed-goto-with-live-destructors	compiles
 ext.gnu-constant-p-temporaries	compiles
@@ -1286,7 +1286,7 @@ ext.gnu.static-member-visibility	compiles
 ext.gnu.tls-model-assume-aligned	compiles
 ext.gnu.typedef-lower-alignment	not-yet	ext:gnu_attributes
 ext.type-transformations-dependent	compiles
-ext.zero-size-class	not-yet	ext:gnu_zero_length_array
+ext.zero-size-class	compiles
 extern-c-const-linkage	compiles
 extern-c-same-default	compiles
 extern-template-after-use	compiles
@@ -2602,7 +2602,7 @@ sizeof-contexts	not-yet	ext:gnu_complex
 sizeof-default-argument	compiles
 sizeof-expressions	compiles
 sizeof-extensions	not-yet	ext:gnu_alignof_expression
-sizeof-flexible-array	not-yet	ext:gnu_zero_length_array
+sizeof-flexible-array	compiles
 sizeof-templates	compiles
 sizeof-types	compiles
 slot-mixed-width-fields	compiles
@@ -3424,6 +3424,6 @@ x86-invoke-clobbers-memory	compiles
 x86-sse2-intrinsics	compiles
 x86-sse2-ops	compiles
 x86-string-compare	compiles
-zero-length-array-member	not-yet	ext:gnu_zero_length_array
-zero-length-array-of-destructible-class	not-yet	ext:gnu_zero_length_array
+zero-length-array-member	compiles
+zero-length-array-of-destructible-class	compiles
 generated-macro-parameters	compiles

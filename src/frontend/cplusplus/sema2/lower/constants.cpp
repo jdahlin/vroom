@@ -209,6 +209,35 @@ bool Lowering::relocate(const StaticBytes &made,
    constant-initialized"; "If constant initialization is not performed, a
    variable with static storage duration ... is zero-initialized": the
    object of `v`, named `name`, zeros when code is to initialize it */
+/* [ext:gnu_zero_length_array] [impl.clang]: the object's bytes, where its
+   initializer folds (clang compiles no other); the evaluator holds no
+   object larger than its type */
+Lowering::StaticInitialization
+Lowering::flexible_object(Variable v, const OwnedBuffer &name,
+                          ObjectLayout layout, ObjectLinkage linkage,
+                          Expression initializer)
+{
+    StaticBytes folded;
+    if (!conditions.static_data(initializer, v.type(), folded)) {
+        context.not_yet(v.where(), "ext:gnu_zero_length_array",
+                        "a flexible array member's elements that are not "
+                        "constants");
+        return StaticInitialization::Refused;
+    }
+    /* (the symbol first: the object may hold its own address) */
+    symbols[v.index()] = back_end.object(name.data(), name.size(), layout.size,
+                                         layout.alignment, false, linkage);
+    OwnedArray<cc::RawRelocation> relocations;
+    if (!relocate(folded, relocations))
+        return StaticInitialization::Refused;
+    objects_named(initializer);
+    back_end.contents(*symbols[v.index()], folded.bytes.data(),
+                      folded.bytes.size(),
+                      CheckedSpan<const cc::RawRelocation>(relocations.data(),
+                                                           relocations.size()));
+    return StaticInitialization::Constant;
+}
+
 Lowering::StaticInitialization Lowering::static_object(Variable v,
                                                        const OwnedBuffer &name,
                                                        ObjectLinkage linkage)
@@ -225,6 +254,13 @@ Lowering::StaticInitialization Lowering::static_object(Variable v,
         }
         layout = *laid_out;
     }
+    /* [ext:gnu_zero_length_array]: the elements of a flexible array member
+       make the object larger than its type */
+    if (auto initializer = v.initializer())
+        if (auto extent = context.flexible_extent(type, *initializer)) {
+            layout.size = std::max(layout.size, *extent);
+            return flexible_object(v, name, layout, linkage, *initializer);
+        }
     /* (the value the code would compute, of what is no constant expression
        too: clang folds it) */
     if (auto initializer = v.initializer();

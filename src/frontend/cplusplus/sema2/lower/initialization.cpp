@@ -25,8 +25,12 @@ using codegen::gen::Value;
 
 bool Lowering::trivially_destructible(Type type)
 {
-    while (auto array = type.as_array())
+    while (auto array = type.as_array()) {
+        /* [ext:gnu_zero_length_array]: no element to destroy */
+        if (array->has_bound() && !array->bound())
+            return true;
         type = array->element();
+    }
     auto c = type.as_class();
     if (!c || !c->has_nontrivial_destructor())
         return true;
