@@ -19,6 +19,16 @@ class Context;
 
 /* [dcl.constexpr]/2: a function declared constexpr or consteval (an
    immediate function) */
+/* [replacement.functions]/2: which replaceable allocation or deallocation
+   function a function is (AllocationRules::recognize) */
+enum class ReplaceableAllocation : uint8_t {
+    None,
+    /* [basic.stc.dynamic]/2: implicitly declared in every translation unit */
+    Implicit,
+    /* <new> alone declares it: the last parameter is const std::nothrow_t& */
+    Nothrow,
+};
+
 enum class ConstexprKind : uint8_t {
     None,
     Constexpr,
@@ -395,6 +405,13 @@ class Function : public Declaration
        they declare and nothing defines (None: another function) */
     X86Operation header_instruction() const;
     void mark_header_instruction(Context &context, X86Operation operation);
+    /* [replacement.functions]/2: a global allocation or deallocation
+       function that a program may replace; and, of those, one of the
+       signatures [basic.stc.dynamic]/2 declares implicitly (none with
+       std::nothrow_t) */
+    bool is_replaceable_allocation() const;
+    bool is_implicitly_declared_allocation() const;
+    void mark_replaceable(Context &context, ReplaceableAllocation form);
     /* [ext:gnu_library_builtins]: the builtin of a C library function a
        call of this one is: a builtin spelling of it, or the program's
        declaration of it that it does not define (None: another function) */

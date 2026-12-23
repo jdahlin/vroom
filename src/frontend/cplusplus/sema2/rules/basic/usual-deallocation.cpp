@@ -12,6 +12,7 @@ AllocationTypes allocation_types(Context &context)
         .size = Type::fundamental(context.size_type()),
         .align = none_value,
         .destroying = none_value,
+        .nothrow = none_value,
     };
     for (Declaration named :
          context.lookup_in(context.global_scope(), context.name_of("std"))) {
@@ -26,6 +27,12 @@ AllocationTypes allocation_types(Context &context)
                  std_->members(), context.name_of("destroying_delete_t")))
             if (auto c = d.as_class())
                 types.destroying = Type::of_class(*c);
+        for (Declaration d :
+             context.lookup_in(std_->members(), context.name_of("nothrow_t")))
+            if (auto c = d.as_class())
+                types.nothrow = context.reference_to(
+                    context.qualified(Type::of_class(*c), {.const_ = true}),
+                    true);
     }
     return types;
 }

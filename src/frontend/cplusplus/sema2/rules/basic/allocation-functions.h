@@ -11,10 +11,6 @@
 namespace cplusplus::sema2
 {
 
-/* [replacement.functions]/2: `f` is one a program may replace, which are
-   the allocation functions constant evaluation calls ([expr.const]/5.17) */
-bool replaceable_function(Context &context, Function f);
-
 class AllocationRules
 {
   public:
@@ -27,6 +23,9 @@ class AllocationRules
     Checked declaration(SyntaxElement id, Name name, Type returns,
                         ParameterList parameters, bool static_,
                         SyntaxElement inline_ = {});
+    /* [replacement.functions]/2: `declared`, just declared, may be a
+       replaceable function, which its handle then says */
+    void recognize(Function declared);
     /* [basic.stc.dynamic]/2: the implicitly declared global functions
        (those with std::align_val_t once it is declared) */
     void implicit_declarations(Location at);

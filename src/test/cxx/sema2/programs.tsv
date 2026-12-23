@@ -2317,6 +2317,7 @@ sema2-alias-constraints	compiles
 sema2-alias-dependent-argument	compiles
 sema2-alias-requirements-mangle	compiles
 sema2-alias-value-default	compiles
+sema2-allocation-function-visibility	compiles
 sema2-anonymous-initializers	compiles
 sema2-anonymous-member-pointers	compiles
 sema2-anonymous-unions	compiles

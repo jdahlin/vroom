@@ -13,11 +13,13 @@ namespace cplusplus::sema2
 {
 
 /* the types [basic.stc.dynamic] names: std::size_t, and what <new> declares
-   of std::align_val_t and std::destroying_delete_t */
+   of std::align_val_t, std::destroying_delete_t and std::nothrow_t (the
+   type `const std::nothrow_t &`) */
 struct AllocationTypes {
     Type size;
     Optional<Type> align;
     Optional<Type> destroying;
+    Optional<Type> nothrow;
 };
 AllocationTypes allocation_types(Context &context);
 

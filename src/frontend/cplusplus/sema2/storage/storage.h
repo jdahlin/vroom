@@ -1084,6 +1084,9 @@ struct Storage {
         X86Operation header_instruction = X86Operation::None;
         /* Function::library_builtin, of a declaration */
         BuiltinId library_builtin = BuiltinId::None;
+        /* Function::is_replaceable_allocation */
+        ReplaceableAllocation replaceable_allocation : 2 =
+            ReplaceableAllocation::None;
         bool inline_ : 1 = false;
         bool static_member : 1 = false;
         /* [dcl.fct.spec]/3: a constructor declared explicit */
