@@ -148,6 +148,9 @@ VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
                     piece = 4;
                 else if (pc == vir::VirClassV128)
                     piece = 16;
+                /* (_Float16's are of the f32 class too) */
+                if (pc == vir::VirClassF32 && size && size <= 2 * n)
+                    piece = 2;
                 if (in_registers && nfr + n <= 8) {
                     for (uint32_t j = 0; j < n; j++)
                         put(A64VirArgument{.reg = VIR_REGISTER_MAKE(1, nfr++),

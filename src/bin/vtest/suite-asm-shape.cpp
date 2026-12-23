@@ -48,9 +48,12 @@ bool word_start(char c)
            (c >= '0' && c <= '9');
 }
 
-/* `name:` at the start of a line: the length of name, else 0 */
+/* `name:` at the start of a line: the length of name, else 0 (and for a
+   block's label, which is LBB1_2 on Apple's targets, .LBB1_2 elsewhere) */
 size_t label_length(const char *line)
 {
+    if (!strncmp(line, "LBB", 3))
+        return 0;
     size_t n = 0;
     while (word_start(line[n]))
         n++;

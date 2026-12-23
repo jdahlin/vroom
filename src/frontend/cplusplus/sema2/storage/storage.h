@@ -952,6 +952,8 @@ struct Storage {
         /* [class.dtor]/16: Class::deallocation; /7: lacks_deallocation */
         bool deallocation_chosen : 1 = false;
         bool deallocation_missing : 1 = false;
+        /* log2 of Class::natural_alignment */
+        uint8_t natural_alignment : 5 = 0;
         Optional<ExpressionIndex> default_construction;
         uint64_t data_size = 0;
         /* [abi:class-types]: its size and alignment in bytes, laid out

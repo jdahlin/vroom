@@ -235,10 +235,12 @@ bool Emitter::complex_binary(const Address &x, QualifiedType t,
                         .classes = {vir::VirClassInt},
                         .size = total,
                         .align = static_cast<uint32_t>(a.alignment_of_type(t))};
-    } else if (!::codegen::gen::classify(
-                   r.target, fields.data(), 2, total,
-                   static_cast<uint32_t>(a.alignment_of_type(t)), true,
-                   returned) ||
+    } else if (::codegen::gen::PassingRules convention = {.target = r.target};
+               !convention.aggregate(
+                   fields.data(), 2,
+                   {.size = total,
+                    .align = static_cast<uint32_t>(a.alignment_of_type(t))},
+                   true, returned) ||
                returned.kind != Passing::Kind::Registers)
         return refuse("a complex result the target returns in memory");
     Signature signature;

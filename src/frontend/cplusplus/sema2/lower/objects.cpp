@@ -2,7 +2,7 @@
  * objects.cpp: objects of class type in the lowering (doc/PLAN-sema2.md,
  * "Lowering"): their frame objects, their initialization by a copy or a
  * call, and how they are passed and returned ([abi:calls]: the target's
- * classification of their scalars, codegen::gen::classify).  Ported from
+ * classification of their scalars, codegen::gen::PassingRules).  Ported from
  * vir-build's fields_of and argument passing (layout.cpp, calls.cpp,
  * function-body.cpp).
  */
@@ -19,36 +19,9 @@ namespace cplusplus::sema2
 using codegen::gen::Field;
 using codegen::gen::FunctionBuilder;
 using codegen::gen::Passing;
+using codegen::gen::PassingRules;
 using codegen::gen::Scalar;
 using codegen::gen::Value;
-
-/* the member a class of one non-static data member as large as itself is
-   passed as, through nested ones; else the type */
-Type Lowering::sole_member(Type type) const
-{
-    auto c = type.as_class();
-    if (!c || !c->bases().empty())
-        return type;
-    Type only = type;
-    uint32_t members = 0;
-    for (Declaration d : c->members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        if (member->bit_width())
-            return type;
-        only = member->type();
-        members++;
-    }
-    if (members != 1)
-        return type;
-    auto inner = context.layout(only);
-    auto whole = context.layout(type);
-    if (!inner || !whole || inner->size != whole->size ||
-        inner->alignment != whole->alignment)
-        return type;
-    return sole_member(only);
-}
 
 /* [abi:calls]: the scalars an object of `type` at offset `base` is made of,
    in order of their offsets: of a class, its data members' ([abi:class-
@@ -102,10 +75,8 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
            i128, which are none of the AAPCS64's: not yet) */
         if (words && back_end.target() != vir::Target::X8664linux)
             return false;
-        /* (a larger one of __int128 puts its class in memory, as x87's long
-           double does) */
         if (layout && words && layout->size > 16) {
-            out.append({.offset = base, .scalar = Scalar::I64, .x87 = true});
+            out.append({.offset = base, .memory = true});
             return true;
         }
         if (!layout || is_bool_vector(*vector) ||
@@ -150,66 +121,6 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         if (member && !fields_of(member->type(), base + member->offset(), out))
             return false;
     }
-    return true;
-}
-
-/* [abi:calls] a union of at most 16 bytes holding a binary128 value: one
-   of nothing else travels as that value does (a homogeneous aggregate,
-   SSE and SSEUP); AAPCS64 passes a mixed one in general registers; false:
-   not such a union, or SysV's mixed one (not built) */
-bool Lowering::quad_union(const OwnedArray<Field> &fields, uint64_t size,
-                          Passing &out) const
-{
-    bool quads = false, others = false, overlapped = false;
-    for (uint32_t i = 0; i < fields.size(); i++) {
-        bool quad = fields[i].vector == 16 && fields[i].scalar == Scalar::F64;
-        quads = quads || quad;
-        others = others || !quad;
-        overlapped =
-            overlapped || (i > 0 && fields[i].offset == fields[i - 1].offset);
-    }
-    if (!quads || !overlapped || size > 16)
-        return false;
-    if (!others) {
-        out = wide_passing(WideKind::Binary128, false);
-        return true;
-    }
-    if (back_end.target() == vir::Target::X8664linux)
-        return false;
-    out = {.kind = Passing::Kind::Registers,
-           .pieces = 2,
-           .classes = {vir::VirClassInt, vir::VirClassInt},
-           .offsets = {0, 8},
-           .size = 16,
-           .align = 16};
-    return true;
-}
-
-/* [impl.clang] an _Atomic class, as clang passes it: in memory on x86-64,
-   as the integers of its size on arm64 */
-bool Lowering::atomic_class_passed_as(Type type, bool result, Passed &out) const
-{
-    auto layout = context.layout(type);
-    if (!layout || back_end.windows())
-        return false;
-    out.aggregate = true;
-    if (back_end.target() == vir::Target::X8664linux || layout->size > 16) {
-        out.passing = {.kind = Passing::Kind::Memory,
-                       .size = layout->size,
-                       .align = layout->alignment};
-        if (result)
-            out.passing.kind = Passing::Kind::Result;
-        return true;
-    }
-    uint8_t pieces = 1;
-    if (layout->size > 8)
-        pieces = 2;
-    out.passing = {.kind = Passing::Kind::Registers,
-                   .pieces = pieces,
-                   .classes = {vir::VirClassInt, vir::VirClassInt},
-                   .offsets = {0, 8},
-                   .size = layout->size,
-                   .align = layout->alignment};
     return true;
 }
 
@@ -270,118 +181,50 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
     }
     if (!held_in_memory(type))
         return false;
+    out.aggregate = true;
+    PassingRules rules = passing_rules();
     if (is_wide(type)) {
-        out.aggregate = true;
         out.passing = wide_passing(wide_kind(type), result);
+        return true;
+    }
+    if (auto vector = type.as_vector())
+        return vector_passed_as(*vector, result, out.passing);
+    auto layout = context.layout(type);
+    if (!layout)
+        return false;
+    codegen::gen::Extent extent = {.size = layout->size,
+                                   .align = layout->alignment,
+                                   .natural_align = layout->alignment};
+    if (type.as_atomic())
+        return rules.atomic_aggregate(extent, result, out.passing);
+    if (auto complex = type.as_complex();
+        complex && wide_kind(complex->part()) == WideKind::X87) {
+        out.passing =
+            rules.extended(codegen::gen::Extended::X87Complex, result);
         return true;
     }
     /* [abi:non-trivial-parameters]: a class non-trivial for the purposes of
        calls is passed by the address of the caller's temporary, returned in
        an object the caller provides (known: the analysis asked of each
        function's and call's types) */
-    if (auto vector = type.as_vector()) {
-        out.aggregate = true;
-        return vector_passed_as(*vector, result, out.passing);
-    }
-    if (type.as_atomic())
-        return atomic_class_passed_as(type, result, out);
-    Optional<bool> nontrivial = false;
-    if (auto c = type.as_class())
-        nontrivial = c->is_nontrivial_for_calls();
-    if (!nontrivial)
-        return false;
-    auto layout = context.layout(type);
-    if (!layout)
-        return false;
-    out.aggregate = true;
-    /* [abi:calls] SysV x86-64 3.2.3: a _Complex long double is returned in
-       x87's st0 and st1 (class COMPLEX_X87), and passed in memory */
-    if (auto complex = type.as_complex();
-        complex && result && !back_end.windows() &&
-        wide_kind(complex->part()) == WideKind::X87) {
-        out.passing = {.kind = Passing::Kind::Registers,
-                       .pieces = 2,
-                       .classes = {vir::VirClassV128, vir::VirClassV128},
-                       .offsets = {0, 16},
-                       .size = layout->size,
-                       .align = layout->alignment,
-                       .x87 = true};
-        return true;
-    }
-    if (result && context.microsoft_layout())
-        if (auto c = type.as_class())
-            nontrivial = *nontrivial || returned_in_memory(*c);
-    if (*nontrivial) {
-        out.by_address = !result;
-        out.passing = {.kind = Passing::Kind::Memory,
-                       .size = layout->size,
-                       .align = layout->alignment};
-        if (result)
-            out.passing.kind = Passing::Kind::Result;
-        return true;
-    }
-    /* [abi:calls] a class of one long double, __float128, _Float16 or __bf16
-       alone travels as it does, but not on Windows x64 */
-    if (WideKind only = wide_kind(sole_member(type));
-        !back_end.windows() && (is_extended(only) || is_half(only))) {
-        out.passing = wide_passing(only, result);
-        return true;
-    }
-    /* [abi:calls] Windows x64: a class of 1, 2, 4 or 8 bytes in one
-       integer register, any other by the address of a copy (a result
-       through a pointer in rcx), whatever its members (ported from
-       vir-build's passing_of, layout.cpp) */
-    if (back_end.windows()) {
-        uint64_t size = layout->size;
-        if (size == 1 || size == 2 || size == 4 || size == 8) {
-            out.passing = {.kind = Passing::Kind::Registers,
-                           .pieces = 1,
-                           .classes = {vir::VirClassInt},
-                           .size = size,
-                           .align = layout->alignment};
+    if (auto c = type.as_class()) {
+        auto nontrivial = c->is_nontrivial_for_calls();
+        if (!nontrivial)
+            return false;
+        out.by_address = *nontrivial && !result;
+        if (*nontrivial ||
+            (result && context.microsoft_layout() && returned_in_memory(*c))) {
+            out.passing = PassingRules::in_memory(extent, result);
             return true;
         }
-        Passing::Kind kind = Passing::Kind::Memory;
-        if (result)
-            kind = Passing::Kind::Result;
-        out.passing = {.kind = kind, .size = size, .align = layout->alignment};
-        return true;
+        extent.natural_align = c->natural_alignment();
     }
-    /* (an aggregate too large for registers is in memory whatever its
-       members: its fields are not expanded, an array member's elements
-       each one, nor sorted) */
-    if (codegen::gen::classify_by_size(back_end.target(), layout->size,
-                                       layout->alignment, result, out.passing))
+    if (rules.aggregate_by_size(extent, result, out.passing))
         return true;
     OwnedArray<Field> fields;
-    if (!fields_of(type, 0, fields))
-        return false;
-    /* (sorted by offset, as classify wants: a union's members all start at
-       its own; an insertion sort, the members are few) */
-    for (uint32_t i = 1; i < fields.size(); i++)
-        for (uint32_t j = i; j > 0 && fields[j - 1].offset > fields[j].offset;
-             j--) {
-            Field moved = fields[j];
-            fields[j] = fields[j - 1];
-            fields[j - 1] = moved;
-        }
-    /* [abi:calls] SysV x86-64 3.2.3: a class holding x87's long double and
-       more is in memory */
-    for (const Field &field : fields)
-        if (field.x87) {
-            Passing::Kind where = Passing::Kind::Memory;
-            if (result)
-                where = Passing::Kind::Result;
-            out.passing = {.kind = where,
-                           .size = layout->size,
-                           .align = layout->alignment};
-            return true;
-        }
-    if (quad_union(fields, layout->size, out.passing))
-        return true;
-    return codegen::gen::classify(
-        back_end.target(), fields.data(), fields.size(), layout->size,
-        layout->alignment, result, out.passing, vectors.bytes);
+    return fields_of(type, 0, fields) &&
+           rules.aggregate(fields.data(), fields.size(), extent, result,
+                           out.passing);
 }
 
 void Lowering::CallShape::declare(ParameterList declared)

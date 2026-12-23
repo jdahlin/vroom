@@ -4,6 +4,8 @@
  * context's storage.  Where each goes is ClassLayout's to decide
  * (class-layout.h).
  */
+#include <bit>
+
 #include "context.h"
 
 namespace cplusplus::sema2
@@ -185,6 +187,8 @@ void Class::record_layout(Context &context, const LaidOutClass &laid_out)
     auto &record = mutable_record(context);
     record.size = laid_out.size;
     record.alignment = laid_out.alignment;
+    record.natural_alignment =
+        static_cast<uint8_t>(std::countr_zero(laid_out.natural_alignment));
     record.data_size = laid_out.data_size;
     record.pod_for_layout = laid_out.pod_for_layout;
     record.holds_empty = laid_out.holds_empty;

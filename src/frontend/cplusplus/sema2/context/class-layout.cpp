@@ -123,7 +123,7 @@ void ClassLayout::place_vptr()
     data_bits = pointer.size * 8;
     size = pointer.size;
     /* [impl.clang]: #pragma pack caps the pointer's alignment too */
-    alignment = std::max(alignment, limited(pointer.alignment));
+    align_to(limited(pointer.alignment));
 }
 
 /* II: the primary base first, at offset 0 */
@@ -289,7 +289,7 @@ bool ClassLayout::place_base(BaseClass base)
     if (type.alignment() == 0)
         return false;
     uint32_t nvalign = limited(type.nonvirtual_alignment());
-    alignment = std::max(alignment, nvalign);
+    align_to(nvalign);
     uint64_t start = aligned(data_bytes(), nvalign);
     bool at_start = type.is_empty() && !conflicts(type, 0, false);
     for (const Shared &with : shared_primaries)
@@ -313,7 +313,7 @@ bool ClassLayout::place_base(BaseClass base)
     /* [impl.clang]: #pragma pack does not lower what an empty base at
        offset zero aligns the class to */
     if (at_start && offset == 0)
-        alignment = std::max(alignment, type.nonvirtual_alignment());
+        align_to(type.nonvirtual_alignment());
     base.place(context, offset);
     if (type.is_empty()) {
         size = std::max(size, offset + type.size());
@@ -415,7 +415,7 @@ bool ClassLayout::place_member(DataMember member)
         return true;
     }
     ObjectLayout layout = member_layout(member, *natural);
-    alignment = std::max(alignment, layout.alignment);
+    align_to(layout.alignment);
     if (member.is_overlapping()) {
         place_overlapping(member, layout);
         return true;
@@ -498,7 +498,7 @@ uint64_t ClassLayout::place_bits(const BitField &field)
     if (limit && field.width)
         of_class = std::min(std::max(field.natural.alignment, asked), limit);
     if (field.named || context.unnamed_bit_fields_align())
-        alignment = std::max({alignment, of_class, limited(asked)});
+        align_to(std::max(of_class, limited(asked)));
     of_bits = std::max(of_bits, uint64_t{asked} * 8);
     uint64_t start = 0;
     if (!union_)
@@ -558,6 +558,7 @@ void ClassLayout::finalize()
         nonvirtual_size = covered;
     c.record_layout(context, {.size = total,
                               .alignment = alignment,
+                              .natural_alignment = natural_alignment,
                               .data_size = data_size,
                               .pod_for_layout = pod,
                               .holds_empty = holds || c.is_empty(),

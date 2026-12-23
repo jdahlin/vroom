@@ -1597,122 +1597,26 @@ Value Lowering::assign_vector(Expression e, FunctionBuilder &b)
 
 /* ---- how a vector is passed ---- */
 
-/* [abi:calls]: AAPCS64 C.3-C.4 and B.4, SysV 3.2.3: 16 bytes in one vector
-   register, 8 in a floating-point one, a larger one on arm64 by reference
-   (ported from vir-build's vector_passing and passing_of) */
 bool Lowering::vector_passed_as(VectorType vector, bool result,
                                 codegen::gen::Passing &out) const
 {
-    using codegen::gen::Passing;
+    using Lane = codegen::gen::VectorShape::Lane;
     auto layout = context.layout(vector.type());
-    auto element = context.layout(vector.element());
-    if (!layout || !element)
+    if (!layout)
         return false;
-    uint64_t size = layout->size;
-    out = {};
-    out.size = size;
-    out.align = layout->alignment;
-    out.kind = Passing::Kind::Registers;
-    out.pieces = 1;
-    bool packed = is_bool_vector(vector);
-    auto lane = scalar_of(vector.element());
-    if (back_end.windows()) {
-        /* (of 16 bytes or more an argument is by the address of a copy as
-           any other, a result in xmm0, a wider one through a pointer; 8 or
-           less, of integers, is one integer register: the bits of a small
-           class) */
-        /* (clang splits a vector of __int128 into 64-bit registers: not
-           yet) */
-        if (packed || vector.element().is_int128())
-            return false;
-        if (size >= 16) {
-            out.classes[0] = vir::VirClassV128;
-            if (result && size == 16)
-                return true;
-            out.pieces = 0;
-            out.kind = Passing::Kind::Memory;
-            if (result)
-                out.kind = Passing::Kind::Result;
-            return true;
-        }
-        out.classes[0] = vir::VirClassInt;
-        return lane && !scalar_is_float(*lane) && std::has_single_bit(size);
-    }
-    bool x86 = back_end.target() == vir::Target::X8664linux;
-    /* [impl.clang]: arm64 returns a <1 x i128> in x0 and x1 */
-    if (!x86 && result && size == 16 && vector.element().is_int128()) {
-        out.pieces = 2;
-        out.classes[0] = out.classes[1] = vir::VirClassInt;
-        out.offsets[1] = 8;
-        return true;
-    }
-    if (packed && (!x86 || size > 8))
-        return false;
-    if (x86) {
-        /* clang's classes: up to 4 bytes INTEGER, 8 bytes SSE (a
-           <1 x double> argument in memory); past the widest register, an
-           argument in memory and a result in up to four of them */
-        if (size <= 4) {
-            out.classes[0] = vir::VirClassInt;
-            return true;
-        }
-        if (size == 8 && lane == Scalar::F64 && !result) {
-            out.pieces = 0;
-            out.kind = Passing::Kind::Memory;
-            return true;
-        }
-        if (size > 16) {
-            /* (of __int128, in memory whatever the registers) */
-            if (element->size > 8) {
-                out.pieces = 0;
-                out.kind = Passing::Kind::Memory;
-                if (result)
-                    out.kind = Passing::Kind::Result;
-                return true;
-            }
-            if (out.align > 256 || !std::has_single_bit(size))
-                return false;
-            auto register_class = [](uint64_t bytes) -> uint8_t {
-                if (bytes == 64)
-                    return vir::VirClassV512;
-                if (bytes == 32)
-                    return vir::VirClassV256;
-                return vir::VirClassV128;
-            };
-            if (size <= vectors.bytes) {
-                out.classes[0] = register_class(size);
-                return true;
-            }
-            out.pieces = 0;
-            out.kind = Passing::Kind::Memory;
-            if (!result)
-                return true;
-            if (size > uint64_t{4} * vectors.bytes) {
-                out.kind = Passing::Kind::Result;
-                return true;
-            }
-            out.kind = Passing::Kind::Registers;
-            out.pieces = static_cast<uint8_t>(size / vectors.bytes);
-            for (uint32_t i = 0; i < out.pieces; i++) {
-                out.classes[i] = register_class(vectors.bytes);
-                out.offsets[i] = static_cast<uint8_t>(i * vectors.bytes);
-            }
-            return true;
-        }
-    }
-    if (size == 16 || size == 8) {
-        out.classes[0] = vir::VirClassF64;
-        if (size == 16)
-            out.classes[0] = vir::VirClassV128;
-        return true;
-    }
-    if (x86 || size <= 16 || out.align > 16)
-        return false;
-    out.pieces = 0;
-    out.kind = Passing::Kind::Memory;
-    if (result)
-        out.kind = Passing::Kind::Result;
-    return true;
+    auto scalar = scalar_of(vector.element());
+    Lane lane = Lane::Integer;
+    if (is_bool_vector(vector))
+        lane = Lane::Bit;
+    else if (vector.element().is_int128())
+        lane = Lane::Int128;
+    else if (scalar == Scalar::F64)
+        lane = Lane::Double;
+    else if (!scalar || scalar_is_float(*scalar))
+        lane = Lane::Floating;
+    return passing_rules().vector(
+        {.size = layout->size, .align = layout->alignment, .lane = lane},
+        result, out);
 }
 
 } // namespace cplusplus::sema2
