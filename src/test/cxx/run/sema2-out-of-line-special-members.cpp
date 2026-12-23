@@ -152,7 +152,7 @@ template<class T> template<class U> requires (sizeof(U) == 1) int S<T>::k(U) { r
 template<class T> template<class U> int S<T>::l(U) requires (sizeof(U) > sizeof(T)) { return 9; }
 template<class T> template<class U> int S<T>::l(U) requires (sizeof(U) <= sizeof(T)) { return 10; }
 int run() { S<int> a(1); S<char> b('a');
-  return a.f(1) == 1 && b.f('a') == 2 && a.n == 3 && b.n == 4 && a.g(0) == 5 && S<int>(1).g(0) == 6 && a.h(1) == 4 && a.k(1) == 7 && a.k('a') == 8 && a.l(1L) == 9 && a.l(1) == 10 ? 0 : 1; }
+  return a.f(1) == 1 && b.f('a') == 2 && a.n == 3 && b.n == 4 && a.g(0) == 5 && S<int>(1).g(0) == 6 && a.h(1) == 4 && a.k(1) == 7 && a.k('a') == 8 && a.l(1LL) == 9 && a.l(1) == 10 ? 0 : 1; }
 }
 int main() {
   if (constructors::run() != 0)

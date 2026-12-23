@@ -34,10 +34,10 @@ int main()
         return 1;
     if (a.f() != 4 || h(1) != 4 || !noexcept(a.g()))
         return 2;
-    /* (none of A<long>'s is instantiated) */
-    if (sizeof(A<long>) != 16 || h(1L, 2) != 2)
+    /* (none of A<long long>'s is instantiated) */
+    if (sizeof(A<long long>) != 16 || h(1LL, 2) != 2)
         return 3;
-    A<long> *none = nullptr;
+    A<long long> *none = nullptr;
     if (none)
         return none->f(1);
     return 0;
