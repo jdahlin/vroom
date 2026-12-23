@@ -190,6 +190,7 @@ bool Evaluator::initialize(ConstantAddress place, Type type, Expression init,
 bool Evaluator::aggregate(ConstantAddress place, Class c, Expression init,
                           bool extend)
 {
+    extend = extend && !init.from_parentheses();
     AggregateElements elements(c, init);
     while (auto element = elements.next()) {
         if (!element->member) {
@@ -247,6 +248,7 @@ bool Evaluator::initialize_member(ConstantAddress object, DataMember member,
 bool Evaluator::array_elements(ConstantAddress place, ArrayType array,
                                Expression init, bool extend)
 {
+    extend = extend && !init.from_parentheses();
     Type element = array.element();
     auto layout = context.layout(element);
     Expression::Arguments elements = init.arguments();

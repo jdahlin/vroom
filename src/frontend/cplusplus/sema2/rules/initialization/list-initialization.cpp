@@ -62,10 +62,24 @@ InitializationRules::designated_clause(SyntaxElement designation,
 {
     ScratchFrame<syntax::DesignatorParts> parts(context.scratch);
     syntax::list_designators(designation, &parts);
-    if (parts.size() != 1)
-        return context.not_yet(designation, "dcl.init.aggr",
-                               "a designation of several designators");
-    syntax::DesignatorParts one = parts[0];
+    /* [ext:gnu_designated_initializers]: `.a[1].b = x` is the clause of the
+       element `.a` designates, itself designated by `[1]`, and so on */
+    Expression designated = clause;
+    for (uint32_t k = parts.size(); k > 0; k--) {
+        auto made = designated_part(designation, parts[k - 1], designated);
+        if (!made)
+            return made;
+        designated = *made;
+    }
+    return designated;
+}
+
+/* one designator of a designation, on `clause` */
+Analysed<Expression>
+InitializationRules::designated_part(SyntaxElement designation,
+                                     const syntax::DesignatorParts &one,
+                                     Expression clause)
+{
     DesignatedElement element{.member = Name(0)};
     if (one.identifier) {
         element.member = context.name(one.identifier);
@@ -80,14 +94,11 @@ InitializationRules::designated_clause(SyntaxElement designation,
         return *poison;
     element.first = *first;
     element.last = *last;
-    if (one.last) {
-        if (element.last < element.first)
-            return context.ill_formed(designation, "dcl.init.aggr",
-                                      "array designator range [{}, {}] is "
-                                      "empty",
-                                      common::Int128{element.first},
-                                      common::Int128{element.last});
-    }
+    if (one.last && element.last < element.first)
+        return context.ill_formed(designation, "dcl.init.aggr",
+                                  "array designator range [{}, {}] is empty",
+                                  common::Int128{element.first},
+                                  common::Int128{element.last});
     return new (context) DesignatedNode(designation, clause, element);
 }
 
@@ -238,8 +249,17 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
            direct-initialization for direct-list-initialization)." */
         if (single &&
             (context.unqualified(single->type()) == Type::of_class(*c) ||
-             derived_to_base(single->type(), Type::of_class(*c))))
+             derived_to_base(single->type(), Type::of_class(*c)))) {
+            /* (a volatile object's: constructors are considered, and clang
+               initializes the aggregate by parentheses from it) */
+            if (!copy && single->type().is_volatile()) {
+                ScratchFrame<Expression> one(context.scratch);
+                one.append(*single);
+                Restore<bool> directly(direct, true);
+                return construct(entity.written, list.where(), *c, one);
+            }
             return copy_initialize(destination, *single);
+        }
         /* (a library's initializer_list that is an aggregate: [impl.clang]
            /3.6 all the same) */
         if (auto element = initializer_list_element(destination);
@@ -338,7 +358,6 @@ Analysed<Expression> InitializationRules::list_initialize(Type destination,
 Analysed<Expression> InitializationRules::reference_list_initialize(
     Type destination, Expression list, Optional<Expression> single, bool copy)
 {
-    (void)copy;
     ReferenceType reference = *destination.as_reference();
     Type referred = reference.referred();
     if (single) {
@@ -355,7 +374,10 @@ Analysed<Expression> InitializationRules::reference_list_initialize(
                                   "cannot bind to an initializer list "
                                   "temporary",
                                   referred);
-    auto value = list_initialize(referred, list, true);
+    /* [impl.clang]: the temporary of a direct-list-initialized reference
+       is direct-list-initialized: an explicit constructor or conversion
+       function makes it */
+    auto value = list_initialize(referred, list, copy);
     if (!value)
         return value.failure();
     /* (an array of unknown bound: of the list's elements) */
@@ -465,26 +487,52 @@ Analysed<Expression> InitializationRules::element_from(Type element,
     return list_element(element, clause);
 }
 
-/* [expr.new]/22 */
+/* [expr.new]/22: a new array of `element`, of `bound` elements where that
+   is a constant, initialized from `clauses`, a braced-init-list's or
+   (`braced` false) a parenthesized one's: an ArrayInitialization of the
+   elements given, then the initializer of each element after them */
 Analysed<Expression>
-InitializationRules::new_array_list(Type element,
-                                    CheckedSpan<const Expression> clauses,
-                                    Optional<Expression> rest, Location at)
+InitializationRules::new_array_list(Type element, Optional<uint32_t> bound,
+                                    const ScratchFrame<Expression> &clauses,
+                                    bool braced, Location at)
 {
-    ScratchFrame<Expression> elements(context.scratch);
-    for (Expression clause : clauses) {
-        Analysed<Expression> value = element_from(element, clause);
-        if (!value)
-            return value.failure();
-        elements.append(*value);
-    }
-    if (rest)
-        elements.append(*rest);
+    Type array = context.array_of(element, bound);
+    Analysed<Expression> made(Failed{Failure::Diagnosed});
+    if (braced)
+        made = list_initialize(
+            array, Expression(new (context) BracedListNode(at, clauses)),
+            false);
     else
-        elements.append(elements[elements.size() - 1]);
-    Type array = context.array_of(element, elements.size());
-    Expression made = new (context) ArrayInitialization(at, array, elements);
-    return made;
+        made = direct_initialize(array, at, clauses);
+    if (!made)
+        return made;
+    /* (a string literal initializes the elements it has, the others zero)
+     */
+    if (made->kind() != ExpressionKind::Aggregate) {
+        if (bound)
+            return made;
+        ScratchFrame<Expression> elements(context.scratch);
+        elements.append(*made);
+        auto rest = value_initialize(element, at);
+        if (!rest)
+            return rest.failure();
+        elements.append(*rest);
+        return Expression(new (context) ArrayInitialization(
+            at, context.array_of(element, elements.size()), elements));
+    }
+    if (bound)
+        return made;
+    /* (no bound: the elements the clauses initialize, then the others', each
+       copy-initialized from an empty initializer list) */
+    ScratchFrame<Expression> elements(context.scratch);
+    for (Expression given : made->arguments())
+        elements.append(given);
+    auto rest = empty_list_initialize(element, at);
+    if (!rest)
+        return rest.failure();
+    elements.append(*rest);
+    return Expression(new (context) ArrayInitialization(
+        at, context.array_of(element, elements.size()), elements, !braced));
 }
 
 /* [ext:gnu_complex]: _Complex T{a, b}: the parts, of real type, each as a

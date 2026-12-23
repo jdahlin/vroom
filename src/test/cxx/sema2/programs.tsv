@@ -390,7 +390,7 @@ class.base.init-parenthesized-braced-list	compiles
 class.base.init-prvalue-call-tail-padding	compiles
 class.base.init.aggregate-base	compiles
 class.base.init.array-value	compiles
-class.base.init.base-pack-expansion	not-yet	class.base.init
+class.base.init.base-pack-expansion	compiles
 class.base.init.delegating-incomplete-member	compiles
 class.base.init.delegating-trivial-copy	compiles
 class.base.init.explicit-conv	compiles
@@ -546,7 +546,7 @@ class.temporary-namespace-aggregate-argument	compiles
 class.temporary-namespace-argument	compiles
 class.temporary-pointer-to-data-member-of-prvalue-with-destructor	compiles
 class.temporary-prvalue-to-empty-base	compiles
-class.temporary-reference-member	not-yet	dcl.init
+class.temporary-reference-member	compiles
 class.temporary-static-reference-member	compiles
 class.temporary-static-reference-members	compiles
 class.temporary-unevaluated-at-namespace-scope	compiles
@@ -860,7 +860,7 @@ dcl.init.aggr-omitted-aggregate-element	compiles
 dcl.init.aggr-paren-bases-trait	compiles
 dcl.init.aggr-paren-functional-cast	compiles
 dcl.init.aggr-uninstantiated-element	compiles
-dcl.init.aggr.array-constructible	not-yet	dcl.init
+dcl.init.aggr.array-constructible	compiles
 dcl.init.aggr.member-default-construct	compiles
 dcl.init.aggr.omitted-array	compiles
 dcl.init.aggr.paren-braced-dmi	compiles
@@ -994,10 +994,10 @@ deferred-specialization-required-complete	compiles
 delegate-by-alias	compiles
 delegating-braced	compiles
 delegating-ctor-template-id	compiles
-delete-atomic-pointer-conversion	not-yet	class.conv.fct
+delete-atomic-pointer-conversion	compiles
 delete-complete-class	compiles
-delete-incomplete	not-yet	expr.delete
-delete-void-pointer	not-yet	expr.delete
+delete-incomplete	compiles
+delete-void-pointer	compiles
 deleted-assignment-trait	compiles
 deleted-copy-braced-argument	compiles
 deleted-copy-converting-ctor	compiles
@@ -1014,7 +1014,7 @@ depr.static.constexpr-template-redeclaration	compiles
 derived-nested-local	compiles
 derived	compiles
 designated-empty-base	compiles
-designated-initializers	not-yet	dcl.init.aggr
+designated-initializers	compiles
 destroying-delete-virtual	compiles
 destroying-delete	compiles
 destructor-constexpr-empty	compiles
@@ -1174,7 +1174,7 @@ expr.const.class-prvalue-ref-binding	compiles
 expr.const.postponed-hidden-friend-multi	compiles
 expr.const.postponed-hidden-friend	compiles
 expr.const.scalar-prvalue-ref-in-fn	compiles
-expr.delete-class-operand	not-yet	class.conv.fct
+expr.delete-class-operand	compiles
 expr.delete-global-virtual-destructor	compiles
 expr.delete.placement-beside-usual	compiles
 expr.dynamic.cast-void	compiles
@@ -1182,7 +1182,7 @@ expr.dynamic.cast.pointer	compiles
 expr.eq-member-function-pointer-composite	compiles
 expr.mptr.oper-effects-in-both	compiles
 expr.mptr.oper-representation	compiles
-expr.new-array-list	not-yet	expr.new
+expr.new-array-list	compiles
 expr.new-array-value-initialized	compiles
 expr.new-class-template-deduction	compiles
 expr.new-placement-and-rtti	compiles
@@ -1376,7 +1376,7 @@ generic-lambda-default-argument-in-specialization	compiles
 generic-lambda-discriminator	compiles
 generic-lambda-empty-pack	compiles
 global-allocation-default-argument	compiles
-global-allocation-template	not-yet	expr.new
+global-allocation-template	compiles
 global-init	compiles
 gnu-attr-qualified-namespace-fn	compiles
 gnu-attr-retain-optnone	compiles
@@ -1868,7 +1868,7 @@ old-adl-calls	compiles
 old-adl-friend-after-conversion	compiles
 old-aggregate-array-members	compiles
 old-aggregate-class-arrays	compiles
-old-alias-pack-partial	not-yet	class.base.init
+old-alias-pack-partial	compiles
 old-alignas-layout	compiles
 old-anonymous-members	compiles
 old-arith-loops	compiles
@@ -2178,7 +2178,7 @@ overload-set-argument-one-viable	compiles
 overload-set-argument-return-type	compiles
 overload-set-argument-template-name	compiles
 overload-set-member-pointer	compiles
-overload-using-bases-lambda-ctad	not-yet	class.base.init
+overload-using-bases-lambda-ctad	compiles
 overloadable-extern-c	compiles
 overloaded-member-defined-when-used	compiles
 overloaded-template-pack-args	compiles
@@ -2298,7 +2298,7 @@ return-same-type-with-conversion	compiles
 return-type-enumerator-using-directive	compiles
 returns	compiles
 reversed-member-ambiguity	compiles
-review-overload-cases	not-yet	conv.qual
+review-overload-cases	compiles
 rtti-class-info	compiles
 rtti-fundamental-info	not-yet	abi:rtti-layout
 scalar-reference-from-class-with-conversion	compiles
@@ -2608,7 +2608,7 @@ sizeof-types	compiles
 slot-mixed-width-fields	compiles
 source-location-allocation-function	compiles
 source-location-stored	compiles
-special-member-entities	not-yet	dcl.init
+special-member-entities	compiles
 special-members-matrix	compiles
 special-members-out-of-class	compiles
 special.member-requires-clause	compiles
@@ -2698,13 +2698,13 @@ stmt.switch-class-case-value	compiles
 stmt.switch-class-condition	compiles
 stmt.switch-constant-condition	compiles
 stmt.switch.case-value-of-class	compiles
-string-literal-overloads	not-yet	conv.qual
+string-literal-overloads	compiles
 struct-bind-get-two-namespaces	compiles
 structor-internal-linkage-no-alias	compiles
 structured-bindings-inline	compiles
 structured-bindings-static	compiles
 structured-bindings-tuple	compiles
-structured-bindings	not-yet	dcl.struct.bind
+structured-bindings	compiles
 subscript-braced-list	not-yet	expr.sub
 subscript-class-index-member	compiles
 subscript-enum-index-conversion-function	compiles
@@ -3191,7 +3191,7 @@ using-member-class-private-base	compiles
 using-member-class-template	compiles
 using-member-of-private-base-call	compiles
 using-member-overloads	compiles
-using-member-two-bases	not-yet	conv.qual
+using-member-two-bases	compiles
 using-namespace-chain-closing	compiles
 using-overload-diamond	compiles
 using-overloads	compiles

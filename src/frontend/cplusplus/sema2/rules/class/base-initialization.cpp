@@ -9,6 +9,7 @@
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "special-members.h"
+#include "../../context/unexpanded.h"
 #include "../basic/name-lookup.h"
 
 namespace cplusplus::sema2
@@ -231,9 +232,6 @@ Checked DeclarationRules::mem_initializer(
     Class of, const syntax::MemInitializerParts &parts,
     OwnedArray<Declaration> &initialized, OwnedArray<Expression> &initializers)
 {
-    if (parts.expansion)
-        return context.not_yet(parts.at, "temp.variadic",
-                               "a pack expansion of a mem-initializer");
     if (parts.other)
         return context.not_yet(parts.at, "class.base.init",
                                "this mem-initializer");
@@ -271,6 +269,23 @@ Checked DeclarationRules::mem_initializer(
     auto value = subobject_initializer(type, parts, !target->as_data_member());
     if (!value)
         return value.failure();
+    /* [temp.variadic]/5.3: the bases of each element of the packs the
+       mem-initializer names, made in each specialization */
+    if (parts.expansion) {
+        auto alias = target->as_type_alias();
+        UnexpandedPacks named;
+        if (alias) {
+            unexpanded_packs(context, *alias, named);
+            unexpanded_packs(context, *value, named);
+        }
+        if (named.empty())
+            return context.ill_formed(parts.at, "temp.variadic",
+                                      "pack expansion does not contain any "
+                                      "unexpanded parameter packs");
+        target = Declaration(
+            context.declare_type_alias(context.location(parts.id), Name(0),
+                                       context.pack_expansion(*alias)));
+    }
     /* [ext:gnu_zero_length_array]: clang stores past the object */
     if (auto array = type.as_array(); array && !array->has_bound())
         if (auto made = value->type().as_array();

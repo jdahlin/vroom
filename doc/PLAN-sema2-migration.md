@@ -262,7 +262,7 @@ A package is done when its programs are `compiles` in `programs.tsv`, pass
 | R10 | `_Complex` | C1 of "Arithmetic types": the type, `__real__` and `__imag__`, imaginary literals, arithmetic, lists, constant evaluation, calling convention, `_Atomic`, builtins | 12 | 12 |
 | R11 | Builtins and intrinsic headers | the builtins sema2 does not know, vector builtins of `_Float16`, `align_value`, `target`; volatile vectors, vector casts | 18 | 18 |
 | R12 | Constant evaluation | allocation, `typeid`, members through pointers to members of bases, static variables, rounding pragmas, the builtins evaluated | 15 | 15 |
-| R13 | Initialization, new and delete | parenthesized arrays and references, designators, array new with braces, class operands of delete, incomplete deletes, mem-initializer packs, string literals to `char *`, structured bindings of bit-fields | 17 | |
+| R13 | Initialization, new and delete | parenthesized arrays and references, designators, array new with braces, class operands of delete, incomplete deletes, mem-initializer packs, string literals to `char *`, structured bindings of bit-fields | 17 | 17 |
 | R14 | Class template argument deduction | alias templates, constructor templates with template template-parameters | 5 | |
 | R15 | Names and declarations | using-declarations of enumerators, operators and allocation functions, a function template beside a class of its name, qualified enum-head-names and elaborated types, members of inline namespaces, kept tokens | 13 | |
 | R16 | Placeholders and explicit specializations | constrained placeholder types, trailing return types of aliases, specializations of constructors and members, in a class template | 9 | |
@@ -413,6 +413,10 @@ Their programs:
   `vir-direct-constant-goto`
 
 Left by the packages (refused):
+
+- R13: `decltype` of a statement expression in a template (a redeclaration
+  and a substitution of one differ from clang); a mem-initializer expanding
+  packs of an enclosing template, or a pack expanded in part.
 
 - R12: an operation in a directed rounding mode (`FE_UPWARD`, `FE_DOWNWARD`,
   `FE_TOWARDZERO`; clang folds them); a `__builtin_constant_p` operand whose

@@ -846,6 +846,8 @@ class Expression : public Handle<ExpressionIndex>
     bool is_qualified_call() const;
     /* [expr.sub]/1: an Indirection that is a subscript of an array */
     bool is_array_element() const;
+    /* an Aggregate's: initialized from parentheses */
+    bool from_parentheses() const;
     /* [expr.call]/1: the prvalue of function pointer type an IndirectCall
        calls through, and the function type it points to */
     Expression callee() const;

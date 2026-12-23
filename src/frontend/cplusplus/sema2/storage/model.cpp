@@ -688,6 +688,11 @@ bool Expression::is_value_dependent() const
     return dependent;
 }
 
+bool Expression::from_parentheses() const
+{
+    return home->expressions[slot].parenthesized_aggregate;
+}
+
 bool Expression::is_array_element() const
 {
     return home->expressions[slot].array_element;
@@ -3406,12 +3411,20 @@ Optional<DataMember> designated_bit_field(Expression lvalue)
 {
     /* (the kind asked once a step: every read of an lvalue comes here) */
     ExpressionKind kind = lvalue.kind();
-    while (kind == ExpressionKind::Assignment ||
-           (kind == ExpressionKind::Comma && !lvalue.is_prvalue())) {
-        if (kind == ExpressionKind::Assignment)
+    for (;;) {
+        if (kind == ExpressionKind::Assignment) {
             lvalue = lvalue.assigned_object();
-        else
+        } else if (kind == ExpressionKind::Comma && !lvalue.is_prvalue()) {
             lvalue = lvalue.right();
+        } else if (kind == ExpressionKind::Name) {
+            /* [dcl.struct.bind]/5: a structured binding of a bit-field */
+            auto variable = lvalue.named().as_variable();
+            if (!variable || !variable->binding())
+                break;
+            lvalue = *variable->binding();
+        } else {
+            break;
+        }
         kind = lvalue.kind();
     }
     if (kind != ExpressionKind::Member)

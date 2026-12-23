@@ -160,12 +160,12 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
     }
     /* [dcl.init]/17.6.2.2: where no constructor takes a volatile object, an
        aggregate's first member may be made from it by a conversion function */
-    if (arguments.size() == 1 && c.is_aggregate() &&
+    if (direct && arguments.size() == 1 && c.is_aggregate() &&
         arguments[0].type().is_volatile() &&
+        (of_class(arguments[0].type(), c) ||
+         derived_to_base(arguments[0].type(), type)) &&
         ExpressionRules(context).has_conversions(arguments[0]))
-        return context.not_yet(at, "dcl.init",
-                               "an aggregate from a volatile object with a "
-                               "conversion function");
+        return parenthesized_aggregate(c, at, arguments);
     /* [class.conv.fct]/2, CWG2327: a conversion function of the argument's
        class may make the object */
     if (arguments.size() == 1 && arguments[0].type().as_class() &&

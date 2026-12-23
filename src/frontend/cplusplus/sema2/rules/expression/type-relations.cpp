@@ -152,9 +152,15 @@ ExpressionRules::direct_initialization(Location at,
     if (auto array = destination.as_array()) {
         if (!array->has_bound())
             return Optional<Expression>(none_value);
-        if (given != 0)
-            return context.not_yet(at, "dcl.init",
-                                   "a parenthesized initializer of an array");
+        if (given != 0) {
+            ScratchFrame<Expression> arguments(context.scratch);
+            for (uint32_t i = 1; i <= given; i++)
+                arguments.append(declared_value(context, at, types[i]));
+            return unrelated(context, [&] {
+                return initialization.direct_initialize(destination, at,
+                                                        arguments);
+            });
+        }
         std::array<Type, 1> element = {array->element()};
         return direct_initialization(at, {element.data(), element.size()});
     }

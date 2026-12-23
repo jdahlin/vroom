@@ -98,6 +98,14 @@ bool differ_in_qualification(const Sequence &a, const Sequence &b)
 
 bool ConversionSequenceRules::function_pointer_convertible(Type from, Type to)
 {
+    if (auto member = from.as_member_pointer()) {
+        auto other = to.as_member_pointer();
+        auto function = member->member_type().as_function_type();
+        return other && function && function->is_noexcept() &&
+               member->class_type() == other->class_type() &&
+               context.pointer_to_throwing(*function) ==
+                   context.pointer_to(other->member_type());
+    }
     auto pointer = from.as_pointer();
     if (!pointer)
         return false;
@@ -226,10 +234,6 @@ Analysed<Sequence> ConversionSequenceRules::standard(Expression argument,
             return user(argument, to);
         return bad();
     }
-    if (writable_string(argument, to))
-        return context.not_yet(argument.where(), "conv.qual",
-                               "a string-literal converted to a pointer to "
-                               "a non-const character");
     auto classified = ConversionRules(context).sequence(argument, to);
     if (!classified)
         return classified.failure();

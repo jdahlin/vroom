@@ -400,6 +400,19 @@ bool OverloadResolution::better(
     bool worse = false;
     bool preferred = first.reversed != second.reversed &&
                      same_parameters(first.function, second.function);
+    /* [impl.clang]: since C++11 a function that converts a string literal
+       to char * is worse than any viable one that does not, whatever the
+       other arguments */
+    bool first_writes = false;
+    bool second_writes = false;
+    for (uint32_t i = 0; i < width; i++) {
+        first_writes = first_writes ||
+                       sequences[f1 * width + i].conversion.writable_string;
+        second_writes = second_writes ||
+                        sequences[f2 * width + i].conversion.writable_string;
+    }
+    if (first_writes != second_writes)
+        return second_writes;
     for (uint32_t i = 0; i < width; i++) {
         int c = ranking.compare(sequences[f1 * width + i],
                                 sequences[f2 * width + i]);
@@ -908,7 +921,33 @@ OverloadResolution::best_operator(ScratchFrame<ConversionSequence> &sequences)
     if (first && of && of->is_closure() && chosen.specialization() &&
         defined_where_named(chosen) && !in_deferred)
         context.named_early.append({.closure = of->index(), .at = at});
+    /* ... and clang names the closures among the arguments of a
+       specialization it defines at once when it does */
+    if (first && defined_where_named(chosen) && !in_deferred) {
+        if (of && of->specialization())
+            name_closures_early(*of->specialization());
+        if (chosen.specialization())
+            name_closures_early(*chosen.specialization());
+    }
     return found;
+}
+
+void OverloadResolution::name_closures_early(Specialization of)
+{
+    for (uint32_t i = 0; i < of.argument_count(); i++)
+        name_closures_early(of.argument(i));
+}
+
+void OverloadResolution::name_closures_early(TemplateArgument argument)
+{
+    if (argument.kind == TemplateArgumentKind::Pack) {
+        for (TemplateArgument element : context.elements(argument).arguments())
+            name_closures_early(element);
+    } else if (argument.kind == TemplateArgumentKind::Type) {
+        auto named = context.bound_type(argument.type).as_class();
+        if (named && named->is_closure())
+            context.named_early.append({.closure = named->index(), .at = at});
+    }
 }
 
 Analysed<bool> OverloadResolution::built_in_is_better(

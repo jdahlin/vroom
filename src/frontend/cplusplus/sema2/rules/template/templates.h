@@ -170,6 +170,15 @@ class TemplateRules
     Analysed<Optional<Function>>
     addressed_specialization(Template of, Optional<FunctionType> target,
                              CheckedSpan<const TemplateArgument> specified);
+    /* [class.base.init]: a pattern's mem-initializer instantiated */
+    Checked instantiate_initializer(Substitution &substitution, Function used,
+                                    MemberInitializer initializer,
+                                    OwnedArray<Declaration> &initialized,
+                                    OwnedArray<Expression> &values);
+    Checked initialize_subobject(Substitution &substitution, Function used,
+                                 Declaration target, Expression initializer,
+                                 OwnedArray<Declaration> &initialized,
+                                 OwnedArray<Expression> &values);
     /* [temp.inst]/4: a specialization of a function template is defined
        when it is used (odr-used, or needed for a constant): its body
        instantiated, once */
@@ -633,6 +642,8 @@ Optional<Template> injected_template(Declaration found);
    parameters of a template of `depth` (an outer template's are kept) */
 class Substitution
 {
+    friend class TemplateRules;
+
   public:
     /* (`at`: the pattern's place, where what substituting cannot do yet
        is reported) */

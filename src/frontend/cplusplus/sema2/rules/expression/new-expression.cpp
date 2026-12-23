@@ -275,12 +275,6 @@ Analysed<Expression> ExpressionRules::new_expression(NewExpression written)
                     BracedInitList(syntax_parts.braced), &clause_items))
                 return context.not_yet(syntax_parts.braced, "dcl.init.list",
                                        "a designated-initializer-list");
-            for (SyntaxElement item : clause_items)
-                if (!item.is_token() && BracedInitList::accepts(item.kind()))
-                    return context.not_yet(item, "expr.new",
-                                           "braces in the initializer of an "
-                                           "array or dependent "
-                                           "new-expression");
         }
     }
     ScratchFrame<Expression> clauses(context.scratch);
@@ -602,58 +596,45 @@ ExpressionRules::new_initializer(const NewParts &parts,
                                                    &items) &&
                     items.empty();
         }
-        /* (a bound the clauses fill leaves no element to initialize after
-           them: the last clause's stands for the rest) */
-        bool filled = false;
-        if (!empty && parts.count && !parts.count->is_value_dependent()) {
-            auto constant = initialization.constant_value(*parts.count);
-            if (!constant)
-                return constant.failure();
-            filled = *constant &&
-                     context.integer_of(**constant, context.size_type()) ==
-                         static_cast<common::Int128>(clauses.size());
+        if (empty) {
+            if (c) {
+                ScratchFrame<Expression> none(context.scratch);
+                Restore<Optional<Location>> constructed(context.constructed_at,
+                                                        parts.type_at);
+                made = initialization.construct(parts.written, at, *c, none);
+            } else {
+                made = initialization.value_initialize(object, at);
+            }
+        } else {
+            Optional<uint32_t> bound;
+            if (parts.count && !parts.count->is_value_dependent()) {
+                auto constant = initialization.constant_value(*parts.count);
+                if (!constant)
+                    return constant.failure();
+                if (*constant) {
+                    common::Int128 elements =
+                        context.integer_of(**constant, context.size_type());
+                    if (elements >= 0 && elements <= UINT16_MAX)
+                        bound = static_cast<uint32_t>(elements);
+                }
+            }
+            made = initialization.new_array_list(
+                parts.allocated, bound, clauses,
+                parts.form == NewInitializerForm::Braced, at);
         }
-        if (!filled && c) {
-            ScratchFrame<Expression> none(context.scratch);
-            Restore<Optional<Location>> constructed(context.constructed_at,
-                                                    parts.type_at);
-            made = initialization.construct(parts.written, at, *c, none);
-        } else if (!filled) {
-            made = initialization.value_initialize(object, at);
-        }
-        if (!empty && (filled || made)) {
-            /* (braces elided in an aggregate element, a string literal for
-               an array of characters) */
-            bool listed = parts.form == NewInitializerForm::Braced &&
-                          !clauses.empty() && !parts.allocated.as_array() &&
-                          (!c || c->has_constructors());
-            for (Expression clause : clauses)
-                listed =
-                    listed && clause.kind() != ExpressionKind::StringLiteral;
-            if (!listed)
-                return context.not_yet(at, "dcl.init.aggr",
-                                       "a new-initializer of an array's "
-                                       "elements");
-            Optional<Expression> rest;
-            if (!filled)
-                rest = *made;
-            made =
-                initialization.new_array_list(object, clauses.span(), rest, at);
-        }
-    } else if (parts.form == NewInitializerForm::Braced && parts.braced) {
-        made = initialization.list_initialize(parts.allocated,
-                                              BracedInitList(parts.braced));
+    } else if (parts.form == NewInitializerForm::Braced) {
+        /* (an instantiation's, whose braces are its clauses) */
+        if (parts.braced)
+            made = initialization.list_initialize(parts.allocated,
+                                                  BracedInitList(parts.braced));
+        else
+            made = initialization.list_initialize(
+                parts.allocated,
+                Expression(new (context) BracedListNode(at, clauses)), false);
     } else if (c) {
-        /* (an instantiation's braces: [dcl.init.list]/3.6 of a class whose
-           constructors decide) */
-        bool braced = parts.form == NewInitializerForm::Braced;
-        if (braced && !clauses.empty() && !c->has_constructors())
-            return context.not_yet(at, "dcl.init.aggr",
-                                   "aggregate initialization in an "
-                                   "instantiated new-expression");
         Restore<Optional<Location>> constructed(context.constructed_at,
                                                 parts.type_at);
-        made = initialization.construct(parts.written, at, *c, clauses, braced);
+        made = initialization.construct(parts.written, at, *c, clauses);
     } else if (clauses.empty()) {
         made = initialization.value_initialize(parts.allocated, at);
     } else if (clauses.size() != 1) {
@@ -758,6 +739,24 @@ ExpressionRules::allocation_for(const NewParts &parts, bool aligned,
     return chosen;
 }
 
+/* /27: the type of the deallocation function a placement allocation
+   function matches: void, its first parameter void * */
+FunctionType ExpressionRules::deallocation_type(Function allocation)
+{
+    FunctionParameters list = context.parameters_start();
+    bool first = true;
+    for (Parameter parameter : allocation.parameters()) {
+        if (first)
+            parameter.type =
+                context.pointer_to(Type::fundamental(FundamentalType::Void));
+        first = false;
+        context.add_parameter(list, parameter);
+    }
+    return *context
+                .function_type(Type::fundamental(FundamentalType::Void), list)
+                .as_function_type();
+}
+
 /* /27: "A declaration of a placement deallocation function matches the
    declaration of a placement allocation function if it has the same number
    of parameters and, after parameter transformations ([dcl.fct]), all
@@ -813,12 +812,26 @@ ExpressionRules::placement_deallocation(const NewParts &parts,
         return found.failure();
     Optional<Function> matching;
     uint32_t matches = 0;
+    /* (a template's specialization is deduced from the function type the
+       declaration would match: void (void *, the allocation's others)) */
+    Optional<FunctionType> wanted;
     for (Declaration d : found->functions) {
         auto f = d.as_function();
+        if (auto t = d.as_template()) {
+            if (parameters.variadic())
+                return context.not_yet(at, "expr.new",
+                                       "a placement deallocation function "
+                                       "template of a variadic allocation");
+            if (!wanted)
+                wanted = deallocation_type(allocation);
+            auto made = TemplateRules(context).addressed_specialization(
+                *t, *wanted, {});
+            if (!made)
+                return made.failure();
+            f = *made;
+        }
         if (!f)
-            return context.not_yet(at, "expr.new",
-                                   "a placement deallocation function "
-                                   "template");
+            continue;
         ParameterList given = f->parameters();
         if (given.size() != parameters.size() ||
             given.variadic() != parameters.variadic())

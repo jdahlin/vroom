@@ -8,6 +8,7 @@
 #include "../class/access.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
+#include "../overload/user-conversion.h"
 #include "expressions.h"
 
 namespace cplusplus::sema2
@@ -25,6 +26,54 @@ ExpressionRules::delete_expression(DeleteExpression written)
                         parts.array, *operand);
 }
 
+/* [expr.delete]/1: "If of class type, the operand is contextually
+   implicitly converted ([conv]) to a pointer to object type."; [conv]/5:
+   "There shall be exactly one such T."  [impl.clang]: the non-explicit
+   conversion functions, not templates, to a pointer to object type, cv of
+   the pointer apart */
+Analysed<Expression>
+ExpressionRules::delete_operand_of_class(Location at, Expression operand,
+                                         Class c)
+{
+    if (Checked made = TemplateRules(context).complete(operand.type()); !made)
+        return made.failure();
+    if (!operand.type().is_complete())
+        return context.ill_formed(at, "expr.delete",
+                                  "cannot delete expression of type '{}'",
+                                  operand.type());
+    UserConversionRules conversions(context, false);
+    OwnedArray<Declaration> visible;
+    if (Checked found = conversions.visible(c, visible); !found)
+        return found.failure();
+    Optional<Type> target;
+    bool several = false;
+    for (Declaration d : visible) {
+        auto f = d.as_function();
+        if (!f || f->is_explicit())
+            continue;
+        Type yields = UserConversionRules::yielded(context, *f);
+        auto pointer = yields.as_pointer();
+        if (!pointer || pointer->pointee().as_function_type() ||
+            pointer->pointee().is_void())
+            continue;
+        yields = yields.unqualified();
+        if (target && !(*target == yields))
+            several = true;
+        target = yields;
+    }
+    if (!target)
+        return context.ill_formed(at, "expr.delete",
+                                  "cannot delete expression of type '{}'",
+                                  operand.type());
+    if (several)
+        return context.ill_formed(at, "expr.delete",
+                                  "ambiguous conversion of delete expression "
+                                  "of type '{}' to a pointer",
+                                  operand.type());
+    InitializationRules initialization(context);
+    return initialization.conversion_result(*target, operand);
+}
+
 /* [expr.delete]/1: "The operand shall be of pointer to object type or of
    class type.  If of class type, the operand is contextually implicitly
    converted ... to a pointer to object type."; /5: "If the object being
@@ -40,10 +89,13 @@ Analysed<Expression> ExpressionRules::delete_value(Location at, bool global,
         form.dependent = true;
         return new (context) DeleteNode(at, operand, form, none_value);
     }
+    if (auto c = operand.type().as_class()) {
+        auto converted = delete_operand_of_class(at, operand, *c);
+        if (!converted)
+            return converted.failure();
+        operand = *converted;
+    }
     Type type = operand.type();
-    if (type.as_class())
-        return context.not_yet(at, "class.conv.fct",
-                               "a delete-expression of class type");
     auto pointer = InitializationRules(context).pointer_value(operand);
     if (!pointer)
         return pointer.failure();

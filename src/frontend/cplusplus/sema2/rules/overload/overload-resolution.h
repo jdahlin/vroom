@@ -170,6 +170,9 @@ class OverloadResolution
             return 1 - i;
         return i;
     }
+    /* Context::named_early: the closures among the arguments */
+    void name_closures_early(Specialization of);
+    void name_closures_early(TemplateArgument argument);
     /* the sequences of `c`'s row, appended to `sequences` */
     Checked append_sequences(const Candidate &c,
                              ScratchFrame<ConversionSequence> &sequences);

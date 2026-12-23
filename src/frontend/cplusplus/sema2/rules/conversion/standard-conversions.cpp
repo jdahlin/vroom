@@ -2,6 +2,7 @@
  * standard-conversions.cpp: [conv] Standard conversions: [conv.rank],
  * [conv.prom], [conv.integral], [conv.bool].
  */
+#include "../overload/implicit-conversion-sequence.h"
 #include "standard-conversions.h"
 #include "../../context/expression-nodes.h"
 
@@ -668,6 +669,11 @@ ConversionRules::sequence(Expression value, Type destination)
         from = context.pointer_to(value.type());
     if (from == destination)
         return Optional<StandardConversion>(StandardConversion{});
+    if (writable_string(value, destination))
+        return Optional<StandardConversion>(
+            StandardConversion{.operation = ConversionKind::Qualification,
+                               .rank = ConversionRank::Conversion,
+                               .writable_string = true});
     /* [impl.clang]: a prvalue of an _Atomic type converts to nothing; to
        one the value converts as to T, ranked as that, a promotion as a
        conversion */

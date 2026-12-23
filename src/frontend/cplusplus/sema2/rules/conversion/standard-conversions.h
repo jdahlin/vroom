@@ -102,6 +102,10 @@ struct StandardConversion {
     /* [impl.clang] a vector_size vector and an ext_vector_type of the same
        lanes, better than another conversion of vectors */
     bool compatible_vectors = false;
+    /* [impl.clang] [diff.lex]: a string literal to a pointer to its
+       character type without const, which makes a function that needs it
+       worse than any that does not (OverloadResolution::better) */
+    bool writable_string = false;
     /* [impl.clang] to _Atomic(T): `operation` is the conversion to T, then
        the value is made atomic */
     bool to_atomic = false;

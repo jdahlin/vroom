@@ -590,10 +590,15 @@ class ExpressionRules
     allocation_for(const NewParts &parts, bool aligned,
                    const ScratchFrame<Expression> &placement,
                    ScratchFrame<Expression> *converted);
+    FunctionType deallocation_type(Function allocation);
     Analysed<Optional<Function>> placement_deallocation(const NewParts &parts,
                                                         Function allocation);
     /* [expr.delete] (delete-expression.cpp) */
     Analysed<Expression> delete_expression(DeleteExpression written);
+    /* [expr.delete]/1: the operand of class type `c` converted to the
+       pointer */
+    Analysed<Expression> delete_operand_of_class(Location at,
+                                                 Expression operand, Class c);
     Analysed<Expression> delete_value(Location at, bool global, bool array,
                                       Expression operand);
     /* [expr.typeid]; ... of a type, or of the analysed operand's */

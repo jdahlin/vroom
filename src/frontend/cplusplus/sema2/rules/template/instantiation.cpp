@@ -683,6 +683,101 @@ Checked TemplateRules::substituted_conditions(Substitution &substitution,
     return done;
 }
 
+/* [class.base.init]: one of the pattern's mem-initializers, substituted:
+   the subobject it initializes and its initializer */
+Checked
+TemplateRules::initialize_subobject(Substitution &substitution, Function used,
+                                    Declaration target, Expression initializer,
+                                    OwnedArray<Declaration> &initialized,
+                                    OwnedArray<Expression> &values)
+{
+    Optional<Type> base = target.as_type_alias();
+    if (auto c = target.as_class())
+        base = Type::of_class(*c);
+    Optional<Declaration> subobject;
+    if (base) {
+        auto made_substituted = substitution.type(*base);
+        if (!made_substituted)
+            return made_substituted.failure();
+        Optional<Type> made = *made_substituted;
+        if (!made)
+            return context.ill_formed(target.where(), "class.base.init",
+                                      "a constructor initializer invalid "
+                                      "with the template's arguments");
+        /* [class.base.init]/2 (clang's words) */
+        if (!made->as_class())
+            return context.ill_formed(
+                target.where(), "class.base.init",
+                "constructor initializer '{}' does not name a class", *made);
+        Class of_base = *made->as_class();
+        Class whole = *used.object_class();
+        bool base_of =
+            of_base == whole || whole.virtual_base(of_base).has_value();
+        for (BaseClass direct : whole.bases())
+            base_of = base_of || direct.base == of_base;
+        if (!base_of)
+            return context.ill_formed(
+                target.where(), "class.base.init",
+                "type '{}' is not a direct or virtual base of '{}'", *made,
+                Declaration(whole));
+        subobject = of_base;
+    } else {
+        subobject = *substitution.declaration(target);
+    }
+    auto value = substitution.expression(initializer);
+    if (!value)
+        return value.failure();
+    initialized.append(*subobject);
+    values.append(*value);
+    return done;
+}
+
+/* [temp.variadic]/5.3: a mem-initializer, of each element of the packs it
+   names when it is an expansion */
+Checked TemplateRules::instantiate_initializer(
+    Substitution &substitution, Function used, MemberInitializer initializer,
+    OwnedArray<Declaration> &initialized, OwnedArray<Expression> &values)
+{
+    Declaration target = initializer.target;
+    auto alias = target.as_type_alias();
+    Optional<Type> pattern;
+    if (alias)
+        pattern = alias->as_pack_expansion();
+    if (!pattern)
+        return initialize_subobject(substitution, used, target,
+                                    initializer.initializer, initialized,
+                                    values);
+    UnexpandedPacks named;
+    unexpanded_packs(context, *pattern, named);
+    unexpanded_packs(context, initializer.initializer, named);
+    auto expanding = substitution.expansion(named);
+    if (!expanding)
+        return expanding.failure();
+    if (expanding->state == Substitution::Expansion::State::Invalid)
+        return context.ill_formed(target.where(), "temp.variadic",
+                                  "pack expansion contains parameter packs "
+                                  "that have different lengths");
+    if (expanding->state == Substitution::Expansion::State::Kept)
+        return context.not_yet(target.where(), "temp.variadic",
+                               "a mem-initializer's expansion of packs of an "
+                               "enclosing template");
+    Declaration element =
+        context.declare_type_alias(target.where(), Name(0), *pattern);
+    for (uint32_t i = 0; i < expanding->count; i++) {
+        if (substitution.element_expands(named, i))
+            return context.not_yet(target.where(), "temp.variadic",
+                                   "a mem-initializer's expansion of a pack "
+                                   "expanded in part");
+        Restore<Optional<uint32_t>> at(substitution.element, i);
+        if (auto made = initialize_subobject(substitution, used, element,
+                                             initializer.initializer,
+                                             initialized, values);
+            !made)
+            return made.failure();
+    }
+    return done;
+}
+
 /* the conditions of a list, the dependent ones substituted */
 Analysed<EnableIfIndex>
 TemplateRules::substituted_list(Substitution &substitution, EnableIfIndex first,
@@ -797,60 +892,17 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
     if (used.is_constructor()) {
         /* (owned: looked at below by work that uses the scratch) */
         OwnedArray<Declaration> initialized;
+        OwnedArray<Expression> substituted_values;
         for (MemberInitializer initializer : pattern.initializers()) {
-            Declaration target = initializer.target;
-            Optional<Type> base = target.as_type_alias();
-            if (auto c = target.as_class())
-                base = Type::of_class(*c);
-            if (base) {
-                auto made_substituted = substitution.type(*base);
-                if (!made_substituted) {
-                    failed.add(made_substituted.failure());
-                    continue;
-                }
-                Optional<Type> made = *made_substituted;
-                if (!made) {
-                    failed.add(context.ill_formed(
-                        target.where(), "class.base.init",
-                        "a constructor initializer invalid with the "
-                        "template's arguments"));
-                    continue;
-                }
-                /* [class.base.init]/2 (clang's words) */
-                if (!made->as_class()) {
-                    failed.add(context.ill_formed(
-                        target.where(), "class.base.init",
-                        "constructor initializer '{}' does not name a class",
-                        *made));
-                    continue;
-                }
-                Class subobject = *made->as_class();
-                Class whole = *used.object_class();
-                bool base_of = subobject == whole ||
-                               whole.virtual_base(subobject).has_value();
-                for (BaseClass direct : whole.bases())
-                    base_of = base_of || direct.base == subobject;
-                if (!base_of) {
-                    failed.add(context.ill_formed(
-                        target.where(), "class.base.init",
-                        "type '{}' is not a direct or virtual base of '{}'",
-                        *made, Declaration(whole)));
-                    continue;
-                }
-                initialized.append(subobject);
-                continue;
-            }
-            initialized.append(*substitution.declaration(target));
+            if (auto done_ =
+                    instantiate_initializer(substitution, used, initializer,
+                                            initialized, substituted_values);
+                !done_)
+                failed.add(done_.failure());
         }
         ScratchFrame<Expression> values(context.scratch);
-        for (MemberInitializer initializer : pattern.initializers()) {
-            auto value = substitution.expression(initializer.initializer);
-            if (!value) {
-                failed.add(value.failure());
-                continue;
-            }
-            values.append(*value);
-        }
+        for (Expression value : substituted_values)
+            values.append(value);
         /* (a failed one leaves its subobject's initialization unknown) */
         if (!failed) {
             CheckedSpan<const Declaration> with_values(initialized.data(),

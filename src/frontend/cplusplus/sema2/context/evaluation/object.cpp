@@ -316,9 +316,7 @@ Evaluated Evaluator::load(Expression glvalue, ConstantAddress from)
                        "in a constant expression";
         return noted_at(first_place(glvalue));
     }
-    Optional<DataMember> bit_field;
-    if (glvalue.kind() != ExpressionKind::Name)
-        bit_field = designated_bit_field(glvalue);
+    Optional<DataMember> bit_field = designated_bit_field(glvalue);
     if (!bit_field && glvalue.kind() == ExpressionKind::Assignment &&
         designates_bit_field(glvalue))
         bit_field = chosen_field;
@@ -1158,7 +1156,7 @@ Evaluated Evaluator::assign(Expression e, ConstantValue &before)
         return place;
     if (!assignable(e, place.address()))
         return {};
-    if (!either && object.kind() != ExpressionKind::Name)
+    if (!either)
         bit_field = designated_bit_field(object);
     Evaluated old = value(0);
     if (reads && either)

@@ -428,11 +428,6 @@ Checked DeclarationRules::bind_members(Variable e, Class c,
     for (uint32_t i = 0; i < names.size(); i++) {
         DataMember member = members[i];
         failed.add(AccessRules(context).accessible(names[i].where, member, c));
-        if (member.bit_width()) {
-            failed.add(context.not_yet(names[i].where, "dcl.struct.bind",
-                                       "a structured binding of a bit-field"));
-            continue;
-        }
         Expression named =
             expressions.data_member_access(at, object, member, false);
         Type bound = named.type();

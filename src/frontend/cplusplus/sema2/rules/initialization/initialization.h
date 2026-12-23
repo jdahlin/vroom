@@ -229,12 +229,12 @@ class InitializationRules
        shift count out of range, an overflow ([expr.pre]/4) */
     void check_full_expression(Expression full);
 
-    /* [expr.new]/22: the initializer of a new array of `element` given
-       `clauses`: an array of one more, the last, `rest`, for every element
-       after them (none: there is none, the last clause's again) */
-    Analysed<Expression> new_array_list(Type element,
-                                        CheckedSpan<const Expression> clauses,
-                                        Optional<Expression> rest, Location at);
+    /* [expr.new]/22: the initializer of a new array of `element`, of `bound`
+       elements when that is constant, from the clauses given: the elements
+       they initialize, then the one after them */
+    Analysed<Expression> new_array_list(Type element, Optional<uint32_t> bound,
+                                        const ScratchFrame<Expression> &clauses,
+                                        bool braced, Location at);
     /* [dcl.init]/16.1: an object initialized from a braced-init-list,
        [dcl.init.list] */
     Analysed<Expression> list_initialize(Type destination, BracedInitList list,
@@ -309,7 +309,13 @@ class InitializationRules
     Checked complete(Type type);
     Analysed<Expression> designated_clause(SyntaxElement designation,
                                            Expression clause);
+    Analysed<Expression> designated_part(SyntaxElement designation,
+                                         const syntax::DesignatorParts &one,
+                                         Expression clause);
     Analysed<uint32_t> designator_index(SyntaxElement written);
+    /* the element of type `type` the designated clause at `cursor`
+       designates, from it and the clauses it takes */
+    Analysed<Expression> designated_element(Type type, ListCursor &cursor);
     static bool designates(DataMember member, Name name);
     Analysed<uint32_t>
     designated_member(Class c, const ScratchFrame<Declaration> &elements,
@@ -381,6 +387,10 @@ class InitializationRules
     Analysed<Expression>
     parenthesized_aggregate(Class c, Location at,
                             const ScratchFrame<Expression> &values);
+    Analysed<Expression>
+    parenthesized_union(Class c, Location at,
+                        const ScratchFrame<Declaration> &elements,
+                        const ScratchFrame<Expression> &values);
     /* [dcl.init.aggr]/2: the elements of an aggregate class, and the type
        of one */
     static void class_elements(Class c, ScratchFrame<Declaration> *out);
@@ -407,6 +417,7 @@ class InitializationRules
     Analysed<Expression> converted_value(Type destination,
                                          Expression initializer);
     Checked pointer_base_conversion(Expression value, Type destination);
+    Checked string_made_writable(Location at, Type to);
     /* [dcl.init]/17.9 of a pointer to member ([conv.mem]) */
     Analysed<Expression> member_pointer_conversion(Type declared,
                                                    Expression initializer);

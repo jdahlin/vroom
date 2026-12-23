@@ -48,6 +48,13 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
         return context.not_yet(operand, "temp.over.link",
                                "decltype of an expression with a "
                                "lambda-expression in a template");
+    /* (a lambda's return type or a redeclaration of such a type in a
+       template is not yet what clang makes it) */
+    if (context.scope().is_templated() &&
+        e->kind() == ExpressionKind::StatementExpression)
+        return context.not_yet(operand, "ext:gnu_statement_expressions",
+                               "decltype of a statement expression in a "
+                               "template");
     /* [temp.type]/4: "If an expression e is type-dependent, decltype(e)
        denotes a unique dependent type."; in a signature, one of any
        operand that involves a template parameter is kept to be substituted,

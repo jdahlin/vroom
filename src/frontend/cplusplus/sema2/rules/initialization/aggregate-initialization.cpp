@@ -151,7 +151,8 @@ Analysed<Expression> InitializationRules::aggregate_element(Type type,
         return aggregate_class(*c, cursor, true);
     if (elided && designated)
         return context.not_yet(clause.where(), "dcl.init.aggr",
-                               "brace elision after a designator");
+                               "brace elision of an anonymous union's "
+                               "designated member");
     /* [ext:gnu_vector_size]: a vector is initialized like an aggregate of
        its lanes */
     if (type.as_vector() && !clause.type().as_vector() &&
@@ -165,6 +166,67 @@ Analysed<Expression> InitializationRules::aggregate_element(Type type,
     if (c)
         return copy_initialize(type, clause);
     return list_element(type, clause);
+}
+
+/* [dcl.init.aggr]/3.1 [ext:gnu_designated_initializers]: the clause
+   designates the element itself: its operand is its initializer, or, of
+   several designators, one of the element's own list, with the clauses
+   after it that designate the same element; else it starts the element,
+   braces elided, with the clauses after it that have no designator */
+Analysed<Expression> InitializationRules::designated_element(Type type,
+                                                             ListCursor &cursor)
+{
+    Expression first = cursor.clause();
+    DesignatedElement named = first.designator();
+    bool nested = first.operand().kind() == ExpressionKind::Designated;
+    ScratchFrame<Expression> own(context.scratch);
+    if (nested) {
+        for (uint32_t i = cursor.next; i < cursor.list.argument_count(); i++) {
+            Expression clause = cursor.list.argument(i);
+            if (clause.kind() != ExpressionKind::Designated ||
+                clause.operand().kind() != ExpressionKind::Designated)
+                break;
+            DesignatedElement other = clause.designator();
+            if (other.array != named.array || other.member != named.member ||
+                other.first != named.first || other.last != named.last)
+                break;
+            own.append(clause.operand());
+        }
+        cursor.next += own.size();
+        /* (the current object is then inside the element) */
+        if (!cursor.done() &&
+            cursor.clause().kind() != ExpressionKind::Designated)
+            return context.not_yet(cursor.clause().where(), "dcl.init.aggr",
+                                   "a clause without a designator after "
+                                   "several designators");
+        if (auto c = type.as_class()) {
+            if (Checked made = complete(type); !made)
+                return made.failure();
+            if (!c->is_aggregate() ||
+                (c->key() == ClassKey::Union && own.size() > 1))
+                return context.not_yet(first.where(), "dcl.init.aggr",
+                                       "several designators into this "
+                                       "element");
+        } else if (!type.as_array()) {
+            return context.not_yet(first.where(), "dcl.init.aggr",
+                                   "several designators into this element");
+        }
+        Expression list =
+            new (context) BracedListNode(cursor.list.where(), own);
+        return list_initialize(type, list, true);
+    }
+    own.append(first.operand());
+    for (uint32_t i = cursor.next + 1; i < cursor.list.argument_count(); i++) {
+        Expression clause = cursor.list.argument(i);
+        if (clause.kind() == ExpressionKind::Designated)
+            break;
+        own.append(clause);
+    }
+    ListCursor taken{.list = new (context)
+                         BracedListNode(cursor.list.where(), own)};
+    auto value = aggregate_element(type, taken);
+    cursor.next += taken.next;
+    return value;
 }
 
 /* /5: "For a non-union aggregate, each element that is not an explicitly
@@ -265,6 +327,9 @@ Checked InitializationRules::overridden(Expression earlier, Expression clause)
 {
     static constexpr const char *message =
         "initializer overrides prior initialization of this subobject";
+    /* (clang: a conversion or a substitution that overrides fails) */
+    if (context.errors_trapped())
+        return context.ill_formed(clause.where(), "dcl.init.aggr", message);
     if (context.is_error(DiagnosticId::SemaInitializerRepeated,
                          clause.where())) {
         Failed failed =
@@ -331,8 +396,12 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
         given.append(none_value);
     uint32_t position = 0;
     Failures failures;
+    ScratchFrame<uint8_t> parts(context.scratch);
+    for (uint32_t i = 0; i < elements.size(); i++)
+        parts.append(0);
     while (!cursor.done()) {
         Expression clause = cursor.clause();
+        bool itself = false;
         if (clause.kind() == ExpressionKind::Designated) {
             if (elided &&
                 !(c.anonymous_object() && !clause.designator().array &&
@@ -356,6 +425,8 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
                     !ordered)
                     return ordered.failure();
             position = *named;
+            auto member = elements[*named].as_data_member();
+            itself = member->name() == clause.designator().member;
         }
         if (position == elements.size())
             break;
@@ -364,10 +435,22 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
             return context.ill_formed(clause.where(), "dcl.init.aggr",
                                       "initializer partially overrides prior "
                                       "initialization of this subobject");
+        bool nested = clause.kind() == ExpressionKind::Designated &&
+                      clause.operand().kind() == ExpressionKind::Designated;
+        if (nested && !itself)
+            return context.not_yet(clause.where(), "dcl.init.aggr",
+                                   "several designators of an anonymous "
+                                   "union's member");
+        /* (an element designated in part and as a whole) */
+        if (given[position] && (nested || parts[position]))
+            return context.not_yet(clause.where(), "dcl.init.aggr",
+                                   "an element designated in parts and again");
         if (given[position])
             if (Checked replaced = overridden(*given[position], clause);
                 !replaced)
                 return replaced.failure();
+        if (nested)
+            parts.set(position, 1);
         Type element = element_type(elements[position]);
         uint32_t before = cursor.next;
         /* where the next element's clauses start is known after a failure
@@ -375,7 +458,11 @@ InitializationRules::aggregate_class(Class c, ListCursor &cursor, bool elided)
         bool one_clause =
             cursor.clause().kind() == ExpressionKind::BracedList ||
             element.is_scalar();
-        auto value = aggregate_element(element, cursor);
+        Analysed<Expression> value(Failed{Failure::Diagnosed});
+        if (itself)
+            value = designated_element(element, cursor);
+        else
+            value = aggregate_element(element, cursor);
         if (!value) {
             if (!goes_on(value.failure()) || !one_clause ||
                 cursor.next != before + 1)
@@ -483,7 +570,12 @@ InitializationRules::aggregate_union(Class c, ListCursor &cursor, bool elided)
     if (!member)
         return context.ill_formed(clause.where(), "dcl.init.aggr",
                                   "excess elements in union initializer");
-    auto value = aggregate_element(member->type(), cursor);
+    Analysed<Expression> value(Failed{Failure::Diagnosed});
+    if (clause.kind() == ExpressionKind::Designated &&
+        member->name() == clause.designator().member)
+        value = designated_element(member->type(), cursor);
+    else
+        value = aggregate_element(member->type(), cursor);
     if (!value)
         return value.failure();
     if (fills_flexible(member->type(), *value))
@@ -558,7 +650,13 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
     Optional<uint32_t> bound;
     if (array.has_bound())
         bound = array.bound();
-    ScratchFrame<Optional<Expression>> given(context.scratch);
+    /* (one frame: its clauses' analysis nests frames above it) */
+    struct Given {
+        Optional<Expression> value;
+        /* designated in parts */
+        bool split = false;
+    };
+    ScratchFrame<Given> given(context.scratch);
     uint32_t position = 0;
     Failures failures;
     while (!cursor.done()) {
@@ -598,7 +696,20 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
         bool one_clause =
             cursor.clause().kind() == ExpressionKind::BracedList ||
             element.is_scalar();
-        auto value = aggregate_element(element, cursor);
+        bool designated = clause.kind() == ExpressionKind::Designated;
+        bool nested =
+            designated && clause.operand().kind() == ExpressionKind::Designated;
+        /* (an element designated in part and as a whole) */
+        for (uint32_t i = position; i <= last && i < given.size(); i++)
+            if (given[i].value && (nested || given[i].split))
+                return context.not_yet(clause.where(), "dcl.init.aggr",
+                                       "an element designated in parts and "
+                                       "again");
+        Analysed<Expression> value(Failed{Failure::Diagnosed});
+        if (designated)
+            value = designated_element(element, cursor);
+        else
+            value = aggregate_element(element, cursor);
         if (!value) {
             if (!goes_on(value.failure()) || !one_clause ||
                 cursor.next != before + 1)
@@ -608,13 +719,14 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
             continue;
         }
         while (given.size() <= last)
-            given.append(none_value);
+            given.append(Given{});
         for (; position <= last; position++) {
-            if (given[position])
-                if (Checked replaced = overridden(*given[position], clause);
+            if (given[position].value)
+                if (Checked replaced =
+                        overridden(*given[position].value, clause);
                     !replaced)
                     return replaced.failure();
-            given.set(position, Optional<Expression>(*value));
+            given.set(position, Given{.value = *value, .split = nested});
         }
     }
     if (failures)
@@ -629,16 +741,16 @@ InitializationRules::aggregate_array(Type type, ListCursor &cursor, bool elided)
        for them all */
     bool rest = bound && given.size() < *bound;
     bool hole = rest;
-    for (Optional<Expression> element_given : given)
-        hole = hole || !element_given;
+    for (Given element_given : given)
+        hole = hole || !element_given.value;
     Analysed<Expression> omitted(cursor.list);
     if (hole)
         omitted = empty_list_initialize(element, at);
     if (!omitted)
         return omitted.failure();
     ScratchFrame<Expression> listed(context.scratch);
-    for (Optional<Expression> element_given : given)
-        listed.append(element_given.value_or(*omitted));
+    for (Given element_given : given)
+        listed.append(element_given.value.value_or(*omitted));
     if (rest)
         listed.append(*omitted);
     return new (context) ArrayInitialization(at, type, listed);

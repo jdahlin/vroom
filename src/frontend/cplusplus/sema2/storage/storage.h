@@ -299,6 +299,9 @@ struct Storage {
         bool right_first : 1 = false;
         /* Indirection: [expr.sub]/1, a subscript with an array operand */
         bool array_element : 1 = false;
+        /* Aggregate: [dcl.init]/16.6: initialized from parentheses, whose
+           temporaries bound to references are not lifetime-extended */
+        bool parenthesized_aggregate : 1 = false;
         Location where;
         /* Literal: [lex.icon] an integer literal's value, in two halves
            (a uint64_t would make every record 8-aligned) */

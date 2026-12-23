@@ -756,19 +756,22 @@ struct Construction : ExpressionNode {
 struct AggregateInitialization : ExpressionNode {
     template <class At>
     AggregateInitialization(At at, Class of,
-                            const ScratchFrame<Expression> &elements)
+                            const ScratchFrame<Expression> &elements,
+                            bool parenthesized = false)
         : ExpressionNode(at, Type::of_class(of), ValueCategory::Prvalue,
                          ExpressionKind::Aggregate,
                          {.call = {.function = of.index()}})
     {
         record.payload.call.arguments = made_in().listed(elements.span());
+        record.parenthesized_aggregate = parenthesized;
     }
     /* [dcl.init.aggr]/5: a union's, of the one member it initializes
        (declaration(), in place of the class) */
     template <class At>
     AggregateInitialization(At at, Class of, DataMember member,
-                            const ScratchFrame<Expression> &elements)
-        : AggregateInitialization(at, of, elements)
+                            const ScratchFrame<Expression> &elements,
+                            bool parenthesized = false)
+        : AggregateInitialization(at, of, elements, parenthesized)
     {
         record.payload.call.function = member.index();
     }
@@ -792,11 +795,13 @@ struct LambdaNode : ExpressionNode {
 struct ArrayInitialization : ExpressionNode {
     template <class At>
     ArrayInitialization(At at, Type array,
-                        const ScratchFrame<Expression> &elements)
+                        const ScratchFrame<Expression> &elements,
+                        bool parenthesized = false)
         : ExpressionNode(at, array, ValueCategory::Prvalue,
                          ExpressionKind::Aggregate, {.call = {}})
     {
         record.payload.call.arguments = made_in().listed(elements.span());
+        record.parenthesized_aggregate = parenthesized;
     }
 };
 

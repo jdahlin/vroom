@@ -486,6 +486,7 @@ void Lowering::elementwise(Expression e, FunctionBuilder &b)
 void Lowering::initialize_array(Expression aggregate, Value at, bool extended,
                                 FunctionBuilder &b)
 {
+    extended = extended && !aggregate.from_parentheses();
     ArrayType array = *aggregate.type().as_array();
     Type element = array.element();
     auto layout = context.layout(element);
@@ -673,6 +674,7 @@ void Lowering::initialize_member(DataMember member, Expression initializer,
 void Lowering::initialize_aggregate(Expression aggregate, Value at,
                                     bool extended, FunctionBuilder &b)
 {
+    extended = extended && !aggregate.from_parentheses();
     Class c = *aggregate.type().as_class();
     uint32_t from = live.size();
     AggregateElements elements(c, aggregate);

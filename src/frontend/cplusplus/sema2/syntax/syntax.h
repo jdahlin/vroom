@@ -1669,9 +1669,13 @@ template <typename Out> void mem_initializers(CtorInitializer written, Out *out)
             out->append(mem_initializer_parts(one));
         },
         [&](MemInitializers many) {
-            for (SyntaxElement e : SyntaxRef(many).elements())
-                if (!e.is(PreprocessingOpOrPunc::Comma))
+            for (SyntaxElement e : SyntaxRef(many).elements()) {
+                if (e.is(PreprocessingOpOrPunc::Ellipsis)) {
+                    (*out)[out->size() - 1].expansion = true;
+                } else if (!e.is(PreprocessingOpOrPunc::Comma)) {
                     out->append(mem_initializer_parts(e));
+                }
+            }
         },
     });
 }
