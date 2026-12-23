@@ -10,6 +10,15 @@
  * copy then ends a block there, and the exit block takes the loop's values it reads as
  * parameters, through an edge block per copy (rule C4).
  *
+ * Or a loop that tests at its end (do ... while), of the same straight line without early exits:
+ * a chain of blocks whose last one's brif goes back to the header.  Its test compares two values
+ * that move by a constant a round from one value or from constants, so a pointer against its end
+ * counts too, whatever the pointer is:
+ *
+ *     end = p + 64;  do { *p = ...; p += 16; } while (p != end);       (four rounds)
+ *
+ * (Skia's pipeline stages on N slots; one round is the body in place.)
+ *
  * On VIR the header's exit may be an edge block in front of the exit (the exit has parameters):
  * the exit is then the block behind it, and the loop's last copy passes its arguments.
  *
@@ -598,6 +607,138 @@ bool unroll_find(vir::Function *f, Loop *loop, uint32_t h)
     return false;
 }
 
+/* a value in round k: root (0: none, a constant) + offset + k * step, in 64 bits */
+struct Moving {
+    uint32_t root;
+    uint64_t offset, step;
+};
+
+/* v without the constants added to it, which go to *offset */
+uint32_t without_constants(const vir::Function *f, uint32_t v, uint64_t *offset)
+{
+    int64_t k = 0;
+
+    while (
+        (f->insns[v].op == vir::Op::Add || f->insns[v].op == vir::Op::Ptradd) &&
+        integer_constant(f, f->insns[v].b, &k)) {
+        *offset += static_cast<uint64_t>(k);
+        v = f->insns[v].a;
+    }
+    return v;
+}
+
+/* how v moves from round to round; false when it is not by a constant from outside */
+bool moving(const vir::Function *f, const Loop *loop, uint32_t v, Moving *out)
+{
+    *out = {};
+    v = without_constants(f, v, &out->offset);
+    const uint32_t first = f->blocks[loop->header].first;
+    if (v >= first && v < first + loop->parameter_count) {
+        const uint32_t latch = vir::block_terminator(
+            f, predecessor(f, loop->header, loop->latch_index));
+        if (without_constants(f, br_argument(f, latch, v - first),
+                              &out->step) != v)
+            return false;
+        const uint32_t entry = vir::block_terminator(f, loop->entry);
+        v = without_constants(f, br_argument(f, entry, v - first),
+                              &out->offset);
+    }
+    int64_t k = 0;
+    if (integer_constant(f, v, &k)) {
+        out->offset += static_cast<uint64_t>(k);
+        return true;
+    }
+    out->root = v;
+    return !in_loop(f, loop, v);
+}
+
+/* the rounds of a loop that tests at its end; false when not constant */
+bool bottom_trips(const vir::Function *f, Loop *loop, uint32_t test,
+                  bool continues_when_true)
+{
+    const vir::Insn compare = f->insns[test];
+    Moving a = {}, b = {};
+
+    if (compare.op != vir::Op::Icmp || !moving(f, loop, compare.a, &a) ||
+        !moving(f, loop, compare.b, &b) || a.root != b.root)
+        return false;
+    const uint32_t cc = compare.flags & 15;
+    /* (which of two is less depends on where the root is, whether they are equal does not) */
+    if (a.root && cc > 1)
+        return false;
+    vir::Type type = f->insns[compare.a].type;
+    if (type != vir::Type::I32)
+        type = vir::Type::I64;
+    if (type == vir::Type::I32 && cc > 1)
+        return false; /* (the sums wrap at 32 bits) */
+    if (a.root) {
+        a.offset -= b.offset, a.step -= b.step;
+        b = {};
+    }
+    for (loop->trips = 1; loop->trips <= UNROLL_TRIPS; loop->trips++) {
+        if (compare_constants(cc, type, static_cast<int64_t>(a.offset),
+                              static_cast<int64_t>(b.offset)) !=
+            continues_when_true)
+            return true;
+        a.offset += a.step, b.offset += b.step;
+    }
+    return false;
+}
+
+/* the loop of header h that tests at its end: loop->exit is where its last block's brif leaves
+   to, loop->exit_edge the block of the edge back */
+bool bottom_find(vir::Function *f, Loop *loop, uint32_t h)
+{
+    const vir::Block *k = &f->blocks[h];
+
+    if (k->predecessor_count != 2 || (k->flags & vir::VirBlockFlagLpad) ||
+        !k->parameter_count || k->parameter_count > UNROLL_PARAMETERS)
+        return false;
+    loop->header = h;
+    loop->parameter_count = k->parameter_count;
+    loop->side_exit_count = 0;
+    loop->block_count = 0;
+    uint32_t b = h, t = vir::block_terminator(f, h);
+    loop->block[loop->block_count++] = b;
+    while (t && f->insns[t].op == vir::Op::Br) {
+        b = f->insns[t].a;
+        const vir::Block *next = &f->blocks[b];
+        if (next->predecessor_count != 1 || next->parameter_count ||
+            (next->flags & vir::VirBlockFlagLpad) ||
+            loop->block_count == UNROLL_BLOCKS)
+            return false;
+        loop->block[loop->block_count++] = b;
+        t = vir::block_terminator(f, b);
+    }
+    if (!t || f->insns[t].op != vir::Op::Brif || f->insns[t].b == f->insns[t].c)
+        return false;
+    uint32_t back = f->insns[t].b;
+    loop->exit = f->insns[t].c;
+    const bool goes_back = edge_block_from_branch(f, back) &&
+                           f->insns[f->blocks[back].first].a == h;
+    if (!goes_back) {
+        std::swap(back, loop->exit);
+        if (!edge_block_from_branch(f, back) ||
+            f->insns[f->blocks[back].first].a != h)
+            return false;
+    }
+    loop->exit_edge = back;
+    loop->latch_index = 0;
+    if (predecessor(f, h, 0) != back)
+        loop->latch_index = 1;
+    loop->entry_index = 1 - loop->latch_index;
+    loop->entry = predecessor(f, h, loop->entry_index);
+    const uint32_t entry = vir::block_terminator(f, loop->entry);
+    if (loop->entry == back || !entry || f->insns[entry].op != vir::Op::Br)
+        return false;
+    return bottom_trips(f, loop, f->insns[t].a, goes_back) &&
+           unroll_count(f, loop) &&
+           (!loop->vectorizing || loop->has_vector ||
+            loop->trips <= UNROLL_SCALAR_TRIPS_VECTORIZING ||
+            indexes_small_slot(f, loop)) &&
+           loop->size * loop->trips <= UNROLL_SIZE;
+}
+
 /* v in the copy being made */
 uint32_t unroll_value(const Loop *loop, uint32_t v)
 {
@@ -959,6 +1100,52 @@ bool unroll_apply(vir::Function *f, Loop *loop)
     return ed.finish();
 }
 
+/* bottom_find's loop: its rounds one after the other in its entry block, which then goes to
+   the exit */
+bool bottom_apply(vir::Function *f, Loop *loop)
+{
+    vir::Editor ed(f);
+    std::array<uint32_t, UNROLL_PARAMETERS> value{};
+    const uint32_t header_first = f->blocks[loop->header].first;
+    const uint32_t entry_br = vir::block_terminator(f, loop->entry);
+    const uint32_t entry_first = f->blocks[loop->entry].first;
+    const vir::Block back = f->blocks[loop->exit_edge];
+
+    loop->mapped = 0;
+    for (uint32_t i = 0; i < loop->parameter_count; i++)
+        value[i] = br_argument(f, entry_br, i);
+    ed.block_restart(loop->entry);
+    for (uint32_t q = entry_first; q < entry_br; q++)
+        ed.copy(q);
+    for (uint32_t trip = 0; trip < loop->trips; trip++) {
+        for (uint32_t i = 0; i < loop->parameter_count; i++)
+            unroll_map(loop, header_first + i, value[i]);
+        for (uint32_t i = 0; i < loop->block_count; i++)
+            unroll_copy(&ed, loop, loop->block[i]);
+        if (trip + 1 == loop->trips)
+            break;
+        unroll_debug_values(&ed, loop, back.first,
+                            back.first + back.insn_count);
+        for (uint32_t i = 0; i < loop->parameter_count; i++)
+            value[i] = unroll_value(
+                loop,
+                br_argument(f, vir::block_terminator(f, loop->exit_edge), i));
+    }
+    ed.insert(br_make(f, loop->exit, nullptr, 0), entry_br);
+    /* what the loop defined is what its last round did, for those after it */
+    for (uint32_t i = 0; i < loop->block_count; i++) {
+        const vir::Block k = f->blocks[loop->block[i]];
+
+        for (uint32_t q = k.first; q < k.first + k.insn_count; q++) {
+            uint32_t last = unroll_value(loop, q);
+
+            if (last != q)
+                ed.replace(q, last);
+        }
+    }
+    return ed.finish();
+}
+
 } // namespace
 
 } // namespace vir::unrolling
@@ -989,7 +1176,14 @@ bool unroll_run(vir::Function *f, vir::PassContext *ctx)
         again = false;
         if (!vir::cfg_build(f))
             return changed;
-        for (uint32_t b = f->block_count; b-- > 0;)
+        for (uint32_t b = f->block_count; b-- > 0;) {
+            if (bottom_find(f, &loop, b)) {
+                ctx->changes += loop.size * loop.trips;
+                if (!bottom_apply(f, &loop))
+                    return changed;
+                changed = again = true;
+                break;
+            }
             if (unroll_find(f, &loop, b)) {
                 /* (no trips: the body and latch go all the same) */
                 ctx->changes += loop.size * std::max(loop.trips, 1u);
@@ -999,6 +1193,7 @@ bool unroll_run(vir::Function *f, vir::PassContext *ctx)
                 changed = again = true;
                 break;
             }
+        }
     }
     return changed;
 }
