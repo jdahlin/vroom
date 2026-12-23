@@ -2465,6 +2465,7 @@ sema2-defaulted-destructor-constexpr	compiles
 sema2-defaulted	compiles
 sema2-deferred-default-arguments	compiles
 sema2-delegating-constructor-incomplete-member	compiles
+sema2-delete-current-instantiation	compiles
 sema2-deleted-and-defaulted	compiles
 sema2-deleted-function-templates	compiles
 sema2-deleted	compiles

@@ -822,11 +822,16 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
         break;
     /* (each analysed again of the substituted operand) */
     case ExpressionKind::Delete: {
-        if (!pattern.delete_form().dependent)
-            break;
+        /* (an object of the current instantiation, or of a member class of
+           it: the class instantiated has a destructor and a deallocation
+           function of its own, which this uses) */
         auto made = expression(pattern.operand());
         if (!made)
             return made.failure();
+        if (!pattern.delete_form().dependent &&
+            made->type() == pattern.operand().type())
+            return new (context) DeleteNode(at, *made, pattern.delete_form(),
+                                            pattern.deallocation_function());
         return ExpressionRules(context).delete_value(
             at, pattern.delete_form().global, pattern.delete_form().array,
             *made);

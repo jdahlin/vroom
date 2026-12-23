@@ -1,0 +1,18 @@
+_ZN4ListIiE4NodeD2Ev weak comdat
+_ZN4ListIiE4NodedlEPv weak comdat
+_ZN4ListIiE4pushEi weak comdat
+_ZN4ListIiE5clearEv weak comdat
+_ZN4ListIiEC2Ev weak comdat
+_ZN4ListIlE4NodeD2Ev weak comdat
+_ZN4ListIlE5arrayEv weak comdat
+_ZN6RecordIiE4makeEi weak comdat
+_ZN6RecordIiE7releaseEPv weak comdat
+_ZN6RecordIiEC2Ei weak comdat
+_ZN6RecordIiED2Ev weak comdat
+_ZN6RecordIlE4makeEi weak comdat
+_ZN6RecordIlE7releaseEv weak comdat
+_ZN6RecordIlEC2Ei weak comdat
+_ZN6RecordIlED2Ev weak comdat
+main global
+released global
+total global
