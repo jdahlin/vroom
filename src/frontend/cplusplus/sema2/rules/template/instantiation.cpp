@@ -1268,6 +1268,25 @@ Template TemplateRules::origin(Template of)
 }
 
 Analysed<Optional<TemplateArgument>>
+TemplateRules::argument_found(Template of, uint32_t i, const Deduced &deduced,
+                              CheckedSpan<const TemplateArgument> earlier)
+{
+    if (deduced.found)
+        return Optional<TemplateArgument>(deduced.argument);
+    /* [temp.arg.explicit]/3 */
+    if (of.parameter(i).pack)
+        return Optional<TemplateArgument>(Specializations(context).pack({}));
+    /* [temp.deduct]/8: invalid with the arguments before it, a failure of
+       the deduction */
+    Diagnostics::Trap trap(context);
+    auto given = default_argument(of, i, earlier);
+    if (given || given.failure().why != Failure::Diagnosed || !trap.sprung())
+        return given;
+    trap.answered();
+    return Optional<TemplateArgument>();
+}
+
+Analysed<Optional<TemplateArgument>>
 TemplateRules::default_argument(Template of, uint32_t i,
                                 CheckedSpan<const TemplateArgument> earlier)
 {

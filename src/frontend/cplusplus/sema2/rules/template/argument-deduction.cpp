@@ -334,24 +334,7 @@ TemplateRules::deduced_specialization(Template of,
                 {elements.data(), elements.size()}));
             continue;
         }
-        if (d.found) {
-            found.append(d.argument);
-            continue;
-        }
-        /* [temp.arg.explicit]/3 */
-        if (parameter.pack) {
-            found.append(Specializations(context).pack({}));
-            continue;
-        }
-        /* [temp.deduct]/8: invalid with the arguments before it, a
-           failure of the deduction */
-        Diagnostics::Trap trap(context);
-        auto given = default_argument(of, k, found.span());
-        if (!given && given.failure().why == Failure::Diagnosed &&
-            trap.sprung()) {
-            trap.answered();
-            return Optional<Function>();
-        }
+        auto given = argument_found(of, k, d, found.span());
         if (!given)
             return given.failure();
         if (!*given)

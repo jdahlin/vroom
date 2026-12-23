@@ -414,18 +414,14 @@ Substituted<Type> Substitution::pack_indexed_type(Type written, CvQualifiers cv)
         return invalid();
     if (!chosen)
         return chosen.failure();
-    bool kept = chosen->state == Expansion::State::Kept;
-    Optional<uint32_t> here = chosen->element;
-    if (kept)
-        here = none_value;
-    Restore<Optional<uint32_t>> at(element, here);
+    Restore<Optional<uint32_t>> at(element, chosen->element);
     auto one = type(pattern);
     if (!one)
         return one.failure();
     if (!*one)
         return invalid();
     Type result = **one;
-    if (kept)
+    if (!chosen->element)
         result = context.pack_indexed(result, chosen->index);
     /* (as a typedef-name's, a reference's or function's cv is ignored) */
     else if (result.as_reference() || result.as_function_type())
@@ -3281,15 +3277,8 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                 HandlerNode(at, caught->type, caught->variable, *body);
         }
         if (auto declared = pattern.caught_variable()) {
-            Variable instance = context.declare_variable(
-                declared->where(), declared->name(), declared->type(),
-                {.duration = StorageDuration::Automatic,
-                 .constexpr_ = false,
-                 .internal = false,
-                 .defined = true,
-                 .inline_ = false});
+            Variable instance = declared_instance(*declared, declared->type());
             context.initialize_variable(instance, *declared->initializer());
-            rename(*declared, instance);
             variable = instance;
         }
         auto body = statement(pattern.body());
@@ -3561,6 +3550,20 @@ Checked Substitution::initialized(Variable instance, Expression value)
     return done;
 }
 
+Variable Substitution::declared_instance(Variable pattern, Type type)
+{
+    Variable instance =
+        context.declare_variable(pattern.where(), pattern.name(), type,
+                                 {.duration = pattern.storage_duration(),
+                                  .constexpr_ = pattern.is_constexpr(),
+                                  .internal = false,
+                                  .defined = true,
+                                  .constinit_ = pattern.is_constinit(),
+                                  .thread_ = pattern.thread_storage()});
+    rename(pattern, instance);
+    return instance;
+}
+
 Analysed<Statement> Substitution::declaration_statement(Statement pattern)
 {
     Scope block = context.scope();
@@ -3588,15 +3591,7 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
             auto found = deduced(variable);
             if (!found)
                 return found.failure();
-            Variable instance = context.declare_variable(
-                variable.where(), variable.name(), found->type,
-                {.duration = variable.storage_duration(),
-                 .constexpr_ = variable.is_constexpr(),
-                 .internal = false,
-                 .defined = true,
-                 .constinit_ = variable.is_constinit(),
-                 .thread_ = variable.thread_storage()});
-            rename(variable, instance);
+            Variable instance = declared_instance(variable, found->type);
             if (Checked aligned = TemplateRules(context).instantiate_alignment(
                     *this, variable, instance, found->type);
                 !aligned)
@@ -3631,15 +3626,7 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
             return context.ill_formed(variable.where(), "basic.def",
                                       "variable has incomplete type '{}'",
                                       *declared);
-        Variable instance = context.declare_variable(
-            variable.where(), variable.name(), *declared,
-            {.duration = variable.storage_duration(),
-             .constexpr_ = variable.is_constexpr(),
-             .internal = false,
-             .defined = true,
-             .constinit_ = variable.is_constinit(),
-             .thread_ = variable.thread_storage()});
-        rename(variable, instance);
+        Variable instance = declared_instance(variable, *declared);
         if (instance.type().is_variably_sized() &&
             !variable.type().is_variably_sized()) {
             if (instance.storage_duration() != StorageDuration::Automatic ||

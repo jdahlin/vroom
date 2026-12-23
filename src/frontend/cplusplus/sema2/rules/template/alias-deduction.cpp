@@ -73,24 +73,21 @@ bool ClassDeduction::arguments_of(Type type, Template of,
                                   OwnedArray<TemplateArgument> &arguments) const
 {
     type = context.unqualified(type);
-    if (auto written = type.as_dependent_specialization()) {
-        Specialization s = context.specialization(*written);
-        if (!(s.of() == of))
+    auto c = type.as_class();
+    Optional<Specialization> specialization;
+    if (auto written = type.as_dependent_specialization())
+        specialization = context.specialization(*written);
+    else if (c)
+        specialization = c->specialization();
+    if (specialization) {
+        if (!(specialization->of() == of))
             return false;
-        for (TemplateArgument argument : s.arguments())
+        for (TemplateArgument argument : specialization->arguments())
             arguments.append(argument);
         return true;
     }
-    auto c = type.as_class();
     if (!c)
         return false;
-    if (auto s = c->specialization()) {
-        if (!(s->of() == of))
-            return false;
-        for (TemplateArgument argument : s->arguments())
-            arguments.append(argument);
-        return true;
-    }
     auto named = Specializations(context).template_of(*c);
     if (!named || !(*named == of))
         return false;
@@ -152,21 +149,7 @@ Analysed<bool> ClassDeduction::deducible(Template alias, Template of, Type from,
             found.append(**matched);
             continue;
         }
-        if (d.found) {
-            found.append(d.argument);
-            continue;
-        }
-        if (parameter.pack) {
-            found.append(Specializations(context).pack({}));
-            continue;
-        }
-        Diagnostics::Trap trap(context);
-        auto given = templates.default_argument(alias, k, found.span());
-        if (!given && given.failure().why == Failure::Diagnosed &&
-            trap.sprung()) {
-            trap.answered();
-            return false;
-        }
+        auto given = templates.argument_found(alias, k, d, found.span());
         if (!given)
             return given.failure();
         if (!*given)

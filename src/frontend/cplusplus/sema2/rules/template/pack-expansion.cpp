@@ -368,7 +368,7 @@ Substitution::pack_element(const UnexpandedPacks &named, Expression written)
                                   "pack expansion contains parameter packs "
                                   "that have different lengths");
     bool known = expanding->state == Expansion::State::Made;
-    PackElement chosen{.state = Expansion::State::Kept, .index = *index};
+    PackElement chosen{.index = *index};
     if (index->is_value_dependent()) {
         if (known)
             return context.not_yet(point, "ext:clang_pack_indexing",
@@ -393,11 +393,10 @@ Substitution::pack_element(const UnexpandedPacks &named, Expression written)
                                   "invalid pack index: not less than the size "
                                   "of the pack");
     chosen.element = static_cast<uint32_t>(at);
-    if (element_expands(named, chosen.element))
+    if (element_expands(named, *chosen.element))
         return context.not_yet(point, "ext:clang_pack_indexing",
                                "a pack index of an element that is itself an "
                                "expansion");
-    chosen.state = Expansion::State::Made;
     return chosen;
 }
 
@@ -409,15 +408,11 @@ Analysed<Expression> Substitution::pack_indexed(Expression pattern)
     auto chosen = pack_element(named, pattern.operand(1));
     if (!chosen)
         return chosen.failure();
-    bool kept = chosen->state == Expansion::State::Kept;
-    Optional<uint32_t> here = chosen->element;
-    if (kept)
-        here = none_value;
-    Restore<Optional<uint32_t>> at(element, here);
+    Restore<Optional<uint32_t>> at(element, chosen->element);
     auto one = expression(pack);
     if (!one)
         return one.failure();
-    if (kept) {
+    if (!chosen->element) {
         const std::array operands = {*one, chosen->index};
         return context.rebuilt(pattern, {operands.data(), operands.size()},
                                pattern.type(), none_value);
