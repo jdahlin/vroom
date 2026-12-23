@@ -17,8 +17,6 @@ namespace cplusplus::sema2
 
 class Context;
 
-/* [dcl.constexpr]/2: a function declared constexpr or consteval (an
-   immediate function) */
 /* [replacement.functions]/2: which replaceable allocation or deallocation
    function a function is (AllocationRules::recognize) */
 enum class ReplaceableAllocation : uint8_t {
@@ -29,6 +27,8 @@ enum class ReplaceableAllocation : uint8_t {
     Nothrow,
 };
 
+/* [dcl.constexpr]/2: a function declared constexpr or consteval (an
+   immediate function) */
 enum class ConstexprKind : uint8_t {
     None,
     Constexpr,

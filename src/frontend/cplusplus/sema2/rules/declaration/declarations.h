@@ -94,11 +94,18 @@ enum class DeclaratorOf : uint8_t {
     StaticMember,
 };
 
-/* [class.mem]/7: a member's default argument, analysed once its class is
-   complete; `where` its parameter's */
+/* [class.mem]/7: a default argument written in a class, analysed once the
+   outermost class around it is complete */
 struct DeferredDefault {
-    Location where;
     SyntaxElement initializer;
+    /* the parameter, by its place in the list that is of the region `list` */
+    ScopeIndex list;
+    uint32_t parameter = 0;
+    /* the function declared with that list, and the scope its declarator is
+       in (bind_default_arguments; none: no function was, and nothing uses
+       it) */
+    Optional<Function> function;
+    Optional<Scope> around;
 };
 
 /* [temp.param]: the position of the next parameter of the template-head
@@ -1407,9 +1414,14 @@ class DeclarationRules
     Optional<OwnedArray<MemberFunctionBody> &> deferred_bodies;
     void member_body(const MemberFunctionBody &deferred, Scope around);
     Analysed<Expression> default_argument(SyntaxElement written, Type type);
-    void
-    deferred_default_arguments(Class of,
-                               const OwnedArray<DeferredDefault> &deferred);
+    /* `declared`, just declared in the current scope with the parameters
+       `list`, is the function whose deferred default arguments they have */
+    void bind_default_arguments(Function declared,
+                                const FunctionParameters &list);
+    void deferred_default_arguments(const OwnedArray<DeferredDefault> &pending);
+    uint32_t
+    function_default_arguments(const OwnedArray<DeferredDefault> &pending,
+                               uint32_t first);
 };
 
 } // namespace cplusplus::sema2

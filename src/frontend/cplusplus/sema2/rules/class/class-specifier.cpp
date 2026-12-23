@@ -629,7 +629,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
     }
     /* (before the initializers and bodies, whose calls use them) */
     if (!nested) {
-        deferred_default_arguments(defined, defaults);
+        deferred_default_arguments(defaults);
         deferred_exceptions(exceptions);
         overriders_no_laxer(defined);
     }
@@ -2237,6 +2237,7 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
     Function declared = context.declare_function(context.location(id), name,
                                                  returns, meaning.parameters,
                                                  false, constexpr_.kind, false);
+    bind_default_arguments(declared, meaning.parameters);
     if (static_)
         declared.mark_static_member(context);
     if (meaning.trailing_requires_clause)
@@ -2491,18 +2492,64 @@ DeclarationRules::constructor_specifiers(const DeclSpecifiers &specifiers,
     return done;
 }
 
-/* [basic.scope.pdecl]/1: a function parameter scope of `function`'s
-   parameters up to the one at `last`, the later ones not declared yet where
-   its default argument is */
-static Scope parameters_until(Context &context, Function function,
-                              uint32_t last)
+void DeclarationRules::bind_default_arguments(Function declared,
+                                              const FunctionParameters &list)
 {
-    Scope region = context.parameter_region();
-    EnteredScope in(context, region);
-    uint32_t i = 0;
+    if (!deferred_defaults || !list.scope)
+        return;
+    uint32_t left = 0;
+    for (Parameter parameter : declared.parameters())
+        if (parameter.has_default && !parameter.default_argument)
+            left++;
+    /* (the last ones recorded, but for those of a lambda-expression or a
+       class in the parameters' types) */
+    for (uint32_t i = deferred_defaults->size(); left && i-- > 0;) {
+        DeferredDefault &pending = (*deferred_defaults)[i];
+        if (!(pending.list == *list.scope))
+            continue;
+        pending.function = declared;
+        pending.around = context.scope();
+        left--;
+    }
+}
+
+/* the class `scope`, a member's or a member template's parameters', is of
+   is defined (not one that was refused) */
+static bool in_defined_class(Scope scope)
+{
+    auto owner = scope.outside_template_parameters().owner();
+    if (!owner)
+        return true;
+    auto c = owner->as_class();
+    return !c || c->is_defined();
+}
+
+/* in the order they were written, those of nested classes and of friends
+   among them */
+void DeclarationRules::deferred_default_arguments(
+    const OwnedArray<DeferredDefault> &pending)
+{
+    for (uint32_t i = 0; i < pending.size();) {
+        if (pending[i].function && in_defined_class(*pending[i].around))
+            i = function_default_arguments(pending, i);
+        else
+            i++;
+    }
+}
+
+/* those of one function, from the `first` on: each analysed where the
+   parameters up to its own are declared ([basic.scope.pdecl]/1), the later
+   ones not yet; the first one of another function is returned */
+uint32_t DeclarationRules::function_default_arguments(
+    const OwnedArray<DeferredDefault> &pending, uint32_t first)
+{
+    Function function = *pending[first].function;
+    /* ([temp.local]/6: a member template's in its parameters' region) */
+    EnteredScope in_class(context, *pending[first].around);
+    EnteredScope in(context, context.parameter_region());
+    uint32_t next = first;
+    uint32_t at = 0;
     for (Parameter parameter : function.parameters()) {
-        if (i++ > last)
-            break;
         if (parameter.name)
             (void)context.declare_variable(
                 parameter.where, *parameter.name, parameter.type,
@@ -2511,77 +2558,21 @@ static Scope parameters_until(Context &context, Function function,
                  .internal = false,
                  .defined = true,
                  .inline_ = false});
+        uint32_t i = at++;
+        if (next == pending.size() || pending[next].parameter != i ||
+            !(pending[next].function == Optional<Function>(function)))
+            continue;
+        ClosureIndex closures = context.next_closure();
+        /* (a recovery point) */
+        if (auto value =
+                default_argument(pending[next].initializer, parameter.type))
+            context.set_default_argument(function, i, *value);
+        context.closures_written_in(closures, function,
+                                    function.parameters().size() - i);
+        next++;
     }
-    return region;
-}
-
-void DeclarationRules::deferred_default_arguments(
-    Class of, const OwnedArray<DeferredDefault> &deferred)
-{
-    if (deferred.empty())
-        return;
-    /* (a nested class's are resolved with the outermost class) */
-    for (Declaration member : of.members())
-        if (auto inner = member.as_class();
-            inner && inner->is_defined() && inner->scope() == of.members())
-            deferred_default_arguments(*inner, deferred);
-    /* (and a member class template's, and its partial specializations') */
-    for (Declaration member : of.members())
-        for (Optional<Template> t = member.as_template(); t;) {
-            if (auto pattern = t->pattern())
-                if (auto inner = pattern->as_class();
-                    inner && inner->is_defined())
-                    deferred_default_arguments(*inner, deferred);
-            if (Declaration(*t) == member)
-                t = t->first_partial();
-            else
-                t = t->next_partial();
-        }
-    ScratchFrame<Function> members(context.scratch);
-    for (Declaration member : of.members()) {
-        if (auto function = member.as_function())
-            members.append(*function);
-        else if (auto template_ = member.as_template()) {
-            auto pattern = template_->pattern();
-            if (pattern && pattern->as_function())
-                members.append(*pattern->as_function());
-        }
-    }
-    /* (a friend definition's are in the class's complete-class context,
-       too) */
-    Optional<FriendIndex> cursor = of.first_friend();
-    while (auto befriended = of.next_friend(cursor))
-        if (auto function = befriended->as_function();
-            function && !function->member_of())
-            members.append(*function);
-    for (Function function : members) {
-        uint32_t i = 0;
-        for (Parameter parameter : function.parameters()) {
-            uint32_t at = i++;
-            if (!parameter.has_default || parameter.default_argument)
-                continue;
-            for (const DeferredDefault &pending : deferred) {
-                if (!(pending.where == parameter.where))
-                    continue;
-                /* [temp.local]/6: a member template's in its parameters'
-                   region */
-                Scope around = of.members();
-                if (function.scope().is_template_parameters())
-                    around = function.scope();
-                EnteredScope in_class(context, around);
-                ClosureIndex closures = context.next_closure();
-                EnteredScope in(context,
-                                parameters_until(context, function, at));
-                /* (a recovery point) */
-                if (auto value =
-                        default_argument(pending.initializer, parameter.type))
-                    context.set_default_argument(function, at, *value);
-                context.closures_written_in(closures, function,
-                                            function.parameters().size() - at);
-                break;
-            }
-        }
-    }
+    /* (a parameter met again: the rest is another run) */
+    return std::max(next, first + 1);
 }
 
 } // namespace cplusplus::sema2

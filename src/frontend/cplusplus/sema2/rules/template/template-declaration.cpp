@@ -2019,6 +2019,7 @@ Function DeclarationRules::function_pattern(Template declared,
     Function pattern = context.declare_hidden_function(
         context.scope(), context.location(meaning.id), declared_name(meaning),
         meaning.type, meaning.parameters, constexpr_kind);
+    bind_default_arguments(pattern, meaning.parameters);
     declared.set_pattern(context, pattern);
     return pattern;
 }
