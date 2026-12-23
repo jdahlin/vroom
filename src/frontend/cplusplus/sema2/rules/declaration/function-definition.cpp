@@ -376,31 +376,6 @@ Checked DeclarationRules::controlling_not_redeclared(SyntaxElement id)
     return failed;
 }
 
-/* (a class type, or an array of one: its class) */
-static Optional<Class> destroyed_class(Type type)
-{
-    type = type.element_type();
-    return type.as_class();
-}
-
-/* [dcl.constexpr]/5: the class has a constexpr destructor: declared so, or
-   an implicit one of a class whose subobjects' are */
-static bool constexpr_destructor(Class c)
-{
-    if (!c.has_nontrivial_destructor())
-        return true;
-    if (auto declared = c.destructor())
-        return declared->constexpr_kind() != ConstexprKind::None;
-    bool all = true;
-    for (Declaration d : c.members())
-        if (auto member = d.as_data_member())
-            if (auto inner = destroyed_class(member->type()))
-                all = all && constexpr_destructor(*inner);
-    for (BaseClass base : c.bases())
-        all = all && constexpr_destructor(base.base);
-    return all;
-}
-
 /* [dcl.constexpr]/3: "if the function is a constructor or destructor, its
    class shall not have any virtual base classes" (clang's words); [impl.
    clang]: nor of another non-static member function */
@@ -474,8 +449,8 @@ static Checked constexpr_subobjects(Context &context, Function destructor)
         return done;
     for (Declaration d : c.members())
         if (auto member = d.as_data_member())
-            if (auto inner = destroyed_class(member->type());
-                inner && !constexpr_destructor(*inner)) {
+            if (auto inner = member->element_type().as_class();
+                inner && !inner->has_constexpr_destructor()) {
                 Failed failed = context.ill_formed(
                     destructor.where(), "dcl.constexpr",
                     "destructor cannot be declared constexpr because data "
@@ -486,7 +461,7 @@ static Checked constexpr_subobjects(Context &context, Function destructor)
                 return failed;
             }
     for (BaseClass base : c.bases())
-        if (!constexpr_destructor(base.base)) {
+        if (!base.base.has_constexpr_destructor()) {
             Failed failed = context.ill_formed(
                 destructor.where(), "dcl.constexpr",
                 "destructor cannot be declared constexpr because base class "
@@ -508,7 +483,7 @@ static Checked subobject_destructors(Context &context, Class c)
         if (auto member = d.as_data_member(); member &&
                                               !member->is_anonymous_union() &&
                                               !member->type().has_no_elements())
-            if (auto inner = destroyed_class(member->type()))
+            if (auto inner = member->element_type().as_class())
                 if (Checked checked = access.destructor_accessible(
                         member->where(), *inner, AccessRules::Destroyed::Field);
                     !checked)

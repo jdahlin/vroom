@@ -10,6 +10,7 @@
  */
 #include "lambda.h"
 #include "../../context/specializations.h"
+#include "../class/special-members.h"
 #include "../initialization/initialization.h"
 #include "../template/templates.h"
 
@@ -151,6 +152,7 @@ Analysed<Expression> LambdaRules::instantiated(Location at, Closure from,
         published.instantiation(*function, Instantiation::Defined);
     }
     context.define_class(made_class);
+    SpecialMemberRules(context).completed_class_constants(made_class);
     ScratchFrame<Expression> values(context.scratch);
     for (Optional<CaptureIndex> c = closure.first_capture(); c;
          c = closure.next_capture(*c))

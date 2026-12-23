@@ -879,6 +879,9 @@ void SpecialMemberRules::constexpr_defaulted(Class c)
         } else if (f->is_constructor()) {
             constant = uninitialized_subobject(c, {}, true).has_value() ||
                        default_constructs_constant(c);
+        } else if (f->name().is_destructor()) {
+            what = "destructor";
+            constant = c.has_constexpr_destructor();
         }
         if (!constant)
             (void)not_constexpr(f->where(), what);

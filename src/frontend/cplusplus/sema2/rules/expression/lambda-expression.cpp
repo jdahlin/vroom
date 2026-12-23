@@ -397,6 +397,7 @@ Analysed<Expression> LambdaRules::expression(LambdaExpression written)
         return new (context) LambdaNode(at, closure_class);
     }
     context.define_class(closure_class);
+    SpecialMemberRules(context).completed_class_constants(closure_class);
     ScratchFrame<Expression> values(context.scratch);
     for (Optional<CaptureIndex> c = closure.first_capture(); c;
          c = closure.next_capture(*c))

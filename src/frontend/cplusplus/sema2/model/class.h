@@ -310,6 +310,12 @@ class Class : public Declaration
     bool is_fundamental_type_info() const;
     /* [class.dtor]/8: its destructor is not trivial */
     bool has_nontrivial_destructor() const;
+    /* [dcl.constexpr]/5, [class.dtor]/9: its destructor is constexpr:
+       declared so, or defaulted or implicit where those it calls are; and
+       [basic.types]/10.5: it is a literal type (SpecialMemberRules decides
+       both when it is complete; before, neither is ruled out) */
+    bool has_constexpr_destructor() const;
+    bool is_literal() const;
     /* [class.virtual]/1: "A class that declares or inherits a virtual
        function is called a polymorphic class" */
     bool is_polymorphic() const;
@@ -380,6 +386,9 @@ class Class : public Declaration
     /* [abi:class-types]: its layout recorded once ClassLayout has placed
        its subobjects (context/class.cpp) */
     void record_layout(Context &context, const LaidOutClass &laid_out);
+    /* ... what constant evaluation may do with it, once it is complete */
+    void rule_out_constexpr_destructor(Context &context);
+    void rule_out_literal(Context &context);
     void instantiate_from(Context &context, Class pattern,
                           Optional<Specialization> arguments);
     /* [temp.expl.spec]/5: the class-key of an explicit specialization's

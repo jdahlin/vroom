@@ -3369,6 +3369,16 @@ bool Class::has_nontrivial_destructor() const
     return record().nontrivial_destructor;
 }
 
+bool Class::has_constexpr_destructor() const
+{
+    return !record().nonconstexpr_destructor;
+}
+
+bool Class::is_literal() const
+{
+    return !record().nonliteral;
+}
+
 bool Class::is_abstract() const
 {
     return record().abstract;

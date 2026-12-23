@@ -2068,6 +2068,7 @@ Checked TemplateRules::instantiate_class(Substitution &substitution,
         !laid_out)
         return laid_out.failure();
     context.define_class(made);
+    SpecialMemberRules(context).completed_class_constants(made);
     AllocationRules(context).completed_class_deallocation(made);
     DeclarationRules::overriders_deleted_alike(context, made);
     if (Checked aligned =

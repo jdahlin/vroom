@@ -2449,6 +2449,7 @@ sema2-defaulted-comparison-anonymous-struct	compiles
 sema2-defaulted-comparison-of-bytes	compiles
 sema2-defaulted-comparison-subobjects	compiles
 sema2-defaulted-copy	compiles
+sema2-defaulted-destructor-constexpr	compiles
 sema2-defaulted	compiles
 sema2-delegating-constructor-incomplete-member	compiles
 sema2-deleted-and-defaulted	compiles

@@ -598,6 +598,7 @@ Analysed<Class> DeclarationRules::class_body(syntax::ClassSpecifier written,
        type (or complete type) at the closing } of the class-specifier." */
     SpecialMemberRules(context).inherit_constructors(defined);
     context.define_class(defined);
+    SpecialMemberRules(context).completed_class_constants(defined);
     AllocationRules(context).completed_class_deallocation(defined);
     overriders_deleted_alike(context, defined);
     /* (a static data member of the class itself, declared before the class
