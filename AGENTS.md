@@ -64,6 +64,8 @@ Major directories have a `README.md`; update it when what it says changes.
   generation, VIR and the back ends as built (2026-12-06): sizes, recorded
   results, defects found with how far each was confirmed, structure, what
   shows that an AI wrote it, what is left, what to improve first.
+- `CODEGEN-miscompiles.md`: the log of miscompiles: root cause, why no test caught
+  it, what structure would have prevented it.  Every miscompile fix adds an entry.
 - `PLAN-invariants.md` (steps IV0-IV8): invariants in the structure: the bug classes behind the review's defects and the liblzma miscompile, rules for new code, an audit log per class.
 - `PLAN-robustness.md` (steps R0-R11, a proposal): never crash, never
   miscompile: checks in release builds, one internal error path, bounded
@@ -628,6 +630,10 @@ argument in the thread.
   (`vcc-ctests.py`, the aarch64 modes), Windows under Wine.
 - All documentation, comments and messages are in English (prompts may be
   in Swedish).
+- **Every miscompile fix adds an entry to `doc/CODEGEN-miscompiles.md`**, in the same
+  pull request, with a test that was seen to fail without the fix.  The file has the
+  template and what counts; its table collects the structures the entries ask for.
+  Read it before redesigning a part of the code generator.
 - Commit after each completed step (small, self-contained commits with a
   message saying what changed and how it was verified).
 - Every pull request's base is main.  A PR stacked on another PR's branch

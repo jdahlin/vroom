@@ -1,0 +1,87 @@
+# Miscompiles: what went wrong, and what structure would have prevented it
+
+A log of the programs vcc compiled to the wrong code without saying so: one entry per
+bug, newest first.  It is the evidence for redesigning the code generator: a fix closes
+one bug, the entries together show which structure keeps making them.  The bug classes
+(A-F) and the rules for new code are [PLAN-invariants.md](PLAN-invariants.md)'s.
+
+The log starts 2026-12-24.  It is not a history: of the earlier miscompiles only those
+that a document here already describes are included.
+
+## Keeping it updated
+
+Every fix of a miscompile adds an entry here, in the pull request that has the fix.
+
+- **What counts**: accepted source, wrong behaviour at run time (a wrong value, a crash,
+  a wrong layout or symbol).  Not an internal error, a refusal, or slow code.
+- **A test comes with it**, one that fails without the fix: run it against a compiler
+  that does not have the fix, and say so in the entry.
+- **Root cause, not the line changed**: which assumption was false, and where it was made.
+- **Why nothing caught it** names the suites and checks that ran on such code and passed.
+- **Structure** says what design would make the bug impossible or loud.  Write "none
+  known" rather than something vague.
+- When a structure is built, mark its row in "What the entries ask for" with the commit;
+  do not delete the entry.
+
+Template:
+
+```
+### YYYY-MM-DD Title: the wrong behaviour in a few words
+- **Symptom**: what was seen, where, at which levels and targets.
+- **Reduced**: the smallest source.
+- **Root cause**:
+- **Why nothing caught it**:
+- **Fix and test**: commit, test file.
+- **Class**: A-F (PLAN-invariants.md), or a new one.
+- **Structure**: what would have prevented it.
+```
+
+## What the entries ask for
+
+| Structure | Entries | Status |
+|---|---|---|
+| Data without an initializer is an explicit state: a referenced static whose definition was never lowered is an internal error, never zeros | 2026-12-24 | open |
+| A function's body and what belongs to it (static locals, guards) are lowered as one unit, whether it is emitted, inlined or both | 2026-12-24 | open |
+| A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
+| A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
+
+## Entries
+
+### 2026-12-24 Static tables of a function that is only inlined are zeros
+- **Symptom**: 58 of 485 Skia benchmarks drew different pixels from clang's, the same ones
+  at `-O0`, `-O1` and `-O2`: gradients, morphology filters, shadows, Perlin noise.  Every
+  pixel of a vector got the same position.
+- **Reduced**:
+  ```
+  __attribute__((always_inline)) static inline const float *k()
+  { static constexpr float t[] = {0.5f, 1.5f}; return t; }
+  const float *f() { return k(); }      // t: .zero 8
+  ```
+- **Root cause**: the direct builder puts an `always_inline` body in place of its call
+  (`Emitter::inline_call`), but the function's static locals are defined by another path,
+  the lowering of the function itself (`define_static_locals`).  A function with internal
+  linkage is lowered only when its symbol is used, and inlining did not count as a use.
+  The inlined code then named a symbol that nobody had given an initializer.
+- **Why nothing caught it**: no test had a static local in an internal `always_inline`
+  function without an out-of-line use.  The object looked right: the symbol was there,
+  with the right size, so symbol comparisons passed.  Data emission cannot tell "zero
+  initialized" from "never defined" and writes `.zero` for both.  Skia's differing hashes
+  were known before they were explained.
+- **Fix and test**: b9f6f1b81c, `cxx/run/always-inline-static-local.cpp` (without the fix:
+  zeros, a null pointer, a counter that starts at 0).  sema2's lowering did not have it.
+- **Class**: A (whether a static has been defined is recorded nowhere) and B (two paths
+  lower a function's body, one of them only part of it).
+- **Structure**: the first two rows of the table.  Either is enough: the first makes the
+  bug loud, the second impossible.
+
+### 2026-12-15 An inline asm output overwritten before it is read (liblzma)
+- **Symptom**: liblzma's decoder crashed at `-O1` and up.
+- **Reduced**: not kept here; an inline asm with 8 outputs under register pressure.
+- **Root cause**: the outputs of a multi-result instruction sit in fixed registers until
+  their projections, which the liveness model did not record.  The allocator moved the
+  first projection into `rbx`, which still held a later output.
+- **Why nothing caught it**: the verifier and `-fvir-check` were on and silent: the
+  allocation checker shared the allocator's view.
+- **Fix and test**: ae7b7f245; PLAN-invariants.md, "The trigger", has the account.
+- **Class**: A and C.
+- **Structure**: PLAN-invariants.md rules 1 and 3.
