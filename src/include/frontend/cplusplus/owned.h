@@ -303,11 +303,15 @@ template <typename T, typename Index = size_t> class OwnedArray
             grow(n);
     }
     /* room for n elements and no more, when it has none yet: one of many
-       arrays that mostly stay short of reserve's 16 */
+       arrays that mostly stay short of reserve's 16.  (Not of a small array
+       in an ASan build, whose every append is to move it: grow) */
     void start_with_room(size_t n)
     {
         if (n > UINT32_MAX)
             common::out_of_memory();
+        if constexpr (VCC_ASAN)
+            if (n < asan_exact_growth_below)
+                return;
         if (!capacity && n)
             set_room(n);
     }

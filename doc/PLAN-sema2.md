@@ -1075,7 +1075,8 @@ Skia's 551 C++ files with `-fsema2`, against main before the change: 1,509
 (-16.4%), mean peak memory 94.2 -> 88.5 MB, the largest 167 -> 156 MB.
 What gave it: a cache of recent identifiers and in-line token and keyword
 tests in the parser, a filter of the names a scope has
-(`Storage::names_first`), attribute names compared without interning; for
+(`Storage::names_first`), attribute rules that keep their
+name's length (`std::string_view`), where each comparison was a `strlen`; for
 memory, piece ends only for tokens of several pieces, a declarative
 region's by-name index made when first asked for, and the flags of
 `FunctionRecord` and `VariableRecord` together.  No analysis function has
