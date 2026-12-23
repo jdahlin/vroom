@@ -17,6 +17,7 @@
 #include "../class/member-lookup.h"
 #include "../overload/overload-resolution.h"
 #include "../basic/allocation-functions.h"
+#include "frontend/c/cpu-supports.h"
 #include "frontend/sema2-x86-builtins.h"
 
 namespace cplusplus::sema2
@@ -397,6 +398,59 @@ Failed ExpressionRules::wrong_argument_count(
     return context.ill_formed(extra, "expr.call", pattern, most, have);
 }
 
+/* whether the fields of a system register written with colons are
+   o0:op1:CRn:CRm:op2, numbers no greater than the encoding holds */
+static bool encodes_register(std::string_view name)
+{
+    constexpr std::array<uint32_t, 5> most = {3, 7, 15, 15, 7};
+    uint32_t field = 0, value = 0, digits = 0;
+    for (size_t i = 0; i <= name.size(); i++) {
+        if (i < name.size() && name[i] != ':') {
+            if (name[i] < '0' || name[i] > '9' || value > 99)
+                return false;
+            value = 10 * value + static_cast<uint32_t>(name[i] - '0');
+            digits++;
+            continue;
+        }
+        if (!digits || field >= most.size() || value > most[field])
+            return false;
+        field++;
+        value = digits = 0;
+    }
+    return field == most.size();
+}
+
+/* [impl.clang]: the string literal `text` a builtin takes as a name: an
+   unknown CPU of __builtin_cpu_is and a malformed register are errors, an
+   unknown feature is a warning (and the builtin answers 0) */
+Checked ExpressionRules::builtin_name(BuiltinId id, Location at,
+                                      Expression text)
+{
+    StringUnits units = text.string_units();
+    /* (longer than any name; one with a null character in it names none) */
+    std::array<char, 64> written{};
+    bool fits = units.count < written.size();
+    for (uint32_t i = 0; fits && i < units.count; i++)
+        written[i] = static_cast<char>(context.code_unit(units, i));
+    std::string_view name;
+    if (fits)
+        name = {written.data(), units.count};
+
+    if (id == BuiltinId::ArmRsr64) {
+        if (name.contains(':') && !encodes_register(name))
+            return context.ill_formed(at, "expr.call",
+                                      "invalid special register for builtin");
+        return done;
+    }
+    if (!context.is_x86_64() || cc::x86_cpu_query(name, id == BuiltinId::CpuIs))
+        return done;
+    if (id == BuiltinId::CpuIs)
+        return context.ill_formed(at, "expr.call",
+                                  "invalid cpu name for builtin");
+    context.warning(at, "", "invalid cpu feature string for builtin");
+    return done;
+}
+
 Analysed<Optional<Expression>>
 ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                               const ScratchFrame<Expression> &arguments,
@@ -484,15 +538,18 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
             return made.failure();
         return Optional<Expression>(*made);
     }
-    /* (the name, a CPU's or a system register's, is checked when lowered) */
+    /* [impl.clang]: a CPU's or a system register's name */
     case BuiltinId::CpuIs:
     case BuiltinId::CpuSupports:
     case BuiltinId::ArmRsr64: {
         Expression text = arguments[0].without_conversions();
-        if (!arguments[0].is_value_dependent() &&
-            text.kind() != ExpressionKind::StringLiteral)
+        if (arguments[0].is_value_dependent())
+            break;
+        if (text.kind() != ExpressionKind::StringLiteral)
             return context.ill_formed(place, "expr.call",
                                       "expression is not a string literal");
+        if (Checked named = builtin_name(builtin->id, place, text); !named)
+            return named.failure();
         break;
     }
     /* [impl.gnu]: the number of the register the exception handling data

@@ -30,6 +30,16 @@
 namespace cplusplus::sema2
 {
 
+Checked exceptions_available(Context &context, Location at, const char *keyword)
+{
+    if (context.exceptions() || context.in_template() ||
+        context.in_system_header(at))
+        return done;
+    Diagnostics::Reported reported(context);
+    return context.ill_formed(
+        at, "except.pre", "cannot use '{}' with exceptions disabled", keyword);
+}
+
 Analysed<Statement> StatementRules::try_block(TryBlock written)
 {
     Optional<Statement> body;
@@ -59,6 +69,8 @@ Analysed<Statement> StatementRules::guarded(Location at, Statement body,
                                             SyntaxElement handler_seq,
                                             bool complete)
 {
+    if (Checked allowed = exceptions_available(context, at, "try"); !allowed)
+        return allowed.failure();
     ScratchFrame<SyntaxElement> written(context.scratch);
     syntax::handlers(handler_seq, &written);
     ScratchFrame<Statement> handlers(context.scratch);

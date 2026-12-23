@@ -117,7 +117,7 @@ Analysed<Expression> ExpressionRules::size_or_alignment(UnaryOperation written)
     if (measured && made->kind() == ExpressionKind::VariableSize &&
         measured->kind() != ExpressionKind::Name)
         before = context.sequenced(before, *measured);
-    return context.after_bounds(before, *made);
+    return context.size_after_bounds(before, *made);
 }
 
 const char *ExpressionRules::spelled_operator(bool alignof_)

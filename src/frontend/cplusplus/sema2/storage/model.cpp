@@ -135,6 +135,11 @@ Expression Expression::right() const
     return {*home, e.of(ExpressionKind::Binary).binary.right};
 }
 
+bool Expression::measures_after_bounds() const
+{
+    return home->expressions[slot].of(ExpressionKind::Comma).sequenced.of_size;
+}
+
 VectorOperator Expression::vector_operator() const
 {
     return home->expressions[slot]
@@ -438,6 +443,13 @@ Optional<Expression> Expression::requirement_constraint() const
 SpecializationIndex Expression::written_variable() const
 {
     return *written_variable_type().as_dependent_specialization();
+}
+
+bool Expression::names_builtin() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::UnresolvedName)
+        .unresolved.builtin;
 }
 
 Name Expression::unresolved_name() const

@@ -126,6 +126,48 @@ Checked DeclarationRules::class_attributes(syntax::ClassSpecifier written,
     return done;
 }
 
+/* [ext:clang_predefined_names]: the typedef-names preferred_name's
+   arguments name, looked up where they are written (one that names no
+   typedef-name is ignored, as an attribute that names nothing here) */
+void DeclarationRules::preferred_names(Template of,
+                                       const AttributeEffects &effects)
+{
+    for (uint32_t i = 0; i < effects.preferred_count; i++) {
+        ScratchFrame<SyntaxElement> parts(context.scratch);
+        bool global = false;
+        if (!syntax::attribute_argument_name(effects.preferred[i], parts,
+                                             global))
+            continue;
+        Optional<Declaration> found;
+        uint32_t next = 0;
+        if (!global) {
+            auto first = NameLookup(context).unqualified(context.name(parts[0]),
+                                                         parts[0]);
+            if (!first)
+                continue;
+            found = first->first();
+            next = 1;
+        }
+        for (; next < parts.size(); next++) {
+            Optional<Scope> region;
+            if (next == 0)
+                region = context.global_scope();
+            else if (auto space = found->as_namespace())
+                region = space->members();
+            else if (auto c = found->as_class())
+                region = c->members();
+            if (!region)
+                break;
+            found =
+                context.lookup_in(*region, context.name(parts[next])).first();
+            if (!found)
+                break;
+        }
+        if (found && next == parts.size() && found->as_type_alias())
+            context.add_preferred_name(of, *found);
+    }
+}
+
 /* [ext:gnu_attributes]: what the attributes of a class template's
    declaration ask of the template, taken from `effects`; of one that is no
    definition its alignment too, which the definition's must be
@@ -135,6 +177,7 @@ Checked DeclarationRules::template_attributes(SyntaxElement at, Template of,
                                               bool definition,
                                               AttributeEffects &effects)
 {
+    preferred_names(of, effects);
     SymbolAttributes before = of.symbol_attributes();
     SymbolAttributes asked;
     asked.alignas_ = before.alignas_;

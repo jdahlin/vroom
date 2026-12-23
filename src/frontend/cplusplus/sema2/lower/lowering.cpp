@@ -2081,6 +2081,11 @@ void Lowering::variant_visibility(Symbol made, Optional<Function> f, Class c)
 void Lowering::symbol_attributes(Declaration entity, Symbol made)
 {
     SymbolAttributes asked = asked_of(entity);
+    /* (more than the back end is given with the type) */
+    if (auto v = entity.as_variable())
+        if (auto aligned = v->object_alignment(context);
+            aligned && *aligned > context.layout(v->type())->alignment)
+            back_end.align(made, static_cast<uint32_t>(*aligned));
     if (!visibilities.all_default() && !has_local_symbol(entity))
         give_visibility(made, visibilities.of_entity(entity, asked));
     if (asked == SymbolAttributes())
@@ -2088,11 +2093,6 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
     size_t length = 0;
     if (asked.weak)
         back_end.weak(made);
-    /* [dcl.align]/5: (less than its type's changes nothing) */
-    if (auto v = entity.as_variable(); v && asked.alignment)
-        if (auto natural = context.layout(v->type());
-            natural && asked.alignment > natural->alignment)
-            back_end.align(made, asked.alignment);
     if (asked.used && entity.is_defined())
         back_end.keep(made);
     back_end.requests(made, asked);

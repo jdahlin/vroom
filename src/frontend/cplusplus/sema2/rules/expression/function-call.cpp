@@ -645,9 +645,9 @@ ExpressionRules::function_call(PostfixOperationCall written)
                     context.location(name_written), found, arguments);
                 !captured)
                 return captured.failure();
-            Expression unresolved = new (context)
-                UnresolvedNameNode(name_written, name, context.scope(),
-                                   context.next_declaration());
+            Expression unresolved = new (context) UnresolvedNameNode(
+                name_written, name, context.scope(), context.next_declaration(),
+                {}, found.empty() && is_builtin_function(context, name));
             return dependent_call(context.location(written.node), unresolved,
                                   arguments);
         }
@@ -852,7 +852,10 @@ ExpressionRules::function_call(PostfixOperationCall written)
                         arguments);
                 Expression unresolved = new (context) UnresolvedNameNode(
                     identifier, name, region->members(),
-                    context.next_declaration(), written_before);
+                    context.next_declaration(), written_before,
+                    found->empty() &&
+                        region->kind() == QualifiedRegion::Kind::Global &&
+                        is_builtin_function(context, name));
                 return dependent_call(written.node, unresolved, arguments);
             }
             /* [class.mfct.non-static]/3: (*this).X::f(), the object as one

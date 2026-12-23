@@ -466,13 +466,8 @@ void Lowering::destroy_elements(Class c, Value begin, Value extent,
    exception being handled again ([abi:eh-2.5.4]) */
 void Lowering::throw_expression(Expression e, FunctionBuilder &b)
 {
-    if (back_end.no_exceptions()) {
-        context.ill_formed(e.where(), "except.throw",
-                           "cannot use 'throw' with exceptions disabled");
-        failed = true;
-        return;
-    }
-    if (!back_end.exceptions()) {
+    /* (with -fno-exceptions a system header's is thrown all the same) */
+    if (!back_end.exceptions() && !back_end.no_exceptions()) {
         refuse(e.where(), "except.throw",
                "a throw-expression without exceptions enabled");
         return;
@@ -522,9 +517,8 @@ void Lowering::throw_expression(Expression e, FunctionBuilder &b)
 
 /* [except.pre]: the body, whose exceptions unwind to the handlers; each
    handler's code, when something in the body may throw.  [impl.clang]
-   With -fno-exceptions nothing does, and clang emits the body alone for
-   the try blocks of system headers; clang rejects those of other files,
-   which vcc keeps as sema1 accepts them, with a warning */
+   With -fno-exceptions nothing does, and clang emits the body alone (the
+   try blocks left are of system headers) */
 void Lowering::try_statement(Statement s, FunctionBuilder &b,
                              Optional<Function> whole, bool complete)
 {
@@ -533,10 +527,6 @@ void Lowering::try_statement(Statement s, FunctionBuilder &b,
         refuse(s.where(), "except.pre", "a try block without exceptions");
         return;
     }
-    if (disabled)
-        context.warning(s.where(), "",
-                        "exceptions are disabled: the handlers of this try "
-                        "block never run");
     TryRegion region{.first = try_handlers.size(), .count = 0};
     for (Statement one : s.handlers()) {
         if (disabled)

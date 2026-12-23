@@ -417,6 +417,8 @@ struct Storage {
         struct Sequenced {
             ExpressionIndex left, right;
             bool and_ = false;
+            /* (a Comma: the bounds a size is measured after) */
+            bool of_size = false;
         };
         /* VectorOperation: the operator and its operands */
         struct VectorOperands {
@@ -446,6 +448,8 @@ struct Storage {
                declarations made before its template's definition (the
                ones its ordinary lookup may find) end before this one */
             DeclarationIndex before;
+            /* no declaration of it is found: a builtin's name */
+            bool builtin = false;
         };
         /* OverloadSet: the functions and templates; the template-id's
            explicit arguments, a written specialization's type */
@@ -1048,7 +1052,7 @@ struct Storage {
         bool written = false;
         /* [temp.constr.constr]: whether the constraints of its template
            are satisfied by its arguments, once asked */
-        Optional<bool> satisfied;
+        Optional<Satisfaction> satisfied;
         uint32_t hash = 0;
     };
     struct FunctionRecord {

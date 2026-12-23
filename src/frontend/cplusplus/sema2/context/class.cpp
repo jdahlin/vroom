@@ -241,4 +241,10 @@ void DataMember::place_bit_field(Context &context, uint64_t unit, uint8_t shift)
     record.bit_shift = shift;
 }
 
+void Context::make_flexible_array(Class c)
+{
+    storage.classes[storage.declarations[c.index()].detail.class_record()]
+        .flexible_array = true;
+}
+
 } // namespace cplusplus::sema2

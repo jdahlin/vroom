@@ -808,11 +808,7 @@ TemplateRules::initialize_subobject(Substitution &substitution, Function used,
                 "constructor initializer '{}' does not name a class", *made);
         Class of_base = *made->as_class();
         Class whole = *used.object_class();
-        bool base_of =
-            of_base == whole || whole.virtual_base(of_base).has_value();
-        for (BaseClass direct : whole.bases())
-            base_of = base_of || direct.base == of_base;
-        if (!base_of)
+        if (!DeclarationRules::initializable_class(whole, of_base))
             return context.ill_formed(
                 target.where(), "class.base.init",
                 "type '{}' is not a direct or virtual base of '{}'", *made,
@@ -821,6 +817,14 @@ TemplateRules::initialize_subobject(Substitution &substitution, Function used,
     } else {
         subobject = *substitution.declaration(target);
     }
+    /* (of a base, where it was written: the alias made for it there) */
+    Location at = initializer.where();
+    if (target.as_type_alias())
+        at = target.where();
+    if (Checked once = DeclarationRules(context).initialized_once(
+            at, *subobject, initialized);
+        !once)
+        return once;
     auto value = substitution.initializer(initializer);
     if (!value)
         return value.failure();

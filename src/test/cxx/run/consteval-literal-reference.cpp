@@ -3,7 +3,8 @@ using size_t_ = decltype(sizeof 0);
 struct sv { const char *p; size_t_ n; constexpr sv(const char *p, size_t_ n) : p(p), n(n) {} };
 constexpr size_t_ count(const char *begin, const char *end) { return end - begin; }
 struct chk { const char *b; constexpr chk(const char *b) : b(b) {} };
-constexpr void parse(sv s, chk c) { if (count(s.p, s.p + s.n) != s.n) throw 1; if (count(c.b, s.p + s.n) != s.n) throw 2; }
+void mismatch(int); /* (not constexpr: a call fails the constant evaluation) */
+constexpr void parse(sv s, chk c) { if (count(s.p, s.p + s.n) != s.n) mismatch(1); if (count(c.b, s.p + s.n) != s.n) mismatch(2); }
 struct fs {
   sv str;
   template <size_t_ N> consteval fs(const char (&s)[N]) : str(s, N - 1) { parse(sv(s, N - 1), chk(s)); }

@@ -304,8 +304,8 @@ OperandEffects operand_effects(Expression e)
     case ExpressionKind::Elementwise:
         return operand_effects(e.right());
     case ExpressionKind::Comma:
-        if (e.right().kind() == ExpressionKind::VariableSize ||
-            e.right().kind() == ExpressionKind::SizeOf)
+        /* [impl.clang]: what a size is measured after has no effect */
+        if (e.measures_after_bounds())
             return found;
         found = temporary_effects(e.left());
         found.add(operand_effects(e.right()));

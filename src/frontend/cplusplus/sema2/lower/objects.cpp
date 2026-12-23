@@ -385,9 +385,8 @@ Value Lowering::block_slot(uint64_t size, uint32_t alignment,
 Value Lowering::object_slot(Variable v, FunctionBuilder &b)
 {
     ObjectLayout layout = *context.layout(v.type());
-    return block_slot(
-        layout.size,
-        std::max(layout.alignment, v.symbol_attributes().alignment), b);
+    return block_slot(layout.size,
+                      static_cast<uint32_t>(*v.object_alignment(context)), b);
 }
 
 Value Lowering::temporary(Type type, FunctionBuilder &b)

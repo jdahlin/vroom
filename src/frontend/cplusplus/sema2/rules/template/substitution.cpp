@@ -1873,6 +1873,9 @@ Analysed<Expression> Substitution::of_kind(Expression pattern,
             return destroyed(pattern);
         break;
     case ExpressionKind::Throw: {
+        if (Checked allowed = exceptions_available(context, at, "throw");
+            !allowed)
+            return allowed.failure();
         auto thrown = pattern.thrown();
         if (!thrown || !thrown->is_type_dependent())
             break;
@@ -3340,6 +3343,9 @@ Analysed<Statement> Substitution::statement(Statement pattern)
     }
     /* [except.pre] */
     case StatementKind::Try: {
+        if (Checked allowed = exceptions_available(context, at, "try");
+            !allowed)
+            return allowed.failure();
         auto body = substatement(pattern.body(), ScopeEntry::Try);
         if (!body)
             return body.failure();

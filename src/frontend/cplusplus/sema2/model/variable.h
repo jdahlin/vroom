@@ -114,6 +114,10 @@ class Variable : public Declaration
     uint64_t constant_value() const;
     /* [basic.stc] */
     StorageDuration storage_duration() const;
+    /* [basic.align]/1: the alignment of the object it is: its type's, what
+       its declaration asks for ([dcl.align]), and the target's for a large
+       array; none where its type is incomplete */
+    Optional<uint64_t> object_alignment(const Context &context) const;
 
   private:
     /* its record, read (storage/model.cpp, where its queries are) */

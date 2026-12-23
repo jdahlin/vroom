@@ -905,6 +905,7 @@ class DeclarationRules
     [[nodiscard]] Checked explicit_specifier(ExplicitSpecifier written,
                                              DeclSpecifiers &specifiers);
     void declared_explicit(Function declared, const DeclSpecifiers &specifiers);
+    void preferred_names(Template of, const AttributeEffects &effects);
     [[nodiscard]] Checked class_attributes(syntax::ClassSpecifier written,
                                            AttributeEffects &effects,
                                            Optional<Template> pattern_of);
@@ -1354,6 +1355,18 @@ class DeclarationRules
     Checked ctor_initializer(Function constructor, CtorInitializer written);
     Analysed<Declaration>
     initialized_subobject(Class of, const syntax::MemInitializerParts &parts);
+
+  public:
+    /* [class.base.init]/2: whether a mem-initializer may designate `named`
+       in a constructor of `of`: itself, or a direct or virtual base */
+    static bool initializable_class(Class of, Class named);
+    /* [class.base.init]/4, /13: `target` is not among the subobjects
+       `initialized` already, nor another member of a union of one of them;
+       asked again of a specialization's */
+    Checked initialized_once(Location at, Declaration target,
+                             const OwnedArray<Declaration> &initialized);
+
+  private:
     Checked mem_initializer(Class of, const syntax::MemInitializerParts &parts,
                             OwnedArray<Declaration> &initialized,
                             OwnedArray<Expression> &initializers);

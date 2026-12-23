@@ -78,6 +78,9 @@ enum class AttributeMeaning : uint8_t {
     EnableIf,
     /* clang's no_specializations, of a template */
     NoSpecializations,
+    /* clang's preferred_name, of a class template: the typedef-name that
+       __PRETTY_FUNCTION__ writes for its specialization */
+    PreferredName,
     /* Windows' dllexport and dllimport */
     Exported,
     Imported,
@@ -153,6 +156,17 @@ struct AttributeEffects {
        entity that takes none */
     SyntaxElement at;
 
+    /* each preferred_name's argument, in order (more are not looked at:
+       it only names a specialization in text) */
+    static constexpr uint32_t most_preferred = 8;
+    std::array<SyntaxElement, most_preferred> preferred{};
+    uint32_t preferred_count = 0;
+    void add_preferred(SyntaxElement arguments)
+    {
+        if (preferred_count < most_preferred)
+            preferred[preferred_count++] = arguments;
+    }
+
     /* (one more than there is room for is counted, for refusing it) */
     void add_condition(SyntaxElement arguments)
     {
@@ -190,6 +204,8 @@ struct AttributeEffects {
             convention = other.convention;
         for (uint32_t i = 0; i < other.condition_count; i++)
             add_condition(other.conditions[std::min(i, most_conditions - 1)]);
+        for (uint32_t i = 0; i < other.preferred_count; i++)
+            add_preferred(other.preferred[i]);
         if (other.at)
             at = other.at;
     }

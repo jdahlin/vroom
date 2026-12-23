@@ -173,6 +173,8 @@ class Lowering
     codegen::gen::Value rounding_mode(codegen::gen::FunctionBuilder &b);
     codegen::gen::Value thread_pointer(Expression e,
                                        codegen::gen::FunctionBuilder &b);
+    bool register_name(StringUnits units, std::array<char, 80> &written,
+                       size_t &size) const;
     codegen::gen::Value arm_builtin(Expression e,
                                     codegen::gen::FunctionBuilder &b);
     codegen::gen::Value cpu_builtin(Expression e,

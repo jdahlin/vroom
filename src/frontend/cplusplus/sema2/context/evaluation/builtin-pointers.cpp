@@ -44,23 +44,16 @@ Optional<uint64_t> Evaluator::base_alignment(ConstantAddress at)
     case Base::TypeInfo:
         return none_value;
     }
-    if (variable)
-        type = variable->type();
+    if (variable) {
+        /* (a typedef-name's lesser alignment is not what the type says) */
+        if (variable->symbol_attributes().alias_alignment)
+            return none_value;
+        return variable->object_alignment(context);
+    }
     auto layout = context.layout(*type);
     if (!layout)
         return none_value;
-    uint64_t alignment = layout->alignment;
-    if (variable) {
-        SymbolAttributes asked = variable->symbol_attributes();
-        /* (a typedef-name's lesser alignment is not what the type says) */
-        if (asked.alias_alignment)
-            return none_value;
-        alignment = std::max<uint64_t>(asked.alignment, alignment);
-        if (context.is_x86_64() && type->as_array() && layout->size >= 16 &&
-            alignment < 16)
-            alignment = 16;
-    }
-    return alignment;
+    return uint64_t{layout->alignment};
 }
 
 /* [impl.clang]: the alignment a builtin is given, a power of two */

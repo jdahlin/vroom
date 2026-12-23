@@ -1,0 +1,2 @@
+sema2-mem-initializer-twice-ill-formed.cpp:6:55: error: multiple initializations given for base 'X' [class.base.init]
+sema2-mem-initializer-twice-ill-formed.cpp:7:9: note: in instantiation of member function 'D::D' requested here
